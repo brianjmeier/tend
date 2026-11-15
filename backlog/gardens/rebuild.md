@@ -437,6 +437,24 @@ the module named, or put to Brian.
 | `claude-code` adapter | Its nine recordings are not in `next/`: the ones in `dioxus/recordings/claude-code` carry the recording machine's own Claude Code setup (its MCP servers, skills, plugins, and in one a summary of private instructions), so they wait for a recording on a clean setup, and that waits for a sign-in the clean setup can use. Whether `/compact` works with slash commands off is not tried. |
 | SDK | The person is a caller (`tend.caller.kind === "person"`), admitted to every call and never judged by the gate; nothing in the app presses yet, and the test garden shares the person's start-once keys across gardens. A tool's test cannot script what `push` and `squash` answer. Inside `defineTool`, an input written `{ type: "string", description }` types as `never` in its call; tools write the bare `"string"` and say what it means in `says`. |
 
+## Step 2 as it stands
+
+Updated 15 November. Built the same way as step 1. A module marked "not
+wired" has its interface and tests and is not yet composed into the daemon:
+the wiring is one pass once Tendies, mail and the shell are in.
+
+| Module | State | Run for real |
+|---|---|---|
+| `templates` | Landed, not wired: four shipped templates, the person's own kept one part each, where a save came from | The real writer over the fake files, in its tests |
+| `settings` | Landed, not wired: declarations checked across the loaded set, a garden reads upward, one write path, Home-alone and garden-alone settings, secrets behind a store port | The real writer over the fake files, in its tests. The secret store has only its in-memory fake |
+| `tendies` kept on disk, `mail`, the garden shell | Being built | |
+| Machines (the real ssh pipe), the first roles, transcript and composer, the settings page | Not started | |
+
+| Module | Limit |
+|---|---|
+| `templates` | The `agent` template has no desk and `code-tendy` is thin: both wait for the regions of step 3. A kept template this version cannot read is left as it is and its name refused, never repaired. Not served: `templates.list` and `templates.write` come with the wiring. The protocol has no `parseTemplate` for a whole template yet, so the module checks one region at a time. |
+| `settings` | No real secret store: the keychain or a file is a later adapter behind the same port and contract. Which settings are Home-alone or garden-alone is passed in as two lists, because a declaration has no field for it yet. A tool no role picks has its settings unseen, because the registry lists roles, not tools. A secret is kept in the store before Tend records that it was given, so a failed record leaves a secret that works and shows as not given until it is kept again. The wire's `ListedSetting` says only whether a choice is the garden's own, not which garden it came from. Not served: `settings.list` and `settings.write` come with the wiring. |
+
 ## The app, slice by slice
 
 The page in `next/apps/app` today (`page.tsx`, `talk.tsx`, `tendies.tsx`) is
