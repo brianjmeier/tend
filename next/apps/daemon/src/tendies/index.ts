@@ -312,7 +312,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return asked === null ? now : { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
   }
 
-  const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, supervisors: entry.supervisors, state: state(entry.id) })
+  const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, supervisors: entry.supervisors, helping: entry.helping, state: state(entry.id) })
 
   const startRefusal = (start: TendyStart, asked: Asked): Refusal | null => {
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
@@ -564,7 +564,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
       kind: "hosting",
       hosting: {
         displayName: entry.name,
-        identityRevision: 0,
         alive: runs.live(entry.id) !== null,
         role: entry.role,
         pinned: models.pinned(entry.id)?.ladder ?? null,

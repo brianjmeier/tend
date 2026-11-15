@@ -42,7 +42,6 @@ export const holdings = struct<Holdings>({ fills: whole, files: whole })
 
 export type TendyHosting = {
   readonly displayName: string
-  readonly identityRevision: number
   readonly alive: boolean
   readonly role: RoleId
   readonly pinned: string | null
@@ -55,7 +54,6 @@ export type TendyHosting = {
 
 export const tendyHosting = struct<TendyHosting>({
   displayName: text,
-  identityRevision: whole,
   alive: flag,
   role: RoleId,
   pinned: nullable(text),
@@ -91,6 +89,12 @@ export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text })
 
 export type Supervising = { readonly tendy: TendyId; readonly supervisors: readonly RoleId[] }
 export const supervising = struct<Supervising>({ tendy: TendyId, supervisors: list(RoleId) })
+
+export type Renaming = { readonly tendy: TendyId; readonly name: string }
+export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
+
+export type Adopting = { readonly tendy: TendyId; readonly parent: TendyId }
+export const adopting = struct<Adopting>({ tendy: TendyId, parent: TendyId })
 
 export type Pinning = { readonly tendy: TendyId; readonly ladder: string }
 export const pinning = struct<Pinning>({ tendy: TendyId, ladder: text })
@@ -181,6 +185,9 @@ export const PROCEDURES = {
   "tendies.say": procedure(saying, answer),
   "tendies.transcript": procedure(transcriptAt, transcriptPage),
   "tendies.takeRole": procedure(roleTaking, answer),
+  "tendies.rename": procedure(renaming, answer),
+  "tendies.adopt": procedure(adopting, answer),
+  "tendies.startOver": procedure(tendyOf, answer),
   "tendies.supervise": procedure(supervising, answer),
   "tendies.pin": procedure(pinning, answer),
   "tendies.unpin": procedure(tendyOf, answer),

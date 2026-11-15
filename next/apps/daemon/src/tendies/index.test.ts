@@ -652,7 +652,7 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: "builder 1", identityRevision: 0, alive: true, role: BUILDER, pinned: null, ladders: ["solo"], worktree: false, supervised: false, model: null, effort: null },
+      hosting: { displayName: "builder 1", alive: true, role: BUILDER, pinned: null, ladders: ["solo"], worktree: false, supervised: false, model: null, effort: null },
     })
     expect(after.kind === "hosting" && [after.hosting.pinned, after.hosting.supervised]).toEqual(["solo", true])
     expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.model, resting.hosting.supervised]).toEqual(["home", GARDENER, false, null, true])

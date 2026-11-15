@@ -54,7 +54,6 @@ const transcriptScript = (rows: readonly TranscriptRow[]): Script => ({ "tendies
 
 const HOSTING: TendyHosting = {
   displayName: "moss",
-  identityRevision: 1,
   alive: true,
   role: RoleId.spelled("builder"),
   pinned: null,

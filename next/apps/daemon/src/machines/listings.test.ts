@@ -32,6 +32,7 @@ const tendy = (id: string, parent: string | null, machine: string = devbox): Ten
   parent: parent === null ? null : TendyId.spelled(parent),
   machine,
   supervisors: [],
+  helping: null,
   state: { kind: "idle" },
   line: "",
   startedAt: new Date(FAKE_START).toISOString(),

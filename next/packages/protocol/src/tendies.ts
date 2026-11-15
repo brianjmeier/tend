@@ -25,6 +25,7 @@ export type TendyLine = {
   readonly parent: TendyId | null
   readonly machine: string
   readonly supervisors: readonly RoleId[]
+  readonly helping: RoleId | null
   readonly state: WorkState
 }
 
@@ -35,5 +36,6 @@ export const tendyLine = struct<TendyLine>({
   parent: nullable(TendyId),
   machine: text,
   supervisors: list(RoleId),
+  helping: nullable(RoleId),
   state: workState,
 })

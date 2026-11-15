@@ -44,6 +44,7 @@ const sprout: Tendy = {
   parent: MOSS,
   machine: "local",
   supervisors: [],
+  helping: null,
   state: { kind: "idle" },
   line: "",
   startedAt: "2026-11-11T11:30:00.000Z",

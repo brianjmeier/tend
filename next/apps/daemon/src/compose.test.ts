@@ -494,7 +494,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, model: null, effort: null })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: "builder 1", identityRevision: 0, alive: true, role: "builder", pinned: "agents", ladders: ["agents"], worktree: false, supervised: false, model: "opus-x", effort: "high" },
+      body: { displayName: "builder 1", alive: true, role: "builder", pinned: "agents", ladders: ["agents"], worktree: false, supervised: false, model: "opus-x", effort: "high" },
     })
     expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, model: null, effort: null })
   })
@@ -964,7 +964,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
     const endedLead = (await rpc(daemon, "tendies.end", daemon.app, { tendy: lead, why: "done" })).body
     const left = (await linesOf(daemon)).map((one) => one.id)
     await daemon.stop()
-    expect([helper !== null, looked, listed?.parent, listed?.role]).toEqual([true, [{ role: "aide", parent: lead, helping: "keeper" }], lead, "aide"])
+    expect([helper !== null, looked, listed?.parent, listed?.role, listed?.helping]).toEqual([true, [{ role: "aide", parent: lead, helping: "keeper" }], lead, "aide", "keeper"])
     expect([byPerson, byTendy]).toEqual([
       { kind: "refused", refusal: { kind: { kind: "denied" }, why: words } },
       { kind: "refused", refusal: { kind: { kind: "denied" }, why: words } },

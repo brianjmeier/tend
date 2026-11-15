@@ -8,6 +8,7 @@
     "supervisors": [
       "safety"
     ],
+    "helping": null,
     "state": {
       "kind": "idle"
     }
@@ -19,6 +20,7 @@
     "parent": "t-juniper",
     "machine": "devbox",
     "supervisors": [],
+    "helping": null,
     "state": {
       "kind": "done",
       "handedTo": "reviewer"

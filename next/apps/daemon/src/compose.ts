@@ -147,7 +147,7 @@ const writtenValue = (read: SettingValue | null, path: readonly string[], value:
 
 const entryOf = (tendy: Tendy): RosterEntry => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine as MachineId, worktree: null, state: tendy.state, helping: null })
 
-const lineOf = (tendy: Tendy): TendyLine => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine, supervisors: tendy.supervisors, state: tendy.state })
+const lineOf = (tendy: Tendy): TendyLine => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine, supervisors: tendy.supervisors, helping: tendy.helping, state: tendy.state })
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 

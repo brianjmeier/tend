@@ -162,6 +162,17 @@
     "tendy": "t-builder-1",
     "role": "fixer"
   },
+  "tendies.rename": {
+    "tendy": "t-builder-1",
+    "name": "billing fix"
+  },
+  "tendies.adopt": {
+    "tendy": "t-builder-1",
+    "parent": "t-juniper"
+  },
+  "tendies.startOver": {
+    "tendy": "t-builder-1"
+  },
   "tendies.supervise": {
     "tendy": "t-juniper",
     "supervisors": [

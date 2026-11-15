@@ -97,6 +97,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   line: "",
   activeAt: "2026-11-11T11:20:00.000Z",
   supervisors: [],
+  helping: null,
   board: starterBoard("garden"),
 })
 

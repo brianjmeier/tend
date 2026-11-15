@@ -96,7 +96,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting names the model and effort it runs on, each null when it never launched", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", identityRevision: 0, alive: true, role: "builder", pinned: null, ladders: [], worktree: false, supervised: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, supervised: false }
     expect(decodes(decodeWith(hosting, { ...facts, model: "opus", effort: "high" }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(true)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)

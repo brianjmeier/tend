@@ -65,6 +65,7 @@ export const tendy = struct<Tendy>({
   parent: nullable(TendyId),
   machine: text,
   supervisors: list(RoleId),
+  helping: nullable(RoleId),
   state: workState,
   line: text,
   startedAt: at,

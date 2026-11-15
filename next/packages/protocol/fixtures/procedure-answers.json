@@ -148,6 +148,7 @@
       "supervisors": [
         "safety"
       ],
+      "helping": null,
       "state": {
         "kind": "idle"
       }
@@ -159,6 +160,7 @@
       "parent": "t-juniper",
       "machine": "devbox",
       "supervisors": [],
+      "helping": null,
       "state": {
         "kind": "working",
         "verb": "reading"
@@ -247,6 +249,24 @@
       "role": "fixer"
     }
   },
+  "tendies.rename": {
+    "kind": "done",
+    "done": {
+      "name": "billing fix"
+    }
+  },
+  "tendies.adopt": {
+    "kind": "done",
+    "done": {
+      "parent": "t-juniper"
+    }
+  },
+  "tendies.startOver": {
+    "kind": "done",
+    "done": {
+      "startedOver": "t-builder-1"
+    }
+  },
   "tendies.supervise": {
     "kind": "done",
     "done": {
@@ -301,7 +321,6 @@
   },
   "tendies.hosting": {
     "displayName": "quiet-heron",
-    "identityRevision": 3,
     "alive": true,
     "role": "builder",
     "pinned": null,
