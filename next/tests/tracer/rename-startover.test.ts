@@ -1,0 +1,114 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+
+import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
+import { lines } from "../../packages/programs/src/claude-code/lines"
+import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow } from "../../packages/protocol/src/index"
+import { CODE, MAIN, PROGRAM, sender } from "./daemon"
+
+const READS = 400
+
+type Launch = { readonly pid: string; readonly args: readonly string[] }
+
+type Seen = {
+  readonly builder: TendyId
+  readonly renamed: AnswerOf<"tendies.rename"> | Refused
+  readonly names: readonly string[]
+  readonly first: Launch
+  readonly over: AnswerOf<"tendies.startOver"> | Refused
+  readonly noted: readonly TranscriptRow[]
+  readonly second: Launch
+  readonly answered: readonly TranscriptRow[]
+}
+
+const read = (path: string): Promise<string> => readFile(path, "utf8").catch(() => "")
+
+const ran = async (root: string): Promise<Seen> => {
+  const under = `${root}/u`
+  const socket = `${under}/tend.sock`
+  const program = `${root}/program`
+  await writeFile(program, PROGRAM)
+  await chmod(program, 0o755)
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  try {
+    const first = await lines(daemon.stdout).next()
+    if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
+    const send = sender(socket)
+    const app = await readFile(`${under}/credentials/app`, "utf8")
+    const call = async <N extends ProcedureName>(name: N, input: InputOf<N>): Promise<AnswerOf<N> | Refused> => {
+      const sent = await send("POST", `/v1/rpc/${name}`, app, input)
+      return answerOf(name, sent.status, sent.body)
+    }
+    const until = async <T>(look: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
+      let value = await look()
+      for (let reads = 0; reads < READS && !done(value); reads += 1) {
+        await Bun.sleep(25)
+        value = await look()
+      }
+      return value
+    }
+    const list = async (): Promise<readonly TendyLine[]> => {
+      const listed = await call("tendies.list", {})
+      return isRefused(listed) ? [] : listed
+    }
+    const home = (await list()).find((tendy) => tendy.parent === null)?.id ?? null
+    if (home === null) throw new Error("tendies.list shows no Tendy in Home")
+    const started = await call("tendies.start", { role: RoleId.spelled("builder"), parent: home, brief: "build the shelf", machine: "local" })
+    const builder = isRefused(started) ? null : startedBy(started)
+    if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(started)}`)
+    const rows = async (): Promise<readonly TranscriptRow[]> => {
+      const page = await call("tendies.transcript", { tendy: builder, at: null })
+      return isRefused(page) ? [] : page.rows.map((one) => one.row)
+    }
+    const folder = `${under}/work/${builder}`
+    const launch = async (): Promise<Launch> => ({ pid: await read(`${folder}/pid`), args: (await read(`${folder}/args`)).split("\n") })
+
+    const renamed = await call("tendies.rename", { tendy: builder, name: "shelf keeper" })
+    const names = (await list()).map((tendy) => tendy.name)
+    await call("tendies.say", { tendy: builder, words: "hello" })
+    await until(rows, (seen) => seen.some((row) => row.kind === "agent"))
+    const firstLaunch = await launch()
+    const over = await call("tendies.startOver", { tendy: builder })
+    const noted = await rows()
+    await call("tendies.say", { tendy: builder, words: "hello again" })
+    const answered = await until(rows, (seen) => seen.length > noted.length && seen.at(-1)?.kind === "agent")
+    const second = await until(launch, (seen) => seen.pid !== "" && seen.pid !== firstLaunch.pid)
+    daemon.kill("SIGTERM")
+    await daemon.exited
+    return { builder, renamed, names, first: firstLaunch, over, noted, second, answered }
+  } finally {
+    daemon.kill("SIGKILL")
+  }
+}
+
+describe("the tracer: the person renames a Builder on a real daemon and starts it over", () => {
+  let root = ""
+  let seen: Seen
+
+  beforeAll(async () => {
+    root = await mkdtemp(`${tmpdir()}/tend-rename-`)
+    seen = await ran(root)
+  }, 60_000)
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  test("the renamed Builder answers to its new name in tendies.list", () => {
+    expect([seen.renamed, seen.names]).toEqual([{ kind: "done", done: { name: "shelf keeper" } as never }, ["home", "shelf keeper"]])
+  })
+
+  test("a start over answers done and leaves the Started over note where the old conversation ends", () => {
+    expect([seen.over, seen.noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: seen.builder } as never }, { kind: "note", words: "Started over.", detail: null }])
+  })
+
+  test("the stand-in's second launch is a new process that is not asked to resume a conversation, and is given the brief", () => {
+    expect([seen.second.pid !== seen.first.pid, seen.first.args.includes("--resume"), seen.second.args.includes("--resume")]).toEqual([true, false, false])
+    expect(seen.second.args.join("\n")).toContain("Your brief: build the shelf")
+  })
+
+  test("the words said after it are answered in the fresh conversation, after the note", () => {
+    expect(seen.answered.slice(seen.noted.length).map((row) => row.kind)).toEqual(["person", "agent"])
+  })
+})
