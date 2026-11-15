@@ -401,8 +401,12 @@ an Opus builder, then reviewed, run for real and fixed before its commit.
 | `link` | Landed | Both ends over the fake pipe only: the real ssh pipe is step 2 |
 | Tools: `messages`, `board`, `tendy` | Landed | Made-up fixtures only |
 | Tool: `pr` (find, view, diff, logs, owes, gates) | Landed | Read this repository's pull requests and a public repository's from GitHub: facts, gates, debts, a 50-page diff and a failing check's log |
-| Tools: `pr` (writes, merge rules), `databases` | Not started. `databases` needs Docker and the Supabase CLI to be checked for real, which waits for a devbox run | |
-| Program adapters (pi, codex, opencode), `models` | Not started. Only recorded traffic can check them: tests run on the Claude subscription alone | |
+| Tool: `pr` (writes, the progress comment, claims) | Being built | |
+| Tools: `pr` (merge rules and the presses that land), `databases` | Not started. `databases` needs Docker and the Supabase CLI to be checked for real, which waits for a devbox run | |
+| The gate's hook for a program's own commands | Being built. Until it lands Claude Code is allowed Tend's tools and nothing else, so a Builder cannot run a command | |
+| `pi` adapter, `models` (routing) | Being built. `pi` is checked against the six recordings of pi 1.4.0 kept in `dioxus/recordings/pi`; no test may use an API key, so no new recording is made | |
+| `codex` and `opencode` adapters | Not started: the repository holds no recording of either, and the cards forbid a hand-written event fixture. They need one recording run each | |
+| `models` (sign-in, Pi's catalog, the release timer), Pi's gate extension | Not started | |
 
 Limits each module is known to have. None blocks step 2; each is fixed by
 the module named, or put to Brian.
