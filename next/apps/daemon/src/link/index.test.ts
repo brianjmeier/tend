@@ -15,6 +15,7 @@ import {
   PROOF_LINE_MAX,
   PROVE_WAIT_MS,
   REDIAL_MS,
+  handedLinkCredential,
   link,
   mintLinkCredential,
   serveLink,
@@ -418,6 +419,17 @@ describe("the credential", () => {
     expect(credential.proves(encoder.encode(`${line.slice(0, 63)}${line.endsWith("0") ? "1" : "0"}`))).toBe(false)
     expect(JSON.stringify(credential)).not.toContain(line)
     expect(mintLinkCredential({ random: seededRandom(10n) }).line()).not.toBe(line)
+  })
+
+  test("a credential handed on a line proves what the one minted for it proves, and a line that is not one is refused", () => {
+    const minted = mintLinkCredential({ random: seededRandom(11n) })
+    const handed = handedLinkCredential(minted.line())
+    if (handed === null) throw new Error("the minted line was refused")
+    expect(handed.line()).toBe(minted.line())
+    expect(handed.proves(encoder.encode(minted.line()))).toBe(true)
+    expect(handed.proves(encoder.encode(mintLinkCredential({ random: seededRandom(12n) }).line()))).toBe(false)
+    expect(JSON.stringify(handed)).not.toContain(minted.line())
+    expect([handedLinkCredential(""), handedLinkCredential(minted.line().slice(1)), handedLinkCredential(`${minted.line()}\n`), handedLinkCredential(minted.line().toUpperCase().replace(/[0-9]/g, "A"))]).toEqual([null, null, null, null])
   })
 })
 

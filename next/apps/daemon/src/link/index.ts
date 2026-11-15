@@ -130,10 +130,9 @@ const whyOf = (machine: MachineId, fault: LinkFault): string => {
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
-export const mintLinkCredential = (world: Pick<World, "random">): LinkCredential => {
-  const secret = new Uint8Array(32)
-  world.random.fill(secret)
-  const line = hex(secret)
+const CREDENTIAL_LINE = /^[0-9a-f]{64}$/
+
+const credentialOf = (line: string): LinkCredential => {
   const expected = encoder.encode(line)
   return {
     line: () => line,
@@ -144,6 +143,14 @@ export const mintLinkCredential = (world: Pick<World, "random">): LinkCredential
     },
   }
 }
+
+export const mintLinkCredential = (world: Pick<World, "random">): LinkCredential => {
+  const secret = new Uint8Array(32)
+  world.random.fill(secret)
+  return credentialOf(hex(secret))
+}
+
+export const handedLinkCredential = (line: string): LinkCredential | null => (CREDENTIAL_LINE.test(line) ? credentialOf(line) : null)
 
 type Pending = { readonly procedure: string; readonly line: Uint8Array; readonly settle: (answer: Forwarded) => void }
 
