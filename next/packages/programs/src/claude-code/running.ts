@@ -1,0 +1,100 @@
+import type { Piped } from "../../../world/src/index"
+import type { Delivered, Interrupt, Launched, ProgramEvent, Running } from "../index"
+import { interruptFrame, promptFrame } from "./frames"
+import { lineBytes, lines } from "./lines"
+import { stopAnswer, translate } from "./translate"
+
+const STOP_PREFIX = "tend-stop-"
+
+export const runningOver = (piped: Piped, launched: Launched, signal: AbortSignal): Running => {
+  const queued: ProgramEvent[] = [{ kind: "launched", launched }]
+  const wakes: (() => void)[] = []
+  const stops = new Map<string, (interrupt: Interrupt) => void>()
+  let written: Promise<boolean> = Promise.resolve(true)
+  let ended = false
+  let gone = false
+  let busy = false
+  let requests = 0
+
+  const wake = (): void => {
+    for (const woken of wakes.splice(0)) woken()
+  }
+
+  const push = (event: ProgramEvent): void => {
+    queued.push(event)
+    wake()
+  }
+
+  const settle = (request: string, interrupt: Interrupt): void => {
+    stops.get(request)?.(interrupt)
+    stops.delete(request)
+  }
+
+  const send = (line: string): Promise<boolean> => {
+    const bytes = lineBytes(line)
+    written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
+    return written
+  }
+
+  const heard = (line: string): void => {
+    const answer = stopAnswer(line)
+    if (answer !== null) settle(answer.request, answer.interrupt)
+    for (const event of translate(line)) push(event)
+  }
+
+  const readAll = async (): Promise<void> => {
+    for await (const line of lines(piped.output)) heard(line)
+  }
+
+  const finish = async (): Promise<void> => {
+    await readAll().catch(() => null)
+    gone = true
+    for (const request of [...stops.keys()]) settle(request, { kind: "nothing-running" })
+    const exit = await piped.group.wait()
+    push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
+    ended = true
+    wake()
+  }
+
+  const end = (): void => {
+    void piped.input.close().catch(() => null)
+    void piped.group.kill()
+  }
+
+  if (signal.aborted) end()
+  signal.addEventListener("abort", end, { once: true })
+  void finish()
+
+  return {
+    deliver: async (delivery): Promise<Delivered> => {
+      if (gone) return { kind: "gone" }
+      if (delivery.mode !== "prompt") return { kind: "unsupported", mode: delivery.mode }
+      if (busy) return { kind: "busy" }
+      busy = true
+      if (await send(promptFrame(delivery))) return { kind: "taken" }
+      busy = false
+      return { kind: "gone" }
+    },
+    events: async function* () {
+      while (!ended || queued.length > 0) {
+        const event = queued.shift()
+        if (event === undefined) {
+          await new Promise<void>((resolve) => { wakes.push(resolve) })
+        } else {
+          busy = busy && event.kind !== "turn-ended" && event.kind !== "exited"
+          yield event
+        }
+      }
+    },
+    stop: (): Promise<Interrupt> => {
+      if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
+      requests += 1
+      const request = `${STOP_PREFIX}${requests}`
+      const answered = new Promise<Interrupt>((resolve) => { stops.set(request, resolve) })
+      void send(interruptFrame(request)).then((sent) => {
+        if (!sent) settle(request, { kind: "refused", why: "Claude Code's input is closed" })
+      })
+      return answered
+    },
+  }
+}
