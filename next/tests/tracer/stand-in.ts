@@ -182,9 +182,10 @@ const main = async (): Promise<void> => {
       return `I could not run \`${line}\`: ${judgment.why}`
     }
     const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-    const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
-    say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: out, is_error: code !== 0 }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
-    return `I ran \`${line}\`.`
+    const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    const content = code === 0 ? out : `Exit code ${code}\n${out}${err}`
+    say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: code !== 0 }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
+    return code === 0 ? `I ran \`${line}\`.` : `I ran \`${line}\`, and it failed.`
   }
 
   const asked = async (question: string): Promise<string> => {

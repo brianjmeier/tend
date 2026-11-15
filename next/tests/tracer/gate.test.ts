@@ -74,6 +74,7 @@ const gated = async (root: string): Promise<Seen> => {
     await turn("run `touch let-in`")
     await turn("run `touch kept-out`")
     await turn("put jam on the shelf")
+    await turn("run `false`")
     const work = `${under}/work/${builder}`
     const seen = { picked, rows: await rows(), letIn: await exists(`${work}/let-in`), keptOut: await exists(`${work}/kept-out`) }
     daemon.kill("SIGTERM")
@@ -121,10 +122,18 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
   })
 
   test("a call to Tend's own MCP tool skips the hook, so it is judged once, by Tend, and runs", () => {
-    expect(seen.rows.slice(6)).toEqual([
+    expect(seen.rows.slice(6, 9)).toEqual([
       { kind: "person", words: "put jam on the shelf" },
       { kind: "tool", tool: "shelf.put", outcome: "done" },
       { kind: "agent", words: "I put jam on the shelf." },
+    ])
+  })
+
+  test("a command the gatekeeper allows that runs and exits non-zero reads failed, not done or blocked", () => {
+    expect(seen.rows.slice(9)).toEqual([
+      { kind: "person", words: "run `false`" },
+      { kind: "tool", tool: "command", outcome: "failed" },
+      { kind: "agent", words: "I ran `false`, and it failed." },
     ])
   })
 })
