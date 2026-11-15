@@ -1,19 +1,21 @@
+import { LANES } from "../../../packages/pipe/src/index"
 import { lines } from "../../../packages/programs/src/claude-code/lines"
 import { realWorld } from "../../../packages/world/src/real"
 import { DOORS, hook } from "./hook"
+import { handOver } from "./lane"
 import { relay } from "./relay"
 
 const TOKEN = "TEND_TENDY_TOKEN"
-const USAGE = "usage: main.ts mcp --socket <path> | main.ts hook --socket <path> --program <name>"
+const USAGE = `usage: main.ts mcp --socket <path> | main.ts hook --socket <path> --program <name> | main.ts lane --socket <path> <${LANES.join("|")}>`
 
 const refuse = (why: string): never => {
   process.stderr.write(`tend helper: ${why}\n`)
   process.exit(2)
 }
 
-const written = (stream: NodeJS.WriteStream, text: string): Promise<void> =>
+const written = (stream: NodeJS.WriteStream, text: string | Uint8Array): Promise<void> =>
   new Promise((resolve, reject) => {
-    if (text === "") resolve()
+    if (text.length === 0) resolve()
     else stream.write(text, (error) => (error ? reject(error) : resolve()))
   })
 
@@ -33,6 +35,14 @@ if (job === "mcp") {
   await written(process.stdout, said.stdout)
   await written(process.stderr, said.stderr)
   process.exit(said.code)
+} else if (job === "lane") {
+  const [flag, socket, named] = rest
+  if (flag !== "--socket" || socket === undefined || rest.length !== 3) refuse(USAGE)
+  const lane = LANES.find((known) => known === named) ?? refuse(USAGE)
+  const dialed = await world.sockets.dial(socket ?? "")
+  if (dialed.kind === "dialed") await handOver(dialed.wire, lane, Bun.stdin.stream(), (bytes) => written(process.stdout, bytes))
+  else refuse(`the daemon does not answer on ${socket}: ${dialed.why}`)
+  process.exit(0)
 } else {
   refuse(USAGE)
 }
