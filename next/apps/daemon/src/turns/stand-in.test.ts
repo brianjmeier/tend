@@ -1,0 +1,78 @@
+import { afterEach, expect, test } from "bun:test"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { resolve } from "node:path"
+
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { CLAUDE_CODE, claudeCode } from "../../../../packages/programs/src/claude-code/index"
+import { tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
+import { realWorld } from "../../../../packages/world/src/real"
+import { conversations, type TurnRow } from "./conversation"
+
+const STAND_IN = resolve(import.meta.dir, "../../../../tests/tracer/stand-in.ts")
+const BUILDER = TendyId.spelled("t-builder")
+
+const MCP = `
+const decoder = new TextDecoder()
+let held = ""
+for await (const chunk of Bun.stdin.stream()) {
+  held += decoder.decode(chunk)
+  let end = held.indexOf("\\n")
+  while (end >= 0) {
+    const message = JSON.parse(held.slice(0, end))
+    held = held.slice(end + 1)
+    end = held.indexOf("\\n")
+    const answer = (result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n")
+    if (message.method === "initialize") answer({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fake", version: "0" } })
+    if (message.method === "tools/list") answer({ tools: [{ name: "shelf_put", inputSchema: { type: "object" } }] })
+    if (message.method === "tools/call") answer({ content: [{ type: "text", text: "shelved" }], isError: false })
+  }
+}
+`
+
+const folders: string[] = []
+
+afterEach(async () => {
+  for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true })
+})
+
+test("a conversation over the Claude Code stand-in writes its rows to disk, and a second reader pages them", async () => {
+  const folder = await mkdtemp(`${tmpdir()}/tend-turns-`)
+  folders.push(folder)
+  await writeFile(`${folder}/mcp.ts`, MCP)
+  const world = realWorld()
+  const life = new AbortController()
+  try {
+    const plan: LaunchPlan = {
+      cwd: `${folder}/work`,
+      folder: `${folder}/run`,
+      guidance: tendGuidance(),
+      skills: [],
+      route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
+      mcp: { command: process.execPath, args: [`${folder}/mcp.ts`], env: {} },
+      hook: null,
+      resume: null,
+    }
+    await world.files.createDirAll(plan.cwd)
+    const program = claudeCode(world, { executable: STAND_IN })
+    const launch = await program.launch(plan, life.signal)
+    if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
+    const kept = conversations(world, `${folder}/turns`, (tool) => tool, life.signal)
+    const ended = (async () => {
+      for await (const { event } of kept.events.subscribe(life.signal)) if (event.kind === "ended") return
+    })()
+    const conversation = kept.open(BUILDER, launch.running, program.can())
+    expect(await conversation.deliver({ by: { kind: "person" }, words: "put jam on the shelf", kind: "words" })).toEqual({ kind: "started" })
+    await ended
+    const rows: TurnRow[] = [
+      { kind: "person", words: "put jam on the shelf" },
+      { kind: "tool", tool: "shelf_put", outcome: "done" },
+      { kind: "agent", words: "I put jam on the shelf." },
+    ]
+    expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
+    const reader = conversations(world, `${folder}/turns`, (tool) => tool, life.signal)
+    expect((await reader.pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual(rows)
+  } finally {
+    life.abort()
+  }
+}, 20_000)
