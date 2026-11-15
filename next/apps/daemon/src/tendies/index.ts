@@ -64,7 +64,7 @@ export type TendiesOptions = {
   readonly program: ProgramName
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable">
   readonly runs: Pick<Runs, "launch" | "end" | "live">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "notify">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "notify" | "forget">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
@@ -81,6 +81,9 @@ export type Tendies = {
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
+  known(tendy: TendyId): boolean
+  restore(tendy: TendyId, by: Hand): Promise<Answer>
+  forget(tendy: TendyId, by: Hand): Promise<Answer>
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
   rename(renaming: Renaming, by: Hand): Promise<Answer>
   startOver(tendy: TendyId, by: Hand): Promise<Answer>
@@ -155,6 +158,8 @@ type Ended = {
 }
 
 type Kept = Live | Ended
+
+type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
 type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly supervisors: readonly RoleId[] }
 
@@ -406,12 +411,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   type Place = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly remote: Remote } | Refused
 
-  const placeOf = (role: Role, start: TendyStart): Place => {
+  const placeOf = (role: Role, garden: TendyId): Place => {
     if (role.worksIn.kind === "folder") return { kind: "folder" }
     const id = role.worksIn.repository
-    const read = setting(start.parent, id)
+    const read = setting(garden, id)
     const value = read?.chosen ?? read?.default ?? ""
-    const parent = start.parent === home ? null : find(start.parent)
+    const parent = garden === home ? null : find(garden)
     const where = parent === null ? "Home" : `${parent.name} or a garden above it`
     if (value === "") return refusedWith("invalid", `${id} is not chosen, and a ${role.id} works in a worktree of the repository it names: choose it in Settings, under ${where}`)
     const remote = typeof value === "string" ? parseRemote(value) : null
@@ -421,29 +426,31 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   type CheckedOut = { readonly kind: "checked-out"; readonly at: string | null } | Refused
 
-  const checkedOut = async (entry: Live, place: Place): Promise<CheckedOut> => {
+  const checkedOut = async (entry: Kept, place: Place, failed: (remote: Remote, why: string) => string): Promise<CheckedOut> => {
     if (place.kind !== "worktree") return { kind: "checked-out", at: null }
     const branch = parseBranch(entry.id)
-    if (typeof branch !== "string") return refusedWith("invalid", `${entry.name} was not started: its id ${entry.id} cannot name a branch`)
+    if (typeof branch !== "string") return refusedWith("invalid", failed(place.remote, `its id ${entry.id} cannot name a branch`))
     const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch }, null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
     if (answer.kind === "checked-out") return { kind: "checked-out", at: answer.worktree.at }
     const why = answer.kind === "branch-held" ? `its branch is checked out for ${answer.by}` : faultWords(answer)
-    return refusedWith(answer.kind === "branch-held" ? "invalid" : "unreachable", `${entry.name} was not started: its worktree of ${place.remote} could not be checked out (${why})`)
+    return refusedWith(answer.kind === "branch-held" ? "invalid" : "unreachable", failed(place.remote, why))
   }
+
+  const notStarted = (entry: Live) => (remote: Remote, why: string): string => `${entry.name} was not started: its worktree of ${remote} could not be checked out (${why})`
 
   const heldAt = (at: string, tendy: TendyId): Worktree => ({ at, branch: parseBranch(tendy) as Branch })
 
   const releasing = async (entry: Live): Promise<void> => {
     if (entry.worktree === null) return
     const released = await worktrees.release(heldAt(entry.worktree, entry.id), null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
-    if (released.kind !== "removed") report(`giving back the worktree ${entry.worktree} of ${entry.name}, which did not start`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
+    if (released.kind !== "removed") report(`giving back the worktree ${entry.worktree} of ${entry.name}`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
   }
 
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
     const refusing = startRefusal(start, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const role = registry().role(start.role)!
-    const place = placeOf(role, start)
+    const place = placeOf(role, start.parent)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -465,7 +472,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       helping: asked.kind === "here" ? asked.helping : null,
     }
     launching.set(entry.id, entry)
-    const checkout = await checkedOut(entry, place)
+    const checkout = await checkedOut(entry, place, notStarted(entry))
     if (checkout.kind === "refused") {
       launching.delete(entry.id)
       return checkout
@@ -604,6 +611,112 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     return done("ended", tendy)
   }
+
+  const settling = new Map<TendyId, Promise<Answer>>()
+
+  const oneAtATime = (tendy: TendyId, work: () => Promise<Answer>): Promise<Answer> => {
+    const next = (settling.get(tendy) ?? Promise.resolve(null)).catch(() => undefined).then(work)
+    settling.set(tendy, next)
+    void next.finally(() => { if (settling.get(tendy) === next) settling.delete(tendy) }).catch(() => undefined)
+    return next
+  }
+
+  const unkept = (tendy: TendyId): Refused => {
+    const ended = [...records.values()].filter((record) => record.kind === "ended").map((record) => record.id)
+    return refusedWith({ kind: "unknown", closest: closest(tendy, ended) }, `no Tendy ${tendy} is kept here`)
+  }
+
+  type Restorable = { readonly kind: "restorable"; readonly record: Ended; readonly life: KeptLife } | Refused
+
+  const restorable = (tendy: TendyId, by: Hand): Restorable => {
+    const record = find(tendy)
+    if (record === null) return unkept(tendy)
+    if (by.kind !== "person") return refusedWith("denied", `${record.name} is restored by the person alone`)
+    if (record.kind === "live") return refusedWith("invalid", `${record.name} has not ended, so there is nothing to restore`)
+    if (record.life.kind === "lost") return refusedWith("invalid", `${record.name} ended before Tend kept what a Tendy was, so it cannot be restored`)
+    if (record.life.helping !== null) return refusedWith("denied", `${record.name} was a helper of ${record.life.helping}, and ${record.life.helping} starts its own helpers: it is not restored`)
+    return { kind: "restorable", record, life: record.life }
+  }
+
+  const wearRefusal = (record: Ended): Refused | null => {
+    const role = registry().role(record.role)
+    if (role !== null && takeable().includes(record.role)) return null
+    const why = role === null ? "is no longer in the code folder" : unworn(role)
+    return refusedWith("invalid", `${record.name} wore the role ${record.role}, which ${why}: it cannot be restored until a Tendy can wear ${record.role}`)
+  }
+
+  type Placed = { readonly kind: "placed"; readonly parent: TendyId } | Refused
+
+  const placedUnder = (record: Ended): Placed => {
+    const parent = record.parent === null ? null : find(record.parent)
+    if (parent === null) return { kind: "placed", parent: home }
+    if (parent.kind === "ended") return refusedWith("invalid", `${record.name} grew in ${parent.name}, which has ended: restore ${parent.name} first`)
+    return { kind: "placed", parent: parent.id }
+  }
+
+  const notRestored = (record: Ended) => (remote: Remote, why: string): string => {
+    const given = record.worktree
+    if (given?.kind === "archived") return `${record.name} was not restored: its commits are kept at ${given.ref}, but its worktree of ${remote} could not be checked out again (${why})`
+    if (given?.kind === "kept") return `${record.name} was not restored: its worktree kept at ${given.at} could not be taken back (${why})`
+    return `${record.name} was not restored: its worktree of ${remote} could not be checked out (${why})`
+  }
+
+  const restoreNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const found = restorable(tendy, by)
+    if (found.kind === "refused") return found
+    const { record, life } = found
+    const wearing = wearRefusal(record)
+    if (wearing !== null) return wearing
+    const placed = placedUnder(record)
+    if (placed.kind === "refused") return placed
+    const place = placeOf(registry().role(record.role)!, placed.parent)
+    if (place.kind === "refused") return place
+    const spawn = models.resolveSpawn(record.role, program, null, null)
+    if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
+    const checkout = await checkedOut(record, place, notRestored(record))
+    if (checkout.kind === "refused") return checkout
+    const { kind: _kept, why: _why, ...was } = life
+    const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at }
+    try {
+      await write(back)
+    } catch (error) {
+      await releasing(back)
+      return refused("unreachable", `${record.name} was not restored: its record could not be kept (${whyOf(error)})`)
+    }
+    return done("restored", record.id)
+  }
+
+  const restore = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => restoreNow(tendy, by))
+
+  const leftBehind = async (record: Ended): Promise<void> => {
+    const given = record.worktree
+    if (given?.kind === "archived") report(`forgetting ${record.name}: its archived commits stay at ${given.ref}`, new Error("Tend has no way to remove a ref from a remote yet"))
+    if (given?.kind !== "kept") return
+    const released = await worktrees.release(heldAt(given.at, record.id), null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
+    if (released.kind !== "removed") report(`forgetting ${record.name}: its worktree stays at ${given.at}`, new Error(released.kind === "unpushed" ? `${released.commits.length} commits are not pushed` : faultWords(released)))
+  }
+
+  const forgetNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const record = find(tendy)
+    if (record === null) return unkept(tendy)
+    if (by.kind !== "person") return refused("denied", `${record.name} is forgotten by the person alone`)
+    if (record.kind === "live") return refused("invalid", `${record.name} has not ended: end it first, then forget it`)
+    try {
+      await inTurn(async () => {
+        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null]]))
+        records.delete(tendy)
+        order.splice(order.indexOf(tendy), 1)
+        touched()
+      })
+    } catch (error) {
+      return refused("unreachable", `${record.name} was not forgotten: its record could not be removed (${whyOf(error)})`)
+    }
+    await conversations.forget(tendy).catch((error: unknown) => report(`forgetting ${record.name}: its transcript and held words stay`, error))
+    await leftBehind(record)
+    return done("forgotten", tendy)
+  }
+
+  const forgetEnded = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => forgetNow(tendy, by))
 
   const nameRefusal = (entry: Live, name: string): string | null => {
     if (name === "") return `A name cannot be empty: type the name ${entry.name} should go by.`
@@ -875,6 +988,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     say,
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,
+    known: (tendy) => find(tendy) !== null,
+    restore,
+    forget: forgetEnded,
     end,
     rename,
     startOver,

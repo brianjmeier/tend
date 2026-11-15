@@ -341,3 +341,35 @@ describe("worktrees", () => {
     expect(await kept.sweep(() => [], null)).toEqual(fault)
   })
 })
+
+describe("a worktree given up is checked out again by its owner's next checkout", () => {
+  const given = async (repo: FakeRepo, kept: Worktrees, prepare: (at: string) => void) => {
+    const at = tree(await kept.checkout(ash, { remote, branch: branch("ash") }, null))
+    prepare(at.at)
+    const up = await kept.giveUp(at, null)
+    const again = tree(await kept.checkout(ash, { remote, branch: branch("ash") }, null))
+    const read = await repo.checkout(again.at)
+    if (read.kind !== "checkout") throw new Error(JSON.stringify(read))
+    return { up, again, read: read.checkout, held: (await heldBy(kept)).map((one) => one.owner) }
+  }
+
+  test("removed, with nothing to keep: the same path on the same branch, with nothing ahead", async () => {
+    const repo = served()
+    const seen = await given(repo, over(repo), () => {})
+    expect([seen.up, seen.again, seen.read.ahead, seen.read.changed, seen.held]).toEqual([{ kind: "removed" }, { at: `${ROOT}/${ash}`, branch: branch("ash") }, 0, false, [ash]])
+  })
+
+  test("archived to a ref: the branch it was archived from comes back with its commit, and nothing is left unpushed", async () => {
+    const repo = served()
+    const kept = over(repo)
+    const seen = await given(repo, kept, (at) => { repo.commit(at) })
+    const unpushed = await repo.unpushed(seen.again.at, null)
+    expect([seen.up.kind, seen.read.ahead, unpushed, seen.held]).toEqual(["archived", 1, { kind: "unpushed", commits: [] }, [ash]])
+  })
+
+  test("kept on disk: the same worktree is answered as it is, its uncommitted changes still in it", async () => {
+    const repo = served()
+    const seen = await given(repo, over(repo), (at) => { repo.touch(at) })
+    expect([seen.up, seen.read.changed, seen.held]).toEqual([{ kind: "kept", at: `${ROOT}/${ash}`, why: `${ROOT}/${ash} has changes that are not committed` }, true, [ash]])
+  })
+})

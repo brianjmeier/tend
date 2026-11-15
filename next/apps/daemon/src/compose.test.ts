@@ -1808,3 +1808,78 @@ describe("the archive of ended Tendies, through the daemon's socket", () => {
     expect(other).not.toBe(tendy)
   })
 })
+
+describe("restoring and forgetting an ended Tendy, through the daemon's socket", () => {
+  const openedOn = async (under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+  const archivedOn = async (daemon: Daemon): Promise<readonly string[]> => ((await rpc(daemon, "tendies.archived", daemon.app, {})).body as unknown as readonly ArchivedLine[]).map((one) => one.id)
+  const parentOn = async (daemon: Daemon, tendy: TendyId): Promise<string | null | undefined> => (await linesOf(daemon)).find((one) => one.id === tendy)?.parent
+  const answered = (body: Json): readonly string[] => {
+    const answer = body as unknown as Answer
+    return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind]
+  }
+
+  test("a Tendy with a conversation is ended and restored: it is under its parent and not in the archive, the pulse moves, its next words launch resuming its conversation, a Tendy's credential is refused both verbs, and it stands after a restart", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    const home = await homeOf(first)
+    const tendy = await startBuilder(first)
+    await startBuilder(first)
+    const before = (await firstData(first)).sequence
+    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf" })
+    await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    await rpc(first, "tendies.end", first.app, { tendy, why: "Archived from its row's menu." })
+    const asTendy = [await rpc(first, "tendies.restore", tendyToken(first, 1), { tendy }), await rpc(first, "tendies.forget", tendyToken(first, 1), { tendy })].map((one) => one.status)
+    const restored = await rpc(first, "tendies.restore", first.app, { tendy })
+    const placed = [await parentOn(first, tendy), await archivedOn(first), (await firstData(first)).sequence > before]
+    const launches = first.program.launches().length
+    await rpc(first, "tendies.say", first.app, { tendy, words: "is the jam still there?" })
+    const resumed = first.program.launches().slice(launches).map((plan) => plan.resume?.kind ?? null)
+    await first.stop()
+    const again = await openedOn(under)
+    const kept = [await parentOn(again, tendy), await archivedOn(again)]
+    await again.stop()
+    expect([restored.body, placed, resumed, asTendy, kept]).toEqual([{ kind: "done", done: { restored: tendy } }, [home, [], true], ["continue"], [401, 401], [home, []]])
+  })
+
+  test("a child whose parent ended is refused until the parent is restored, then comes back under it", async () => {
+    const daemon = await openedOn(await scratch())
+    const lead = await startBuilder(daemon)
+    const child = await startOn(daemon, lead, "local")
+    await rpc(daemon, "tendies.end", daemon.app, { tendy: child, why: "done" })
+    await rpc(daemon, "tendies.end", daemon.app, { tendy: lead, why: "done" })
+    const leadName = ((await rpc(daemon, "tendies.archived", daemon.app, {})).body as unknown as readonly ArchivedLine[]).find((one) => one.id === lead)!.name
+    const early = await rpc(daemon, "tendies.restore", daemon.app, { tendy: child })
+    const parent = await rpc(daemon, "tendies.restore", daemon.app, { tendy: lead })
+    const late = await rpc(daemon, "tendies.restore", daemon.app, { tendy: child })
+    const under = await parentOn(daemon, child)
+    await daemon.stop()
+    expect([answered(early.body)[0], answered(early.body)[1]?.endsWith(`grew in ${leadName}, which has ended: restore ${leadName} first`), answered(parent.body), answered(late.body), under]).toEqual(["invalid", true, ["done"], ["done"], lead])
+  })
+
+  test("a forgotten Tendy leaves the archive, its transcript reads as unknown and its name can be taken by a rename, and so after a restart", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    const tendy = await startBuilder(first)
+    const other = await startBuilder(first)
+    const name = await nameOn(first, tendy)
+    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf" })
+    await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    await rpc(first, "tendies.end", first.app, { tendy, why: "done" })
+    const forgotten = await rpc(first, "tendies.forget", first.app, { tendy })
+    const transcript = await rpc(first, "tendies.transcript", first.app, { tendy, at: null })
+    const renamed = await rpc(first, "tendies.rename", first.app, { tendy: other, name })
+    const listed = await archivedOn(first)
+    await first.stop()
+    const again = await openedOn(under)
+    const kept = [await archivedOn(again), (await rpc(again, "tendies.transcript", again.app, { tendy, at: null })).status, await nameOn(again, other)]
+    await again.stop()
+    expect([forgotten.body, transcript.status, renamed.body, listed, kept]).toEqual([{ kind: "done", done: { forgotten: tendy } }, 404, { kind: "done", done: { name } }, [], [[], 404, name]])
+  })
+})

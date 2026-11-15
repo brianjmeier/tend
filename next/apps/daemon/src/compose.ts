@@ -336,7 +336,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 
   const verbs: Verbs = {
     "tendies.say": async (input) => answered(await roster.say(input)),
-    "tendies.transcript": async (input) => answered(await talks.pages(input.tendy).page(input.at)),
+    "tendies.transcript": async (input) => (roster.known(input.tendy) ? answered(await talks.pages(input.tendy).page(input.at)) : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` }),
     "tendies.state": async (input) => answered(roster.state(input.tendy)),
     "tendies.end": async (input, by) => answered(await roster.end(input.tendy, by, input.why)),
     "tendies.stop": async (input, by) => answered(await roster.stop(input.tendy, by)),
@@ -413,6 +413,8 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("tendies.list", "app", async () => joinedLines()),
       procedure("tendies.archived", "app", async () => roster.archived()),
+      procedure("tendies.restore", "app", (input) => roster.restore(input.tendy, PERSON)),
+      procedure("tendies.forget", "app", (input) => roster.forget(input.tendy, PERSON)),
       procedure("asks.list", "app", async () => asks.open()),
       reading("asks.answer", "app", async (input) => {
         const read = await asks.answer(input)
