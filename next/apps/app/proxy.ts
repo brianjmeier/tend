@@ -42,3 +42,13 @@ export const fromThePage = (asked: Asked, port: number): boolean => {
 }
 
 export const DENIED = { error: { kind: "denied", why: "only this page's own requests reach the daemon" } }
+
+export type Closing = { on(event: "close", act: () => void): void }
+
+export type Answering = { readonly writableEnded: boolean; destroy(): void }
+
+export const endsWith = (upstream: Closing, answer: Answering): void => {
+  upstream.on("close", () => {
+    if (!answer.writableEnded) answer.destroy()
+  })
+}

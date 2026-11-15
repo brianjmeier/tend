@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { bearerOf, daemonOf, fromThePage, type Asked } from "./proxy"
+import { bearerOf, daemonOf, endsWith, fromThePage, type Asked } from "./proxy"
 
 describe("where the page's /v1 goes", () => {
   test("both the socket and the credential file are named, as absolute paths", () => {
@@ -68,5 +68,27 @@ describe("whose requests carry the person's credential", () => {
 
   test("no other method does", () => {
     expect(fromThePage({ ...call, method: "PUT" }, PORT)).toBe(false)
+  })
+})
+
+describe("when the daemon's side of a proxied answer closes", () => {
+  const scene = (ended: boolean) => {
+    const closes: (() => void)[] = []
+    const answer = { writableEnded: ended, destroyed: 0, destroy: () => { answer.destroyed += 1 } }
+    endsWith({ on: (_event, act) => { closes.push(act) } }, answer)
+    return { answer, close: () => closes.forEach((act) => act()) }
+  }
+
+  test("an answer still open is cut, so a page following the data stream learns the daemon is gone", () => {
+    const { answer, close } = scene(false)
+    expect(answer.destroyed).toBe(0)
+    close()
+    expect(answer.destroyed).toBe(1)
+  })
+
+  test("an answer that ended in full is left as it is", () => {
+    const { answer, close } = scene(true)
+    close()
+    expect(answer.destroyed).toBe(0)
   })
 })

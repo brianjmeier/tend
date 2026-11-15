@@ -7,7 +7,7 @@ import { defineConfig, type Plugin, type ProxyOptions } from "vite"
 const proxies = (daemon: ReturnType<typeof daemonOf>): Record<string, ProxyOptions> =>
   daemon.kind === "ready" ? { "/v1": proxyTo(daemon.socket, daemon.credential) } : {}
 
-import { DENIED, bearerOf, daemonOf, fromThePage } from "./proxy"
+import { DENIED, bearerOf, daemonOf, endsWith, fromThePage } from "./proxy"
 
 const root = new URL("./", import.meta.url).pathname
 const next = new URL("../../", import.meta.url).pathname
@@ -19,12 +19,14 @@ const single = (header: string | string[] | undefined): string | null => (typeof
 
 const proxyTo = (socket: string, credential: string): ProxyOptions => ({
   target: { socketPath: socket, host: "tend.local", port: 0 } as never,
-  configure: (proxy) =>
+  configure: (proxy) => {
     proxy.on("proxyReq", (request) => {
       request.removeHeader("authorization")
       const text = readCredential(credential)
       if (text !== null) request.setHeader("authorization", bearerOf(text))
-    }),
+    })
+    proxy.on("proxyRes", (upstream, _request, answer) => endsWith(upstream, answer))
+  },
 })
 
 const pageOnly: Plugin = {

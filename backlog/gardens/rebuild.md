@@ -106,7 +106,7 @@ neighbours reviewing.
 | Step | What | Brian |
 |---|---|---|
 | 0 | `next/` with its checks wired; the contracts with a fake and a contract suite each; the acceptance scenarios; the cards this file leaves to step 0 | Reviews the SDK (`defineRole`, `defineTool`) before step 1 |
-| Tracer | One thin slice with real processes: the person types in the garden shell, the daemon starts a Builder in a garden, its rows come back, and one tool call goes through the runtime | Sees it run |
+| Tracer | One thin slice with real processes: the person types in the garden shell, the daemon starts a Builder in a garden, its rows come back, and one tool call goes through the runtime | Nothing: run and checked by the agent, with Claude Code and the page, on 14 November |
 | 1 | What needs only contracts: state, runtime, registry and loader, admission, gate, turns, programs, link, worktrees, most tools | |
 | 2 | Tendies, mail, settings, templates, machines, the shell and its regions, the first roles | |
 | 3 | Gardens, boards, listeners, asks, the PR roles | |
@@ -115,8 +115,9 @@ neighbours reviewing.
 ## The tracer
 
 One thin slice through every layer, with real processes. It is done when
-`next/tests/tracer/tracer.test.ts` passes and Brian has seen it run with
-Claude Code. It arms no acceptance scenario: each module here is a thin
+`next/tests/tracer/tracer.test.ts` passes and it has been run with Claude
+Code and the page. Brian's word on 14 November: the agent tests and
+verifies, he is not the one who looks. It arms no acceptance scenario: each module here is a thin
 slice, and the module's own step finishes it.
 
 **What runs.** Four processes.
@@ -187,7 +188,7 @@ own permissions comes back with the gate's hook, not before.
 | Module | In the tracer | Left to its step |
 |---|---|---|
 | `scope` | The daemon's one Effect runtime and its scopes (from `apps/daemon/src/runtime/daemon-runtime.ts`), trimmed to the phases this daemon has | The shutdown budget |
-| `serve` | The four routes, the credentials, the decoders at the door | Idempotent calls, the tools-changed stream, forwarding to another machine, a heartbeat on the data stream so the app notices a daemon that died without closing it |
+| `serve` | The four routes, the credentials, the decoders at the door | Idempotent calls, the tools-changed stream, forwarding to another machine |
 | `registry` | Tools and roles read once from `--code` | Building, reloading, the source journal |
 | `runtime` | One call: the role picks it, the supervisors over the Tendy rule, the action runs under its deadline. No supervisor is picked in the tracer | Listeners, published values, the other verbs, runs that are listed and cancelled |
 | `tendies` | The roster in memory: the Gardener in Home, and the Tendies started under it | State on disk, ending, moving, the archive |
