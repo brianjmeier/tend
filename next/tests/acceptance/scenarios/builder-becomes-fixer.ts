@@ -22,6 +22,7 @@ export const builderBecomesFixer: Scenario = {
     "conversations/mail",
     "gardens/gardens",
   ],
+  waitsFor: [],
   daemons: "one",
   run: async (daemons) => {
     const home = daemons.daemon(0)
@@ -46,11 +47,11 @@ export const builderBecomesFixer: Scenario = {
 
     const fixerWords = await home.call("roles.words", { role: role("fixer") }, PERSON)
     expect(fixerWords.tools).toContain("shelf.count")
-    expect(doneWith(await callAs(home, builder, "shelf.count", {}), "count")).toBe(0)
-    expect((await callAs(home, builder, "shelf.put", { item: "jam" })).kind).toBe("refused")
 
     expect(await home.call("tendies.say", { tendy: builder, words: "Fix what the review found." }, PERSON)).toMatchObject({ kind: "done" })
     const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "Fixing what the review found."))
+    expect(doneWith(await callAs(home, builder, "shelf.count", {}), "count")).toBe(0)
+    expect((await callAs(home, builder, "shelf.put", { item: "jam" })).kind).toBe("refused")
     expect(agentSaid(rows, "Built the faster checkout.")).toBe(true)
     expect(agentSaid(rows, "Fixing what the review found.")).toBe(true)
     const relaunched = program.launches().slice(2)

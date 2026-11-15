@@ -26,6 +26,7 @@ export const roleCodeReloads: Scenario = {
     "conversations/turns",
     "gardens/gardens",
   ],
+  waitsFor: [],
   daemons: "one",
   run: async (daemons) => {
     const home = daemons.daemon(0)

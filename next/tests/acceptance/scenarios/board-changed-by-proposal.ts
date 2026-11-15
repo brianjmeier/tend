@@ -18,6 +18,7 @@ export const boardChangedByProposal: Scenario = {
   name: "board-changed-by-proposal",
   proves: "Home's board is changed by proposing a region and keeping it; no code changes.",
   needs: ["state/state", "state/boot", "link/serve", "gardens/gardens", "gardens/boards"],
+  waitsFor: [],
   daemons: "one",
   run: async (daemons) => {
     const home = daemons.daemon(0)

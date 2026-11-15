@@ -37,7 +37,7 @@ const tinyHarness = (seen: Seen): Harness => ({
 
 const seen = (): Seen => ({ composed: [], stopped: [] })
 
-const tiny = (needs: readonly ModuleId[], daemons: "one" | "two", run: Scenario["run"]): Scenario => ({ name: "tiny", proves: "The arming rule holds.", needs, daemons, run })
+const tiny = (needs: readonly ModuleId[], daemons: "one" | "two", run: Scenario["run"]): Scenario => ({ name: "tiny", proves: "The arming rule holds.", needs, waitsFor: [], daemons, run })
 
 describe("the arming rule", () => {
   test("an armed scenario runs once on fresh daemons, and they are stopped after", async () => {
@@ -47,8 +47,8 @@ describe("the arming rule", () => {
     expect(arming.kind).toBe("armed")
     if (arming.kind === "armed") await arming.run()
     expect(runs).toBe(1)
-    expect(watched.composed.map((fakes) => String(fakes.machine))).toEqual(["mac"])
-    expect(watched.stopped).toEqual(["mac"])
+    expect(watched.composed.map((fakes) => String(fakes.machine))).toEqual(["local"])
+    expect(watched.stopped).toEqual(["local"])
   })
 
   test("an armed scenario that fails fails its test, and its daemons are still stopped", async () => {
@@ -56,7 +56,22 @@ describe("the arming rule", () => {
     const arming = arm(tiny([], "one", async () => { throw new Error("the tiny scenario failed") }), tinyHarness(watched), [])
     expect(arming.kind).toBe("armed")
     if (arming.kind === "armed") await expect(arming.run()).rejects.toThrow("the tiny scenario failed")
-    expect(watched.stopped).toEqual(["mac"])
+    expect(watched.stopped).toEqual(["local"])
+  })
+
+  test("a scenario that leaves a turn it played unprompted fails at the end, and its daemons are still stopped", async () => {
+    const watched = seen()
+    const arming = arm(tiny([], "one", async (daemons) => { daemons.program(0).play([{ kind: "say", text: "Nobody asked." }]) }), tinyHarness(watched), [])
+    expect(arming.kind).toBe("armed")
+    if (arming.kind === "armed") await expect(arming.run()).rejects.toThrow("tiny ended with its script unplayed: local's program was given 1 turn(s) to play that no prompt ever took")
+    expect(watched.stopped).toEqual(["local"])
+  })
+
+  test("a scenario with every module wired still waits on what it names beyond the module map, after the modules", () => {
+    const scenario: Scenario = { ...tiny(["runtime/gate"], "one", async () => {}), waitsFor: ["a far Tendy's call through Home"] }
+    expect(arm(scenario, tinyHarness(seen()), ["runtime/gate"])).toEqual({ kind: "waits", on: "a far Tendy's call through Home" })
+    expect(arm(scenario, tinyHarness(seen()), [])).toEqual({ kind: "waits", on: "runtime/gate, a far Tendy's call through Home" })
+    expect(arm(scenario, null, [])).toEqual({ kind: "waits", on: "runtime/gate, a far Tendy's call through Home, the harness" })
   })
 
   test("an unarmed scenario is not run, and says every module it waits on in the order it names them", () => {
@@ -81,18 +96,18 @@ describe("the arming rule", () => {
     const arming = arm(
       tiny([], "two", async (daemons) => {
         shared.push(daemons.world(0).world.clock === daemons.world(1).world.clock, daemons.clock() === daemons.world(0).clock)
-        shared.push(daemons.program(0) !== daemons.program(1), daemons.machine(0) === "mac", daemons.machine(1) === "devbox")
+        shared.push(daemons.program(0) !== daemons.program(1), daemons.machine(0) === "local", daemons.machine(1) === "devbox")
       }),
       tinyHarness(watched),
       [],
     )
     if (arming.kind === "armed") await arming.run()
     expect(shared).toEqual([true, true, true, true, true])
-    expect(watched.composed.map((fakes) => String(fakes.machine))).toEqual(["devbox", "mac"])
+    expect(watched.composed.map((fakes) => String(fakes.machine))).toEqual(["devbox", "local"])
     expect(watched.composed.map((fakes) => fakes.reaches.map(String))).toEqual([[], ["devbox"]])
     expect(watched.composed[0]?.pipe).toBe(watched.composed[1]!.pipe)
     expect(watched.composed[0]?.repo).toBe(watched.composed[1]!.repo)
-    expect(watched.stopped).toEqual(["mac", "devbox"])
+    expect(watched.stopped).toEqual(["local", "devbox"])
   })
 
   test("each daemon's files hold the scenarios' role and tool code as it is on disk", async () => {

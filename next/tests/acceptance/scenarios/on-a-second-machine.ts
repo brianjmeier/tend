@@ -25,8 +25,8 @@ export const onASecondMachine: Scenario = {
     "tendies/worktrees",
     "conversations/turns",
     "gardens/gardens",
-    "gardens/boards",
   ],
+  waitsFor: ["a far Tendy's call reaching it through Home: tools.call runs only on the daemon whose run holds the credential", "a second daemon in the acceptance harness"],
   daemons: "two",
   run: async (daemons) => {
     const mac = daemons.daemon(0)

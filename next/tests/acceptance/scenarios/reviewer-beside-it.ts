@@ -21,8 +21,8 @@ export const reviewerBesideIt: Scenario = {
     "conversations/turns",
     "conversations/mail",
     "gardens/gardens",
-    "gardens/boards",
   ],
+  waitsFor: [],
   daemons: "one",
   run: async (daemons) => {
     const home = daemons.daemon(0)

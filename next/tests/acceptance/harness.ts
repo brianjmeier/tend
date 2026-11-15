@@ -30,7 +30,7 @@ export type Harness = {
   compose(world: World, install: Install, fakes: Fakes, code: Code): Promise<Daemon>
 }
 
-export const MACHINES = ["mac", "devbox"] as const
+export const MACHINES = ["local", "devbox"] as const
 
 export const PROGRAM = ProgramName.spelled("claude-code")
 
@@ -80,7 +80,31 @@ const written = async (files: Files, texts: readonly (readonly [string, Uint8Arr
   }
 }
 
-type Machine = { readonly id: MachineId; readonly world: FakeWorld; readonly install: Install; readonly program: FakeProgram; readonly daemon: Daemon }
+type Machine = { readonly id: MachineId; readonly world: FakeWorld; readonly install: Install; readonly program: Counted; readonly daemon: Daemon }
+
+type Counted = { readonly program: FakeProgram; readonly played: () => number }
+
+const counted = (program: FakeProgram): Counted => {
+  let played = 0
+  return {
+    program: {
+      ...program,
+      play: (turn) => {
+        played += 1
+        program.play(turn)
+      },
+    },
+    played: () => played,
+  }
+}
+
+const unplayedOn = (machine: Machine): readonly string[] => {
+  const prompted = machine.program.program.deliveries().filter((delivery) => delivery.mode === "prompt").length
+  const played = machine.program.played()
+  if (played > prompted) return [`${machine.id}'s program was given ${played - prompted} turn(s) to play that no prompt ever took`]
+  if (prompted > played) return [`${machine.id}'s program took ${prompted - played} prompt(s) the scenario gave it no turn for`]
+  return []
+}
 
 export type Daemons = {
   daemon(at: number): Daemon
@@ -90,6 +114,7 @@ export type Daemons = {
   pipe(): FakePipe
   repo(): FakeRepo
   clock(): ManualClock
+  unplayed(): readonly string[]
   stop(): Promise<void>
 }
 
@@ -110,9 +135,9 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
     const world = onClock(clock)
     await written(world.files, texts)
     const install = installUnder(`/machines/${id}`)
-    const program = fakeProgram(PROGRAM, CAN, world.world)
+    const program = counted(fakeProgram(PROGRAM, CAN, world.world))
     const reaches = at === 0 ? ids.slice(1) : []
-    const daemon = await harness.compose(world.world, install, { machine: id, program, pipe, repo, reaches }, CODE)
+    const daemon = await harness.compose(world.world, install, { machine: id, program: program.program, pipe, repo, reaches }, CODE)
     machines.unshift({ id, world, install, program, daemon })
   }
   const machine = (at: number): Machine => {
@@ -122,12 +147,13 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
   }
   return {
     daemon: (at) => machine(at).daemon,
-    program: (at) => machine(at).program,
+    program: (at) => machine(at).program.program,
     world: (at) => machine(at).world,
     machine: (at) => machine(at).id,
     pipe: () => pipe,
     repo: () => repo,
     clock: () => clock,
+    unplayed: () => machines.flatMap(unplayedOn),
     stop: async () => {
       for (const each of machines) await each.daemon.stop()
     },

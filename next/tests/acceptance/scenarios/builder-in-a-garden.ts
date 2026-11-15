@@ -21,8 +21,8 @@ export const builderInAGarden: Scenario = {
     "tendies/worktrees",
     "conversations/turns",
     "gardens/gardens",
-    "gardens/boards",
   ],
+  waitsFor: [],
   daemons: "one",
   run: async (daemons) => {
     const home = daemons.daemon(0)

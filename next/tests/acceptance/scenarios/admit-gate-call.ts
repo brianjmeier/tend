@@ -26,6 +26,7 @@ export const admitGateCall: Scenario = {
     "conversations/asks",
     "gardens/gardens",
   ],
+  waitsFor: ["the ruling on whether a supervisor asks the person (backlog/gardens/rebuild.md): the daemon refuses safety's ask as unreachable"],
   daemons: "one",
   run: async (daemons) => {
     const home = daemons.daemon(0)
