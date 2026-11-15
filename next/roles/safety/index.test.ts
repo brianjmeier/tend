@@ -84,7 +84,7 @@ describe("Safety, picked over a garden, judges each call of its Tendies by code,
     ] as never)
   })
 
-  test("the reviewer picks only its verdict, wears no skill, starts nobody and works in a folder", () => {
+  test("the reviewer picks only its verdict, wears no skill, starts nobody, works in a folder, and its board shows its conversation", () => {
     expect([reviewer.id, reviewer.tools, reviewer.skills, reviewer.settings, reviewer.helpers, reviewer.supervisedBy, reviewer.template, reviewer.worksIn]).toEqual([
       "safety-reviewer",
       ["safety-rules.verdict"],
@@ -92,7 +92,7 @@ describe("Safety, picked over a garden, judges each call of its Tendies by code,
       [],
       [],
       [],
-      "blank",
+      "garden",
       { kind: "folder" },
     ] as never)
   })

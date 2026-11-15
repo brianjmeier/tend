@@ -8,7 +8,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "blank",
+  template: "garden",
   helpers: [],
   supervisedBy: [],
   worksIn: { kind: "folder" },
