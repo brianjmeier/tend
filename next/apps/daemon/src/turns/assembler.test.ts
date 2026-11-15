@@ -32,6 +32,20 @@ describe("the assembler", () => {
     expect(made.resting()).toBe(true)
   })
 
+  test("a call that ran and failed shows failed, and one kept from running shows blocked", () => {
+    const { rows } = rowsOf([
+      { kind: "turn-started" },
+      { kind: "item-opened", item: itemRef("item-1"), what: { kind: "command", line: "false" } },
+      { kind: "item-closed", item: itemRef("item-1"), outcome: { kind: "failed", why: "Exit code 1" } },
+      { kind: "item-opened", item: itemRef("item-2"), what: { kind: "command", line: "rm -r /" } },
+      { kind: "item-closed", item: itemRef("item-2"), outcome: { kind: "blocked", why: "the gate refused it" } },
+    ])
+    expect(rows).toEqual([
+      { kind: "tool", tool: "command", outcome: "failed" },
+      { kind: "tool", tool: "command", outcome: "blocked" },
+    ])
+  })
+
   test("an item still open shows nothing, and an exit closes it blocked", () => {
     const { made, rows } = rowsOf([{ kind: "turn-started" }, { kind: "item-opened", item: itemRef("item-1"), what: { kind: "tool", tool: "shelf_peek" } }])
     expect(rows).toEqual([])

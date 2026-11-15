@@ -63,6 +63,19 @@ describe("a transcript", () => {
     expect((await fresh.page(null)).rows.length).toBe(3)
   })
 
+  test("a file kept before tool rows could fail still reads, and a failed tool row reads back failed", async () => {
+    const files = memFiles()
+    const before = `{"at":"${AT}","row":{"kind":"tool","tool":"command","outcome":"done"}}\n{"at":"${AT}","row":{"kind":"tool","tool":"shelf.put","outcome":"blocked"}}\n`
+    await files.writePrivate(PATH, new TextEncoder().encode(before))
+    const kept = transcript(files, manualClock(FAKE_START), PATH)
+    await kept.append([{ kind: "tool", tool: "command", outcome: "failed" }])
+    expect((await transcript(files, manualClock(FAKE_START), PATH).page(null)).rows.map((row) => row.row)).toEqual([
+      { kind: "tool", tool: "command", outcome: "done" },
+      { kind: "tool", tool: "shelf.put", outcome: "blocked" },
+      { kind: "tool", tool: "command", outcome: "failed" },
+    ])
+  })
+
   test("a row that does not read is a note saying so, and the rest still read", async () => {
     const files = memFiles()
     await files.writePrivate(PATH, new TextEncoder().encode(`not json\n${rowLine(AT, { kind: "agent", words: "fine" })}`))

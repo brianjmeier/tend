@@ -2,7 +2,7 @@ import { at, json, list, nullable, struct, text, union, whole, words, type At, t
 import { hand, type Hand } from "./answer"
 import { TendyId } from "./ids"
 
-export type ToolOutcome = "done" | "blocked"
+export type ToolOutcome = "done" | "failed" | "blocked"
 
 export type TranscriptRow =
   | { readonly kind: "person"; readonly words: string }
@@ -14,7 +14,7 @@ export type TranscriptRow =
 export const transcriptRow = union<TranscriptRow>({
   person: { words: text },
   agent: { words: text },
-  tool: { tool: text, outcome: words<ToolOutcome>(["done", "blocked"]) },
+  tool: { tool: text, outcome: words<ToolOutcome>(["done", "failed", "blocked"]) },
   mail: { from: hand, words: text },
   note: { words: text, detail: json },
 })

@@ -1,4 +1,4 @@
-import type { TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { ToolOutcome, TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { ItemKind, ItemRef, ProgramEvent } from "../../../../packages/programs/src/index"
 
 type Slot =
@@ -23,7 +23,7 @@ const toolNamed = (what: ItemKind, callOf: (programTool: string) => string): str
 const opened = (what: ItemKind, callOf: (programTool: string) => string): Slot =>
   what.kind === "message" ? { kind: "agent", words: "" } : { kind: "tool", tool: toolNamed(what, callOf), background: what.kind === "agent" }
 
-const shown = (slot: Slot, outcome: "done" | "blocked"): TranscriptRow =>
+const shown = (slot: Slot, outcome: ToolOutcome): TranscriptRow =>
   slot.kind === "agent" ? { kind: "agent", words: slot.words } : { kind: "tool", tool: slot.tool, outcome }
 
 export const assembler = (callOf: (programTool: string) => string): Assembler => {

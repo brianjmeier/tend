@@ -13,6 +13,16 @@
     "outcome": "done"
   },
   {
+    "kind": "tool",
+    "tool": "command",
+    "outcome": "failed"
+  },
+  {
+    "kind": "tool",
+    "tool": "shelf.drop",
+    "outcome": "blocked"
+  },
+  {
     "kind": "mail",
     "from": {
       "kind": "tendy",
