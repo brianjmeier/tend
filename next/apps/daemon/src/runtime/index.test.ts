@@ -33,6 +33,7 @@ const composed = async (picks: Picks) => {
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const runner = runtime({
     world,
+    machine: localMachine(),
     registry: () => loaded.registry,
     lookup: fakeLookup(roster),
     picks: () => picks,

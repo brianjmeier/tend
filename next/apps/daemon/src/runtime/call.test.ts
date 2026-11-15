@@ -219,6 +219,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
   const reports: string[] = []
   const calls = runtime({
     world: fake.world,
+    machine: localMachine(),
     registry: () => registry,
     lookup: fakeLookup(roster),
     picks: () => picks,

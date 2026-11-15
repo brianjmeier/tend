@@ -179,7 +179,10 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     expect(held.written.body).toEqual({ kind: "done", done: { written: "gate.safety" } })
     expect(held.listed).toEqual({
       status: 200,
-      body: [{ setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true }],
+      body: [
+        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true },
+        { setting: { id: "machines.linked", path: [], label: "The machines this one links to, each by its name and the ssh host that reaches it", value: {}, control: { kind: "json" } }, chosen: false },
+      ],
     })
   })
 })

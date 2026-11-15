@@ -1,4 +1,4 @@
-import { closest, CORE_SOURCES, SettingId, type GateAnswer, type Hand, type ListedSetting, type ProgramCall, type TendyId } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, HOME_MACHINE, SettingId, writeAt, type Answer, type GateAnswer, type Hand, type Json, type ListedSetting, type ProgramCall, type TendyId } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -7,9 +7,13 @@ import type { SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, type Gated, type Roster } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installForHome, type System } from "../../../packages/world/src/install"
-import { localMachine, type World } from "../../../packages/world/src/index"
+import type { MachineId, World } from "../../../packages/world/src/index"
 import { loadCode, type Build } from "./loader/index"
-import { mail } from "./mail/index"
+import { farServed, serveFar } from "./machines/far"
+import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
+import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
+import { openHere } from "./machines/take-over"
+import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
 import type { Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
@@ -20,7 +24,8 @@ import type { DaemonRuntime } from "./scope/daemon-runtime"
 import type { Report } from "./scope/task"
 import { procedure, reading, serve } from "./serve/index"
 import { pulse } from "./serve/pulse"
-import { declarationsOf, settingsOn, type Declarations, type Listed, type SecretStore } from "./settings/index"
+import { declarationsOf, settingsOn, type Declarations, type Listed, type Scope, type SecretStore } from "./settings/index"
+import { holderLine, holderWords, type Holder } from "./state/holder"
 import { openWriter } from "./state/index"
 import { templates } from "./templates/index"
 import { openTendies } from "./tendies/index"
@@ -35,7 +40,8 @@ export type Composition = {
   readonly build: Build
   readonly report: Report
   readonly repo: Repo
-  readonly holder: string
+  readonly holder: Holder
+  readonly machine: ThisMachine
   readonly under: string
   readonly code: string
   readonly home: string
@@ -56,7 +62,7 @@ const CREDENTIAL_BYTES = 32
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
-const TEND_SETTINGS: readonly SettingDecl[] = [{ id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] } }]
+const TEND_SETTINGS: readonly SettingDecl[] = [{ id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] } }, LINKED_SETTING]
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 
@@ -115,13 +121,24 @@ export const gatedOf = (call: ProgramCall): Read => {
 
 const PERSON: Hand = { kind: "person" }
 
+const valueOf = (read: SettingValue | null): Json => (read === null ? {} : (read.chosen ?? read.default))
+
+const writtenValue = (read: SettingValue | null, path: readonly string[], value: Json | null): Json | null => {
+  if (path.length === 0) return value ?? read?.default ?? null
+  return writeAt(valueOf(read), path, value ?? null)
+}
+
+const NO_FRAMES = async function* () {}
+
 export const compose = async (composition: Composition): Promise<Composed> => {
-  const { world, runtime, program, helper, build, report, repo, holder, under, code, home, system, models: modelSettings, secrets } = composition
+  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, system, models: modelSettings, secrets } = composition
+  const machine = machineOf(here)
   const refusal = await refusedUnder(world, under, home, system)
   if (refusal !== null) return { kind: "refused", why: refusal }
   const state = `${under}/state`
-  const opened = await openWriter(world, state, holder, [])
-  if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${opened.holder}: another daemon runs on this folder` }
+  const opened = await openHere(here, () => openWriter(world, state, holderLine(holder), []), world.clock)
+  if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
+  if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
   const writer = opened.writer
   let calls: Runtime | null = null
@@ -159,6 +176,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const changes = pulse()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
+  const machines = machinesHere(here, { world, report, life: life.signal })
   const choices = models({ world, writer, ...modelSettings })
   const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
@@ -178,6 +196,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   })
   const opening = await openTendies({
     world,
+    machine,
     writer,
     registry,
     program: program.name,
@@ -194,7 +213,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
   const roster = opening.tendies
-  const settings = settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(roster.roster(), garden), home: roster.home, secrets, homeAlone: [], gardenAlone: [GATE_SAFETY] })
+  const settings = settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(roster.roster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
   const kept = templates({ writer, catalogue: CORE_SOURCES })
   const lookup = rosterLookup(roster.roster, roster.ended, changes, report)
   const letters = mail({
@@ -203,11 +222,11 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     roles: { roles: () => registry().roles().map((info) => info.id) },
     conversations: talks,
     wake: roster.wake,
-    links: () => null,
+    links: machines.link,
     writer,
     under: `${under}/mail`,
-    machine: localMachine(),
-    home: localMachine(),
+    machine,
+    home: HOME_MACHINE as MachineId,
     life: life.signal,
     report,
   })
@@ -227,6 +246,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   carried = letters.courier(unrouting.signal).catch((error: unknown) => report("carrying mail", error))
   const running = callRuntime({
     world,
+    machine,
     registry,
     lookup,
     picks: roster.picks,
@@ -236,12 +256,42 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     writer,
     repo,
     report,
-    start: (by, parent, role, brief) => roster.start({ role, parent, brief, machine: localMachine() }, by),
+    start: (by, parent, role, brief) => roster.start({ role, parent, brief, machine }, by),
     end: (by, tendy) => roster.end(tendy, by),
     setting: (garden, id) => settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
   })
   calls = running
+
+  const writeSetting = async (at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+    if (id !== MACHINES_LINKED || at.kind !== "home") return settings.write(at, id, path, value)
+    const whole = writtenValue(settings.read(roster.home, id), path, value)
+    const refusal = whole === null ? null : machines.refusal(whole)
+    if (refusal !== null) return refused("invalid", refusal)
+    const written = await settings.write(at, id, path, value)
+    if (written.kind !== "done") return written
+    const followed = await machines.follow(valueOf(settings.read(roster.home, id)))
+    return followed.kind === "refused" ? followed : written
+  }
+
+  const farLife = new AbortController()
+  runtime.scope("serve").own(() => farLife.abort())
+  const far = await serveFar(
+    {
+      machine,
+      credential: handedCredential(here),
+      socket: `${under}/link.sock`,
+      served: farServed({
+        [MAIL_DELIVER]: async (by, input) => ({ kind: "answered", value: await letters.deliver(by, input) }),
+        [MAIL_COLLECT]: async (by, input) => ({ kind: "answered", value: await letters.collect(by, input) }),
+      }, NO_FRAMES),
+    },
+    world,
+    report,
+    farLife.signal,
+  )
+  if (far.kind === "refused") return { kind: "refused", why: `the link socket ${under}/link.sock: ${far.why}` }
+  await machines.start(valueOf(settings.read(roster.home, MACHINES_LINKED)))
 
   const closing = new AbortController()
   const door = serve({
@@ -255,8 +305,10 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("settings.write", "app", async (input) => {
         const listed = roster.roster().entries
         if (getTendy(roster.roster(), input.tendy) === null) return refused({ kind: "unknown", closest: closest(input.tendy, listed.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`)
-        return settings.write(input.tendy === roster.home ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.path, input.value)
+        return writeSetting(input.tendy === roster.home ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.path, input.value)
       }),
+      procedure("machines.links", "app", async () => machines.links()),
+      procedure("machines.press", "app", (input) => machines.press(input)),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("tendies.list", "app", async () => roster.lines()),

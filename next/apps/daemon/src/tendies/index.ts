@@ -34,7 +34,7 @@ import { CredentialName, Effort, resumeToken, type Credential, type Route } from
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
-import { localMachine, type World } from "../../../../packages/world/src/index"
+import type { MachineId, World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { Runs } from "../runs/index"
@@ -45,6 +45,7 @@ import type { Conversations, Delivered } from "../turns/index"
 
 export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
+  readonly machine: MachineId
   readonly writer: Writer
   readonly registry: () => Registry
   readonly program: ProgramName
@@ -189,8 +190,7 @@ const found = (writer: Writer): Found => {
 }
 
 export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {
-  const { world, writer, report } = options
-  const machine = localMachine()
+  const { world, writer, report, machine } = options
   const at = (): At => new Date(world.clock.now()).toISOString()
   const read = found(writer)
   const gardener = options.registry().role(GARDENER)
@@ -220,8 +220,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: number, report: Report): Tendies => {
-  const { world, writer, registry, program, models, runs, conversations, forget, touched } = options
-  const machine = localMachine()
+  const { world, writer, registry, program, models, runs, conversations, forget, touched, machine } = options
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)

@@ -1,0 +1,95 @@
+import { closest, HOME_MACHINE, type Answer, type Json, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
+import type { Pipe } from "../../../../packages/pipe/src/index"
+import { done, refused } from "../../../../packages/tend/src/answers"
+import type { MachineId, World } from "../../../../packages/world/src/index"
+import { mintLinkCredential, type Link, type LinkCredential } from "../link/index"
+import type { Report } from "../scope/task"
+import { MACHINES_LINKED, readLinked } from "./linked"
+import { linking } from "./linking"
+import type { FarCommand } from "./start"
+
+export type Told = { readonly kind: "told"; readonly far: FarCommand; readonly reach: (alias: string) => Pipe } | { readonly kind: "not-told" }
+
+export type ThisMachine =
+  | { readonly kind: "home"; readonly far: Told }
+  | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void }
+
+export const machineOf = (here: ThisMachine): MachineId => (here.kind === "home" ? (HOME_MACHINE as MachineId) : here.machine)
+
+export type Machines = {
+  link(machine: MachineId): Link | null
+  refusal(value: Json): string | null
+  follow(value: Json): Promise<Answer>
+  start(value: Json): Promise<void>
+  links(): readonly MachineLink[]
+  press(pressed: MachinePress): Promise<Answer>
+}
+
+export type MachinesOptions = {
+  readonly world: Pick<World, "clock" | "ids" | "random">
+  readonly report: Report
+  readonly life: AbortSignal
+}
+
+const UNTOLD = "this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"
+
+const AT_START = `${MACHINES_LINKED} as it stands is not followed`
+
+const shapeRefusal = (value: Json): string | null => {
+  const read = readLinked(value)
+  return read.kind === "refused" ? read.why : null
+}
+
+const told = (far: Extract<Told, { readonly kind: "told" }>, options: MachinesOptions): Machines => {
+  const { world, report, life } = options
+  const linked = linking({ credential: mintLinkCredential(world), reach: far.reach, far: far.far, world, report, life })
+  return {
+    link: linked.link,
+    refusal: shapeRefusal,
+    follow: linked.follow,
+    start: async (value) => {
+      const followed = await linked.follow(value)
+      if (followed.kind === "refused") report(AT_START, new Error(followed.refusal.why))
+    },
+    links: linked.links,
+    press: linked.press,
+  }
+}
+
+const untoldRefusal = (value: Json): string | null => {
+  const read = readLinked(value)
+  if (read.kind === "refused") return read.why
+  return read.linked.size > 0 ? `${MACHINES_LINKED} names ${[...read.linked.keys()].join(", ")}, but ${UNTOLD}` : null
+}
+
+const untold = (report: Report): Machines => ({
+  link: () => null,
+  refusal: untoldRefusal,
+  follow: async () => done("linked", []),
+  start: async (value) => {
+    const why = untoldRefusal(value)
+    if (why !== null) report(AT_START, new Error(why))
+  },
+  links: () => [],
+  press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),
+})
+
+const elsewhere = (machine: MachineId): Machines => {
+  const away = `links run from Home, and this daemon is ${machine}'s`
+  return {
+    link: () => null,
+    refusal: () => `${MACHINES_LINKED} is not written here: ${away}`,
+    follow: async () => refused("invalid", `${MACHINES_LINKED} is not followed here: ${away}`),
+    start: async () => undefined,
+    links: () => [],
+    press: async (pressed) => refused("invalid", `${pressed.machine} is not pressed here: ${away}`),
+  }
+}
+
+export const machinesHere = (here: ThisMachine, options: MachinesOptions): Machines => {
+  if (here.kind === "linked") return elsewhere(here.machine)
+  if (here.far.kind === "told") return told(here.far, options)
+  return untold(options.report)
+}
+
+export const handedCredential = (here: ThisMachine): LinkCredential | null => (here.kind === "linked" ? here.credential : null)

@@ -6,14 +6,18 @@ import { join, resolve } from "node:path"
 import { GARDENER, ModelId, ProgramName, startedBy, type Answer, type Json, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
+import { fakePipe } from "../../../packages/pipe/src/fake"
+import type { Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
 import type { Data } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock, type ManualClock } from "../../../packages/world/src/fake"
-import type { Command, Output, World } from "../../../packages/world/src/index"
+import type { Command, MachineId, Output, World } from "../../../packages/world/src/index"
 import { installForHome } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, GATE_SAFETY, NO_MODEL_SETTINGS, safetyOf, type Composed, type ModelSettings } from "./compose"
 import { BEAT_MS, type Build } from "./loader/index"
+import { handedLinkCredential, link, mintLinkCredential, serveLink, type LinkCredential } from "./link/index"
+import type { ThisMachine } from "./machines/here"
 import { ANYTHING, LadderName, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
 import { TOKEN_VARIABLE } from "./runs/index"
@@ -28,6 +32,8 @@ const imported: Build = async (_code, entries) => ({ kind: "built", modules: new
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" } }
 const folders: string[] = []
+const HOLDER = { pid: 1, words: "the compose test" }
+const UNTOLD: ThisMachine = { kind: "home", far: { kind: "not-told" } }
 
 afterAll(async () => {
   await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
@@ -78,7 +84,7 @@ const startedOn = async (world: World, code: string, build: (under: string) => B
   const under = await scratch()
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), can, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
 }
@@ -334,7 +340,7 @@ describe("where the daemon may run", () => {
       [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
         const runtime = createDaemonRuntime()
         const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
         await runtime.dispose()
         return composed.kind
       }),
@@ -365,7 +371,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(STAND_IN, NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }
   }
@@ -462,7 +468,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const world = { ...helperStandIn(realWorld()), clock: manualClock(FAKE_START) }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(STAND_IN, NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -596,7 +602,7 @@ const composedOn = async (code: string, reports: string[]) => {
   const world = { ...helperStandIn(realWorld()), clock }
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+  const composed = await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
   return { under, clock, world, runtime, program, composed }
 }
 
@@ -639,7 +645,7 @@ describe("the composed daemon reads and serves settings", () => {
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
     expect([before.body, written.body, after.body]).toEqual([{ kind: "done", done: { colour: "grey" } }, { kind: "done", done: { written: "post.colour" } }, { kind: "done", done: { colour: "blue" } }])
-    expect(listedOf(listed.body)).toEqual([["gate.safety", "reviewing", false], ["post.colour", "blue", true]])
+    expect(listedOf(listed.body)).toEqual([["gate.safety", "reviewing", false], ["machines.linked", {}, false], ["post.colour", "blue", true]])
   })
 
   test("settings.write at a garden other than Home writes there: that garden lists it chosen and Home's does not; a value the field cannot take, a Tendy off the roster and a Tendy's own credential are refused", async () => {
@@ -656,8 +662,8 @@ describe("the composed daemon reads and serves settings", () => {
     await daemon.stop()
     expect(kindOfBody(written.body)).toBe("done")
     expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
-      [["gate.safety", "reviewing", false], ["post.colour", "blue", true]],
-      [["gate.safety", "reviewing", false], ["post.colour", "grey", false]],
+      [["gate.safety", "reviewing", false], ["machines.linked", {}, false], ["post.colour", "blue", true]],
+      [["gate.safety", "reviewing", false], ["machines.linked", {}, false], ["post.colour", "grey", false]],
     ])
     expect([kindOfBody(wrong.body), kindOfBody(nobody.body), nobodyListed.body, asTendy.status]).toEqual(["refused invalid", "refused unknown", [], 401])
   })
@@ -693,7 +699,7 @@ describe("the composed daemon reads and serves settings", () => {
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
-    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "post.colour"]])
+    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "machines.linked", "post.colour"]])
   })
 })
 
@@ -758,5 +764,132 @@ describe("the composed daemon carries mail", () => {
     await daemon.stop()
     expect([mailed.body, delivered]).toEqual([{ kind: "done", done: { mailed: receiver } }, [`Mail from poster 1 (${sender}):\n\nthe shelf is ready`]])
     expect(kindOfBody(late.body)).toBe("refused gone")
+  })
+})
+
+const DEVBOX = "devbox" as MachineId
+const FAR_COMMAND = { helper: ["/stand-in/bun", "/stand-in/helper/main.ts"], daemon: ["/stand-in/bun", "/stand-in/daemon/main.ts"], log: "/stand-in/daemon.log" }
+const DONE_OUTPUT: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
+
+type Reached = { readonly aliases: string[]; readonly life: AbortController; reach(alias: string): Pipe }
+
+const farStandIn = (): Reached => {
+  const aliases: string[] = []
+  const life = new AbortController()
+  const pipe = fakePipe()
+  pipe.shell(DEVBOX, (script) => {
+    const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
+    if (handed !== null) void serveLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
+    return DONE_OUTPUT
+  })
+  return { aliases, life, reach: (alias) => { aliases.push(alias); return pipe } }
+}
+
+const composedAs = async (machine: ThisMachine, under: string, reports: string[]) => {
+  const runtime = createDaemonRuntime()
+  const world = helperStandIn(realWorld())
+  const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+  const composed = await compose({ world, runtime, program, helper: HELPER, build: imported, report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: fakeRepo(), holder: HOLDER, machine, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+  return { runtime, composed, program }
+}
+
+const daemonOf = async (made: Awaited<ReturnType<typeof composedAs>>, under: string): Promise<Daemon> => {
+  const opened = running(made.composed)
+  return { under, socket: opened.socket, app: new TextDecoder().decode(await realWorld().files.read(opened.credential)), program: made.program, stop: () => made.runtime.dispose() }
+}
+
+const linkedAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine: DEVBOX, credential, askToStop })
+
+const socketPipe = (socket: string): Pipe => ({
+  open: async (_machine, lane) => {
+    const dialed = await realWorld().sockets.dial(socket)
+    if (dialed.kind !== "dialed") return { kind: "unreachable" }
+    await dialed.wire.write(new TextEncoder().encode(`${lane}\n`))
+    const { wire } = dialed
+    return { kind: "opened", channel: { incoming: wire.incoming, outgoing: { send: async (bytes) => ((await wire.write(bytes)) ? { kind: "sent" } : { kind: "unreachable" }), close: () => wire.end() } } }
+  },
+  run: async () => ({ kind: "unreachable" }),
+})
+
+const whyOfBody = (body: Json): string => {
+  const answer = body as unknown as Answer
+  return answer.kind === "refused" ? answer.refusal.why : ""
+}
+
+describe("the composed daemon and the machines Home links", () => {
+  test("Home told by --far links a machine at once when machines.linked names it, reads it connected, refuses a value the reader refuses without keeping it, and links it again at its next start", async () => {
+    const under = await scratch()
+    const far = farStandIn()
+    const told: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }
+    const reports: string[] = []
+    const first = await daemonOf(await composedAs(told, under, reports), under)
+    const home = await homeOf(first)
+    const written = await rpc(first, "settings.write", first.app, { tendy: home, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
+    const links = await until(async () => (await rpc(first, "machines.links", first.app, {})).body as unknown as readonly { readonly machine: string; readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind === "connected")
+    const bad = await rpc(first, "settings.write", first.app, { tendy: home, id: "machines.linked", path: [], value: { local: "home-host" } })
+    const listed = listedOf((await rpc(first, "settings.list", first.app, {})).body).find(([id]) => id === "machines.linked")
+    const reload = await rpc(first, "machines.press", first.app, { machine: "devbox", verb: "reload" })
+    const reconnect = await rpc(first, "machines.press", first.app, { machine: "devbox", verb: "reconnect" })
+    await first.stop()
+    const second = await daemonOf(await composedAs(told, under, reports), under)
+    await second.stop()
+    far.life.abort()
+    expect([kindOfBody(written.body), links.map((one) => [one.machine, one.link.kind])]).toEqual(["done", [["devbox", "connected"]]])
+    expect([kindOfBody(bad.body), whyOfBody(bad.body), listed]).toEqual(["refused invalid", "machines.linked names local, which is this machine, Home: name each other machine by its own name", ["machines.linked", { devbox: "devbox-host" }, true]])
+    expect([kindOfBody(reload.body), kindOfBody(reconnect.body), far.aliases, reports]).toEqual(["refused invalid", "done", ["devbox-host", "devbox-host"], []])
+  })
+
+  test("Home started without --far refuses a machines.linked naming a machine, keeps an empty one, and reports once at start a setting that already names one", async () => {
+    const under = await scratch()
+    const far = farStandIn()
+    const untoldReports: string[] = []
+    const untold = await daemonOf(await composedAs(UNTOLD, under, untoldReports), under)
+    const home = await homeOf(untold)
+    const named = await rpc(untold, "settings.write", untold.app, { tendy: home, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
+    const empty = await rpc(untold, "settings.write", untold.app, { tendy: home, id: "machines.linked", path: [], value: {} })
+    const links = await rpc(untold, "machines.links", untold.app, {})
+    await untold.stop()
+    const told = await daemonOf(await composedAs({ kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }, under, []), under)
+    await rpc(told, "settings.write", told.app, { tendy: home, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
+    await told.stop()
+    far.life.abort()
+    const again = await daemonOf(await composedAs(UNTOLD, under, untoldReports), under)
+    await again.stop()
+    expect([kindOfBody(named.body), whyOfBody(named.body), kindOfBody(empty.body), links.body]).toEqual(["refused invalid", "machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none", "done", []])
+    expect(untoldReports).toEqual(["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"])
+  })
+
+  test("a daemon on a linked machine keeps its Tendies there, links nothing, refuses presses as Home's to make, and serves Home's mail over its link socket to the credential it was handed alone", async () => {
+    const under = await scratch()
+    const credential = mintLinkCredential(realWorld())
+    const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under)
+    const roster = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
+    const links = await rpc(daemon, "machines.links", daemon.app, {})
+    const press = await rpc(daemon, "machines.press", daemon.app, { machine: "devbox", verb: "reconnect" })
+    const life = new AbortController()
+    const near = link(DEVBOX, socketPipe(`${under}/link.sock`), credential, realWorld(), () => {}, life.signal)
+    const collected = await near.request({ kind: "tend" }, "mail.collect", { done: [] }, null)
+    const unknown = await near.request({ kind: "tend" }, "tendies.start", {}, null)
+    life.abort()
+    await daemon.stop()
+    expect([roster.map((one) => one.machine), links.body, whyOfBody(press.body)]).toEqual([["devbox"], [], "devbox is not pressed here: links run from Home, and this daemon is devbox's"])
+    expect(collected).toEqual({ kind: "answered", value: { kind: "done", done: { letters: [] } } })
+    expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("this machine serves no tendies.start over its link")
+  })
+
+  test("a daemon handed a credential takes its folder over from the daemon holding it, asking that one's process to stop; Home on a held folder is refused, naming the holder", async () => {
+    const under = await scratch()
+    const before = await composedAs(linkedAs(mintLinkCredential(realWorld()), () => {}), under, [])
+    running(before.composed)
+    const home = await composedAs(UNTOLD, under, [])
+    const asked: number[] = []
+    const after = await composedAs(linkedAs(mintLinkCredential(realWorld()), (pid) => {
+      asked.push(pid)
+      void before.runtime.dispose()
+    }), under, [])
+    await after.runtime.dispose()
+    await home.runtime.dispose()
+    expect(home.composed).toEqual({ kind: "refused", why: `${under}/state is held by the compose test: another daemon runs on this folder` })
+    expect([after.composed.kind, asked]).toEqual(["running", [1]])
   })
 })

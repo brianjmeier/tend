@@ -1,0 +1,95 @@
+import { describe, expect, test } from "bun:test"
+
+import { fakePipe } from "../../../../packages/pipe/src/fake"
+import type { Pipe } from "../../../../packages/pipe/src/index"
+import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
+import type { MachineId, Output } from "../../../../packages/world/src/index"
+import { mintLinkCredential } from "../link/index"
+import { machineOf, machinesHere, type Machines, type ThisMachine } from "./here"
+import type { FarCommand } from "./start"
+
+const devbox = "devbox" as MachineId
+const FAR: FarCommand = { helper: ["/opt/bun", "/tend/helper.ts"], daemon: ["/opt/bun", "/tend/daemon.ts"], log: "/far/daemon.log" }
+const OK: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
+
+const settle = async (): Promise<void> => {
+  for (let tick = 0; tick < 100; tick += 1) await Promise.resolve()
+}
+
+type Bench = { readonly machines: Machines; readonly reported: string[]; readonly reached: string[]; readonly scripts: string[]; readonly life: AbortController }
+
+const bench = (here: (reach: (alias: string) => Pipe) => ThisMachine): Bench => {
+  const reported: string[] = []
+  const reached: string[] = []
+  const scripts: string[] = []
+  const pipe = fakePipe()
+  pipe.shell(devbox, (script) => {
+    scripts.push(new TextDecoder().decode(script))
+    return OK
+  })
+  const life = new AbortController()
+  const machines = machinesHere(here((alias) => {
+    reached.push(alias)
+    return pipe
+  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n) }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal })
+  return { machines, reported, reached, scripts, life }
+}
+
+const told = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "home", far: { kind: "told", far: FAR, reach } })
+
+const untold = (): ThisMachine => ({ kind: "home", far: { kind: "not-told" } })
+
+const linked = (): ThisMachine => ({ kind: "linked", machine: devbox, credential: mintLinkCredential({ random: seededRandom(4n) }), askToStop: () => {} })
+
+describe("which machine a daemon is", () => {
+  test("Home is the protocol's Home machine, and a linked daemon is the machine it was named", () => {
+    expect<readonly string[]>([machineOf(untold()), machineOf(linked())]).toEqual(["local", "devbox"])
+  })
+})
+
+describe("Home told how a linked machine runs Tend", () => {
+  test("links the machines the setting names at start, starting each one's daemon at its host", async () => {
+    const b = bench(told)
+    await b.machines.start({ devbox: "devbox-host" })
+    await settle()
+    expect([b.reached, b.scripts.length, b.machines.links().map((one) => one.machine), b.machines.link(devbox) === null]).toEqual([["devbox-host"], 1, ["devbox"], false])
+    expect(b.reported).toEqual([])
+    b.life.abort()
+  })
+
+  test("a value that is not a map of machines to hosts is refused before it is written, naming why, and links nothing", async () => {
+    const b = bench(told)
+    expect(b.machines.refusal({ local: "home-host" })).toContain("which is this machine, Home")
+    expect(b.machines.refusal({ devbox: "devbox-host" })).toBeNull()
+    await b.machines.start("devbox")
+    expect([b.reached, b.reported.length]).toEqual([[], 1])
+    b.life.abort()
+  })
+})
+
+describe("Home started without --far", () => {
+  test("refuses a value naming a machine, saying it was started without --far, and takes one naming none", () => {
+    const b = bench(untold)
+    expect(b.machines.refusal({ devbox: "devbox-host" })).toBe("machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none")
+    expect(b.machines.refusal({})).toBeNull()
+  })
+
+  test("a setting that already names a machine is reported once at start, and nothing is linked or reached", async () => {
+    const b = bench(untold)
+    await b.machines.start({ devbox: "devbox-host" })
+    await b.machines.start({})
+    expect([b.reported, b.reached, b.machines.links()]).toEqual([["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"], [], []])
+    expect((await b.machines.press({ machine: "devbox", verb: "reconnect" })).kind).toBe("refused")
+  })
+})
+
+describe("a daemon on a linked machine", () => {
+  test("lists no links, refuses the setting and every press saying links run from Home, and follows nothing at start", async () => {
+    const b = bench(linked)
+    await b.machines.start({ devbox: "devbox-host" })
+    const pressed = await b.machines.press({ machine: "devbox", verb: "reconnect" })
+    expect([b.machines.links(), b.reported, b.reached]).toEqual([[], [], []])
+    expect(b.machines.refusal({})).toContain("links run from Home")
+    expect(pressed.kind === "refused" ? pressed.refusal.why : "").toBe("devbox is not pressed here: links run from Home, and this daemon is devbox's")
+  })
+})

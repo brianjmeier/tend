@@ -26,7 +26,7 @@ import {
   type TendyLookup,
 } from "../../../../packages/tend/src/ports"
 import { hear, openTend, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
-import { branchRef, localMachine, sleep, type Branch, type World } from "../../../../packages/world/src/index"
+import { branchRef, sleep, type Branch, type MachineId, type World } from "../../../../packages/world/src/index"
 import { gate, type Check, type Safety } from "../gate/index"
 import type { Registry } from "../registry/index"
 import type { Report } from "../scope/task"
@@ -35,6 +35,7 @@ import { partKey, storeOver } from "./stores"
 
 export type RuntimeOptions = {
   readonly world: World
+  readonly machine: MachineId
   readonly registry: () => Registry
   readonly lookup: TendyLookup
   readonly picks: () => Picks
@@ -95,7 +96,7 @@ const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail } = options
+  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -211,7 +212,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (caller.who.kind !== "tendy") return no(refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`))
     const entry = getTendy(lookup.now(), caller.who.tendy)
     if (entry === null) return no(refused({ kind: "unknown", closest: [] }, `no Tendy ${caller.who.tendy} is on the roster`))
-    if (entry.machine !== localMachine()) return no(refused("unreachable", `${entry.name} stands on ${entry.machine}; reaching a worktree on another machine is not wired yet`))
+    if (entry.machine !== machine) return no(refused("unreachable", `${entry.name} stands on ${entry.machine}; reaching a worktree on another machine is not wired yet`))
     if (entry.worktree === null) return no(refused("invalid", `${entry.name} has no worktree`))
     const clones = await repo.clones()
     if (clones.kind !== "clones") return no(faulted(clones))

@@ -5,7 +5,7 @@ import { GARDENER, ProgramName, RoleId, SkillName, starterBoard, startedBy, Tend
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, type Capabilities, type Program, type ProgramEvent, type ResumeToken } from "../../../../packages/programs/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
-import type { World } from "../../../../packages/world/src/index"
+import type { MachineId, World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { ANYTHING, LadderName, models, type Fence, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
@@ -54,9 +54,9 @@ type Bench = {
   stop(): Promise<void>
 }
 
-type Setup = { readonly can: Capabilities; readonly fence: Fence; readonly name: ProgramName; readonly names: boolean; readonly registry: Registry }
+type Setup = { readonly machine: MachineId; readonly can: Capabilities; readonly fence: Fence; readonly name: ProgramName; readonly names: boolean; readonly registry: Registry }
 
-const OPEN: Setup = { can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, registry: REGISTRY }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, registry: REGISTRY }
 
 const unnamed = (program: FakeProgram): FakeProgram => ({
   ...program,
@@ -93,6 +93,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const forgotten: TendyId[] = []
   const opened = await openTendies({
     world: fake.world,
+    machine: setup.machine,
     writer,
     registry: () => setup.registry,
     program: program.name,
@@ -197,6 +198,16 @@ describe("the roster", () => {
     ])
     expect(refusals.map(kindOf)).toEqual(["denied", "unknown", "unknown", "unreachable"])
     expect([b.roster.lines().length, b.program.launches().length]).toEqual([1, 0])
+    await b.stop()
+  })
+
+  test("a daemon on another machine keeps its Tendies there: Home's Tendy and those started stand on that machine, and a start naming Home's machine is refused as another", async () => {
+    const devbox = "devbox" as MachineId
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: devbox })
+    const started = startedTendy(await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: devbox }, PERSON))
+    const elsewhere = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
+    expect(b.roster.lines().map((one) => [one.id, one.machine])).toEqual([[b.roster.home, devbox], [started, devbox]])
+    expect(kindOf(elsewhere)).toBe("unreachable")
     await b.stop()
   })
 
