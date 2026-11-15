@@ -1,0 +1,219 @@
+import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
+
+import { RoleId } from "../../../../packages/protocol/src/index"
+import { done } from "../../../../packages/tend/src/answers"
+import { CallName, ToolId } from "../../../../packages/tend/src/ids"
+import { defineRole, defineTool } from "../../../../packages/tend/src/index"
+import { fakeWorld, FAKE_START, type ManualClock } from "../../../../packages/world/src/fake"
+import type { Files } from "../../../../packages/world/src/index"
+import { realWorld } from "../../../../packages/world/src/real"
+import { loadRegistry, type Registry } from "../registry/index"
+import { BEAT_MS, loadCode, type Build, type Code } from "./index"
+
+const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
+
+type Spec = { readonly role: string; readonly tools: readonly string[] } | { readonly tool: string; readonly actions: readonly string[]; readonly says: string | null }
+
+const roleFile = (id: string, tools: readonly string[]): string => JSON.stringify({ role: id, tools })
+
+const toolFile = (id: string, actions: readonly string[], says: string | null): string => JSON.stringify({ tool: id, actions, says })
+
+const moduleOf = async (files: Files, text: string): Promise<unknown> => {
+  const spec = JSON.parse(text) as Spec
+  if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] }) }
+  const says = spec.says === null ? "Counts." : new TextDecoder().decode(await files.read(spec.says))
+  const actions = Object.fromEntries(
+    spec.actions.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),
+  )
+  return { default: defineTool({ id: spec.tool, settings: [], secrets: [], actions, listens: [], publishes: {}, ended: async () => {} }) }
+}
+
+type Builds = {
+  readonly build: Build
+  readonly seen: (readonly string[])[]
+  running(): number
+  most(): number
+  hold(): () => void
+}
+
+const fakeBuild = (files: Files): Builds => {
+  const seen: (readonly string[])[] = []
+  let running = 0
+  let most = 0
+  let held: Promise<void> | null = null
+  const build: Build = async (entries, signal) => {
+    running += 1
+    most = Math.max(most, running)
+    try {
+      const texts = await Promise.all(entries.map(async (entry) => new TextDecoder().decode(await files.read(entry))))
+      seen.push(texts)
+      if (held !== null) await Promise.race([held, new Promise((done) => signal.addEventListener("abort", done, { once: true }))])
+      const modules = new Map<string, unknown>()
+      for (const [at, entry] of entries.entries()) {
+        try {
+          modules.set(entry, await moduleOf(files, texts[at]!))
+        } catch (error) {
+          return { kind: "refused", why: `${entry}: ${(error as Error).message}` }
+        }
+      }
+      return { kind: "built", modules }
+    } finally {
+      running -= 1
+    }
+  }
+  return {
+    build,
+    seen,
+    running: () => running,
+    most: () => most,
+    hold: () => {
+      let release = (): void => {}
+      held = new Promise((done) => {
+        release = () => {
+          held = null
+          done()
+        }
+      })
+      return release
+    },
+  }
+}
+
+const drain = async (): Promise<void> => {
+  for (let turn = 0; turn < 2_000; turn += 1) await Promise.resolve()
+}
+
+const write = (files: Files, path: string, text: string): Promise<void> => files.writeAtomic(path, new TextEncoder().encode(text))
+
+type Planted = { readonly files: Files; readonly clock: ManualClock; readonly builds: Builds; readonly code: Code; readonly stop: AbortController }
+
+const planted = async (extra: Readonly<Record<string, string>>): Promise<Planted> => {
+  const fake = fakeWorld(FAKE_START)
+  const files = fake.files
+  await write(files, "/code/tools/shelf.ts", toolFile("shelf", ["peek", "count"], null))
+  await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
+  await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek"]))
+  for (const [path, text] of Object.entries(extra)) await write(files, path, text)
+  const builds = fakeBuild(files)
+  const stop = new AbortController()
+  const loaded = await loadCode({ files, clock: fake.clock }, builds.build, "/code", stop.signal)
+  if (loaded.kind === "refused") throw new Error(loaded.why)
+  return { files, clock: fake.clock, builds, code: loaded.code, stop }
+}
+
+const beat = async (clock: ManualClock): Promise<void> => {
+  clock.advance(BEAT_MS)
+  await drain()
+}
+
+const builderCalls = (registry: Registry): readonly string[] => registry.listing(RoleId.spelled("builder")).map((one) => one.call)
+
+describe("the loader", () => {
+  test("starts with the registry loadRegistry answers for the same code", async () => {
+    const stop = new AbortController()
+    const world = realWorld()
+    const loaded = await loadCode(world, async (entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), ACCEPTANCE, stop.signal)
+    stop.abort()
+    const direct = await loadRegistry(world.files, (path) => import(path), ACCEPTANCE)
+    if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
+    expect([loaded.code.now().roles(), loaded.code.state().kind]).toEqual([direct.registry.roles(), "current"])
+    expect(loaded.code.now().listing(RoleId.spelled("builder"))).toEqual(direct.registry.listing(RoleId.spelled("builder")))
+  })
+
+  test("a role edited to pick one more call is served after the next beat, heard once, and current", async () => {
+    const { files, clock, code, stop } = await planted({})
+    const heard: Registry[] = []
+    code.watch((registry) => heard.push(registry), stop.signal)
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek", "shelf.count"]))
+    await beat(clock)
+    await beat(clock)
+    stop.abort()
+    expect([builderCalls(code.now()), heard.length, code.state().kind]).toEqual([["shelf.peek", "shelf.count"], 1, "current"])
+  })
+
+  test("a broken edit keeps the last good registry and says which file; the next good edit swaps in and clears it", async () => {
+    const { files, clock, code, stop } = await planted({})
+    const refusals: string[] = []
+    const breakWith = async (path: string, text: string): Promise<void> => {
+      await write(files, path, text)
+      await beat(clock)
+      const state = code.state()
+      refusals.push(state.kind === "refused" ? state.why : state.kind)
+      expect(builderCalls(code.now())).toEqual(["shelf.peek"])
+    }
+    await breakWith("/code/roles/builder.ts", "{ not code")
+    await breakWith("/code/roles/builder.ts", roleFile("builder", ["shelf.nope"]))
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek"]))
+    await breakWith("/code/tools/again.ts", toolFile("shelf", ["peek"], null))
+    await files.remove("/code/tools/again.ts")
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
+    await beat(clock)
+    stop.abort()
+    expect(refusals.map((why) => why.split(":")[0])).toEqual(["/code/roles/builder.ts", "/code/roles/builder.ts", "/code/tools/again.ts and /code/tools/shelf.ts are both the tool shelf"])
+    expect([builderCalls(code.now()), code.state().kind]).toEqual([["shelf.count"], "current"])
+  })
+
+  test("reads building while a build runs; changes made meanwhile end in one more build of the latest content, never two at once", async () => {
+    const { files, clock, builds, code, stop } = await planted({})
+    const release = builds.hold()
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
+    await beat(clock)
+    const during = code.state().kind
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek", "shelf.count"]))
+    await beat(clock)
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count", "shelf.peek"]))
+    await beat(clock)
+    const whileHeld = builds.seen.length
+    release()
+    await drain()
+    const between = builderCalls(code.now())
+    await beat(clock)
+    await beat(clock)
+    stop.abort()
+    expect([during, whileHeld, between, builds.seen.length, builds.most()]).toEqual(["building", 2, ["shelf.count"], 3, 1])
+    expect([builderCalls(code.now()), code.state().kind]).toEqual([["shelf.count", "shelf.peek"], "current"])
+  })
+
+  test("a hundred beats with no change build nothing and stay current", async () => {
+    const { clock, builds, code, stop } = await planted({})
+    for (let beats = 0; beats < 100; beats += 1) await beat(clock)
+    stop.abort()
+    expect([builds.seen.length, code.state().kind]).toEqual([1, "current"])
+  })
+
+  test("editing only a helper a tool imports reloads the tool under the same id and call names", async () => {
+    const { files, clock, code, stop } = await planted({
+      "/code/lib/says.txt": "Counts the shelf.",
+      "/code/tools/shelf.ts": toolFile("shelf", ["peek", "count"], "/code/lib/says.txt"),
+    })
+    await write(files, "/code/lib/says.txt", "Counts every item on the shelf.")
+    await beat(clock)
+    stop.abort()
+    expect([code.now().tool(ToolId.spelled("shelf"))?.id, code.now().action(CallName.spelled("shelf.count"))?.says]).toEqual([
+      "shelf",
+      "Counts every item on the shelf.",
+    ])
+  })
+
+  test("aborting ends the loader within a beat: no timer left armed, the running build is cancelled and swaps nothing in", async () => {
+    const { files, clock, builds, code, stop } = await planted({})
+    const release = builds.hold()
+    await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
+    await beat(clock)
+    const building = builds.running()
+    stop.abort()
+    await drain()
+    release()
+    await drain()
+    expect([building, builds.running(), clock.pending(), builderCalls(code.now())]).toEqual([1, 0, [], ["shelf.peek"]])
+  })
+
+  test("stopping between beats leaves no timer armed", async () => {
+    const { clock, stop } = await planted({})
+    const armed = clock.pending()
+    stop.abort()
+    await drain()
+    expect([armed, clock.pending()]).toEqual([[BEAT_MS], []])
+  })
+})
