@@ -426,6 +426,8 @@ export const supervisors = (make: MakeBench): void => {
       const raised = b.asks().at(-1)
       expect(raised?.questions[0]?.question).toBe("Let it count?")
       expect(held).toEqual(queued("the person to answer", { kind: "asks", asks: [raised!.id] }))
+      const wrong = await b.answer(raised!.id, "Let it in")
+      expect([kindOf(wrong), wrong.kind === "refused" ? wrong.refusal.why : ""]).toEqual(["invalid", `${raised!.id} offers Let it through, Keep it out, not Let it in`])
       expect(await b.answer(raised!.id, "Let it through")).toEqual(done("count", 1))
       await builder.call("count.add", {})
       const kept = b.asks().at(-1)!
@@ -572,12 +574,36 @@ export const tendies = (make: MakeBench): void => {
 
 export const asks = (make: MakeBench): void => {
   describe("asks", () => {
+    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask => ({ id: "ask-1" as AskId, from: tendyOf(raiser), context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
+
+    const raisedId = (answer: Answer): AskId => {
+      if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
+      return answer.condition.on.asks[0]!
+    }
+
+    test("Tend mints an ask's id, names its asker by the caller and stamps when it was raised, whatever the ask says", async () => {
+      const b = make([], [plain("planner", [])])
+      const raiser = b.wear("planner")
+      const answer = await raiser.ask(askBy(raiser, []))
+      const id = raisedId(answer)
+      const kept = b.asks().at(-1)!
+      expect(answer).toEqual(queued("the person to answer", { kind: "asks", asks: [id] }))
+      expect([id === ("ask-1" as AskId), kept.id, kept.from, kept.raisedAt === "2026-01-05T09:00:00Z"]).toEqual([false, id, tendyOf(raiser), false])
+    })
+
+    test("an answer that is not one of an ask's labels is refused naming them, and the ask stays open for one that is", async () => {
+      const b = make([], [plain("planner", [])])
+      const raiser = b.wear("planner")
+      const id = raisedId(await raiser.ask(askBy(raiser, [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }] }])))
+      const wrong = await b.answer(id, "Maybe")
+      expect([kindOf(wrong), wrong.kind === "refused" ? wrong.refusal.why : ""]).toEqual(["invalid", `${id} offers Yes, No, not Maybe`])
+      expect(await b.answer(id, "Yes")).toEqual(done("answered", id))
+    })
+
     test("an ask waits on the person, and only its raiser withdraws it, once", async () => {
       const b = make([], [plain("planner", [])])
       const raiser = b.wear("planner")
-      const id = "ask-1" as AskId
-      const ask: Ask = { id, from: tendyOf(raiser), context: "Which week?", questions: [], wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
-      expect(await raiser.ask(ask)).toEqual(queued("the person to answer", { kind: "asks", asks: [id] }))
+      const id = raisedId(await raiser.ask(askBy(raiser, [])))
       expect(kindOf(await b.wear("planner").withdraw(id, "mine now"))).toBe("denied")
       expect(await raiser.withdraw(id, "found it")).toEqual(done("withdrawn", id))
       expect(kindOf(await raiser.withdraw(id, "again"))).toBe("gone")

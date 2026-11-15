@@ -312,9 +312,10 @@ describe("asks", () => {
     const g = planted()
     const tend = g.wear("planner")
     await tend.ask(askOf("ask-1", tendyOf(tend)))
+    const id = g.record().asks[0]!.id
     const other = g.wear("planner")
-    expect(await other.close("ask-1" as AskId, "answered in chat", "Mon to Fri")).toEqual(done("closed", "ask-1"))
-    expect(g.record().closes).toEqual([{ ask: "ask-1" as AskId, why: "answered in chat", answeredElsewhere: "Mon to Fri" }])
+    expect(await other.close(id, "answered in chat", "Mon to Fri")).toEqual(done("closed", id))
+    expect(g.record().closes).toEqual([{ ask: id, why: "answered in chat", answeredElsewhere: "Mon to Fri" }])
   })
 })
 
@@ -507,9 +508,10 @@ describe("the person's press", () => {
     const g = pressing()
     const lead = g.wear("planner")
     await lead.ask(askOf("ask-1", tendyOf(lead)))
+    const id = g.record().asks[0]!.id
     const person = g.press(g.home)
-    expect(kindOf(await person.withdraw("ask-1" as AskId, "not needed"))).toBe("denied")
-    expect(await person.close("ask-1" as AskId, "answered on the board", "Mon to Fri")).toEqual(done("closed", "ask-1"))
+    expect(kindOf(await person.withdraw(id, "not needed"))).toBe("denied")
+    expect(await person.close(id, "answered on the board", "Mon to Fri")).toEqual(done("closed", id))
   })
 
   test("the person sees every Tendy on the roster, a supervisor's helper too, covers nobody, and reads settings and what a Tendy was told", async () => {

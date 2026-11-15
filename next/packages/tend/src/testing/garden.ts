@@ -422,9 +422,12 @@ export const garden = (planted: Planted): Garden => {
       return done("ended", tendy)
     },
     ask: async (tend, ask) => {
-      openAsks.set(ask.id, tend.caller.who)
-      kept.asks.push(ask)
-      return queued("the person to answer", { kind: "asks", asks: [ask.id] })
+      const who = tend.caller.who
+      if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
+      const id = `ask-${mint()}` as AskId
+      openAsks.set(id, who)
+      kept.asks.push({ ...ask, id, from: who.tendy, raisedAt: at() })
+      return queued("the person to answer", { kind: "asks", asks: [id] })
     },
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
@@ -637,14 +640,20 @@ export const garden = (planted: Planted): Garden => {
     return structuredClone(acts)
   }
 
+  const ownLabels = (ask: AskId): readonly string[] => {
+    const questions = kept.asks.find((raised) => raised.id === ask)?.questions ?? []
+    return questions.length === 1 ? questions[0]!.options.map((one) => one.label) : []
+  }
+
   const answer = async (ask: AskId, label: string): Promise<Answer> => {
     if (!openAsks.has(ask)) return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
     const settling = asked.get(ask)
+    const labels = settling === undefined ? ownLabels(ask) : settling.options.map((one) => one.label)
+    if (!labels.includes(label)) return refused("invalid", `${ask} offers ${labels.join(", ")}, not ${label}`)
     openAsks.delete(ask)
     if (settling === undefined) return done("answered", ask)
     asked.delete(ask)
-    const option = settling.options.find((one) => one.label === label)
-    if (option === undefined) return refused("invalid", `${ask} offers ${settling.options.map((one) => one.label).join(", ")}, not ${label}`)
+    const option = settling.options.find((one) => one.label === label)!
     const { held } = settling
     held.waiting.delete(ask)
     if (option.settles.kind === "refuse") {
