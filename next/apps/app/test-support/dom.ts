@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react"
 import { Window } from "happy-dom"
 
 if (Reflect.get(globalThis, "document") === undefined) {
@@ -9,9 +10,22 @@ if (Reflect.get(globalThis, "document") === undefined) {
     Node: window.Node,
     Element: window.Element,
     HTMLElement: window.HTMLElement,
+    HTMLInputElement: window.HTMLInputElement,
     MutationObserver: window.MutationObserver,
+    ResizeObserver: window.ResizeObserver,
+    PointerEvent: window.PointerEvent,
+    CSS: window.CSS,
     getComputedStyle: window.getComputedStyle.bind(window),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
   })
 }
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
+
+export const openMenu = (trigger: Element): void => {
+  fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 })
+  fireEvent.mouseDown(trigger, { button: 0 })
+}
+
+export const frame = (): Promise<void> => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))

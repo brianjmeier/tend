@@ -1,0 +1,80 @@
+import { Menu as BaseMenu } from "@base-ui/react/menu"
+import { useState } from "react"
+
+import type { Choice } from "../../../../packages/view/src/index"
+import { cx, Icon } from "./icons"
+import { iconButtonClass } from "./primitives"
+
+export type MenuItem =
+  | { readonly kind: "item"; readonly label: string; readonly onSelect: () => void }
+  | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly Choice[]; readonly onChoose: (value: string) => void }
+
+export type MenuEntry = MenuItem | { readonly kind: "separator" }
+
+export const menuGroups = (...groups: readonly (readonly MenuItem[])[]): MenuEntry[] =>
+  groups.filter((group) => group.length > 0).flatMap((group, index): MenuEntry[] => (index === 0 ? [...group] : [{ kind: "separator" }, ...group]))
+
+const ITEM =
+  "flex h-7 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
+
+function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "choice" }> }) {
+  const current = item.options.find((option) => option.value === item.value)
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger title={item.label} className={cx(ITEM, "text-ink")}>
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="flex-none font-mono text-fact text-faint">{current === undefined ? item.value : current.label}</span>
+        <Icon name="chevron_r" size={12} />
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Positioner side="right" align="start" sideOffset={4} className="z-[var(--z-menu)]">
+        <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className="rounded-menu bg-card p-1 shadow-pop outline-none" style={{ width: 180 }}>
+          <BaseMenu.RadioGroup value={item.value} onValueChange={(value: string) => item.onChoose(value)}>
+            {item.options.map((option) => {
+              const chosen = option.value === item.value
+              return (
+                <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick={false} title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {chosen ? <Icon name="check" size={13} /> : null}
+                </BaseMenu.RadioItem>
+              )
+            })}
+          </BaseMenu.RadioGroup>
+        </BaseMenu.Popup>
+      </BaseMenu.Positioner>
+    </BaseMenu.SubmenuRoot>
+  )
+}
+
+function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
+  return (
+    <>
+      {items.map((item, index) => {
+        if (item.kind === "separator") return <BaseMenu.Separator key={index} className="mx-[6px] my-1 h-px bg-line" />
+        if (item.kind === "choice") return <ChoiceRow key={index} item={item} />
+        return (
+          <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          </BaseMenu.Item>
+        )
+      })}
+    </>
+  )
+}
+
+export function MenuButton({ items, label, size, box, width }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly size: number; readonly box: number; readonly width: number }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+      <BaseMenu.Trigger type="button" aria-label={label} title={label} className={iconButtonClass(open, "")} style={{ width: box, height: box }}>
+        <Icon name="dots" size={size} />
+      </BaseMenu.Trigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner side="bottom" align="end" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
+          <BaseMenu.Popup aria-label={label} aria-labelledby={undefined} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width }}>
+            <MenuRows items={items} />
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  )
+}

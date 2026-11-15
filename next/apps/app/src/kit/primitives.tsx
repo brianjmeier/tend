@@ -1,0 +1,101 @@
+import type { MouseEvent, ReactNode } from "react"
+
+import { cx, Icon, type IconName } from "./icons"
+
+export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
+
+const DISABLED = "disabled:cursor-default disabled:opacity-40"
+
+export type DotState = "working" | "needs" | "resting"
+
+const SILENT = "border-transparent bg-transparent"
+
+const DOT_LOOK: Readonly<Record<DotState, string>> = {
+  working: "border-green bg-green animate-working",
+  needs: "border-amber bg-amber",
+  resting: SILENT,
+}
+
+export const STATE_WORD: Readonly<Record<DotState, string>> = { working: "working", needs: "needs you", resting: "resting" }
+
+export function StateDot({ state, size, className }: { readonly state: DotState; readonly size: number; readonly className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-state={state}
+      data-silent={DOT_LOOK[state] === SILENT ? "" : undefined}
+      className={cx("inline-block flex-none rounded-full border-[1.5px]", DOT_LOOK[state], className)}
+      style={{ width: size, height: size }}
+    />
+  )
+}
+
+export function Kbd({ children }: { readonly children: ReactNode }) {
+  return (
+    <kbd className="inline-flex h-[18px] items-center rounded-chip border border-line-strong bg-surface px-[5px] font-mono text-[10.5px] font-normal text-muted">
+      {children}
+    </kbd>
+  )
+}
+
+export type PressKind = "primary" | "quiet" | "ghost"
+
+const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
+  primary: "bg-ink text-paper border-transparent",
+  quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
+  ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
+}
+
+export const pressClass = (kind: PressKind): string =>
+  cx("inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui", PRESS_LOOK[kind], DISABLED, FOCUS_RING)
+
+export function Press({ kind, icon, children, onClick }: { readonly kind: PressKind; readonly icon: IconName; readonly children: ReactNode; readonly onClick: () => void }) {
+  return (
+    <button type="button" className={pressClass(kind)} onClick={onClick}>
+      <Icon name={icon} size={14} />
+      {children}
+    </button>
+  )
+}
+
+export const iconButtonClass = (active: boolean, className: string): string =>
+  cx(
+    "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0 text-muted",
+    active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
+    DISABLED,
+    FOCUS_RING,
+    className,
+  )
+
+export function IconButton({
+  name,
+  label,
+  size,
+  box,
+  className,
+  onClick,
+}: {
+  readonly name: IconName
+  readonly label: string
+  readonly size: number
+  readonly box: number
+  readonly className: string
+  readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void
+}) {
+  return (
+    <button type="button" aria-label={label} title={label} className={iconButtonClass(false, className)} style={{ width: box, height: box }} onClick={onClick}>
+      <Icon name={name} size={size} />
+    </button>
+  )
+}
+
+export function EmptyState({ icon, children }: { readonly icon: IconName; readonly children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-muted" data-empty-state="" role="status">
+      <span className="text-faint">
+        <Icon name={icon} size={18} />
+      </span>
+      <div className="text-row-title">{children}</div>
+    </div>
+  )
+}
