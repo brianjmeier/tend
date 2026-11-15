@@ -23,14 +23,16 @@ import {
   type Pinning,
   type Refusal,
   type Saying,
+  type Stopping,
   type Supervising,
+  type TendyHosting,
   type TendyLine,
   type TendyStart,
   type WorkState,
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import { tendiesNamed, type Picks, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { localMachine, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
@@ -46,7 +48,7 @@ export type TendiesOptions = {
   readonly writer: Writer
   readonly registry: () => Registry
   readonly program: ProgramName
-  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin">
+  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable">
   readonly runs: Pick<Runs, "launch" | "end" | "live">
   readonly conversations: Pick<Conversations, "of" | "said" | "events">
   readonly forget: (tendy: TendyId) => Promise<void>
@@ -64,6 +66,9 @@ export type Tendies = {
   supervise(picking: Supervising): Promise<Answer>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
   unpin(tendy: TendyId, by: Hand): Promise<Answer>
+  hosting(tendy: TendyId): Hosted
+  stop(tendy: TendyId, by: Hand): Promise<Stopping>
+  resume(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
   roster(): Roster
   picks(): Picks
@@ -71,6 +76,8 @@ export type Tendies = {
   data(): Data
   follow(signal: AbortSignal): Promise<void>
 }
+
+export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
 
 export type Woken = { readonly kind: "awake" } | { readonly kind: "asleep"; readonly why: string }
 
@@ -443,6 +450,42 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return models.unpin(entry.id, by)
   }
 
+  const hosting = (tendy: TendyId): Hosted => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    const on = entry.routes?.on ?? null
+    return {
+      kind: "hosting",
+      hosting: {
+        displayName: entry.name,
+        identityRevision: 0,
+        alive: runs.live(entry.id) !== null,
+        role: entry.role,
+        pinned: models.pinned(entry.id)?.ladder ?? null,
+        ladders: models.pinnable(entry.role),
+        worktree: false,
+        supervised: supervisorsOver(rosterNow(), picksNow(), entry.id).length > 0,
+        model: on?.model ?? null,
+        effort: on?.effort ?? null,
+      },
+    }
+  }
+
+  const stop = async (tendy: TendyId, by: Hand): Promise<Stopping> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    const conversation = conversations.of(entry.id)
+    if (conversation === null) return { kind: "stopped", stopping: false, withdrawn: [] }
+    return { kind: "stopped", ...(await conversation.stop(by)) }
+  }
+
+  const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    await conversations.of(entry.id)?.resume(by)
+    return done("resumed", entry.id)
+  }
+
   const follow = async (signal: AbortSignal): Promise<void> => {
     let serial: Promise<void> = Promise.resolve()
     const inOrder = (work: () => Promise<void>): void => {
@@ -456,6 +499,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   }
 
   const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, worktree: null, state: state(entry.id), helping: null })
+
+  const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
+
+  const picksNow = (): Picks => new Map(alive().filter((entry) => entry.supervisors.length > 0).map((entry) => [entry.id, entry.supervisors]))
 
   const tendyOf = (entry: Live): Tendy => ({
     ...line(entry),
@@ -475,9 +522,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     supervise,
     pin,
     unpin,
+    hosting,
+    stop,
+    resume,
     state,
-    roster: () => ({ entries: alive().map(rosterEntry) }),
-    picks: () => new Map(alive().filter((entry) => entry.supervisors.length > 0).map((entry) => [entry.id, entry.supervisors])),
+    roster: rosterNow,
+    picks: picksNow,
     lines: () => alive().map(line),
     data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [] }),
     follow,
