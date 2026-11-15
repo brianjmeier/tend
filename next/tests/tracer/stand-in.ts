@@ -29,6 +29,7 @@ const VALUED = new Set(["--input-format", "--output-format", "--append-system-pr
 const REQUIRED = ["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
 const SHELF = /^put (.+) on the shelf$/i
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
+const ASK = /^ask the person "([^"]+)"$/i
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in: ${why}\n`)
@@ -185,6 +186,19 @@ const main = async (): Promise<void> => {
     return `I ran \`${line}\`.`
   }
 
+  const asked = async (question: string): Promise<string> => {
+    const id = mint("toolu_stand_in_")
+    const input = { questions: [{ question, header: "Asked", options: [{ label: "Yes", description: "Go on" }, { label: "No", description: "Stop" }], multiSelect: false }] }
+    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "AskUserQuestion", input }] } }))
+    const judgment = await judged(flags.hooks, conversation, "AskUserQuestion", input)
+    if (judgment.kind === "refused") {
+      rejected(id, judgment.why)
+      return `I could not ask the person: ${judgment.why}`
+    }
+    say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "The person answered: Yes", is_error: false }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
+    return "I asked the person."
+  }
+
   const shelved = async (thing: string): Promise<string> => {
     if (server === null || !server.tools.includes("shelf_put")) return `I have no shelf_put tool, so ${thing} is not on the shelf.`
     const id = mint("toolu_stand_in_")
@@ -203,9 +217,10 @@ const main = async (): Promise<void> => {
     return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
   }
 
-  const replyTo = async (text: string, thing: string | null, line: string | null): Promise<string> => {
+  const replyTo = async (text: string, thing: string | null, line: string | null, question: string | null): Promise<string> => {
     if (thing !== null) return shelved(thing)
     if (line !== null) return ran(line)
+    if (question !== null) return asked(question)
     return `I heard: ${text}`
   }
 
@@ -214,7 +229,8 @@ const main = async (): Promise<void> => {
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
     const thing = SHELF.exec(text.trim())?.[1] ?? null
     const line = COMMAND.exec(text)?.[1] ?? null
-    const reply = await replyTo(text, thing, line)
+    const question = ASK.exec(text.trim())?.[1] ?? null
+    const reply = await replyTo(text, thing, line, question)
     say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: reply }] } }))
     say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: reply, usage: { input_tokens: 0, output_tokens: 0 } })
   }

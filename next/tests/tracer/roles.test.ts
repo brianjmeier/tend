@@ -1,0 +1,126 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { resolve } from "node:path"
+
+import { lines } from "../../packages/programs/src/claude-code/lines"
+import type { ListedSetting, RoleInfo, TendyLine, TranscriptPage, TranscriptRow } from "../../packages/protocol/src/index"
+import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
+
+const NEXT = resolve(import.meta.dir, "../..")
+const READS = 400
+
+type Seen = {
+  readonly roles: readonly string[]
+  readonly settings: readonly string[]
+  readonly home: TendyLine
+  readonly unset: { readonly made: boolean; readonly said: string }
+  readonly written: Sent
+  readonly allowed: boolean
+  readonly unmatched: { readonly made: boolean; readonly said: string }
+  readonly asked: string
+  readonly safety: Sent
+  readonly launches: readonly string[]
+}
+
+const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
+
+const lastWords = (rows: readonly TranscriptRow[]): string => {
+  const said = rows.filter((row) => row.kind === "agent").at(-1)
+  return said?.kind === "agent" ? said.words : ""
+}
+
+const ran = async (root: string): Promise<Seen> => {
+  const under = `${root}/u`
+  const socket = `${under}/tend.sock`
+  const program = `${root}/program`
+  const rules = `${root}/rules.json`
+  await writeFile(program, PROGRAM)
+  await chmod(program, 0o755)
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  try {
+    const first = await lines(daemon.stdout).next()
+    if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
+    const send = sender(socket)
+    const app = await readFile(`${under}/credentials/app`, "utf8")
+    const rpc = (procedure: string, credential: string, input: unknown): Promise<Sent> => send("POST", `/v1/rpc/${procedure}`, credential, input)
+    const home = ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
+    const rows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: home.id, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+    const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
+    const turn = async (words: string): Promise<string> => {
+      const before = await agentRows()
+      await rpc("tendies.say", app, { tendy: home.id, words })
+      for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
+      return lastWords(await rows())
+    }
+    const work = `${under}/work/${home.id}`
+
+    const roles = ((await rpc("roles.list", app, {})).body as readonly RoleInfo[]).map((role) => role.id)
+    const settings = ((await rpc("settings.list", app, {})).body as readonly ListedSetting[]).map((listed) => listed.setting.id)
+    const unsetSaid = await turn("run `touch before-rules`")
+    await writeFile(rules, JSON.stringify({ bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["tendy.start *"] } } }))
+    const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rulesFile", path: [], value: rules })
+    await turn("run `touch allowed`")
+    const unmatchedSaid = await turn("run `touch unmatched`")
+    const asked = await turn('ask the person "Shall I go on?"')
+    const token = await readFile(`${work}/token`, "utf8")
+    const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety", brief: "judge the garden" } })
+    const seen: Seen = {
+      roles,
+      settings,
+      home,
+      unset: { made: await exists(`${work}/before-rules`), said: unsetSaid },
+      written,
+      allowed: await exists(`${work}/allowed`),
+      unmatched: { made: await exists(`${work}/unmatched`), said: unmatchedSaid },
+      asked,
+      safety,
+      launches: (await readFile(`${work}/conversations`, "utf8")).trim().split("\n"),
+    }
+    daemon.kill("SIGTERM")
+    await daemon.exited
+    return seen
+  } finally {
+    daemon.kill("SIGKILL")
+  }
+}
+
+describe("the tracer: the Gardener and Safety are the real roles of a daemon on next/", () => {
+  let root = ""
+  let seen: Seen
+
+  beforeAll(async () => {
+    root = await mkdtemp(`${tmpdir()}/tend-roles-`)
+    seen = await ran(root)
+  }, 60_000)
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  test("every tool in next/tools and both roles load together, and Home is supervised by Safety from the start", () => {
+    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "safety"], true, ["safety"]])
+  })
+
+  test("words to Home launch its program once, however many turns follow", () => {
+    expect(seen.launches.length).toBe(1)
+  })
+
+  test("with no rules file chosen, Home's own command is refused naming the setting, and does not run", () => {
+    expect([seen.unset.made, seen.unset.said]).toEqual([false, expect.stringContaining("set safety-rules.rulesFile in Home's settings")])
+  })
+
+  test("once the setting names a rules file, the command it allows runs and an unmatched one is refused", () => {
+    expect(seen.written).toMatchObject({ status: 200, body: { kind: "done" } })
+    expect([seen.allowed, seen.unmatched.made, seen.unmatched.said]).toEqual([true, false, expect.stringContaining("No reviewer judges such calls yet")])
+  })
+
+  test("a native ask is refused, pointing to Tend's own ask", () => {
+    expect(seen.asked).toContain("ask through Tend")
+  })
+
+  test("tendy.start of safety is refused: a role that supervises is picked, never worn", () => {
+    expect(seen.safety).toMatchObject({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "denied" } } } })
+    expect(JSON.stringify(seen.safety.body)).toContain("picked with tendies.supervise")
+  })
+})
