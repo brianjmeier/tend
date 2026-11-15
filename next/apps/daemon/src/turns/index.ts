@@ -14,7 +14,7 @@ import {
 } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
 import { assembler } from "./assembler"
-import { heldText, readHeld, writeHeld } from "./held"
+import { heldText, NOTHING_HELD, readHeld, writeHeld } from "./held"
 import { transcript, type Cursor, type PersonLine, type Transcript, type TranscriptPage, type TurnRow } from "./transcript"
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow } from "./transcript"
@@ -35,6 +35,8 @@ export type Conversation = {
   stop(by: Hand): Promise<Stopped>
   resume(by: Hand): Promise<void>
   rest(by: Hand): Promise<readonly Delivery[]>
+  retire(): Promise<readonly Delivery[]>
+  carry(): Promise<void>
   notify(notice: string): Promise<void>
   note(words: string, detail: Json): Promise<void>
   again(): Promise<Delivered>
@@ -54,6 +56,7 @@ export type Conversations = {
   pages(tendy: TendyId): Pages
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
+  notify(tendy: TendyId, notice: string): Promise<void>
   events: TurnEvents
 }
 
@@ -88,6 +91,8 @@ const isPerson = (delivery: Delivery): boolean => delivery.by.kind === "person"
 const said = (delivery: Delivery): TurnRow =>
   isPerson(delivery) ? { kind: "person", words: delivery.words } : { kind: "mail", from: delivery.by, words: delivery.words }
 
+const UNREADABLE_HELD = "What this conversation held could not be read."
+
 const STOPPED_NOTE: TurnRow = { kind: "note", words: "Stopped.", detail: null }
 
 type Live = {
@@ -112,6 +117,8 @@ type Owned = {
   switchTo(to: Route): Promise<Refusal | null>
   carry(): void
 }
+
+type Retiring = { readonly promise: Promise<readonly Delivery[]>; readonly resolve: (held: readonly Delivery[]) => void }
 
 type Switching = { readonly to: Route; readonly answer: (refusal: Refusal | null) => void; begun: boolean }
 
@@ -152,6 +159,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
   let stalled = false
   let compacting = false
   let switching: Switching | null = null
+  let retiring: Retiring | null = null
   let heard = clock.now()
   let silence: unknown = null
 
@@ -337,8 +345,23 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     await dispatch()
   }
 
+  const retired = (held: readonly Delivery[]): void => {
+    const asked = retiring
+    if (asked === null) return
+    retiring = null
+    if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was retired before it moved` })
+    switching = null
+    rested = true
+    if (owner.current?.conversation === conversation) owner.current = null
+    asked.resolve(held)
+  }
+
   const dispatch = async (): Promise<void> => {
     if (rested || compacting || turn !== null) return
+    if (retiring !== null && (switching === null || !switching.begun)) {
+      retired([...queue])
+      return
+    }
     if (switching !== null && !switching.begun) {
       beginSwitch(switching)
       return
@@ -440,8 +463,8 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
 
   void run(async () => {
     const read = await readHeld(files, heldAt)
-    if (read.kind === "unreadable") await write([{ kind: "note", words: "What this conversation held could not be read.", detail: read.why }])
-    const taken = read.kind === "read" ? read.held : { stopped: false, words: [], notice: null }
+    if (read.kind === "unreadable") await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }])
+    const taken = read.kind === "read" ? read.held : NOTHING_HELD
     queue = [...taken.words]
     stopped = taken.stopped
     notice = taken.notice
@@ -489,6 +512,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
           live.aborted = true
           tell(tendy, { kind: "stopped", by })
         }
+        retired([])
         rested = true
         await restTurn()
         if (owner.current?.conversation === conversation) owner.current = null
@@ -498,6 +522,16 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
       job(async () => {
         notice = words
       }),
+    retire: () => {
+      const asked = retiring ?? Promise.withResolvers<readonly Delivery[]>()
+      if (retiring === null && !rested) {
+        retiring = asked
+        void job(dispatch).catch(noted)
+      }
+      if (rested && retiring === null) asked.resolve([])
+      return asked.promise
+    },
+    carry: () => job(dispatch),
     note: (words, detail) => job(() => write([{ kind: "note", words, detail }])),
     again: () => {
       const words = owner.started
@@ -534,6 +568,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
         if (rested) return
         if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was replaced before it moved` })
         switching = null
+        retired([])
         rested = true
         const live = turn
         await write(items.rest())
@@ -631,6 +666,21 @@ export const conversations = (
       const written = owner.chain.then(async () => {
         await owner.transcript.append(rows)
         appended(tendy, rows)
+      })
+      owner.chain = written.catch(() => undefined)
+      return written
+    },
+    notify: (tendy, notice) => {
+      const open = of(tendy)
+      if (open !== null) return open.notify(notice)
+      const owner = ownerOf(tendy)
+      const heldAt = `${under}/${tendy}/held.json`
+      const written = owner.chain.then(async () => {
+        const read = await readHeld(world.files, heldAt)
+        const rows: readonly TurnRow[] = read.kind === "unreadable" ? [{ kind: "note", words: UNREADABLE_HELD, detail: read.why }] : []
+        if (rows.length > 0) await owner.transcript.append(rows)
+        if (rows.length > 0) appended(tendy, rows)
+        await writeHeld(world.files, heldAt, { ...(read.kind === "read" ? read.held : NOTHING_HELD), notice })
       })
       owner.chain = written.catch(() => undefined)
       return written

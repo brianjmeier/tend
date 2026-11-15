@@ -612,6 +612,125 @@ describe("a switch moves the conversation to another route between turns", () =>
   })
 })
 
+describe("a conversation retired for a new program", () => {
+  const ELSEWHERE: Route = { program: ProgramName.spelled("fake"), credential: { kind: "home", name: CredentialName.spelled("two") }, model: null, effort: null }
+
+  test("retired between turns it rests at once with nothing held, and no turn begins on it again", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const held = await conversation.retire()
+    const late = await conversation.deliver(person("late"))
+    expect([held, b.kept.of(BUILDER), late.kind, b.program.deliveries().length]).toEqual([[], null, "refused", 0])
+  })
+
+  test("a conversation already put to rest retires at once with nothing held", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    await conversation.rest(PERSON)
+    expect(await conversation.retire()).toEqual([])
+  })
+
+  test("retired during a turn, the turn finishes on it; words said meanwhile wait, are handed back when it ends, and the conversation opened next takes them on, the notice first, once carried", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("peek"))
+    await settle()
+    await conversation.notify("your role changed")
+    const retiring = conversation.retire()
+    const said = await conversation.deliver(person("then this"))
+    const during = b.kept.of(BUILDER) === conversation
+    b.freeCalls()
+    const held = await retiring
+    const program = fakeProgram(ProgramName.spelled("fake"), NONE, b.w.world)
+    const { running } = await launched(program)
+    const next = b.kept.open(BUILDER, running, NONE)
+    await settle()
+    const before = program.deliveries().length
+    await next.carry()
+    await settle()
+    expect([said, during, held, before]).toEqual([{ kind: "queued" }, true, [person("then this")], 0])
+    expect([b.program.deliveries().map((one) => one.text), modes(program)]).toEqual([["peek"], [["prompt", "your role changed\n\nthen this"]]])
+  })
+
+  test("a rest settles a retire that waits for its turn, handing the words to the rest alone", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("peek"))
+    await settle()
+    const retiring = conversation.retire()
+    await conversation.deliver(person("then this"))
+    const rested = await conversation.rest(PERSON)
+    expect([await retiring, rested]).toEqual([[], [person("then this")]])
+  })
+
+  test("a switch still waiting for its turn is answered gone and never launches; one already launching lands first, and only its new conversation settles the retire", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const asked: Route[] = []
+    const landing = Promise.withResolvers<void>()
+    b.launching(async (tendy, to) => {
+      asked.push(to)
+      await landing.promise
+      const counted = await launched(b.program)
+      b.kept.open(tendy, counted.running, b.program.can())
+      return null
+    })
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("peek"))
+    await settle()
+    const waiting = b.kept.events.switch(BUILDER, ELSEWHERE)
+    const retiring = conversation.retire()
+    b.freeCalls()
+    expect([(await waiting)?.kind, await retiring, asked]).toEqual([{ kind: "gone" }, [], []])
+
+    const again = bench(NONE, null)
+    const first = await again.open(again.program)
+    again.launching(async (tendy) => {
+      await landing.promise
+      const counted = await launched(again.program)
+      again.kept.open(tendy, counted.running, again.program.can())
+      return null
+    })
+    const moving = again.kept.events.switch(BUILDER, ELSEWHERE)
+    await settle()
+    const late = first.conversation.retire()
+    let settled = false
+    void late.then(() => { settled = true })
+    await settle()
+    const beforeLanding = settled
+    landing.resolve()
+    expect([beforeLanding, await moving, await late, again.kept.of(BUILDER) === first.conversation]).toEqual([false, null, [], false])
+  })
+
+  test("a notice for a Tendy with no conversation waits for the next one and goes first in its next turn; with one open it goes to that one", async () => {
+    const b = bench(NONE, null)
+    await b.kept.notify(BUILDER, "your role changed")
+    const { conversation } = await b.open(b.program)
+    await conversation.deliver(person("hello"))
+    await settle()
+    await b.kept.notify(BUILDER, "and again")
+    await conversation.deliver(person("next"))
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "your role changed\n\nhello"], ["prompt", "and again\n\nnext"]])
+  })
+
+  test("a notice for a Tendy whose held words cannot be read is kept all the same, and the transcript says what was lost", async () => {
+    const b = bench(NONE, null)
+    await b.w.world.files.createDirAll(`${UNDER}/${BUILDER}`)
+    await b.w.world.files.writePrivate(`${UNDER}/${BUILDER}/held.json`, new TextEncoder().encode("{ not json"))
+    await b.kept.notify(BUILDER, "your role changed")
+    const { conversation } = await b.open(b.program)
+    await conversation.deliver(person("hello"))
+    await settle()
+    expect([modes(b.program), (await b.rows()).filter((row) => row.kind === "note").map((row) => row.words)]).toEqual([[["prompt", "your role changed\n\nhello"]], ["What this conversation held could not be read."]])
+  })
+})
+
 describe("asking a turn again", () => {
   test("delivers the words that started the last turn once more, from Tend, also after the conversation moved", async () => {
     const b = bench(NONE, null)
