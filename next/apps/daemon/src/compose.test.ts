@@ -413,7 +413,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const daemon = await laddered()
     const tendy = await spentFirst(daemon)
     daemon.clock.advance(RESET_MS)
-    await until(async () => daemon.program.launches().length, (launched) => launched === 3)
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "note" && row.words.endsWith("is free again.")))
     const rows = await answered(daemon, tendy, "and the tests", "tests pass on first")
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
