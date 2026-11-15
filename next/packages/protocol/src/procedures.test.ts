@@ -84,6 +84,29 @@ describe("the procedures the acceptance run drives", () => {
     ])
   })
 
+  test("a Tendy's hosting names the model and effort it runs on, each null when it never launched", () => {
+    const hosting = PROCEDURES["tendies.hosting"].answer
+    const facts = { displayName: "builder 1", identityRevision: 0, alive: true, role: "builder", pinned: null, ladders: [], worktree: false, supervised: false }
+    expect(decodes(decodeWith(hosting, { ...facts, model: "opus", effort: "high" }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(true)
+    expect(decodes(decodeWith(hosting, facts))).toBe(false)
+  })
+
+  test("the person stops a Tendy by the Tendy alone, and hears whether a turn is stopping and the words taken back, or why it was refused", () => {
+    const stop = PROCEDURES["tendies.stop"]
+    expect(decodes(decodeWith(stop.input, { tendy: "t-1" }))).toBe(true)
+    expect(decodes(decodeWith(stop.answer, { kind: "stopped", stopping: true, withdrawn: ["and the honey"] }))).toBe(true)
+    expect(decodes(decodeWith(stop.answer, { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 1 has ended" } }))).toBe(true)
+    expect(decodes(decodeWith(stop.answer, { kind: "stopped", stopping: true }))).toBe(false)
+  })
+
+  test("the person lets a stopped Tendy go on by the Tendy alone, and it answers as every call does", () => {
+    const resume = PROCEDURES["tendies.resume"]
+    expect(decodes(decodeWith(resume.input, { tendy: "t-1" }))).toBe(true)
+    expect(decodes(decodeWith(resume.answer, { kind: "done", done: { resumed: "t-1" } }))).toBe(true)
+    expect(decodes(decodeWith(resume.answer, { kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: "no Tendy t-1 is on the roster" } }))).toBe(true)
+  })
+
   test("a Tendy takes another role by naming it", () => {
     const take = PROCEDURES["tendies.takeRole"].input
     expect(decodes(decodeWith(take, { tendy: "t-1", role: "fixer" }))).toBe(true)

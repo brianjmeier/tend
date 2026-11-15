@@ -1,5 +1,5 @@
 import { at, decodeWith, dict, empty, flag, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
-import { answer, doneCodec, hand, refusalRecord, type Answer, type Hand } from "./answer"
+import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask } from "./ask"
 import { letter, thread, type Letter } from "./comments"
 import { filter, boardFilter } from "./filters"
@@ -49,6 +49,8 @@ export type TendyHosting = {
   readonly ladders: readonly string[]
   readonly worktree: boolean
   readonly supervised: boolean
+  readonly model: string | null
+  readonly effort: string | null
 }
 
 export const tendyHosting = struct<TendyHosting>({
@@ -60,7 +62,12 @@ export const tendyHosting = struct<TendyHosting>({
   ladders: list(text),
   worktree: flag,
   supervised: flag,
+  model: nullable(text),
+  effort: nullable(text),
 })
+
+export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly string[] } | { readonly kind: "refused"; readonly refusal: Refusal }
+export const stopping = union<Stopping>({ stopped: { stopping: flag, withdrawn: list(text) }, refused: { refusal } })
 
 export type CaptureAsk = { readonly ask: string }
 export const captureAsk = struct<CaptureAsk>({ ask: text })
@@ -176,6 +183,8 @@ export const PROCEDURES = {
   "tendies.supervise": procedure(supervising, answer),
   "tendies.pin": procedure(pinning, answer),
   "tendies.unpin": procedure(tendyOf, answer),
+  "tendies.stop": procedure(tendyOf, stopping),
+  "tendies.resume": procedure(tendyOf, answer),
   "tendies.state": procedure(tendyOf, workState),
   "tendies.landed": procedure(tendyOf, landing),
   "tendies.hosting": procedure(tendyOf, tendyHosting),

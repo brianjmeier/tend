@@ -256,6 +256,19 @@
       "why": "t-juniper is not pinned."
     }
   },
+  "tendies.stop": {
+    "kind": "stopped",
+    "stopping": true,
+    "withdrawn": [
+      "and the honey"
+    ]
+  },
+  "tendies.resume": {
+    "kind": "done",
+    "done": {
+      "resumed": "t-quiet-heron"
+    }
+  },
   "tendies.state": {
     "kind": "stoppedByDaemon"
   },
@@ -283,7 +296,9 @@
       "second"
     ],
     "worktree": true,
-    "supervised": true
+    "supervised": true,
+    "model": "opus",
+    "effort": "high"
   },
   "tendies.revealed": null,
   "tendies.holdings": {

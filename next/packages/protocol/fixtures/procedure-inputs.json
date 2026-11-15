@@ -171,6 +171,12 @@
   "tendies.unpin": {
     "tendy": "t-juniper"
   },
+  "tendies.stop": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.resume": {
+    "tendy": "t-quiet-heron"
+  },
   "tendies.state": {
     "tendy": "t-quiet-heron"
   },
