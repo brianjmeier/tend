@@ -25,7 +25,7 @@ const made = () => {
     procedures: [
       procedure("roles.list", "app", async () => []),
       procedure("tools.call", "tendy", async (input, as) => {
-        calls.push(`${as.kind === "tendy" ? as.tendy : "app"} ${input.tool}`)
+        calls.push(`${as.kind === "tendy" ? as.tendy : "app"} ${input.call}`)
         return done("items", ["jam"])
       }),
     ],
@@ -71,7 +71,7 @@ describe("the door", () => {
       door(arrived("POST", "/v1/rpc/roles.list", null, "{}")),
       door(arrived("POST", "/v1/rpc/roles.list", "made-up", "{}")),
       door(arrived("POST", "/v1/rpc/roles.list", TENDY_TOKEN, "{}")),
-      door(arrived("POST", "/v1/rpc/tools.call", APP, '{"tool":"shelf.peek","input":{}}')),
+      door(arrived("POST", "/v1/rpc/tools.call", APP, '{"call":"shelf.peek","input":{}}')),
       door(arrived("GET", "/v1/data/stream", TENDY_TOKEN, "")),
       door(arrived("POST", "/v1/mcp", APP, mcp({ id: 1, method: "ping" }))),
     ])
@@ -83,7 +83,7 @@ describe("the door", () => {
     const { door, calls } = made()
     const answers = await Promise.all([
       door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, "not json")),
-      door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"tool":3,"input":{}}')),
+      door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"call":3,"input":{}}')),
       door(arrived("POST", "/v1/rpc/no.such", APP, "{}")),
       door(arrived("POST", "/v1/rpc/asks.list", APP, "{}")),
     ])
@@ -98,7 +98,7 @@ describe("the door", () => {
 
   test("a procedure answers its value as its caller", async () => {
     const { door, calls } = made()
-    const answer = read(await door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"tool":"shelf.peek","input":{}}')))
+    const answer = read(await door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"call":"shelf.peek","input":{}}')))
     expect([answer, calls]).toEqual([{ status: 200, body: { kind: "done", done: { items: ["jam"] } } }, [`${BUILDER} shelf.peek`]])
   })
 

@@ -12,14 +12,14 @@ const entry = (id: string, name: string): RosterEntry => ({
   name,
   role: RoleId.spelled("builder"),
   parent: null,
-  host: "mac" as MachineId,
+  machine: "mac" as MachineId,
   worktree: null,
   state: { kind: "idle" },
   helping: null,
 })
 
 const tendy = (id: string): TendyId => id as TendyId
-const caller: Caller = { who: { kind: "tendy", tendy: tendy("t-1") }, role: RoleId.spelled("builder"), garden: tendy("t-home") }
+const caller: Caller = { kind: "tendy", who: { kind: "tendy", tendy: tendy("t-1") }, role: RoleId.spelled("builder"), garden: tendy("t-home") }
 const call = CallName.spelled("hours.now")
 const gated = (check: string): GatedCall => ({ check: check as CheckId, caller, gated: { kind: "tool", call, input: {}, onlyReads: true }, at: "2026-01-05T09:00:00Z", madeBy: { kind: "caller" } })
 const allow: Checked = { kind: "allowed", allowed: [{ reason: "reads only", by: RoleId.spelled("safety"), words: null }] }

@@ -1,7 +1,7 @@
 import type { Program } from "../../../packages/programs/src/index"
-import { done } from "../../../packages/tend/src/answers"
+import { refused } from "../../../packages/tend/src/answers"
 import { installForHome, type System } from "../../../packages/world/src/install"
-import type { World } from "../../../packages/world/src/index"
+import { localMachine, type World } from "../../../packages/world/src/index"
 import { loadRegistry, type Load, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime } from "./runtime/index"
@@ -84,10 +84,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     registry,
     roster: roster.roster,
     picks: roster.picks,
-    start: async (by, role, brief) => {
-      const started = await roster.start({ role, parent: by, brief, machine: "local" })
-      return started.kind === "started" ? done("started", started.tendy) : { kind: "refused", refusal: started.refusal }
-    },
+    start: (by, role, brief) => roster.start({ role, parent: by, brief, machine: localMachine() }),
   })
 
   const closing = new AbortController()
@@ -97,13 +94,12 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     holder: ran.holder,
     procedures: [
       procedure("roles.list", "app", async () => registry.roles()),
-      procedure("home.tendy", "app", async () => roster.home),
       procedure("tendies.list", "app", async () => roster.lines()),
       procedure("tendies.start", "app", (input) => roster.start(input)),
       procedure("tendies.say", "app", (input) => roster.say(input)),
       procedure("tendies.transcript", "app", async (input) => said.transcript(input.tendy)),
       procedure("tendies.state", "app", async (input) => said.state(input.tendy)),
-      procedure("tools.call", "tendy", (input, as) => calls.call(as.kind === "tendy" ? as.tendy : roster.home, input.tool, input.input)),
+      procedure("tools.call", "tendy", async (input, as) => (as.kind === "tendy" ? calls.call(as.tendy, input.call, input.input) : refused("denied", "a tool is called by a Tendy"))),
     ],
     mcp: {
       list: (tendy) => {

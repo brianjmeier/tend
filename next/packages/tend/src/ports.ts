@@ -5,14 +5,17 @@ import type { Role } from "./declare"
 import type { CallName, ListenerId } from "./ids"
 import type { Tend } from "./tend"
 
-export type Caller = { readonly who: Hand; readonly role: RoleId | null; readonly garden: TendyId }
+export type Caller =
+  | { readonly kind: "tendy"; readonly who: Extract<Hand, { readonly kind: "tendy" }>; readonly role: RoleId; readonly garden: TendyId }
+  | { readonly kind: "supervisor"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: RoleId; readonly garden: TendyId }
+  | { readonly kind: "tool"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: null; readonly garden: TendyId }
 
 export type RosterEntry = {
   readonly id: TendyId
   readonly name: string
   readonly role: RoleId
   readonly parent: TendyId | null
-  readonly host: MachineId
+  readonly machine: MachineId
   readonly worktree: string | null
   readonly state: WorkState
   readonly helping: RoleId | null
@@ -25,6 +28,10 @@ export type TendyRef = string
 export const getTendy = (roster: Roster, id: TendyId): RosterEntry | null => roster.entries.find((entry) => entry.id === id) ?? null
 
 export const standsIn = (entry: RosterEntry): TendyId => entry.parent ?? entry.id
+
+export const tendyCaller = (entry: RosterEntry): Caller => ({ kind: "tendy", who: { kind: "tendy", tendy: entry.id }, role: entry.role, garden: standsIn(entry) })
+
+export const toolCaller = (garden: TendyId): Caller => ({ kind: "tool", who: { kind: "tend" }, role: null, garden })
 
 const HEAD_AT_LEAST = 8
 
@@ -114,6 +121,8 @@ export const supervisorsOver = (roster: Roster, picks: Picks, tendy: TendyId): P
   }
   return picked
 }
+
+export const supervisorCaller = (picked: Picked): Caller => ({ kind: "supervisor", who: { kind: "tend" }, role: picked.role, garden: picked.by })
 
 export const coveredBy = (roster: Roster, picker: TendyId): RosterEntry[] => {
   const own = getTendy(roster, picker)

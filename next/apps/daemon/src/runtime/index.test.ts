@@ -14,7 +14,7 @@ const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 
-const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, host: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
 
 const ROSTER: Roster = { entries: [entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME)] }
 

@@ -1,8 +1,8 @@
 import { CheckId, closest, type Answer, type Json, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { CallName, toolOf } from "../../../../packages/tend/src/ids"
-import { getTendy, standsIn, supervisorsOver, type Allowed, type Caller, type GatedCall, type MadeBy, type Picks, type Roster, type Ruling } from "../../../../packages/tend/src/ports"
-import { runAction, runRuling, runWhen, type Host, type Opening, type Store, type Written } from "../../../../packages/tend/src/tend"
+import { getTendy, supervisorCaller, supervisorsOver, tendyCaller, weigh, type Allowed, type Caller, type GatedCall, type MadeBy, type Picks, type Roster } from "../../../../packages/tend/src/ports"
+import { hear, refusedBy, runAction, type Host, type Opening, type Store, type Written } from "../../../../packages/tend/src/tend"
 import type { World } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
 
@@ -43,8 +43,6 @@ const memStore = (): Store => {
 
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
 
-type Ruled = { readonly by: RoleId; readonly ruling: Ruling }
-
 export const runtime = (options: RuntimeOptions): Runtime => {
   const { world, registry, roster, picks, start } = options
   const stores = new Map<string, Store>()
@@ -58,24 +56,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world, store, allowed })
 
-  const ruled = async (caller: Caller, tendy: TendyId, call: CallName, input: Json, onlyReads: boolean, madeBy: MadeBy): Promise<readonly Ruled[]> => {
-    const over = supervisorsOver(roster(), picks(), tendy)
-    const gated: GatedCall = { check: CheckId.spelled(`check-${world.ids.mint()}`), caller, gated: { kind: "tool", call, input, onlyReads }, at: new Date(world.clock.now()).toISOString(), madeBy }
-    const rulings = await Promise.all(
-      over.flatMap((picked) =>
-        (registry.role(picked.role)?.supervises ?? []).map(async (supervisor): Promise<Ruled | null> => {
-          const named = `${picked.role}.${supervisor.id}`
-          const on = opening({ who: { kind: "tend" }, role: picked.role, garden: picked.by }, { kind: "caller" }, storeOf(`role:${picked.role}`), [])
-          const look = await runWhen(on, named, (tend) => supervisor.when(tend, gated))
-          if (look.kind === "nothing") return null
-          if (look.kind === "crashed") return { by: picked.role, ruling: { kind: "refuse", reason: look.words } }
-          return { by: picked.role, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
-        }),
-      ),
-    )
-    return rulings.filter((one): one is Ruled => one !== null)
-  }
-
   const callAs = async (caller: Caller, tendy: TendyId, text: string, input: Json, madeBy: MadeBy): Promise<Answer> => {
     const parsed = CallName.parse(text)
     if (parsed.kind === "refused") return refused("invalid", `${text} is not a call: name it tool.action`)
@@ -86,18 +66,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (role === null || !role.tools.includes(call)) return refused("denied", `${entry.role} does not pick ${call}`)
     const action = registry.action(call)
     if (action === null) return refused({ kind: "unknown", closest: closest(call, role.tools) }, `no tool action is called ${call}`)
-    const heard = await ruled(caller, tendy, call, input, action.onlyReads, madeBy)
-    const refusing = heard.find((one) => one.ruling.kind === "refuse")
-    if (refusing !== undefined && refusing.ruling.kind === "refuse") return refused("denied", `${refusing.by} refused ${call}: ${refusing.ruling.reason}`)
-    const asking = heard.find((one) => one.ruling.kind === "ask")
-    if (asking !== undefined) return refused("unreachable", `${asking.by} would ask the person about ${call}, and asking the person is not wired in the daemon yet`)
-    const allowed = heard.flatMap((one): Allowed[] => (one.ruling.kind === "allow" ? [{ reason: one.ruling.reason, by: one.by, words: one.ruling.words }] : []))
-    return runAction(opening(caller, madeBy, storeOf(`tool:${toolOf(call)}`), allowed), call, action, input)
-  }
-
-  const callerOf = (tendy: TendyId): Caller | null => {
-    const entry = getTendy(roster(), tendy)
-    return entry === null ? null : { who: { kind: "tendy", tendy }, role: entry.role, garden: standsIn(entry) }
+    const gated: GatedCall = { check: CheckId.spelled(`check-${world.ids.mint()}`), caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: new Date(world.clock.now()).toISOString(), madeBy }
+    const over = supervisorsOver(roster(), picks(), tendy)
+    const weighed = weigh(await hear(over, gated, (id) => registry.role(id)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, storeOf(`role:${picked.role}`), [])))
+    if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
+    if (weighed.kind === "asking") return refused("unreachable", `${weighed.asks[0]!.by} would ask the person about ${call}, and asking the person is not wired in the daemon yet`)
+    return runAction(opening(caller, madeBy, storeOf(`tool:${toolOf(call)}`), weighed.allowed), call, action, input)
   }
 
   const host: Host = {
@@ -136,9 +110,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   return {
     call: async (tendy, call, input) => {
-      const caller = callerOf(tendy)
-      if (caller === null) return refused("gone", `${tendy} is not on the roster`)
-      return callAs(caller, tendy, call, input, { kind: "caller" })
+      const entry = getTendy(roster(), tendy)
+      if (entry === null) return refused("gone", `${tendy} is not on the roster`)
+      return callAs(tendyCaller(entry), tendy, call, input, { kind: "caller" })
     },
   }
 }

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, stat, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { GARDENER, ProgramName, type Json, type TendyId, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { GARDENER, ProgramName, startedBy, type Answer, type Json, type TendyId, type TendyLine, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { NONE } from "../../../packages/programs/src/index"
 import type { Data } from "../../../packages/view/src/index"
@@ -110,11 +110,12 @@ const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Pr
 }
 
 const startBuilder = async (daemon: Daemon): Promise<TendyId> => {
-  const home = (await rpc(daemon, "home.tendy", daemon.app, {})).body as TendyId
-  const answer = await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: home, brief: "", machine: "local" })
-  const started = answer.body as { kind: string; tendy: TendyId }
-  if (started.kind !== "started") throw new Error(JSON.stringify(answer.body))
-  return started.tendy
+  const listed = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
+  const home = listed.find((tendy) => tendy.parent === null)!
+  const answer = await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: home.id, brief: "", machine: "local" })
+  const started = startedBy(answer.body as Answer)
+  if (started === null) throw new Error(JSON.stringify(answer.body))
+  return started
 }
 
 const tendyToken = (daemon: Daemon, at: number): string => daemon.program.launches()[at]!.mcp.env[TOKEN_VARIABLE]!
@@ -164,8 +165,8 @@ describe("the composed daemon, over its socket", () => {
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "put jam on the shelf" })
     await until(async () => (await rpc(daemon, "tendies.transcript", daemon.app, { tendy })).body as unknown as readonly TranscriptRow[], (rows) => rows.some((row) => row.kind === "tool"))
     const token = tendyToken(daemon, 0)
-    const peek = await rpc(daemon, "tools.call", token, { tool: "shelf.peek", input: {} })
-    const count = await rpc(daemon, "tools.call", token, { tool: "shelf.count", input: {} })
+    const peek = await rpc(daemon, "tools.call", token, { call: "shelf.peek", input: {} })
+    const count = await rpc(daemon, "tools.call", token, { call: "shelf.count", input: {} })
     await daemon.stop()
     expect(peek.body).toEqual({ kind: "done", done: { items: ["jam"] } })
     expect((count.body as { refusal: { kind: { kind: string } } }).refusal.kind.kind).toBe("denied")
@@ -176,8 +177,8 @@ describe("the composed daemon, over its socket", () => {
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
     const answers = await Promise.all([
-      rpc(daemon, "tools.call", null, { tool: "shelf.peek", input: {} }),
-      rpc(daemon, "tools.call", "0".repeat(64), { tool: "shelf.peek", input: {} }),
+      rpc(daemon, "tools.call", null, { call: "shelf.peek", input: {} }),
+      rpc(daemon, "tools.call", "0".repeat(64), { call: "shelf.peek", input: {} }),
       rpc(daemon, "tendies.transcript", token, { tendy }),
       send(daemon, "POST", "/v1/mcp", null, { jsonrpc: "2.0", id: 1, method: "tools/list" }),
     ])

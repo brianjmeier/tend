@@ -33,7 +33,10 @@ import {
   getTendy,
   seenBy,
   standsIn,
+  supervisorCaller,
   supervisorsOver,
+  tendyCaller,
+  toolCaller,
   weigh,
   wearerIn,
   type Allowed,
@@ -190,7 +193,7 @@ export const garden = (planted: Planted): Garden => {
       ]),
     )
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, host: HOST, worktree: null, state: { kind: "idle" }, helping: null }])
+  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null }])
   const picks = new Map<TendyId, readonly RoleId[]>()
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
@@ -245,8 +248,6 @@ export const garden = (planted: Planted): Garden => {
     if (found === null) throw new Error(`no Tendy ${tendy} is on the roster`)
     return found
   }
-  const callerOf = (entry: RosterEntry): Caller => ({ who: { kind: "tendy", tendy: entry.id }, role: entry.role, garden: standsIn(entry) })
-  const tendHand = (role: RoleId | null, garden: TendyId): Caller => ({ who: { kind: "tend" }, role, garden })
 
   const briefFor = (to: RoleId, brief: string): Answer | null => {
     const picked = roles.get(to)?.tools ?? []
@@ -260,7 +261,7 @@ export const garden = (planted: Planted): Garden => {
   const plant = (role: RoleId, parent: TendyId, helping: RoleId | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, host: HOST, worktree: null, state: { kind: "idle" }, helping })
+    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping })
     since.set(`tendy:${tendy}`, now())
     pending
       .filter((waiting) => wearerIn(roster.roster(), waiting.garden, waiting.to, waiting.by)?.id === tendy)
@@ -283,7 +284,7 @@ export const garden = (planted: Planted): Garden => {
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
     const parent = askerOf(by) ?? tend.caller.garden
-    const helping = by.kind === "tend" ? tend.caller.role : null
+    const helping = tend.caller.kind === "supervisor" ? tend.caller.role : null
     const tendy = plant(role, parent, helping)
     words.brief(tendy, brief)
     kept.starts.push({ by, tendy, role, brief, once })
@@ -331,7 +332,7 @@ export const garden = (planted: Planted): Garden => {
     const over = supervisorsOver(roster.roster(), picks, who.tendy)
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller: tend.caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy: tend.madeBy }
-    const weighed = weigh(await hear(over, gated, (role) => roleOf(role).supervises, (picked) => opening(tendHand(picked.role, picked.by), { kind: "caller" }, roleStore(picked.role), [])))
+    const weighed = weigh(await hear(over, gated, (role) => roleOf(role).supervises, (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.role), [])))
     if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
     held.allowed.push(...weighed.allowed)
     if (weighed.kind === "allowed") return release(held)
@@ -340,8 +341,8 @@ export const garden = (planted: Planted): Garden => {
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): RoleId | null => {
+    if (tend.caller.kind !== "supervisor") return null
     const role = tend.caller.role
-    if (tend.caller.who.kind !== "tend" || role === null) return null
     return supervisorsOver(roster.roster(), picks, to).some((picked) => picked.role === role) ? role : null
   }
 
@@ -451,9 +452,8 @@ export const garden = (planted: Planted): Garden => {
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     covered: (tend) => {
-      const role = tend.caller.role
       const picked = picks.get(tend.caller.garden) ?? []
-      if (tend.caller.who.kind !== "tend" || role === null || !picked.includes(role)) return []
+      if (tend.caller.kind !== "supervisor" || !picked.includes(tend.caller.role)) return []
       return coveredBy(roster.roster(), tend.caller.garden)
     },
     told: (tendy) => words.told(tendy),
@@ -461,7 +461,7 @@ export const garden = (planted: Planted): Garden => {
 
   const tendOf = (tendy: TendyId): Tend => {
     const entry = entryOf(tendy)
-    return openTend(opening(callerOf(entry), { kind: "caller" }, roleStore(entry.role), [])).tend
+    return openTend(opening(tendyCaller(entry), { kind: "caller" }, roleStore(entry.role), [])).tend
   }
 
   const listenerUnit = (key: string, from: number, listener: Listener, named: string, on: Opening): Unit => ({
@@ -486,7 +486,7 @@ export const garden = (planted: Planted): Garden => {
     const entry = getTendy(roster.roster(), source.by)
     if (entry === null) return null
     const { id, every, when, then } = source.listener
-    const on = opening(callerOf(entry), { kind: "listener", listener: id }, roleStore(entry.role), [])
+    const on = opening(tendyCaller(entry), { kind: "listener", listener: id }, roleStore(entry.role), [])
     return {
       kind: "listener",
       key: `source:${key}`,
@@ -507,7 +507,7 @@ export const garden = (planted: Planted): Garden => {
     const entries = roster.roster().entries
     const ofTools = [...tools.values()].flatMap((tool) => [
       ...tool.listens.map((listener) =>
-        listenerUnit(`tool:${tool.id}:${listener.id}`, FAKE_START, listener, `${tool.id}.${listener.id}`, opening(tendHand(null, HOME), { kind: "listener", listener: listener.id }, toolStore(tool.id), [])),
+        listenerUnit(`tool:${tool.id}:${listener.id}`, FAKE_START, listener, `${tool.id}.${listener.id}`, opening(toolCaller(HOME), { kind: "listener", listener: listener.id }, toolStore(tool.id), [])),
       ),
       ...tool.publishes.map(
         (one): Unit => ({
@@ -516,20 +516,20 @@ export const garden = (planted: Planted): Garden => {
           since: FAKE_START,
           every: one.every,
           name: sourceName(tool.id, one.name),
-          opening: opening(tendHand(null, HOME), { kind: "caller" }, toolStore(tool.id), []),
+          opening: opening(toolCaller(HOME), { kind: "caller" }, toolStore(tool.id), []),
           read: (tend) => one.read(tend),
         }),
       ),
     ])
     const ofWearers = entries.flatMap((entry) =>
       (roles.get(entry.role)?.listens ?? []).map((listener) =>
-        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${entry.role}.${listener.id}`, opening(callerOf(entry), { kind: "listener", listener: listener.id }, roleStore(entry.role), [])),
+        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${entry.role}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, roleStore(entry.role), [])),
       ),
     )
     const ofPickers = [...picks].flatMap(([picker, chosen]) =>
       chosen.flatMap((role) =>
         (roles.get(role)?.listens ?? []).map((listener) =>
-          listenerUnit(`picked:${picker}:${role}:${listener.id}`, since.get(`picked:${picker}:${role}`) ?? FAKE_START, listener, `${role}.${listener.id}`, opening(tendHand(role, picker), { kind: "listener", listener: listener.id }, roleStore(role), [])),
+          listenerUnit(`picked:${picker}:${role}:${listener.id}`, since.get(`picked:${picker}:${role}`) ?? FAKE_START, listener, `${role}.${listener.id}`, opening(supervisorCaller({ role, by: picker }), { kind: "listener", listener: listener.id }, roleStore(role), [])),
         ),
       ),
     )
@@ -660,7 +660,7 @@ export const garden = (planted: Planted): Garden => {
       if (left === null) return
       roster.remove(tendy)
       forget(tendy)
-      const caller = tendHand(null, standsIn(left))
+      const caller = toolCaller(standsIn(left))
       await Promise.all([...tools.values()].map((tool) => withTend(opening(caller, { kind: "caller" }, toolStore(tool.id), []), (tend) => tool.ended(tend, tendy))))
     },
     swap: (declaration) => {

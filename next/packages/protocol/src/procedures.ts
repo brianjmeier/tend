@@ -1,5 +1,5 @@
-import { at, dict, empty, flag, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
-import { answer, doneCodec, hand, refusal, refusalRecord, type Hand, type Refusal } from "./answer"
+import { at, decodeWith, dict, empty, flag, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { answer, doneCodec, hand, refusalRecord, type Answer, type Hand } from "./answer"
 import { answered, answering, ask } from "./ask"
 import { letter, thread, type Letter } from "./comments"
 import { filter, boardFilter } from "./filters"
@@ -72,8 +72,11 @@ export const capture = struct<Capture>({ ask: text, shot: union<Shot>({ png: { p
 export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly brief: string; readonly machine: string }
 export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, brief: text, machine: text })
 
-export type Started = { readonly kind: "started"; readonly tendy: TendyId } | { readonly kind: "refused"; readonly refusal: Refusal }
-export const started = union<Started>({ started: { tendy: TendyId }, refused: { refusal } })
+export const startedBy = (answer: Answer): TendyId | null => {
+  if (answer.kind !== "done") return null
+  const read = decodeWith(TendyId, answer.done.started)
+  return read.kind === "decoded" ? read.value : null
+}
 
 export type TendyEnding = { readonly tendy: TendyId; readonly why: string }
 export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text })
@@ -122,8 +125,8 @@ export const transcriptRow = union<TranscriptRow>({
 export type RoleTaking = { readonly tendy: TendyId; readonly role: RoleId }
 export const roleTaking = struct<RoleTaking>({ tendy: TendyId, role: RoleId })
 
-export type ToolCall = { readonly tool: string; readonly input: Json }
-export const toolCall = struct<ToolCall>({ tool: text, input: json })
+export type ToolCall = { readonly call: string; readonly input: Json }
+export const toolCall = struct<ToolCall>({ call: text, input: json })
 
 const boardEdit: Decoder<BoardEdit> = { decode: decodeEdit }
 
@@ -167,9 +170,8 @@ export const PROCEDURES = {
   "templates.write": procedure(templateWriting, doneCodec),
   "roles.list": procedure(noInput, list(roleInfo)),
   "roles.words": procedure(roleOf, roleWords),
-  "home.tendy": procedure(noInput, nullable(TendyId)),
   "tendies.list": procedure(noInput, list(tendyLine)),
-  "tendies.start": procedure(tendyStart, started),
+  "tendies.start": procedure(tendyStart, answer),
   "tendies.end": procedure(tendyEnding, answer),
   "tendies.say": procedure(saying, answer),
   "tendies.transcript": procedure(tendyOf, list(transcriptRow)),

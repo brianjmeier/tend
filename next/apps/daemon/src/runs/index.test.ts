@@ -32,7 +32,7 @@ const composed = (world: World, program: Program) => {
     under: "/under",
     socket: "/under/tend.sock",
     helper: HELPER,
-    heard: (_tendy, event) => heard.push(event),
+    heard: ({ event }) => heard.push(event),
   })
   return { runtime, kept, heard, reported }
 }

@@ -3,14 +3,14 @@ import { expect, test } from "bun:test"
 import { GARDENER, RoleId, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import { CallName } from "./ids"
-import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, seenBy, supervisorsOver, treeBelow, wearerIn, weigh, type Picks, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
+import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolCaller, treeBelow, wearerIn, weigh, type Picks, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
 
 const entry = (id: string, name: string, parent: string | null, role: string, helping: string | null): RosterEntry => ({
   id: id as TendyId,
   name,
   role: RoleId.spelled(role),
   parent: parent as TendyId | null,
-  host: "mac" as MachineId,
+  machine: "mac" as MachineId,
   worktree: null,
   state: { kind: "idle" },
   helping: helping === null ? null : RoleId.spelled(helping),
@@ -126,4 +126,12 @@ test("with no refusal, every supervisor that asks is asked for, and what the oth
       { by: lenient, ask: second },
     ],
   })
+})
+
+test("a caller says once what it acts as: a Tendy in its garden, a supervisor for the Tendy that picked it, or a tool on its own", () => {
+  const moss = getTendy(roster, tendy("t-dddd2222eeee"))!
+  expect(tendyCaller(moss)).toEqual({ kind: "tendy", who: { kind: "tendy", tendy: moss.id }, role: RoleId.spelled("builder"), garden: tendy("t-aaaa1111bbbb") })
+  expect(tendyCaller(getTendy(roster, tendy("t-home"))!).garden).toBe(tendy("t-home"))
+  expect(supervisorCaller({ role: safety, by: moss.id })).toEqual({ kind: "supervisor", who: { kind: "tend" }, role: safety, garden: moss.id })
+  expect(toolCaller(tendy("t-home"))).toEqual({ kind: "tool", who: { kind: "tend" }, role: null, garden: tendy("t-home") })
 })

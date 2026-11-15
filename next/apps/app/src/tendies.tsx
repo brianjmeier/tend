@@ -2,7 +2,7 @@ import { Plus } from "lucide-react"
 import { useState } from "react"
 
 import { isRefused, type Client } from "../../../packages/client/src/index"
-import { GARDENER, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { GARDENER, startedBy, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
 import { faceOf, homeOf, paletteOf, type Data, type FaceState, type Palette, type Tendy } from "../../../packages/view/src/index"
 
 const BUILDER = "builder"
@@ -64,12 +64,12 @@ function StartBuilder({ client, data, onStarted }: { readonly client: Client; re
     if (ready.kind === "unready") return
     setStarting({ kind: "starting" })
     const answer = await client.call("tendies.start", { role: ready.builder, parent: ready.home.id, brief: "", machine: ready.home.machine })
-    if (isRefused(answer)) setStarting({ kind: "refused", why: answer.why })
-    else if (answer.kind === "refused") setStarting({ kind: "refused", why: answer.refusal.why })
-    else {
-      setStarting({ kind: "ready" })
-      onStarted(answer.tendy)
-    }
+    if (isRefused(answer)) return setStarting({ kind: "refused", why: answer.why })
+    if (answer.kind === "refused") return setStarting({ kind: "refused", why: answer.refusal.why })
+    const started = startedBy(answer)
+    if (started === null) return setStarting({ kind: "refused", why: answer.kind === "queued" ? `it waits for ${answer.condition.waitsFor}` : "the daemon did not name the Tendy it started" })
+    setStarting({ kind: "ready" })
+    onStarted(started)
   }
   const why = ready.kind === "unready" ? ready.why : null
   return (

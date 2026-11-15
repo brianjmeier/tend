@@ -8,7 +8,6 @@ import {
   type Refusal,
   type RoleId,
   type Saying,
-  type Started,
   type TendyLine,
   type TendyStart,
 } from "../../../../packages/protocol/src/index"
@@ -39,7 +38,7 @@ type Entry = {
 
 export type Tendies = {
   readonly home: TendyId
-  start(start: TendyStart): Promise<Started>
+  start(start: TendyStart): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   roster(): Roster
   picks(): Picks
@@ -67,7 +66,7 @@ export const tendies = (options: TendiesOptions): Tendies => {
     return null
   }
 
-  const start = async (start: TendyStart): Promise<Started> => {
+  const start = async (start: TendyStart): Promise<Answer> => {
     const refusing = startRefusal(start)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     sprouted += 1
@@ -79,7 +78,7 @@ export const tendies = (options: TendiesOptions): Tendies => {
       return { kind: "refused", refusal: refusal("unreachable", launched.why) }
     }
     touched()
-    return { kind: "started", tendy: entry.id }
+    return done("started", entry.id)
   }
 
   const deliveryFor = (tendy: TendyId, words: string): Delivery | null => {
@@ -103,7 +102,7 @@ export const tendies = (options: TendiesOptions): Tendies => {
     return done("said", entry.id)
   }
 
-  const rosterEntry = (entry: Entry): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, host: machine, worktree: null, state: turns.state(entry.id), helping: null })
+  const rosterEntry = (entry: Entry): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, worktree: null, state: turns.state(entry.id), helping: null })
 
   const tendyOf = (entry: Entry): Tendy => ({
     ...line(entry),

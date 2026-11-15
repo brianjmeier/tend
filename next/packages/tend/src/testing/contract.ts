@@ -197,7 +197,7 @@ export const listeners = (make: MakeBench): void => {
       await b.advance(2 * MINUTE)
       expect((await b.acted()).map((act) => act.outcome)).toEqual([settled, settled, settled])
       expect(callers.every((caller) => JSON.stringify(caller) === JSON.stringify(callers[0]))).toBe(true)
-      expect(callers[0]).toMatchObject({ who: { kind: "tend" }, role: null })
+      expect(callers[0]).toMatchObject({ kind: "tool", who: { kind: "tend" }, role: null })
       expect(await b.wear("reader").call("clock.now", {})).toEqual(done("ticks", 3))
     })
 

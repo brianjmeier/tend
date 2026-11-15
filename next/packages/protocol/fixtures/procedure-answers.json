@@ -119,7 +119,6 @@
     ],
     "supervises": []
   },
-  "home.tendy": "t-juniper",
   "tendies.list": [
     {
       "id": "t-juniper",
@@ -148,8 +147,10 @@
     }
   ],
   "tendies.start": {
-    "kind": "started",
-    "tendy": "t-builder-1"
+    "kind": "done",
+    "done": {
+      "started": "t-builder-1"
+    }
   },
   "tendies.end": {
     "kind": "done",

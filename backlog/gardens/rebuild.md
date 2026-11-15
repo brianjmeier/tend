@@ -367,6 +367,20 @@ rewritten to match, and its three examples show each shape in use:
 - **The name `Cx` said nothing.** What a call or a listener is handed is
   named `tend`.
 
+## Fixed on 2026-11-14, from the review of the SDK
+
+Brian read the six design questions the review had left to the modules and
+said to fix them. Each has one spelling now:
+
+| Was | Is |
+|---|---|
+| The bench and the daemon each combined supervisors' rulings, and a held call named one ask | `hear` and `weigh` in the `tend` package, used by both; a queued answer waits on `asks`, every one raised |
+| "Acting as a supervisor" was Tend's hand with a role set, checked in three places | A caller is one of three kinds: `tendy`, `supervisor`, `tool` |
+| `Verbs` listed the same verbs as `Host` | `Verbs` and its fake are gone |
+| `tendies.start` answered its own shape; `home.tendy` was a procedure; `tools.call` named its call `tool` | `tendies.start` answers `Answer` (`done.started`); Home is the Tendy with no parent in `tendies.list` and the data stream; `tools.call` takes `{ call, input }` |
+| Turn events were keyed by Tendy | Each event names its run, so a replaced run's late events close only what that run left open |
+| A roster entry said `host` | It says `machine`, as the wire does |
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.
@@ -383,18 +397,10 @@ rewritten to match, and its three examples show each shape in use:
 - **Whose listeners run.** In the SDK's bench every loaded tool's listeners
   and published values run, whether or not a Tendy picked the tool. The
   runtime module decides whether a tool nobody holds stays quiet.
-- **Raised by the review of the SDK, left to the module named.**
-  - `gate`: the SDK's bench combines supervisors' rulings itself and does not
-    go through the `Checker` port, which holds one ask where the bench can
-    raise several. The gate either makes the bench use the port or drops it.
-  - `runtime`: "acting as a supervisor" is Tend's hand with a role set,
-    checked in three places; and `Verbs` lists the same verbs as `Host` and
-    already lacks three of them. Each wants one spelling.
-  - `turns`, `runs`: turn events are keyed by Tendy, so a late event from a
-    replaced run reads as the live run's.
-  - `serve`: `tendies.start` answers its own shape while its siblings answer
-    `Answer`; `home.tendy` is a procedure for "the Tendy with no parent";
-    `tools.call` carries a call name in a field named `tool`.
-  - `tendies`: a roster entry says `host` where the wire says `machine`.
+- **The `Checker` port.** Hearing the supervisors over a call and weighing
+  their rulings is now one rule the bench and the daemon share (`hear`,
+  `weigh`), and a held call names every ask. The `Checker` port still has
+  only its fake: the gate module decides whether it wraps that rule for a
+  program's own calls or goes.
 - A bug found later in code both trees hold: fixed in `next/` only, unless
   it blocks Brian's daily app.

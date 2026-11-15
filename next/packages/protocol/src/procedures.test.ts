@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { PROCEDURES } from "./procedures"
+import { PROCEDURES, startedBy } from "./procedures"
 
 const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind === "decoded"
 
@@ -14,14 +14,16 @@ const region = {
 }
 
 describe("the procedures the acceptance run drives", () => {
-  test("a Tendy is started with a role under a parent Tendy on a machine, and the answer names the Tendy it started or why it did not", () => {
+  test("a Tendy is started with a role under a parent Tendy on a machine, and it answers as every call does: done names the Tendy it started", () => {
     const start = PROCEDURES["tendies.start"]
     expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go.", machine: "devbox" }))).toBe(true)
     expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go." }))).toBe(false)
     expect(decodes(decodeWith(start.input, { role: "builder", garden: "payments", brief: "Go.", machine: "devbox" }))).toBe(false)
-    expect(decodes(decodeWith(start.answer, { kind: "started", tendy: "t-1" }))).toBe(true)
-    expect(decodes(decodeWith(start.answer, { kind: "refused", refusal: { kind: { kind: "denied" }, why: "no such role" } }))).toBe(true)
-    expect(decodes(decodeWith(start.answer, { kind: "started" }))).toBe(false)
+    const done = decodeWith(start.answer, { kind: "done", done: { started: "t-1" } })
+    const refused = decodeWith(start.answer, { kind: "refused", refusal: { kind: { kind: "denied" }, why: "no such role" } })
+    expect([decodes(done), decodes(refused), decodes(decodeWith(start.answer, { kind: "started", tendy: "t-1" }))]).toEqual([true, true, false])
+    expect([done.kind === "decoded" && startedBy(done.value), refused.kind === "decoded" && startedBy(refused.value)]).toEqual(["t-1" as never, null])
+    expect(Object.hasOwn(PROCEDURES, "home.tendy")).toBe(false)
   })
 
   test("the person's words reach a Tendy by the Tendy alone", () => {
@@ -38,10 +40,11 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(rows, [{ kind: "thinking", words: "hm" }]))).toBe(false)
   })
 
-  test("a tool call names the tool and its input; who calls is the caller, not a field", () => {
+  test("a tool call names the call, tool.action, and its input; who calls is the caller, not a field", () => {
     const call = PROCEDURES["tools.call"].input
-    expect(decodes(decodeWith(call, { tool: "shelf.put", input: { item: "jam" } }))).toBe(true)
-    expect(decodes(decodeWith(call, { tool: "shelf.put", input: { item: "jam" }, as: { kind: "person" } }))).toBe(false)
+    expect(decodes(decodeWith(call, { call: "shelf.put", input: { item: "jam" } }))).toBe(true)
+    expect(decodes(decodeWith(call, { tool: "shelf.put", input: { item: "jam" } }))).toBe(false)
+    expect(decodes(decodeWith(call, { call: "shelf.put", input: { item: "jam" }, as: { kind: "person" } }))).toBe(false)
   })
 
   test("a board proposal carries one edit the template takes, and keeping one names it", () => {

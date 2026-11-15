@@ -132,7 +132,6 @@
   "roles.words": {
     "role": "builder"
   },
-  "home.tendy": {},
   "tendies.list": {},
   "tendies.start": {
     "role": "builder",
@@ -242,7 +241,7 @@
     }
   },
   "tools.call": {
-    "tool": "crew.mail",
+    "call": "crew.mail",
     "input": {
       "to": "t-reviewer-2",
       "body": "Ready for review."

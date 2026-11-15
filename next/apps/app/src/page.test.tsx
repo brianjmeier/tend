@@ -81,7 +81,7 @@ describe("the tracer page", () => {
   })
 
   test("the start button starts a Builder under Home's Tendy and picks the Tendy it answers", async () => {
-    const { client } = page({ script: { "tendies.start": () => answered({ kind: "started", tendy: SPROUT }), ...transcriptScript([]) } })
+    const { client } = page({ script: { "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }), ...transcriptScript([]) } })
     fireEvent.click(await body().findByRole("button", { name: "Start a Builder" }))
     await waitFor(() => expect(callsOf(client.calls, "tendies.start")).toBe(1))
     expect(client.calls.find((call) => call.name === "tendies.start")?.input).toEqual({ role: "builder", parent: JUNIPER, brief: "", machine: "local" })
@@ -100,6 +100,11 @@ describe("the tracer page", () => {
     page({ script: { "tendies.start": () => answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "Home may not start Builders" } }) } })
     fireEvent.click(await body().findByRole("button", { name: "Start a Builder" }))
     expect((await within(home()).findByRole("alert")).textContent).toBe("The Builder did not start: Home may not start Builders")
+    cleanup()
+
+    page({ script: { "tendies.start": () => answered({ kind: "queued", condition: { waitsFor: "a machine with room", on: { kind: "delivery" } } }) } })
+    fireEvent.click(await body().findByRole("button", { name: "Start a Builder" }))
+    expect((await within(home()).findByRole("alert")).textContent).toBe("The Builder did not start: it waits for a machine with room")
   })
 
   test("the transcript shows person, agent, tool and mail rows distinctly and in order", async () => {

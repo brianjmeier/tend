@@ -15,7 +15,7 @@ export type RunsOptions = {
   readonly under: string
   readonly socket: string
   readonly helper: Helper
-  readonly heard: (tendy: TendyId, event: ProgramEvent) => void
+  readonly heard: (heard: { readonly tendy: TendyId; readonly run: RunId; readonly event: ProgramEvent }) => void
 }
 
 export type Launching = { readonly tendy: TendyId; readonly skills: readonly Skill[]; readonly brief: string }
@@ -114,7 +114,7 @@ export const runs = (options: RunsOptions): Runs => {
         for await (const event of launched.running.events()) {
           if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
           if (event.kind === "exited") exit = { kind: "exited", code: event.code }
-          heard(tendy, event)
+          heard({ tendy, run: id, event })
         }
       } finally {
         ended(id, tendy, token, signal.aborted ? { kind: "stopped", by: { kind: "tend" } } : exit)

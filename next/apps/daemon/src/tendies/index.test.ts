@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, ProgramName, RoleId, starterBoard, TendyId, type Started } from "../../../../packages/protocol/src/index"
+import { GARDENER, ProgramName, RoleId, starterBoard, startedBy, TendyId, type Answer } from "../../../../packages/protocol/src/index"
 import { fakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE } from "../../../../packages/programs/src/index"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
@@ -31,9 +31,10 @@ const composed = async () => {
   return { roster, program, runtime, fake, touches: () => touches, turns: kept }
 }
 
-const startedTendy = (started: Started): TendyId => {
-  if (started.kind === "refused") throw new Error(started.refusal.why)
-  return started.tendy
+const startedTendy = (answer: Answer): TendyId => {
+  const started = startedBy(answer)
+  if (started === null) throw new Error(JSON.stringify(answer))
+  return started
 }
 
 describe("the roster", () => {

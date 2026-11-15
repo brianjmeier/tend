@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId, TendyId, type InputOf } from "../../protocol/src/index"
+import { done, RoleId, TendyId, type InputOf } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
 import { answered, failed, type Scene } from "./fake"
@@ -38,12 +38,12 @@ export const clientContract = (name: string, make: MakeClient): void => {
         script: {
           "tendies.start": (input) => {
             inputs.push(input)
-            return answered({ kind: "started", tendy: MOSS })
+            return answered({ kind: "done", done: done("started", MOSS) })
           },
         },
       })
       const answer = await using(make, scene, (client) => client.call("tendies.start", START))
-      expect(answer).toEqual({ kind: "started", tendy: MOSS })
+      expect(answer).toEqual({ kind: "done", done: done("started", MOSS) })
       expect(inputs).toEqual([START])
     })
 

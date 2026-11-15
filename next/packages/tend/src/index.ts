@@ -28,7 +28,7 @@ export { hear, openTend, refusedBy, runAction, runRuling, runThen, runWhen, TOOL
 export { ActionName, CallName, callName, ListenerId, PublishedName, sourceName, ToolId, toolOf } from "./ids"
 export { briefNames, report, REPORT_CHARS } from "./work"
 export type { ListenerSource, Report, Work } from "./work"
-export { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, seenBy, standsIn, supervisorsOver, tendiesNamed, treeBelow, wearerIn } from "./ports"
+export { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, wearerIn, weigh } from "./ports"
 export type {
   Admission,
   Admit,
