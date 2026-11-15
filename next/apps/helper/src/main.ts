@@ -4,9 +4,10 @@ import { realWorld } from "../../../packages/world/src/real"
 import { DOORS, hook } from "./hook"
 import { handOver } from "./lane"
 import { relay } from "./relay"
+import { startApart } from "./start"
 
 const TOKEN = "TEND_TENDY_TOKEN"
-const USAGE = `usage: main.ts mcp --socket <path> | main.ts hook --socket <path> --program <name> | main.ts lane --socket <path> <${LANES.join("|")}>`
+const USAGE = `usage: main.ts mcp --socket <path> | main.ts hook --socket <path> --program <name> | main.ts lane --socket <path> <${LANES.join("|")}> | main.ts start --log <path> -- <daemon command…>`
 
 const refuse = (why: string): never => {
   process.stderr.write(`tend helper: ${why}\n`)
@@ -43,6 +44,13 @@ if (job === "mcp") {
   if (dialed.kind === "dialed") await handOver(dialed.wire, lane, Bun.stdin.stream(), (bytes) => written(process.stdout, bytes))
   else refuse(`the daemon does not answer on ${socket}: ${dialed.why}`)
   process.exit(0)
+} else if (job === "start") {
+  const [flag, log, apart, ...daemon] = rest
+  if (flag !== "--log" || log === undefined || apart !== "--" || daemon.length === 0) refuse(USAGE)
+  const said = await startApart(world, log ?? "", daemon, Bun.stdin.stream())
+  await written(process.stdout, said.stdout)
+  await written(process.stderr, said.stderr)
+  process.exit(said.code)
 } else {
   refuse(USAGE)
 }
