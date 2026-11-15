@@ -404,7 +404,8 @@ an Opus builder, then reviewed, run for real and fixed before its commit.
 | Tool: `pr` (writes, the progress comment, claims) | Landed | Scripted HTTP only: no write was sent to a real pull request. The thread facts they build on were read from GitHub |
 | Tools: `pr` (merge rules and the presses that land), `databases` | Not started. `databases` needs Docker and the Supabase CLI to be checked for real, which waits for a devbox run | |
 | The gate's hook for a program's own commands | Being built. Until it lands Claude Code is allowed Tend's tools and nothing else, so a Builder cannot run a command | |
-| `pi` adapter, `models` (routing) | Being built. `pi` is checked against the six recordings of pi 1.4.0 kept in `dioxus/recordings/pi`; no test may use an API key, so no new recording is made | |
+| `models` (routing: ladders, fences, spent marks, retries, pins, landing) | Landed, not yet called by the daemon | Manual clock and seeded random only |
+| `pi` adapter | Being built. `pi` is checked against the six recordings of pi 1.4.0 kept in `dioxus/recordings/pi`; no test may use an API key, so no new recording is made | |
 | `codex` and `opencode` adapters | Not started: the repository holds no recording of either, and the cards forbid a hand-written event fixture. They need one recording run each | |
 | `models` (sign-in, Pi's catalog, the release timer), Pi's gate extension | Not started | |
 
