@@ -2,7 +2,7 @@ import type { CallKind, Gated, GatedCall, Json, Settle } from "tend"
 
 import { standing, type Decision, type On } from "./decisions"
 import { innerOf, isReadOnlyGit, namesGitFiles, PLANTED, plantsProgram } from "./git"
-import { glob, links, unquoted, unvouchable } from "./shell"
+import { glob, readings, unquoted, unvouchable } from "./shell"
 
 export type Tiers = { readonly allow: readonly string[]; readonly deny: readonly string[]; readonly check: readonly string[]; readonly denyAbsolute: readonly string[] }
 
@@ -158,8 +158,11 @@ const guarded = (verdict: Classified, link: string, cwd: string): Classified => 
 
 const linkVerdict = (link: string, on: Link): Classified => {
   const { rules, narrow, granted, cwd, home } = on
-  const judged = (tiers: Tiers): Classified | null => absoluteOf(tiers, unquoted(link), cwd, home) ?? matchOf(tiers, link, cwd, home)
-  const own = granting(stricter(judged(rules.commands), narrow === null ? null : judged(narrow.commands)), granted, link, cwd, home)
+  const judged = (tiers: Tiers): Classified | null => {
+    const bare = matchOf(tiers, unquoted(link), cwd, home)
+    return bare !== null && bare.tier === "deny" ? bare : matchOf(tiers, link, cwd, home)
+  }
+  const own = grantOf(granted.refuse, "deny", unquoted(link), cwd, home) ?? granting(stricter(judged(rules.commands), narrow === null ? null : judged(narrow.commands)), granted, link, cwd, home)
   const readOnly = own === null && granted.readOnlyGit !== null && on.alone && isReadOnlyGit(link)
   const ruled = readOnly ? said("allow", `Decision ${granted.readOnlyGit}: read-only git`) : (own ?? unmatched)
   const inner = innerOf(link)
@@ -168,8 +171,7 @@ const linkVerdict = (link: string, on: Link): Classified => {
   return guarded(withInner, link, cwd)
 }
 
-const commandVerdict = (line: string, on: Omit<Link, "alone">): Classified => {
-  const chain = links(line)
+const chainVerdict = (chain: readonly string[], on: Omit<Link, "alone">): Classified => {
   const verdicts = chain.map((link) => ({ link, verdict: linkVerdict(link, { ...on, alone: chain.length === 1 }) }))
   const denied = verdicts.find(({ verdict }) => verdict.tier === "deny")
   if (denied !== undefined) return chain.length > 1 ? said("deny", `${denied.verdict.reason} (segment: ${denied.link})`) : denied.verdict
@@ -177,6 +179,11 @@ const commandVerdict = (line: string, on: Omit<Link, "alone">): Classified => {
   if (checked !== undefined) return checked.verdict
   return chain.length > 1 ? said("allow", CHAIN_ALLOWED) : verdicts[0]!.verdict
 }
+
+const commandVerdict = (line: string, on: Omit<Link, "alone">): Classified =>
+  readings(line)
+    .map((chain) => chainVerdict(chain, on))
+    .reduce((strictest, verdict) => (STRICTNESS[verdict.tier] > STRICTNESS[strictest.tier] ? verdict : strictest))
 
 const landing = (path: string, cwd: string, home: string): string | null => {
   const named = ((): string | null => {

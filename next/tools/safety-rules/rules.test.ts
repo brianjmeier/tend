@@ -172,6 +172,24 @@ test("an ampersand or a line end always ends a link: no redirection swallows it,
   expect(tierOf(rules, "hg status 2>&1 &")).toBe("allow")
 })
 
+test("a deny judges a link with its quoting gone too: a quote or a backslash inside a word does not turn a refusal into a review", () => {
+  const rules = standard()
+  for (const line of ['hg push --for"ce"', "hg push --f'orce' origin", 'h"g" push --force', "hg push --forc\\e", 'hg "push" --force']) {
+    expect(tierOf(rules, line)).toBe("deny")
+  }
+  expect(tierOf(rules, 'hg commit -m "push --force later"')).toBe("allow")
+  expect(tierOf(rules, 'hg log "--force"')).toBe("allow")
+})
+
+test("a command that shells read two ways is judged both ways, and the stricter stands", () => {
+  const rules = standard()
+  expect(tierOf(rules, "hg &>/dev/null push --force")).toBe("deny")
+  expect(tierOf(rules, "hg &>>/dev/null push --force")).toBe("deny")
+  expect(tierOf(rules, "hg &> /dev/null push --force")).toBe("deny")
+  expect(tierOf(rules, "hg status &>/dev/null")).toBe("allow")
+  expect(tierOf(rules, "hg status &>/dev/null; ls")).toBe("allow")
+})
+
 test("an absolute deny outranks any allow", () => {
   const rules = commands(["hg push origin person/*"], [], [], ["*:main*"])
   expect(classify(command("hg push origin person/x:main"), rules, null, HOME)).toEqual(said("deny", "Matched absolute deny *:main*"))

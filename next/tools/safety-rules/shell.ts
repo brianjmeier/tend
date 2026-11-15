@@ -124,6 +124,27 @@ export const links = (command: string): readonly string[] => {
   return found.length === 0 ? [""] : found
 }
 
+const bashRedirectAt = (text: string, at: number): number | null => {
+  if (!text.startsWith("&>", at)) return null
+  const target = spacesAt(text, text[at + 2] === ">" ? at + 3 : at + 2)
+  const tail = text.startsWith("/dev/null", target) ? target + "/dev/null".length : null
+  if (tail === null) return null
+  return tail === text.length || ENDS_A_WORD.includes(text[tail]!) ? tail : null
+}
+
+const asBashReads = (command: string): string => {
+  let kept = ""
+  let at = 0
+  while (at < command.length) {
+    const end = bashRedirectAt(command, at)
+    kept += end === null ? command[at]! : " "
+    at = end ?? at + 1
+  }
+  return kept
+}
+
+export const readings = (command: string): readonly (readonly string[])[] => (command.includes("&>") ? [links(command), links(asBashReads(command))] : [links(command)])
+
 const plain = (char: string): boolean => /[A-Za-z0-9]/.test(char) || "_-./,:=+@%~ \t".includes(char)
 
 const EXPANDS_IN_DOUBLE_QUOTES = /[\p{L}\p{N}_{@*#?!-]/u

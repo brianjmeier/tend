@@ -30,6 +30,13 @@ test("R-623: read-only git is the git the shell finds by name: a program called 
   }
 })
 
+test("a saved refusal judges a command with its quoting gone too", () => {
+  const refusal = decision("dec-no", { kind: "refuse", on: "command", pattern: "deploy prod*" }, { kind: "everyone" })
+  for (const line of ["deploy prod now", 'deploy pr"od" now', "de'ploy' prod", "deploy pro\\d"]) {
+    expect(rule(line, NO_RULES, [refusal])).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: "Decision dec-no: Matched deploy prod*" } })
+  }
+})
+
 test("R-623: read-only git under a decision is never a write, a chain, or a word the shell expands", () => {
   for (const line of [
     "git fetch origin",
