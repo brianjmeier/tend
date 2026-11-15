@@ -22,7 +22,7 @@ const STARTER_HOME: World = { ...SAMPLE, home: homeBoard(SAMPLE_SCENE, starterBo
 
 const boardFor = (world: World, tab: Subject): Board | null => {
   if (tab.kind === "home") return world.home
-  if (tab.kind === "settings" || world.names(tab.tendy) === null) return null
+  if (tab.kind === "settings" || tab.kind === "archive" || world.names(tab.tendy) === null) return null
   return gardenBoard(world.scene, tab.tendy, SAMPLE_GARDEN)
 }
 
@@ -34,7 +34,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
     if (act.kind === "close") return held.close(act.subject)
     acts.push(act)
   }
-  return <GardenShell tabs={held.tabs} board={board} onScreen={board === null ? HOME : board.of} onAct={onAct} surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }} settings={settings} />
+  return <GardenShell tabs={held.tabs} board={board} onScreen={board === null ? HOME : board.of} onAct={onAct} surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }} settings={settings} archive={<p>What ended</p>} />
 }
 
 const shell = (tabs: readonly OpenTab[], active: Subject, world: World) => {
@@ -178,6 +178,21 @@ describe("the garden shell", () => {
     expect(panel.textContent).not.toContain("has no board yet")
     fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
     expect(acts).toEqual([{ kind: "spawn", parent: HOME }])
+  })
+
+  test("a tab whose Tendy has left offers the Archive, which opens in a tab of its own, drawn by what the shell is given", () => {
+    const drawn = (world: World) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} world={world} acts={[]} settings={null} />
+    const { view } = drawnWith(drawn(SAMPLE))
+    view.rerender(drawn({ ...SAMPLE, names: (tendy) => (tendy === BILLING ? null : SAMPLE.names(tendy)) }))
+    const open = within(view.getByRole("tabpanel")).getByRole("button", { name: "Open the Archive" })
+    expect(open.querySelector("svg")).not.toBeNull()
+
+    fireEvent.click(open)
+    expect(tabNames()).toEqual(["Home", "Billing rewrite", "Archive"])
+    expect(selected()).toBe("Archive")
+    expect(within(boardShown("Archive")).getByText("What ended")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Close Archive" }))
+    expect(tabNames()).toEqual(["Home", "Billing rewrite"])
   })
 
   test("the tab strip's + starts a Tendy in the garden on screen", () => {

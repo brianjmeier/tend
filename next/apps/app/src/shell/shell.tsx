@@ -4,7 +4,7 @@ import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board } from "../../../../packages/view/src/index"
 import { GardenBoard, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
-import { EmptyState, FOCUS_RING, IconButton, Kbd } from "../kit/primitives"
+import { EmptyState, FOCUS_RING, IconButton, Kbd, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, Surfacing, type Surfaces } from "../regions/regions"
 import { tabKey, type Tabs } from "./tabs"
@@ -13,7 +13,9 @@ const HOME: Subject = { kind: "home" }
 
 const SETTINGS: Subject = { kind: "settings" }
 
-const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings" }
+const ARCHIVE: Subject = { kind: "archive" }
+
+const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive" }
 
 export function GardenShell({
   tabs,
@@ -22,6 +24,7 @@ export function GardenShell({
   onAct,
   surfaces,
   settings,
+  archive,
 }: {
   readonly tabs: Tabs
   readonly board: Board | null
@@ -29,6 +32,7 @@ export function GardenShell({
   readonly onAct: Acts
   readonly surfaces: Surfaces
   readonly settings: ReactNode
+  readonly archive: ReactNode
 }) {
   const all: readonly Subject[] = [HOME, ...tabs.open]
   const shownTab = all.find((tab) => tabKey(tab) === tabKey(tabs.active)) ?? HOME
@@ -46,6 +50,13 @@ export function GardenShell({
         </div>
       )
     }
+    if (shownTab.kind === "archive") {
+      return (
+        <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
+          {archive}
+        </div>
+      )
+    }
     if (board !== null) {
       return (
         <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
@@ -59,6 +70,9 @@ export function GardenShell({
       return (
         <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
           <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
+          <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
+            Open the Archive
+          </Press>
         </div>
       )
     }

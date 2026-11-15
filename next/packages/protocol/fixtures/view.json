@@ -258,6 +258,13 @@
     }
   },
   {
+    "kind": "opens",
+    "label": "Archive",
+    "subject": {
+      "kind": "archive"
+    }
+  },
+  {
     "kind": "page",
     "tendy": "t-quiet-heron",
     "page": "report"

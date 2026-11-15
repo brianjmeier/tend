@@ -5,6 +5,8 @@ import { startedBy, type Answer, type Answered, type RoleId, type TendyId } from
 import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Act, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import type { Clock } from "../../../packages/world/src/index"
+import { ArchivePage } from "./archive/archive-page"
+import { useArchive } from "./archive/use-archive"
 import { NOTHING_HELD, Talk, type Held } from "./conversation/conversation"
 import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
@@ -183,6 +185,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
         onAct={onAct}
         surfaces={{ conversation }}
         settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} />}
+        archive={<Archive client={client} data={data} now={now} open={(tendy) => tabs.open({ kind: "tendy", tendy })} />}
       />
       {startingIn === null ? null : (
         <SpawnTendyDialog
@@ -197,6 +200,10 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
       <RefusalStrip notice={notice} onGone={() => setNotice(null)} />
     </div>
   )
+}
+
+function Archive({ client, data, now, open }: { readonly client: Client; readonly data: Data; readonly now: number; readonly open: (tendy: TendyId) => void }) {
+  return <ArchivePage archive={useArchive(client, data, open)} data={data} now={now} />
 }
 
 export function GardenApp(props: GardenAppProps) {

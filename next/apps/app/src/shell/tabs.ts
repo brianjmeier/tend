@@ -21,7 +21,7 @@ export type HeldTabs = { readonly tabs: Tabs; readonly open: (tab: Subject) => v
 
 const NONE_SEEN: ReadonlyMap<TendyId, string> = new Map()
 
-const TAB_LABEL = { home: HOME_NAME, settings: "Settings" } as const
+const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive" } as const
 
 export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null): HeldTabs => {
   const [open, setOpen] = useState<readonly OpenTab[]>(opening.open)

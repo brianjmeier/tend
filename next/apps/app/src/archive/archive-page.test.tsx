@@ -1,0 +1,185 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import type { Client } from "../../../../packages/client/src/index"
+import { answered, failed, fakeClient, type Frame, type Script } from "../../../../packages/client/src/fake"
+import { TendyId, type ArchivedLine } from "../../../../packages/protocol/src/index"
+import { NOT_KEPT } from "../../../../packages/view/src/archive"
+import { archivedFixture, FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
+import { ArchivePage } from "./archive-page"
+import { useArchive } from "./use-archive"
+
+afterEach(cleanup)
+
+const CLOVER = TendyId.spelled("t-clover")
+const BRACKEN = TendyId.spelled("t-bracken")
+
+function Harness({ client, data, opened }: { readonly client: Client; readonly data: Data; readonly opened: TendyId[] }) {
+  return <ArchivePage archive={useArchive(client, data, (tendy) => opened.push(tendy))} data={data} now={FIXTURE_NOW} />
+}
+
+const done = (field: string): Frame => answered({ kind: "done", done: { [field]: true } })
+
+const refused = (why: string): Frame => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why } })
+
+const page = async (lines: readonly ArchivedLine[], script: Script) => {
+  const client = fakeClient({ reachable: true, stream: [], script: { "tendies.archived": () => answered(lines), ...script } })
+  const opened: TendyId[] = []
+  const view = render(<Harness client={client} data={fixture()} opened={opened} />)
+  await waitFor(() => expect(client.calls.length).toBeGreaterThan(0))
+  await act(async () => {})
+  const calls = (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
+  return { view, client, opened, calls }
+}
+
+const order = (): (string | null)[] => [...document.querySelectorAll("[data-archive-row]")].map((row) => row.getAttribute("data-archive-row"))
+
+const row = (tendy: TendyId): HTMLElement => document.querySelector(`[data-archive-row="${tendy}"]`) as HTMLElement
+
+const search = (query: string) => fireEvent.change(within(document.body).getByRole("textbox", { name: "Search the archive" }), { target: { value: query } })
+
+describe("the archive page", () => {
+  test("lists the ended Tendies newest first, each with its name, why it ended, its role, when and by whom", async () => {
+    const { view } = await page(archivedFixture(), {})
+    expect(view.getByText("4 archived")).toBeDefined()
+    expect(order()).toEqual(["t-yarrow", "t-clover", "t-sorrel", "t-bracken"])
+    expect(row(CLOVER).textContent).toContain("clover")
+    expect(row(CLOVER).querySelector("[data-archive-why]")!.textContent).toBe("The rounding fix landed.")
+    expect(row(CLOVER).querySelector("[data-archive-meta]")!.textContent).toBe("Builder · archived 1h ago by you")
+    expect(row(TendyId.spelled("t-sorrel")).querySelector("[data-archive-meta]")!.textContent).toBe("Reviewer · archived 1d ago by moss")
+    expect(row(BRACKEN).querySelector("[data-archive-why]")).toBeNull()
+  })
+
+  test("the search narrows the rows: a word of the name, of why it ended, or the exact name alone", async () => {
+    const tawny = (id: string, name: string, why: string | null): ArchivedLine => ({ ...archivedFixture()[0]!, id: TendyId.spelled(id), name, why })
+    await page([tawny("t-a", "tawny-puma", null), tawny("t-b", "tawny-pumas", "Waiting on the roles matrix"), ...archivedFixture()], {})
+    search("tawny-puma")
+    expect(order()).toEqual(["t-a"])
+    search("matrix")
+    expect(order()).toEqual(["t-b"])
+    search("rounding")
+    expect(order()).toEqual(["t-clover"])
+    search("zebra")
+    expect(order()).toEqual([])
+    expect(document.querySelector("[data-empty-state]")).toBeNull()
+  })
+
+  test("with nothing archived it says so", async () => {
+    const { view } = await page([], {})
+    expect(view.getByRole("status").textContent).toBe("Nothing archived")
+    expect(view.getByText("0 archived")).toBeDefined()
+  })
+
+  test("a read that fails shows the trouble, and Retry reads again", async () => {
+    let reads = 0
+    const { view } = await page([], {
+      "tendies.archived": () => {
+        reads += 1
+        return reads === 1 ? failed(503, "unreachable", "the daemon did not answer") : answered(archivedFixture())
+      },
+    })
+    expect(view.getByRole("alert").textContent).toContain("the daemon did not answer")
+    expect(order()).toEqual([])
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Retry" })))
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(order().length).toBe(4)
+  })
+
+  test("Restore sends one tendies.restore and opens the Tendy's tab on done", async () => {
+    const { calls, opened } = await page(archivedFixture(), { "tendies.restore": () => done("restored") })
+    await act(async () => fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Restore" })))
+    expect(calls("tendies.restore")).toEqual([{ tendy: CLOVER }])
+    expect(opened).toEqual([CLOVER])
+    expect(calls("tendies.archived").length).toBe(2)
+  })
+
+  test("a refused restore shows the daemon's words and opens nothing", async () => {
+    const { view, calls, opened } = await page(archivedFixture(), {})
+    await act(async () => fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Restore" })))
+    expect(calls("tendies.restore")).toEqual([{ tendy: CLOVER }])
+    expect(view.getByRole("alert").textContent).toContain("no procedure tendies.restore")
+    expect(opened).toEqual([])
+    expect(order().length).toBe(4)
+  })
+
+  test("a refusal stays on screen when the daemon's data changes under it, and the rows are read again", async () => {
+    const { view, client, opened, calls } = await page(archivedFixture(), { "tendies.restore": () => refused("moss has ended: restore moss first") })
+    await act(async () => fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Restore" })))
+    await act(async () => view.rerender(<Harness client={client} data={fixture()} opened={opened} />))
+    expect(calls("tendies.archived").length).toBe(2)
+    expect(view.getByRole("alert").textContent).toContain("restore moss first")
+    fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(calls("tendies.archived").length).toBe(2)
+  })
+
+  test("while a restore is on its way a change in the daemon's data leaves every press held", async () => {
+    const inner = fakeClient({ reachable: true, stream: [], script: { "tendies.archived": () => answered(archivedFixture()), "tendies.restore": () => done("restored") } })
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const call = (async (name: string, input: unknown) => {
+      if (name === "tendies.restore") await gate
+      return (inner.call as (name: string, input: unknown) => Promise<unknown>)(name, input)
+    }) as Client["call"]
+    const client: Client = { ...inner, call }
+    const opened: TendyId[] = []
+    const view = render(<Harness client={client} data={fixture()} opened={opened} />)
+    await waitFor(() => expect(order().length).toBe(4))
+    await act(async () => fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Restore" })))
+    await act(async () => view.rerender(<Harness client={client} data={fixture()} opened={opened} />))
+    expect((within(row(CLOVER)).getByRole("button", { name: "Restoring…" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(row(BRACKEN)).getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => release())
+    await waitFor(() => expect(opened).toEqual([CLOVER]))
+    expect((within(row(BRACKEN)).getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test("a line whose earlier life was not kept offers no Restore and says why", async () => {
+    await page(archivedFixture(), {})
+    expect(within(row(BRACKEN)).queryByRole("button", { name: "Restore" })).toBeNull()
+    expect(row(BRACKEN).querySelector("[data-archive-not-kept]")!.textContent).toBe(NOT_KEPT)
+    expect(within(row(BRACKEN)).getByRole("button", { name: "Delete" })).toBeDefined()
+  })
+
+  test("Delete asks first; Cancel sends nothing, Delete forever sends one tendies.forget", async () => {
+    const { view, calls } = await page(archivedFixture(), { "tendies.forget": () => done("forgotten") })
+    fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Delete" }))
+    fireEvent.click(within(view.getByRole("alertdialog", { name: "clover" })).getByRole("button", { name: "Cancel" }))
+    expect(view.queryByRole("alertdialog")).toBeNull()
+    expect(calls("tendies.forget")).toEqual([])
+    fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Delete" }))
+    const confirm = view.getByRole("alertdialog", { name: "clover" })
+    expect(confirm.textContent).toContain("This cannot be undone.")
+    await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Delete forever" })))
+    expect(calls("tendies.forget")).toEqual([{ tendy: CLOVER }])
+  })
+
+  test("a refused delete shows the daemon's words", async () => {
+    const { view } = await page(archivedFixture(), { "tendies.forget": () => refused("clover is still being restored") })
+    fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Delete" }))
+    await act(async () => fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Delete forever" })))
+    expect(view.getByRole("alert").textContent).toContain("clover is still being restored")
+  })
+
+  test("arrows move the selection, Enter restores the selected row, and ⌘⌫ asks to delete it", async () => {
+    const { view, calls } = await page(archivedFixture(), { "tendies.restore": () => done("restored") })
+    const list = view.getByRole("listbox", { name: "Archived" })
+    expect(document.querySelector('[aria-selected="true"]')!.getAttribute("data-archive-row")).toBe("t-yarrow")
+    fireEvent.keyDown(list, { key: "ArrowDown" })
+    expect(document.querySelector('[aria-selected="true"]')!.getAttribute("data-archive-row")).toBe("t-clover")
+    fireEvent.keyDown(list, { key: "Backspace", metaKey: true })
+    fireEvent.click(within(view.getByRole("alertdialog", { name: "clover" })).getByRole("button", { name: "Cancel" }))
+    await act(async () => fireEvent.keyDown(list, { key: "Enter" }))
+    expect(calls("tendies.restore")).toEqual([{ tendy: CLOVER }])
+  })
+
+  test("Enter on a line that was not kept restores nothing", async () => {
+    const { view, calls } = await page(archivedFixture(), {})
+    search("bracken")
+    await act(async () => fireEvent.keyDown(view.getByRole("textbox", { name: "Search the archive" }), { key: "Enter" }))
+    expect(calls("tendies.restore")).toEqual([])
+  })
+})

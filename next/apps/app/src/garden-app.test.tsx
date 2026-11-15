@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, type Scene, type Script } from "../../../packages/client/src/fake"
 import { RoleId, starterBoard, TendyId } from "../../../packages/protocol/src/index"
 import type { Tendy } from "../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_NOW, fixture } from "../../../packages/view/src/fake"
 import { manualClock } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
@@ -122,6 +122,51 @@ describe("the Settings tab", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))
+  })
+})
+
+describe("the Archive tab", () => {
+  const CLOVER = TendyId.spelled("t-clover")
+  const archived = (): Script => ({ ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) })
+
+  test("a tab whose Tendy left the data offers the archive, whose press opens the Archive tab with the rows tendies.archived answers, read again on each new data frame", async () => {
+    const { client } = mounted({ script: archived() })
+    fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+    expect(selected()).toBe("moss")
+    const before = fixture()
+    act(() => client.show({ ...before, tendies: before.tendies.filter((tendy) => tendy.id !== MOSS && tendy.parent !== MOSS) }))
+    const panel = await body().findByRole("tabpanel")
+    expect(panel.textContent).toContain("moss is no longer here. It may have been archived.")
+    expect(callsTo(client, "tendies.archived")).toEqual([])
+
+    await act(async () => fireEvent.click(within(panel).getByRole("button", { name: "Open the Archive" })))
+    expect(selected()).toBe("Archive")
+    const archive = await body().findByRole("tabpanel", { name: "Archive" })
+    await waitFor(() => expect([...archive.querySelectorAll("[data-archive-row]")].map((row) => row.getAttribute("data-archive-row"))).toEqual(["t-yarrow", "t-clover", "t-sorrel", "t-bracken"]))
+    expect(callsTo(client, "tendies.archived")).toEqual([{}])
+
+    await act(async () => client.show(fixture()))
+    expect(callsTo(client, "tendies.archived")).toEqual([{}, {}])
+  })
+
+  test("Restore on a row opens the restored Tendy's tab", async () => {
+    const client = fakeClient({ reachable: true, stream: [fixture()], script: { ...archived(), "tendies.restore": () => answered({ kind: "done", done: { restored: CLOVER } }) } })
+    render(
+      <GardenApp
+        client={client}
+        clock={manualClock(FIXTURE_NOW)}
+        every={manualEvery().every}
+        opening={{ open: [{ kind: "archive" }], active: { kind: "archive" } }}
+        viewer={{ timeZone: "UTC", locale: "en-US" }}
+        outside={{ open: () => {}, copy: async () => {} }}
+        leaves={{ random: () => 0, still: () => false }}
+        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      />,
+    )
+    const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Restore" })))
+    expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: CLOVER }])
+    expect(selected()).toBe("t-clover")
   })
 })
 
