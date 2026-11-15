@@ -526,3 +526,133 @@ describe("the person's press", () => {
     expect([await person.step("one", async () => 1), person.checked(), person.madeBy]).toEqual([1, [], { kind: "caller" }])
   })
 })
+
+describe("a supervisor's helpers", () => {
+  type Script = (tend: Tend, call: GatedCall) => Promise<void>
+  const scripted: { run: Script } = { run: async () => {} }
+  const watch = defineRole({
+    id: "watch",
+    tools: [],
+    listens: [],
+    supervises: [
+      {
+        id: "acts",
+        when: async () => true,
+        then: async (tend, call) => {
+          await scripted.run(tend, call)
+          return { kind: "allow", reason: "watched", words: null }
+        },
+      },
+    ],
+    skills: [],
+    settings: [],
+    secrets: [],
+    template: "blank",
+    helpers: ["aide"],
+    supervisedBy: [],
+    worksIn: { kind: "folder" },
+  })
+  const keeper = defineTool({
+    id: "keeper",
+    settings: [],
+    secrets: [],
+    actions: { ended: { says: "What the last ended ended.", input: {}, onlyReads: true, call: async (tend) => done("ended", await tend.store.get("ended")) } },
+    listens: [],
+    publishes: {},
+    ended: async (tend, tendy) => {
+      const entries = tend.roster().entries
+      const helpers = entries.filter((one) => one.helping !== null)
+      const ended = await Promise.all(helpers.map(async (one) => (field(await tend.end(one.id, "its Tendy left"), "ended") as string | null) ?? "refused"))
+      const plain = entries.find((one) => one.helping === null && one.parent !== null)!
+      await tend.store.put("ended", { tendy, ended, kept: kindOf(await tend.end(plain.id, "its Tendy left")) })
+    },
+  })
+  const helped = () => garden({ tools: [hours, keeper], roles: [watch, role("aide", []), role("planner", [...HOURS, "keeper.ended"])] })
+  const asSupervisor = async (g: ReturnType<typeof helped>, tendy: Tend, script: (tend: Tend) => Promise<Answer>): Promise<Answer> => {
+    const kept: { answer: Answer | null } = { answer: null }
+    scripted.run = async (tend) => {
+      kept.answer = await script(tend)
+    }
+    await tendy.call("hours.days", {})
+    scripted.run = async () => {}
+    if (kept.answer === null) throw new Error(`no supervisor over ${tendyOf(tendy)} was asked`)
+    return kept.answer
+  }
+
+  test("a supervisor starts a helper its role lists: it stands in the picker's garden, helping the supervisor, started by Tend's hand", async () => {
+    const g = helped()
+    g.supervise(g.home, "watch")
+    const planner = g.wear("planner")
+    const aide = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.")), "started") as TendyId
+    expect(g.roster.roster().entries.find((one) => one.id === aide)).toMatchObject({ role: "aide", parent: g.home, helping: "watch" })
+    expect(g.record().starts.find((one) => one.tendy === aide)?.by).toEqual({ kind: "tend" })
+  })
+
+  test("a supervisor's start of a role its role does not list is refused naming the list", async () => {
+    const g = helped()
+    g.supervise(g.home, "watch")
+    const answer = await asSupervisor(g, g.wear("planner"), (tend) => tend.start("planner", "Plan."))
+    expect([kindOf(answer), why(answer)]).toEqual(["denied", "watch starts only the helpers its role lists, and planner is not one: it lists aide"])
+  })
+
+  test("a start kept under a key is the supervisor's in its picker's garden: the same key in another garden starts another helper", async () => {
+    const g = helped()
+    g.supervise(g.home, "watch")
+    const lead = g.wear("planner")
+    const below = await startedBy(lead, "planner", "Plan below.")
+    g.supervise(tendyOf(lead), "watch")
+    const once = (tend: Tend): Promise<Answer> => tend.startOnce("for-one", "aide", "Help watch.")
+    const underHome = g.wear("planner")
+    const first = await asSupervisor(g, underHome, once)
+    const underLead = await asSupervisor(g, g.tendOf(below), once)
+    const again = await asSupervisor(g, underHome, once)
+    expect(again).toEqual(first)
+    expect(field(underLead, "started")).not.toEqual(field(first, "started"))
+    const helpers = g.roster.roster().entries.filter((one) => one.helping !== null)
+    expect(helpers.map((one) => one.parent).sort()).toEqual([g.home, tendyOf(lead)].sort())
+  })
+
+  test("a Tendy and the person are refused a helper's start in the same words, naming the supervisor that starts it", async () => {
+    const g = helped()
+    const words = "aide is a helper watch starts for the Tendies it supervises, so a Tendy or the person never starts it"
+    const byTendy = await g.wear("planner").start("aide", "Help.")
+    const byPerson = await g.press(g.home).startOnce("aide", "aide", "Help.")
+    expect([byTendy, byPerson].map((answer) => [kindOf(answer), why(answer)])).toEqual([["denied", words], ["denied", words]])
+  })
+
+  test("a supervisor mails its own helper, and never another Tendy it supervises", async () => {
+    const g = helped()
+    g.supervise(g.home, "watch")
+    const planner = g.wear("planner")
+    const aide = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.")), "started") as TendyId
+    const mailed = await asSupervisor(g, planner, (tend) => tend.mail(aide, "a check"))
+    const refusedMail = await asSupervisor(g, planner, (tend) => tend.mail(tendyOf(planner), "a word"))
+    expect([mailed, kindOf(refusedMail)]).toEqual([done("mailed", aide), "denied"])
+  })
+
+  test("a supervisor or a tool's ended ends a helper, and neither ends a Tendy that helps nobody", async () => {
+    const g = helped()
+    g.supervise(g.home, "watch")
+    const planner = g.wear("planner")
+    const first = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.")), "started") as TendyId
+    const second = field(await asSupervisor(g, planner, (tend) => tend.startOnce("second", "aide", "Help watch again.")), "started") as TendyId
+    const other = await startedBy(planner, "planner", "Plan.")
+    const bySupervisor = await asSupervisor(g, planner, (tend) => tend.end(first, "done"))
+    const otherBySupervisor = await asSupervisor(g, planner, (tend) => tend.end(other, "done"))
+    await g.leave(other)
+    expect([bySupervisor, kindOf(otherBySupervisor)]).toEqual([done("ended", first), "denied"])
+    expect(await planner.call("keeper.ended", {})).toEqual(done("ended", { tendy: other, ended: [second], kept: "denied" }))
+  })
+
+  test("ending a Tendy first ends the helpers standing under it", async () => {
+    const g = helped()
+    const planner = g.wear("planner")
+    const lead = await startedBy(planner, "planner", "Lead.")
+    g.supervise(lead, "watch")
+    const below = await startedBy(g.tendOf(lead), "planner", "Plan below.")
+    const aide = field(await asSupervisor(g, g.tendOf(below), (tend) => tend.start("aide", "Help watch.")), "started") as TendyId
+    expect(await g.tendOf(lead).end(below, "planned")).toEqual(done("ended", below))
+    expect(await planner.end(lead, "led")).toEqual(done("ended", lead))
+    expect(g.record().ends.map((one) => one.tendy)).toEqual([below, aide, lead])
+  })
+})

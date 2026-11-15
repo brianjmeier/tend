@@ -60,8 +60,10 @@ const MINUTE = 60_000
 
 type Declared = { readonly listens: readonly ListenerDeclaration<unknown>[]; readonly supervises: readonly SupervisorDeclaration<unknown>[] }
 
-const role = (id: string, tools: readonly string[], declared: Declared): Role =>
-  defineRole({ id, tools, listens: declared.listens, supervises: declared.supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const helpedBy = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[]): Role =>
+  defineRole({ id, tools, listens: declared.listens, supervises: declared.supervises, skills: [], settings: [], secrets: [], template: "garden", helpers, supervisedBy: [], worksIn: { kind: "folder" } })
+
+const role = (id: string, tools: readonly string[], declared: Declared): Role => helpedBy(id, tools, declared, [])
 
 const plain = (id: string, tools: readonly string[]): Role => role(id, tools, { listens: [], supervises: [] })
 
@@ -377,7 +379,7 @@ const allowReads: SupervisorDeclaration<unknown> = {
 export const supervisors = (make: MakeBench): void => {
   describe("supervisors", () => {
     const bench = (judge: SupervisorDeclaration<unknown>): Bench =>
-      make([counting()], [plain("builder", ["count.add", "count.peek"]), role("safety", [], { listens: [], supervises: [judge] }), plain("bystander", ["count.peek"])])
+      make([counting()], [plain("builder", ["count.add", "count.peek"]), helpedBy("safety", [], { listens: [], supervises: [judge] }, ["bystander"]), plain("bystander", ["count.peek"])])
 
     test("a covered Tendy's call is held until the supervisor's then answers, and runs once it allows", async () => {
       const deciding = gated()

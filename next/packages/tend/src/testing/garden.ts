@@ -53,7 +53,8 @@ import {
 import { hear, openTend, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
 import { briefNames, type ListenerSource, type Work } from "../work"
 import type { Acted, HandedOff, Looked } from "./contract"
-import { fakeIsolate, fakeRoster, fakeWords, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
+import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
+import { helperStartWords, notAHelperWords, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly region: RegionId; readonly view: View }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
@@ -212,6 +213,7 @@ export const garden = (planted: Planted): Garden => {
   const running = new Map<string, Promise<void>>()
   const published = new Map<string, Json>()
   const kept = emptyRecord()
+  const keyed = new Map<string, Started>()
   const acts: Acted[] = []
   let minted = 0
 
@@ -276,23 +278,55 @@ export const garden = (planted: Planted): Garden => {
     return tendy
   }
 
+  const scopeOf = (caller: Caller): string => (caller.kind === "supervisor" ? `supervisor:${caller.garden}:${caller.role}` : handKey(caller.who))
+
+  const helperRefusal = (caller: Caller, role: RoleId): Answer | null => {
+    if (caller.kind === "supervisor") {
+      const own = roleOf(caller.role)
+      return own.helpers.includes(role) ? null : refused("denied", notAHelperWords(own, role))
+    }
+    const starters = startersOf(roles.values(), role)
+    return starters.length === 0 ? null : refused("denied", helperStartWords(role, starters))
+  }
+
   const startNow = (tend: Tend, role: RoleId, brief: string, once: string | null): Answer => {
     const by = tend.caller.who
-    const first = once === null ? undefined : kept.starts.find((start) => sameHand(start.by, by) && start.once === once)
+    const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
+    const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined) {
       if (first.role === role && first.brief === brief) return done("started", first.tendy)
       return refused("invalid", `${once} already started ${first.tendy} wearing ${first.role}; another role or brief takes another key`)
     }
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
     if (role === GARDENER) return refused("denied", "exactly one Tendy is the Gardener: the one with no parent")
+    const helper = helperRefusal(tend.caller, role)
+    if (helper !== null) return helper
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
     const parent = askerOf(by) ?? tend.caller.garden
     const helping = tend.caller.kind === "supervisor" ? tend.caller.role : null
     const tendy = plant(role, parent, helping)
     words.brief(tendy, brief)
-    kept.starts.push({ by, tendy, role, brief, once })
+    const started: Started = { by, tendy, role, brief, once }
+    kept.starts.push(started)
+    if (key !== null) keyed.set(key, started)
     return done("started", tendy)
+  }
+
+  const mayEnd = (tend: Tend, tendy: TendyId): boolean => {
+    const helper = getTendy(roster.roster(), tendy)?.helping ?? null
+    if (helper !== null && (tend.caller.kind === "supervisor" || tend.caller.kind === "tool")) return true
+    return kept.starts.some((start) => start.tendy === tendy && sameHand(start.by, tend.caller.who))
+  }
+
+  const endNow = (tendy: TendyId, why: string): void => {
+    roster
+      .roster()
+      .entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
+      .forEach((helper) => endNow(helper.id, `${tendy}, which it stands under, ended`))
+    roster.remove(tendy)
+    forget(tendy)
+    kept.ends.push({ tendy, why })
   }
 
   const withdrawNow = (tend: Tend, ask: AskId): Answer => {
@@ -382,12 +416,9 @@ export const garden = (planted: Planted): Garden => {
     },
     start: async (tend, role, brief, once) => startNow(tend, role, brief, once),
     end: async (tend, tendy, why) => {
-      const started = kept.starts.some((start) => start.tendy === tendy && sameHand(start.by, tend.caller.who))
-      if (!started) return refused("denied", `${tendy} is its starter's to end`)
+      if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} is its starter's to end`)
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
-      roster.remove(tendy)
-      forget(tendy)
-      kept.ends.push({ tendy, why })
+      endNow(tendy, why)
       return done("ended", tendy)
     },
     ask: async (tend, ask) => {
@@ -409,7 +440,8 @@ export const garden = (planted: Planted): Garden => {
       const refusing = roster.live(to)
       if (refusing !== null) return { kind: "refused", refusal: refusing }
       const supervisor = supervisorOf(tend, to)
-      if (supervisor !== null) return refused("denied", `${supervisor} supervises ${to}, and a Tendy never hears from its supervisor`)
+      const ownHelper = getTendy(roster.roster(), to)?.helping === supervisor
+      if (supervisor !== null && !ownHelper) return refused("denied", `${supervisor} supervises ${to}, and a Tendy never hears from its supervisor`)
       kept.mails.push({ by: tend.caller.who, to, body })
       return done("mailed", to)
     },
