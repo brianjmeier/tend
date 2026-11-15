@@ -208,7 +208,7 @@ export const weigh = (heard: readonly Ruled[]): Weighed => {
 
 export type Checked =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
-  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
   | { readonly kind: "asking"; readonly asks: readonly AskId[] }
 
 export type Checker = {

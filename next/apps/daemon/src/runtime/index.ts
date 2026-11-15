@@ -71,6 +71,12 @@ const UNWORN = RoleId.spelled("unworn")
 
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
 
+const nobodyRuled = (over: readonly { readonly role: RoleId }[], name: string): string => {
+  if (over.length === 0) return `no supervisor is picked over ${name}, so nobody judges what its program runs by itself: pick one over its garden, and it can run`
+  const roles = [...new Set(over.map((picked) => picked.role))]
+  return `${roles.join(", ")} ${roles.length === 1 ? "is" : "are"} picked over ${name}, but ${roles.length === 1 ? "rules" : "rule"} on nothing its program runs by itself, so nobody judged this: pick a supervisor that does, and it can run`
+}
+
 const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
 
 const faulted = (fault: RepoFault): Answer => {
@@ -105,6 +111,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const code = registry()
       const over = supervisorsOver(lookup.now(), picks(), who.tendy)
       const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.by, picked.role), []))
+      if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), who.tendy)?.name ?? who.tendy), by: null }
       const weighed = weigh(heard)
       if (weighed.kind !== "asking") return weighed
       const by = weighed.asks[0]!.by
@@ -284,8 +291,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const entry = getTendy(lookup.now(), tendy)
     if (entry === null) return { kind: "refuse", reason: `no Tendy ${tendy} is on the roster, so nobody may make this call` }
     const caller = tendyCaller(entry)
-    const unjudged = supervisorsOver(lookup.now(), picks(), tendy).length === 0 && safety(caller.garden) !== "yolo"
-    if (unjudged) return { kind: "refuse", reason: `no supervisor is picked over ${entry.name}, so nobody judges what its program runs by itself: pick one over its garden, and the command can run` }
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
     const call: GatedCall = { check, caller, gated, at: at(), madeBy: { kind: "caller" } }

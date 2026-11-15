@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, TendyId, type Answer, type GateAnswer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
@@ -14,7 +14,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { garden } from "../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { localMachine, parseBranch, parseMachineId, parseRefName, type Branch, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
-import { CHECK_WAIT_MS } from "../gate/index"
+import { CHECK_WAIT_MS, type Safety } from "../gate/index"
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { runtime, type Runtime } from "./index"
@@ -29,6 +29,8 @@ const PERSON = { kind: "person" } as const
 type Control = {
   readonly events: string[]
   ruling: (call: GatedCall) => Promise<Ruling>
+  watches: (call: GatedCall) => boolean
+  safety: Safety
   held: Promise<void>
   bySupervisor: (tend: Tend) => Promise<void>
   byTool: (tend: Tend) => Promise<void>
@@ -37,6 +39,8 @@ type Control = {
 const control = (): Control => ({
   events: [],
   ruling: async () => ({ kind: "allow", reason: "seen", words: null }),
+  watches: () => true,
+  safety: "reviewing",
   held: Promise.resolve(),
   bySupervisor: async () => {},
   byTool: async () => {},
@@ -139,6 +143,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   const look: SupervisorDeclaration<unknown> = {
     id: "look",
     when: async (_tend, call) => {
+      if (!c.watches(call)) return null
       c.events.push(`gate ${call.gated.kind === "tool" ? call.gated.call : call.gated.kind}`)
       return true
     },
@@ -204,7 +209,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     picks: () => picks,
     admit: wrap(admission(roster.roster, () => roleBookOf(registry)), c),
     turns: fakeTurnEvents(),
-    safety: () => "reviewing",
+    safety: () => c.safety,
     writer: opened.writer,
     repo,
     report: (what) => reports.push(what),
@@ -240,6 +245,7 @@ const flush = async (): Promise<void> => {
   for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
 }
 
+const paragraphs = (answer: GateAnswer): readonly string[] => (answer.kind === "refuse" ? answer.reason.split("\n\n") : [])
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 const call = (b: Bench, name: string, input: Json): Promise<Answer> => b.calls.call(BUILDER, name, input, null)
@@ -422,11 +428,30 @@ describe("a program's own call, judged for its Tendy", () => {
     expect(b.c.events).toEqual(["gate command", "gate program"])
   })
 
-  test("with no supervisor picked over the Tendy is refused, saying nobody is there to judge it, and the gate is never asked", async () => {
+  test("with no supervisor picked over the Tendy is refused, saying nobody is there to judge it, and the refusal is in the journal and counted", async () => {
     const b = await bench(asIs)
     const answer = await b.calls.judge(BUILDER, command, null)
-    expect(answer).toEqual({ kind: "refuse", reason: "no supervisor is picked over t-builder, so nobody judges what its program runs by itself: pick one over its garden, and the command can run" })
-    expect([b.c.events, b.calls.journal()]).toEqual([[], []])
+    expect(paragraphs(answer)).toEqual([
+      "no supervisor is picked over t-builder, so nobody judges what its program runs by itself: pick one over its garden, and it can run",
+      "Note: refusal 1 since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.",
+    ])
+    expect([b.c.events, b.calls.journal().map((one) => one.decided.kind)]).toEqual([[], ["refused"]])
+  })
+
+  test("with no supervisor picked still runs in a garden the person set to yolo", async () => {
+    const b = await bench(asIs)
+    b.c.safety = "yolo"
+    expect(await b.calls.judge(BUILDER, command, null)).toEqual({ kind: "allow" })
+  })
+
+  test("that no picked supervisor rules on is refused, saying nobody ruled: only a supervisor's own allow lets a program's call run", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.watches = (call) => call.gated.kind === "tool"
+    const answer = await b.calls.judge(BUILDER, command, null)
+    expect(paragraphs(answer)[0]).toBe("watch is picked over t-builder, but rules on nothing its program runs by itself, so nobody judged this: pick a supervisor that does, and it can run")
+    expect(b.calls.journal().map((one) => one.decided.kind)).toEqual(["refused"])
+    expect((await b.calls.call(BUILDER, "shelf.peek", {}, null)).kind).toBe("done")
   })
 
   test("from a Tendy not on the roster is refused, and the gate is never asked", async () => {
