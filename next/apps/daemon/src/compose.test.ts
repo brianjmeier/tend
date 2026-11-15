@@ -1,0 +1,226 @@
+import { afterAll, describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, stat, symlink } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+import { GARDENER, ProgramName, type Json, type TendyId, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
+import { NONE } from "../../../packages/programs/src/index"
+import type { Data } from "../../../packages/view/src/index"
+import type { Command, Output, World } from "../../../packages/world/src/index"
+import { installForHome } from "../../../packages/world/src/install"
+import { realWorld } from "../../../packages/world/src/real"
+import { compose, type Composed } from "./compose"
+import { TOKEN_VARIABLE } from "./runs/index"
+import { createDaemonRuntime } from "./scope/daemon-runtime"
+
+const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
+const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
+const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" } }
+const folders: string[] = []
+
+afterAll(async () => {
+  await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
+})
+
+const scratch = async (): Promise<string> => {
+  const folder = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  folders.push(folder)
+  return folder
+}
+
+const ended = (code: number): Output => ({ exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() })
+
+const helperStandIn = (real: World): World => {
+  const run = async (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
+    if (cmd.program !== HELPER.command) return real.processes.run(cmd, signal)
+    const socket = cmd.args[cmd.args.indexOf("--socket") + 1]!
+    const token = cmd.env.find(([name]) => name === TOKEN_VARIABLE)?.[1] ?? ""
+    const message = JSON.parse(new TextDecoder().decode(cmd.stdin)) as { params: { name: string; arguments: Json } }
+    const sent = { ...message, params: { ...message.params, arguments: MODEL_ARGUMENTS[message.params.name] ?? message.params.arguments } }
+    const answer = await real.http.send(
+      { method: "POST", url: "http://tend/v1/mcp", socket, headers: [["authorization", `Bearer ${token}`], ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(sent)) },
+      signal,
+    )
+    if (answer.kind !== "response" || answer.status !== 200) return ended(2)
+    const reply = JSON.parse(new TextDecoder().decode(answer.body)) as { result: { isError: boolean } }
+    return ended(reply.result.isError ? 1 : 0)
+  }
+  return { ...real, processes: { ...real.processes, run } }
+}
+
+type Daemon = {
+  readonly under: string
+  readonly socket: string
+  readonly app: string
+  readonly program: FakeProgram
+  stop(): Promise<void>
+}
+
+const running = (composed: Composed): Extract<Composed, { readonly kind: "running" }> => {
+  if (composed.kind === "refused") throw new Error(composed.why)
+  return composed
+}
+
+const started = async (): Promise<Daemon> => {
+  const under = await scratch()
+  const world = helperStandIn(realWorld())
+  const runtime = createDaemonRuntime()
+  const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+  const composed = running(
+    await compose({ world, runtime, program, helper: HELPER, load: (path) => import(path), report: () => {}, under, code: ACCEPTANCE, home: await scratch(), system: "macos" }),
+  )
+  const app = new TextDecoder().decode(await world.files.read(composed.credential))
+  return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+}
+
+const send = async (daemon: Daemon, method: "GET" | "POST", path: string, credential: string | null, body: Json) => {
+  const answer = await realWorld().http.send(
+    {
+      method,
+      url: `http://tend${path}`,
+      socket: daemon.socket,
+      headers: credential === null ? [] : [["authorization", `Bearer ${credential}`]],
+      body: method === "GET" ? new Uint8Array() : new TextEncoder().encode(JSON.stringify(body)),
+    },
+    null,
+  )
+  if (answer.kind !== "response") throw new Error(`${path} was not answered: ${answer.why}`)
+  return { status: answer.status, body: JSON.parse(new TextDecoder().decode(answer.body)) as Json }
+}
+
+const rpc = async (daemon: Daemon, procedure: string, credential: string | null, input: Json) => send(daemon, "POST", `/v1/rpc/${procedure}`, credential, input)
+
+const firstData = async (daemon: Daemon): Promise<{ readonly sequence: number; readonly data: Data }> => {
+  const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
+  const reader = response.body!.getReader()
+  let text = ""
+  while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
+  await reader.cancel()
+  return JSON.parse(text.slice(0, text.indexOf("\n")))
+}
+
+const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
+  let seen = await look()
+  for (let tries = 0; tries < 500 && !holds(seen); tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    seen = await look()
+  }
+  return seen
+}
+
+const startBuilder = async (daemon: Daemon): Promise<TendyId> => {
+  const home = (await rpc(daemon, "home.tendy", daemon.app, {})).body as TendyId
+  const answer = await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: home, brief: "", machine: "local" })
+  const started = answer.body as { kind: string; tendy: TendyId }
+  if (started.kind !== "started") throw new Error(JSON.stringify(answer.body))
+  return started.tendy
+}
+
+const tendyToken = (daemon: Daemon, at: number): string => daemon.program.launches()[at]!.mcp.env[TOKEN_VARIABLE]!
+
+describe("the composed daemon, over its socket", () => {
+  test("answers health, and keeps its app credential where only the person reads it", async () => {
+    const daemon = await started()
+    const health = await send(daemon, "GET", "/v1/health", null, null)
+    const mode = (await stat(join(daemon.under, "credentials/app"))).mode & 0o777
+    await daemon.stop()
+    expect([health.status, (health.body as { status: string }).status, mode]).toEqual([200, "ready", 0o600])
+  })
+
+  test("a Builder started under Home stands under it in the data stream, wearing builder", async () => {
+    const daemon = await started()
+    const tendy = await startBuilder(daemon)
+    const { data } = await firstData(daemon)
+    await daemon.stop()
+    const home = data.tendies.find((one) => one.parent === null)!
+    const builder = data.tendies.find((one) => one.id === tendy)!
+    expect([home.role, builder.parent, builder.role, builder.board.template.id, data.roles.map((role): string => role.id)] as readonly unknown[]).toEqual([GARDENER, home.id, "builder", "garden", ["gardener", "builder", "fixer", "reviewer", "safety"]])
+  })
+
+  test("words said reach the program; the transcript holds them once, a shelf.put row done and the agent's words once, from exactly one run", async () => {
+    const daemon = await started()
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "call", tool: "shelf_put" }, { kind: "say", text: "jam is on the shelf" }])
+    const said = await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "put jam on the shelf" })
+    const transcript = await until(
+      async () => (await rpc(daemon, "tendies.transcript", daemon.app, { tendy })).body as unknown as readonly TranscriptRow[],
+      (rows) => rows.some((row) => row.kind === "agent"),
+    )
+    const launches = daemon.program.launches().length
+    await daemon.stop()
+    expect([(said.body as { kind: string }).kind, launches]).toEqual(["done", 1])
+    expect(transcript).toEqual([
+      { kind: "person", words: "put jam on the shelf" },
+      { kind: "tool", tool: "shelf.put", outcome: "done" },
+      { kind: "agent", words: "jam is on the shelf" },
+    ])
+  })
+
+  test("the call was the Tendy's: tools.call as it peeks the jam, and a call its role does not pick is denied", async () => {
+    const daemon = await started()
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "call", tool: "shelf_put" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "put jam on the shelf" })
+    await until(async () => (await rpc(daemon, "tendies.transcript", daemon.app, { tendy })).body as unknown as readonly TranscriptRow[], (rows) => rows.some((row) => row.kind === "tool"))
+    const token = tendyToken(daemon, 0)
+    const peek = await rpc(daemon, "tools.call", token, { tool: "shelf.peek", input: {} })
+    const count = await rpc(daemon, "tools.call", token, { tool: "shelf.count", input: {} })
+    await daemon.stop()
+    expect(peek.body).toEqual({ kind: "done", done: { items: ["jam"] } })
+    expect((count.body as { refusal: { kind: { kind: string } } }).refusal.kind.kind).toBe("denied")
+  })
+
+  test("refuses a request with no credential, a made-up one, and a Tendy's credential where only the app may go", async () => {
+    const daemon = await started()
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const answers = await Promise.all([
+      rpc(daemon, "tools.call", null, { tool: "shelf.peek", input: {} }),
+      rpc(daemon, "tools.call", "0".repeat(64), { tool: "shelf.peek", input: {} }),
+      rpc(daemon, "tendies.transcript", token, { tendy }),
+      send(daemon, "POST", "/v1/mcp", null, { jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    ])
+    await daemon.stop()
+    expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401])
+  })
+
+  test("speaks MCP to a Tendy: its role's tools are listed by their MCP names", async () => {
+    const daemon = await started()
+    await startBuilder(daemon)
+    const listed = await send(daemon, "POST", "/v1/mcp", tendyToken(daemon, 0), { jsonrpc: "2.0", id: 1, method: "tools/list" })
+    await daemon.stop()
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "shelf_peek", "shelf_put"])
+  })
+
+  test("stopping the daemon stops the run, so its credential opens nothing, and removes the socket", async () => {
+    const daemon = await started()
+    await startBuilder(daemon)
+    await daemon.stop()
+    const socket = await stat(daemon.socket).then(() => "there", () => "gone")
+    const after = await realWorld().http.send({ method: "GET", url: "http://tend/v1/health", socket: daemon.socket, headers: [], body: new Uint8Array() }, null)
+    expect([socket, after.kind]).toEqual(["gone", "unreachable"])
+  })
+})
+
+describe("where the daemon may run", () => {
+  test("refuses a folder inside ~/.config/tend or the installed app's support folder, even through a link", async () => {
+    const home = await scratch()
+    const support = installForHome(home, "macos").dataDir
+    await mkdir(`${home}/.config/tend`, { recursive: true })
+    await mkdir(support, { recursive: true })
+    const elsewhere = await scratch()
+    await symlink(support, `${elsewhere}/looks-fine`)
+    const refused = await Promise.all(
+      [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
+        const runtime = createDaemonRuntime()
+        const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, load: (path) => import(path), report: () => {}, under, code: ACCEPTANCE, home, system: "macos" })
+        await runtime.dispose()
+        return composed.kind
+      }),
+    )
+    const nothingWritten = await stat(`${home}/.config/tend/daemon`).then(() => "written", () => "untouched")
+    expect([refused, nothingWritten]).toEqual([["refused", "refused", "refused", "refused"], "untouched"])
+  })
+})
