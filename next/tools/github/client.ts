@@ -1,0 +1,279 @@
+import { decodedOr, decodeWith, json, list, nullable, struct, text, whole, type Decoder, type Json, type Tend, type World } from "tend"
+
+import { absentOr, shape } from "./facts"
+
+export type Method = Parameters<World["http"]["send"]>[0]["method"]
+
+type HttpAnswer = Awaited<ReturnType<World["http"]["send"]>>
+
+type Response = Extract<HttpAnswer, { readonly kind: "response" }>
+
+const GRAPHQL = "https://api.github.com/graphql"
+const REST = "https://api.github.com"
+const BUDGET = "budget"
+
+export const TOKEN = "github.token"
+
+const FIRST_REST_MS = 5 * 60_000
+const LONGEST_BLIND_REST_MS = 30 * 60_000
+const LONGEST_REST_MS = 60 * 60_000
+
+export const WRITE_STALL_MS = 12_000
+export const WRITE_TRIES = 3
+export const FIRST_PAUSE_MS = 2_000
+
+export type Fault =
+  | { readonly kind: "no-token" }
+  | { readonly kind: "token-refused"; readonly status: number }
+  | { readonly kind: "resting"; readonly until: string }
+  | { readonly kind: "unreachable"; readonly why: string }
+  | { readonly kind: "timeout" }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "tried"; readonly tries: number; readonly last: Fault }
+  | { readonly kind: "status"; readonly status: number }
+  | { readonly kind: "decode"; readonly why: string }
+  | { readonly kind: "graphql"; readonly type: string | null; readonly why: string }
+
+export type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "fault"; readonly fault: Fault }
+
+export type Again = { readonly kind: "safe" } | { readonly kind: "unless"; readonly landed: () => Promise<Read<Json | null>> }
+
+export type Reach = Pick<Tend, "world" | "store" | "signal" | "setting">
+
+export type Client = {
+  graphql(query: string, variables: Json): Promise<Read<Json>>
+  rest(method: Method, path: string, body: Json | null): Promise<Read<Json>>
+  graphqlWrite(mutation: string, variables: Json, again: Again): Promise<Read<Json>>
+  restWrite(method: Method, path: string, body: Json | null, again: Again): Promise<Read<Json>>
+  cancelledBy(signal: AbortSignal): Client
+  spent(): number
+  tokenRefused(): boolean
+}
+
+export const faultWords = (fault: Fault): string => {
+  switch (fault.kind) {
+    case "no-token":
+      return `${TOKEN} is not given yet: set the GitHub token in settings`
+    case "token-refused":
+      return `GitHub refused ${TOKEN} (HTTP ${fault.status}): set a token GitHub accepts in settings`
+    case "resting":
+      return `GitHub rate limit hit, resting until ${fault.until}`
+    case "unreachable":
+      return `GitHub could not be reached: ${fault.why}`
+    case "timeout":
+      return "GitHub did not answer in time"
+    case "cancelled":
+      return "the call was cancelled before GitHub answered"
+    case "tried":
+      return `${faultWords(fault.last)}, ${fault.tries} times`
+    case "status":
+      return `GitHub answered HTTP ${fault.status}`
+    case "decode":
+      return `GitHub's answer could not be read: ${fault.why}`
+    case "graphql":
+      return `GitHub refused the query: ${fault.why}`
+  }
+}
+
+export const isTokenFault = (fault: Fault): boolean => fault.kind === "no-token" || fault.kind === "token-refused"
+
+const passing = (fault: Fault): boolean => fault.kind === "timeout" || fault.kind === "unreachable" || (fault.kind === "status" && fault.status >= 502 && fault.status <= 504)
+
+const faulted = <T>(fault: Fault): Read<T> => ({ kind: "fault", fault })
+
+type Budget = { readonly until: number | null; readonly refusals: number; readonly remaining: number | null; readonly resetAt: number | null }
+
+const FRESH: Budget = { until: null, refusals: 0, remaining: null, resetAt: null }
+
+const budget = struct<Budget>({ until: nullable(whole), refusals: whole, remaining: nullable(whole), resetAt: nullable(whole) })
+
+const budgetOf = (kept: Json | null): Budget => decodedOr(budget, kept, FRESH)
+
+const restingUntil = (kept: Budget, now: number): number | null => (kept.until !== null && kept.until > now ? kept.until : null)
+
+const stamp = (at: number): string => new Date(at).toISOString()
+
+const refusedFor = (kept: Budget, reset: number | null, now: number): Budget => {
+  const refusals = kept.refusals + 1
+  const blind = now + Math.min(FIRST_REST_MS * 2 ** (refusals - 1), LONGEST_BLIND_REST_MS)
+  const asked = Math.min(reset ?? blind, now + LONGEST_REST_MS)
+  const until = reset === null ? Math.max(kept.until ?? asked, asked) : asked
+  return { ...kept, until, refusals }
+}
+
+const header = (answer: Response, name: string): string | null => answer.headers.find(([each]) => each.toLowerCase() === name)?.[1].trim() ?? null
+
+const seconds = (value: string | null): number | null => (value !== null && /^\d+$/.test(value) ? Number(value) : null)
+
+type Limited = { readonly kind: "free" } | { readonly kind: "limited"; readonly reset: number | null }
+
+const rateLimited = (answer: Response, now: number): Limited => {
+  const retryAfter = seconds(header(answer, "retry-after"))
+  const exhausted = header(answer, "x-ratelimit-remaining") === "0"
+  const refused = answer.status === 429 || (answer.status === 403 && (retryAfter !== null || exhausted))
+  if (!refused) return { kind: "free" }
+  if (retryAfter !== null) return { kind: "limited", reset: now + retryAfter * 1_000 }
+  const resetAt = seconds(header(answer, "x-ratelimit-reset"))
+  return { kind: "limited", reset: exhausted && resetAt !== null ? resetAt * 1_000 : null }
+}
+
+const graphqlAnswer = shape<{ readonly data: Json; readonly errors: readonly { readonly type: string | null; readonly message: string | null }[] }>({
+  data: absentOr(json, null),
+  errors: absentOr(list(shape({ type: absentOr(text, null), message: absentOr(text, null) })), []),
+})
+
+const spentShape: Decoder<{ readonly rateLimit: { readonly cost: number; readonly remaining: number | null; readonly resetAt: string | null } | null }> = shape({
+  rateLimit: absentOr(shape({ cost: absentOr(whole, 1), remaining: absentOr(whole, null), resetAt: absentOr(text, null) }), null),
+})
+
+const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
+  new Promise((resolve) => {
+    if (reach.signal.aborted) {
+      resolve("cancelled")
+      return
+    }
+    const clock = reach.world.clock
+    const onAbort = (): void => {
+      clock.clearTimeout(handle)
+      resolve("cancelled")
+    }
+    const handle = clock.setTimeout(() => {
+      reach.signal.removeEventListener("abort", onAbort)
+      resolve("slept")
+    }, ms)
+    reach.signal.addEventListener("abort", onAbort, { once: true })
+  })
+
+type Shared = { spent: number; tokenRefused: boolean }
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+const clientOver = (reach: Reach, shared: Shared): Client => {
+  const now = (): number => reach.world.clock.now()
+
+  const change = async (move: (kept: Budget) => Budget): Promise<Budget> => {
+    const changed = { budget: FRESH }
+    const written = await reach.store.update(BUDGET, (kept) => {
+      changed.budget = move(budgetOf(kept))
+      return { ...changed.budget }
+    })
+    if (written.kind === "closed") changed.budget = move(budgetOf(await reach.store.get(BUDGET)))
+    return changed.budget
+  }
+
+  const refuse = async (reset: number | null): Promise<Fault> => {
+    const at = now()
+    const kept = await change((held) => refusedFor(held, reset, at))
+    return { kind: "resting", until: stamp(kept.until ?? at) }
+  }
+
+  const answered = async (until: number | null, limit: { readonly remaining: number | null; readonly resetAt: number | null } | null): Promise<void> => {
+    const at = now()
+    await change((held) => {
+      if (restingUntil(held, at) !== null) return held
+      return { until, refusals: 0, remaining: limit === null ? held.remaining : limit.remaining, resetAt: limit === null ? held.resetAt : limit.resetAt }
+    })
+  }
+
+  const send = async (method: Method, url: string, body: Json | null): Promise<Read<Json>> => {
+    if (reach.signal.aborted) return faulted({ kind: "cancelled" })
+    const at = now()
+    const resting = restingUntil(budgetOf(await reach.store.get(BUDGET)), at)
+    if (resting !== null) return faulted({ kind: "resting", until: stamp(resting) })
+    if (shared.tokenRefused) return faulted({ kind: "token-refused", status: 401 })
+    const token = reach.setting(TOKEN, nullable(text))
+    if (token.kind === "refused" || token.value === null || token.value.trim() === "") return faulted({ kind: "no-token" })
+    const request = {
+      method,
+      url,
+      socket: null,
+      headers: [
+        ["authorization", `bearer ${token.value}`],
+        ["user-agent", "tend"],
+        ["accept", "application/vnd.github+json"],
+      ] as const,
+      body: body === null ? new Uint8Array() : encoder.encode(JSON.stringify(body)),
+    }
+    const answer = await reach.world.http.send(request, reach.signal).catch((error: unknown): HttpAnswer => ({ kind: "unreachable", why: String(error) }))
+    if (reach.signal.aborted) return faulted({ kind: "cancelled" })
+    if (answer.kind !== "response") return faulted({ kind: "unreachable", why: answer.why })
+    const limited = rateLimited(answer, at)
+    if (limited.kind === "limited") return faulted(await refuse(limited.reset))
+    if (answer.status === 401) {
+      shared.tokenRefused = true
+      return faulted({ kind: "token-refused", status: answer.status })
+    }
+    if (answer.status < 200 || answer.status >= 300) return faulted({ kind: "status", status: answer.status })
+    if (answer.body.length === 0) return { kind: "read", value: null }
+    try {
+      return { kind: "read", value: JSON.parse(decoder.decode(answer.body)) as Json }
+    } catch (error) {
+      return faulted({ kind: "decode", why: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  const graphql = async (query: string, variables: Json): Promise<Read<Json>> => {
+    const sent = await send("POST", GRAPHQL, { query, variables })
+    if (sent.kind === "fault") return sent
+    const read = decodeWith(graphqlAnswer, sent.value)
+    if (read.kind === "refused") return faulted({ kind: "decode", why: read.why })
+    const { data, errors } = read.value
+    if (errors.some((error) => error.type === "RATE_LIMITED")) return faulted(await refuse(null))
+    const limit = decodedOr(spentShape, data, { rateLimit: null }).rateLimit
+    shared.spent += limit?.cost ?? 1
+    const resetAt = Date.parse(limit?.resetAt ?? "")
+    const reset = Number.isFinite(resetAt) ? resetAt : null
+    const exhausted = limit?.remaining === 0 && reset !== null && reset > now()
+    await answered(exhausted ? reset : null, { remaining: limit?.remaining ?? null, resetAt: reset })
+    const first = errors[0]
+    if (first !== undefined) return faulted({ kind: "graphql", type: first.type, why: first.message ?? "an error without a message" })
+    if (data === null) return faulted({ kind: "decode", why: "no data" })
+    return { kind: "read", value: data }
+  }
+
+  const rest = async (method: Method, path: string, body: Json | null): Promise<Read<Json>> => {
+    const sent = await send(method, `${REST}${path}`, body)
+    if (sent.kind === "fault") return sent
+    shared.spent += 1
+    await answered(null, null)
+    return sent
+  }
+
+  const cancelledBy = (signal: AbortSignal): Client => clientOver({ world: reach.world, store: reach.store, setting: reach.setting, signal: AbortSignal.any([reach.signal, signal]) }, shared)
+
+  const once = async (write: (within: Client) => Promise<Read<Json>>): Promise<Read<Json>> => {
+    const stall = new AbortController()
+    const timer = reach.world.clock.setTimeout(() => stall.abort(), WRITE_STALL_MS)
+    const sent = await write(cancelledBy(stall.signal))
+    reach.world.clock.clearTimeout(timer)
+    if (sent.kind === "fault" && sent.fault.kind === "cancelled" && stall.signal.aborted && !reach.signal.aborted) return faulted({ kind: "timeout" })
+    return sent
+  }
+
+  const tried = async (write: (within: Client) => Promise<Read<Json>>, again: Again, tries: number): Promise<Read<Json>> => {
+    const sent = await once(write)
+    if (sent.kind === "read" || !passing(sent.fault)) return sent
+    const spent = tries >= WRITE_TRIES
+    const gaveUp = faulted<Json>({ kind: "tried", tries, last: sent.fault })
+    if (again.kind === "safe" && spent) return gaveUp
+    if ((await pause(reach, FIRST_PAUSE_MS * 2 ** (tries - 1))) === "cancelled") return faulted({ kind: "cancelled" })
+    if (again.kind === "safe") return tried(write, again, tries + 1)
+    const landed = await again.landed()
+    if (landed.kind === "fault") return sent
+    if (landed.value !== null) return { kind: "read", value: landed.value }
+    return spent ? gaveUp : tried(write, again, tries + 1)
+  }
+
+  return {
+    graphql,
+    rest,
+    graphqlWrite: (mutation, variables, again) => tried((within) => within.graphql(mutation, variables), again, 1),
+    restWrite: (method, path, body, again) => tried((within) => within.rest(method, path, body), again, 1),
+    cancelledBy,
+    spent: () => shared.spent,
+    tokenRefused: () => shared.tokenRefused,
+  }
+}
+
+export const client = (reach: Reach): Client => clientOver(reach, { spent: 0, tokenRefused: false })

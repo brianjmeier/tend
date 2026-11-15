@@ -1,0 +1,159 @@
+import { describe, expect, test } from "bun:test"
+import type { Json } from "tend"
+
+import { answer, detail, detailOf, head, httpOf, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, TEND, type Pull } from "./fixtures"
+import { dismissalOf, dismissedByPerson, type PrFacts } from "./facts"
+
+type Answered = Parameters<ReturnType<typeof httpOf>["respond"]>[2]
+
+const read = async (answers: readonly Answered[], runs: readonly Json[]): Promise<{ readonly facts: PrFacts; readonly sent: readonly { readonly url: string; readonly body: Json }[] }> => {
+  const g = planted("t0ken")
+  const tend = g.wear("lander")
+  const http = httpOf(tend)
+  answer(http, listPage([[1, 1]]))
+  answers.forEach((each) => answer(http, each))
+  runs.forEach((page, at) => http.respond("GET", `https://api.github.com/repos/o/r/commits/${head(1, 1)}/check-runs?per_page=100&page=${at + 1}`, ok(page)))
+  const [first] = itemsOf(await pulls(tend))
+  if (first?.item !== "read") throw new Error(`the pull request was not read: ${JSON.stringify(first)}`)
+  const decoder = new TextDecoder()
+  const sent = http.sent().map((request) => ({ url: request.url, body: request.body.length === 0 ? null : (JSON.parse(decoder.decode(request.body)) as Json) }))
+  return { facts: first.facts, sent }
+}
+
+const run = (name: string, status: string, conclusion: string | null, started: string): Json => ({ __typename: "CheckRun", name, status, conclusion, startedAt: started })
+
+const withChecks = (state: string, more: boolean, checks: readonly Json[]): Pull => ({
+  ...pull(1, 1),
+  commits: { nodes: [{ commit: { statusCheckRollup: { state, contexts: { pageInfo: { hasNextPage: more }, nodes: checks } } } }] },
+})
+
+const ciOf = async (shown: Pull) => (await read([detailOf(shown, { login: TEND })], [])).facts.ci
+
+describe("CI", () => {
+  const cancelled = run("adr-gate", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")
+  const rerun = run("adr-gate", "COMPLETED", "SUCCESS", "2026-01-01T10:00:13Z")
+
+  test("is the latest run of each check by start, so a run cancelled for a later one never reads red", async () => {
+    const deploy = { __typename: "StatusContext", context: "deploy", state: "SUCCESS" }
+    expect(await ciOf(withChecks("FAILURE", false, [rerun, cancelled, deploy]))).toBe("green")
+  })
+
+  test("a run still going is the newest", async () => {
+    expect(await ciOf(withChecks("FAILURE", false, [cancelled, run("adr-gate", "IN_PROGRESS", null, "2026-01-01T09:00:00Z")]))).toBe("running")
+  })
+
+  test("a failed latest run of any check reads red", async () => {
+    expect(await ciOf(withChecks("PENDING", false, [rerun, run("test", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")]))).toBe("red")
+  })
+
+  test("the rollup decides only when the check page is cut short", async () => {
+    expect(await ciOf(withChecks("FAILURE", true, [rerun]))).toBe("red")
+    expect(await ciOf(pull(1, 1))).toBe("green")
+  })
+})
+
+const stacked = (rollup: Json): Pull => ({ ...pull(1, 1), baseRefName: "robin/pr-0", commits: { nodes: [{ commit: { statusCheckRollup: rollup } }] } })
+
+const restRun = (name: string, conclusion: string, started: string): Json => ({ name, status: "completed", conclusion, started_at: started })
+
+const unitRun = run("unit", "COMPLETED", "SUCCESS", "2026-01-01T10:00:00Z")
+
+describe("a pull request whose base is not the default branch", () => {
+  test("adds its head's check runs to the rollup's, so a dispatched run that failed reads red though the rollup says passing", async () => {
+    const { facts } = await read(
+      [detailOf(stacked({ state: "SUCCESS", contexts: { pageInfo: { hasNextPage: false }, nodes: [unitRun] } }), { login: TEND })],
+      [{ total_count: 2, check_runs: [restRun("required-ci", "failure", "2026-01-01T10:05:00Z"), restRun("unit", "success", "2026-01-01T10:00:00Z")] }],
+    )
+    expect([facts.ci, facts.passedChecks]).toEqual(["red", ["unit"]])
+  })
+
+  test("reads its check runs page by page, and a cut rollup names no check passed", async () => {
+    const first = Array.from({ length: 100 }, (_, at) => restRun(`job-${at + 1}`, "success", "2026-01-01T10:00:00Z"))
+    const { facts, sent } = await read(
+      [detailOf(stacked({ state: "SUCCESS", contexts: { pageInfo: { hasNextPage: true }, nodes: [] } }), { login: TEND })],
+      [{ total_count: 101, check_runs: first }, { total_count: 101, check_runs: [restRun("required-ci", "failure", "2026-01-01T10:05:00Z")] }],
+    )
+    expect([facts.ci, facts.passedChecks]).toEqual(["red", []])
+    expect(sent.filter((request) => request.url.includes("check-runs")).length).toBe(2)
+  })
+
+  test("a check read cut short never reads better than the rollup or the worst run it saw", async () => {
+    const unit = restRun("unit", "success", "2026-01-01T10:00:00Z")
+    const failing = await read(
+      [detailOf(stacked({ state: "FAILURE", contexts: { pageInfo: { hasNextPage: false }, nodes: [] } }), { login: TEND })],
+      [{ total_count: 2, check_runs: [unit] }, { total_count: 2, check_runs: [] }],
+    )
+    expect([failing.facts.ci, failing.facts.passedChecks]).toEqual(["red", []])
+    const going = await read(
+      [detailOf(stacked({ state: "SUCCESS", contexts: { pageInfo: { hasNextPage: true }, nodes: [] } }), { login: TEND })],
+      [{ total_count: 1, check_runs: [{ name: "required-ci", status: "in_progress", conclusion: null, started_at: "2026-01-01T10:05:00Z" }] }],
+    )
+    expect([going.facts.ci, going.facts.passedChecks]).toEqual(["running", []])
+    const whole = await read(
+      [detailOf(stacked({ state: "SUCCESS", contexts: { pageInfo: { hasNextPage: false }, nodes: [] } }), { login: TEND })],
+      [{ total_count: 1, check_runs: [unit] }],
+    )
+    expect([whole.facts.ci, whole.facts.passedChecks]).toEqual(["green", ["unit"]])
+  })
+
+  test("a pull request on the default branch reads the rollup alone", async () => {
+    const { facts, sent } = await read([detail(1, 1)], [])
+    expect(facts.ci).toBe("green")
+    expect(sent.length).toBe(2)
+  })
+})
+
+const review = (id: string, login: string, state: string): Json => ({ id, author: { __typename: "User", login }, state, body: "", commit: { oid: head(1, 1) } })
+
+const dismissal = (reviewed: string, actor: Json, was: string): Json => ({ actor, previousReviewState: was, review: { id: reviewed } })
+
+const user = (login: string): Json => ({ __typename: "User", login })
+
+const withLists = (reviews: Json, dismissals: Json): Pull => ({ ...pull(1, 1), reviews, timelineItems: dismissals })
+
+describe("reviews and dismissals", () => {
+  test("are each paged back to their start", async () => {
+    const newest = withLists(pageBefore("r-cursor", [review("R3", "kim", "APPROVED")]), pageBefore("d-cursor", [dismissal("R2", user("lee"), "CHANGES_REQUESTED")]))
+    const { facts, sent } = await read(
+      [
+        detailOf(newest, { login: TEND }),
+        older("reviews", startOf([review("R1", "lee", "DISMISSED"), review("R2", "lee", "DISMISSED")])),
+        older("timelineItems", startOf([dismissal("R1", user("lee"), "APPROVED")])),
+      ],
+      [],
+    )
+    expect(facts.reviews.map((each) => each.id)).toEqual(["R1", "R2", "R3"])
+    expect(facts.dismissals.map((each) => each.review)).toEqual(["R1", "R2"])
+    expect([facts.whole, facts.tend]).toEqual([true, TEND])
+    const befores = sent.flatMap((request) => {
+      const body = request.body as { variables?: { before?: string } } | null
+      return body?.variables?.before === undefined ? [] : [body.variables.before]
+    })
+    expect(befores).toEqual(["r-cursor", "d-cursor"])
+  })
+
+  test("a list GitHub cut short counts as unknown", async () => {
+    const noCursor = await read([detailOf(withLists(pageBefore(null, []), startOf([])), { login: TEND })], [])
+    expect(noCursor.facts.whole).toBe(false)
+    const sameCursor = await read([detailOf(withLists(startOf([]), pageBefore("d-cursor", [])), { login: TEND }), older("timelineItems", pageBefore("d-cursor", []))], [])
+    expect(sameCursor.facts.whole).toBe(false)
+    const noPageInfo = await read([detailOf(withLists({ nodes: [] }, startOf([])), { login: TEND })], [])
+    expect(noPageInfo.facts.whole).toBe(false)
+    const unnamed = await read([detailOf(pull(1, 1), null)], [])
+    expect([unnamed.facts.whole, unnamed.facts.tend]).toEqual([false, null])
+  })
+
+  test("a dismissal counts as a person's only when a human other than Tend made it, logins compared without case or a [bot] suffix", async () => {
+    const dismissals = [
+      dismissal("R1", user("kim"), "CHANGES_REQUESTED"),
+      dismissal("R2", { __typename: "Bot", login: "merge-bot" }, "CHANGES_REQUESTED"),
+      dismissal("R3", user("Tend-Agent"), "CHANGES_REQUESTED"),
+      dismissal("R4", user("TEND-AGENT[bot]"), "CHANGES_REQUESTED"),
+      dismissal("R5", null, "CHANGES_REQUESTED"),
+    ]
+    const ids = ["R1", "R2", "R3", "R4", "R5"]
+    const { facts } = await read([detailOf(withLists(startOf(ids.map((id) => review(id, "lee", "DISMISSED"))), startOf(dismissals)), { login: TEND })], [])
+    expect(ids.map((id) => dismissedByPerson(facts, id))).toEqual([true, false, false, false, false])
+    expect(dismissalOf(facts, "R1")?.was).toBe("CHANGES_REQUESTED")
+  })
+})
