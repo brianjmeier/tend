@@ -25,6 +25,7 @@ import {
 import { fakeWorld, FAKE_START, type ManualClock } from "../../../world/src/fake"
 import { parseMachineId, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../action-schema"
+import { admit } from "../admission"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { defineRole, type Action, type Listener, type Role, type Tool } from "../declare"
 import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
@@ -324,14 +325,14 @@ export const garden = (planted: Planted): Garden => {
 
   const release = (held: Held): Promise<Answer> => runAction(opening(held.caller, held.madeBy, toolStore(toolOf(held.call)), held.allowed), held.call, held.action, held.input)
 
-  const supervised = async (tend: Tend, call: CallName, action: Action, input: Json): Promise<Answer> => {
-    const who = tend.caller.who
+  const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, action: Action, input: Json): Promise<Answer> => {
+    const who = caller.who
     const check = `check-${mint()}` as CheckId
-    const held: Held = { check, call, action, input, caller: tend.caller, madeBy: tend.madeBy, allowed: [], waiting: new Set() }
+    const held: Held = { check, call, action, input, caller, madeBy, allowed: [], waiting: new Set() }
     if (who.kind !== "tendy") return release(held)
     const over = supervisorsOver(roster.roster(), picks, who.tendy)
     if (over.length === 0) return release(held)
-    const gated: GatedCall = { check, caller: tend.caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy: tend.madeBy }
+    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy }
     const weighed = weigh(await hear(over, gated, (role) => roleOf(role).supervises, (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.role), [])))
     if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
     held.allowed.push(...weighed.allowed)
@@ -346,13 +347,22 @@ export const garden = (planted: Planted): Garden => {
     return supervisorsOver(roster.roster(), picks, to).some((picked) => picked.role === role) ? role : null
   }
 
+  const book: RoleBook = {
+    role: (role) => roles.get(role) ?? null,
+    roles: () => [...roles.keys()].sort(),
+    input: (call): ToolJsonSchema | null => {
+      const action = actionAt(call)
+      return action === null ? null : expandToJsonSchema(action.input)
+    },
+  }
+
   const host: Host = {
     call: async (tend, call, input) => {
-      const role = tend.caller.role
-      if (role !== null && !(roles.get(role)?.tools ?? []).includes(call)) return refused("denied", `${role} does not pick ${call}`)
+      const admission = admit({ caller: tend.caller, call, input }, roster.roster(), book)
+      if (admission.kind === "refused") return { kind: "refused", refusal: admission.refusal }
       const action = actionAt(call)
       if (action === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool action is called ${call}`)
-      return supervised(tend, call, action, input)
+      return supervised(admission.admitted.caller, tend.madeBy, call, action, input)
     },
     handOff: async (tend, to, work) => {
       if (!roles.has(to)) return refused({ kind: "unknown", closest: closest(to, roles.keys()) }, `no role is called ${to}`)
@@ -675,11 +685,6 @@ export const garden = (planted: Planted): Garden => {
       settings = declaredSettings()
     },
     record: () => structuredClone(kept),
-    role: (role) => roles.get(role) ?? null,
-    roles: () => [...roles.keys()].sort(),
-    input: (call): ToolJsonSchema | null => {
-      const action = actionAt(call)
-      return action === null ? null : expandToJsonSchema(action.input)
-    },
+    ...book,
   }
 }

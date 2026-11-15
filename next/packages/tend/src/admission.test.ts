@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, type Answer, type Json, type Refusal } from "../../../../packages/protocol/src/index"
-import { done } from "../../../../packages/tend/src/answers"
-import { defineRole, defineTool, type Role, type SupervisorDeclaration } from "../../../../packages/tend/src/declare"
-import { CallName } from "../../../../packages/tend/src/ids"
-import { tendyCaller, type Admission, type Admit, type Caller, type RosterEntry } from "../../../../packages/tend/src/ports"
-import type { Tend } from "../../../../packages/tend/src/tend"
-import { garden, type Garden } from "../../../../packages/tend/src/testing/index"
-import { fakeRoster } from "../../../../packages/tend/src/testing/fakes"
-import { localMachine } from "../../../../packages/world/src/index"
-import { admission, admit, listing, reachTendy } from "./index"
+import { GARDENER, RoleId, TendyId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
+import { done } from "./answers"
+import { defineRole, defineTool, type Role, type SupervisorDeclaration } from "./declare"
+import { CallName } from "./ids"
+import { tendyCaller, type Admission, type Admit, type Caller, type RosterEntry } from "./ports"
+import type { Tend } from "./tend"
+import { garden, type Garden } from "./testing/index"
+import { fakeRoster } from "./testing/fakes"
+import { localMachine } from "../../world/src/index"
+import { admission, admit, listing, reachTendy } from "./admission"
 
 type Verdict = "admitted" | Refusal
 
@@ -243,5 +243,24 @@ describe("reachTendy", () => {
 
   test("a name no Tendy has, and a caller not on the roster, are refused unknown", () => {
     expect([reached(ADA, "nobody"), reached(TendyId.spelled("t-never"), "ada")]).toEqual(["unknown", "unknown"])
+  })
+})
+
+describe("the one rule, on the fake garden", () => {
+  test("a Tend opened while its Tendy wore builder is admitted as the role the roster names now, not the role it was opened with", async () => {
+    const { g } = planted()
+    const builder = g.wear("builder")
+    g.roster.put({ ...entryIn(g, tendyOf(builder)), role: RoleId.spelled("fixer") })
+    const made = await callAll(builder, ["shelf.put", "shelf.count"])
+    expect(["shelf.put", "shelf.count"].map((call) => fromGarden(made.answers[call]!))).toEqual([{ kind: { kind: "denied" }, why: "fixer does not pick shelf.put" }, "admitted"])
+  })
+
+  test("a Tend whose Tendy left the roster is refused unknown, as admission refuses it", async () => {
+    const { g } = planted()
+    const builder = g.wear("builder")
+    const id = tendyOf(builder)
+    await g.leave(id)
+    const answer = await builder.call("shelf.put", { item: "jam" })
+    expect(fromGarden(answer)).toEqual({ kind: { kind: "unknown", closest: [g.home] }, why: `no Tendy ${id} is on the roster` })
   })
 })

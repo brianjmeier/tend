@@ -1,6 +1,6 @@
-import { closest, type Refusal, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
-import { refusal } from "../../../../packages/tend/src/answers"
-import type { CallName } from "../../../../packages/tend/src/ids"
+import { closest, type Refusal, type RoleId, type TendyId } from "../../protocol/src/index"
+import { refusal } from "./answers"
+import type { CallName } from "./ids"
 import {
   ambiguousTendy,
   getTendy,
@@ -17,7 +17,7 @@ import {
   type RosterEntry,
   type TendyRef,
   type ToolListing,
-} from "../../../../packages/tend/src/ports"
+} from "./ports"
 
 export type Reach = { readonly kind: "reached"; readonly entry: RosterEntry } | { readonly kind: "refused"; readonly refusal: Refusal }
 

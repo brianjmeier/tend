@@ -27,6 +27,8 @@ export type { Host, ListenerText, Look, Opening, Opened, SettingRead, SettingVal
 export { hear, openTend, refusedBy, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
 export { ActionName, CallName, callName, ListenerId, PublishedName, sourceName, ToolId, toolOf } from "./ids"
 export { briefNames, report, REPORT_CHARS } from "./work"
+export { admission, admit, listing, reachTendy } from "./admission"
+export type { Reach } from "./admission"
 export type { ListenerSource, Report, Work } from "./work"
 export { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, wearerIn, weigh } from "./ports"
 export type {
