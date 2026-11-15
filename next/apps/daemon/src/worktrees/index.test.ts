@@ -1,0 +1,249 @@
+import { describe, expect, test } from "bun:test"
+
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
+import { parseRemote, type Remote, type Repo, type Worktree } from "../../../../packages/repo/src/index"
+import { parseBranch, parseRefName, type Branch, type RefName } from "../../../../packages/world/src/index"
+import { worktrees, type CheckedOut, type Held, type Swept, type Worktrees } from "./index"
+
+const ROOT = "/work/tendies"
+const remote = parseRemote("ssh://git.example/hours.git") as Remote
+const branch = (text: string): Branch => parseBranch(text) as Branch
+const ash = TendyId.spelled("t-ash")
+const birch = TendyId.spelled("t-birch")
+const cedar = TendyId.spelled("t-cedar")
+
+const served = (): FakeRepo => {
+  const repo = fakeRepo()
+  repo.serve(remote)
+  return repo
+}
+
+const over = (repo: Repo): Worktrees => {
+  const made = worktrees(repo, ROOT)
+  if ("kind" in made) throw new Error(made.why)
+  return made
+}
+
+const heldBy = async (kept: Worktrees): Promise<readonly Held[]> => {
+  const answer = await kept.held()
+  if (answer.kind !== "held") throw new Error(`answered ${JSON.stringify(answer)}`)
+  return answer.held
+}
+
+const sweptBy = async (kept: Worktrees, live: readonly TendyId[]): Promise<readonly Swept[]> => {
+  const answer = await kept.sweep(live, null)
+  if (answer.kind !== "swept") throw new Error(`answered ${JSON.stringify(answer)}`)
+  return answer.swept
+}
+
+const tree = (answer: CheckedOut): Worktree => {
+  if (answer.kind !== "checked-out") throw new Error(`answered ${JSON.stringify(answer)}`)
+  return answer.worktree
+}
+
+const counted = (repo: FakeRepo): { readonly repo: Repo; readonly ensures: () => number } => {
+  let ensures = 0
+  return {
+    repo: {
+      ...repo,
+      ensure: (on, signal) => {
+        ensures += 1
+        return repo.ensure(on, signal)
+      },
+    },
+    ensures: () => ensures,
+  }
+}
+
+describe("worktrees", () => {
+  test("two Tendies on one repository share one clone, each in its own worktree, and held lists both with their owners", async () => {
+    const fake = served()
+    const { repo, ensures } = counted(fake)
+    const kept = over(repo)
+
+    const first = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const second = tree(await kept.checkout(birch, { remote, branch: branch("birch-work") }, null))
+
+    const clones = await fake.clones()
+    expect(clones.kind === "clones" ? clones.clones.length : null).toBe(1)
+    expect(ensures()).toBe(2)
+    expect(first).toEqual({ at: `${ROOT}/t-ash`, branch: branch("ash-work") })
+    expect(await heldBy(kept)).toEqual([
+      { owner: ash, remote, worktree: first },
+      { owner: birch, remote, worktree: second },
+    ])
+  })
+
+  test("a branch another Tendy holds is refused naming the holder", async () => {
+    const kept = over(served())
+    tree(await kept.checkout(ash, { remote, branch: branch("shared") }, null))
+
+    expect(await kept.checkout(birch, { remote, branch: branch("shared") }, null)).toEqual({ kind: "branch-held", by: ash })
+  })
+
+  test("release removes the worktree and keeps the clone, and held no longer lists it", async () => {
+    const fake = served()
+    const kept = over(fake)
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+
+    expect(await kept.release(held, null)).toEqual({ kind: "removed" })
+    expect(await heldBy(kept)).toEqual([])
+    const clones = await fake.clones()
+    expect(clones.kind === "clones" ? clones.clones.length : null).toBe(1)
+    expect(await fake.checkout(held.at)).toEqual({ kind: "missing", path: held.at })
+  })
+
+  test("release with unpushed commits removes nothing, archive pushes them to an archive ref, and a release after that removes the worktree", async () => {
+    const fake = served()
+    const kept = over(fake)
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const made = fake.commit(held.at)
+    if (made.kind !== "committed") throw new Error("no commit")
+
+    expect(await kept.release(held, null)).toEqual({ kind: "unpushed", commits: [made.commit] })
+    expect(await heldBy(kept)).toEqual([{ owner: ash, remote, worktree: held }])
+
+    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
+    expect(await kept.archive(held, null)).toEqual({ kind: "archived", ref: archive })
+    expect(fake.tip(remote, archive)).toBe(made.commit)
+    expect(await kept.release(held, null)).toEqual({ kind: "removed" })
+    expect(await heldBy(kept)).toEqual([])
+  })
+
+  test("archive refuses a worktree outside the root, since no owner names it", async () => {
+    const kept = over(served())
+
+    expect((await kept.archive({ at: "/elsewhere/t-ash", branch: branch("x") }, null)).kind).toBe("refused")
+  })
+
+  test("a new Worktrees over the same repository, as after a restart, lists every worktree with its owner", async () => {
+    const fake = served()
+    const before = over(fake)
+    const first = tree(await before.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    const second = tree(await before.checkout(birch, { remote, branch: branch("birch-work") }, null))
+
+    expect(await heldBy(over(fake))).toEqual([
+      { owner: ash, remote, worktree: first },
+      { owner: birch, remote, worktree: second },
+    ])
+  })
+
+  test("held leaves out a worktree of the clone that is not under the root", async () => {
+    const fake = served()
+    const kept = over(fake)
+    const ensured = await fake.ensure(remote, null)
+    if (ensured.kind !== "ensured") throw new Error("no clone")
+    await fake.addWorktree(ensured.dir, branch("by-hand"), "/elsewhere/by-hand")
+    await fake.addWorktree(ensured.dir, branch("deeper"), `${ROOT}/t-ash/deeper`)
+
+    expect(await heldBy(kept)).toEqual([])
+  })
+
+  test("a root with a dot-folder segment is refused, saying why", () => {
+    const made = worktrees(served(), "/a/.local/b")
+
+    expect("kind" in made ? made.kind : null).toBe("refused")
+    expect("kind" in made ? made.why : "").toContain("dot-folder")
+  })
+
+  test("a root that is not an absolute path, or has an empty segment, is refused", () => {
+    expect(["work/tendies", "/work//tendies", "/work/tendies/", ""].map((root) => {
+      const made = worktrees(served(), root)
+      return "kind" in made ? made.kind : "made"
+    })).toEqual(["refused", "refused", "refused", "refused"])
+  })
+
+  test("sweep releases every worktree whose owner is not live, goes on past one that cannot be removed, and reports each", async () => {
+    const fake = served()
+    const stuck = `${ROOT}/t-birch`
+    const repo: Repo = {
+      ...fake,
+      removeWorktree: async (at) => (at === stuck ? { kind: "refused", why: "the folder is busy" } : fake.removeWorktree(at)),
+    }
+    const kept = over(repo)
+    const live = TendyId.spelled("t-live")
+    for (const owner of [ash, birch, cedar, live]) tree(await kept.checkout(owner, { remote, branch: branch(`${owner}-work`) }, null))
+
+    expect(await sweptBy(kept, [live])).toEqual([
+      { at: `${ROOT}/t-ash`, owner: ash, released: { kind: "removed" } },
+      { at: stuck, owner: birch, released: { kind: "refused", why: "the folder is busy" } },
+      { at: `${ROOT}/t-cedar`, owner: cedar, released: { kind: "removed" } },
+    ])
+    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([birch, live])
+  })
+
+  test("a worktree with uncommitted changes stays through release and sweep, answered dirty", async () => {
+    const fake = served()
+    const kept = over(fake)
+    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
+    fake.touch(held.at)
+
+    expect(await kept.release(held, null)).toEqual({ kind: "dirty", path: held.at })
+    expect(await sweptBy(kept, [])).toEqual([{ at: held.at, owner: ash, released: { kind: "dirty", path: held.at } }])
+    expect(await heldBy(kept)).toEqual([{ owner: ash, remote, worktree: held }])
+  })
+
+  test("a checkout stopped after the clone is ensured leaves nothing that fails the same owner's next checkout", async () => {
+    const fake = served()
+    const stop = new AbortController()
+    const kept = over({
+      ...fake,
+      ensure: async (on, signal) => {
+        const answer = await fake.ensure(on, signal)
+        stop.abort("stopped")
+        return answer
+      },
+    })
+
+    await expect(kept.checkout(ash, { remote, branch: branch("ash-work") }, stop.signal)).rejects.toBe("stopped")
+    expect(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
+  })
+
+  test("a checkout stopped while its worktree is added leaves nothing that fails the same owner's next checkout", async () => {
+    const fake = served()
+    const stop = new AbortController()
+    const kept = over({
+      ...fake,
+      addWorktree: async (dir, on, at) => {
+        stop.abort("stopped")
+        return fake.addWorktree(dir, on, at)
+      },
+    })
+
+    await kept.checkout(ash, { remote, branch: branch("ash-work") }, stop.signal)
+    expect(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
+    expect((await heldBy(kept)).length).toBe(1)
+  })
+
+  test("an owner already holding another branch is refused by the repository, not checked out twice", async () => {
+    const kept = over(served())
+    tree(await kept.checkout(ash, { remote, branch: branch("one") }, null))
+
+    expect((await kept.checkout(ash, { remote, branch: branch("two") }, null)).kind).toBe("refused")
+  })
+
+  test("a remote nothing serves answers the repository's fault", async () => {
+    const kept = over(served())
+    const elsewhere = parseRemote("ssh://git.example/other.git") as Remote
+
+    expect((await kept.checkout(ash, { remote: elsewhere, branch: branch("x") }, null)).kind).toBe("unreachable")
+  })
+
+  test("a branch or remote git would read as an option is refused before it can be named", () => {
+    expect(parseBranch("--upload-pack=touch /tmp/x")).toEqual({ kind: "refused", name: "branch name", text: "--upload-pack=touch /tmp/x" })
+    expect(parseRemote("-uupload-pack=touch /tmp/x")).toEqual({ kind: "refused", name: "remote", text: "-uupload-pack=touch /tmp/x" })
+    const unparsed = (kept: Worktrees): Promise<CheckedOut> =>
+      // @ts-expect-error
+      kept.checkout(ash, { remote: "--mirror", branch: "--force" }, null)
+    expect(typeof unparsed).toBe("function")
+  })
+
+  test("a repository that cannot list its clones answers its fault from held and sweep, never an empty list", async () => {
+    const fault = { kind: "refused", why: "the record of clones cannot be read" } as const
+    const kept = over({ ...served(), clones: async () => fault })
+
+    expect(await kept.held()).toEqual(fault)
+    expect(await kept.sweep([], null)).toEqual(fault)
+  })
+})
