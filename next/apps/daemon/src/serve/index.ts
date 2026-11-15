@@ -8,7 +8,7 @@ export type Caller = { readonly kind: "app" } | { readonly kind: "tendy"; readon
 
 export type Opens = "app" | "tendy"
 
-export type ReadError = "unknown" | "gone" | "machine"
+export type ReadError = "unknown" | "gone" | "machine" | "invalid"
 
 export type Read<T> = { readonly kind: "read"; readonly answer: T } | { readonly kind: "refused"; readonly error: ReadError; readonly why: string }
 

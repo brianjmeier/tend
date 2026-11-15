@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, SettingId, TendyId, text, type Answer, type GateAnswer, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, RoleId, SettingId, TendyId, text, type Answer, type Ask, type GateAnswer, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
@@ -134,6 +134,9 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
         },
       },
       mail: { says: "Mails a Tendy.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(TendyId.spelled(input.to), input.body) },
+      ask: { says: "Asks the person.", input: {}, onlyReads: false, call: async (tend) => tend.ask(askBy(tend)) },
+      withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.withdraw(AskId.spelled(input.ask), "found it") },
+      close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(AskId.spelled(input.ask), "answered in the thread", "hourly") },
     },
     listens: [],
     publishes: {},
@@ -165,7 +168,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   }
   const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
     defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git],
     roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek"], [look]), helpers: [RoleId.spelled("fixer")] }],
@@ -195,7 +198,18 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   helping: null,
 })
 
-type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly repo: FakeRepo; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[] }
+type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly repo: FakeRepo; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
+
+const askBy = (tend: Tend): Ask => ({
+  id: AskId.spelled("ask-named"),
+  from: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : TendyId.spelled("t-nobody"),
+  context: "shelving",
+  questions: [],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-01-05T09:00:00.000Z",
+  answerBy: "2026-01-05T10:00:00.000Z",
+  field: { kind: "choice" },
+})
 
 const handWords = (hand: Hand): string => (hand.kind === "tendy" ? hand.tendy : `the ${hand.kind}`)
 
@@ -210,7 +224,7 @@ type Bench = Shared & {
 }
 
 const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readonly Tool[], wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
-  const { c, fake, roster, repo, starts, ends, mailed } = shared
+  const { c, fake, roster, repo, starts, ends, mailed, asked } = shared
   const opened = await openWriter(fake.world, DIR, "the bench", [])
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const fixture = planted(c)
@@ -245,6 +259,18 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       return done("mailed", to)
     },
     told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z" }] } }),
+    ask: async (by, ask) => {
+      asked.push(`${handWords(by)} asked ${ask.context}`)
+      return done("asked", ask.context)
+    },
+    withdraw: async (by, ask, why) => {
+      asked.push(`${handWords(by)} withdrew ${ask}: ${why}`)
+      return done("withdrawn", ask)
+    },
+    close: async (by, ask, why, elsewhere) => {
+      asked.push(`${handWords(by)} closed ${ask}: ${why} (${elsewhere})`)
+      return done("closed", ask)
+    },
   })
   return {
     ...shared,
@@ -264,7 +290,7 @@ const asIs = (real: Admit): Admit => real
 
 const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
   const roster = fakeRoster([entry(HOME, GARDENER, null, null, localMachine()), entry(BUILDER, "builder", HOME, WORKTREE, localMachine())])
-  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, repo: fakeRepo(), starts: [], ends: [], mailed: [] }, (tools) => tools, wrap)
+  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, repo: fakeRepo(), starts: [], ends: [], mailed: [], asked: [] }, (tools) => tools, wrap)
 }
 
 const flush = async (): Promise<void> => {
@@ -425,6 +451,13 @@ describe("a supervisor's helpers", () => {
     const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it"))
     const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it"))
     expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${HOME}/watch/for-the-builder`]])
+  })
+
+  test("a tool's tend.ask, tend.withdraw and tend.close reach the owner of asks in the caller's hand, and answer what it answers", async () => {
+    const b = await bench(asIs)
+    const answers = [await call(b, "probe.ask", {}), await call(b, "probe.withdraw", { ask: "ask-1" }), await call(b, "probe.close", { ask: "ask-2" })]
+    expect(answers).toEqual([done("asked", "shelving"), done("withdrawn", "ask-1"), done("closed", "ask-2")])
+    expect(b.asked).toEqual([`${BUILDER} asked shelving`, `${BUILDER} withdrew ask-1: found it`, `${BUILDER} closed ask-2: answered in the thread (hourly)`])
   })
 
   test("tend.told answers what the daemon's told says of a Tendy", async () => {

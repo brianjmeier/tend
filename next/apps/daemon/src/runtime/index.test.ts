@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { GARDENER, RoleId, TendyId, type Answer, type Json } from "../../../../packages/protocol/src/index"
-import { done } from "../../../../packages/tend/src/answers"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
@@ -51,6 +51,9 @@ const composed = async (picks: Picks) => {
     setting: () => null,
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
     told: async () => ({ kind: "told", told: { brief: null, said: [] } }),
+    ask: async () => refused("unreachable", "no asks in this test"),
+    withdraw: async () => refused("unreachable", "no asks in this test"),
+    close: async () => refused("unreachable", "no asks in this test"),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts }

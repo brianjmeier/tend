@@ -1,4 +1,4 @@
-import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type At, type GateAnswer, type Hand, type Json, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type AskId, type At, type GateAnswer, type Hand, type Json, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
@@ -52,6 +52,9 @@ export type RuntimeOptions = {
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
+  readonly ask: (by: Hand, ask: Ask) => Promise<Answer>
+  readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
+  readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
 }
 
 export type LiveCall = { readonly check: CheckId; readonly caller: Caller; readonly call: string; readonly since: At }
@@ -101,7 +104,7 @@ const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told } = options
+  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -273,9 +276,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return startOnce([caller.who.tendy], caller.who, caller.who.tendy, role, brief, once, null)
     },
     end: (tend, tendy) => end(tend.caller.who, tendy),
-    ask: async () => notWired("tend.ask"),
-    withdraw: async () => notWired("tend.withdraw"),
-    close: async () => notWired("tend.close"),
+    ask: (tend, raised) => ask(tend.caller.who, raised),
+    withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
+    close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: (tend, to, body) => mail(tend.caller.who, to, body),
     draw: async () => notWired("tend.draw"),
     page: async () => notWired("tend.page"),

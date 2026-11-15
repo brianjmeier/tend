@@ -1385,3 +1385,168 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     expect(swept).toBe(true)
   })
 })
+
+const MESSAGES = resolve(import.meta.dir, "../../../tools/messages/index.ts")
+
+const ASKER = `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "asker",
+  tools: ["messages.ask", "messages.withdraw", "messages.mail"],
+  listens: [],
+  supervises: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "garden",
+  helpers: [],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+`
+
+const QUESTION = { question: "Ship the shelf tonight?", options: [{ label: "Yes", consequence: "it ships tonight", lean: true }, { label: "No", consequence: "it waits for morning", lean: false }] }
+
+type Asking = Daemon & { restart(): Promise<Asking> }
+
+const askingOn = async (code: string, under: string): Promise<Asking> => {
+  const world = { ...helperStandIn(realWorld()), clock: manualClock(FAKE_START) }
+  const runtime = createDaemonRuntime()
+  const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+  const app = new TextDecoder().decode(await world.files.read(composed.credential))
+  const stop = () => runtime.dispose()
+  return { under, socket: composed.socket, app, program, stop, restart: async () => { await stop(); return askingOn(code, under) } }
+}
+
+const asking = async (): Promise<Asking> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await cp(MESSAGES, `${code}/tools/messages.ts`)
+  await writeFile(`${code}/roles/asker.ts`, ASKER)
+  return askingOn(code, await scratch())
+}
+
+const raiseAsk = async (daemon: Daemon, token: string): Promise<{ readonly body: Json; readonly id: string }> => {
+  const body = (await rpc(daemon, "tools.call", token, { call: "messages.ask", input: { context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } } })).body
+  const answer = body as unknown as Answer
+  return { body, id: answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : "" }
+}
+
+const listedAsks = async (daemon: Daemon): Promise<readonly { readonly id: string; readonly from: string }[]> => (await rpc(daemon, "asks.list", daemon.app, {})).body as unknown as readonly { readonly id: string; readonly from: string }[]
+
+const mailRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly TranscriptRow[]> => (await rowsOf(daemon, tendy)).filter((row) => row.kind === "mail")
+
+const errorOf = (body: Json): { readonly kind: string; readonly why: string } => (body as { readonly error: { readonly kind: string; readonly why: string } }).error
+
+const settleFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+describe("the composed daemon holds a Tendy's asks for the person", () => {
+  test("messages.ask answers queued on an id Tend minted; asks.list and a data frame hold it with the caller as asker, who waits on the person; the person's answer leaves the list and reaches the asker once as mail from Tend, and a second answer is gone", async () => {
+    const daemon = await asking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const raised = await raiseAsk(daemon, token)
+    const listed = await listedAsks(daemon)
+    const { data } = await firstData(daemon)
+    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["No"] })
+    const after = await listedAsks(daemon)
+    const mails = await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
+    const again = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["Yes"] })
+    const undo = await rpc(daemon, "asks.undo", daemon.app, { ask: raised.id })
+    await settleFor(50)
+    const later = await mailRows(daemon, asker)
+    await daemon.stop()
+    expect(raised.body).toEqual({ kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: [raised.id] } } })
+    expect([raised.id.startsWith("ask-"), listed.map((one) => [one.id, one.from]), data.asks.map((one) => [one.id, one.from]), data.tendies.find((one) => one.id === asker)?.state]).toEqual([
+      true,
+      [[raised.id, asker]],
+      [[raised.id, asker]],
+      { kind: "waitingOnYou", ask: raised.id as never, since: new Date(FAKE_START).toISOString() },
+    ])
+    const at = new Date(FAKE_START).toISOString()
+    expect([answer.status, answer.body, after]).toEqual([200, { ask: raised.id, by: "person", at, values: ["No"], undoUntil: at }, []])
+    expect([mails.length, later.length, mails[0]]).toEqual([
+      1,
+      1,
+      { kind: "mail", from: { kind: "tend" }, words: `Mail from Tend:\n\n[tend answer] ${raised.id} — asked ${at.slice(11, 16)} UTC, while: shipping the shelf\n1. Ship the shelf tonight? → No` },
+    ])
+    expect([again.status, errorOf(again.body).kind, undo.status, errorOf(undo.body).why]).toEqual([410, "gone", 410, "the answer has already gone to asker 1"])
+  })
+
+  test("a value that is not one of the labels is refused naming them and the ask stays listed; a Tendy's own credential is refused asks.answer and asks.list", async () => {
+    const daemon = await asking()
+    await startUnder(daemon, "asker", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const raised = await raiseAsk(daemon, token)
+    const wrong = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["Maybe"] })
+    const byTendy = await rpc(daemon, "asks.answer", token, { ask: raised.id, values: ["Yes"] })
+    const listByTendy = await rpc(daemon, "asks.list", token, {})
+    const listed = await listedAsks(daemon)
+    await daemon.stop()
+    expect([wrong.status, errorOf(wrong.body)]).toEqual([400, { kind: "invalid", why: `"Maybe" is not an answer to "Ship the shelf tonight?": answer Yes or No` }])
+    expect([byTendy.status, listByTendy.status, listed.map((one) => one.id)]).toEqual([401, 401, [raised.id]])
+  })
+
+  test("a withdraw mails nobody; a close by a second Tendy mails the asker in that Tendy's own hand, with what it said was answered elsewhere", async () => {
+    const daemon = await asking()
+    const home = await homeOf(daemon)
+    const asker = await startUnder(daemon, "asker", home)
+    const closer = await startUnder(daemon, "asker", home)
+    const [askerToken, closerToken] = [tendyToken(daemon, 0), tendyToken(daemon, 1)]
+    const withdrawn = await raiseAsk(daemon, askerToken)
+    const withdrew = await rpc(daemon, "tools.call", askerToken, { call: "messages.withdraw", input: { ask: withdrawn.id, why: "found it in the docs" } })
+    const closed = await raiseAsk(daemon, askerToken)
+    const closing = await rpc(daemon, "tools.call", closerToken, { call: "messages.withdraw", input: { ask: closed.id, why: "answered in the thread", answeredElsewhere: "it ships tonight" } })
+    const mails = await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
+    const listed = await listedAsks(daemon)
+    await daemon.stop()
+    expect([withdrew.body, closing.body, listed]).toEqual([{ kind: "done", done: { withdrawn: withdrawn.id } }, { kind: "done", done: { closed: closed.id } }, []])
+    expect(mails).toEqual([
+      {
+        kind: "mail",
+        from: { kind: "tendy", tendy: closer },
+        words: `Mail from asker 2 (${closer}):\n\n[closed ask] ${closed.id} — asked ${new Date(FAKE_START).toISOString().slice(11, 16)} UTC, while: shipping the shelf\nClosed by asker 2: answered in the thread\nAnswered elsewhere: it ships tonight`,
+      },
+    ])
+  })
+
+  test("ending the asker empties the list, and an answer to its ask is refused naming the Tendy that ended", async () => {
+    const daemon = await asking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const raised = await raiseAsk(daemon, tendyToken(daemon, 0))
+    await rpc(daemon, "tendies.end", daemon.app, { tendy: asker, why: "done" })
+    const listed = await until(() => listedAsks(daemon), (seen) => seen.length === 0)
+    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["Yes"] })
+    await daemon.stop()
+    expect([listed, answer.status, errorOf(answer.body).why]).toEqual([[], 410, `${raised.id} was closed when asker 1, which asked it, ended`])
+  })
+
+  test("stopped and opened again on the same state, an open ask is listed, and an answered ask whose letter had not gone to mail is delivered once", async () => {
+    const first = await asking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    const token = tendyToken(first, 0)
+    const open = await raiseAsk(first, token)
+    const answered = await raiseAsk(first, token)
+    await first.stop()
+    const writing = await openWriter(realWorld(), `${first.under}/state`, "the compose test", [])
+    if (writing.kind !== "opened") throw new Error(writing.kind)
+    const key = partKey(["asks", answered.id])
+    const part = writing.writer.doc().part(key) as { readonly [field: string]: Json }
+    const at = new Date(FAKE_START).toISOString()
+    const letter = { from: { kind: "tend" }, key: `ask-answer-${answered.id}`, body: `[tend answer] ${answered.id} — the person said Yes`, handed: false }
+    await writing.writer.commit(() => new Map([[key, { ...part, state: { kind: "answered", at, values: ["Yes"], order: 1, letter } }]]))
+    await writing.writer.close()
+    const second = await first.restart()
+    const listed = await listedAsks(second)
+    const mails = await until(() => mailRows(second, asker), (rows) => rows.length > 0)
+    await settleFor(50)
+    const once = await mailRows(second, asker)
+    const third = await second.restart()
+    await settleFor(50)
+    const still = await mailRows(third, asker)
+    await third.stop()
+    expect([listed.map((one) => one.id), mails.length, once.length, still.length]).toEqual([[open.id], 1, 1, 1])
+    expect(mails[0]).toEqual({ kind: "mail", from: { kind: "tend" }, words: `Mail from Tend:\n\n[tend answer] ${answered.id} — the person said Yes` })
+  })
+})

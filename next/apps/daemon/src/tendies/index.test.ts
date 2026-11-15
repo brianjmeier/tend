@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, type Capabilities, type Program, type ProgramEvent, type ResumeToken } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -55,6 +55,7 @@ type Bench = {
   readonly forgotten: readonly TendyId[]
   readonly trees: Worktrees
   readonly asked: readonly (readonly [TendyId, SettingId])[]
+  readonly waits: Map<TendyId, { readonly ask: AskId; readonly since: string }>
   touches(): number
   rows(tendy: TendyId): Promise<readonly Json[]>
   stop(): Promise<void>
@@ -131,6 +132,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const trees = worktrees(setup.repo, TREES)
   if ("kind" in trees) throw new Error(trees.why)
   const asked: (readonly [TendyId, SettingId])[] = []
+  const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string }>()
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
@@ -151,6 +153,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       return { chosen: setup.chosen.get(`${garden} ${id}`) ?? null, default: "" }
     },
     touched,
+    waiting: (tendy) => waits.get(tendy) ?? null,
     report: (what, error) => {
       throw new Error(`${what}: ${String(error)}`)
     },
@@ -164,7 +167,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     await runtime.dispose()
     await writer.close()
   }
-  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, trees, asked, touches: () => touches, rows, stop } }
+  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, trees, asked, waits, touches: () => touches, rows, stop } }
 }
 
 const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
@@ -290,6 +293,25 @@ describe("the roster", () => {
     expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf" }, { kind: "agent", words: "jam is on the shelf" }]])
     expect([b.roster.data().tendies.find((one) => one.id === tendy)!.line, b.roster.state(tendy)]).toEqual(["jam is on the shelf", { kind: "idle" }])
     await b.stop()
+  })
+
+  test("a Tendy that is idle and holds an open ask that blocks reads waitingOnYou with that ask and when it was raised; while it works it reads working", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    b.fake.processes.script("/bun", { kind: "runs" })
+    const tendy = await builderUnder(b, b.roster.home)
+    const waiting = { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString() }
+    const before = b.roster.state(tendy)
+    b.waits.set(tendy, waiting)
+    const idle = [b.roster.state(tendy), b.roster.lines().find((one) => one.id === tendy)!.state, b.roster.data().tendies.find((one) => one.id === tendy)!.state]
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy, words: "peek at the shelf" })
+    await working(b.roster, tendy)
+    const busy = b.roster.state(tendy).kind
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    while (b.roster.state(tendy).kind === "working") await settle()
+    const after = b.roster.state(tendy)
+    await b.stop()
+    expect([before, ...idle, busy, after]).toEqual([{ kind: "idle" }, { kind: "waitingOnYou", ...waiting }, { kind: "waitingOnYou", ...waiting }, { kind: "waitingOnYou", ...waiting }, "working", { kind: "waitingOnYou", ...waiting }])
   })
 
   const during = async (can: Capabilities) => {

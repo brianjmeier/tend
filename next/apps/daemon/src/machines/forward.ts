@@ -89,7 +89,7 @@ export const refusedAs = <N extends TendyVerb>(name: N, refusing: Refusal): Read
   return { kind: "refused", error: errorOf(refusing), why: refusing.why }
 }
 
-const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine"]), why: text } })
+const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine", "invalid"]), why: text } })
 
 const reasonOf = (link: Link, why: string): MachineReason => {
   const state = link.state()

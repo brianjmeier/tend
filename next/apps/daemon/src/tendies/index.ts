@@ -17,6 +17,7 @@ import {
   union,
   whole,
   type Answer,
+  type AskId,
   type At,
   type Decoder,
   type Hand,
@@ -64,6 +65,7 @@ export type TendiesOptions = {
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly touched: () => void
+  readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At } | null
   readonly report: Report
 }
 
@@ -258,7 +260,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: number, report: Report): Tendies => {
-  const { world, writer, registry, program, models, runs, conversations, forget, elsewhere, touched, machine, worktrees, setting } = options
+  const { world, writer, registry, program, models, runs, conversations, forget, elsewhere, touched, machine, worktrees, setting, waiting } = options
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
@@ -304,7 +306,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     await write(change(record))
   }
 
-  const state = (tendy: TendyId): WorkState => conversations.of(tendy)?.state() ?? { kind: "idle" }
+  const state = (tendy: TendyId): WorkState => {
+    const now = conversations.of(tendy)?.state() ?? { kind: "idle" }
+    const asked = now.kind === "idle" ? waiting(tendy) : null
+    return asked === null ? now : { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
+  }
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, supervisors: entry.supervisors, state: state(entry.id) })
 

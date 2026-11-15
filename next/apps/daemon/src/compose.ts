@@ -1,4 +1,4 @@
-import { closest, CORE_SOURCES, HOME_MACHINE, SettingId, writeAt, type Answer, type GateAnswer, type Hand, type Json, type ProgramCall, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, HOME_MACHINE, SettingId, writeAt, type Answer, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -9,6 +9,7 @@ import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installForHome, type System } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
+import { openAsks, type Asks } from "./asks/index"
 import { loadCode, type Build } from "./loader/index"
 import { farServed, serveFar, ticksOf } from "./machines/far"
 import { byHost, overLink, type Host, type Prepared, type Verbs } from "./machines/forward"
@@ -26,7 +27,7 @@ import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
-import { procedure, serve, type Read as Answered } from "./serve/index"
+import { procedure, reading, serve, type Read as Answered, type ReadError } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -150,6 +151,13 @@ const lineOf = (tendy: Tendy): TendyLine => ({ id: tendy.id, name: tendy.name, r
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 
+const errorOf = (refusing: Refusal): ReadError => {
+  if (refusing.kind.kind === "gone") return "gone"
+  return refusing.kind.kind === "invalid" ? "invalid" : "unknown"
+}
+
+const unread = <A>(refusing: Refusal): Answered<A> => ({ kind: "refused", error: errorOf(refusing), why: refusing.why })
+
 export const compose = async (composition: Composition): Promise<Composed> => {
   const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, system, models: modelSettings, secrets } = composition
   const machine = machineOf(here)
@@ -164,6 +172,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
   const writer = opened.writer
   let calls: Runtime | null = null
+  let asking: Asks | null = null
   let followed: Promise<void> = Promise.resolve()
   let carried: Promise<void> = Promise.resolve()
   const unrouting = new AbortController()
@@ -172,6 +181,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     await followed
     await carried
     await calls?.stop()
+    await asking?.stop()
     await writer.close()
   })
   const loading = new AbortController()
@@ -236,6 +246,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     worktrees: trees,
     setting: (garden, id) => settings.read(garden, id),
     touched: changes.touch,
+    waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -245,7 +256,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farListings.tendies().map(lineOf))
   const joinedData = (): Data => {
     const own = roster.data()
-    return { ...own, tendies: joined(own.tendies, farListings.tendies()) }
+    return { ...own, tendies: joined(own.tendies, farListings.tendies()), asks: asking === null ? [] : asking.open() }
   }
   const joinedPicks = (): Picks => new Map([...roster.picks(), ...farListings.tendies().filter((one) => one.supervisors.length > 0).map((one) => [one.id, one.supervisors] as const)])
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(roster.roster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
@@ -267,6 +278,10 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     life: life.signal,
     report,
   })
+  const askOpening = await openAsks({ world, writer, lookup, mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report, life: life.signal })
+  if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
+  const asks = askOpening.asks
+  asking = asks
   const following = routing({
     world,
     models: choices,
@@ -298,6 +313,9 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
     told: (tendy) => roster.told(tendy),
+    ask: (by, ask) => asks.raise(by, ask),
+    withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
+    close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
   })
   calls = running
 
@@ -390,6 +408,12 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("tendies.list", "app", async () => joinedLines()),
+      procedure("asks.list", "app", async () => asks.open()),
+      reading("asks.answer", "app", async (input) => {
+        const read = await asks.answer(input)
+        return read.kind === "answered" ? answered(read.answered) : unread(read.refusal)
+      }),
+      reading("asks.undo", "app", async (input) => unread(await asks.undo(input.ask))),
       router.start((input, by) => roster.start(input, by, null)),
       ...router.verbs(verbs),
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => {
@@ -417,5 +441,6 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     await listening.listener.close()
   })
   await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
+  asks.resume()
   return { kind: "running", socket, credential }
 }
