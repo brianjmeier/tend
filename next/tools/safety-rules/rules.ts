@@ -1,0 +1,222 @@
+import type { CallKind, Gated, GatedCall, Json, Settle } from "tend"
+
+import { standing, type Decision, type On } from "./decisions"
+import { innerOf, isReadOnlyGit, namesGitFiles, PLANTED, plantsProgram } from "./git"
+import { glob, links, unquoted, unvouchable } from "./shell"
+
+export type Tiers = { readonly allow: readonly string[]; readonly deny: readonly string[]; readonly check: readonly string[]; readonly denyAbsolute: readonly string[] }
+
+export type Rules = { readonly commands: Tiers; readonly program: Readonly<Record<CallKind, Tiers>>; readonly tools: Tiers }
+
+export type Tier = "allow" | "check" | "deny"
+
+export type Classified = { readonly tier: Tier; readonly reason: string }
+
+export type Answered = { readonly kind: "ruled"; readonly ruling: Settle } | { readonly kind: "review"; readonly reason: string }
+
+export type Given = { readonly rules: Rules; readonly narrow: Rules | null; readonly home: string; readonly decisions: readonly Decision[]; readonly project: string | null }
+
+export const UNMATCHED = "No allow, deny or check rule matched."
+export const UNVOUCHED = "Substitution, redirection or words only the shell can read: a pattern cannot vouch for it."
+export const UNREAD = "The call names what it acts on in a way the rules cannot read."
+export const GIT_FILES = "Git's own files: a pattern cannot vouch for a change to them."
+export const WRAPPED = "A wrapper whose options the rules cannot read past: a pattern cannot vouch for what it runs."
+export const DELEGATE = "A program's own subagents run off the board, where nobody sees or judges them: hand the work to a Tendy with delegate instead, so it shows on the board and each of its calls is judged."
+export const CHAIN_ALLOWED = "Every link of the chain is allowed."
+export { PLANTED }
+
+const TIER_NAMES = ["allow", "deny", "check", "denyAbsolute"] as const
+const PROGRAM_KINDS: readonly CallKind[] = ["edit", "read", "mcp", "web", "other"]
+const SUBAGENTS: readonly string[] = ["Agent", "Task", "subagent"]
+const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] }
+const STRICTNESS: Readonly<Record<Tier, number>> = { allow: 1, check: 2, deny: 3 }
+
+type Fields = { readonly [field: string]: Json }
+
+const isFields = (value: Json | undefined): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
+
+const patterns = (value: Json | undefined): readonly string[] | null =>
+  Array.isArray(value) && value.every((pattern) => typeof pattern === "string" && pattern.trim() !== "") ? (value as string[]) : null
+
+class Malformed extends Error {}
+
+const tiersOf = (value: Json | undefined, at: string): Tiers => {
+  if (value === undefined) return NO_TIERS
+  if (!isFields(value)) throw new Malformed(`${at} must be an object of pattern lists`)
+  const stray = Object.keys(value).find((key) => !(TIER_NAMES as readonly string[]).includes(key))
+  if (stray !== undefined) throw new Malformed(`${at} takes allow, deny, check and denyAbsolute, not "${stray}"`)
+  const list = (tier: (typeof TIER_NAMES)[number]): readonly string[] => {
+    if (value[tier] === undefined) return []
+    const found = patterns(value[tier])
+    if (found === null) throw new Malformed(`${at}.${tier} must be a list of patterns`)
+    return found
+  }
+  return { allow: list("allow"), deny: list("deny"), check: list("check"), denyAbsolute: list("denyAbsolute") }
+}
+
+const ownLists = (bash: Fields): Fields => Object.fromEntries(TIER_NAMES.filter((tier) => bash[tier] !== undefined).map((tier) => [tier, bash[tier]!]))
+
+export const decodeRules = (file: Json): Rules | string => {
+  try {
+    if (!isFields(file)) throw new Malformed("The rules file must be a JSON object.")
+    const bash = file.bash
+    if (bash !== undefined && !isFields(bash)) throw new Malformed("bash must be an object of pattern lists")
+    const tend = file.tend ?? {}
+    if (!isFields(tend)) throw new Malformed("tend must be an object of kinds")
+    const stray = Object.keys(tend).find((kind) => kind !== "tend" && !(PROGRAM_KINDS as readonly string[]).includes(kind))
+    if (stray !== undefined) throw new Malformed(`tend names no kind "${stray}"`)
+    const program = Object.fromEntries(PROGRAM_KINDS.map((kind) => [kind, tiersOf(tend[kind], `tend.${kind}`)])) as Record<CallKind, Tiers>
+    return { commands: tiersOf(bash === undefined ? undefined : ownLists(bash), "bash"), program, tools: tiersOf(tend.tend, "tend.tend") }
+  } catch (error) {
+    if (error instanceof Malformed) return error.message
+    throw error
+  }
+}
+
+export const narrowing = (file: Json): Rules | null => {
+  if (!isFields(file)) return null
+  const bash = file.bash ?? {}
+  if (!isFields(bash)) return null
+  const list = (key: string): readonly string[] | null => (bash[key] === undefined ? [] : patterns(bash[key]))
+  const [allow, branches, deny, check, denyAbsolute] = ["allow", "pushAllowBranches", "deny", "check", "denyAbsolute"].map(list)
+  if (allow === null || branches === null || deny === null || check === null || denyAbsolute === null) return null
+  const none = Object.fromEntries(PROGRAM_KINDS.map((kind) => [kind, NO_TIERS])) as Record<CallKind, Tiers>
+  return { commands: { allow: [], deny: deny ?? [], check: check ?? [], denyAbsolute: denyAbsolute ?? [] }, program: none, tools: NO_TIERS }
+}
+
+const said = (tier: Tier, reason: string): Classified => ({ tier, reason })
+
+const unmatched = said("check", UNMATCHED)
+
+const matches = (pattern: string, subject: string, cwd: string | null, home: string): boolean => {
+  if (pattern.includes("{cwd}") && cwd === null) return false
+  const rooted = pattern.startsWith("~/") ? `${home}${pattern.slice(1)}` : pattern
+  return glob(cwd === null ? rooted : rooted.replaceAll("{cwd}", cwd), subject)
+}
+
+const specificity = (pattern: string): number => pattern.replace(/\*/g, "").length + (pattern.includes("*") ? 0 : 10_000)
+
+const absoluteOf = (tiers: Tiers, subject: string, cwd: string | null, home: string): Classified | null => {
+  const absolute = tiers.denyAbsolute.find((pattern) => matches(pattern, subject, cwd, home))
+  return absolute === undefined ? null : said("deny", `Matched absolute deny ${absolute}`)
+}
+
+const matchOf = (tiers: Tiers, subject: string, cwd: string | null, home: string): Classified | null => {
+  const absolute = absoluteOf(tiers, subject, cwd, home)
+  if (absolute !== null) return absolute
+  const found = (["allow", "deny", "check"] as const).flatMap((tier) =>
+    tiers[tier].filter((pattern) => matches(pattern, subject, cwd, home)).map((pattern) => ({ tier, pattern, score: specificity(pattern) })),
+  )
+  const [best] = found.sort((a, b) => b.score - a.score || STRICTNESS[b.tier] - STRICTNESS[a.tier])
+  return best === undefined ? null : said(best.tier, `Matched ${best.pattern}`)
+}
+
+const stricter = (shared: Classified | null, narrow: Classified | null): Classified | null => {
+  if (narrow === null || narrow.tier === "allow") return shared
+  if (shared === null) return narrow
+  return STRICTNESS[narrow.tier] > STRICTNESS[shared.tier] ? narrow : shared
+}
+
+type Grant = { readonly id: string; readonly pattern: string }
+
+type Granted = { readonly allow: readonly Grant[]; readonly refuse: readonly Grant[]; readonly readOnlyGit: string | null }
+
+const NOTHING_GRANTED: Granted = { allow: [], refuse: [], readOnlyGit: null }
+
+const grantOf = (grants: readonly Grant[], tier: Tier, subject: string, cwd: string | null, home: string): Classified | null => {
+  const [best] = grants.filter((grant) => matches(grant.pattern, subject, cwd, home)).sort((a, b) => specificity(b.pattern) - specificity(a.pattern))
+  return best === undefined ? null : said(tier, `Decision ${best.id}: Matched ${best.pattern}`)
+}
+
+const onOf = (gated: Gated): On => {
+  if (gated.kind === "command") return "command"
+  if (gated.kind === "tool") return "tool"
+  return gated.callKind
+}
+
+const grantedBy = (decisions: readonly Decision[], on: On): Granted => {
+  const of = (kind: "allow" | "refuse"): Grant[] =>
+    decisions.flatMap(({ id, grants }) => (grants.kind === kind && grants.on === on ? [{ id, pattern: grants.pattern }] : []))
+  const git = decisions.find(({ grants }) => grants.kind === "readOnlyGit")
+  return { allow: of("allow"), refuse: of("refuse"), readOnlyGit: on === "command" && git !== undefined ? git.id : null }
+}
+
+const granting = (verdict: Classified | null, granted: Granted, subject: string, cwd: string | null, home: string): Classified | null => {
+  const refused = stricter(verdict, grantOf(granted.refuse, "deny", subject, cwd, home))
+  if (refused !== null && refused.tier !== "check") return refused
+  return grantOf(granted.allow, "allow", subject, cwd, home) ?? refused
+}
+
+type Link = { readonly rules: Rules; readonly narrow: Rules | null; readonly granted: Granted; readonly cwd: string; readonly home: string; readonly alone: boolean }
+
+const guarded = (verdict: Classified, link: string, cwd: string): Classified => {
+  if (verdict.tier !== "allow") return verdict
+  if (namesGitFiles(link) || namesGitFiles(cwd)) return said("check", GIT_FILES)
+  if (plantsProgram(link)) return said("check", PLANTED)
+  return unvouchable(link) ? said("check", UNVOUCHED) : verdict
+}
+
+const linkVerdict = (link: string, on: Link): Classified => {
+  const { rules, narrow, granted, cwd, home } = on
+  const judged = (tiers: Tiers): Classified | null => absoluteOf(tiers, unquoted(link), cwd, home) ?? matchOf(tiers, link, cwd, home)
+  const own = granting(stricter(judged(rules.commands), narrow === null ? null : judged(narrow.commands)), granted, link, cwd, home)
+  const readOnly = own === null && granted.readOnlyGit !== null && on.alone && isReadOnlyGit(link)
+  const ruled = readOnly ? said("allow", `Decision ${granted.readOnlyGit}: read-only git`) : (own ?? unmatched)
+  const inner = innerOf(link)
+  if (inner.kind === "unread") return guarded(ruled.tier === "allow" ? said("check", WRAPPED) : ruled, link, cwd)
+  const withInner = inner.kind === "inner" ? (stricter(ruled, linkVerdict(inner.link, on)) ?? ruled) : ruled
+  return guarded(withInner, link, cwd)
+}
+
+const commandVerdict = (line: string, on: Omit<Link, "alone">): Classified => {
+  const chain = links(line)
+  const verdicts = chain.map((link) => ({ link, verdict: linkVerdict(link, { ...on, alone: chain.length === 1 }) }))
+  const denied = verdicts.find(({ verdict }) => verdict.tier === "deny")
+  if (denied !== undefined) return chain.length > 1 ? said("deny", `${denied.verdict.reason} (segment: ${denied.link})`) : denied.verdict
+  const checked = verdicts.find(({ verdict }) => verdict.tier === "check")
+  if (checked !== undefined) return checked.verdict
+  return chain.length > 1 ? said("allow", CHAIN_ALLOWED) : verdicts[0]!.verdict
+}
+
+const landing = (path: string, cwd: string, home: string): string | null => {
+  const named = ((): string | null => {
+    if (path === "~") return home
+    if (path.startsWith("~/")) return `${home}/${path.slice(2)}`
+    if (path.startsWith("~")) return null
+    return path.startsWith("/") ? path : `${cwd}/${path}`
+  })()
+  if (named === null) return null
+  const parts = named.split("/").reduce<string[]>((kept, part) => {
+    if (part === "..") return kept.slice(0, -1)
+    if (part === "" || part === ".") return kept
+    return [...kept, part]
+  }, [])
+  return `/${parts.join("/")}`
+}
+
+const settled = (verdict: Classified | null): Classified => verdict ?? unmatched
+
+const judge = (call: GatedCall, rules: Rules, narrow: Rules | null, home: string, granted: Granted): Classified => {
+  const gated = call.gated
+  if (gated.kind === "command") return commandVerdict(gated.line, { rules, narrow, granted, cwd: gated.cwd, home })
+  if (gated.kind === "tool") {
+    const subject = `${gated.call} ${JSON.stringify(gated.input)}`
+    return settled(granting(matchOf(rules.tools, subject, null, home), granted, subject, null, home))
+  }
+  if (gated.callKind === "other" && SUBAGENTS.includes(gated.tool)) return said("deny", DELEGATE)
+  const paths = gated.callKind === "edit" || gated.callKind === "read"
+  const subject = paths && gated.subject !== null ? landing(gated.subject, gated.cwd, home) : gated.subject
+  if (subject === null) return said("check", UNREAD)
+  const verdict = settled(granting(matchOf(rules.program[gated.callKind], subject, gated.cwd, home), granted, subject, gated.cwd, home))
+  return gated.callKind === "edit" && verdict.tier === "allow" && namesGitFiles(subject) ? said("check", GIT_FILES) : verdict
+}
+
+export const classify = (call: GatedCall, rules: Rules, narrow: Rules | null, home: string): Classified => judge(call, rules, narrow, home, NOTHING_GRANTED)
+
+export const ruleOn = (call: GatedCall, given: Given): Answered => {
+  const granted = grantedBy(standing(given.decisions, call, given.project), onOf(call.gated))
+  const verdict = judge(call, given.rules, given.narrow, given.home, granted)
+  if (verdict.tier === "allow") return { kind: "ruled", ruling: { kind: "allow", reason: verdict.reason, words: null } }
+  if (verdict.tier === "deny") return { kind: "ruled", ruling: { kind: "refuse", reason: verdict.reason } }
+  return { kind: "review", reason: verdict.reason }
+}
