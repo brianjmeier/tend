@@ -27,7 +27,13 @@ function TimeLeft({ startedAt, ms }: { readonly startedAt: number; readonly ms: 
   )
 }
 
-function Toast({ words, onPress }: { readonly words: string; readonly onPress: () => void }) {
+export type Tone = "error" | "info"
+
+export type Notice = { readonly words: string; readonly tone: Tone }
+
+const TONE_LOOK: Readonly<Record<Tone, string>> = { error: "text-red", info: "text-faint" }
+
+function Toast({ notice, onPress }: { readonly notice: Notice; readonly onPress: () => void }) {
   const timers = useTimers()
   const [startedAt] = useState(() => timers.now())
   return (
@@ -37,23 +43,23 @@ function Toast({ words, onPress }: { readonly words: string; readonly onPress: (
       title="Close"
       className="relative flex w-max max-w-[calc(100%-32px)] min-h-8 cursor-pointer items-start gap-[10px] overflow-hidden rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
     >
-      <span className="flex h-5 flex-none items-center text-red">
-        <Icon name="x" size={14} />
+      <span className={`flex h-5 flex-none items-center ${TONE_LOOK[notice.tone]}`} data-tone={notice.tone}>
+        <Icon name={notice.tone === "error" ? "x" : "clock"} size={14} />
       </span>
       <span data-toast-words="" className="min-w-0 wrap-anywhere">
-        {words}
+        {notice.words}
       </span>
       <TimeLeft startedAt={startedAt} ms={TOAST_MS} />
     </div>
   )
 }
 
-export function RefusalStrip({ refusal, onGone }: { readonly refusal: string | null; readonly onGone: () => void }) {
+export function RefusalStrip({ notice, onGone }: { readonly notice: Notice | null; readonly onGone: () => void }) {
   const timers = useTimers()
   const gone = useRef(onGone)
   gone.current = onGone
   useEffect(() => {
-    if (refusal === null) return
+    if (notice === null) return
     const expiry = timers.setTimeout(() => gone.current(), TOAST_MS)
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") gone.current()
@@ -63,11 +69,11 @@ export function RefusalStrip({ refusal, onGone }: { readonly refusal: string | n
       timers.clearTimeout(expiry)
       window.removeEventListener("keydown", closeOnEscape)
     }
-  }, [refusal, timers])
-  if (refusal === null) return null
+  }, [notice, timers])
+  if (notice === null) return null
   return (
     <div data-board-refusal="" className="flex flex-none justify-center border-t border-line bg-surface py-1.5">
-      <Toast key={refusal} words={refusal} onPress={onGone} />
+      <Toast key={notice.words} notice={notice} onPress={onGone} />
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { Talk } from "./conversation/conversation"
 import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
-import { RefusalStrip } from "./kit/refusal"
+import { RefusalStrip, type Notice } from "./kit/refusal"
 import { TimersContext } from "./kit/tip"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type Opening } from "./shell/tabs"
@@ -68,7 +68,8 @@ export type GardenAppProps = { readonly client: Client; readonly clock: Clock; r
 
 function Shell({ client, clock, every, opening, data, home }: GardenAppProps & { readonly data: Data; readonly home: Tendy }) {
   const now = useNow(clock, every)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
   const nameOf = useCallback((tendy: TendyId): string | null => data.tendies.find((each) => each.id === tendy)?.name ?? null, [data])
   const tabs = useTabs(opening, nameOf)
@@ -131,7 +132,7 @@ function Shell({ client, clock, every, opening, data, home }: GardenAppProps & {
           onCancel={() => setStarting(null)}
         />
       )}
-      <RefusalStrip refusal={refusal} onGone={() => setRefusal(null)} />
+      <RefusalStrip notice={notice} onGone={() => setNotice(null)} />
     </div>
   )
 }
