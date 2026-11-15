@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react"
 
 import { Icon } from "./icons"
-import { useOverlayFocus } from "./intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./intake"
 import { pressClass } from "./primitives"
 
 export function Confirm({
@@ -18,7 +18,7 @@ export function Confirm({
   readonly onCancel: () => void
 }) {
   const root = useRef<HTMLDivElement | null>(null)
-  const trap = useOverlayFocus(root, "button")
+  const trap = useOverlayFocus(root, "button", ALWAYS_RETURNS_FOCUS)
   return (
     <div
       ref={root}

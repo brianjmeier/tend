@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 
 import type { RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
-import { Intake, IntakeChoice, IntakeField, IntakeLine, IntakeText, useOverlayFocus } from "../kit/intake"
+import { ALWAYS_RETURNS_FOCUS, Intake, IntakeChoice, IntakeField, IntakeLine, IntakeText, useOverlayFocus } from "../kit/intake"
 import { Press } from "../kit/primitives"
 
 export type Spawned = { readonly kind: "started" } | { readonly kind: "refused"; readonly why: string }
@@ -24,7 +24,7 @@ export function SpawnTendyDialog({
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const root = useRef<HTMLDivElement | null>(null)
-  const trap = useOverlayFocus(root, "textarea")
+  const trap = useOverlayFocus(root, "textarea", ALWAYS_RETURNS_FOCUS)
   const purpose = brief.trim()
   const start = async () => {
     if (busy || role === null || purpose === "") return

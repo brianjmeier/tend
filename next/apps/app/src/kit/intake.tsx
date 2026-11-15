@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu"
-import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import type { Choice } from "../../../../packages/view/src/index"
 import { cx, Icon, type IconName } from "./icons"
@@ -36,15 +36,19 @@ const trapTabKey = (event: KeyboardEvent<HTMLElement>, container: HTMLElement): 
   }
 }
 
-export const useOverlayFocus = (root: RefObject<HTMLElement | null>, into: string): ((event: KeyboardEvent<HTMLElement>) => void) => {
+export const ALWAYS_RETURNS_FOCUS = (): boolean => true
+
+export const useOverlayFocus = (root: RefObject<HTMLElement | null>, into: string, returnsFocus: () => boolean): ((event: KeyboardEvent<HTMLElement>) => void) => {
   const [opener] = useState<Element | null>(() => document.activeElement)
+  const returning = useRef(returnsFocus)
+  returning.current = returnsFocus
   useEffect(() => {
     const element = root.current
     if (element === null) return
     const target = [...element.querySelectorAll<HTMLElement>(into)].find((item) => !(item as HTMLButtonElement).disabled)
     ;(target ?? element).focus()
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+      if (returning.current() && opener instanceof HTMLElement && opener.isConnected) opener.focus()
     }
   }, [])
   return useCallback((event: KeyboardEvent<HTMLElement>) => {

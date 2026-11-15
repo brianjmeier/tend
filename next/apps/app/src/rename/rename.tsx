@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { cx, Icon } from "../kit/icons"
-import { useOverlayFocus } from "../kit/intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/intake"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
 
 export type Renamed = { readonly kind: "renamed" } | { readonly kind: "refused"; readonly why: string }
@@ -20,7 +20,7 @@ export function RenameTendyDialog({
   const [refusal, setRefusal] = useState<string | null>(null)
   const root = useRef<HTMLDivElement | null>(null)
   const box = useRef<HTMLInputElement | null>(null)
-  const trap = useOverlayFocus(root, "input")
+  const trap = useOverlayFocus(root, "input", ALWAYS_RETURNS_FOCUS)
   useEffect(() => box.current?.select(), [])
   const save = async () => {
     const next = value.trim()
