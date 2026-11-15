@@ -37,6 +37,7 @@ import { crossingOf, decide as decideOn, fenceRefuses, LadderName, NOWHERE, serv
 export * from "./ledger"
 export * from "./retry"
 export * from "./routing"
+export * from "./timer"
 
 export type ModelsOptions = {
   readonly world: Pick<World, "clock" | "random">
