@@ -121,6 +121,16 @@ export type Piped = {
   readonly group: Group
   readonly input: Input
   readonly output: ReadableStream<Uint8Array>
+  errors(): Uint8Array
+}
+
+export const ERRORS_KEPT = 16 * 1024
+
+export const keptErrors = (kept: Uint8Array, more: Uint8Array): Uint8Array => {
+  const whole = new Uint8Array(kept.length + more.length)
+  whole.set(kept)
+  whole.set(more, kept.length)
+  return whole.length <= ERRORS_KEPT ? whole : whole.slice(whole.length - ERRORS_KEPT)
 }
 
 export type Processes = {
@@ -222,8 +232,20 @@ export type Listener = {
 
 export type Listening = { readonly kind: "listening"; readonly listener: Listener } | { readonly kind: "refused"; readonly why: string }
 
+export type Wire = {
+  readonly incoming: ReadableStream<Uint8Array>
+  write(bytes: Uint8Array): Promise<boolean>
+  end(): Promise<void>
+}
+
+export type Accepting = { readonly kind: "accepting"; readonly wires: ReadableStream<Wire>; close(): Promise<void> } | { readonly kind: "refused"; readonly why: string }
+
+export type Dialed = { readonly kind: "dialed"; readonly wire: Wire } | { readonly kind: "unreachable"; readonly why: string }
+
 export type Sockets = {
   listen(socket: string, serve: Serve): Promise<Listening>
+  accept(socket: string): Promise<Accepting>
+  dial(socket: string): Promise<Dialed>
 }
 
 export type World = {

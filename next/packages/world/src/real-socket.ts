@@ -1,8 +1,8 @@
-import { createConnection } from "node:net"
+import { createConnection, createServer, type Socket } from "node:net"
 import { chmod, lstat, mkdir, unlink } from "node:fs/promises"
 import { dirname } from "node:path"
 
-import type { Arrived, Listening, Serve, Served, Sockets } from "./index"
+import type { Accepting, Arrived, Dialed, Listening, Serve, Served, Sockets, Wire } from "./index"
 
 type Identity = { readonly dev: number; readonly ino: number }
 
@@ -52,6 +52,68 @@ const freed = async (socket: string): Promise<string | null> => {
   return null
 }
 
+const prepared = async (socket: string): Promise<string | null> => {
+  const uid = process.getuid?.()
+  if (uid === undefined || !socket.startsWith("/")) return `${socket} is not an absolute path on a system with owners`
+  return (await privateFolder(dirname(socket), uid)) ?? (await freed(socket))
+}
+
+const madeOwnerOnly = async (socket: string): Promise<Identity> => {
+  await chmod(socket, 0o600)
+  const made = await lstat(socket)
+  return { dev: made.dev, ino: made.ino }
+}
+
+const wireOf = (connection: Socket): Wire => {
+  connection.on("error", () => {})
+  const settles = <T>(start: (settle: (value: T) => void) => void, gone: T): Promise<T> =>
+    new Promise((resolve) => {
+      let settled = false
+      const settle = (value: T): void => {
+        if (settled) return
+        settled = true
+        connection.removeListener("close", closed)
+        resolve(value)
+      }
+      const closed = (): void => settle(gone)
+      connection.once("close", closed)
+      start(settle)
+    })
+  let open = true
+  const incoming = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      const finish = (): void => {
+        if (!open) return
+        open = false
+        controller.close()
+      }
+      connection.on("data", (chunk: Buffer) => {
+        if (!open) return
+        controller.enqueue(new Uint8Array(chunk))
+        if ((controller.desiredSize ?? 0) <= 0) connection.pause()
+      })
+      connection.on("end", finish)
+      connection.on("close", finish)
+    },
+    pull: () => { connection.resume() },
+    cancel: () => {
+      open = false
+      connection.destroy()
+    },
+  })
+  return {
+    incoming,
+    write: (bytes) => {
+      if (connection.destroyed || !connection.writable) return Promise.resolve(false)
+      return settles<boolean>((settle) => { connection.write(bytes, (error) => settle(error === undefined || error === null)) }, false)
+    },
+    end: () => {
+      if (connection.destroyed || connection.writableEnded) return Promise.resolve()
+      return settles<void>((settle) => { connection.end(() => settle()) }, undefined)
+    },
+  }
+}
+
 const arrivedOf = async (request: Request): Promise<Arrived> => ({
   method: request.method,
   path: new URL(request.url).pathname,
@@ -87,21 +149,64 @@ type UnixListen = Bun.Serve.UnixServeOptions<undefined> & { readonly idleTimeout
 const neverIdledOut = (options: UnixListen): Bun.Server<undefined> => Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
 
 export const realSockets = (): Sockets => ({
+  accept: async (socket): Promise<Accepting> => {
+    const why = await prepared(socket)
+    if (why !== null) return { kind: "refused", why }
+    const server = createServer({ allowHalfOpen: true })
+    let taking = true
+    let controller: ReadableStreamDefaultController<Wire> | null = null
+    server.on("connection", (connection) => {
+      if (taking) controller?.enqueue(wireOf(connection))
+      else connection.destroy()
+    })
+    const listened = await new Promise<string | null>((resolve) => {
+      server.once("error", (error) => resolve(`${socket}: ${String(error)}`))
+      server.listen(socket, () => resolve(null))
+    })
+    if (listened !== null) return { kind: "refused", why: listened }
+    const ours = await madeOwnerOnly(socket)
+    let closing: Promise<void> | null = null
+    const close = (): Promise<void> => {
+      closing ??= (async () => {
+        taking = false
+        server.close()
+        controller?.close()
+        controller = null
+        if (sameFile(await statOf(socket), ours)) await unlink(socket)
+      })()
+      return closing
+    }
+    const wires = new ReadableStream<Wire>({
+      start: (started) => { controller = started },
+      cancel: async () => {
+        controller = null
+        await close()
+      },
+    })
+    return { kind: "accepting", wires, close }
+  },
+  dial: (socket): Promise<Dialed> =>
+    new Promise((resolve) => {
+      const connection = createConnection({ path: socket, allowHalfOpen: true })
+      const failed = (error: Error): void => {
+        connection.destroy()
+        resolve({ kind: "unreachable", why: `${socket}: ${String(error)}` })
+      }
+      connection.once("error", failed)
+      connection.once("connect", () => {
+        connection.removeListener("error", failed)
+        resolve({ kind: "dialed", wire: wireOf(connection) })
+      })
+    }),
   listen: async (socket, serve: Serve): Promise<Listening> => {
-    const uid = process.getuid?.()
-    if (uid === undefined || !socket.startsWith("/")) return { kind: "refused", why: `${socket} is not an absolute path on a system with owners` }
-    const folder = await privateFolder(dirname(socket), uid)
-    if (folder !== null) return { kind: "refused", why: folder }
-    const stale = await freed(socket)
-    if (stale !== null) return { kind: "refused", why: stale }
+    const why = await prepared(socket)
+    if (why !== null) return { kind: "refused", why }
     const server = neverIdledOut({
       unix: socket,
       idleTimeout: 0,
       fetch: async (request) => responseOf(await serve(await arrivedOf(request))),
     })
-    await chmod(socket, 0o600)
-    const made = await lstat(socket)
-    const ours: Identity = { dev: made.dev, ino: made.ino }
+    const ours = await madeOwnerOnly(socket)
     let closing: Promise<void> | null = null
     return {
       kind: "listening",

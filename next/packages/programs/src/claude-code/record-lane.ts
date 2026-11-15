@@ -81,7 +81,7 @@ const tapped = (real: Processes, executable: string, keep: (traffic: Traffic) =>
       close: () => started.piped.input.close(),
     }
     inputs.push(input)
-    return { kind: "started", piped: { group: started.piped.group, input, output: passed } }
+    return { kind: "started", piped: { group: started.piped.group, input, output: passed, errors: started.piped.errors } }
   },
 })
 

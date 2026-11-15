@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { envContract, filesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
+import { NOISY, envContract, filesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
 import { fakeEnv, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
 import { command, sleep, type Command } from "./index"
 import { realWorld } from "./real"
@@ -11,7 +11,7 @@ import { realWorld } from "./real"
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 const ended = (stdout: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: encoded(stdout), stderr: new Uint8Array() } }) as const
 
-const FAKE_PROGRAMS: Programs = { echo: "/bin/echo", env: "/usr/bin/env", sleep: "/bin/sleep", cat: "/bin/cat", missing: "/no/such/program" }
+const FAKE_PROGRAMS: Programs = { echo: "/bin/echo", env: "/usr/bin/env", sleep: "/bin/sleep", cat: "/bin/cat", sh: "/bin/sh", missing: "/no/such/program" }
 
 timeContract("fake", () => {
   const clock = manualClock(FAKE_START)
@@ -30,6 +30,7 @@ processesContract("fake", async () => {
   processes.script(FAKE_PROGRAMS.env, ended("TEND_ONLY=this\n"))
   processes.script(FAKE_PROGRAMS.sleep, { kind: "runs" })
   processes.script(FAKE_PROGRAMS.cat, { kind: "runs" })
+  processes.scriptArgs(FAKE_PROGRAMS.sh, ["-c", NOISY], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: encoded("done\n"), stderr: encoded(`${"e".repeat(70_000)}last words`) } })
   const playCat = async (): Promise<void> => {
     const cat = await processes.piped()
     await cat.says.write(await new Response(cat.sent).bytes())
@@ -218,6 +219,33 @@ describe("real adapters, beyond the shared contract", () => {
     const answer = await real.http.send({ method: "GET", url: "http://tend/", socket, headers: [], body: new Uint8Array() }, null)
     await listening.listener.close()
     expect([left, answer.kind === "response" ? new TextDecoder().decode(answer.body) : answer.kind]).toEqual([true, "taken"])
+  })
+
+  test("an accepted socket is readable only by its owner, inside a folder only its owner opens, refused in a folder others may open, and gone once closed", async () => {
+    const root = await scratch()
+    await mkdir(`${root}/open`)
+    await chmod(`${root}/open`, 0o755)
+    const socket = `${root}/own/far.sock`
+    const accepting = await real.sockets.accept(socket)
+    if (accepting.kind !== "accepting") throw new Error(accepting.why)
+    const modes = [(await stat(`${root}/own`)).mode & 0o777, (await stat(socket)).mode & 0o777]
+    await accepting.close()
+    const open = await real.sockets.accept(`${root}/open/far.sock`)
+    expect([modes, await real.files.kind(socket), open.kind]).toEqual([[0o700, 0o600], { kind: "missing" }, "refused"])
+  })
+
+  test("an accepted socket left by a process that is gone is taken over, and a listened one is refused", async () => {
+    const root = await scratch()
+    const socket = `${root}/left.sock`
+    const leaving = command(process.execPath, ["-e", `require("node:net").createServer().listen(${JSON.stringify(socket)}, () => console.log("up"))`], root)
+    const started = await real.processes.pipe({ ...leaving, env: [["PATH", real.env.var("PATH") ?? ""]] })
+    if (started.kind !== "started") throw new Error(`the leaving child did not start: ${started.kind}`)
+    await started.piped.output.getReader().read()
+    const whileHeld = await real.sockets.accept(socket)
+    await started.piped.group.kill()
+    const taken = await real.sockets.accept(socket)
+    if (taken.kind === "accepting") await taken.close()
+    expect([whileHeld.kind, taken.kind]).toEqual(["refused", "accepting"])
   })
 
   test("a private write is readable only by its owner, inside a folder only its owner opens", async () => {

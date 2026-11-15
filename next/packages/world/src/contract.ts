@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  ERRORS_KEPT,
   FileError,
   KILLED,
   command,
@@ -21,6 +22,7 @@ import {
   type Processes,
   type Random,
   type Sockets,
+  type Wire,
 } from "./index"
 
 const STEP = 20
@@ -158,8 +160,11 @@ export type Programs = {
   readonly env: string
   readonly sleep: string
   readonly cat: string
+  readonly sh: string
   readonly missing: string
 }
+
+export const NOISY = "head -c 70000 /dev/zero | tr '\\000' e >&2; printf 'last words' >&2; echo done"
 
 export type ProcessesSubject = {
   readonly processes: Processes
@@ -244,6 +249,16 @@ export const processesContract = (adapter: string, make: () => Promise<Processes
       await cat.input.close()
       expect(text(await new Response(cat.output).bytes())).toBe("hello\n")
       expect(await cat.group.wait()).toEqual({ kind: "code", code: 0 })
+    })
+
+    test("a piped program that says a lot on its error stream never stalls on it, and the last 16 KiB of what it said are kept", async () => {
+      const { processes, cwd, programs } = await make()
+      const noisy = await startedPiped(processes.pipe(command(programs.sh, ["-c", NOISY], cwd)))
+      await noisy.input.close()
+      expect(text(await new Response(noisy.output).bytes())).toBe("done\n")
+      expect(await noisy.group.wait()).toEqual({ kind: "code", code: 0 })
+      const said = text(noisy.errors())
+      expect([said.length, said.startsWith("e"), said.endsWith("eelast words")]).toEqual([ERRORS_KEPT, true, true])
     })
   })
 }
@@ -535,5 +550,82 @@ export const socketsContract = (adapter: string, make: () => Promise<SocketsSubj
       await listening.listener.close()
       expect((await http.send(onSocket(socket, "GET", "/v1/health", ""), null)).kind).toBe("unreachable")
     })
+
+    test("a wire dialed to an accepted socket carries bytes whole and in order each way; one end letting go ends what the other hears after all it sent, and it still hears the other until that end lets go too", async () => {
+      const { sockets, folder } = await make()
+      const { accepting, wires } = await accepted(sockets, `${folder}/wire.sock`)
+      const near = await dialed(sockets, `${folder}/wire.sock`)
+      const far = await nextWire(wires)
+      const farHeard = heardAll(far)
+      for (const chunk of ["one ", "two ", "three"]) expect(await near.write(bytes(chunk))).toBe(true)
+      await near.end()
+      expect(await farHeard).toBe("one two three")
+      expect(await far.write(bytes("answer"))).toBe(true)
+      await far.end()
+      expect(await heardAll(near)).toBe("answer")
+      await accepting.close()
+    })
+
+    test("a connection that says nothing never holds up the next one", async () => {
+      const { sockets, folder } = await make()
+      const { accepting, wires } = await accepted(sockets, `${folder}/quiet.sock`)
+      const silent = await dialed(sockets, `${folder}/quiet.sock`)
+      const first = await nextWire(wires)
+      const talking = await dialed(sockets, `${folder}/quiet.sock`)
+      const second = await nextWire(wires)
+      await talking.write(bytes("first in"))
+      await talking.end()
+      expect(await heardAll(second)).toBe("first in")
+      await Promise.all([silent.end(), first.end()])
+      await accepting.close()
+    })
+
+    test("a write answers false once its wire is gone: after this end let go, and after the other end dropped it", async () => {
+      const { sockets, folder } = await make()
+      const { accepting, wires } = await accepted(sockets, `${folder}/gone.sock`)
+      const near = await dialed(sockets, `${folder}/gone.sock`)
+      const far = await nextWire(wires)
+      await far.end()
+      expect(await far.write(bytes("late"))).toBe(false)
+      await far.incoming.cancel()
+      expect(await heardAll(near)).toBe("")
+      let written = await near.write(bytes("to nobody"))
+      for (let tries = 0; written && tries < 50; tries += 1) written = await near.write(bytes("to nobody"))
+      expect(written).toBe(false)
+      await accepting.close()
+    })
+
+    test("a socket nothing accepts on is unreachable, an accepted socket refuses a second acceptor, and once closed it is unreachable again", async () => {
+      const { sockets, folder } = await make()
+      const socket = `${folder}/once.sock`
+      expect((await sockets.dial(socket)).kind).toBe("unreachable")
+      const { accepting } = await accepted(sockets, socket)
+      expect((await sockets.accept(socket)).kind).toBe("refused")
+      await accepting.close()
+      expect((await sockets.dial(socket)).kind).toBe("unreachable")
+      const again = await sockets.accept(socket)
+      expect(again.kind).toBe("accepting")
+      if (again.kind === "accepting") await again.close()
+    })
   })
 }
+
+const accepted = async (sockets: Sockets, socket: string): Promise<{ readonly accepting: { close(): Promise<void> }; readonly wires: ReadableStreamDefaultReader<Wire> }> => {
+  const accepting = await sockets.accept(socket)
+  if (accepting.kind !== "accepting") throw new Error(`the socket was not accepted on: ${accepting.why}`)
+  return { accepting, wires: accepting.wires.getReader() }
+}
+
+const dialed = async (sockets: Sockets, socket: string): Promise<Wire> => {
+  const dialing = await sockets.dial(socket)
+  if (dialing.kind !== "dialed") throw new Error(`the socket was not reached: ${dialing.why}`)
+  return dialing.wire
+}
+
+const nextWire = async (wires: ReadableStreamDefaultReader<Wire>): Promise<Wire> => {
+  const next = await wires.read()
+  if (next.done) throw new Error("the socket stopped accepting")
+  return next.value
+}
+
+const heardAll = async (wire: Wire): Promise<string> => text(await new Response(wire.incoming).bytes())

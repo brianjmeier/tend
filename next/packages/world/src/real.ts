@@ -8,6 +8,7 @@ import type { Readable } from "node:stream"
 
 import {
   FileError,
+  keptErrors,
   mintGroupId,
   type Clock,
   type Command,
@@ -113,6 +114,12 @@ const streamOf = (readable: Readable): ReadableStream<Uint8Array> =>
     cancel: () => { readable.destroy() },
   })
 
+const errorsOf = (readable: Readable | null): (() => Uint8Array) => {
+  let said: Uint8Array = new Uint8Array()
+  readable?.on("data", (chunk: Buffer) => { said = keptErrors(said, chunk) })
+  return () => said.slice()
+}
+
 const inputOf = (child: ChildProcess): Input => {
   const stdin = child.stdin
   return {
@@ -178,7 +185,7 @@ const signalGroup = (pgid: number): boolean => {
 
 const realProcesses = (boot: number): Processes => {
   const start = async (cmd: Command, piped: boolean): Promise<{ readonly kind: "started"; readonly child: ChildProcess; readonly group: Group } | SpawnFault> => {
-    const stdio = piped ? (["pipe", "pipe", "ignore"] as const) : (["ignore", "ignore", "ignore"] as const)
+    const stdio = piped ? (["pipe", "pipe", "pipe"] as const) : (["ignore", "ignore", "ignore"] as const)
     const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: [...stdio], detached: true })
     const exit = exited(child)
     const failed = await spawned(child)
@@ -208,7 +215,7 @@ const realProcesses = (boot: number): Processes => {
       const { child, group } = started
       if (child.stdout === null) return { kind: "other", why: `${cmd.program} started without its pipes` }
       child.stdin?.on("error", () => {})
-      return { kind: "started", piped: { group, input: inputOf(child), output: streamOf(child.stdout) } }
+      return { kind: "started", piped: { group, input: inputOf(child), output: streamOf(child.stdout), errors: errorsOf(child.stderr) } }
     },
     kill: (id: GroupId) => Math.abs(id.boot - boot) <= BOOT_JITTER_S && signalGroup(id.pgid),
   }

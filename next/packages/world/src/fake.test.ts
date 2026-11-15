@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { fakeEnv, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds, type Script } from "./fake"
-import { KILLED, command, groupIdText, sleep, type Group, type Output } from "./index"
+import { ERRORS_KEPT, KILLED, command, groupIdText, sleep, type Group, type Output } from "./index"
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
@@ -169,6 +169,19 @@ describe("fake processes", () => {
     await early.says.write(encoded("pong"))
     await early.says.close()
     expect(decoded(await new Response(first.piped.output).bytes())).toBe("pong")
+  })
+
+  test("a piped program scripted to run says on its error stream what the test has it say, the last 16 KiB of it kept", async () => {
+    const processes = fakeProcesses()
+    processes.script("agent", RUNS)
+    const started = await processes.pipe(command("agent", [], "/"))
+    if (started.kind !== "started") throw new Error("the piped program did not start")
+    const program = await processes.piped()
+    expect(started.piped.errors()).toEqual(new Uint8Array())
+    await program.errors.write(encoded("x".repeat(ERRORS_KEPT)))
+    await program.errors.write(encoded("warned"))
+    const said = decoded(started.piped.errors())
+    expect([said.length, said.endsWith("xwarned")]).toEqual([ERRORS_KEPT, true])
   })
 
   test("a piped program scripted to end has printed its output and ended", async () => {

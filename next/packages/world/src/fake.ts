@@ -16,6 +16,8 @@ import {
   type HttpRequest,
   type Ids,
   type Input,
+  type Accepting,
+  type Dialed,
   type Locking,
   type Method,
   type Output,
@@ -24,7 +26,9 @@ import {
   type Serve,
   type Served,
   type Sockets,
+  type Wire,
   type World,
+  keptErrors,
 } from "./index"
 
 export const FAKE_START = 1_767_603_600_000
@@ -130,6 +134,7 @@ export type PipedProgram = {
   readonly group: GroupId
   readonly sent: ReadableStream<Uint8Array>
   readonly says: Input
+  readonly errors: Input
 }
 
 export type FakeProcesses = Processes & {
@@ -286,13 +291,19 @@ export const fakeProcesses = (): FakeProcesses => {
       if (started.kind !== "started") return started
       const input = memoryPipe()
       const says = memoryPipe()
+      let said: Uint8Array = new Uint8Array()
+      const errors: Input = {
+        write: async (bytes) => { said = keptErrors(said, bytes) },
+        close: async () => {},
+      }
       if (started.script.kind === "ends") {
         await says.end.write(started.script.output.stdout)
         await says.end.close()
+        await errors.write(started.script.output.stderr)
       } else {
-        hand({ group: started.group.id, sent: input.stream, says: says.end })
+        hand({ group: started.group.id, sent: input.stream, says: says.end, errors })
       }
-      return { kind: "started", piped: { group: started.group, input: input.end, output: says.stream } }
+      return { kind: "started", piped: { group: started.group, input: input.end, output: says.stream, errors: () => said.slice() } }
     },
     kill: (id) => finish(id, killed),
   }
@@ -502,12 +513,97 @@ const drained = async (served: Served): Promise<Uint8Array> => {
   return whole
 }
 
+type Way = {
+  readonly stream: ReadableStream<Uint8Array>
+  push(bytes: Uint8Array): void
+  finish(): void
+}
+
+const way = (dropped: () => void): Way => {
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null
+  let finished = false
+  return {
+    stream: new ReadableStream<Uint8Array>({
+      start: (started) => { controller = started },
+      cancel: () => {
+        finished = true
+        dropped()
+      },
+    }),
+    push: (bytes) => { if (!finished) controller?.enqueue(bytes.slice()) },
+    finish: () => {
+      if (finished) return
+      finished = true
+      controller?.close()
+    },
+  }
+}
+
+const wirePair = (): readonly [Wire, Wire] => {
+  let gone = false
+  const drop = (): void => {
+    gone = true
+    ways[0].finish()
+    ways[1].finish()
+  }
+  const ways = [way(drop), way(drop)] as const
+  const end = (mine: Way, theirs: Way): Wire => {
+    let letGo = false
+    return {
+      incoming: mine.stream,
+      write: async (bytes) => {
+        if (gone || letGo) return false
+        theirs.push(bytes)
+        return true
+      },
+      end: async () => {
+        letGo = true
+        theirs.finish()
+      },
+    }
+  }
+  return [end(ways[0], ways[1]), end(ways[1], ways[0])]
+}
+
+type Acceptor = { readonly controller: ReadableStreamDefaultController<Wire>; close(): Promise<void> }
+
 export const fakeSockets = (): FakeSockets => {
   const listening = new Map<string, Serve>()
+  const accepting = new Map<string, Acceptor>()
+  const taken = (socket: string): boolean => listening.has(socket) || accepting.has(socket)
   return {
+    accept: async (socket): Promise<Accepting> => {
+      if (taken(socket)) return { kind: "refused", why: `${socket} is already listened on` }
+      let acceptor: Acceptor | null = null
+      let closed = false
+      const close = async (): Promise<void> => {
+        if (closed) return
+        closed = true
+        if (acceptor !== null && accepting.get(socket) === acceptor) accepting.delete(socket)
+        acceptor?.controller.close()
+      }
+      const wires = new ReadableStream<Wire>({
+        start: (controller) => {
+          acceptor = { controller, close }
+          accepting.set(socket, acceptor)
+        },
+        cancel: async () => {
+          closed = true
+          if (accepting.get(socket) === acceptor) accepting.delete(socket)
+        },
+      })
+      return { kind: "accepting", wires, close }
+    },
+    dial: async (socket): Promise<Dialed> => {
+      const acceptor = accepting.get(socket)
+      if (acceptor === undefined) return { kind: "unreachable", why: `nothing accepts on ${socket}` }
+      const [near, far] = wirePair()
+      acceptor.controller.enqueue(far)
+      return { kind: "dialed", wire: near }
+    },
     listening: () => [...listening.keys()].sort(),
     listen: async (socket, serve) => {
-      if (listening.has(socket)) return { kind: "refused", why: `${socket} is already listened on` }
+      if (taken(socket)) return { kind: "refused", why: `${socket} is already listened on` }
       listening.set(socket, serve)
       return {
         kind: "listening",
