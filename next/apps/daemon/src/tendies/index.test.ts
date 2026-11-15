@@ -1002,6 +1002,15 @@ describe("a supervisor's helpers", () => {
     await plain.stop()
   })
 
+  test("no Tendy is started under a helper: it keeps no garden of its own", async () => {
+    const b = await bench(fakeWorld(FAKE_START), helped())
+    const helper = await helperUnder(b, b.roster.home)
+    const name = b.roster.roster().entries.find((one) => one.id === helper)!.name
+    const answer = await b.roster.start({ role: BUILDER, parent: helper, brief: "build", machine: "local" }, PERSON, null)
+    expect([kindOf(answer), answer.kind === "refused" ? answer.refusal.why : ""]).toEqual(["denied", `${name} is a helper of safety, and a helper has no Tendies under it: start it in another garden`])
+    await b.stop()
+  })
+
   test("Tend's hand ends a helper and no other Tendy", async () => {
     const b = await bench(fakeWorld(FAKE_START), helped())
     const helper = await helperUnder(b, b.roster.home)
