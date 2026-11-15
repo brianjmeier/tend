@@ -95,5 +95,5 @@ export type {
   Waits,
   WorkState,
 } from "../../protocol/src/index"
-export { branchRef, parseBranch, parseCommitId, parseRefName, succeeded } from "../../world/src/index"
+export { branchRef, parseBranch, parseCommitId, parseRefName, sleep, succeeded } from "../../world/src/index"
 export type { Branch, CommitId, NameRefusal, Output, Push, RefName, World } from "../../world/src/index"
