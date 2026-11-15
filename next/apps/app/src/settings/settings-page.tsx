@@ -59,7 +59,7 @@ export function SettingsPage({
         <span className="flex-1" />
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[200px_1fr]">
-        <nav aria-label="Settings sections" className="border-r border-line bg-paper p-2">
+        <nav aria-label="Settings sections" className="min-h-0 overflow-y-auto border-r border-line bg-paper p-2">
           {sections.map((each) => (
             <button
               key={keyOf(each)}

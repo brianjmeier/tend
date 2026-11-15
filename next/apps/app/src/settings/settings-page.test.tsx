@@ -133,6 +133,11 @@ describe("the frame", () => {
     expect(within(nav).getByRole("button", { name: "Appearance" }).getAttribute("aria-current")).toBe("page")
   })
 
+  test("the list of sections scrolls in its own column when there are more than fit", async () => {
+    const { view } = await page(atHome([], ALWAYS).client)
+    expect(view.getByRole("navigation", { name: "Settings sections" }).className.split(" ")).toEqual(expect.arrayContaining(["min-h-0", "overflow-y-auto"]))
+  })
+
   test("choosing a section marks it, names it in the header and shows it", async () => {
     const { view } = await page(atHome([SOUND], ALWAYS).client)
     await press(view.getByRole("button", { name: "Home" }))
