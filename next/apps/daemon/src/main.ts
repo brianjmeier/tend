@@ -5,6 +5,7 @@ import { gitRepo } from "../../../packages/repo/src/real"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS } from "./compose"
 import { realBuild } from "./loader/real"
+import { fileSecretStore } from "./settings/real"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 
 const FLAGS = ["--under", "--code", "--program"] as const
@@ -78,6 +79,7 @@ const composed = await runtime.boot(() =>
     home: world.env.var("HOME") ?? "/",
     system: process.platform === "darwin" ? "macos" : "other",
     models: NO_MODEL_SETTINGS,
+    secrets: fileSecretStore(world.files, `${resolve(flags["--under"])}/secrets`),
   }),
 )
 

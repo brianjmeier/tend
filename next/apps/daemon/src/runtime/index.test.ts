@@ -42,10 +42,13 @@ const composed = async (picks: Picks) => {
     writer: opened.writer,
     repo: fakeRepo(),
     report: () => {},
-    start: async (by, role, brief) => {
-      starts.push(`${by} started ${role}: ${brief}`)
+    start: async (by, parent, role, brief) => {
+      starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
       return done("started", "t-new")
     },
+    end: async (_by, tendy) => done("ended", tendy),
+    setting: () => null,
+    mail: async (from, to) => done("mailed", { from: from.kind, to }),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts }
@@ -82,10 +85,11 @@ describe("the runtime's one call", () => {
     expect(write.kind === "refused" ? write.refusal.why : "").toContain("asking the person is not wired")
   })
 
-  test("an action's own start reaches the roster as the calling Tendy's, and a verb not wired answers so", async () => {
+  test("an action's own start reaches the roster as the calling Tendy's, and its mail goes out in that Tendy's hand", async () => {
     const { calls, starts } = await composed(new Map())
     const started = await calls.call(BUILDER, "crew.start", { role: "reviewer", brief: "look it over" })
     const mailed = await calls.call(BUILDER, "crew.mail", { to: "t-home", body: "hello" })
-    expect([kindOf(started), starts, kindOf(mailed)]).toEqual(["done", [`${BUILDER} started reviewer: look it over`], "unreachable"])
+    expect([kindOf(started), starts, kindOf(mailed)]).toEqual(["done", [`${BUILDER} started reviewer under ${BUILDER}: look it over`], "done"])
+    expect(valueOf(mailed)).toEqual({ mailed: { from: "tendy", to: "t-home" } })
   })
 })

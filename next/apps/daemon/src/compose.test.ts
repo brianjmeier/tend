@@ -12,12 +12,15 @@ import { FAKE_START, manualClock, type ManualClock } from "../../../packages/wor
 import type { Command, Output, World } from "../../../packages/world/src/index"
 import { installForHome } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
-import { compose, NO_MODEL_SETTINGS, type Composed, type ModelSettings } from "./compose"
+import { compose, GATE_SAFETY, NO_MODEL_SETTINGS, safetyOf, type Composed, type ModelSettings } from "./compose"
 import { BEAT_MS, type Build } from "./loader/index"
 import { ANYTHING, LadderName, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
 import { TOKEN_VARIABLE } from "./runs/index"
+import { partKey } from "./runtime/stores"
+import { openWriter } from "./state/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
+import { fakeSecretStore } from "./settings/fake"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
 const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }
@@ -75,7 +78,7 @@ const startedOn = async (world: World, code: string, build: (under: string) => B
   const under = await scratch()
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), can, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
 }
@@ -331,7 +334,7 @@ describe("where the daemon may run", () => {
       [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
         const runtime = createDaemonRuntime()
         const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS })
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
         await runtime.dispose()
         return composed.kind
       }),
@@ -362,7 +365,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(STAND_IN, NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }
   }
@@ -441,5 +444,225 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
     expect(routes).toEqual([{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }])
+  })
+})
+
+const POST_TOOL = `import { defineTool, done } from "tend"
+
+export default defineTool({
+  id: "post",
+  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey", "blue"] } }],
+  secrets: [],
+  actions: {
+    send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as never, input.body) },
+    colour: {
+      says: "Reads the colour.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        const read = tend.setting("post.colour", { decode: (value: unknown) => String(value) })
+        return read.kind === "value" ? done("colour", read.value) : { kind: "refused", refusal: read.refusal }
+      },
+    },
+  },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
+`
+
+const POSTER = `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "poster",
+  tools: ["post.send", "post.colour"],
+  listens: [],
+  supervises: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "garden",
+  helpers: [],
+})
+`
+
+type Posted = Daemon & { readonly code: string; readonly clock: ManualClock; readonly reports: readonly string[] }
+
+const postCode = async (tool: string): Promise<string> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await writeFile(`${code}/tools/post.ts`, tool)
+  await writeFile(`${code}/roles/poster.ts`, POSTER)
+  return code
+}
+
+const composedOn = async (code: string, reports: string[]) => {
+  const under = await scratch()
+  const clock = manualClock(FAKE_START)
+  const world = { ...helperStandIn(realWorld()), clock }
+  const runtime = createDaemonRuntime()
+  const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+  const composed = await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+  return { under, clock, world, runtime, program, composed }
+}
+
+const posted = async (): Promise<Posted> => {
+  const code = await postCode(POST_TOOL)
+  const reports: string[] = []
+  const { under, clock, world, runtime, program, composed } = await composedOn(code, reports)
+  const opened = running(composed)
+  const app = new TextDecoder().decode(await world.files.read(opened.credential))
+  return { under, socket: opened.socket, app, program, code, clock, reports, stop: () => runtime.dispose() }
+}
+
+const homeOf = async (daemon: Daemon): Promise<TendyId> => ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).find((one) => one.parent === null)!.id
+
+const startUnder = async (daemon: Daemon, role: string, parent: TendyId): Promise<TendyId> => {
+  const answer = await rpc(daemon, "tendies.start", daemon.app, { role, parent, brief: "", machine: "local" })
+  const started = startedBy(answer.body as Answer)
+  if (started === null) throw new Error(JSON.stringify(answer.body))
+  return started
+}
+
+type Listed = readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly chosen: boolean }[]
+
+const listedOf = (body: Json): readonly (readonly [string, Json, boolean])[] => (body as unknown as Listed).map((one) => [one.setting.id, one.setting.value, one.chosen] as const)
+
+const kindOfBody = (body: Json): string => {
+  const answer = body as unknown as Answer
+  return answer.kind === "refused" ? `refused ${answer.refusal.kind.kind}` : answer.kind
+}
+
+describe("the composed daemon reads and serves settings", () => {
+  test("a tool reads the setting chosen for its caller's garden: the default first, then what settings.write chose at Home; Home's listing shows it chosen, beside Tend's own gate.safety", async () => {
+    const daemon = await posted()
+    const home = await homeOf(daemon)
+    await startUnder(daemon, "poster", home)
+    const token = tendyToken(daemon, 0)
+    const before = await rpc(daemon, "tools.call", token, { call: "post.colour", input: {} })
+    const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "post.colour", path: [], value: "blue" })
+    const after = await rpc(daemon, "tools.call", token, { call: "post.colour", input: {} })
+    const listed = await rpc(daemon, "settings.list", daemon.app, {})
+    await daemon.stop()
+    expect([before.body, written.body, after.body]).toEqual([{ kind: "done", done: { colour: "grey" } }, { kind: "done", done: { written: "post.colour" } }, { kind: "done", done: { colour: "blue" } }])
+    expect(listedOf(listed.body)).toEqual([["gate.safety", "reviewing", false], ["post.colour", "blue", true]])
+  })
+
+  test("settings.write at a garden other than Home writes there: that garden lists it chosen and Home's does not; a value the field cannot take, a Tendy off the roster and a Tendy's own credential are refused", async () => {
+    const daemon = await posted()
+    const home = await homeOf(daemon)
+    const garden = await startUnder(daemon, "poster", home)
+    const written = await rpc(daemon, "settings.write", daemon.app, { tendy: garden, id: "post.colour", path: [], value: "blue" })
+    const there = await rpc(daemon, "tendies.settings", daemon.app, { tendy: garden })
+    const atHome = await rpc(daemon, "settings.list", daemon.app, {})
+    const wrong = await rpc(daemon, "settings.write", daemon.app, { tendy: garden, id: "post.colour", path: [], value: "mauve" })
+    const nobody = await rpc(daemon, "settings.write", daemon.app, { tendy: "t-nobody", id: "post.colour", path: [], value: "blue" })
+    const nobodyListed = await rpc(daemon, "tendies.settings", daemon.app, { tendy: "t-nobody" })
+    const asTendy = await rpc(daemon, "settings.write", tendyToken(daemon, 0), { tendy: garden, id: "post.colour", path: [], value: "blue" })
+    await daemon.stop()
+    expect(kindOfBody(written.body)).toBe("done")
+    expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
+      [["gate.safety", "reviewing", false], ["post.colour", "blue", true]],
+      [["gate.safety", "reviewing", false], ["post.colour", "grey", false]],
+    ])
+    expect([kindOfBody(wrong.body), kindOfBody(nobody.body), nobodyListed.body, asTendy.status]).toEqual(["refused invalid", "refused unknown", [], 401])
+  })
+
+  test("a Tendy that ends has its garden's choices forgotten in the same end", async () => {
+    const daemon = await posted()
+    const home = await homeOf(daemon)
+    const garden = await startUnder(daemon, "poster", home)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: garden, id: "post.colour", path: [], value: "blue" })
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "post.colour", path: [], value: "blue" })
+    const ended = await rpc(daemon, "tendies.end", daemon.app, { tendy: garden, why: "done" })
+    await daemon.stop()
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const parts = [opened.writer.doc().part(partKey(["settings", "gardens", garden])), opened.writer.doc().part(partKey(["settings", "home"]))]
+    await opened.writer.close()
+    expect([kindOfBody(ended.body), parts]).toEqual(["done", [null, { "post.colour": "blue" }]])
+  })
+
+  test("code that declares Tend's own gate.safety refuses the daemon's start in the check's words, naming both", async () => {
+    const code = await postCode(POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    await writeFile(`${code}/roles/poster.ts`, POSTER.replace(/post\./g, "gate."))
+    const { runtime, composed } = await composedOn(code, [])
+    await runtime.dispose()
+    expect(composed).toEqual({ kind: "refused", why: "Tend and the tool gate both declare gate.safety: one id has one declaration" })
+  })
+
+  test("a reload whose settings the check refuses keeps the settings it had, and reports the refusal", async () => {
+    const daemon = await posted()
+    await writeFile(`${daemon.code}/tools/gate.ts`, POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    await writeFile(`${daemon.code}/roles/poster.ts`, POSTER.replace('"post.colour"]', '"post.colour", "gate.colour"]'))
+    daemon.clock.advance(BEAT_MS)
+    const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
+    const listed = await rpc(daemon, "settings.list", daemon.app, {})
+    await daemon.stop()
+    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "post.colour"]])
+  })
+})
+
+describe("the gate reads Tend's own gate.safety", () => {
+  test("a garden set to yolo through settings.write lets its Tendies' own commands through unjudged; a garden under it, set to nothing, is still judged", async () => {
+    const daemon = await started()
+    const home = await homeOf(daemon)
+    const outer = await startUnder(daemon, "builder", home)
+    await startUnder(daemon, "builder", outer)
+    const command = { tool: "Bash", input: { command: "bun test" }, call: "command", subject: "bun test", cwd: daemon.under }
+    const judged = async (): Promise<readonly string[]> =>
+      Promise.all([0, 1].map(async (at) => ((await rpc(daemon, "gate.judge", tendyToken(daemon, at), command)).body as { kind: string }).kind))
+    const before = await judged()
+    const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
+    const after = await judged()
+    await daemon.stop()
+    expect([before, kindOfBody(written.body), after]).toEqual([["refuse", "refuse"], "done", ["allow", "refuse"]])
+  })
+
+  test("only yolo turns judging off: the default, nothing at all and any other value read as reviewing", () => {
+    expect([
+      safetyOf({ chosen: "yolo", default: "reviewing" }),
+      safetyOf({ chosen: null, default: "reviewing" }),
+      safetyOf({ chosen: "YOLO", default: "reviewing" }),
+      safetyOf({ chosen: 1, default: "yolo" }),
+      safetyOf(null),
+    ]).toEqual(["yolo", "reviewing", "reviewing", "reviewing", "reviewing"])
+    expect(GATE_SAFETY).toBe("gate.safety" as never)
+  })
+})
+
+describe("the composed daemon serves templates", () => {
+  test("templates.list answers the shipped ones, then the person's own written through templates.write; a template the rules refuse answers refused and is not listed", async () => {
+    const daemon = await started()
+    const billing = { id: "billing", regions: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }] }
+    const before = await rpc(daemon, "templates.list", daemon.app, {})
+    const written = await rpc(daemon, "templates.write", daemon.app, { template: billing })
+    const crowded = await rpc(daemon, "templates.write", daemon.app, { template: { id: "crowded", regions: [billing.regions[0]!, { ...billing.regions[0]!, id: "again" }] } })
+    const after = await rpc(daemon, "templates.list", daemon.app, {})
+    const ids = (body: Json): readonly string[] => (body as unknown as readonly { readonly id: string }[]).map((one) => one.id)
+    await daemon.stop()
+    expect([ids(before.body), written.body, kindOfBody(crowded.body), ids(after.body)]).toEqual([
+      ["home", "garden", "agent", "code-tendy"],
+      { kind: "done", done: { template: "billing" } },
+      "refused invalid",
+      ["home", "garden", "agent", "code-tendy", "billing"],
+    ])
+  })
+})
+
+describe("the composed daemon carries mail", () => {
+  test("a Tendy's mail reaches another's program as mail from it, and mail to an ended Tendy is gone, not unknown", async () => {
+    const daemon = await posted()
+    const home = await homeOf(daemon)
+    const sender = await startUnder(daemon, "poster", home)
+    const receiver = await startUnder(daemon, "builder", home)
+    const token = tendyToken(daemon, 0)
+    const mailed = await rpc(daemon, "tools.call", token, { call: "post.send", input: { to: receiver, body: "the shelf is ready" } })
+    const delivered = await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
+    await rpc(daemon, "tendies.end", daemon.app, { tendy: receiver, why: "done" })
+    const late = await rpc(daemon, "tools.call", token, { call: "post.send", input: { to: receiver, body: "still there?" } })
+    await daemon.stop()
+    expect([mailed.body, delivered]).toEqual([{ kind: "done", done: { mailed: receiver } }, [`Mail from poster 1 (${sender}):\n\nthe shelf is ready`]])
+    expect(kindOfBody(late.body)).toBe("refused gone")
   })
 })

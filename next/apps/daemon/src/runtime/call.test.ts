@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, type Answer, type GateAnswer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, SettingId, TendyId, text, type Answer, type GateAnswer, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
@@ -123,6 +123,17 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
       relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
       start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief) },
+      end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
+      setting: {
+        says: "Reads a setting.",
+        input: { id: "string" },
+        onlyReads: true,
+        call: async (tend, input) => {
+          const read = tend.setting(input.id, text)
+          return read.kind === "value" ? done("setting", read.value) : { kind: "refused", refusal: read.refusal }
+        },
+      },
+      mail: { says: "Mails a Tendy.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(TendyId.spelled(input.to), input.body) },
     },
     listens: [],
     publishes: {},
@@ -154,7 +165,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   }
   const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
     defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git],
     roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), role("watch", ["shelf.peek"], [look])],
@@ -184,7 +195,11 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   helping: null,
 })
 
-type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly repo: FakeRepo; readonly starts: string[] }
+type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly repo: FakeRepo; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[] }
+
+const handWords = (hand: Hand): string => (hand.kind === "tendy" ? hand.tendy : `the ${hand.kind}`)
+
+const CHOSEN = SettingId.spelled("probe.colour")
 
 type Bench = Shared & {
   readonly calls: Runtime
@@ -195,7 +210,7 @@ type Bench = Shared & {
 }
 
 const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readonly Tool[], wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
-  const { c, fake, roster, repo, starts } = shared
+  const { c, fake, roster, repo, starts, ends, mailed } = shared
   const opened = await openWriter(fake.world, DIR, "the bench", [])
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const fixture = planted(c)
@@ -213,11 +228,20 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     writer: opened.writer,
     repo,
     report: (what) => reports.push(what),
-    start: async (by, role, brief) => {
-      starts.push(`${by} started ${role}: ${brief}`)
+    start: async (by, parent, role, brief) => {
+      starts.push(`${handWords(by)} started ${role} under ${parent}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)
-      roster.put(entry(id, role, by, null, localMachine()))
+      roster.put(entry(id, role, parent, null, localMachine()))
       return done("started", id)
+    },
+    end: async (by, tendy) => {
+      ends.push(`${handWords(by)} ended ${tendy}`)
+      return done("ended", tendy)
+    },
+    setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
+    mail: async (from, to, body) => {
+      mailed.push(`${handWords(from)} mailed ${to}: ${body}`)
+      return done("mailed", to)
     },
   })
   return {
@@ -238,7 +262,7 @@ const asIs = (real: Admit): Admit => real
 
 const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
   const roster = fakeRoster([entry(HOME, GARDENER, null, null, localMachine()), entry(BUILDER, "builder", HOME, WORKTREE, localMachine())])
-  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, repo: fakeRepo(), starts: [] }, (tools) => tools, wrap)
+  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, repo: fakeRepo(), starts: [], ends: [], mailed: [] }, (tools) => tools, wrap)
 }
 
 const flush = async (): Promise<void> => {
@@ -627,7 +651,7 @@ describe("startOnce", () => {
     const after = await b.restart((tools) => tools)
     const again = await call(after, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
     const other = await call(after, "probe.start", { key: "review-1", role: "watch", brief: "fix it" })
-    expect([first, again, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), [`${BUILDER} started fixer: fix it`]])
+    expect([first, again, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), [`${BUILDER} started fixer under ${BUILDER}: fix it`]])
     expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "review-1 already started t-started-1 wearing fixer; another role or brief takes another key"])
   })
 
@@ -635,6 +659,23 @@ describe("startOnce", () => {
     const b = await bench(asIs)
     const both = await Promise.all([1, 2].map(() => call(b, "probe.start", { key: "k", role: "fixer", brief: "b" })))
     expect([both, b.starts.length]).toEqual([[done("started", "t-started-1"), done("started", "t-started-1")], 1])
+  })
+})
+
+describe("a Tendy's settings and mail", () => {
+  test("a setting reads what settings answer for the caller's garden, its default where nothing is chosen, and an undeclared one fails the call", async () => {
+    const b = await bench(asIs)
+    b.roster.put(entry(TendyId.spelled("t-deep"), "builder", BUILDER, null, localMachine()))
+    const own = await call(b, "probe.setting", { id: CHOSEN })
+    const deep = await b.calls.call(TendyId.spelled("t-deep"), "probe.setting", { id: CHOSEN }, null)
+    const missing = await call(b, "probe.setting", { id: "probe.nothing" })
+    expect([own, deep, kindOf(missing), whyOf(missing)]).toEqual([done("setting", "blue"), done("setting", "grey"), "unreachable", "probe.setting failed: nothing declares the setting probe.nothing"])
+  })
+
+  test("mail goes out in the caller's hand", async () => {
+    const b = await bench(asIs)
+    const answer = await call(b, "probe.mail", { to: "t-home", body: "the shelf is ready" })
+    expect([answer, b.mailed]).toEqual([done("mailed", "t-home"), [`${BUILDER} mailed t-home: the shelf is ready`]])
   })
 })
 
@@ -678,7 +719,14 @@ describe("the person's press", () => {
     const own = await press(b, BUILDER, "probe.start", { key: "k", role: "fixer", brief: "fix it" })
     const again = await press(b, BUILDER, "probe.start", { key: "k", role: "fixer", brief: "fix it" })
     const theirs = await call(b, "probe.start", { key: "k", role: "fixer", brief: "fix it" })
-    expect([own, again, theirs, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), done("started", "t-started-2"), [`${BUILDER} started fixer: fix it`, `${BUILDER} started fixer: fix it`]])
+    expect([own, again, theirs, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), done("started", "t-started-2"), [`the person started fixer under ${BUILDER}: fix it`, `${BUILDER} started fixer under ${BUILDER}: fix it`]])
+  })
+
+  test("an end reaches the runtime's end in the caller's hand: the Tendy's own, or the person's on a press", async () => {
+    const b = await bench(asIs)
+    const own = await call(b, "probe.end", { tendy: "t-other" })
+    const pressed = await press(b, HOME, "probe.end", { tendy: "t-other" })
+    expect([own, pressed, b.ends]).toEqual([done("ended", "t-other"), done("ended", "t-other"), [`${BUILDER} ended t-other`, "the person ended t-other"]])
   })
 
   test("the person holds no worktree, so a pressed push or squash is refused invalid and never reaches the repository", async () => {

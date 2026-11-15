@@ -13,10 +13,10 @@ export const roleBookOf = (registry: Registry): RoleBook => ({
   },
 })
 
-export const rosterLookup = (roster: () => Roster, changes: Pick<Pulse, "sequence" | "after">, report: Report): TendyLookup => ({
+export const rosterLookup = (roster: () => Roster, ended: (ref: string) => boolean, changes: Pick<Pulse, "sequence" | "after">, report: Report): TendyLookup => ({
   find: (ref) => findTendy(roster(), ref),
   get: (id) => getTendy(roster(), id),
-  ended: () => false,
+  ended,
   ambiguous: (ref) => ambiguousTendy(roster(), ref),
   now: roster,
   watch: (seen, signal) => {
