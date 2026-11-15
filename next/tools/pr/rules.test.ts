@@ -1,0 +1,187 @@
+import { describe, expect, test } from "bun:test"
+
+import { handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
+import { NO_RULES, type Rule, type Rules, type SetRule } from "./record"
+import { changedNote, inert, judge, movedNote, parseRule, planKeep, RULE_KINDS, ruleWords, rulesRefusal, withProof, withRules, type Names, type Shown, type Stops } from "./rules"
+
+const names: Names = (hand) => ({ person: "the person", tend: "Tend", "tendy:t-1": "fern", "tendy:t-2": "moss" })[hand] ?? "a Tendy that has ended"
+
+const ruleOf = (written: string): Rule => {
+  const read = parseRule(written, 7)
+  if (read.kind !== "rule") throw new Error(read.why)
+  return read.rule
+}
+
+const set = (written: string, by: string): SetRule => ({ rule: ruleOf(written), by, at: Date.parse("2026-01-04T09:00:00Z") })
+
+const book = (sets: readonly SetRule[], changes: Partial<Rules>): Rules => ({ ...NO_RULES, rules: sets, unmet: sets.map((one) => ruleWords(one.rule)), ...changes })
+
+const OPEN: Stops = { held: false, gated: false, draftBlocks: [] }
+
+const shown = (changes: Partial<Shown>): Shown => ({ head: HEAD, draft: false, autoMerge: false, ...changes })
+
+const allMet = (rules: Rules) => judge(rules, handFacts({}), new Set([4]))
+
+describe("parsing a rule", () => {
+  test("each kind reads from its words, and anything else is refused naming the kinds", () => {
+    expect([ruleOf("after: #4"), ruleOf("after: 4"), ruleOf("preview"), ruleOf("testRecord"), ruleOf("approvals: 2 at head"), ruleOf("note: wait for the launch")]).toEqual([
+      { kind: "after", pr: 4 },
+      { kind: "after", pr: 4 },
+      { kind: "preview" },
+      { kind: "testRecord" },
+      { kind: "approvals", count: 2 },
+      { kind: "note", text: "wait for the launch" },
+    ])
+    const soon = parseRule("soon", 7)
+    expect(soon.kind === "refused" ? soon.why : "").toContain(RULE_KINDS)
+  })
+
+  test("a note with markup or a line break, a count of none and a pull request after itself are refused", () => {
+    expect(["note: <b>x</b>", "note: one\ntwo", "approvals: 0", "after: #7", "after: #"].map((one) => parseRule(one, 7).kind)).toEqual(["refused", "refused", "refused", "refused", "refused"])
+  })
+})
+
+describe("changing the rules (eeb329f39)", () => {
+  const setting = (by: string, person: boolean) => ({ by, person, at: 1, names })
+
+  test("a Tendy removes a rule it set, never another hand's: that is refused naming who set it", () => {
+    const rules = book([set("preview", "tendy:t-1"), set("after: #4", "tendy:t-2")], {})
+    const own = withRules(rules, [ruleOf("after: #4")], setting("tendy:t-1", false))
+    const other = withRules(rules, [ruleOf("preview")], setting("tendy:t-1", false))
+    expect(own.kind === "rules" ? own.rules.rules.map((one) => one.rule) : own).toEqual([{ kind: "after", pr: 4 }])
+    expect(other).toEqual({ kind: "refused", why: 'only the person or whoever set it removes "merges after #4"; moss set it: keep it in the rules, or ask the person' })
+  })
+
+  test("only the person clears a note, even the Tendy that wrote it", () => {
+    const rules = book([set("note: wait for the launch", "tendy:t-1")], {})
+    expect(withRules(rules, [], setting("tendy:t-1", false))).toEqual({ kind: "refused", why: "only the person clears a note" })
+    expect(withRules(rules, [], setting("person", true)).kind).toBe("rules")
+  })
+
+  test("a rule kept keeps its setter, a rule added counts unmet until a keep judges it, and a change unjudges the head", () => {
+    const rules = book([set("preview", "tendy:t-1")], { unmet: [], judgedAt: HEAD })
+    const moved = withRules(rules, [ruleOf("preview"), ruleOf("testRecord")], setting("person", true))
+    if (moved.kind !== "rules") throw new Error(moved.why)
+    expect(moved.rules.rules.map((one) => one.by)).toEqual(["tendy:t-1", "person"])
+    expect([moved.rules.unmet, moved.rules.judgedAt]).toEqual([["a test record posted at this head"], null])
+  })
+
+  test("a proof is recorded only for a rule the pull request has", () => {
+    const proof = { kind: "preview" as const, head: HEAD, link: "https://github.com/o/r/pull/7#issuecomment-1", by: "tendy:t-1", at: 1 }
+    expect(withProof(book([set("testRecord", "person")], {}), proof)).toEqual({ kind: "refused", why: "has no preview rule to meet: set it with pr.mergeRules first" })
+    expect(withProof(book([set("preview", "person")], {}), proof).kind).toBe("rules")
+  })
+})
+
+describe("judging the rules", () => {
+  test("an after rule holds once the pull request it names merged", () => {
+    const rules = book([set("after: #4", "person")], {})
+    expect([judge(rules, handFacts({}), new Set())[0]?.met, judge(rules, handFacts({}), new Set([4]))[0]?.met]).toEqual([false, true])
+  })
+
+  test("approvals count only at the head, never Tend's own nor the author's", () => {
+    const rules = book([set("approvals: 2", "person")], {})
+    const met = (facts: ReturnType<typeof handFacts>) => judge(rules, facts, new Set())[0]?.met
+    const ana = reviewed("R1", person("ana"), "APPROVED", HEAD)
+    expect(met(handFacts({ reviews: [ana, reviewed("R2", person("kim"), "APPROVED", HEAD)] }))).toBe(true)
+    expect(met(handFacts({ reviews: [ana, reviewed("R2", person("kim"), "APPROVED", OLD_HEAD)] }))).toBe(false)
+    expect(met(handFacts({ reviews: [ana, reviewed("R2", person(TEND), "APPROVED", HEAD)] }))).toBe(false)
+    expect(met(handFacts({ reviews: [ana, reviewed("R2", person("robin"), "APPROVED", HEAD)] }))).toBe(false)
+  })
+
+  test("a preview or test record holds only at the head it was recorded at, and a note never holds", () => {
+    const proofs = [{ kind: "preview" as const, head: OLD_HEAD, link: "l", by: "person", at: 1 }]
+    const rules = book([set("preview", "person"), set("note: launch first", "person")], { proofs })
+    expect(judge(rules, handFacts({}), new Set()).map((one) => one.met)).toEqual([false, false])
+    expect(judge(rules, handFacts({ head: OLD_HEAD }), new Set()).map((one) => one.met)).toEqual([true, false])
+  })
+})
+
+describe("what a keep writes (581a0e2bda, eeb329f39)", () => {
+  const unmet = book([set("preview", "person")], {})
+
+  test("while a rule is unmet it turns auto-merge off and puts the pull request back to draft, approved or not, and writes nothing else", () => {
+    const plan = planKeep(unmet, judge(unmet, handFacts({}), new Set()), shown({ autoMerge: true }), OPEN)
+    expect(plan.writes).toEqual(["autoMergeOff", "draft"])
+    expect([plan.kept?.drafted, plan.kept?.requeue, plan.kept?.judgedAt]).toEqual([true, true, HEAD])
+  })
+
+  test("once every rule holds it readies the draft it made and turns auto-merge on again", () => {
+    const drafted = { ...unmet, drafted: true, requeue: true }
+    const plan = planKeep(drafted, allMet(book([set("after: #4", "person")], { drafted: true, requeue: true })), shown({ draft: true }), OPEN)
+    expect(plan.writes).toEqual(["ready", "autoMergeOn"])
+    expect(plan.kept).not.toBeNull()
+  })
+
+  test("a draft it did not make stays a draft once the rules hold, and auto-merge it did not turn off stays off", () => {
+    const rules = book([set("after: #4", "person")], {})
+    expect(planKeep(rules, allMet(rules), shown({ draft: true }), OPEN).writes).toEqual([])
+  })
+
+  test("the person's hold or a gate keeps it from readying or turning auto-merge on, and remembers to later", () => {
+    const rules = book([set("after: #4", "person")], { drafted: true, requeue: true })
+    const held = planKeep(rules, allMet(rules), shown({ draft: true }), { ...OPEN, held: true })
+    const gated = planKeep(rules, allMet(rules), shown({ draft: true }), { ...OPEN, gated: true })
+    expect([held.writes, held.kept?.drafted, held.kept?.requeue]).toEqual([[], true, true])
+    expect(gated.writes).toEqual([])
+  })
+
+  test("a gated pull request that drifted is put back to draft with auto-merge off, rules or none", () => {
+    expect(planKeep(null, [], shown({ autoMerge: true }), { ...OPEN, gated: true }).writes).toEqual(["draft", "autoMergeOff"])
+  })
+
+  test("its own gates keeping it a draft is said, and the ready is left for a later keep", () => {
+    const rules = book([set("after: #4", "person")], { drafted: true })
+    const plan = planKeep(rules, allMet(rules), shown({ draft: true }), { ...OPEN, draftBlocks: ["CI is still running at the head"] })
+    expect([plan.writes, plan.troubles, plan.kept?.drafted]).toEqual([[], ["ready: its gates keep it a draft: CI is still running at the head"], true])
+  })
+
+  test("rules cleared with nothing left to undo leave no rules behind", () => {
+    expect(planKeep(NO_RULES, [], shown({}), OPEN).kept).toBeNull()
+  })
+})
+
+describe("the refusal a merge or ready press meets (53bec6d78)", () => {
+  test("names the unmet rules, and counts an at-head rule unmet at a head no keep has judged", () => {
+    const met = book([set("preview", "person"), set("after: #4", "person")], { unmet: [], judgedAt: OLD_HEAD })
+    expect(rulesRefusal(7, met, OLD_HEAD)).toBeNull()
+    expect(rulesRefusal(7, met, HEAD)).toContain(": a preview round passed at this head. ")
+    expect(rulesRefusal(7, null, HEAD)).toBeNull()
+  })
+})
+
+describe("the comments Tend posts (06264d13f4)", () => {
+  const unmetRules = book([set("note: launch on tuesday, see https://example.test", "tendy:t-1"), set("after: #4", "person")], {})
+  const judged = judge(unmetRules, handFacts({}), new Set())
+
+  test("a draft names each unmet rule, who set it and when, and what releases it", () => {
+    expect(movedNote(judged, "draft", HEAD, names)?.words).toBe(
+      [
+        "Tend moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.",
+        "- a note the person must clear, set by fern at 2026-01-04T09:00:00.000Z",
+        "- merges after #4, set by the person at 2026-01-04T09:00:00.000Z",
+        "It goes back to ready once the person clears the note and #4 merges.",
+      ].join("\n"),
+    )
+  })
+
+  test("auto-merge changes post nothing, and neither does a draft no rule asked for", () => {
+    expect([movedNote(judged, "autoMergeOff", HEAD, names), movedNote(judged, "autoMergeOn", HEAD, names), movedNote([], "draft", HEAD, names)]).toEqual([null, null, null])
+  })
+
+  test("never carry a note's words, a mention or a link a caller supplied", () => {
+    const mentioning: Names = (hand) => (hand === "tendy:t-1" ? "@ana https://example.test" : names(hand))
+    const words = [movedNote(judged, "draft", HEAD, mentioning)?.words, changedNote("tendy:t-1", 1, [], unmetRules, mentioning)?.words].join("\n")
+    expect(words).not.toContain("tuesday")
+    expect(words).not.toContain("@ana")
+    expect(words).not.toContain("https://")
+    expect(inert("@ana https://x")).toBe("@\u200bana https:\u200b//x")
+  })
+
+  test("a rule change says what changed and what the pull request waits on now", () => {
+    const now = book([set("after: #4", "person"), set("preview", "tendy:t-2")], { unmet: ["a preview round passed at this head"] })
+    expect(changedNote("tendy:t-2", 1, [ruleOf("after: #4")], now, names)?.words).toBe("Moss changed this pull request's merge rules: added a preview round passed at this head. It now waits on: a preview round passed at this head.")
+    expect(changedNote("person", 1, [ruleOf("after: #4")], book([], {}), names)?.words).toBe("The person changed this pull request's merge rules: cleared merges after #4. It has no merge rules now.")
+    expect(changedNote("person", 1, [ruleOf("after: #4")], book([set("after: #4", "person")], {}), names)).toBeNull()
+  })
+})

@@ -1,0 +1,218 @@
+import type { PrFacts } from "../github/facts"
+import { approvedByPerson } from "./hands"
+import type { Proof, Rule, Rules, SetRule } from "./record"
+
+export const RULE_KINDS = "after: #<pr>, preview, testRecord, approvals: <n>, note: <text>"
+
+export const NOTE_AT_MOST = 200
+
+export type Names = (hand: string) => string
+
+export type Parsed = { readonly kind: "rule"; readonly rule: Rule } | { readonly kind: "refused"; readonly why: string }
+
+const plain = (words: string): boolean => !/[\r\n<>]/.test(words)
+
+const parsed = (rule: Rule): Parsed => ({ kind: "rule", rule })
+
+const refusedWith = (why: string): Parsed => ({ kind: "refused", why })
+
+export const parseRule = (written: string, own: number): Parsed => {
+  const trimmed = written.trim()
+  const colon = trimmed.indexOf(":")
+  const name = (colon < 0 ? trimmed : trimmed.slice(0, colon)).trim()
+  const value = colon < 0 ? "" : trimmed.slice(colon + 1).trim()
+  if (name === "after") {
+    const named = /^#?(\d+)$/.exec(value)
+    const pr = named === null ? 0 : Number(named[1])
+    if (pr < 1) return refusedWith(`"${trimmed}" names no pull request: write after: #<pr>, like after: #41`)
+    if (pr === own) return refusedWith(`#${own} cannot merge after itself`)
+    return parsed({ kind: "after", pr })
+  }
+  if (name === "preview" && value === "") return parsed({ kind: "preview" })
+  if (name === "testRecord" && value === "") return parsed({ kind: "testRecord" })
+  if (name === "approvals") {
+    const counted = /^(\d+)(\s+at head)?$/.exec(value)
+    const count = counted === null ? 0 : Number(counted[1])
+    return count < 1 ? refusedWith(`"${trimmed}" counts no approvals: write approvals: <n>, like approvals: 2`) : parsed({ kind: "approvals", count })
+  }
+  if (name === "note" && value !== "") {
+    if (!plain(value) || [...value].length > NOTE_AT_MOST) return refusedWith(`a note is one line of at most ${NOTE_AT_MOST} characters, without <, > or a line break`)
+    return parsed({ kind: "note", text: value })
+  }
+  return refusedWith(`"${trimmed}" is not a merge rule: write one of ${RULE_KINDS}`)
+}
+
+export const sameRule = (one: Rule, other: Rule): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+const atHead = (rule: Rule): boolean => rule.kind === "preview" || rule.kind === "testRecord" || rule.kind === "approvals"
+
+export const ruleWords = (rule: Rule): string => {
+  if (rule.kind === "after") return `merges after #${rule.pr}`
+  if (rule.kind === "preview") return "a preview round passed at this head"
+  if (rule.kind === "testRecord") return "a test record posted at this head"
+  if (rule.kind === "approvals") return `${rule.count} ${rule.count === 1 ? "approval" : "approvals"} at this head`
+  return `the person clears: ${rule.text}`
+}
+
+export const publicWords = (rule: Rule): string => (rule.kind === "note" ? "a note the person must clear" : ruleWords(rule))
+
+export const releaseOf = (rule: Rule): string => {
+  if (rule.kind === "after") return `#${rule.pr} merges`
+  if (rule.kind === "preview") return "a preview round passes at its head and is recorded with pr.ruleMet"
+  if (rule.kind === "testRecord") return "a test record is posted at its head and recorded with pr.ruleMet"
+  if (rule.kind === "approvals") return `it has ${rule.count} ${rule.count === 1 ? "approval" : "approvals"} at its head from people other than its author and Tend`
+  return "the person clears the note"
+}
+
+const listed = (all: readonly string[]): string => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`)
+
+const union = (kept: readonly string[], more: readonly string[]): readonly string[] => [...new Set([...kept, ...more])]
+
+const stamp = (at: number): string => new Date(at).toISOString()
+
+export const inert = (words: string): string => words.replaceAll("@", "@\u200b").replaceAll("://", ":\u200b//")
+
+export type Changed = { readonly kind: "rules"; readonly rules: Rules } | { readonly kind: "refused"; readonly why: string }
+
+export type Setting = { readonly by: string; readonly person: boolean; readonly at: number; readonly names: Names }
+
+export const withRules = (book: Rules, next: readonly Rule[], setting: Setting): Changed => {
+  const removed = book.rules.filter((kept) => !next.some((rule) => sameRule(rule, kept.rule)))
+  const barred = setting.person ? undefined : removed.find((kept) => kept.rule.kind === "note" || kept.by !== setting.by)
+  if (barred?.rule.kind === "note") return { kind: "refused", why: "only the person clears a note" }
+  if (barred !== undefined) {
+    return { kind: "refused", why: `only the person or whoever set it removes "${ruleWords(barred.rule)}"; ${setting.names(barred.by)} set it: keep it in the rules, or ask the person` }
+  }
+  const rules = next.reduce<readonly SetRule[]>((so, rule) => {
+    if (so.some((kept) => sameRule(kept.rule, rule))) return so
+    return [...so, book.rules.find((kept) => sameRule(kept.rule, rule)) ?? { rule, by: setting.by, at: setting.at }]
+  }, [])
+  const added = rules.filter((set) => !book.rules.some((kept) => sameRule(kept.rule, set.rule))).map((set) => ruleWords(set.rule))
+  const moved = added.length > 0 || removed.length > 0
+  const unmet = union(book.unmet.filter((words) => rules.some((set) => ruleWords(set.rule) === words)), added)
+  return { kind: "rules", rules: { ...book, rules, unmet, judgedAt: moved ? null : book.judgedAt } }
+}
+
+export const withProof = (book: Rules, proof: Proof): Changed => {
+  if (!book.rules.some((set) => set.rule.kind === proof.kind)) return { kind: "refused", why: `has no ${proof.kind} rule to meet: set it with pr.mergeRules first` }
+  return { kind: "rules", rules: { ...book, proofs: [...book.proofs.filter((held) => held.kind !== proof.kind), proof], judgedAt: null } }
+}
+
+export const approvalsAtHead = (facts: PrFacts): number => approvedByPerson(facts).filter((review) => review.head === facts.head).length
+
+export type Judged = { readonly set: SetRule; readonly met: boolean }
+
+export const judge = (book: Rules, facts: PrFacts, merged: ReadonlySet<number>): readonly Judged[] => {
+  const proved = (kind: Proof["kind"]): boolean => book.proofs.some((held) => held.kind === kind && held.head === facts.head)
+  const met = (rule: Rule): boolean => {
+    if (rule.kind === "after") return merged.has(rule.pr)
+    if (rule.kind === "approvals") return approvalsAtHead(facts) >= rule.count
+    if (rule.kind === "note") return false
+    return proved(rule.kind)
+  }
+  return book.rules.map((set) => ({ set, met: met(set.rule) }))
+}
+
+export const unmetOf = (judged: readonly Judged[]): readonly string[] => judged.filter((one) => !one.met).map((one) => ruleWords(one.set.rule))
+
+export type Write = "draft" | "ready" | "autoMergeOff" | "autoMergeOn"
+
+export const WRITE_WORDS: { readonly [W in Write]: string } = { draft: "draft", ready: "ready", autoMergeOff: "auto-merge off", autoMergeOn: "auto-merge on" }
+
+export type Shown = { readonly head: string; readonly draft: boolean; readonly autoMerge: boolean }
+
+export type Stops = { readonly held: boolean; readonly gated: boolean; readonly draftBlocks: readonly string[] }
+
+export type Plan = { readonly writes: readonly Write[]; readonly kept: Rules | null; readonly troubles: readonly string[] }
+
+export const undone = (next: Rules, before: Rules, write: Write): Rules => {
+  if (write === "autoMergeOff") return { ...next, requeue: before.requeue }
+  if (write === "autoMergeOn") return { ...next, requeue: true }
+  return { ...next, drafted: before.drafted }
+}
+
+const lifecycle = (book: Rules, judged: readonly Judged[], shown: Shown): { readonly writes: readonly Write[]; readonly next: Rules } => {
+  const unmet = unmetOf(judged)
+  const judgedNow = { ...book, unmet, judgedAt: shown.head }
+  if (unmet.length === 0) {
+    const ready: readonly Write[] = shown.draft && book.drafted ? ["ready"] : []
+    const again: readonly Write[] = book.requeue && !shown.autoMerge ? ["autoMergeOn"] : []
+    return { writes: [...ready, ...again], next: { ...judgedNow, drafted: false, requeue: false } }
+  }
+  const off: readonly Write[] = shown.autoMerge ? ["autoMergeOff"] : []
+  const draft: readonly Write[] = shown.draft ? [] : ["draft"]
+  return { writes: [...off, ...draft], next: { ...judgedNow, drafted: book.drafted || !shown.draft, requeue: book.requeue || shown.autoMerge } }
+}
+
+const drift = (shown: Shown, gated: boolean, writes: readonly Write[]): readonly Write[] => {
+  if (!gated) return []
+  const wanted: readonly Write[] = [...(shown.draft ? [] : (["draft"] as const)), ...(shown.autoMerge ? (["autoMergeOff"] as const) : [])]
+  return wanted.filter((write) => !writes.includes(write))
+}
+
+const releasing = (write: Write): boolean => write === "ready" || write === "autoMergeOn"
+
+export const planKeep = (book: Rules | null, judged: readonly Judged[], shown: Shown, stops: Stops): Plan => {
+  if (book === null) return { writes: drift(shown, stops.gated, []), kept: null, troubles: [] }
+  const life = lifecycle(book, judged, shown)
+  const all = [...life.writes, ...drift(shown, stops.gated, life.writes)]
+  const stopped = all.filter((write) => releasing(write) && (stops.held || stops.gated))
+  const blocked = all.filter((write) => write === "ready" && !stopped.includes(write) && stops.draftBlocks.length > 0)
+  const kept = [...stopped, ...blocked].reduce((next, write) => undone(next, book, write), life.next)
+  const writes = all.filter((write) => !stopped.includes(write) && !blocked.includes(write))
+  const troubles = blocked.map(() => `ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`)
+  const finished = kept.rules.length === 0 && !kept.drafted && !kept.requeue
+  return { writes, kept: finished ? null : kept, troubles }
+}
+
+export type Note = { readonly id: string; readonly words: string }
+
+const setterWords = (set: SetRule, names: Names): string => `set by ${inert(names(set.by))} at ${stamp(set.at)}`
+
+export const movedNote = (judged: readonly Judged[], write: Write, head: string, names: Names): Note | null => {
+  const unmet = judged.filter((one) => !one.met).map((one) => one.set)
+  if (write === "draft" && unmet.length > 0) {
+    const lines = [
+      "Tend moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.",
+      ...unmet.map((set) => `- ${publicWords(set.rule)}, ${setterWords(set, names)}`),
+      `It goes back to ready once ${listed(unmet.map((set) => releaseOf(set.rule)))}.`,
+    ]
+    return { id: `${head}:draft:${unmet.map((set) => ruleWords(set.rule)).join(";")}`, words: lines.join("\n") }
+  }
+  if (write === "ready") return { id: `${head}:ready`, words: "Every merge rule holds now, so Tend moved this pull request back to ready." }
+  return null
+}
+
+const waitsOn = (rules: number, unmet: readonly string[]): string => {
+  if (rules === 0) return "It has no merge rules now."
+  if (unmet.length === 0) return "Every merge rule holds now."
+  return `It now waits on: ${unmet.join("; ")}.`
+}
+
+const capitalized = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+
+export const changedNote = (by: string, at: number, before: readonly Rule[], now: Rules, names: Names): Note | null => {
+  const after = now.rules.map((set) => set.rule)
+  const added = after.filter((rule) => !before.some((one) => sameRule(one, rule))).map(publicWords)
+  const removed = before.filter((rule) => !after.some((one) => sameRule(one, rule))).map(publicWords)
+  if (added.length === 0 && removed.length === 0) return null
+  const changed = [removed.length === 0 ? "" : `cleared ${listed(removed)}`, added.length === 0 ? "" : `added ${listed(added)}`].filter((part) => part !== "").join(" and ")
+  const unmet = now.rules.filter((set) => now.unmet.includes(ruleWords(set.rule))).map((set) => publicWords(set.rule))
+  const waits = waitsOn(after.length, unmet)
+  const ids = (rules: readonly Rule[]): string => rules.map(ruleWords).join(";")
+  return { id: `set:${at}:${ids(before)}>${ids(after)}`, words: `${capitalized(inert(names(by)))} changed this pull request's merge rules: ${changed}. ${waits}` }
+}
+
+export const unmetAt = (book: Rules, head: string): readonly string[] => {
+  const stale = book.judgedAt === head ? [] : book.rules.filter((set) => atHead(set.rule)).map((set) => ruleWords(set.rule))
+  return union(book.unmet, stale)
+}
+
+export const rulesRefusal = (number: number, book: Rules | null, head: string): string | null => {
+  const unmet = book === null ? [] : unmetAt(book, head)
+  if (unmet.length === 0) return null
+  return `#${number} has unmet merge rules, so it neither merges nor leaves draft and auto-merge stays off: ${unmet.join("; ")}. pr.view lists them; Tend marks it ready once every rule holds`
+}
+
+export const rulesView = (book: Rules | null, names: Names) =>
+  (book?.rules ?? []).map((set) => ({ rule: ruleWords(set.rule), setBy: names(set.by), at: stamp(set.at), met: !(book?.unmet ?? []).includes(ruleWords(set.rule)), releases: releaseOf(set.rule) }))
