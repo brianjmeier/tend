@@ -6,7 +6,8 @@ export const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 export const ORIGIN = "http://tend.local"
 
 export const PROGRAM = `#!/bin/sh
-printf '%s' "$TEND_TENDY_TOKEN" > token
+printf '%s' "$TEND_TENDY_TOKEN" > token.writing
+mv token.writing token
 printf '%s' "$$" > pid
 printf '%s\\n' "$@" > args
 exec "${process.execPath}" "${STAND_IN}" "$@"
