@@ -38,7 +38,7 @@ const namesReviewer = (arg: string): boolean => {
   return arg.startsWith("-") && bareLead([...arg.slice(1)]).includes("r")
 }
 
-const ghRequests = (link: string, args: readonly string[]): boolean => {
+const ghRequests = (args: readonly string[]): boolean => {
   const positional: string[] = []
   let at = 0
   while (at < args.length) {
@@ -47,7 +47,7 @@ const ghRequests = (link: string, args: readonly string[]): boolean => {
     at += GH_VALUED.includes(arg) ? 2 : 1
   }
   if (positional[0] === "pr" && (positional[1] === "edit" || positional[1] === "create")) return args.some(namesReviewer)
-  if (positional[0] === "api") return link.includes("requested_reviewers") || link.includes("requestReviews")
+  if (positional[0] === "api") return args.some((arg) => arg.includes("requested_reviewers") || arg.includes("requestReviews"))
   return false
 }
 
@@ -58,7 +58,7 @@ const readLink = (link: string): Line => {
   const words = wordsOf(inner.kind === "inner" ? inner.link : link).map(unquoted)
   const program = (words[0] ?? "").split("/").at(-1)!
   if (program.startsWith("$") || RUNS_TEXT.includes(program)) return "unread"
-  return program === "gh" && ghRequests(link, words.slice(1)) ? "requests" : "plain"
+  return program === "gh" && ghRequests(words.slice(1)) ? "requests" : "plain"
 }
 
 export const readLine = (line: string): Line => {

@@ -19,6 +19,7 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   ["through a wrapper", command("timeout 30 gh pr edit 12 --reviewer someone"), "reviewers-by-hand"],
   ["a later link of a chain", command("git status && /usr/local/bin/gh pr edit 12 --add-reviewer someone"), "reviewers-by-hand"],
   ["gh api requested_reviewers", command("gh api repos/acme/app/pulls/12/requested_reviewers -f reviewers[]=someone"), "reviewers-by-hand"],
+  ["gh api with the path's words split by quotes", command(`gh api repos/acme/app/pulls/12/"requested"_reviewers -f reviewers[]=someone`), "reviewers-by-hand"],
   ["a subshell", command("echo $(gh pr view 12)"), "reviewers-by-hand"],
   ["bash -c", command(`bash -c "gh pr edit 12"`), "reviewers-by-hand"],
   ["a plain gh read", command("gh pr view 12 --json reviews"), "shared-rules"],
