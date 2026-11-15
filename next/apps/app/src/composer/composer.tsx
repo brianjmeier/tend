@@ -1,8 +1,17 @@
-import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, IconButton, pressClass } from "../kit/primitives"
-import { sendsOnEnter } from "./keys"
+import type { ReactNode } from "react"
 
-export type Unbuilt = "attach" | "model" | "pin" | "stop"
+import { cx, Icon } from "../kit/icons"
+import { FOCUS_RING, IconButton } from "../kit/primitives"
+import { sendsOnEnter } from "./keys"
+import { shortModel } from "./names"
+
+export type Unbuilt = "attach" | "model"
+
+export type Route = { readonly model: string | null; readonly effort: string | null }
+
+export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | { readonly kind: "stillStopping" }
+
+const STOP_WORD: Readonly<Record<Exclude<Stop["kind"], "none">, string>> = { stopping: "Stopping…", stillStopping: "Still stopping…" }
 
 export type ComposerProps = {
   readonly placeholder: string
@@ -10,42 +19,50 @@ export type ComposerProps = {
   readonly onDraft: (draft: string) => void
   readonly working: boolean
   readonly refusal: string | null
+  readonly route: Route
+  readonly pin: ReactNode
+  readonly stop: Stop
   readonly onSend: () => void
+  readonly onStop: () => void
   readonly onUnbuilt: (control: Unbuilt) => void
 }
 
-function ModelPress({ onPress }: { readonly onPress: () => void }) {
+function ModelPress({ model, onPress }: { readonly model: string | null; readonly onPress: () => void }) {
+  const named = model === null ? null : shortModel(model)
   return (
     <div className="relative flex min-w-0 shrink-0 items-center" data-provider-control="">
       <button
         type="button"
-        aria-label="Provider and model: choose model"
-        title="Choose model"
+        aria-label={`Provider and model: ${named ?? "choose model"}`}
+        title={named ?? "Choose model"}
         className={cx("flex h-6 min-w-0 max-w-[200px] cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-[6px] text-meta text-muted hover:bg-hover", FOCUS_RING)}
         onClick={onPress}
       >
-        <span className="truncate text-ui text-ink">Model</span>
+        <span className="truncate text-ui text-ink">{named ?? "Model"}</span>
         <Icon name="chevron_d" size={10} />
       </button>
     </div>
   )
 }
 
-function PinPress({ onPress }: { readonly onPress: () => void }) {
+function EffortFact({ effort }: { readonly effort: string }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 text-meta" data-pin-control="">
-      <button type="button" aria-label="Pin to a ladder" className={pressClass("ghost")} onClick={onPress}>
-        <Icon name="pin" size={14} />
-        Pin
-      </button>
-    </div>
+    <span className="inline-flex h-6 items-center whitespace-nowrap rounded-press px-2 text-ui font-medium text-muted" title="Effort" data-level-fact="">
+      {effort}
+    </span>
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, refusal, onSend, onUnbuilt }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, refusal, route, pin, stop, onSend, onStop, onUnbuilt }: ComposerProps) {
   const stops = working && draft.trim() === ""
+  const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   return (
     <div className="relative mt-auto pb-[6px] pt-2" data-composer="">
+      {stop.kind === "none" ? null : (
+        <p role="status" className="m-0 px-3 text-meta text-muted">
+          {STOP_WORD[stop.kind]}
+        </p>
+      )}
       <div className="border-t border-line">
         <textarea
           aria-label="Message"
@@ -62,14 +79,15 @@ export function Composer({ placeholder, draft, onDraft, working, refusal, onSend
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={() => onUnbuilt("attach")} />
-          <ModelPress onPress={() => onUnbuilt("model")} />
-          <PinPress onPress={() => onUnbuilt("pin")} />
+          <ModelPress model={route.model} onPress={() => onUnbuilt("model")} />
+          {route.effort === null ? null : <EffortFact effort={route.effort} />}
+          {pin}
           <span className="flex-1" />
           <button
             type="button"
-            aria-label={stops ? "Stop" : "Send"}
+            aria-label={stops ? stopLabel : "Send"}
             className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper", stops ? "bg-red" : "bg-ink", FOCUS_RING)}
-            onClick={stops ? () => onUnbuilt("stop") : onSend}
+            onClick={stops ? onStop : onSend}
           >
             <Icon name={stops ? "square" : "send"} size={13} />
           </button>

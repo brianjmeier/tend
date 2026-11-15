@@ -5,13 +5,14 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useEffect, useState } from "react"
 
 import { answered, failed, fakeClient, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { RoleId, TendyId, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
 import { NOTHING_HELD, Talk, type Held } from "./conversation"
+import { STOP_GRACE_MS } from "./stop"
 import type { Every } from "./transcript"
 
 afterEach(cleanup)
@@ -51,6 +52,21 @@ const pageOf = (rows: readonly TranscriptRow[]): Frame => answered({ rows: rowsO
 
 const transcriptScript = (rows: readonly TranscriptRow[]): Script => ({ "tendies.transcript": () => pageOf(rows) })
 
+const HOSTING: TendyHosting = {
+  displayName: "moss",
+  identityRevision: 1,
+  alive: true,
+  role: RoleId.spelled("builder"),
+  pinned: null,
+  ladders: ["us-only", "default"],
+  worktree: false,
+  supervised: true,
+  model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)",
+  effort: "high",
+}
+
+const hostingScript = (hosting: TendyHosting): Script => ({ "tendies.hosting": () => answered(hosting) })
+
 const resting = (data: Data, tendy: TendyId, state: Data["tendies"][number]["state"]): Data => ({
   ...data,
   tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, state } : each)),
@@ -59,6 +75,7 @@ const resting = (data: Data, tendy: TendyId, state: Data["tendies"][number]["sta
 const talking = (script: Script, tendy: TendyId, first: Data) => {
   const client = fakeClient({ reachable: true, script, stream: [] })
   const timers = manualTimers()
+  const clock = manualClock(0)
   const notices: Notice[] = []
   const shown: { current: (data: Data) => void } = { current: () => {} }
   const Held = () => {
@@ -68,7 +85,7 @@ const talking = (script: Script, tendy: TendyId, first: Data) => {
       shown.current = setData
     }, [])
     return (
-      <TimersContext.Provider value={manualClock(0)}>
+      <TimersContext.Provider value={clock}>
         <Talk
           client={client}
           data={data}
@@ -87,7 +104,7 @@ const talking = (script: Script, tendy: TendyId, first: Data) => {
     )
   }
   render(<Held />)
-  return { client, timers, notices, show: (data: Data) => act(() => shown.current(data)) }
+  return { client, timers, clock, notices, show: (data: Data) => act(() => shown.current(data)) }
 }
 
 const callsOf = (calls: readonly { readonly name: string }[], name: string): number => calls.filter((call) => call.name === name).length
@@ -163,21 +180,146 @@ describe("the conversation region", () => {
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
   })
 
-  test("while the Tendy works the leaf says so and the empty box's press is Stop, which says it is not in this version yet", async () => {
-    const { notices } = talking(transcriptScript([]), MOSS, fixture())
+  test("while the Tendy works the leaf says so; Attach and choosing a model say they are not in this version yet", async () => {
+    const { notices } = talking({ ...transcriptScript([]), ...hostingScript(HOSTING) }, MOSS, fixture())
     await box()
     expect(body().getByRole("status", { name: "working" })).toBeDefined()
-    fireEvent.click(body().getByRole("button", { name: "Stop" }))
+    expect(body().getByRole("button", { name: "Stop" })).toBeDefined()
     fireEvent.click(body().getByRole("button", { name: "Attach" }))
-    fireEvent.click(body().getByRole("button", { name: "Provider and model: choose model" }))
-    fireEvent.click(body().getByRole("button", { name: "Pin to a ladder" }))
-    expect(notices.map((notice) => notice.words)).toEqual([
-      "Stopping a Tendy's turn is not in this version of Tend yet.",
-      "Attaching files is not in this version of Tend yet.",
-      "Choosing a model is not in this version of Tend yet.",
-      "Pinning a Tendy to a ladder is not in this version of Tend yet.",
+    fireEvent.click(await body().findByRole("button", { name: "Provider and model: Claude Opus 5" }))
+    expect(notices).toEqual([
+      { words: "Attaching files is not in this version of Tend yet.", tone: "error" },
+      { words: "Choosing a model is not in this version of Tend yet.", tone: "error" },
     ])
-    expect(notices.every((notice) => notice.tone === "error")).toBe(true)
+  })
+
+  test("the model press names the model and effort the Tendy runs on, read from its hosting each time the data moves", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { client, show } = talking({ ...transcriptScript([]), "tendies.hosting": () => answered(hosted.current) }, REED, fixture())
+    expect((await body().findByRole("button", { name: "Provider and model: Claude Opus 5" })).textContent).toBe("Claude Opus 5")
+    expect(document.querySelector("[data-level-fact]")!.textContent).toBe("high")
+    expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
+    hosted.current = { ...HOSTING, model: "moonshot/Kimi K3", effort: null }
+    show(fixture())
+    expect((await body().findByRole("button", { name: "Provider and model: Kimi K3" })).textContent).toBe("Kimi K3")
+    expect(document.querySelector("[data-level-fact]")).toBeNull()
+  })
+
+  test("a hosting that cannot be read leaves the controls drawn with nothing chosen and says nothing else", async () => {
+    const { notices } = talking({ ...transcriptScript([]), "tendies.hosting": () => failed(410, "gone", "reed has ended") }, REED, fixture())
+    await box()
+    await waitFor(() => expect(document.querySelector("[data-pin-control]")).not.toBeNull())
+    expect(body().getByRole("button", { name: "Provider and model: choose model" }).textContent).toBe("Model")
+    fireEvent.click(body().getByRole("button", { name: "Pin to a ladder" }))
+    expect(await body().findByRole("menuitem", { name: "No ladder fits this Tendy's role" })).toBeDefined()
+    expect(body().queryByRole("alert")).toBeNull()
+    expect(notices).toEqual([])
+  })
+
+  test("Pin pins to the ladder chosen through tendies.pin and reads the hosting again; Unpin unpins through tendies.unpin", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { client } = talking(
+      {
+        ...transcriptScript([]),
+        "tendies.hosting": () => answered(hosted.current),
+        "tendies.pin": ({ ladder }) => {
+          hosted.current = { ...hosted.current, pinned: ladder }
+          return answered({ kind: "done", done: { pinned: ladder } })
+        },
+        "tendies.unpin": () => {
+          hosted.current = { ...hosted.current, pinned: null }
+          return answered({ kind: "done", done: { unpinned: true } })
+        },
+      },
+      REED,
+      fixture(),
+    )
+    fireEvent.click(await body().findByRole("button", { name: "Pin to a ladder" }))
+    fireEvent.click(await body().findByRole("menuitem", { name: "us-only" }))
+    expect(await body().findByText("Pinned to us-only")).toBeDefined()
+    expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, ladder: "us-only" }])
+    fireEvent.click(body().getByRole("button", { name: "Unpin" }))
+    expect(await body().findByRole("button", { name: "Pin to a ladder" })).toBeDefined()
+    expect(client.calls.filter((call) => call.name === "tendies.unpin").map((call) => call.input)).toEqual([{ tendy: REED }])
+  })
+
+  test("a refused pin shows its words on the strip and changes nothing on screen", async () => {
+    const { client, notices } = talking(
+      { ...transcriptScript([]), ...hostingScript(HOSTING), "tendies.pin": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "us-only is not a ladder of this role" } }) },
+      REED,
+      fixture(),
+    )
+    fireEvent.click(await body().findByRole("button", { name: "Pin to a ladder" }))
+    const hostingReads = callsOf(client.calls, "tendies.hosting")
+    fireEvent.click(await body().findByRole("menuitem", { name: "us-only" }))
+    await waitFor(() => expect(notices).toEqual([{ words: "us-only is not a ladder of this role", tone: "error" }]))
+    expect(body().queryByText(/Pinned to/)).toBeNull()
+    expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads)
+  })
+
+  test("the red square stops the turn: Stopping…, then Still stopping… after the grace time, until the Tendy rests", async () => {
+    const { client, clock, show } = talking(
+      { ...transcriptScript([]), ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) },
+      MOSS,
+      fixture(),
+    )
+    await box()
+    fireEvent.click(body().getByRole("button", { name: "Stop" }))
+    expect(await body().findByRole("button", { name: "Stopping…" })).toBeDefined()
+    expect(client.calls.filter((call) => call.name === "tendies.stop").map((call) => call.input)).toEqual([{ tendy: MOSS }])
+    await waitFor(() => expect(clock.pending()).toContain(STOP_GRACE_MS))
+    act(() => clock.advance(STOP_GRACE_MS - 1))
+    expect(body().getByRole("button", { name: "Stopping…" })).toBeDefined()
+    act(() => clock.advance(1))
+    expect(body().getByRole("button", { name: "Still stopping…" })).toBeDefined()
+    expect(body().getByText("Still stopping…", { selector: "p" })).toBeDefined()
+    show(resting(fixture(), MOSS, { kind: "idle" }))
+    await waitFor(() => expect(body().queryByText(/stopping…/i)).toBeNull())
+    expect(body().getByRole("button", { name: "Send" })).toBeDefined()
+  })
+
+  test("Escape in the conversation stops; the words taken back go into the box above what was typed since, and their queued row goes", async () => {
+    const { client } = talking(
+      {
+        ...transcriptScript([]),
+        ...hostingScript(HOSTING),
+        "tendies.say": () => answered({ kind: "queued", condition: { waitsFor: "moss's turn running now to end", on: { kind: "delivery" } } }),
+        "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: ["put jam on the shelf", "and also this"] }),
+      },
+      MOSS,
+      fixture(),
+    )
+    const field = await typed("and also this")
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(await body().findByText("Queued…")).toBeDefined()
+    fireEvent.change(field, { target: { value: "one more thing" } })
+    fireEvent.keyDown(field, { key: "Escape" })
+    await waitFor(() => expect(field.value).toBe("put jam on the shelf\n\nand also this\n\none more thing"))
+    expect(body().queryByText("Queued…")).toBeNull()
+    expect(callsOf(client.calls, "tendies.stop")).toBe(1)
+  })
+
+  test("Escape on a resting Tendy with nothing queued stops nothing", async () => {
+    const { client } = talking({ ...transcriptScript([]), ...hostingScript(HOSTING) }, REED, resting(fixture(), REED, { kind: "idle" }))
+    fireEvent.keyDown(await box(), { key: "Escape" })
+    expect(callsOf(client.calls, "tendies.stop")).toBe(0)
+  })
+
+  test("a refused stop shows its words on the strip and leaves the press a Stop", async () => {
+    const { notices } = talking(
+      { ...transcriptScript([]), ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "moss has ended" } }) },
+      MOSS,
+      fixture(),
+    )
+    await box()
+    fireEvent.click(body().getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(notices).toEqual([{ words: "moss has ended", tone: "error" }]))
+    expect(body().getByRole("button", { name: "Stop" })).toBeDefined()
+    cleanup()
+    const unreachable = talking({ ...transcriptScript([]), ...hostingScript(HOSTING), "tendies.stop": () => failed(410, "gone", "moss has ended") }, MOSS, fixture())
+    await box()
+    fireEvent.click(body().getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(unreachable.notices).toEqual([{ words: "moss has ended", tone: "error" }]))
   })
 
   test("a resting Tendy draws no leaf; one that needs the person asks for an answer in the box", async () => {
