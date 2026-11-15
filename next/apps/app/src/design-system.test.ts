@@ -60,6 +60,12 @@ describe("the design system sheet", () => {
     })
   })
 
+  test("the garden shell's colours are the sheet's own, scoped to nothing a page has to set", () => {
+    expect(stylesheet.includes("data-garden-shell")).toBe(false)
+    expect(["paper-deep", "line", "line-strong", "selected"].map((name) => hexIn("@theme", name))).toEqual(["#f6f5f3", "#e8e6e4", "#c9c5c1", "#ebe9e7"])
+    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#0f0f0e", "#f1efec", "#a8a49e", "#292827", "#242322"])
+  })
+
   test("the working pulse rests for a person who asks for reduced motion", () => {
     expect(stylesheet.replaceAll(/\s+/g, " ")).toContain("@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; } }")
   })

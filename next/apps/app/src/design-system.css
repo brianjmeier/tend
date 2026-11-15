@@ -39,32 +39,32 @@
   --text-wordmark: 22px;
 
   --color-paper: #fffefd;
-  --color-paper-deep: #fffefd;
+  --color-paper-deep: #f6f5f3;
   --color-surface: #fffefd;
   --color-card: #fffefd;
   --color-ink: #292430;
   --color-muted: #6e6676;
   --color-faint: #6e6676;
-  --color-turn: #f0edf2;
-  --color-line: #e7e2e9;
-  --color-line-strong: #c7bccf;
-  --color-accent: #786384;
+  --color-turn: #f1f0ef;
+  --color-line: #e8e6e4;
+  --color-line-strong: #c9c5c1;
+  --color-accent: #292430;
   --color-control-thumb: #fffefd;
   --shadow-thumb: 0 1px 2px rgb(0 0 0 / 20%);
-  --color-accent-foreground: #ffffff;
-  --color-accent-wash: #efebf5;
-  --color-accent-text: #68547e;
+  --color-accent-foreground: #fffefd;
+  --color-accent-wash: #f1f0ef;
+  --color-accent-text: #57525c;
   --color-green: #3d7653;
   --color-amber: #8f641e;
   --color-red: #a64743;
   --color-red-wash: #f6e8e6;
-  --color-hover: #f8f5f9;
-  --color-selected: #f2edf6;
-  --color-control: #ddd3e8;
-  --color-control-hover: #d2c5df;
-  --color-control-ink: #51405e;
-  --color-focus: #786384;
-  --color-input-line: #958aa0;
+  --color-hover: #eeecea;
+  --color-selected: #ebe9e7;
+  --color-control: #e8e6e4;
+  --color-control-hover: #dedbd8;
+  --color-control-ink: #292430;
+  --color-focus: #292430;
+  --color-input-line: #8c8781;
   --color-green-wash: #edf3ed;
   --color-amber-wash: #f7f0e4;
   --color-role-1-mark: #668644;
@@ -276,33 +276,33 @@
 }
 
 :root[data-appearance="dark"] {
-  --color-paper: #26222b;
-  --color-paper-deep: #26222b;
-  --color-surface: #26222b;
-  --color-card: #26222b;
-  --color-ink: #f0ebf2;
-  --color-muted: #c2b9cb;
-  --color-faint: #a9a0b1;
-  --color-turn: #36303d;
-  --color-line: #3f3846;
-  --color-line-strong: #5e5366;
-  --color-accent: #c4aed8;
+  --color-paper: #0f0f0e;
+  --color-paper-deep: #0f0f0e;
+  --color-surface: #0f0f0e;
+  --color-card: #171716;
+  --color-ink: #f1efec;
+  --color-muted: #a8a49e;
+  --color-faint: #8c8882;
+  --color-turn: #201f1e;
+  --color-line: #292827;
+  --color-line-strong: #3a3937;
+  --color-accent: #f1efec;
   --color-control-thumb: #f0ebf2;
   --shadow-thumb: 0 1px 2px rgb(0 0 0 / 20%);
-  --color-accent-foreground: #1d1a21;
-  --color-accent-wash: #2f2939;
-  --color-accent-text: #cdbfe1;
+  --color-accent-foreground: #0f0f0e;
+  --color-accent-wash: #201f1e;
+  --color-accent-text: #c9c5bf;
   --color-green: #9fcaa5;
   --color-amber: #d9bf86;
   --color-red: #eaa9a5;
   --color-red-wash: #3a2324;
-  --color-hover: #2c2731;
-  --color-selected: #352c3e;
-  --color-control: #5e4a68;
-  --color-control-hover: #6b5576;
-  --color-control-ink: #f1e7f6;
-  --color-focus: #c4aed8;
-  --color-input-line: #82758c;
+  --color-hover: #1c1b1a;
+  --color-selected: #242322;
+  --color-control: #2f2e2c;
+  --color-control-hover: #393836;
+  --color-control-ink: #f1efec;
+  --color-focus: #f1efec;
+  --color-input-line: #716e69;
   --color-green-wash: #1f2e24;
   --color-amber-wash: #33291a;
   --color-role-1-mark: #a2c580;
@@ -339,51 +339,6 @@
   --color-scrim: rgb(0 0 0 / 42%);
   --shadow-card: none;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(240 235 242 / 11%);
-}
-
-/* shortcut: scoped to the garden shell, move to :root when the garden shell is the only shell */
-@layer base {
-  [data-garden-shell] {
-    --color-paper-deep: #f6f5f3;
-    --color-turn: #f1f0ef;
-    --color-line: #e8e6e4;
-    --color-line-strong: #c9c5c1;
-    --color-accent-foreground: #fffefd;
-    --color-accent: #292430;
-    --color-accent-wash: #f1f0ef;
-    --color-accent-text: #57525c;
-    --color-hover: #eeecea;
-    --color-selected: #ebe9e7;
-    --color-control: #e8e6e4;
-    --color-control-hover: #dedbd8;
-    --color-control-ink: #292430;
-    --color-focus: #292430;
-    --color-input-line: #8c8781;
-  }
-
-  :root[data-appearance="dark"] [data-garden-shell] {
-    --color-paper: #0f0f0e;
-    --color-paper-deep: #0f0f0e;
-    --color-surface: #0f0f0e;
-    --color-card: #171716;
-    --color-ink: #f1efec;
-    --color-muted: #a8a49e;
-    --color-faint: #8c8882;
-    --color-turn: #201f1e;
-    --color-line: #292827;
-    --color-line-strong: #3a3937;
-    --color-accent-foreground: #0f0f0e;
-    --color-accent: #f1efec;
-    --color-accent-wash: #201f1e;
-    --color-accent-text: #c9c5bf;
-    --color-hover: #1c1b1a;
-    --color-selected: #242322;
-    --color-control: #2f2e2c;
-    --color-control-hover: #393836;
-    --color-control-ink: #f1efec;
-    --color-focus: #f1efec;
-    --color-input-line: #716e69;
-  }
 }
 
 @utility shadow-card {
