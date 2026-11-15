@@ -34,17 +34,18 @@ import {
   seenBy,
   standsIn,
   supervisorsOver,
+  weigh,
   wearerIn,
   type Allowed,
   type AskedOption,
+  type Asking,
   type Caller,
   type GatedCall,
   type MadeBy,
   type RoleBook,
   type RosterEntry,
-  type Ruling,
 } from "../ports"
-import { openTend, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
+import { hear, openTend, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
 import { briefNames, type ListenerSource, type Work } from "../work"
 import type { Acted, HandedOff, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -300,7 +301,7 @@ export const garden = (planted: Planted): Garden => {
     return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
   }
 
-  const askPerson = (held: Held, by: RoleId, ruling: Extract<Ruling, { readonly kind: "ask" }>): AskId => {
+  const askPerson = (held: Held, by: RoleId, ruling: Asking): AskId => {
     const id = `ask-${mint()}` as AskId
     kept.asks.push({
       id,
@@ -318,6 +319,8 @@ export const garden = (planted: Planted): Garden => {
     return id
   }
 
+  const waitingOn = (held: Held): Answer => queued("the person to answer", { kind: "asks", asks: [...held.waiting] })
+
   const release = (held: Held): Promise<Answer> => runAction(opening(held.caller, held.madeBy, toolStore(toolOf(held.call)), held.allowed), held.call, held.action, held.input)
 
   const supervised = async (tend: Tend, call: CallName, action: Action, input: Json): Promise<Answer> => {
@@ -328,27 +331,12 @@ export const garden = (planted: Planted): Garden => {
     const over = supervisorsOver(roster.roster(), picks, who.tendy)
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller: tend.caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy: tend.madeBy }
-    const rulings = await Promise.all(
-      over.flatMap((picked) =>
-        roleOf(picked.role).supervises.map(async (supervisor) => {
-          const named = `${picked.role}.${supervisor.id}`
-          const on = opening(tendHand(picked.role, picked.by), { kind: "caller" }, roleStore(picked.role), [])
-          const look = await runWhen(on, named, (sup) => supervisor.when(sup, gated))
-          if (look.kind === "nothing") return null
-          if (look.kind === "crashed") return { by: picked.role, ruling: { kind: "refuse", reason: look.words } as Ruling }
-          return { by: picked.role, ruling: await runRuling(on, named, (sup) => supervisor.then(sup, gated, look.seen)) }
-        }),
-      ),
-    )
-    const heard = rulings.filter((one): one is { readonly by: RoleId; readonly ruling: Ruling } => one !== null)
-    const refusing = heard.find(({ ruling }) => ruling.kind === "refuse")
-    if (refusing !== undefined && refusing.ruling.kind === "refuse") return refused("denied", `${refusing.by} refused ${call}: ${refusing.ruling.reason}`)
-    heard.forEach(({ by, ruling }) => {
-      if (ruling.kind === "allow") held.allowed.push({ reason: ruling.reason, by, words: ruling.words })
-      if (ruling.kind === "ask") askPerson(held, by, ruling)
-    })
-    if (held.waiting.size > 0) return queued("the person to answer", { kind: "ask", ask: [...held.waiting][0]! })
-    return release(held)
+    const weighed = weigh(await hear(over, gated, (role) => roleOf(role).supervises, (picked) => opening(tendHand(picked.role, picked.by), { kind: "caller" }, roleStore(picked.role), [])))
+    if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
+    held.allowed.push(...weighed.allowed)
+    if (weighed.kind === "allowed") return release(held)
+    weighed.asks.forEach(({ by, ask }) => askPerson(held, by, ask))
+    return waitingOn(held)
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): RoleId | null => {
@@ -391,7 +379,7 @@ export const garden = (planted: Planted): Garden => {
     ask: async (tend, ask) => {
       openAsks.set(ask.id, tend.caller.who)
       kept.asks.push(ask)
-      return queued("the person to answer", { kind: "ask", ask: ask.id })
+      return queued("the person to answer", { kind: "asks", asks: [ask.id] })
     },
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
@@ -614,11 +602,10 @@ export const garden = (planted: Planted): Garden => {
         openAsks.delete(other)
         asked.delete(other)
       })
-      return refused("denied", `${settling.by} refused ${held.call}: ${option.settles.reason}`)
+      return refusedBy(settling.by, held.call, option.settles.reason)
     }
     held.allowed.push({ reason: option.settles.reason, by: settling.by, words: option.settles.words })
-    if (held.waiting.size > 0) return queued("the person to answer", { kind: "ask", ask: [...held.waiting][0]! })
-    return release(held)
+    return held.waiting.size > 0 ? waitingOn(held) : release(held)
   }
 
   const choose = (setting: string, value: Json): void => {

@@ -1,10 +1,9 @@
-import { type Answer, type Ask, type AskId, type At, type CheckId, type Hand, type Json, type PageBody, type PageId, type Refusal, type RegionId, type RoleId, type TendyId, type ThreadId, type View, type WorkState } from "../../protocol/src/index"
+import { type Answer, type AskId, type At, type CheckId, type Hand, type Json, type Refusal, type RoleId, type TendyId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
 import type { Role } from "./declare"
 import type { CallName, ListenerId } from "./ids"
 import type { Tend } from "./tend"
-import type { ListenerSource, Work } from "./work"
 
 export type Caller = { readonly who: Hand; readonly role: RoleId | null; readonly garden: TendyId }
 
@@ -178,10 +177,27 @@ export type Ruling = Settle | { readonly kind: "ask"; readonly context: string; 
 
 export type Allowed = { readonly reason: string; readonly by: RoleId; readonly words: Quoted | null }
 
+export type Asking = Extract<Ruling, { readonly kind: "ask" }>
+
+export type Ruled = { readonly by: RoleId; readonly ruling: Ruling }
+
+export type Weighed =
+  | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId }
+  | { readonly kind: "asking"; readonly allowed: readonly Allowed[]; readonly asks: readonly { readonly by: RoleId; readonly ask: Asking }[] }
+
+export const weigh = (heard: readonly Ruled[]): Weighed => {
+  const refusing = heard.find(({ ruling }) => ruling.kind === "refuse")
+  if (refusing !== undefined && refusing.ruling.kind === "refuse") return { kind: "refused", reason: refusing.ruling.reason, by: refusing.by }
+  const allowed = heard.flatMap(({ by, ruling }): Allowed[] => (ruling.kind === "allow" ? [{ reason: ruling.reason, by, words: ruling.words }] : []))
+  const asks = heard.flatMap(({ by, ruling }) => (ruling.kind === "ask" ? [{ by, ask: ruling }] : []))
+  return asks.length === 0 ? { kind: "allowed", allowed } : { kind: "asking", allowed, asks }
+}
+
 export type Checked =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
   | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId }
-  | { readonly kind: "asking"; readonly ask: AskId }
+  | { readonly kind: "asking"; readonly asks: readonly AskId[] }
 
 export type Checker = {
   check(call: GatedCall): Promise<Checked>
@@ -220,26 +236,6 @@ export type McpTools = {
   list(caller: TendyId): ToolListing
   call(caller: TendyId, call: CallName, input: Json): Promise<Answer>
   check(caller: TendyId, repeat: Repeat, call: CallName, input: Json): Promise<Answer>
-}
-
-export type Verb =
-  | { readonly kind: "handOff"; readonly to: RoleId; readonly work: Work }
-  | { readonly kind: "start"; readonly role: RoleId; readonly brief: string; readonly once: string | null }
-  | { readonly kind: "end"; readonly tendy: TendyId; readonly why: string }
-  | { readonly kind: "ask"; readonly ask: Ask }
-  | { readonly kind: "withdraw"; readonly ask: AskId; readonly why: string }
-  | { readonly kind: "close"; readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
-  | { readonly kind: "mail"; readonly to: TendyId; readonly body: string }
-  | { readonly kind: "draw"; readonly region: RegionId; readonly view: View }
-  | { readonly kind: "page"; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
-  | { readonly kind: "reply"; readonly thread: ThreadId; readonly body: string }
-  | { readonly kind: "resolve"; readonly thread: ThreadId }
-  | { readonly kind: "listen"; readonly listener: ListenerSource }
-  | { readonly kind: "unlisten"; readonly listener: ListenerId }
-
-export type Verbs = {
-  act(caller: Caller, verb: Verb): Promise<Answer>
-  listeners(caller: Caller): readonly ListenerSource[]
 }
 
 export type Isolated = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "refused"; readonly refusal: Refusal }

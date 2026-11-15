@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { done, type CheckId, type Checked, type TendyId } from "tend"
-import { fakeAdmit, fakeChecker, fakeIsolate, fakeLookup, fakeMcpTools, fakeRoster, fakeVerbs, fakeWords, garden } from "tend/testing"
+import { fakeAdmit, fakeChecker, fakeIsolate, fakeLookup, fakeMcpTools, fakeRoster, fakeWords, garden } from "tend/testing"
 import { RoleId } from "../../../protocol/src/index"
 import type { MachineId } from "../../../world/src/index"
 import { CallName, ListenerId } from "../ids"
@@ -116,16 +116,5 @@ describe("FakeMcpTools", () => {
     expect(missing.kind === "refused" && missing.refusal.kind).toEqual({ kind: "unknown", closest: ["hours.now"] })
     expect(tools.list(tendy("t-1")).tools).toHaveLength(1)
     expect([tools.listed().length, tools.called().length, tools.repeated().length]).toEqual([1, 3, 1])
-  })
-})
-
-describe("FakeVerbs", () => {
-  test("it answers every verb one way, keeping each with its caller, and lists the listeners a hand was given", async () => {
-    const verbs = fakeVerbs.answering(done("ok", true))
-    expect(await verbs.act(caller, { kind: "mail", to: tendy("t-2"), body: "hello" })).toEqual(done("ok", true))
-    expect(verbs.asked()).toEqual([{ caller, verb: { kind: "mail", to: tendy("t-2"), body: "hello" } }])
-    verbs.lists(caller.who, [{ id: ListenerId.spelled("l-1"), every: 1_000, when: "async () => true", then: "async () => null" }])
-    expect(verbs.listeners(caller)).toHaveLength(1)
-    expect(verbs.listeners({ ...caller, who: { kind: "tend" } })).toEqual([])
   })
 })

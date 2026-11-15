@@ -10,11 +10,10 @@ describe("an answer", () => {
     expect(doneWith(done("sent", "3 files"), "to", "t-quiet-heron")).toEqual({ sent: "3 files", to: "t-quiet-heron" } as never)
   })
 
-  test("a queued answer names the ask it waits on by the id the daemon minted", () => {
-    expect(decodeWith(answer, { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "ask", ask: "ask-7" } } })).toEqual({
-      kind: "decoded",
-      value: { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "ask", ask: "ask-7" } } },
-    } as never)
+  test("a queued answer names every ask it waits on by the ids the daemon minted", () => {
+    const waiting = { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: ["ask-7", "ask-8"] } } }
+    expect(decodeWith(answer, waiting)).toEqual({ kind: "decoded", value: waiting } as never)
+    expect(decodeWith(answer, { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "ask", ask: "ask-7" } } }).kind).toBe("refused")
   })
 
   test("an answer that is not one of done, queued or refused is refused", () => {

@@ -31,7 +31,7 @@ export const hand = union<Hand>({
 })
 
 export type Waits =
-  | { readonly kind: "ask"; readonly ask: AskId }
+  | { readonly kind: "asks"; readonly asks: readonly AskId[] }
   | { readonly kind: "role" }
   | { readonly kind: "tendy" }
   | { readonly kind: "delivery" }
@@ -40,7 +40,7 @@ export type Waits =
   | { readonly kind: "authored" }
 
 export const waits = union<Waits>({
-  ask: { ask: AskId },
+  asks: { asks: list(AskId) },
   role: {},
   tendy: {},
   delivery: {},

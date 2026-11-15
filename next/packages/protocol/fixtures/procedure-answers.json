@@ -299,8 +299,8 @@
     "condition": {
       "waitsFor": "the person to answer the gate",
       "on": {
-        "kind": "ask",
-        "ask": "ask-7"
+        "kind": "asks",
+        "asks": ["ask-7"]
       }
     }
   },

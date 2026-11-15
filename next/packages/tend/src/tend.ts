@@ -22,8 +22,8 @@ import { within, type Branch, type Push, type World } from "../../world/src/inde
 import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId } from "./ids"
-import type { Action } from "./declare"
-import type { Allowed, Caller, MadeBy, Roster, RosterEntry, Ruling, Telling } from "./ports"
+import type { Action, Supervisor } from "./declare"
+import type { Allowed, Caller, GatedCall, MadeBy, Picked, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource, Work } from "./work"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
@@ -253,3 +253,21 @@ export const runRuling = async (opening: Opening, named: string, then: (tend: Te
     return { kind: "refuse", reason: `${named} crashed, so the call stays refused: ${wordsOf(error)}` }
   }
 }
+
+export const hear = async (over: readonly Picked[], gated: GatedCall, supervises: (role: RoleId) => readonly Supervisor[], open: (picked: Picked) => Opening): Promise<Ruled[]> => {
+  const rulings = await Promise.all(
+    over.flatMap((picked) =>
+      supervises(picked.role).map(async (supervisor): Promise<Ruled | null> => {
+        const named = `${picked.role}.${supervisor.id}`
+        const on = open(picked)
+        const look = await runWhen(on, named, (tend) => supervisor.when(tend, gated))
+        if (look.kind === "nothing") return null
+        if (look.kind === "crashed") return { by: picked.role, ruling: { kind: "refuse", reason: look.words } }
+        return { by: picked.role, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
+      }),
+    ),
+  )
+  return rulings.filter((one): one is Ruled => one !== null)
+}
+
+export const refusedBy = (by: RoleId, call: CallName, reason: string): Answer => refused("denied", `${by} refused ${call}: ${reason}`)

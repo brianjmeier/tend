@@ -10,6 +10,7 @@ import {
   type Answer,
   type Ask,
   type AskId,
+  type AskedOption,
   type Hand,
   type Json,
   type ListenerDeclaration,
@@ -75,6 +76,16 @@ const tendyOf = (tend: Tend): TendyId => {
 const settled: Outcome = { kind: "settled" }
 
 const bump = (now: Json | null): Json => (typeof now === "number" ? now : 0) + 1
+
+const LET_THROUGH: AskedOption = { label: "Let it through", consequence: "It counts.", settles: { kind: "allow", reason: "the person let it", words: null } }
+
+const KEEP_OUT: AskedOption = { label: "Keep it out", consequence: "It does not.", settles: { kind: "refuse", reason: "the person kept it out" } }
+
+const asking = (id: string, question: string): SupervisorDeclaration<unknown> => ({
+  id,
+  when: async () => true,
+  then: async (): Promise<Ruling> => ({ kind: "ask", context: "A Tendy wants to count.", question, options: [LET_THROUGH, KEEP_OUT] }),
+})
 
 const gated = (): Promise<void> & { readonly open: () => void } => {
   let open = (): void => {}
@@ -406,30 +417,31 @@ export const supervisors = (make: MakeBench): void => {
     })
 
     test("a supervisor that asks the person holds the call; the person's answer settles it", async () => {
-      const ask: SupervisorDeclaration<unknown> = {
-        id: "ask",
-        when: async () => true,
-        then: async (): Promise<Ruling> => ({
-          kind: "ask",
-          context: "A Tendy wants to count.",
-          question: "Let it count?",
-          options: [
-            { label: "Let it through", consequence: "It counts.", settles: { kind: "allow", reason: "the person let it", words: null } },
-            { label: "Keep it out", consequence: "It does not.", settles: { kind: "refuse", reason: "the person kept it out" } },
-          ],
-        }),
-      }
-      const b = bench(ask)
+      const b = bench(asking("ask", "Let it count?"))
       const builder = b.wear("builder")
       b.supervise(tendyOf(builder), "safety")
       const held = await builder.call("count.add", {})
       const raised = b.asks().at(-1)
       expect(raised?.questions[0]?.question).toBe("Let it count?")
-      expect(held).toEqual(queued("the person to answer", { kind: "ask", ask: raised!.id }))
+      expect(held).toEqual(queued("the person to answer", { kind: "asks", asks: [raised!.id] }))
       expect(await b.answer(raised!.id, "Let it through")).toEqual(done("count", 1))
       await builder.call("count.add", {})
       const kept = b.asks().at(-1)!
       expect(kindOf(await b.answer(kept.id, "Keep it out"))).toBe("denied")
+    })
+
+    test("two supervisors that both ask hold the call on both asks, and it runs once the person has let both through", async () => {
+      const both = role("safety", [], { listens: [], supervises: [asking("first", "Let it count?"), asking("second", "Is now a good time?")] })
+      const b = make([counting()], [plain("builder", ["count.add", "count.peek"]), both])
+      const builder = b.wear("builder")
+      b.supervise(tendyOf(builder), "safety")
+      const before = b.asks().length
+      const held = await builder.call("count.add", {})
+      const raised = b.asks().slice(before)
+      expect(raised.map((one) => one.questions[0]?.question)).toEqual(["Let it count?", "Is now a good time?"])
+      expect(held).toEqual(queued("the person to answer", { kind: "asks", asks: raised.map((one) => one.id) }))
+      expect(await b.answer(raised[0]!.id, "Let it through")).toEqual(queued("the person to answer", { kind: "asks", asks: [raised[1]!.id] }))
+      expect(await b.answer(raised[1]!.id, "Let it through")).toEqual(done("count", 1))
     })
 
     test("with two supervisors over a Tendy, one refusal refuses the call, and a call both allow runs under both", async () => {
@@ -563,7 +575,7 @@ export const asks = (make: MakeBench): void => {
       const raiser = b.wear("planner")
       const id = "ask-1" as AskId
       const ask: Ask = { id, from: tendyOf(raiser), context: "Which week?", questions: [], wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
-      expect(await raiser.ask(ask)).toEqual(queued("the person to answer", { kind: "ask", ask: id }))
+      expect(await raiser.ask(ask)).toEqual(queued("the person to answer", { kind: "asks", asks: [id] }))
       expect(kindOf(await b.wear("planner").withdraw(id, "mine now"))).toBe("denied")
       expect(await raiser.withdraw(id, "found it")).toEqual(done("withdrawn", id))
       expect(kindOf(await raiser.withdraw(id, "again"))).toBe("gone")

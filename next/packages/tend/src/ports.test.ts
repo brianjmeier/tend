@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { GARDENER, RoleId, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import { CallName } from "./ids"
-import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, seenBy, supervisorsOver, treeBelow, wearerIn, type Picks, type RosterEntry, type Roster } from "./ports"
+import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, seenBy, supervisorsOver, treeBelow, wearerIn, weigh, type Picks, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
 
 const entry = (id: string, name: string, parent: string | null, role: string, helping: string | null): RosterEntry => ({
   id: id as TendyId,
@@ -91,4 +91,39 @@ test("a hand-off reaches the Tendy wearing the role in that garden: never a supe
   expect(wearerIn(roster, tendy("t-dddd2222eeee"), reviewer, { kind: "person" })?.id).toBe(tendy("t-ffff3333gggg"))
   expect(wearerIn(roster, tendy("t-aaaa1111bbbb"), reviewer, { kind: "person" })).toBeNull()
   expect(wearerIn(roster, tendy("t-home"), reviewer, { kind: "person" })).toBeNull()
+})
+
+const safety = RoleId.spelled("safety")
+const lenient = RoleId.spelled("lenient")
+const allow = (reason: string): Ruling => ({ kind: "allow", reason, words: null })
+const ask = (question: string): Extract<Ruling, { readonly kind: "ask" }> => ({ kind: "ask", context: "A Tendy wants to count.", question, options: [] })
+const ruled = (by: RoleId, ruling: Ruling): Ruled => ({ by, ruling })
+
+test("a call no supervisor ruled on is allowed, and one every supervisor allows runs under each of their reasons", () => {
+  expect(weigh([])).toEqual({ kind: "allowed", allowed: [] })
+  expect(weigh([ruled(safety, allow("it reads")), ruled(lenient, allow("always"))])).toEqual({
+    kind: "allowed",
+    allowed: [
+      { reason: "it reads", by: safety, words: null },
+      { reason: "always", by: lenient, words: null },
+    ],
+  })
+})
+
+test("one refusal refuses the call, whoever else allowed it or would ask the person", () => {
+  const heard = [ruled(lenient, allow("always")), ruled(lenient, ask("Let it count?")), ruled(safety, { kind: "refuse", reason: "it writes" }), ruled(lenient, { kind: "refuse", reason: "second" })]
+  expect(weigh(heard)).toEqual({ kind: "refused", reason: "it writes", by: safety })
+})
+
+test("with no refusal, every supervisor that asks is asked for, and what the others allowed is kept for when the person answers", () => {
+  const first = ask("Let it count?")
+  const second = ask("Is now a good time?")
+  expect(weigh([ruled(safety, first), ruled(lenient, allow("always")), ruled(lenient, second)])).toEqual({
+    kind: "asking",
+    allowed: [{ reason: "always", by: lenient, words: null }],
+    asks: [
+      { by: safety, ask: first },
+      { by: lenient, ask: second },
+    ],
+  })
 })

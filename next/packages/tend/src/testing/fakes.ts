@@ -25,12 +25,9 @@ import {
   type Telling,
   type Told,
   type ToolListing,
-  type Verb,
-  type Verbs,
   type Words,
 } from "../ports"
 import { wordsOf, type Tend } from "../tend"
-import type { ListenerSource } from "../work"
 
 export const handKey = (hand: Hand): string => {
   if (hand.kind === "tendy") return `tendy:${hand.tendy}`
@@ -214,27 +211,6 @@ export const fakeMcpTools = (tools: ToolListing): FakeMcpTools => {
     called: () => [...called],
     repeated: () => [...repeated],
   }
-}
-
-export type FakeVerbs = Verbs & {
-  asked(): readonly { readonly caller: Caller; readonly verb: Verb }[]
-  lists(who: Hand, listeners: readonly ListenerSource[]): void
-}
-
-export const fakeVerbs = {
-  answering: (answer: Answer): FakeVerbs => {
-    const asked: { readonly caller: Caller; readonly verb: Verb }[] = []
-    const listening = new Map<string, readonly ListenerSource[]>()
-    return {
-      act: async (caller, verb) => {
-        asked.push({ caller, verb })
-        return answer
-      },
-      listeners: (caller) => listening.get(handKey(caller.who)) ?? [],
-      asked: () => [...asked],
-      lists: (who, listed) => listening.set(handKey(who), listed),
-    }
-  },
 }
 
 export type Taught = (tend: Tend, args: readonly Json[]) => Promise<Json>

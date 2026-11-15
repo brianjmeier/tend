@@ -28,8 +28,8 @@
     "condition": {
       "waitsFor": "the person to answer",
       "on": {
-        "kind": "ask",
-        "ask": "ask-7"
+        "kind": "asks",
+        "asks": ["ask-7"]
       }
     }
   },
