@@ -57,7 +57,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const program = claudeCode(world, { executable: STAND_IN })
     const launch = await program.launch(plan, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-    const kept = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {})
+    const kept = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {}, async () => "no move in this test")
     const ended = (async () => {
       for await (const { event } of kept.events.subscribe(life.signal)) if (event.kind === "ended") return
     })()
@@ -70,7 +70,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       { kind: "agent", words: "I put jam on the shelf." },
     ]
     expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
-    const reader = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {})
+    const reader = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {}, async () => "no move in this test")
     expect((await reader.pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual(rows)
   } finally {
     life.abort()

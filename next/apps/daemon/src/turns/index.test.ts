@@ -3,10 +3,10 @@ import { describe, expect, test } from "bun:test"
 import { ProgramName, TendyId, type Hand } from "../../../../packages/protocol/src/index"
 import { claudeCode } from "../../../../packages/programs/src/claude-code/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import type { Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
-import { STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type TurnRow } from "./index"
+import { STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
 import { rowLine } from "./transcript"
 
 const BUILDER = TendyId.spelled("t-builder")
@@ -69,6 +69,7 @@ type Bench = {
   rows(): Promise<readonly TurnRow[]>
   holdCalls(): void
   freeCalls(): void
+  launching(launcher: Launcher): void
 }
 
 const bench = (can: Capabilities, files: Files | null): Bench => {
@@ -79,7 +80,9 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   const touched = (): void => {
     touches += 1
   }
-  const kept = conversations(world, UNDER, callOf, life.signal, touched)
+  let launcher: Launcher = async () => "no launcher in this test"
+  const launch: Launcher = (tendy, to) => launcher(tendy, to)
+  const kept = conversations(world, UNDER, callOf, life.signal, touched, launch)
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -97,10 +100,11 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, callOf, life.signal, touched),
+    again: () => conversations(world, UNDER, callOf, life.signal, touched, launch),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
+    launching: (given) => { launcher = given },
   }
 }
 
@@ -489,5 +493,128 @@ describe("turn events", () => {
       "ended",
     ])
     expect(b.told).toContainEqual({ kind: "stopped", by: TEND })
+  })
+})
+
+describe("a switch moves the conversation to another route between turns", () => {
+  const ELSEWHERE: Route = { program: ProgramName.spelled("fake"), credential: { kind: "home", name: CredentialName.spelled("two") }, model: null, effort: null }
+
+  const switchable = async () => {
+    const b = bench(NONE, null)
+    const first = await b.open(b.program)
+    const asked: Route[] = []
+    const next: Counted[] = []
+    b.launching(async (tendy, to) => {
+      asked.push(to)
+      const counted = await launched(b.program)
+      b.kept.open(tendy, counted.running, b.program.can())
+      next.push(counted)
+      return null
+    })
+    return { b, first, asked, next }
+  }
+
+  test("asked between turns, it launches on the new route at once, tells switched, answers once landed, and the next words reach the new run", async () => {
+    const { b, first, asked } = await switchable()
+    expect(await b.kept.events.switch(BUILDER, ELSEWHERE)).toBeNull()
+    b.program.play([{ kind: "say", text: "on two" }])
+    const said = await b.kept.of(BUILDER)!.deliver(person("hello"))
+    await settle()
+    expect([asked, b.told.filter((event) => event.kind === "switched"), said]).toEqual([[ELSEWHERE], [{ kind: "switched", route: ELSEWHERE }], { kind: "started" }])
+    expect([b.kept.of(BUILDER) === first.conversation, await first.conversation.deliver(person("late"))]).toEqual([false, expect.objectContaining({ kind: "refused" })])
+    expect(await b.rows()).toEqual([{ kind: "person", words: "hello" }, { kind: "agent", words: "on two" }])
+  })
+
+  test("asked during a turn, it waits for that turn to end; words waiting at that end go to the new run, never the old one", async () => {
+    const { b, first, asked } = await switchable()
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await first.conversation.deliver(person("peek"))
+    await settle()
+    const moved = b.kept.events.switch(BUILDER, ELSEWHERE)
+    await settle()
+    const during = [...asked]
+    b.program.play([{ kind: "say", text: "after the move" }])
+    b.freeCalls()
+    const held = first.conversation.deliver(person("then this"))
+    expect([during, await held, await moved]).toEqual([[], { kind: "queued" }, null])
+    await settle()
+    await settle()
+    expect([asked, b.program.launches().length]).toEqual([[ELSEWHERE], 2])
+    expect(b.program.deliveries().map((one) => one.text)).toEqual(["peek", "then this"])
+    expect((await b.rows()).filter((row) => row.kind !== "tool")).toEqual([{ kind: "person", words: "peek" }, { kind: "person", words: "then this" }, { kind: "agent", words: "after the move" }])
+  })
+
+  test("words said while a switch lands are held for it, and go in on the new run once it has", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const landing = Promise.withResolvers<void>()
+    b.launching(async (tendy) => {
+      await landing.promise
+      const counted = await launched(b.program)
+      b.kept.open(tendy, counted.running, b.program.can())
+      return null
+    })
+    const moved = b.kept.events.switch(BUILDER, ELSEWHERE)
+    await settle()
+    const said = await conversation.deliver(person("while it moves"))
+    b.program.play([{ kind: "say", text: "heard on the new run" }])
+    landing.resolve()
+    expect([said, await moved]).toEqual([{ kind: "held", why: "switching" }, null])
+    await settle()
+    await settle()
+    expect(await b.rows()).toEqual([{ kind: "person", words: "while it moves" }, { kind: "agent", words: "heard on the new run" }])
+  })
+
+  test("a switch whose launch is refused leaves the conversation where it was, says so in one note, and answers the refusal", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.launching(async () => "the account two is not on this machine")
+    const answer = await b.kept.events.switch(BUILDER, ELSEWHERE)
+    b.program.play([{ kind: "say", text: "still here" }])
+    await conversation.deliver(person("hello"))
+    await settle()
+    expect(answer).toEqual({ kind: { kind: "unreachable" }, why: "the account two is not on this machine" })
+    expect([b.kept.of(BUILDER) === conversation, b.told.some((event) => event.kind === "switched")]).toEqual([true, false])
+    expect(await b.rows()).toEqual([
+      { kind: "note", words: "Tend could not move this conversation to fake on the account two, so it stays where it was: the account two is not on this machine.", detail: null },
+      { kind: "person", words: "hello" },
+      { kind: "agent", words: "still here" },
+    ])
+  })
+
+  test("a second switch asked while one waits is refused, and one asked of a Tendy with no conversation is gone", async () => {
+    const { b, first } = await switchable()
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await first.conversation.deliver(person("peek"))
+    await settle()
+    const one = b.kept.events.switch(BUILDER, ELSEWHERE)
+    const two = await b.kept.events.switch(BUILDER, ELSEWHERE)
+    const nobody = await b.kept.events.switch(TendyId.spelled("t-nobody"), ELSEWHERE)
+    b.freeCalls()
+    expect([two?.kind, nobody?.kind, await one]).toEqual([{ kind: "invalid" }, { kind: "gone" }, null])
+  })
+})
+
+describe("asking a turn again", () => {
+  test("delivers the words that started the last turn once more, from Tend, also after the conversation moved", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const none = await conversation.again()
+    b.program.play([{ kind: "refused", refusal: { kind: "overloaded" } }])
+    await conversation.deliver(person("build it"))
+    await settle()
+    b.launching(async (tendy) => {
+      const counted = await launched(b.program)
+      b.kept.open(tendy, counted.running, b.program.can())
+      return null
+    })
+    await b.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null })
+    b.program.play([{ kind: "say", text: "built" }])
+    const again = await b.kept.of(BUILDER)!.again()
+    await settle()
+    expect([none.kind, again, b.program.deliveries().map((one) => one.text)]).toEqual(["refused", { kind: "started" }, ["build it", "build it"]])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "build it" }, { kind: "agent", words: "built" }])
   })
 })

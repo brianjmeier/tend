@@ -6,6 +6,7 @@ import {
   type Delivered as Taken,
   type Mode,
   type ProgramEvent,
+  type Route,
   type Running,
   type TendyTurnEvent,
   type TurnEvent,
@@ -36,6 +37,7 @@ export type Conversation = {
   rest(by: Hand): Promise<readonly Delivery[]>
   notify(notice: string): Promise<void>
   note(words: string, detail: Json): Promise<void>
+  again(): Promise<Delivered>
   state(): WorkState
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
@@ -54,6 +56,8 @@ export type Conversations = {
   events: TurnEvents
 }
 
+export type Launcher = (tendy: TendyId, to: Route) => Promise<string | null>
+
 export const STOP_GRACE_MS = 5_000
 
 export const STALL_SILENCE_MS = 15 * 60_000
@@ -64,7 +68,7 @@ const STARTED: Delivered = { kind: "started" }
 const QUEUED: Delivered = { kind: "queued" }
 const STEERED: Delivered = { kind: "steered" }
 
-const held = (why: "stopped" | "stopping" | "compacting"): Delivered => ({ kind: "held", why })
+const held = (why: "stopped" | "stopping" | "compacting" | "switching"): Delivered => ({ kind: "held", why })
 
 const refused = (kind: RefusalKind, why: string): Delivered => ({ kind: "refused", refusal: { kind, why } })
 
@@ -96,6 +100,7 @@ type Live = {
 type Owner = {
   chain: Promise<unknown>
   current: Owned | null
+  started: string | null
   readonly transcript: Transcript
 }
 
@@ -103,7 +108,11 @@ type Owned = {
   readonly conversation: Conversation
   supersede(): void
   resting(): boolean
+  switchTo(to: Route): Promise<Refusal | null>
+  carry(): void
 }
+
+type Switching = { readonly to: Route; readonly answer: (refusal: Refusal | null) => void; begun: boolean }
 
 type Parts = {
   readonly world: Pick<World, "files" | "clock">
@@ -116,9 +125,17 @@ type Parts = {
   readonly heldAt: string
   readonly tell: (tendy: TendyId, event: TurnEvent) => void
   readonly appended: (tendy: TendyId, rows: readonly TurnRow[]) => void
+  readonly launch: Launcher
 }
 
-const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, appended }: Parts): Owned => {
+const credentialWords = (credential: Route["credential"]): string => {
+  if (credential.kind === "own") return "its own sign-in"
+  return `${credential.kind === "home" ? "the account" : "the key"} ${credential.name}`
+}
+
+export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
+
+const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, appended, launch }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -133,6 +150,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
   let rested = false
   let stalled = false
   let compacting = false
+  let switching: Switching | null = null
   let heard = clock.now()
   let silence: unknown = null
 
@@ -287,6 +305,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     }
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = null
+    owner.started = delivery.words
     const live: Live = { stops: since, aborted: false, seen: false, unanswered: isPerson(delivery) ? delivery.words : null, grace: null }
     turn = live
     tell(tendy, { kind: "started" })
@@ -296,8 +315,34 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     return STARTED
   }
 
+  const beginSwitch = (asked: Switching): void => {
+    asked.begun = true
+    void launch(tendy, asked.to)
+      .catch((error: unknown) => String(error))
+      .then((why) => job(() => landed(asked, why)))
+      .catch(noted)
+  }
+
+  const landed = async (asked: Switching, why: string | null): Promise<void> => {
+    if (switching === asked) switching = null
+    if (why === null) {
+      tell(tendy, { kind: "switched", route: asked.to })
+      asked.answer(null)
+      owner.current?.carry()
+      return
+    }
+    await write([{ kind: "note", words: `Tend could not move this conversation to ${routeWords(asked.to)}, so it stays where it was: ${why}.`, detail: null }])
+    asked.answer({ kind: { kind: "unreachable" }, why })
+    await dispatch()
+  }
+
   const dispatch = async (): Promise<void> => {
-    if (stopped || gone || rested || compacting || turn !== null) return
+    if (rested || compacting || turn !== null) return
+    if (switching !== null && !switching.begun) {
+      beginSwitch(switching)
+      return
+    }
+    if (stopped || gone || switching !== null) return
     const next = queue.shift()
     if (next === undefined) return
     const answer = await begin(next, stops)
@@ -315,6 +360,10 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     if (compacting) {
       queue.push(delivery)
       return held("compacting")
+    }
+    if (turn === null && switching !== null) {
+      queue.push(delivery)
+      return held("switching")
     }
     if (turn === null && stopped && !before) {
       queue.push(delivery)
@@ -431,6 +480,8 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     rest: (by) =>
       job(async () => {
         if (rested) return []
+        if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was put to rest before it moved` })
+        switching = null
         const live = turn
         if (live !== null) {
           void running.stop().catch(noted)
@@ -447,6 +498,11 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
         notice = words
       }),
     note: (words, detail) => job(() => write([{ kind: "note", words, detail }])),
+    again: () => {
+      const words = owner.started
+      if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
+      return conversation.deliver({ by: TEND, words, kind: "wake" })
+    },
     state: () => {
       if (turn === null) return { kind: "idle" }
       if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
@@ -459,9 +515,24 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
   return {
     conversation,
     resting: () => rested,
+    switchTo: (to) => {
+      const asked = Promise.withResolvers<Refusal | null>()
+      void job(async () => {
+        if (rested) return asked.resolve({ kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` })
+        if (switching !== null) return asked.resolve({ kind: { kind: "invalid" }, why: `${tendy} is being moved already` })
+        switching = { to, answer: asked.resolve, begun: false }
+        await dispatch()
+      }).catch((error: unknown) => asked.resolve({ kind: { kind: "unreachable" }, why: String(error) }))
+      return asked.promise
+    },
+    carry: () => {
+      void job(dispatch).catch(noted)
+    },
     supersede: () => {
       void run(async () => {
         if (rested) return
+        if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was replaced before it moved` })
+        switching = null
         rested = true
         const live = turn
         await write(items.rest())
@@ -508,6 +579,7 @@ export const conversations = (
   callOf: (programTool: string) => string,
   life: AbortSignal,
   touched: () => void,
+  launch: Launcher,
 ): Conversations => {
   const listeners = new Set<Listener>()
   const owners = new Map<TendyId, Owner>()
@@ -528,7 +600,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { chain: Promise.resolve(), current: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`) }
+    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`) }
     owners.set(tendy, made)
     return made
   }
@@ -542,7 +614,7 @@ export const conversations = (
     open: (tendy, running, can) => {
       const owner = ownerOf(tendy)
       owner.current?.supersede()
-      const made = owned({ world, tendy, running, can, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended })
+      const made = owned({ world, tendy, running, can, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, launch })
       owner.current = made
       return made.conversation
     },
@@ -554,7 +626,11 @@ export const conversations = (
     said: (tendy) => spoken.get(tendy) ?? "",
     events: {
       subscribe: (signal) => subscribed(listeners, signal),
-      switch: async () => ({ kind: { kind: "invalid" }, why: "Tend does not switch a conversation's program yet; the models module adds it" }),
+      switch: async (tendy, to) => {
+        const current = owners.get(tendy)?.current ?? null
+        if (current === null || current.resting()) return { kind: { kind: "gone" }, why: `${tendy} has no conversation here` }
+        return current.switchTo(to)
+      },
       stop: async (tendy, by) => {
         const found = of(tendy)
         if (found === null) return { kind: { kind: "gone" }, why: `${tendy} has no conversation here` }
