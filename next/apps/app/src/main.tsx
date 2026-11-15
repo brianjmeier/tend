@@ -12,6 +12,15 @@ const every: Every = (ms, act) => {
   return () => window.clearInterval(timer)
 }
 
+const dark = window.matchMedia("(prefers-color-scheme: dark)")
+
+const followTheMachine = (): void => {
+  document.documentElement.dataset.appearance = dark.matches ? "dark" : "light"
+}
+
+followTheMachine()
+dark.addEventListener("change", followTheMachine)
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Page client={realClient(window.location.origin)} every={every} />
