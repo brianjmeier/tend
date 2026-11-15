@@ -1,0 +1,65 @@
+import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
+
+import { garden } from "tend/testing"
+
+import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
+import { RoleId } from "../../packages/protocol/src/index"
+import { CallName } from "../../packages/tend/src/ids"
+import { realWorld } from "../../packages/world/src/real"
+import messagesTool from "../../tools/messages/index"
+import tendyTool from "../../tools/tendy/index"
+import gardener from "../gardener/index"
+import builder from "./index"
+
+const NEXT = resolve(import.meta.dir, "../..")
+const BUILDER = RoleId.spelled("builder")
+const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
+
+const registry = async (): Promise<Registry> => {
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), NEXT)
+  if (loaded.kind === "refused") throw new Error(loaded.why)
+  return loaded.registry
+}
+
+const callOf = (call: string): CallName => {
+  const parsed = CallName.parse(call)
+  if (parsed.kind === "refused") throw new Error(`${call} is not a call`)
+  return parsed.id
+}
+
+describe("the Builder, the role a started Tendy wears to do a piece of work", () => {
+  test("it loads with every tool of next/ through the real registry, as a role a started Tendy can wear", async () => {
+    const code = await registry()
+    expect(code.roles().find((info) => info.id === BUILDER)).toMatchObject({ name: "Builder", base: true, pickable: true })
+  })
+
+  test("every call it picks is an action of a real tool", async () => {
+    const code = await registry()
+    expect(builder.tools.filter((call) => code.action(callOf(call)) === null)).toEqual([])
+  })
+
+  test("it is judged by what its garden picks, starts Builders as helpers, and draws a garden's board", () => {
+    expect([builder.template, builder.listens, builder.supervises, builder.supervisedBy, builder.helpers]).toEqual(["garden", [], [], [], ["builder"]] as never)
+  })
+
+  test("it has three skills, and each names only calls the role picks", () => {
+    const picked: readonly string[] = builder.tools
+    const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
+    expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["delegating", []]])
+  })
+
+  test("it declares builder.repository, a text left empty until the person names one, and keeps no secret of its own", () => {
+    expect([builder.settings, builder.secrets]).toEqual([[{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "text" } }], []] as never)
+  })
+
+  test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {
+    const g = garden({ tools: [tendyTool, messagesTool], roles: [gardener, builder] })
+    const tend = g.wear("builder")
+    const started = await tend.call("tendy.start", { role: "builder", brief: "write the missing test" })
+    const helper = g.record().starts.at(-1)!
+    const name = g.roster.roster().entries.find((entry) => entry.id === helper.tendy)!.name
+    const mailed = await tend.call("messages.mail", { to: name, body: "the test is in the shelf module" })
+    expect([started.kind, helper.role, mailed.kind, g.record().mails.at(-1)?.to]).toEqual(["done", "builder", "done", helper.tendy] as never)
+  })
+})
