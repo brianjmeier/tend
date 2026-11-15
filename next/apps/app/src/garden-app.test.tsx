@@ -12,6 +12,8 @@ import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
+import { fakeAppearanceEdge } from "../test-support/appearance"
+import { keptAppearance } from "./settings/appearance"
 
 afterEach(cleanup)
 
@@ -64,6 +66,7 @@ const mounted = (scene: Partial<Scene>) => {
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {} }}
       leaves={{ random: () => 0, still: () => false }}
+      appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
     />,
   )
   return { view, client, clock, ticks }
@@ -90,6 +93,34 @@ const menuOf = async (line: HTMLElement, verb: string) => {
     await frame()
   })
 }
+
+describe("the Settings tab", () => {
+  test("holds the settings page, which reads Home's settings and writes them to Home's Tendy", async () => {
+    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, chosen: false }
+    const client = fakeClient({
+      reachable: true,
+      stream: [fixture()],
+      script: { ...NO_TRANSCRIPT, "settings.list": () => answered([listed]), "settings.write": (choice) => answered({ kind: "done", done: { written: choice.id } }) },
+    })
+    render(
+      <GardenApp
+        client={client}
+        clock={manualClock(FIXTURE_NOW)}
+        every={manualEvery().every}
+        opening={{ open: [{ kind: "settings" }], active: { kind: "settings" } }}
+        viewer={{ timeZone: "UTC", locale: "en-US" }}
+        outside={{ open: () => {}, copy: async () => {} }}
+        leaves={{ random: () => 0, still: () => false }}
+        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      />,
+    )
+    const panel = await body().findByRole("tabpanel", { name: "Settings" })
+    expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
+    fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
+    fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
+    await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))
+  })
+})
 
 describe("the garden shell on the daemon's data", () => {
   test("opens on Home's board, drawn from the data, with the Tendies the daemon lists, and no other shell", async () => {

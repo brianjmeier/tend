@@ -7,6 +7,7 @@ import { realClient } from "../../../packages/client/src/real"
 import type { Clock } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING } from "./garden-app"
+import { keptAppearance } from "./settings/appearance"
 import type { Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
@@ -38,15 +39,20 @@ const viewer: ViewerClock = { timeZone, locale }
 
 const dark = window.matchMedia("(prefers-color-scheme: dark)")
 
-const followTheMachine = (): void => {
-  document.documentElement.dataset.appearance = dark.matches ? "dark" : "light"
-}
+const APPEARANCE_KEY = "tend.appearance"
 
-followTheMachine()
-dark.addEventListener("change", followTheMachine)
+const appearance = keptAppearance({
+  read: () => window.localStorage.getItem(APPEARANCE_KEY),
+  write: (chosen) => window.localStorage.setItem(APPEARANCE_KEY, chosen),
+  machineDark: () => dark.matches,
+  onMachine: (changed) => dark.addEventListener("change", changed),
+  paint: (face) => {
+    document.documentElement.dataset.appearance = face
+  },
+})
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={HOME_OPENING} viewer={viewer} outside={outside} leaves={leaves} />
+    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={HOME_OPENING} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} />
   </StrictMode>,
 )

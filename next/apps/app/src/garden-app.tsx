@@ -11,6 +11,8 @@ import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
 import { TimersContext } from "./kit/tip"
+import type { Appearances } from "./settings/appearance"
+import { SettingsPage } from "./settings/settings-page"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
@@ -75,11 +77,12 @@ export type GardenAppProps = {
   readonly viewer: ViewerClock
   readonly outside: Outside
   readonly leaves: Leaves
+  readonly appearance: Appearances
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
 
-function Shell({ client, clock, every, opening, viewer, outside, leaves, data, home }: GardenAppProps & { readonly data: Data; readonly home: Tendy }) {
+function Shell({ client, clock, every, opening, viewer, outside, leaves, appearance, data, home }: GardenAppProps & { readonly data: Data; readonly home: Tendy }) {
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
@@ -156,7 +159,7 @@ function Shell({ client, clock, every, opening, viewer, outside, leaves, data, h
         onScreen={onScreen}
         onAct={onAct}
         surfaces={{ conversation }}
-        settings={<EmptyState icon="settings">Settings come with a later version of this page.</EmptyState>}
+        settings={<SettingsPage client={client} home={home.id} appearance={appearance} />}
       />
       {startingIn === null ? null : (
         <SpawnTendyDialog
