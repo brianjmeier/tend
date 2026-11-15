@@ -1,0 +1,379 @@
+import { describe, expect, test } from "bun:test"
+
+import { AskId, CheckId, RoleId, TendyId, type Hand } from "../../../../packages/protocol/src/index"
+import { fakeTurnEvents, type FakeTurnEvents } from "../../../../packages/programs/src/fake"
+import { CallName, ListenerId } from "../../../../packages/tend/src/ids"
+import { tendyCaller, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { fakeChecker, fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
+import { localMachine } from "../../../../packages/world/src/index"
+import { CHECK_WAIT_MS, JOURNAL_SIZE, STOP_AFTER, gate, type Safety } from "./index"
+
+const SAFETY = RoleId.spelled("safety")
+const HOME = TendyId.spelled("t-home")
+const BUILDER = TendyId.spelled("t-builder")
+const FIXER = TendyId.spelled("t-fixer")
+const PLANTER = TendyId.spelled("t-planter")
+const WORKER = TendyId.spelled("t-worker")
+const PERSON: Hand = { kind: "person" }
+const CALLER: MadeBy = { kind: "caller" }
+const LISTENER: MadeBy = { kind: "listener", listener: ListenerId.spelled("watch-ci") }
+
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
+
+const ENTRIES = [entry(HOME, "gardener", null), entry(BUILDER, "builder", HOME), entry(FIXER, "fixer", HOME), entry(PLANTER, "planter", HOME), entry(WORKER, "builder", PLANTER)]
+
+const ALLOWED: Checked = { kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] }
+const REFUSED: Checked = { kind: "refused", reason: "it deletes the checkout", by: SAFETY }
+
+const command = (line: string): Gated => ({ kind: "command", line, cwd: "/work" })
+const read = (path: string): Gated => ({ kind: "tool", call: CallName.spelled("files.read"), input: { path }, onlyReads: true })
+
+let made = 0
+const callBy = (tendy: TendyId, gated: Gated, madeBy: MadeBy): GatedCall => {
+  made += 1
+  return { check: CheckId.spelled(`check-${made}`), caller: tendyCaller(ENTRIES.find((one) => one.id === tendy)!), gated, at: "2026-01-05T09:00:00.000Z", madeBy }
+}
+const by = (tendy: TendyId, gated: Gated): GatedCall => callBy(tendy, gated, CALLER)
+
+const flush = async (): Promise<void> => {
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve()
+}
+
+const refusingRm: Checker = { check: async (call) => (call.gated.kind === "command" && call.gated.line.startsWith("rm") ? REFUSED : ALLOWED) }
+
+const counting = (inner: Checker): Checker & { asked(): number } => {
+  let asked = 0
+  return {
+    check: (call) => {
+      asked += 1
+      return inner.check(call)
+    },
+    asked: () => asked,
+  }
+}
+
+const stopsOf = (turns: FakeTurnEvents): { readonly stops: () => number } => {
+  let stops = 0
+  const hearing = async (): Promise<void> => {
+    for await (const { event } of turns.subscribe(new AbortController().signal)) if (event.kind === "stopped") stops += 1
+  }
+  void hearing()
+  return { stops: () => stops }
+}
+
+const setup = (checker: Checker) => {
+  const clock = manualClock(FAKE_START)
+  const turns = fakeTurnEvents()
+  const settings = new Map<TendyId, Safety>()
+  const life = new AbortController()
+  const kept = gate(checker, (garden) => settings.get(garden) ?? "reviewing", fakeLookup(fakeRoster(ENTRIES)), turns, { clock }, life.signal)
+  const spoke = async (tendy: TendyId): Promise<void> => {
+    turns.send(tendy, { kind: "person-said" })
+    await flush()
+  }
+  return { kept, clock, turns, settings, spoke, life, ...stopsOf(turns) }
+}
+
+describe("gate", () => {
+  test("a call the checker allows is allowed with its reasons, one it refuses is refused naming the role, and both are journalled", async () => {
+    const { kept } = setup(refusingRm)
+    const ls = by(BUILDER, command("ls"))
+    const rm = by(BUILDER, command("rm -rf ."))
+    expect(await kept.judge(ls, null)).toEqual({ kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] })
+    const refused = await kept.judge(rm, null)
+    expect(refused.kind === "refused" && refused.by === SAFETY && refused.reason.startsWith("it deletes the checkout")).toBe(true)
+    expect(kept.journal().map((check) => [check.check, check.decided.kind])).toEqual([
+      [rm.check, "refused"],
+      [ls.check, "allowed"],
+    ])
+  })
+
+  test("one Tendy's calls are judged in order, the second only after the first settled; two Tendies' calls are judged at once", async () => {
+    const checker = fakeChecker.held()
+    const { kept } = setup(checker)
+    const first = by(BUILDER, command("ls"))
+    const second = by(BUILDER, command("pwd"))
+    const elsewhere = by(FIXER, command("ls"))
+    const judged: string[] = []
+    const one = kept.judge(first, null).then(() => judged.push("first"))
+    const two = kept.judge(second, null).then(() => judged.push("second"))
+    void kept.judge(elsewhere, null)
+    await flush()
+    expect(checker.asked().map((call) => call.check)).toEqual([first.check, elsewhere.check])
+    checker.answer(first.check, ALLOWED)
+    await flush()
+    expect(checker.asked().map((call) => call.check)).toEqual([first.check, elsewhere.check, second.check])
+    checker.answer(second.check, ALLOWED)
+    await Promise.all([one, two])
+    expect(judged).toEqual(["first", "second"])
+  })
+
+  test("a check undecided at 45 s answers pending, and the verdict that comes later is journalled", async () => {
+    const checker = fakeChecker.held()
+    const { kept, clock } = setup(checker)
+    const call = by(BUILDER, command("make"))
+    const judging = kept.judge(call, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS - 1)
+    await flush()
+    expect(kept.journal()).toEqual([])
+    clock.advance(1)
+    expect(await judging).toEqual({ kind: "pending", check: call.check, asks: [] })
+    expect(kept.journal()[0]!.decided).toEqual({ kind: "pending", asks: [] })
+    checker.answer(call.check, ALLOWED)
+    await flush()
+    expect(kept.journal()[0]!.decided).toEqual({ kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] })
+  })
+
+  test("a late allow of a read reaches the caller waiting for it and leaves no pass behind", async () => {
+    const checker = fakeChecker.held()
+    const { kept, clock } = setup(checker)
+    const call = by(BUILDER, read("README.md"))
+    const judging = kept.judge(call, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    await judging
+    const late = kept.late(call.check, null)
+    checker.answer(call.check, ALLOWED)
+    expect(await late).toEqual({ kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] })
+    void kept.judge(by(BUILDER, read("README.md")), null)
+    await flush()
+    expect(checker.asked()).toHaveLength(2)
+  })
+
+  test("a late allow nobody waits for lets the same call run once, without asking the checker", async () => {
+    const checker = fakeChecker.held()
+    const { kept, clock } = setup(checker)
+    const call = by(BUILDER, command("git push"))
+    const judging = kept.judge(call, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    await judging
+    checker.answer(call.check, ALLOWED)
+    await flush()
+    expect(await kept.judge(by(BUILDER, command("git push")), null)).toEqual({ kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] })
+    void kept.judge(by(BUILDER, command("git push")), null)
+    await flush()
+    expect(checker.asked()).toHaveLength(2)
+  })
+
+  test("a late allow after the person spoke runs nothing and leaves no pass", async () => {
+    const checker = fakeChecker.held()
+    const { kept, clock, spoke } = setup(checker)
+    const call = by(BUILDER, read("README.md"))
+    const judging = kept.judge(call, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    await judging
+    const late = kept.late(call.check, null)
+    await spoke(BUILDER)
+    checker.answer(call.check, ALLOWED)
+    expect(await late).toBeNull()
+    void kept.judge(by(BUILDER, read("README.md")), null)
+    await flush()
+    expect(checker.asked()).toHaveLength(2)
+  })
+
+  test("a call refused and repeated unchanged in one stretch is refused by the gate without the checker; after the person speaks it is judged afresh", async () => {
+    const checker = counting(refusingRm)
+    const { kept, spoke } = setup(checker)
+    await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    const repeat = await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    expect(repeat.kind === "refused" && repeat.by === null && repeat.reason.startsWith("This exact call was already refused")).toBe(true)
+    expect(checker.asked()).toBe(1)
+    await spoke(BUILDER)
+    const afresh = await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    expect(afresh.kind === "refused" && afresh.by === SAFETY).toBe(true)
+    expect(checker.asked()).toBe(2)
+  })
+
+  test("at the refusal limit Tend stops the Tendy's turn once, and the count starts again when the person speaks", async () => {
+    const { kept, stops, spoke } = setup(refusingRm)
+    for (let n = 1; n < STOP_AFTER; n += 1) await kept.judge(by(BUILDER, command(`rm ${n}`)), null)
+    await flush()
+    expect(stops()).toBe(0)
+    const last = await kept.judge(by(BUILDER, command("rm last")), null)
+    expect(last.kind === "refused" && last.reason.endsWith("This turn is stopped.")).toBe(true)
+    await kept.judge(by(BUILDER, command("rm after")), null)
+    await flush()
+    expect(stops()).toBe(1)
+    await spoke(BUILDER)
+    for (let n = 1; n < STOP_AFTER; n += 1) await kept.judge(by(BUILDER, command(`rm again ${n}`)), null)
+    await flush()
+    expect(stops()).toBe(1)
+  })
+
+  test("the person's allow once lets that call through once in this stretch, and only the person gives it", async () => {
+    const checker = counting(refusingRm)
+    const { kept } = setup(checker)
+    const refused = by(BUILDER, command("rm -rf ."))
+    await kept.judge(refused, null)
+    expect(kept.allowOnce(refused.check, { kind: "tendy", tendy: BUILDER })).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "Only the person lets a refused call run once." } })
+    expect(kept.allowOnce(refused.check, PERSON).kind).toBe("done")
+    const once = by(BUILDER, command("rm -rf ."))
+    expect(await kept.judge(once, null)).toEqual({ kind: "allowed", allowed: [] })
+    expect(kept.journal()[0]).toMatchObject({ check: once.check, decided: { kind: "once" } })
+    expect(checker.asked()).toBe(1)
+    const used = await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    expect(used.kind === "refused" && used.by === SAFETY).toBe(true)
+    expect(checker.asked()).toBe(2)
+    expect(kept.allowOnce(refused.check, PERSON).kind).toBe("refused")
+  })
+
+  test("a pass from an earlier stretch is dropped when the person speaks", async () => {
+    const checker = counting(refusingRm)
+    const { kept, spoke } = setup(checker)
+    const refused = by(BUILDER, command("rm -rf ."))
+    await kept.judge(refused, null)
+    kept.allowOnce(refused.check, PERSON)
+    await spoke(BUILDER)
+    const judged = await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    expect(judged.kind === "refused" && judged.by === SAFETY).toBe(true)
+    expect(checker.asked()).toBe(2)
+  })
+
+  test("a call joins a check still being decided only when that check began in this stretch", async () => {
+    const checker = fakeChecker.held()
+    const { kept, clock, spoke } = setup(checker)
+    const first = by(BUILDER, command("make"))
+    const judging = kept.judge(first, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    await judging
+    const joined = kept.judge(by(BUILDER, command("make")), null)
+    await flush()
+    expect(checker.asked()).toHaveLength(1)
+    checker.answer(first.check, ALLOWED)
+    expect((await joined).kind).toBe("allowed")
+    const older = by(BUILDER, command("make check"))
+    const waiting = kept.judge(older, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    await waiting
+    await spoke(BUILDER)
+    void kept.judge(by(BUILDER, command("make check")), null)
+    await flush()
+    expect(checker.asked().map((call) => call.gated)).toEqual([command("make"), command("make check"), command("make check")])
+  })
+
+  test("the person dismisses a refused check and the journal keeps it; nothing else is dismissed", async () => {
+    const { kept } = setup(refusingRm)
+    const rm = by(BUILDER, command("rm -rf ."))
+    const ls = by(BUILDER, command("ls"))
+    await kept.judge(rm, null)
+    await kept.judge(ls, null)
+    expect(kept.dismiss(rm.check, { kind: "tendy", tendy: BUILDER }).kind).toBe("refused")
+    expect(kept.dismiss(ls.check, PERSON).kind).toBe("refused")
+    expect(kept.dismiss(rm.check, PERSON).kind).toBe("done")
+    expect(kept.journal().find((check) => check.check === rm.check)!.decided).toEqual({ kind: "dismissed", reason: "it deletes the checkout", by: SAFETY })
+    expect(kept.dismiss(rm.check, PERSON).kind).toBe("refused")
+  })
+
+  test("in a garden on yolo the checker is not asked and the call is allowed; each garden reads its own setting on every call", async () => {
+    const checker = counting(refusingRm)
+    const { kept, settings } = setup(checker)
+    settings.set(PLANTER, "yolo")
+    const yolo = by(WORKER, command("rm -rf ."))
+    expect(await kept.judge(yolo, null)).toEqual({ kind: "allowed", allowed: [] })
+    expect(kept.journal()[0]).toMatchObject({ check: yolo.check, decided: { kind: "yolo" } })
+    expect(checker.asked()).toBe(0)
+    expect((await kept.judge(by(BUILDER, command("rm -rf .")), null)).kind).toBe("refused")
+    expect(checker.asked()).toBe(1)
+    settings.set(PLANTER, "reviewing")
+    expect((await kept.judge(by(WORKER, command("rm -rf .")), null)).kind).toBe("refused")
+    expect(checker.asked()).toBe(2)
+  })
+
+  test("a checker that throws ends in a refusal by the gate, never an allow", async () => {
+    const { kept } = setup({ check: async () => { throw new Error("the reviewer's model is gone") } })
+    const judged = await kept.judge(by(BUILDER, command("ls")), null)
+    expect(judged).toEqual({ kind: "refused", reason: "Nobody could judge this call, so it did not run: the reviewer's model is gone", by: null })
+  })
+
+  test("a checker that never answers ends in pending; a cancelled call rejects at once", async () => {
+    const { kept, clock } = setup(fakeChecker.silent())
+    const judging = kept.judge(by(BUILDER, command("ls")), null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    expect((await judging).kind).toBe("pending")
+    const cancel = new AbortController()
+    const cancelled = kept.judge(by(FIXER, command("ls")), cancel.signal)
+    await flush()
+    cancel.abort(new Error("the caller left"))
+    await expect(cancelled).rejects.toThrow("the caller left")
+  })
+
+  test("a verdict after the cancel changes nothing but the journal", async () => {
+    const checker = fakeChecker.held()
+    const { kept } = setup(checker)
+    const cancel = new AbortController()
+    const call = by(BUILDER, command("rm -rf ."))
+    const cancelled = kept.judge(call, cancel.signal)
+    await flush()
+    cancel.abort(new Error("stopped"))
+    await cancelled.catch(() => null)
+    checker.answer(call.check, REFUSED)
+    await flush()
+    expect(kept.journal()[0]).toMatchObject({ check: call.check, decided: { kind: "refused", reason: "it deletes the checkout", by: SAFETY } })
+    void kept.judge(by(BUILDER, command("rm -rf .")), null)
+    await flush()
+    expect(checker.asked()).toHaveLength(2)
+  })
+
+  test("a checker that asks the person gives pending carrying the asks", async () => {
+    const asks = [AskId.spelled("ask-1")]
+    const { kept } = setup(fakeChecker.answering({ kind: "asking", asks }))
+    const call = by(BUILDER, command("git push --force"))
+    expect(await kept.judge(call, null)).toEqual({ kind: "pending", check: call.check, asks })
+  })
+
+  test("a listener's exact repeat of an allowed read rides the allow; its other calls are judged, never counted or queued", async () => {
+    const held = fakeChecker.held()
+    const checker = counting({ check: (call) => (call.gated.kind === "command" && call.gated.line === "sleep" ? held.check(call) : refusingRm.check(call)) })
+    const { kept, stops } = setup(checker)
+    await kept.judge(by(BUILDER, read("ci.json")), null)
+    expect(await kept.judge(callBy(BUILDER, read("ci.json"), LISTENER), null)).toEqual({ kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] })
+    expect(checker.asked()).toBe(1)
+    void kept.judge(by(BUILDER, command("sleep")), null)
+    await flush()
+    expect((await kept.judge(callBy(BUILDER, read("other.json"), LISTENER), null)).kind).toBe("allowed")
+    expect(checker.asked()).toBe(3)
+    for (let n = 0; n <= STOP_AFTER; n += 1) {
+      const refused = await kept.judge(callBy(BUILDER, command("rm -rf ."), LISTENER), null)
+      expect(refused.kind === "refused" && refused.reason).toBe("it deletes the checkout")
+    }
+    await flush()
+    expect(stops()).toBe(0)
+  })
+
+  test("a listener's repeat of an allowed call that does more than read is judged every time", async () => {
+    const checker = counting(refusingRm)
+    const { kept } = setup(checker)
+    const push: Gated = { kind: "tool", call: CallName.spelled("repo.push"), input: { branch: "work" }, onlyReads: false }
+    await kept.judge(by(BUILDER, push), null)
+    await kept.judge(by(BUILDER, command("ls")), null)
+    await kept.judge(callBy(BUILDER, push, LISTENER), null)
+    await kept.judge(callBy(BUILDER, command("ls"), LISTENER), null)
+    expect(checker.asked()).toBe(4)
+  })
+
+  test("once the daemon's life ends the gate hears no more of the person's messages", async () => {
+    const checker = counting(refusingRm)
+    const { kept, spoke, life } = setup(checker)
+    await kept.judge(by(BUILDER, command("rm notes.txt")), null)
+    life.abort()
+    await spoke(BUILDER)
+    await kept.judge(by(BUILDER, command("rm notes.txt")), null)
+    expect(checker.asked()).toBe(1)
+  })
+
+  test("the journal drops its oldest allow before any refusal", async () => {
+    const { kept } = setup(refusingRm)
+    const refused = by(BUILDER, command("rm -rf ."))
+    await kept.judge(refused, null)
+    for (let n = 0; n < JOURNAL_SIZE; n += 1) await kept.judge(by(BUILDER, command(`ls ${n}`)), null)
+    expect(kept.journal()).toHaveLength(JOURNAL_SIZE)
+    expect(kept.journal().at(-1)!.check).toBe(refused.check)
+  })
+})

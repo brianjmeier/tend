@@ -1,0 +1,411 @@
+import type { Answer, AskId, At, CheckId, Hand, Refusal, RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import type { TurnEvents } from "../../../../packages/programs/src/index"
+import { done, refused } from "../../../../packages/tend/src/answers"
+import type { Allowed, Checked, Checker, Gated, GatedCall, TendyLookup } from "../../../../packages/tend/src/ports"
+import { wordsOf } from "../../../../packages/tend/src/tend"
+import type { World } from "../../../../packages/world/src/index"
+
+export const CHECK_WAIT_MS = 45_000
+export const LATE_PASS_MS = 180_000
+export const WARN_AFTER = 3
+export const STOP_AFTER = 5
+export const JOURNAL_SIZE = 500
+
+const REPEATED = "This exact call was already refused since the person last spoke."
+const EARLIER = "The call was made before the person last spoke, so it does not count toward the refusals since."
+const TEND: Hand = { kind: "tend" }
+
+export type Safety = "reviewing" | "yolo"
+
+export type Judgment =
+  | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
+  | { readonly kind: "pending"; readonly check: CheckId; readonly asks: readonly AskId[] }
+
+export type Decided =
+  | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
+  | { readonly kind: "yolo" }
+  | { readonly kind: "once" }
+  | { readonly kind: "pending"; readonly asks: readonly AskId[] }
+  | { readonly kind: "dismissed"; readonly reason: string; readonly by: RoleId | null }
+
+export type Check = { readonly check: CheckId; readonly call: GatedCall; readonly decided: Decided; readonly at: At }
+
+export type Gate = {
+  judge(call: GatedCall, signal: AbortSignal | null): Promise<Judgment>
+  late(check: CheckId, signal: AbortSignal | null): Promise<Judgment | null>
+  allowOnce(check: CheckId, by: Hand): Answer
+  dismiss(check: CheckId, by: Hand): Answer
+  journal(): readonly Check[]
+}
+
+type Outcome = Checked | { readonly kind: "failed"; readonly reason: string }
+
+type Pass = { readonly key: string; readonly decided: Decided; readonly allowed: readonly Allowed[]; readonly until: number | null; readonly from: readonly CheckId[] }
+
+type Deciding = {
+  readonly check: CheckId
+  readonly call: GatedCall
+  readonly key: string
+  readonly stretch: number
+  readonly tendy: TendyId
+  readonly outcome: Promise<Outcome>
+  readonly entries: CheckId[]
+  waiting: boolean
+  wentLate: boolean
+  lateWaiter: ((judgment: Judgment | null) => void) | null
+}
+
+type Held = {
+  stretch: number
+  refused: { readonly key: string; readonly label: string }[]
+  stopped: boolean
+  passes: Pass[]
+  readonly standing: Map<string, readonly Allowed[]>
+  deciding: Deciding[]
+  tail: Promise<void>
+}
+
+type Waited<T> = { readonly kind: "got"; readonly value: T } | { readonly kind: "late" }
+
+type Journal = {
+  put(check: Check): void
+  get(id: CheckId): Check | null
+  all(): readonly Check[]
+}
+
+const isAllow = (decided: Decided): boolean => decided.kind === "allowed" || decided.kind === "yolo" || decided.kind === "once"
+
+const memJournal = (): Journal => {
+  const kept: Check[] = []
+  return {
+    put: (check) => {
+      const at = kept.findIndex((one) => one.check === check.check)
+      if (at >= 0) {
+        kept[at] = check
+        return
+      }
+      kept.unshift(check)
+      if (kept.length <= JOURNAL_SIZE) return
+      const oldestAllow = kept.reduce((found, one, index) => (isAllow(one.decided) ? index : found), -1)
+      kept.splice(oldestAllow >= 0 ? oldestAllow : kept.length - 1, 1)
+    },
+    get: (id) => kept.find((one) => one.check === id) ?? null,
+    all: () => [...kept],
+  }
+}
+
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value === null || typeof value !== "object") return value
+  const fields = value as { readonly [name: string]: unknown }
+  return Object.fromEntries(
+    Object.keys(fields)
+      .sort()
+      .map((name) => [name, canonical(fields[name])]),
+  )
+}
+
+const keyOf = (gated: Gated): string => JSON.stringify(canonical(gated))
+
+const labelOf = (gated: Gated): string => {
+  if (gated.kind === "command") return gated.line
+  if (gated.kind === "tool") return `${gated.call} ${JSON.stringify(gated.input)}`
+  return `${gated.tool} ${gated.subject ?? JSON.stringify(gated.input)}`
+}
+
+const onlyReads = (gated: Gated): boolean => gated.kind === "tool" && gated.onlyReads
+
+const decidedOf = (outcome: Outcome): Decided => {
+  if (outcome.kind === "allowed") return { kind: "allowed", allowed: outcome.allowed }
+  if (outcome.kind === "asking") return { kind: "pending", asks: outcome.asks }
+  if (outcome.kind === "refused") return { kind: "refused", reason: outcome.reason, by: outcome.by }
+  return { kind: "refused", reason: outcome.reason, by: null }
+}
+
+const judgmentOf = (check: CheckId, decided: Decided): Judgment => {
+  if (decided.kind === "allowed") return { kind: "allowed", allowed: decided.allowed }
+  if (decided.kind === "pending") return { kind: "pending", check, asks: decided.asks }
+  if (decided.kind === "refused" || decided.kind === "dismissed") return { kind: "refused", reason: decided.reason, by: decided.by }
+  return { kind: "allowed", allowed: [] }
+}
+
+export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: TurnEvents, world: Pick<World, "clock">, life: AbortSignal): Gate => {
+  const { clock } = world
+  const held = new Map<TendyId, Held>()
+  const journal = memJournal()
+  const allowedOnce = new Set<CheckId>()
+  let heardFailure: string | null = null
+
+  const heldOf = (tendy: TendyId): Held => {
+    const found = held.get(tendy)
+    if (found !== undefined) return found
+    const made: Held = { stretch: 0, refused: [], stopped: false, passes: [], standing: new Map(), deciding: [], tail: Promise.resolve() }
+    held.set(tendy, made)
+    return made
+  }
+
+  const put = (call: GatedCall, decided: Decided): void => journal.put({ check: call.check, call, decided, at: new Date(clock.now()).toISOString() })
+
+  const redecide = (ids: readonly CheckId[], decided: Decided): void =>
+    ids.forEach((id) => {
+      const was = journal.get(id)
+      if (was !== null) journal.put({ ...was, decided })
+    })
+
+  const spoke = (tendy: TendyId): void => {
+    const h = held.get(tendy)
+    if (h === undefined) return
+    h.stretch += 1
+    h.refused = []
+    h.stopped = false
+    h.passes = []
+    h.standing.clear()
+  }
+
+  const hearing = async (): Promise<void> => {
+    for await (const { tendy, event } of turns.subscribe(life)) if (event.kind === "person-said") spoke(tendy)
+  }
+  void hearing().catch((error: unknown) => {
+    heardFailure = wordsOf(error)
+  })
+  tendies.watch((roster) => [...held.keys()].filter((id) => !roster.entries.some((entry) => entry.id === id)).forEach((id) => held.delete(id)), life)
+
+  const until = <T>(work: Promise<T>, deadline: number, signal: AbortSignal | null): Promise<Waited<T>> =>
+    new Promise((resolve, reject) => {
+      if (signal !== null && signal.aborted) {
+        reject(signal.reason)
+        return
+      }
+      const finish = (then: () => void): void => {
+        clock.clearTimeout(timer)
+        signal?.removeEventListener("abort", aborted)
+        then()
+      }
+      const aborted = (): void => finish(() => reject(signal?.reason))
+      const timer = clock.setTimeout(() => finish(() => resolve({ kind: "late" })), deadline - clock.now())
+      signal?.addEventListener("abort", aborted, { once: true })
+      void work.then(
+        (value) => finish(() => resolve({ kind: "got", value })),
+        (error: unknown) => finish(() => reject(error)),
+      )
+    })
+
+  const asked = (call: GatedCall): Promise<Outcome> =>
+    Promise.resolve()
+      .then(() => checker.check(call))
+      .catch((error: unknown): Outcome => ({ kind: "failed", reason: `Nobody could judge this call, so it did not run: ${wordsOf(error)}` }))
+
+  const counted = async (tendy: TendyId, gated: Gated, stretch: number, reason: string): Promise<string> => {
+    const h = held.get(tendy)
+    if (h === undefined || h.stretch !== stretch) return `${reason}\n\n${EARLIER}`
+    h.refused.push({ key: keyOf(gated), label: labelOf(gated) })
+    const count = h.refused.length
+    const deaf = heardFailure === null ? "" : `\n\nTend stopped hearing the person's messages (${heardFailure}), so these refusals are not reset when the person speaks.`
+    return `${(await footed(tendy, h, count, reason))}${deaf}`
+  }
+
+  const footed = async (tendy: TendyId, h: Held, count: number, reason: string): Promise<string> => {
+    if (count < WARN_AFTER) return `${reason}\n\nNote: refusal ${count} since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.`
+    if (count < STOP_AFTER) return `${reason}\n\nWARNING: ${count} refusals since the person last spoke. Stop attempting refused calls and ask the person how to proceed; ${STOP_AFTER - count} more will stop this turn.`
+    const first = !h.stopped
+    h.stopped = true
+    const failed = first ? await turns.stop(tendy, TEND).catch((error: unknown): Refusal => ({ kind: { kind: "unreachable" }, why: wordsOf(error) })) : null
+    const calls = h.refused.map(({ label }) => `- ${label}`).join("\n")
+    const after = failed === null ? "This turn is stopped." : `Tend could not stop this turn (${failed.why}): stop now and ask the person how to proceed.`
+    return `${reason}\n\n${count} refusals since the person last spoke (limit ${STOP_AFTER}). Refused calls:\n${calls}\n\n${after}`
+  }
+
+  const settle = async (call: GatedCall, tendy: TendyId, stretch: number, outcome: Outcome): Promise<Judgment> => {
+    const decided = decidedOf(outcome)
+    put(call, decided)
+    const h = held.get(tendy)
+    if (decided.kind === "allowed" && onlyReads(call.gated) && h !== undefined && h.stretch === stretch) h.standing.set(keyOf(call.gated), decided.allowed)
+    if (outcome.kind !== "refused") return judgmentOf(call.check, decided)
+    return { kind: "refused", reason: await counted(tendy, call.gated, stretch, outcome.reason), by: outcome.by }
+  }
+
+  const settleLate = async (d: Deciding, outcome: Outcome): Promise<void> => {
+    const decided = decidedOf(outcome)
+    redecide(d.entries, decided)
+    const waiter = d.lateWaiter
+    d.lateWaiter = null
+    const answer = (judgment: Judgment | null): void => {
+      if (waiter !== null) waiter(judgment)
+    }
+    if (!d.wentLate) {
+      answer(null)
+      return
+    }
+    const h = held.get(d.tendy)
+    const current = h !== undefined && h.stretch === d.stretch
+    if (outcome.kind === "allowed") {
+      if (waiter === null && h !== undefined && current) h.passes.push({ key: d.key, decided, allowed: outcome.allowed, until: clock.now() + LATE_PASS_MS, from: [d.check, ...d.entries] })
+      answer(current ? { kind: "allowed", allowed: outcome.allowed } : null)
+      return
+    }
+    if (outcome.kind === "refused") {
+      answer({ kind: "refused", reason: await counted(d.tendy, d.call.gated, d.stretch, outcome.reason), by: outcome.by })
+      return
+    }
+    answer(judgmentOf(d.check, decided))
+  }
+
+  const begin = (call: GatedCall, tendy: TendyId, key: string, h: Held): Deciding => {
+    const d: Deciding = { check: call.check, call, key, stretch: h.stretch, tendy, outcome: asked(call), entries: [], waiting: false, wentLate: false, lateWaiter: null }
+    h.deciding.push(d)
+    void d.outcome
+      .then((outcome) => {
+        const still = held.get(tendy)
+        if (still !== undefined) still.deciding = still.deciding.filter((one) => one !== d)
+        if (!d.waiting) return settleLate(d, outcome)
+        return undefined
+      })
+      .catch(() => undefined)
+    return d
+  }
+
+  const inTurn = async (call: GatedCall, tendy: TendyId, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
+    const h = heldOf(tendy)
+    const key = keyOf(call.gated)
+    const now = clock.now()
+    h.passes = h.passes.filter((pass) => pass.until === null || now < pass.until)
+    const pass = h.passes.find((one) => one.key === key)
+    if (pass !== undefined) {
+      h.passes = h.passes.filter((one) => one !== pass)
+      put(call, pass.decided)
+      return { kind: "allowed", allowed: pass.allowed }
+    }
+    if (h.refused.some((one) => one.key === key)) {
+      put(call, { kind: "refused", reason: REPEATED, by: null })
+      return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED), by: null }
+    }
+    const d = h.deciding.find((one) => one.key === key && one.stretch === h.stretch) ?? begin(call, tendy, key, h)
+    const pendingOn = (): void => {
+      d.waiting = false
+      d.entries.push(call.check)
+      put(call, { kind: "pending", asks: [] })
+    }
+    d.waiting = true
+    const waited = await until(d.outcome, deadline, signal).catch((error: unknown) => {
+      pendingOn()
+      throw error
+    })
+    if (waited.kind === "got") {
+      d.waiting = false
+      redecide(d.entries, decidedOf(waited.value))
+      d.lateWaiter?.(null)
+      d.lateWaiter = null
+      return settle(call, tendy, d.stretch, waited.value)
+    }
+    pendingOn()
+    d.wentLate = true
+    return { kind: "pending", check: call.check, asks: [] }
+  }
+
+  const direct = async (call: GatedCall, h: Held | null, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
+    const key = keyOf(call.gated)
+    const standing = h === null ? undefined : h.standing.get(key)
+    if (standing !== undefined) {
+      put(call, { kind: "allowed", allowed: standing })
+      return { kind: "allowed", allowed: standing }
+    }
+    const stretch = h === null ? 0 : h.stretch
+    const outcome = asked(call)
+    const leftPending = (): void => {
+      put(call, { kind: "pending", asks: [] })
+      void outcome.then((late) => redecide([call.check], decidedOf(late))).catch(() => undefined)
+    }
+    const waited = await until(outcome, deadline, signal).catch((error: unknown) => {
+      leftPending()
+      throw error
+    })
+    if (waited.kind === "late") {
+      leftPending()
+      return { kind: "pending", check: call.check, asks: [] }
+    }
+    const decided = decidedOf(waited.value)
+    put(call, decided)
+    if (decided.kind === "allowed" && onlyReads(call.gated) && h !== null && h.stretch === stretch) h.standing.set(key, decided.allowed)
+    return judgmentOf(call.check, decided)
+  }
+
+  const queued = async (call: GatedCall, tendy: TendyId, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
+    const h = heldOf(tendy)
+    const before = h.tail
+    const turn = Promise.withResolvers<void>()
+    h.tail = before.then(() => turn.promise)
+    try {
+      const ready = await until(before, deadline, signal)
+      if (ready.kind === "late") return { kind: "pending", check: call.check, asks: [] }
+      return await inTurn(call, tendy, deadline, signal)
+    } finally {
+      turn.resolve()
+    }
+  }
+
+  const deciding = (check: CheckId): Deciding | null =>
+    [...held.values()].flatMap((h) => h.deciding).find((d) => d.check === check || d.entries.includes(check)) ?? null
+
+  return {
+    judge: async (call, signal) => {
+      if (signal !== null && signal.aborted) throw signal.reason
+      if (safety(call.caller.garden) === "yolo") {
+        put(call, { kind: "yolo" })
+        return { kind: "allowed", allowed: [] }
+      }
+      const deadline = clock.now() + CHECK_WAIT_MS
+      const who = call.caller.who
+      if (who.kind !== "tendy") return direct(call, null, deadline, signal)
+      if (call.madeBy.kind === "listener") return direct(call, heldOf(who.tendy), deadline, signal)
+      return queued(call, who.tendy, deadline, signal)
+    },
+    late: (check, signal) => {
+      if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+      const d = deciding(check)
+      if (d === null) {
+        const h = [...held.values()].find((one) => one.passes.some((pass) => pass.from.includes(check)))
+        const pass = h?.passes.find((one) => one.from.includes(check))
+        if (h === undefined || pass === undefined) return Promise.resolve(null)
+        h.passes = h.passes.filter((one) => one !== pass)
+        return Promise.resolve({ kind: "allowed", allowed: pass.allowed })
+      }
+      return new Promise((resolve, reject) => {
+        d.lateWaiter = resolve
+        signal?.addEventListener(
+          "abort",
+          () => {
+            if (d.lateWaiter === resolve) d.lateWaiter = null
+            reject(signal.reason)
+          },
+          { once: true },
+        )
+      })
+    },
+    allowOnce: (check, by) => {
+      if (by.kind !== "person") return refused("denied", "Only the person lets a refused call run once.")
+      const entry = journal.get(check)
+      if (entry === null) return refused({ kind: "unknown", closest: [] }, `No check ${check} is in the journal.`)
+      if (entry.decided.kind !== "refused" && entry.decided.kind !== "dismissed") return refused("invalid", `Check ${check} was not refused.`)
+      const who = entry.call.caller.who
+      if (who.kind !== "tendy") return refused("invalid", `Check ${check} is not a Tendy's call.`)
+      if (allowedOnce.has(check)) return refused("gone", `Check ${check} was already allowed once.`)
+      allowedOnce.add(check)
+      const h = heldOf(who.tendy)
+      const key = keyOf(entry.call.gated)
+      h.refused = h.refused.filter((one) => one.key !== key)
+      h.passes.push({ key, decided: { kind: "once" }, allowed: [], until: null, from: [check] })
+      return done("allowedOnce", check)
+    },
+    dismiss: (check, by) => {
+      if (by.kind !== "person") return refused("denied", "Only the person dismisses a refused call.")
+      const entry = journal.get(check)
+      if (entry === null) return refused({ kind: "unknown", closest: [] }, `No check ${check} is in the journal.`)
+      if (entry.decided.kind !== "refused") return refused("invalid", `Check ${check} is not a refused call.`)
+      journal.put({ ...entry, decided: { kind: "dismissed", reason: entry.decided.reason, by: entry.decided.by } })
+      return done("dismissed", check)
+    },
+    journal: () => journal.all(),
+  }
+}
