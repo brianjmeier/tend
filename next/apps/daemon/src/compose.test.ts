@@ -1629,3 +1629,131 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     expect(rows.slice(0, noted.length)).toEqual([...noted])
   })
 })
+
+describe("the person changes a Tendy's role and gives it a new parent, through the daemon's socket", () => {
+  const NOTICE = "The person changed your role from builder to fixer. Your tools and skills are now the fixer's."
+
+  const movingCode = async (): Promise<string> => {
+    const code = await postCode(POST_TOOL)
+    await writeFile(`${code}/tools/keep.ts`, KEEP_TOOL)
+    await writeFile(`${code}/roles/keeper.ts`, HELPED_SUPERVISOR)
+    await writeFile(`${code}/roles/aide.ts`, plainRole("aide", []))
+    await writeFile(`${code}/roles/noter.ts`, plainRole("noter", ["keep.note"]))
+    return code
+  }
+
+  const openedAt = async (code: string, under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const helperIn = async (daemon: Daemon, home: TendyId): Promise<TendyId> => {
+    const lead = await startUnder(daemon, "noter", home)
+    await rpc(daemon, "tendies.supervise", daemon.app, { tendy: lead, supervisors: ["keeper"] })
+    const token = tendyToken(daemon, daemon.program.launches().length - 1)
+    const body = (await rpc(daemon, "tools.call", token, { call: "keep.note", input: { act: "start" } })).body as unknown as { readonly done: { readonly checked: readonly string[] } }
+    return startedBy(JSON.parse(body.done.checked[0]!) as Answer)!
+  }
+
+  const whyOf = (body: Json): readonly string[] => {
+    const answer = body as unknown as Answer
+    return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind]
+  }
+
+  const agentSaid = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "agent" && row.words === words)
+
+  test("a Builder becomes a Fixer: the list and the data stream wear fixer, the Tendy it started still names it, its next words launch the Fixer's program continuing its conversation told once of the change, it calls what the Fixer picks and not what only the Builder picks; refusals come in their words; and the role stands after a restart", async () => {
+    const code = await movingCode()
+    const under = await scratch()
+    const first = await openedAt(code, under)
+    const home = await homeOf(first)
+    const tendy = await startUnder(first, "builder", home)
+    first.program.play([{ kind: "say", text: "built" }])
+    await rpc(first, "tendies.say", first.app, { tendy, words: "build it" })
+    await until(() => rowsOf(first, tendy), agentSaid("built"))
+    const builderToken = tendyToken(first, 0)
+    const child = await startUnder(first, "reviewer", tendy)
+    const taken = await rpc(first, "tendies.takeRole", first.app, { tendy, role: "fixer" })
+    const listed = (await linesOf(first)).find((one) => one.id === tendy)
+    const { data } = await firstData(first)
+    const ended = await rpc(first, "tools.call", builderToken, { call: "shelf.peek", input: {} })
+    first.program.play([{ kind: "say", text: "fixing" }])
+    await rpc(first, "tendies.say", first.app, { tendy, words: "fix it" })
+    await until(() => rowsOf(first, tendy), agentSaid("fixing"))
+    first.program.play([{ kind: "say", text: "still fixing" }])
+    await rpc(first, "tendies.say", first.app, { tendy, words: "and more" })
+    await until(() => rowsOf(first, tendy), agentSaid("still fixing"))
+    const plans = first.program.launches()
+    const fixerToken = tendyToken(first, 2)
+    const put = await rpc(first, "tools.call", fixerToken, { call: "shelf.put", input: { item: "jam" } })
+    const count = await rpc(first, "tools.call", fixerToken, { call: "shelf.count", input: {} })
+    const helper = await helperIn(first, home)
+    const refusals = [
+      await rpc(first, "tendies.takeRole", first.app, { tendy: home, role: "fixer" }),
+      await rpc(first, "tendies.takeRole", first.app, { tendy: helper, role: "fixer" }),
+      await rpc(first, "tendies.takeRole", first.app, { tendy, role: "safety" }),
+    ].map((one) => whyOf(one.body))
+    const byTendy = await rpc(first, "tendies.takeRole", fixerToken, { tendy, role: "builder" })
+    const children = (await linesOf(first)).filter((one) => one.parent === tendy).map((one) => one.id)
+    const delivered = first.program.deliveries().map((one) => one.text)
+    await first.stop()
+    const again = await openedAt(code, under)
+    const kept = (await linesOf(again)).find((one) => one.id === tendy)?.role
+    await again.stop()
+    expect([taken.body, listed?.role, data.tendies.find((one) => one.id === tendy)?.role, ended.status, children]).toEqual([{ kind: "done", done: { role: "fixer" } }, "fixer", "fixer", 401, [child]])
+    expect([plans.length, plans[2]!.skills.map((skill) => String(skill.name)), plans[2]!.resume?.kind as string | undefined]).toEqual([3, ["fixing"], "continue"])
+    expect([delivered.filter((text) => text.includes("changed your role")), delivered.slice(-2)]).toEqual([[`${NOTICE}\n\nfix it`], [`${NOTICE}\n\nfix it`, "and more"]])
+    expect([(put.body as { refusal: { kind: { kind: string } } }).refusal.kind.kind, count.body]).toEqual(["denied", { kind: "done", done: { count: 0 } }])
+    expect(refusals).toEqual([
+      ["denied", "Home's Tendy is the Gardener and stays it"],
+      ["denied", "aide 4 is a helper of keeper and keeps the role keeper started it in"],
+      ["denied", "safety supervises, so it is picked, never worn: builder 1 can take builder, fixer, noter, poster or reviewer"],
+    ])
+    expect([byTendy.status, kept as string | undefined]).toEqual([401, "fixer"])
+  })
+
+  test("a Tendy given a new parent shows under it with the Tendies it started; it reads a setting chosen at its new garden and is judged by a supervisor picked there, no longer by the garden it left; refusals come in their words; and the parent stands after a restart", async () => {
+    const code = await movingCode()
+    const under = await scratch()
+    const first = await openedAt(code, under)
+    const home = await homeOf(first)
+    const left = await startUnder(first, "builder", home)
+    const garden = await startUnder(first, "builder", home)
+    const tendy = await startUnder(first, "poster", left)
+    const token = tendyToken(first, 2)
+    const child = await startUnder(first, "builder", tendy)
+    await rpc(first, "settings.write", first.app, { tendy: garden, id: "post.colour", path: [], value: "blue" })
+    await rpc(first, "tendies.supervise", first.app, { tendy: left, supervisors: [] })
+    await rpc(first, "tendies.supervise", first.app, { tendy: garden, supervisors: ["safety"] })
+    const colour = async (): Promise<Json> => (await rpc(first, "tools.call", token, { call: "post.colour", input: {} })).body
+    const sent = async (): Promise<string> => JSON.stringify((await rpc(first, "tools.call", token, { call: "post.send", input: { to: garden, body: "hello" } })).body)
+    const before = { colour: await colour(), sent: await sent() }
+    const moved = await rpc(first, "tendies.adopt", first.app, { tendy, parent: garden })
+    const lines = (await linesOf(first)).map((one) => [one.id, one.parent])
+    const after = { colour: await colour(), sent: await sent() }
+    const helper = await helperIn(first, home)
+    const refusals = [
+      await rpc(first, "tendies.adopt", first.app, { tendy, parent: child }),
+      await rpc(first, "tendies.adopt", first.app, { tendy, parent: helper }),
+      await rpc(first, "tendies.adopt", first.app, { tendy: home, parent: garden }),
+    ].map((one) => whyOf(one.body))
+    const byTendy = await rpc(first, "tendies.adopt", token, { tendy, parent: home })
+    await first.stop()
+    const again = await openedAt(code, under)
+    const kept = (await linesOf(again)).find((one) => one.id === tendy)?.parent
+    await again.stop()
+    expect(moved.body).toEqual({ kind: "done", done: { parent: garden } })
+    expect(lines.filter(([id]) => id === tendy || id === child)).toEqual([[tendy, garden], [child, tendy]])
+    expect([before.colour, before.sent.includes("would ask the person"), after.colour, after.sent.includes("safety would ask the person about post.send")]).toEqual([{ kind: "done", done: { colour: "grey" } }, false, { kind: "done", done: { colour: "blue" } }, true])
+    expect(refusals).toEqual([
+      ["invalid", "builder 4 grows inside poster 3's garden: give poster 3 Home or a Tendy outside its own garden"],
+      ["invalid", "aide 6 is a helper of keeper, and a helper has no Tendies under it: give poster 3 Home or a Tendy outside its own garden"],
+      ["denied", "Home's Tendy grows in no garden: Home is the root garden"],
+    ])
+    expect([byTendy.status, kept]).toEqual([401, garden])
+  })
+})

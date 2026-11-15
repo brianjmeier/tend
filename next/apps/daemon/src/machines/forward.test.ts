@@ -108,6 +108,31 @@ describe("every verb on a Tendy runs on the machine that hosts it", () => {
     b.life.abort()
   })
 
+  test("a change of role and a new parent of a Tendy on devbox run on devbox, and of a Tendy here run here, in the person's hand; of one that ended on devbox they answer gone in the answer", async () => {
+    const b = bench()
+    await settle()
+    const fixer = RoleId.spelled("fixer")
+    const answers = [
+      await run(b, "tendies.takeRole", { tendy: FAR, role: fixer }),
+      await run(b, "tendies.adopt", { tendy: FAR, parent: NEAR }),
+      await run(b, "tendies.takeRole", { tendy: NEAR, role: fixer }),
+      await run(b, "tendies.adopt", { tendy: NEAR, parent: FAR }),
+      await run(b, "tendies.takeRole", { tendy: GONE, role: fixer }),
+      await run(b, "tendies.adopt", { tendy: GONE, parent: NEAR }),
+    ]
+    const gone = { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } } as const
+    expect(answers).toEqual([
+      { kind: "read", answer: done("tendies.takeRole", devbox) },
+      { kind: "read", answer: done("tendies.adopt", devbox) },
+      { kind: "read", answer: done("tendies.takeRole", home) },
+      { kind: "read", answer: done("tendies.adopt", home) },
+      gone,
+      gone,
+    ])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.takeRole", "person"], [devbox, "tendies.adopt", "person"], [home, "tendies.takeRole", "person"], [home, "tendies.adopt", "person"]])
+    b.life.abort()
+  })
+
   test("a rename and a start over of a Tendy that ended on devbox answer gone in the answer, and one devbox cannot be reached for answers the machine refusal", async () => {
     const b = bench()
     const gone = [await run(b, "tendies.rename", { tendy: GONE, name: "keeper" }), await run(b, "tendies.startOver", { tendy: GONE })]

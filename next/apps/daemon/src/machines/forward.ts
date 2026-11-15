@@ -42,6 +42,8 @@ export const TENDY_VERBS = [
   "tendies.supervise",
   "tendies.rename",
   "tendies.startOver",
+  "tendies.takeRole",
+  "tendies.adopt",
   "tendies.hosting",
   "tendies.settings",
   "settings.write",
@@ -79,7 +81,7 @@ export type Router = {
 
 const PERSON: Hand = { kind: "person" }
 
-const IN_ANSWER: ReadonlySet<string> = new Set<TendyVerb>(["tendies.say", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.supervise", "tendies.rename", "tendies.startOver", "settings.write"])
+const IN_ANSWER: ReadonlySet<string> = new Set<TendyVerb>(["tendies.say", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.supervise", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "settings.write"])
 
 const errorOf = (refusing: Refusal): ReadError => {
   if (refusing.kind.kind === "gone") return "gone"

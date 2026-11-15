@@ -3,6 +3,7 @@ import {
   closest,
   decodeWith,
   GARDENER,
+  growsFrom,
   hand,
   isRecord,
   list,
@@ -16,6 +17,7 @@ import {
   text,
   union,
   whole,
+  type Adopting,
   type Answer,
   type AskId,
   type At,
@@ -25,6 +27,7 @@ import {
   type Pinning,
   type Refusal,
   type Renaming,
+  type RoleTaking,
   type Saying,
   type SettingId,
   type Stopping,
@@ -49,7 +52,7 @@ import type { Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
-import type { Conversations, Delivered } from "../turns/index"
+import type { Conversation, Conversations, Delivered } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 
 export type TendiesOptions = {
@@ -60,7 +63,7 @@ export type TendiesOptions = {
   readonly program: ProgramName
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable">
   readonly runs: Pick<Runs, "launch" | "end" | "live">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "notify">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
@@ -80,6 +83,8 @@ export type Tendies = {
   end(tendy: TendyId, by: Hand): Promise<Answer>
   rename(renaming: Renaming, by: Hand): Promise<Answer>
   startOver(tendy: TendyId, by: Hand): Promise<Answer>
+  takeRole(taking: RoleTaking, by: Hand): Promise<Answer>
+  adopt(adopting: Adopting, by: Hand): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   supervise(picking: Supervising): Promise<Answer>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
@@ -200,6 +205,12 @@ const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"]
 
 type Refused = Extract<Answer, { readonly kind: "refused" }>
 
+const TEND: Hand = { kind: "tend" }
+
+const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
+
+export const roleChangedWords = (from: RoleId, to: RoleId): string => `The person changed your role from ${from} to ${to}. Your tools and skills are now the ${to}'s.`
+
 const refusedWith = (kind: Parameters<typeof refusal>[0], why: string): Refused => ({ kind: "refused", refusal: refusal(kind, why) })
 
 const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -309,11 +320,21 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return `${role} ${named}`
   }
 
-  const write = async (record: Kept): Promise<void> => {
+  let writing: Promise<unknown> = Promise.resolve()
+
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = writing.then(work)
+    writing = next.catch(() => undefined)
+    return next
+  }
+
+  const kept = async (record: Kept): Promise<void> => {
     await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(record.id), record]]))
     records.set(record.id, record)
     touched()
   }
+
+  const write = (record: Kept): Promise<void> => inTurn(() => kept(record))
 
   const keep = async (tendy: TendyId, change: (was: Live) => Live): Promise<void> => {
     const pending = launching.get(tendy)
@@ -321,9 +342,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
       launching.set(tendy, change(pending))
       return
     }
-    const record = records.get(tendy)
-    if (record === undefined || record.kind === "ended") return
-    await write(change(record))
+    await inTurn(async () => {
+      const record = records.get(tendy)
+      if (record === undefined || record.kind === "ended") return
+      await kept(change(record))
+    })
   }
 
   const state = (tendy: TendyId): WorkState => {
@@ -597,6 +620,101 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return over
   }
 
+  const takeable = (): readonly RoleId[] => registry().roles().filter((info) => info.pickable).map((info) => info.id)
+
+  const unworn = (role: Role): string => {
+    if (role.id === GARDENER) return "is worn by Home's Tendy alone"
+    if (role.supervises.length > 0) return "supervises, so it is picked, never worn"
+    return `is a helper ${oneOf(startersOf(registry().roles().flatMap((info) => registry().role(info.id) ?? []), role.id))} starts`
+  }
+
+  const roleRefusal = (entry: Live, wanted: RoleId): Refused | null => {
+    const can = takeable()
+    if (can.includes(wanted)) return null
+    const choices = `${entry.name} can take ${oneOf(can)}`
+    const role = registry().role(wanted)
+    if (role === null) return refusedWith({ kind: "unknown", closest: closest(wanted, can) }, `no role is called ${wanted}: ${choices}`)
+    return refusedWith("denied", `${wanted} ${unworn(role)}: ${choices}`)
+  }
+
+  const leave = async (tendy: TendyId, conversation: Conversation): Promise<void> => {
+    const held = await conversation.retire()
+    await runs.end(tendy, TEND)
+    const entry = live(tendy)
+    if (held.length === 0 || !isLive(entry)) return
+    const woken = await relaunch(entry)
+    if (woken.kind === "asleep") report(`launching ${entry.name} for its new role`, new Error(woken.why))
+    await conversations.of(tendy)?.carry()
+  }
+
+  const retire = async (tendy: TendyId): Promise<void> => {
+    const conversation = conversations.of(tendy)
+    if (conversation === null) return
+    const resting = conversation.state().kind === "idle"
+    const left = leave(tendy, conversation)
+      .catch((error: unknown) => report(`ending the run of ${tendy} for its new role`, error))
+    if (resting) await left
+  }
+
+  const takeRole = async (taking: RoleTaking, by: Hand): Promise<Answer> => {
+    const entry = live(taking.tendy)
+    if (!isLive(entry)) return entry
+    if (by.kind !== "person") return refused("denied", `${entry.name}'s role is changed by the person alone`)
+    if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
+    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
+    if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: change its role once it has started`)
+    if (taking.role === entry.role) return done("role", entry.role)
+    const refusing = roleRefusal(entry, taking.role)
+    if (refusing !== null) return refusing
+    const role = registry().role(taking.role)!
+    const spawn = models.resolveSpawn(taking.role, program, null, null)
+    if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
+    const pinned = models.pinned(entry.id)
+    const dropped = pinned !== null && !models.pinnable(taking.role).includes(pinned.ladder) ? pinned.ladder : null
+    try {
+      await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route }, supervisors: [...new Set([...was.supervisors, ...role.supervisedBy])] }))
+      if (dropped !== null) await models.unpin(entry.id, by)
+    } catch (error) {
+      return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${whyOf(error)})`)
+    }
+    if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on the ladder ${dropped}: the role ${taking.role} may not take it.`)
+    await conversations.notify(entry.id, roleChangedWords(entry.role, taking.role))
+    await retire(entry.id)
+    return done("role", taking.role)
+  }
+
+  const placeRefusal = (entry: Live, parent: TendyId): Refused | null => {
+    const where = `give ${entry.name} Home or a Tendy outside its own garden`
+    if (parent === entry.id) return refusedWith("invalid", `${entry.name} cannot grow in itself: ${where}`)
+    const far = elsewhere().find((one) => one.id === parent) ?? null
+    if (far !== null) return refusedWith("invalid", `${far.name} is on ${far.machine}, and moving a Tendy to a garden on another machine is not built: give ${entry.name} a parent on ${machine}`)
+    const record = find(parent)
+    if (record === null) return refusedWith({ kind: "unknown", closest: closest(parent, alive().map((one) => one.id)) }, `${entry.name} was given a parent ${machine} has never seen: ${where}`)
+    if (record.kind === "ended") return refusedWith("gone", `${record.name} has ended: ${where}`)
+    if (record.helping !== null) return refusedWith("invalid", `${record.name} is a helper of ${record.helping}, and a helper has no Tendies under it: ${where}`)
+    const tree = alive()
+    const parentOf = (id: string): string | undefined => tree.find((one) => one.id === id)?.parent ?? undefined
+    if (growsFrom(parentOf, parent, entry.id)) return refusedWith("invalid", `${record.name} grows inside ${entry.name}'s garden: ${where}`)
+    return null
+  }
+
+  const adopt = async (adopting: Adopting, by: Hand): Promise<Answer> => {
+    const entry = live(adopting.tendy)
+    if (!isLive(entry)) return entry
+    if (by.kind !== "person") return refused("denied", `${entry.name} is given a new parent by the person alone`)
+    if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
+    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands in the garden that picked ${entry.helping}: it is not moved`)
+    if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
+    const refusing = placeRefusal(entry, adopting.parent)
+    if (refusing !== null) return refusing
+    try {
+      await keep(entry.id, (was) => ({ ...was, parent: adopting.parent }))
+    } catch (error) {
+      return refused("unreachable", `${entry.name} was not moved: its record could not be kept (${whyOf(error)})`)
+    }
+    return done("parent", adopting.parent)
+  }
+
   const pickRefusal = (picking: Supervising): Answer | null => {
     const roles = registry()
     const unknownRole = picking.supervisors.find((role) => roles.role(role) === null)
@@ -706,6 +824,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     end,
     rename,
     startOver,
+    takeRole,
+    adopt,
     told,
     supervise,
     pin,

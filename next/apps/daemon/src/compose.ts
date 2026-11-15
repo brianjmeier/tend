@@ -346,6 +346,8 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     "tendies.supervise": async (input) => answered(await roster.supervise(input)),
     "tendies.rename": async (input, by) => answered(await roster.rename(input, by)),
     "tendies.startOver": async (input, by) => answered(await roster.startOver(input.tendy, by)),
+    "tendies.takeRole": async (input, by) => answered(await roster.takeRole(input, by)),
+    "tendies.adopt": async (input, by) => answered(await roster.adopt(input, by)),
     "tendies.hosting": async (input) => {
       const read = roster.hosting(input.tendy)
       if (read.kind === "hosting") return answered(read.hosting)
