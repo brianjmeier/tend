@@ -342,6 +342,10 @@
       }
     }
   },
+  "gate.judge": {
+    "kind": "refuse",
+    "reason": "safety refused it: the tests write outside the worktree"
+  },
   "tools.published": [
     {
       "name": "databases.leases",

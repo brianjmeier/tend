@@ -128,6 +128,14 @@ export const keeping = struct<Keeping>({ board: subject, proposal: text })
 export type Kept = { readonly kind: "kept" } | { readonly kind: "refused"; readonly reasons: readonly string[] }
 export const kept = union<Kept>({ kept: {}, refused: { reasons: list(text) } })
 
+export type ProgramCallKind = "command" | "edit" | "read" | "mcp" | "web" | "other"
+
+export type ProgramCall = { readonly tool: string; readonly input: Json; readonly call: ProgramCallKind; readonly subject: string | null; readonly cwd: string }
+export const programCall = struct<ProgramCall>({ tool: text, input: json, call: words<ProgramCallKind>(["command", "edit", "read", "mcp", "web", "other"]), subject: nullable(text), cwd: text })
+
+export type GateAnswer = { readonly kind: "allow" } | { readonly kind: "refuse"; readonly reason: string }
+export const gateAnswer = union<GateAnswer>({ allow: {}, refuse: { reason: text } })
+
 export type Published = { readonly name: string; readonly value: Json; readonly at: At }
 export const published = struct<Published>({ name: text, value: json, at })
 
@@ -186,6 +194,7 @@ export const PROCEDURES = {
   "comments.resolve": procedure(threadOf, doneCodec),
   "comments.threads": procedure(boardOf, list(thread)),
   "tools.call": procedure(toolCall, answer),
+  "gate.judge": procedure(programCall, gateAnswer),
   "tools.published": procedure(noInput, list(published)),
 } as const
 

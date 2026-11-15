@@ -52,6 +52,19 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(call, { call: "shelf.put", input: { item: "jam" }, as: { kind: "person" } }))).toBe(false)
   })
 
+  test("a program's own call is judged by its tool, input, kind, subject and folder, and the gate answers allow or refuse with a reason, nothing else", () => {
+    const judge = PROCEDURES["gate.judge"]
+    const call = { tool: "Read", input: { file_path: "/w/a.ts" }, call: "read", subject: "/w/a.ts", cwd: "/w" }
+    expect(decodes(decodeWith(judge.input, call))).toBe(true)
+    expect(decodes(decodeWith(judge.input, { ...call, call: "shell" }))).toBe(false)
+    expect(decodes(decodeWith(judge.input, { ...call, subject: null }))).toBe(true)
+    expect(decodes(decodeWith(judge.input, { ...call, tendy: "t-1" }))).toBe(false)
+    expect(decodes(decodeWith(judge.answer, { kind: "allow" }))).toBe(true)
+    expect(decodes(decodeWith(judge.answer, { kind: "refuse", reason: "no" }))).toBe(true)
+    expect(decodes(decodeWith(judge.answer, { kind: "refuse" }))).toBe(false)
+    expect(decodes(decodeWith(judge.answer, { kind: "pending", check: "check-1" }))).toBe(false)
+  })
+
   test("a board proposal carries one edit the template takes, and keeping one names it", () => {
     const propose = PROCEDURES["boards.propose"]
     expect(decodes(decodeWith(propose.input, { board: { kind: "home" }, edit: { kind: "add", region } }))).toBe(true)

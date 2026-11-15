@@ -251,5 +251,15 @@
       "body": "Ready for review."
     }
   },
+  "gate.judge": {
+    "tool": "Bash",
+    "input": {
+      "command": "bun test",
+      "description": "Run the tests"
+    },
+    "call": "command",
+    "subject": "bun test",
+    "cwd": "/Users/person/work/t-juniper"
+  },
   "tools.published": {}
 }
