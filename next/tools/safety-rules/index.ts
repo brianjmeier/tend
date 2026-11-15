@@ -1,6 +1,7 @@
-import { defineTool, doneAll, json, refused, text, valueOf, type Answer, type CheckId, type GatedCall, type Json, type Tend } from "tend"
+import { defineTool, doneAll, json, refused, text, valueOf, type Answer, type CheckId, type GatedCall, type Json, type Settle, type Tend } from "tend"
 
 import { inForce, ONS, readDecisions, replacementRefusal, scopeOf, type Decision, type Grants, type On, type Read } from "./decisions"
+import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { decodeRules, narrowing, ruleOn, type Answered, type Rules } from "./rules"
 
 const RULES_FILE = "safety-rules.rulesFile"
@@ -164,10 +165,27 @@ export default defineTool({
         return written.kind === "written" ? doneAll({ removed: input.id }) : refused("gone", "the call ended before the decision was removed")
       },
     },
+    review: {
+      says: "A supervisor's own: hands a call the shared rules leave to judgment to the reviewer of the Tendy that made it, as mail from Tend, and waits for its verdict.",
+      input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" },
+      onlyReads: false,
+      call: (tend, input) => reviewCall(tend, input),
+    },
+    verdict: {
+      says: 'Your answer to one check, once: verdict "allow" or "refuse", a short reason the person reads, and words: [] or one { tendy, quote } citing the line the person typed that an allow rests on.',
+      input: {
+        check: "string",
+        verdict: { type: "string", enum: ["allow", "refuse"] },
+        reason: "string",
+        words: { type: "array", items: { type: "object", properties: { tendy: "string", quote: "string" } } },
+      },
+      onlyReads: false,
+      call: (tend, input) => verdictCall(tend, input),
+    },
   },
   listens: [],
   publishes: {},
-  ended: async () => {},
+  ended: (tend, tendy) => reviewerEnded(tend, tendy),
 })
 
 const decisionsOf = async (tend: Tend): Promise<Read | string> => {
@@ -182,4 +200,6 @@ export const safetyRules = {
     if (typeof read === "string") return { kind: "ruled", ruling: { kind: "refuse", reason: `The person's saved decisions could not be read, so the rules judge nothing: ${read}` } }
     return answered(tend, call, read.decisions, project)
   },
+  review: async (tend: Tend, call: GatedCall, asked: Asked): Promise<Settle> =>
+    settleFrom(await tend.call("safety-rules.review", { call: JSON.stringify(call), reason: asked.reason, helper: asked.helper, needsWords: asked.needsWords })),
 }
