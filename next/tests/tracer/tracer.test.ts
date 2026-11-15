@@ -1,27 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { resolve } from "node:path"
 
 import { answerOf, isRefused, lineOf, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
+import { CODE, MAIN, ORIGIN, PROGRAM, sender, type Sent } from "./daemon"
 
-const MAIN = resolve(import.meta.dir, "../../apps/daemon/src/main.ts")
-const CODE = resolve(import.meta.dir, "../acceptance/code")
-const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
-const ORIGIN = "http://tend.local"
 const SAID = "put jam on the shelf"
-
-const PROGRAM = `#!/bin/sh
-printf '%s' "$TEND_TENDY_TOKEN" > token
-printf '%s' "$$" > pid
-printf '%s\\n' "$@" > args
-exec "${process.execPath}" "${STAND_IN}" "$@"
-`
-
-type Sent = { readonly status: number; readonly body: unknown }
 
 type Seen = {
   readonly health: Sent
@@ -73,16 +60,7 @@ const traced = async (root: string): Promise<Seen> => {
     const first = await told.next()
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
 
-    const send = async (method: "GET" | "POST", path: string, credential: string | null, body: unknown): Promise<Sent> => {
-      const response = await fetch(`${ORIGIN}${path}`, {
-        unix: socket,
-        method,
-        headers: { ...(credential === null ? {} : { authorization: `Bearer ${credential}` }), ...(method === "POST" ? { "content-type": "application/json" } : {}) },
-        ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
-      })
-      const text = await response.text()
-      return { status: response.status, body: text === "" ? null : JSON.parse(text) }
-    }
+    const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     const call = async <N extends ProcedureName>(name: N, input: InputOf<N>): Promise<AnswerOf<N> | Refused> => {
       const sent = await send("POST", `/v1/rpc/${name}`, app, input)
