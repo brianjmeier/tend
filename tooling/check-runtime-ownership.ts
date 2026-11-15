@@ -3,8 +3,16 @@ import { posix, relative, resolve } from "node:path"
 import ts from "typescript"
 
 const root = resolve(import.meta.dir, "..")
-const DAEMON_SOURCE = "apps/daemon/src/"
-const RUNTIME_OWNER = "apps/daemon/src/runtime/"
+export type DaemonTree = { readonly source: string; readonly owner: string; readonly bootstrap: string }
+
+export const DAEMON_TREES: readonly DaemonTree[] = [
+  { source: "apps/daemon/src/", owner: "apps/daemon/src/runtime/", bootstrap: "apps/daemon/src/bootstrap/daemon-sidecar.ts" },
+  { source: "next/apps/daemon/src/", owner: "next/apps/daemon/src/scope/", bootstrap: "next/apps/daemon/src/main.ts" },
+]
+
+const isChecked = (path: string): boolean => DAEMON_TREES.some((tree) => path.startsWith(tree.source) && !path.startsWith(tree.owner))
+
+const isBootstrap = (path: string): boolean => DAEMON_TREES.some((tree) => tree.bootstrap === path)
 
 export type RuntimeOwnershipAllowance = {
   readonly file: string
@@ -31,7 +39,6 @@ const PROBE_CALLS = new Set(["lstat", "stat", "access"])
 
 const PROMISE_COMBINATORS = new Set(["all", "allSettled", "race", "any"])
 
-const BOOTSTRAP = "apps/daemon/src/bootstrap/daemon-sidecar.ts"
 const PROCESS_HANDLERS = ["unhandledRejection", "uncaughtException"] as const
 
 const EFFECT_MODULES = new Set(["Effect", "Runtime", "ManagedRuntime", "Layer"])
@@ -51,6 +58,11 @@ export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
     file: "apps/daemon/src/machines/remote-user-service-upgrade.ts",
     allow: ["createDaemonRuntime"],
     reason: "Standalone maintenance entry point: the owner inventory keeps the user-service upgrade on its own bounded lifetime, separate from the running daemon.",
+  },
+  {
+    file: "next/apps/daemon/src/main.ts",
+    allow: ["createDaemonRuntime"],
+    reason: "The rebuilt daemon's entry point creates and disposes its one runtime (backlog/gardens/rebuild.md, the tracer's scope module).",
   },
 ]
 
@@ -249,7 +261,7 @@ export const checkRuntimeOwnership = (
   const byFile = new Map(allowances.map((allowance) => [allowance.file, allowance]))
   const seen = new Set<string>()
   for (const source of sources) {
-    if (!source.path.startsWith(DAEMON_SOURCE) || source.path.startsWith(RUNTIME_OWNER)) continue
+    if (!isChecked(source.path)) continue
     seen.add(source.path)
     const allowance = byFile.get(source.path)
     const allowed = new Set(allowance?.allow ?? [])
@@ -387,7 +399,7 @@ type Site = { readonly pattern: ErrorModelPattern; readonly line: number }
 
 type HandlerDelegate = { readonly module: string; readonly name: string }
 
-type Bootstrap = { readonly installed: ReadonlySet<string>; readonly delegates: readonly HandlerDelegate[] }
+type Bootstrap = { readonly path: string; readonly installed: ReadonlySet<string>; readonly delegates: readonly HandlerDelegate[] }
 
 const installsHandler = (node: ts.Node): string | undefined => {
   if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined
@@ -471,7 +483,7 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Boots
   }
   visit(syntax)
   sites.sort((left, right) => left.line - right.line)
-  if (source.path !== BOOTSTRAP) return { sites }
+  if (!isBootstrap(source.path)) return { sites }
   const relativeImports = new Map<string, HandlerDelegate>()
   for (const statement of syntax.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !statement.moduleSpecifier.text.startsWith(".")) continue
@@ -501,13 +513,13 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Boots
     ts.forEachChild(node, findHandlers)
   }
   findHandlers(syntax)
-  return { sites, bootstrap: { installed, delegates } }
+  return { sites, bootstrap: { path: source.path, installed, delegates } }
 }
 
 const missingProcessHandlers = (bootstrap: Bootstrap, sources: readonly SourceText[]): string[] => {
   const installed = new Set(bootstrap.installed)
   for (const delegate of bootstrap.delegates) {
-    const path = posix.join(posix.dirname(BOOTSTRAP), delegate.module)
+    const path = posix.join(posix.dirname(bootstrap.path), delegate.module)
     const target = sources.find((source) => source.path === path || source.path === `${path}.ts`)
     if (target === undefined) continue
     for (const handler of delegatedHandlers(target, delegate.name)) installed.add(handler)
@@ -531,7 +543,7 @@ export const checkErrorModel = (
   const byKey = new Map(allowances.map((allowance) => [`${allowance.file}\0${allowance.pattern}`, allowance]))
   const seen = new Set<string>()
   for (const source of sources) {
-    if (!source.path.startsWith(DAEMON_SOURCE) || source.path.startsWith(RUNTIME_OWNER)) continue
+    if (!isChecked(source.path)) continue
     seen.add(source.path)
     const { sites, bootstrap } = errorModelSites(source)
     const patterns: ErrorModelPattern[] = ["silent drain", "unowned void", "Effect.promise", "Effect.async"]
@@ -568,7 +580,7 @@ export const collectDaemonSources = async (): Promise<SourceText[]> => {
       else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.gate\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) files.push(path)
     }
   }
-  await walk(resolve(root, DAEMON_SOURCE))
+  for (const tree of DAEMON_TREES) await walk(resolve(root, tree.source))
   files.sort()
   return Promise.all(files.map(async (file) => ({ path: relative(root, file), text: await readFile(file, "utf8") })))
 }

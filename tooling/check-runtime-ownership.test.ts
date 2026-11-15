@@ -108,6 +108,7 @@ describe("check-runtime-ownership", () => {
       "apps/daemon/src/bootstrap/daemon-sidecar.ts",
       "apps/daemon/src/bootstrap/phone-probe-entry.ts",
       "apps/daemon/src/machines/remote-user-service-upgrade.ts",
+      "next/apps/daemon/src/main.ts",
     ])
   })
 
@@ -332,5 +333,29 @@ describe("error model rules (CS-02)", () => {
   test("the daemon tree passes the error model rules", async () => {
     const sources = await collectDaemonSources()
     expect(checkErrorModel(sources)).toEqual([])
+  })
+
+  describe("the rebuilt daemon in next/", () => {
+    test("is checked from its first file: its sources are collected and pass both gates", async () => {
+      const sources = await collectDaemonSources()
+      const next = sources.filter((one) => one.path.startsWith("next/apps/daemon/src/"))
+      expect(next.map((one) => one.path)).toContain("next/apps/daemon/src/compose.ts")
+      expect([checkRuntimeOwnership(next, standaloneRuntimes.filter((one) => one.file.startsWith("next/"))), checkErrorModel(next, [])]).toEqual([[], []])
+    })
+
+    test("refuses a runtime made outside its scope module and lets the scope module own one", () => {
+      const rogue = source("next/apps/daemon/src/runs/rogue.ts", ['import { Effect } from "effect"', "export const run = () => Effect.runPromise(Effect.void)"].join("\n"))
+      const owner = source("next/apps/daemon/src/scope/daemon-runtime.ts", ['import { Effect } from "effect"', "export const run = () => Effect.runSync(Effect.runtime<never>())"].join("\n"))
+      expect(checkRuntimeOwnership([rogue, owner], noAllowances)).toEqual([
+        "next/apps/daemon/src/runs/rogue.ts:2: Effect.runPromise creates its own Effect runtime; take a scope from the daemon runtime instead",
+      ])
+    })
+
+    test("holds its entry point to rule D", () => {
+      const main = source("next/apps/daemon/src/main.ts", 'process.on("unhandledRejection", () => {})')
+      expect(checkErrorModel([main], [])).toEqual([
+        'next/apps/daemon/src/main.ts: bootstrap does not install a process.on("uncaughtException") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
+      ])
+    })
   })
 })
