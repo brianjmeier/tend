@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { bearerOf, daemonOf } from "./proxy"
+import { bearerOf, daemonOf, fromThePage, type Asked } from "./proxy"
 
 describe("where the page's /v1 goes", () => {
   test("both the socket and the credential file are named, as absolute paths", () => {
@@ -28,5 +28,45 @@ describe("where the page's /v1 goes", () => {
 
   test("the credential file's text rides as a bearer, without its line end", () => {
     expect(bearerOf("abc123\n")).toBe("Bearer abc123")
+  })
+})
+
+describe("whose requests carry the person's credential", () => {
+  const PORT = 5299
+  const call: Asked = { method: "POST", host: "localhost:5299", origin: "http://localhost:5299", site: "same-origin", contentType: "application/json" }
+
+  test("the page's own calls and its stream do, on either name of this machine", () => {
+    expect(fromThePage(call, PORT)).toBe(true)
+    expect(fromThePage({ ...call, host: "127.0.0.1:5299", origin: "http://127.0.0.1:5299" }, PORT)).toBe(true)
+    expect(fromThePage({ method: "GET", host: "localhost:5299", origin: null, site: "same-origin", contentType: null }, PORT)).toBe(true)
+  })
+
+  test("a program that is no browser does too, since it says nothing of where it is from", () => {
+    expect(fromThePage({ ...call, origin: null, site: null }, PORT)).toBe(true)
+    expect(fromThePage({ method: "GET", host: "127.0.0.1:5299", origin: null, site: null, contentType: null }, PORT)).toBe(true)
+  })
+
+  test("another site's page does not, whether it names its origin or posts a form to skip the check a browser makes", () => {
+    expect(fromThePage({ ...call, origin: "https://elsewhere.example" }, PORT)).toBe(false)
+    expect(fromThePage({ ...call, origin: "null" }, PORT)).toBe(false)
+    expect(fromThePage({ ...call, origin: null, contentType: "text/plain" }, PORT)).toBe(false)
+    expect(fromThePage({ ...call, origin: null, contentType: null }, PORT)).toBe(false)
+  })
+
+  test("another site's page does not by loading a /v1 address as its own picture, script or frame", () => {
+    const read: Asked = { method: "GET", host: "localhost:5299", origin: null, site: "cross-site", contentType: null }
+    expect(fromThePage(read, PORT)).toBe(false)
+    expect(fromThePage({ ...read, site: "same-site" }, PORT)).toBe(false)
+    expect(fromThePage({ ...read, site: "none" }, PORT)).toBe(true)
+  })
+
+  test("a request that reached this server under another name does not", () => {
+    expect(fromThePage({ ...call, host: "elsewhere.example:5299" }, PORT)).toBe(false)
+    expect(fromThePage({ ...call, host: null }, PORT)).toBe(false)
+    expect(fromThePage({ ...call, host: "localhost:5300" }, PORT)).toBe(false)
+  })
+
+  test("no other method does", () => {
+    expect(fromThePage({ ...call, method: "PUT" }, PORT)).toBe(false)
   })
 })

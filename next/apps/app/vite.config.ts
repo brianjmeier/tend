@@ -2,18 +2,20 @@ import { readFileSync } from "node:fs"
 
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type ProxyOptions } from "vite"
+import { defineConfig, type Plugin, type ProxyOptions } from "vite"
 
 const proxies = (daemon: ReturnType<typeof daemonOf>): Record<string, ProxyOptions> =>
   daemon.kind === "ready" ? { "/v1": proxyTo(daemon.socket, daemon.credential) } : {}
 
-import { bearerOf, daemonOf } from "./proxy"
+import { DENIED, bearerOf, daemonOf, fromThePage } from "./proxy"
 
 const root = new URL("./", import.meta.url).pathname
 const next = new URL("../../", import.meta.url).pathname
 const repository = new URL("../../../", import.meta.url).pathname
 
 const PORT = 5299
+
+const single = (header: string | string[] | undefined): string | null => (typeof header === "string" ? header : null)
 
 const proxyTo = (socket: string, credential: string): ProxyOptions => ({
   target: { socketPath: socket, host: "tend.local", port: 0 } as never,
@@ -24,6 +26,24 @@ const proxyTo = (socket: string, credential: string): ProxyOptions => ({
       if (text !== null) request.setHeader("authorization", bearerOf(text))
     }),
 })
+
+const pageOnly: Plugin = {
+  name: "tend-page-only",
+  configureServer: (server) => {
+    server.middlewares.use("/v1", (request, response, proceed) => {
+      const asked = {
+        method: request.method ?? "",
+        host: single(request.headers.host),
+        origin: single(request.headers.origin),
+        site: single(request.headers["sec-fetch-site"]),
+        contentType: single(request.headers["content-type"]),
+      }
+      if (fromThePage(asked, PORT)) return proceed()
+      response.writeHead(403, { "content-type": "application/json" })
+      response.end(JSON.stringify(DENIED))
+    })
+  },
+}
 
 const readCredential = (path: string): string | null => {
   try {
@@ -40,10 +60,13 @@ export default defineConfig(({ command }) => {
     root,
     cacheDir: `${repository}.cache/vite/next-app`,
     publicDir: `${root}public`,
-    plugins: [tailwindcss(), react()],
+    plugins: [pageOnly, tailwindcss(), react()],
     server: {
+      host: "127.0.0.1",
       port: PORT,
       strictPort: true,
+      cors: false,
+      allowedHosts: ["localhost", "127.0.0.1"],
       fs: { strict: true, allow: [next, `${repository}node_modules`] },
       proxy: proxies(daemon),
     },

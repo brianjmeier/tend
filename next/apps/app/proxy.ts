@@ -21,3 +21,24 @@ export const daemonOf = (env: Readonly<Record<string, string | undefined>>): Dae
 }
 
 export const bearerOf = (credential: string): string => `Bearer ${credential.trim()}`
+
+export type Asked = {
+  readonly method: string
+  readonly host: string | null
+  readonly origin: string | null
+  readonly site: string | null
+  readonly contentType: string | null
+}
+
+const SITES = ["same-origin", "none"]
+
+export const fromThePage = (asked: Asked, port: number): boolean => {
+  const hosts = [`localhost:${port}`, `127.0.0.1:${port}`]
+  if (asked.host === null || !hosts.includes(asked.host)) return false
+  if (asked.origin !== null && !hosts.some((host) => asked.origin === `http://${host}`)) return false
+  if (asked.site !== null && !SITES.includes(asked.site)) return false
+  if (asked.method === "POST") return asked.contentType !== null && asked.contentType.toLowerCase().startsWith("application/json")
+  return asked.method === "GET"
+}
+
+export const DENIED = { error: { kind: "denied", why: "only this page's own requests reach the daemon" } }
