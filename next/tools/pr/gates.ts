@@ -72,3 +72,8 @@ export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
   const all = [readWhole(facts), approved(facts, rulings), changesAnswered(facts), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
   return { lands: all.every((one) => one.holds), gates: all }
 }
+
+export const draftBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] =>
+  [ciGreen(facts), unstacked(facts, rulings), notAdr(facts, rulings)].filter((one) => !one.holds && !(person && one.gate === "notAdr"))
+
+export const landBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] => gates(facts, rulings).gates.filter((one) => !one.holds && !(person && one.gate === "notAdr"))
