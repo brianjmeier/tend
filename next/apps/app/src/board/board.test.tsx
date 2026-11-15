@@ -144,6 +144,20 @@ describe("a garden's board", () => {
     expect(floating().getAttribute("data-corner")).toBe("bottom-left")
   })
 
+  test("a conversation takes the height its region is given and no more, so a long one scrolls inside it and never pushes the box to write in off the board", () => {
+    drawnWith(
+      <Surfacing.Provider value={{ conversation: (tendy) => <div data-surface={tendy} /> }}>
+        <GardenBoard board={gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template)} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+      </Surfacing.Provider>,
+    )
+
+    const held = region("conversation").querySelector('[data-conversation="billing"]') as HTMLElement
+    const filled = held.querySelector('[data-surface="billing"]')!.parentElement as HTMLElement
+    expect(filled.parentElement).toBe(held)
+    expect([held.classList.contains("relative"), held.classList.contains("min-h-[420px]")]).toEqual([true, true])
+    expect([filled.classList.contains("absolute"), filled.classList.contains("inset-0")]).toEqual([true, true])
+  })
+
   test("the board Home starts with is two components: its gardens down the left and what needs you beside them, a role in trouble among them; its Tendy rests bottom right", () => {
     drawn(homeOn(STARTER_HOME))
 

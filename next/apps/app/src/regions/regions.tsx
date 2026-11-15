@@ -607,8 +607,8 @@ function Started({ rows }: { readonly rows: readonly TendyRowView[] }) {
 function Conversation({ view }: { readonly view: ConversationView }) {
   const { conversation } = useContext(Surfacing)
   return (
-    <div className="flex min-h-[420px] flex-1 flex-col" data-conversation={view.tendy}>
-      {conversation(view.tendy, <Started rows={view.started} />)}
+    <div className="relative min-h-[420px] flex-1" data-conversation={view.tendy}>
+      <div className="absolute inset-0 flex flex-col">{conversation(view.tendy, <Started rows={view.started} />)}</div>
     </div>
   )
 }
