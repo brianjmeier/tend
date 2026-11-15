@@ -5,6 +5,7 @@ import {
   TendyId,
   type Answer,
   type At,
+  type ProgramName,
   type Refusal,
   type RoleId,
   type Saying,
@@ -16,6 +17,7 @@ import { done, queued, refusal, refused } from "../../../../packages/tend/src/an
 import type { Picks, Roster, RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { localMachine, type World } from "../../../../packages/world/src/index"
+import type { Models } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { Runs } from "../runs/index"
 import type { Conversations, Delivered } from "../turns/index"
@@ -23,6 +25,8 @@ import type { Conversations, Delivered } from "../turns/index"
 export type TendiesOptions = {
   readonly world: World
   readonly registry: () => Registry
+  readonly program: ProgramName
+  readonly models: Pick<Models, "resolveSpawn">
   readonly runs: Pick<Runs, "launch">
   readonly conversations: Pick<Conversations, "of" | "said">
   readonly touched: () => void
@@ -55,7 +59,7 @@ const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"]
 }
 
 export const tendies = (options: TendiesOptions): Tendies => {
-  const { world, registry, runs, conversations, touched } = options
+  const { world, registry, program, models, runs, conversations, touched } = options
   const machine = localMachine()
   const at = (): At => new Date(world.clock.now()).toISOString()
   const home: Entry = { id: TendyId.spelled(`t-${world.ids.mint()}`), name: "home", role: GARDENER, parent: null, startedAt: at() }
@@ -79,10 +83,12 @@ export const tendies = (options: TendiesOptions): Tendies => {
   const start = async (start: TendyStart): Promise<Answer> => {
     const refusing = startRefusal(start)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
+    const spawn = models.resolveSpawn(start.role, program, null, null)
+    if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     sprouted += 1
     const entry: Entry = { id: TendyId.spelled(`t-${world.ids.mint()}`), name: `${start.role} ${sprouted}`, role: start.role, parent: start.parent, startedAt: at() }
     entries.push(entry)
-    const launched = await runs.launch({ tendy: entry.id, skills: registry().role(start.role)!.skills, brief: start.brief })
+    const launched = await runs.launch({ tendy: entry.id, skills: registry().role(start.role)!.skills, brief: start.brief, route: spawn.route })
     if (launched.kind === "refused") {
       entries.splice(entries.indexOf(entry), 1)
       return { kind: "refused", refusal: refusal("unreachable", launched.why) }
