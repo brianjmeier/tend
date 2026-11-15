@@ -45,7 +45,7 @@ export function Entry({ row, nameOf }: { readonly row: TranscriptRow; readonly n
         <Trace
           kind="tool"
           heading={<ToolHeading name={row.tool} />}
-          word={row.outcome === "blocked" ? { words: "blocked", tone: "error" } : { words: "done", tone: "faint" }}
+          word={row.outcome === "done" ? { words: "done", tone: "faint" } : { words: row.outcome, tone: "error" }}
           fold={null}
         />
       )

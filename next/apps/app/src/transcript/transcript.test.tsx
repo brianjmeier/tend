@@ -162,6 +162,16 @@ describe("a tool row", () => {
     expect(word.className).toContain("text-red")
     expect(word.className).toContain("font-mono")
   })
+
+  test("a call that ran and failed says failed in red, with nothing to open", () => {
+    const view = wrapped(<Entry row={{ kind: "tool", tool: "command", outcome: "failed" }} nameOf={nameOf} />)
+    const row = view.container.querySelector("[data-trace='tool'] > div")!
+    expect(row.textContent).toBe("commandfailed")
+    expect(row.getAttribute("role")).toBeNull()
+    const word = view.getByText("failed")
+    expect(word.className).toContain("text-red")
+    expect(word.className).toContain("font-mono")
+  })
 })
 
 describe("mail from another Tendy", () => {
