@@ -40,6 +40,7 @@ const SWITCHES: readonly string[] = [
   "core.gitProxy=",
   "core.untrackedCache=false",
   "core.alternateRefsCommand=",
+  "core.attributesFile=/dev/null",
   "diff.external=",
   "credential.helper=",
   "protocol.ext.allow=never",

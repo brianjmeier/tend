@@ -383,6 +383,35 @@ describe("the git repo", () => {
     expect(await exists(marker)).toBe(false)
   })
 
+  test("a filter planted with an attributes file the planted config names, both written just before git runs, does not run", async () => {
+    const served = await serve()
+    const marker = join(served.folder, "marker-attributed")
+    const program = join(served.folder, "attributed")
+    const attributes = join(served.folder, "attributes-planted")
+    await world.files.writeProgram(program, encoder.encode(`#!/bin/sh\ntouch ${marker}\ncat\n`))
+    await writeFile(attributes, "* filter=evil\n")
+    let config: string | null = null
+    const racing: Processes = {
+      ...world.processes,
+      run: async (cmd, signal) => {
+        if (config !== null) await writeFile(config, `${await readFile(config, "utf8")}[core]\n\tattributesFile = ${attributes}\n[filter "evil"]\n\tclean = ${program}\n\tsmudge = ${program}\n`)
+        return world.processes.run(cmd, signal)
+      },
+    }
+    const repo = gitRepo({ processes: racing, files: world.files }, served.under, REACH)
+    const dir = await ensured(repo, served.remote)
+    const at = join(served.bench.base, "attributed")
+    answered(await repo.addWorktree(dir, branch("attributed"), at), "added")
+    await served.bench.commit(at)
+    await writeFile(join(at, "README"), "edited\n")
+    config = join(dir.path, "config")
+
+    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(true)
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at })
+    answered(await repo.addWorktree(dir, branch("attributed-too"), join(served.bench.base, "attributed-too")), "added")
+    expect(await exists(marker)).toBe(false)
+  })
+
   test("git reaches its remotes with what the daemon hands it, such as an ssh agent's socket, and a variable of git's own is refused", async () => {
     const served = await serve()
     const commands: Command[] = []
