@@ -7,7 +7,7 @@ import type { Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Change, Doc, PartKey, Writer } from "../state/index"
 
-export type Owner = { readonly kind: "tool"; readonly id: ToolId } | { readonly kind: "role"; readonly id: RoleId }
+export type Owner = { readonly kind: "tool"; readonly id: ToolId } | { readonly kind: "role"; readonly id: RoleId } | { readonly kind: "tend" }
 
 type Declared = {
   readonly owner: Owner
@@ -51,16 +51,18 @@ export type Settings = {
   forget(garden: TendyId): Promise<void>
 }
 
-const ownerWords = (owner: Owner): string => `the ${owner.kind} ${owner.id}`
+const ownerWords = (owner: Owner): string => (owner.kind === "tend" ? "Tend" : `the ${owner.kind} ${owner.id}`)
 
 const isUnder = (owner: string, id: string): boolean => id === owner || id.startsWith(`${owner}.`)
+
+const idOf = (owner: Owner): string | null => (owner.kind === "tend" ? null : owner.id)
 
 const declaredOf = (owner: Owner, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
   ...settings.map((setting) => [setting.id, { owner, label: setting.label, default: setting.default, control: setting.control }] as const),
   ...secrets.map((secret) => [secret.id, { owner, label: secret.label, default: null, control: { kind: "secret" } }] as const),
 ]
 
-export const declarationsOf = (registry: Registry): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
+export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
   const roles = registry.roles().flatMap((info) => {
     const role = registry.role(info.id)
     return role === null ? [] : [role]
@@ -71,6 +73,7 @@ export const declarationsOf = (registry: Registry): { readonly kind: "declared";
     return tool === null ? [] : [tool]
   })
   const all = [
+    ...declaredOf({ kind: "tend" }, own, []),
     ...tools.flatMap((tool) => declaredOf({ kind: "tool", id: tool.id }, tool.settings, tool.secrets)),
     ...roles.flatMap((role) => declaredOf({ kind: "role", id: role.id }, role.settings, role.secrets)),
   ]
@@ -78,7 +81,7 @@ export const declarationsOf = (registry: Registry): { readonly kind: "declared";
   const refusals: string[] = []
   for (const [id, one] of all) {
     const earlier = declared.get(id)
-    if (!isUnder(one.owner.id, id)) refusals.push(`${ownerWords(one.owner)} declares ${id}, outside its own name: name it ${one.owner.id} or ${one.owner.id}.<name>`)
+    if (one.owner.kind !== "tend" && !isUnder(one.owner.id, id)) refusals.push(`${ownerWords(one.owner)} declares ${id}, outside its own name: name it ${one.owner.id} or ${one.owner.id}.<name>`)
     if (earlier !== undefined) refusals.push(`${ownerWords(earlier.owner)} and ${ownerWords(one.owner)} both declare ${id}: one id has one declaration`)
     if (earlier === undefined) declared.set(id, one)
   }
@@ -206,7 +209,7 @@ export const settingsOn = (options: SettingsOptions): Settings => {
     secret: async (owner, id) => {
       const declared = declarationsNow().get(id)
       if (declared === undefined || declared.control.kind !== "secret") return null
-      if (declared.owner.kind !== owner.kind || declared.owner.id !== owner.id) return null
+      if (declared.owner.kind !== owner.kind || idOf(declared.owner) !== idOf(owner)) return null
       return secrets.read(id)
     },
     keepSecret: async (id, value) => {

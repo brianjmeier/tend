@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { GARDENER, RoleId, SettingId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
-import { defineRole, defineTool, type Role, type SettingDeclaration, type Tool } from "../../../../packages/tend/src/declare"
+import { defineRole, defineTool, type Role, type SettingDecl, type SettingDeclaration, type Tool } from "../../../../packages/tend/src/declare"
 import { actionOf, toolOf, ToolId } from "../../../../packages/tend/src/ids"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Registry } from "../registry/index"
@@ -66,7 +66,7 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
 }
 
 const declared = (registry: Registry): Declarations => {
-  const found = declarationsOf(registry)
+  const found = declarationsOf(registry, [])
   if (found.kind !== "declared") throw new Error(`the fixture declarations were refused: ${found.why}`)
   return found.declarations
 }
@@ -122,18 +122,29 @@ describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
     const pr = defineTool({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" } }], secrets: [], publishes: {} })
     const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" } }])
-    const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]))
+    const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]), [])
     expect(found).toEqual({ kind: "refused", why: "the tool pr and the role pr both declare pr.base: one id has one declaration" })
   })
 
   test("an id outside its owner's name is refused, naming the owner and the id", () => {
     const sly: Tool = { ...hours([]), settings: [{ id: id("fence.builder"), label: "Fence", default: null, control: { kind: "json" } }] }
-    const found = declarationsOf(registryOf([sly], [role(GARDENER, ["hours.now"], [])]))
+    const found = declarationsOf(registryOf([sly], [role(GARDENER, ["hours.now"], [])]), [])
     expect(found).toEqual({ kind: "refused", why: "the tool hours declares fence.builder, outside its own name: name it hours or hours.<name>" })
   })
 
+  test("Tend's own setting is declared beside the code's, under no owner's name, and code that declares the same id is refused naming both", async () => {
+    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] } }
+    const taken = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]), [own])
+    expect(taken.kind).toBe("declared")
+    const settings = settingsOn({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], home: HOME, secrets: fakeSecretStore(), homeAlone: [], gardenAlone: [] })
+    expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
+    const gate = defineTool({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }], secrets: [], publishes: {} })
+    const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
+    expect(clash).toEqual({ kind: "refused", why: "Tend and the tool gate both declare gate.safety: one id has one declaration" })
+  })
+
   test("an owner's own name and the names under it are declared", () => {
-    const found = declarationsOf(registryOf([hours([{ id: "hours", label: "Hours", default: true, control: { kind: "toggle" } }])], [role(GARDENER, ["hours.now"], []), builder()]))
+    const found = declarationsOf(registryOf([hours([{ id: "hours", label: "Hours", default: true, control: { kind: "toggle" } }])], [role(GARDENER, ["hours.now"], []), builder()]), [])
     expect(found.kind).toBe("declared")
   })
 })
