@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import type { Json } from "tend"
+import { decodeWith, type Json } from "tend"
 
-import { answer, detail, detailOf, head, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, TEND, type Answered, type Pull } from "./fixtures"
-import { dismissalOf, dismissedByPerson, type PrFacts } from "./facts"
+import { answer, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, TEND, type Answered, type Pull } from "./fixtures"
+import { dismissalOf, dismissedByPerson, keptFacts, type PrFacts } from "./facts"
 
 
 const read = async (answers: readonly Answered[], runs: readonly Json[]): Promise<{ readonly facts: PrFacts; readonly sent: readonly { readonly url: string; readonly body: Json }[] }> => {
@@ -190,5 +190,20 @@ describe("the head and the base", () => {
   test("a head or comment GitHub sent no time for reads as unknown", async () => {
     const { facts } = await read([detail(1, 1)], [])
     expect([facts.headAt, facts.comments[0]?.at]).toEqual([null, null])
+  })
+})
+
+describe("facts kept as github.pulls answers them", () => {
+  test("read back whole from their JSON, so Tend's own code can hand them to another call", async () => {
+    const { facts } = await read([detail(1, 1)], [])
+    const decoded = decodeWith(keptFacts, JSON.parse(JSON.stringify(facts)))
+    expect(decoded).toEqual({ kind: "decoded", value: facts })
+  })
+
+  test("a field missing, or one these facts do not have, is refused", () => {
+    const facts = handFacts({}) as unknown as { readonly [field: string]: Json }
+    const { draft: _dropped, ...missing } = facts
+    expect(decodeWith(keptFacts, missing).kind).toBe("refused")
+    expect(decodeWith(keptFacts, { ...facts, approved: true }).kind).toBe("refused")
   })
 })

@@ -1,4 +1,4 @@
-import { flag, list, text, whole, words, type Decoder, type Json } from "tend"
+import { flag, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
@@ -413,3 +413,46 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     threads: raw.reviewThreads,
   }
 }
+
+const keptAuthor = struct<Author>({ login: text, bot: flag })
+
+const keptReview = struct<Review>({
+  id: text,
+  by: keptAuthor,
+  association: words<Association>(["OWNER", "MEMBER", "COLLABORATOR", "OTHER"]),
+  state: reviewState,
+  head: nullable(text),
+  body: text,
+})
+
+const severity = words<Severity>(["P1", "P2", "P3"])
+
+export const keptFacts: Decoder<PrFacts> = struct<PrFacts>({
+  id: text,
+  number: whole,
+  title: text,
+  url: text,
+  author: keptAuthor,
+  association: words<Association>(["OWNER", "MEMBER", "COLLABORATOR", "OTHER"]),
+  fork: flag,
+  labels: list(text),
+  head: text,
+  headAt: nullable(text),
+  headRef: text,
+  baseRef: text,
+  baseHead: text,
+  defaultBranch: nullable(text),
+  draft: flag,
+  mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+  queuePosition: nullable(whole),
+  autoMerge: flag,
+  ci: nullable(words<Ci>(["green", "red", "running"])),
+  passedChecks: list(text),
+  requestedReviewers: list(text),
+  reviews: list(keptReview),
+  dismissals: list(struct<Dismissal>({ review: text, by: nullable(keptAuthor), was: reviewState })),
+  tend: nullable(text),
+  whole: flag,
+  comments: list(struct<Comment>({ id: text, by: keptAuthor, body: text, at: nullable(text) })),
+  threads: list(struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor })),
+})
