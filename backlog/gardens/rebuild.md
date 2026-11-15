@@ -399,7 +399,8 @@ an Opus builder, then reviewed, run for real and fixed before its commit.
 | `runtime` | Landed: every call goes admit, gate, tool; stores on the state document | A real daemon is stopped and started again and a new Builder reads what the last one stored; a second daemon on the folder is refused (`next/tests/tracer/restart.test.ts`) |
 | `turns` | Landed beside the tracer's thin slice. The daemon's switch onto it is being built | A stand-in program only, until the switch |
 | `link` | Landed | Both ends over the fake pipe only: the real ssh pipe is step 2 |
-| Tools: `messages`, `board`, `tendy`, `pr` (reads and gates) | Being built | |
+| Tools: `messages`, `board`, `tendy` | Landed | Made-up fixtures only |
+| Tool: `pr` (find, view, diff, logs, owes, gates) | Landed | Read this repository's pull requests and a public repository's from GitHub: facts, gates, debts, a 50-page diff and a failing check's log |
 | Tools: `pr` (writes, merge rules), `databases` | Not started. `databases` needs Docker and the Supabase CLI to be checked for real, which waits for a devbox run | |
 | Program adapters (pi, codex, opencode), `models` | Not started. Only recorded traffic can check them: tests run on the Claude subscription alone | |
 
@@ -416,11 +417,12 @@ the module named, or put to Brian.
 | git adapter, by design | A process that already writes inside the clone's own git folder, timed to Tend's calls, can still plant `info/attributes` and a filter together. Git has no switch for that file. The planting is itself a call the gate judges. Not chased further. |
 | `tickets` | Fixtures are hand-written, not recorded. Whether Linear takes a ticket's identifier as `relatedIssueId` needs one real call. |
 | `tunnels` | A tunnel is not closed when the Tendy that opened it ends. |
-| `github` | Reads the first 100 labels, comments and threads of a pull request. Its request budget is not shared with `pr`, because each tool has its own store: decided when `pr` is briefed. |
+| `github` | Reads the first 100 labels, comments and threads of a pull request. Its request budget is not shared with `pr`: `pr` builds on this tool's client and facts by import and reads fresh, counting its requests in its own store. |
+| `pr` | Reads and judgements only: no write, merge, progress comment or claim yet. A diff covers the first 3,000 files and a log read the first 100 checks at the head. A check that is not a GitHub Actions job has no log to read. A change request from someone with no standing in the repository still holds the land gate until a person dismisses it. Threads carry no severity, and not who opened or last answered them. |
 | `runtime` | A write to the state document that fails ends the call as unreachable; it is not kept and tried again. A start made once can start twice if the daemon dies between the start and keeping its key. A tool's `ended` runs only for tools some role picks. A ruling that asks the person is answered as unreachable until asks exist. A request that hangs up does not cancel its call yet. |
 | `turns` | Paging reads the whole rows file once per Tendy, because the files port has no ranged read. The cache of read transcripts is never trimmed. No program switch or compaction on request (they come with `models`). |
 | `link` | No slow, busy or updating state. A large request is not sent again after a reconnect. A line that does not decode is dropped without a trace. After it has proved itself a lane may send a line of any size. The near end says whether the person asked, and the far end believes it: both machines are the person's. |
-| `safety-rules` | It reads no git config, hooks or submodules on disk, so read-only git passes only under a saved decision. A wrapper it does not know (`bash -c`, `sudo`, `ssh`) is judged as the command itself, never by what it runs. The starter rules file is not written. Push branch checks and GitHub write detection are not carried. |
+| `safety-rules` | It reads no git config, hooks or submodules on disk, so read-only git passes only under a saved decision. A wrapper it does not know (`bash -c`, `sudo`, `ssh`) is judged as the command itself, never by what it runs. The starter rules file is not written. Push branch checks and GitHub write detection are not carried. A command bash and sh read differently (`&>` or `>&` aimed at a file) can turn a deny into a review; it is never allowed. |
 | SDK | A tool's test cannot script what `push` and `squash` answer. Inside `defineTool`, an input written `{ type: "string", description }` types as `never` in its call; tools write the bare `"string"` and say what it means in `says`. |
 
 ## The app, slice by slice
