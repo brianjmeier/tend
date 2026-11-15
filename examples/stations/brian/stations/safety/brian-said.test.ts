@@ -40,7 +40,7 @@ const pressOf = (sessionId: string): GatedCall => ({
 });
 const shellOf = (sessionId: string): GatedCall => ({ ...pressOf(sessionId), door: "claude-code", kind: "shell", tool: "Bash", subject: "curl https://example.com", input: {}, policy: null });
 
-const world = (files: { failingPrompts?: boolean } = {}) => {
+const world = (files: { failingPrompts?: boolean; decisions?: string } = {}) => {
 	let ids = 0;
 	let now = 0;
 	let timerIds = 0;
@@ -53,7 +53,7 @@ const world = (files: { failingPrompts?: boolean } = {}) => {
 	const station = createSafetyStation(local({ terminal: zellij() }), { reviewerRoute: null, legacyLadderPath: "/reviewers.json", rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, decisionsPath: "/decisions.json", backlogItemsPath: "/backlog/items.json", home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
-		files: { read: async () => null, write: async () => {}, list: async () => null },
+		files: { read: async (path) => (path === "/decisions.json" ? files.decisions ?? null : null), write: async () => {}, list: async () => null },
 		held: new Map(),
 		transcripts: new Map(),
 		checkerHooks: ["check", "gated"],
@@ -240,6 +240,41 @@ describe("Brian's word given in another session", () => {
 		expect(await asked).toMatchObject({ said: true });
 		await made.asAgent(made.reviewerOf(child.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Brian asked the parent." });
 		expect(await call.verdict).toMatchObject({ allow: true });
+	});
+
+	const LOCAL_WORK = { id: "dec-ee9cad06", text: "Local fictional work in a Worker's own clone.", expiresAt: "1970-01-08T00:00:00.000Z", scope: "everyone", proposedBy: "lead-1", savedAt: "1970-01-01T00:00:00.000Z", revokedAt: null };
+	const delegatedRefusedByParent = async (decisions: readonly object[]) => {
+		const made = world({ decisions: JSON.stringify({ decisions }) });
+		const child = { sessionId: "sess-ffa51024-c6a8", callsign: "ruby-moth", station: "workers", parentId: ORGANIZER.sessionId };
+		await made.gated([gatedAs(ORGANIZER), gatedAs(child)]);
+		await organizerSpoke(made, [said("user", "look at the queue")]);
+		const call = await made.judge({ ...shellOf(child.sessionId), caller: { stationId: "workers", displayName: "ruby-moth", refs: [] }, subject: "git status --short" }, [said("user", "Goal: reset #4106's local round.")]);
+		const asked = made.asAgent(made.reviewerOf(child.sessionId), "askBrianSaid", { check: "chk-2", session: ORGANIZER.sessionId, claim: "resume #4106's local round" });
+		await made.settle();
+		await made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), said: false, reason: "No fresh line about it." });
+		expect(await asked).toMatchObject({ said: false });
+		return { made, call };
+	};
+
+	test("a delegated Worker's call a listed decision covers is allowed on that decision, even when the delegating session's reviewer says false", async () => {
+		const { made, call } = await delegatedRefusedByParent([LOCAL_WORK]);
+		expect(made.lastTo(made.reviewerOf("sess-ffa51024-c6a8"))).toContain("Decisions come first.");
+		await made.asAgent(made.reviewerOf("sess-ffa51024-c6a8"), "verdict", { check: "chk-2", allow: true, reason: "Read-only status in its own clone.", decision: LOCAL_WORK.id });
+		expect(await call.verdict).toEqual({ allow: true, reason: "Decision dec-ee9cad06: Read-only status in its own clone." });
+	});
+
+	test("with no listed decision covering the call, the delegating session's false still refuses it", async () => {
+		const { made, call } = await delegatedRefusedByParent([]);
+		await made.asAgent(made.reviewerOf("sess-ffa51024-c6a8"), "verdict", { check: "chk-2", allow: true, reason: "Read-only status in its own clone." });
+		const verdict = await call.verdict;
+		expect(verdict).toMatchObject({ allow: false });
+		expect(verdict.reason).toContain("sandy-bear (sess-d6f9f3d6-248a)");
+	});
+
+	test("a decision id the check did not list does not rescue a call the delegating session's reviewer said false to", async () => {
+		const { made, call } = await delegatedRefusedByParent([]);
+		await made.asAgent(made.reviewerOf("sess-ffa51024-c6a8"), "verdict", { check: "chk-2", allow: true, reason: "Read-only status in its own clone.", decision: LOCAL_WORK.id });
+		expect(await call.verdict).toMatchObject({ allow: false });
 	});
 
 	const PROPOSAL = "Two things from the queue:\n1. Re-arm auto-merge on the ready PRs. I'd also add a standing rule: whoever undrafts or retargets a PR re-arms its auto-merge.\n2. File a Tend report about the dropped auto-merge.\nWant me to do either?";

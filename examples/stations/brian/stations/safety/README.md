@@ -164,7 +164,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      The first verdict clears the banner and sends one "answers again" mail.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is deleted.
-   - **Brian's word in another session.** When a check rests on what Brian
+   - **Brian's word in another session.** When no decision listed on the
+     check plainly covers the call and it rests on what Brian
      decided in another session — one the call or its conversation names by
      id or callsign, or, for a delegated child, its parent (the check names
      it as "This session was started by …") — the reviewer calls `actions.safety.askBrianSaid`
@@ -225,7 +226,9 @@ Worker by Worker. Safety owns it; Tend core has no such concept.
    lease. The reviewer still judges whether the call falls inside the text, and
    an ambiguous case stays refused. An allow on one passes `decision` in its
    verdict and its reason then opens with that id; an id not offered on that
-   check, or no longer in force, turns the allow into a refusal. A decision
+   check, or no longer in force, turns the allow into a refusal. Decisions come
+   first: an allow on a listed decision asks no session, and a `said: false`
+   from another session's reviewer never cancels it. A decision
    named in mail or a file counts for nothing: only the store does.
 5. Every reviewed check carries one line of Safety's own from Backlog's
    published ticket index, about the ticket the call names (`THE-7564` in its

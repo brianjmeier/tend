@@ -503,7 +503,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				run: async (tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
 					const answerer = agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks.");
 					const answered = await decisions.verdictOf(input, seams.held.get(input.check)?.offered ?? []);
-					reviewer.verdict(answerer, brianSaid.verdictOf(answered), ctx.sessions);
+					reviewer.verdict(answerer, answered.decision === undefined ? brianSaid.verdictOf(answered) : answered, ctx.sessions);
 					brianSaid.settled(input.check);
 					await reviewer.flushOutage(tend);
 					return {};

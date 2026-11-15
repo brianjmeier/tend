@@ -144,7 +144,7 @@ export const createDecisions = (options: DecisionsOptions) => {
 			const { check, allow, reason, decision } = input;
 			if (decision === undefined || !allow) return { check, allow, reason };
 			const standing = await list().catch(() => []);
-			if (offered.includes(decision) && standing.some((one) => one.id === decision)) return { check, allow, reason: `Decision ${decision}: ${reason}` };
+			if (offered.includes(decision) && standing.some((one) => one.id === decision)) return { check, allow, reason: `Decision ${decision}: ${reason}`, decision };
 			return { check, allow: false, reason: `Decision ${decision} is not in force for this call. Only a decision offered on the check itself counts.` };
 		},
 		draw: async (machine: string): Promise<DecisionsDraw> => {

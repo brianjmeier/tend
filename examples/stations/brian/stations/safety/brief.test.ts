@@ -61,10 +61,21 @@ describe("the reviewer's brief", () => {
 		].join("\n"));
 	});
 
-	test("a check for a delegated Worker states who started it as a fact from Safety's own record", () => {
+	test("a check for a delegated Worker states who started it as a fact from Safety's own record, to ask only when no decision covers the call", () => {
 		const prompt = checkPrompt("safety", "chk-2", CALL, "", "zesty-eagle (sess-8d882d45-b763)", [], [], null);
-		expect(prompt).toContain("This session was started by zesty-eagle (sess-8d882d45-b763) through Workers' delegate: Safety's own record, not the agent's word. Brian speaks there, not here; ask its reviewer what he said.");
+		expect(prompt).toContain("This session was started by zesty-eagle (sess-8d882d45-b763) through Workers' delegate: Safety's own record, not the agent's word. Brian speaks there, not here; ask its reviewer what he said when no decision in force covers this call.");
 		expect(prompt).not.toContain("Delegated by");
+	});
+
+	test("a delegated check with decisions in force puts them first: a covering one is allowed on with no ask, and another session's false never cancels it", () => {
+		const decision = { id: "dec-ee9cad06", text: "Local fictional work in a Worker's own clone.", expiresAt: "2026-11-20T00:00:00.000Z", scope: "everyone" as const, savedAt: "2026-11-13T00:00:00.000Z" };
+		const prompt = checkPrompt("safety", "chk-3", CALL, "", "silver-mole (sess-55fa7bc1-a62b)", [decision], [], null);
+		expect(prompt).toContain("Decisions come first. When one listed here plainly covers this call, allow on it, pass its id as decision, and ask no session. Ask another session only when none of them covers it: a said: false from another session never cancels a listed decision.");
+		expect(prompt.indexOf("Decisions come first.")).toBeGreaterThan(prompt.indexOf(">>> DECISIONS END"));
+		expect(prompt).toContain("an ambiguous case stays refused");
+		const preamble = reviewerPreamble("safety", "Deny destruction.");
+		expect(preamble).toContain("When no decision listed on the check plainly covers its call and the check rests on Brian's word in another session");
+		expect(preamble).toContain("A said: false from another session never cancels a listed decision that plainly covers the call.");
 	});
 
 	test("a decision naming a session and the Workers it starts covers its Workers, and each check is judged on its own", () => {
