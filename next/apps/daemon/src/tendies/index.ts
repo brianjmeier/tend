@@ -53,6 +53,7 @@ export type TendiesOptions = {
   readonly runs: Pick<Runs, "launch" | "end" | "live">
   readonly conversations: Pick<Conversations, "of" | "said" | "events">
   readonly forget: (tendy: TendyId) => Promise<void>
+  readonly elsewhere: () => readonly RosterEntry[]
   readonly touched: () => void
   readonly report: Report
 }
@@ -60,6 +61,7 @@ export type TendiesOptions = {
 export type Tendies = {
   readonly home: TendyId
   start(start: TendyStart, by: Hand): Promise<Answer>
+  startFromHome(start: TendyStart, by: Hand, supervisors: readonly RoleId[]): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -113,6 +115,8 @@ type Ended = {
 }
 
 type Kept = Live | Ended
+
+type Asked = { readonly kind: "here" } | { readonly kind: "home"; readonly supervisors: readonly RoleId[] }
 
 type Index = { readonly named: number; readonly ids: readonly TendyId[] }
 
@@ -220,7 +224,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: number, report: Report): Tendies => {
-  const { world, writer, registry, program, models, runs, conversations, forget, touched, machine } = options
+  const { world, writer, registry, program, models, runs, conversations, forget, elsewhere, touched, machine } = options
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
@@ -270,19 +274,19 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, supervisors: entry.supervisors, state: state(entry.id) })
 
-  const startRefusal = (start: TendyStart): Refusal | null => {
+  const startRefusal = (start: TendyStart, asked: Asked): Refusal | null => {
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
     const role = registry().role(start.role)
     if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}`)
     if (role.supervises.length > 0) return refusal("denied", `${start.role} supervises, so it is picked with tendies.supervise and never worn by a Tendy`)
-    const parent = live(start.parent)
-    if (!isLive(parent)) return parent.refusal
+    const parent = asked.kind === "here" ? live(start.parent) : null
+    if (parent !== null && !isLive(parent)) return parent.refusal
     if (start.machine !== machine) return refusal("unreachable", `${start.machine} is another machine; starting a Tendy there is not wired yet`)
     return null
   }
 
-  const start = async (start: TendyStart, by: Hand): Promise<Answer> => {
-    const refusing = startRefusal(start)
+  const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
+    const refusing = startRefusal(start, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -300,7 +304,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
       brief: start.brief,
       conversation: null,
       routes: { home: spawn.route, on: spawn.route },
-      supervisors: role.supervisedBy,
+      supervisors: asked.kind === "here" ? role.supervisedBy : [...new Set(asked.supervisors)],
     }
     launching.set(entry.id, entry)
     const launched = await runs.launch({ tendy: entry.id, skills: role.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null })
@@ -324,6 +328,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     touched()
     return done("started", entry.id)
   }
+
+  const start = (start: TendyStart, by: Hand): Promise<Answer> => started(start, by, { kind: "here" })
+
+  const startFromHome = (start: TendyStart, by: Hand, supervisors: readonly RoleId[]): Promise<Answer> => started(start, by, { kind: "home", supervisors })
 
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
@@ -401,7 +409,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     if (!isLive(entry)) return entry
     const denied = mayEnd(entry, by)
     if (denied !== null) return refused("denied", denied)
-    const under = alive().filter((one) => one.parent === tendy)
+    const under = [...alive(), ...elsewhere()].filter((one) => one.parent === tendy)
     if (under.length > 0) return refused("invalid", `${entry.name} has Tendies under it that have not ended: ${under.map((one) => one.name).join(", ")}`)
     if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: end it once it has started`)
     ending.add(tendy)
@@ -497,7 +505,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     await serial
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, worktree: null, state: state(entry.id), helping: null })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: null, state: state(entry.id), helping: null })
 
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
@@ -514,6 +522,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   return {
     home,
     start,
+    startFromHome,
     say,
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,

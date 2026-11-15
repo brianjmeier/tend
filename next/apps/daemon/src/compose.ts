@@ -206,6 +206,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       await choices.forget(tendy)
       await settings.forget(tendy)
     },
+    elsewhere: () => [],
     touched: changes.touch,
     report,
   })

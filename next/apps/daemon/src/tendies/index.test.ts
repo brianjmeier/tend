@@ -15,6 +15,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { conversations, type Conversations } from "../turns/index"
 import type { Role } from "../../../../packages/tend/src/declare"
+import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { openTendies, type OpenedTendies, type Tendies } from "./index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
@@ -54,9 +55,9 @@ type Bench = {
   stop(): Promise<void>
 }
 
-type Setup = { readonly machine: MachineId; readonly can: Capabilities; readonly fence: Fence; readonly name: ProgramName; readonly names: boolean; readonly registry: Registry }
+type Setup = { readonly machine: MachineId; readonly can: Capabilities; readonly fence: Fence; readonly name: ProgramName; readonly names: boolean; readonly registry: Registry; readonly elsewhere: readonly RosterEntry[] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, registry: REGISTRY }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, registry: REGISTRY, elsewhere: [] }
 
 const unnamed = (program: FakeProgram): FakeProgram => ({
   ...program,
@@ -104,6 +105,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       forgotten.push(tendy)
       await choices.forget(tendy)
     },
+    elsewhere: () => setup.elsewhere,
     touched,
     report: (what, error) => {
       throw new Error(`${what}: ${String(error)}`)
@@ -208,6 +210,29 @@ describe("the roster", () => {
     const elsewhere = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
     expect(b.roster.lines().map((one) => [one.id, one.machine])).toEqual([[b.roster.home, devbox], [started, devbox]])
     expect(kindOf(elsewhere)).toBe("unreachable")
+    await b.stop()
+  })
+
+  test("a roster entry names the machine its record was started on, not the machine of the daemon that reads it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const devbox = "devbox" as MachineId
+    const first = await bench(fake, { ...OPEN, machine: devbox })
+    const started = startedTendy(await first.roster.start({ role: BUILDER, parent: first.roster.home, brief: "", machine: devbox }, PERSON))
+    await first.stop()
+    const again = await bench(fake)
+    expect(again.roster.roster().entries.map((entry) => [entry.id, entry.machine])).toEqual([[again.roster.home, devbox], [started, devbox]])
+    await again.stop()
+  })
+
+  test("a start Home forwards here is not checked against a parent this roster does not hold: it is kept as given, with the supervisors Home sent as its own", async () => {
+    const devbox = "devbox" as MachineId
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: devbox })
+    const away = TendyId.spelled("t-on-home")
+    const started = startedTendy(await b.roster.startFromHome({ role: BUILDER, parent: away, brief: "", machine: devbox }, PERSON, [SAFETY, SAFETY]))
+    const checked = await b.roster.start({ role: BUILDER, parent: away, brief: "", machine: devbox }, PERSON)
+    const line = b.roster.lines().find((one) => one.id === started)!
+    expect([line.parent, line.machine, line.supervisors, [...b.roster.picks()].find(([id]) => id === started)?.[1], kindOf(checked)]).toEqual([away, devbox, [SAFETY], [SAFETY], "unknown"])
+    expect(b.roster.hosting(started)).toMatchObject({ kind: "hosting", hosting: { supervised: true } })
     await b.stop()
   })
 
@@ -457,6 +482,17 @@ describe("ending a Tendy", () => {
     const afterChild = await b.roster.end(lead, PERSON)
     expect([kindOf(byOther), kindOf(home), kindOf(byLead), kindOf(afterChild)]).toEqual(["denied", "denied", "done", "done"])
     expect(withChild).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder 1 has Tendies under it that have not ended: builder 3" } })
+    await b.stop()
+  })
+
+  test("a Tendy with Tendies under it on another machine is refused naming them, as for its own", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const lead = await builderUnder(first, first.roster.home)
+    await first.stop()
+    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "builder 9", role: BUILDER, parent: lead, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null }
+    const b = await bench(fake, { ...OPEN, elsewhere: [far] })
+    expect(await b.roster.end(lead, PERSON)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder 1 has Tendies under it that have not ended: builder 9" } })
     await b.stop()
   })
 })
