@@ -8,7 +8,9 @@ export type Caller = { readonly kind: "app" } | { readonly kind: "tendy"; readon
 
 export type Opens = "app" | "tendy"
 
-export type Read<T> = { readonly kind: "read"; readonly answer: T } | { readonly kind: "refused"; readonly error: "unknown" | "gone"; readonly why: string }
+export type ReadError = "unknown" | "gone" | "machine"
+
+export type Read<T> = { readonly kind: "read"; readonly answer: T } | { readonly kind: "refused"; readonly error: ReadError; readonly why: string }
 
 export type Handler = {
   readonly name: ProcedureName
@@ -36,9 +38,9 @@ export type ServeOptions = {
   readonly closing: AbortSignal
 }
 
-export type ErrorKind = "invalid" | "unauthorized" | "unknown" | "unwired" | "gone"
+export type ErrorKind = "invalid" | "unauthorized" | "unknown" | "unwired" | "gone" | "machine"
 
-const STATUS: Readonly<Record<ErrorKind, number>> = { invalid: 400, unauthorized: 401, unknown: 404, unwired: 404, gone: 410 }
+const STATUS: Readonly<Record<ErrorKind, number>> = { invalid: 400, unauthorized: 401, unknown: 404, unwired: 404, gone: 410, machine: 503 }
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 

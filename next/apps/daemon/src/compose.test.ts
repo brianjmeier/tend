@@ -1083,7 +1083,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([kindOfBody(ended.body), kindOfBody(later.body), kindOfBody(afterList.body), lines.map((one) => one.id)]).toEqual(["done", "refused gone", "refused gone", [home, lead]])
   })
 
-  test("with devbox's daemon gone, a verb on its Tendy answers the machine refusal naming devbox and the procedure, and Home still lists it", async () => {
+  test("with devbox's daemon gone, a verb on its Tendy answers the machine refusal naming devbox and the procedure, a read of it answers 503 as a machine that did not answer, and Home still lists it", async () => {
     const pair = await linkedPair()
     const home = await homeOf(pair.home)
     const far = await startOn(pair.home, home, "devbox")
@@ -1091,10 +1091,12 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     await pair.stopFar()
     await until(async () => (await rpc(pair.home, "machines.links", pair.home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
     const said = (await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "are you there?" })).body as unknown as Answer
+    const hosting = await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far })
     const lines = await linesOf(pair.home)
     await pair.home.stop()
     const fault = said.kind === "refused" && said.refusal.kind.kind === "machine" ? said.refusal.kind.fault : null
     expect([fault?.id, fault?.procedure, lines.map((one) => one.id)]).toEqual(["devbox", "tendies.say", [home, far]])
+    expect([hosting.status, hosting.body]).toEqual([503, { error: { kind: "machine", why: "the link to devbox is down, so tendies.hosting got no answer" } }])
   })
 
   test("a start naming a machine Home does not link is refused naming it and the closest, and nothing is started", async () => {

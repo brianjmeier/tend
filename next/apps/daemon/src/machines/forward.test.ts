@@ -118,6 +118,15 @@ describe("every verb on a Tendy runs on the machine that hosts it", () => {
     expect([fault?.kind, fault?.why]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.say", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so tendies.say got no answer"])
     b.life.abort()
   })
+
+  test("a read that cannot reach devbox says so in its error frame, as a machine that is down and not a Tendy that is unknown", async () => {
+    const b = bench()
+    b.pipe.cut(devbox)
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    await settle()
+    expect(await run(b, "tendies.hosting", { tendy: FAR })).toEqual({ kind: "refused", error: "machine", why: "the link to devbox is down, so tendies.hosting got no answer" })
+    b.life.abort()
+  })
 })
 
 describe("tendies.start runs on the machine it names", () => {

@@ -27,7 +27,7 @@ import {
 import { refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
-import { reading, type Handler, type Read } from "../serve/index"
+import { reading, type Handler, type Read, type ReadError } from "../serve/index"
 import type { Procedure } from "./far"
 
 export const TENDY_VERBS = [
@@ -79,12 +79,17 @@ const PERSON: Hand = { kind: "person" }
 
 const IN_ANSWER: ReadonlySet<string> = new Set<TendyVerb>(["tendies.say", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.supervise", "settings.write"])
 
-export const refusedAs = <N extends TendyVerb>(name: N, refusing: Refusal): Read<AnswerOf<N>> => {
-  if (IN_ANSWER.has(name)) return { kind: "read", answer: { kind: "refused", refusal: refusing } as AnswerOf<N> }
-  return { kind: "refused", error: refusing.kind.kind === "gone" ? "gone" : "unknown", why: refusing.why }
+const errorOf = (refusing: Refusal): ReadError => {
+  if (refusing.kind.kind === "gone") return "gone"
+  return refusing.kind.kind === "machine" ? "machine" : "unknown"
 }
 
-const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<"unknown" | "gone">(["unknown", "gone"]), why: text } })
+export const refusedAs = <N extends TendyVerb>(name: N, refusing: Refusal): Read<AnswerOf<N>> => {
+  if (IN_ANSWER.has(name)) return { kind: "read", answer: { kind: "refused", refusal: refusing } as AnswerOf<N> }
+  return { kind: "refused", error: errorOf(refusing), why: refusing.why }
+}
+
+const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine"]), why: text } })
 
 const reasonOf = (link: Link, why: string): MachineReason => {
   const state = link.state()

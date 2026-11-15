@@ -12,6 +12,7 @@ const APP = "app-credential"
 const TENDY_TOKEN = "tendy-credential"
 const BUILDER = TendyId.spelled("t-builder")
 const GONE = TendyId.spelled("t-gone")
+const AWAY = TendyId.spelled("t-away")
 
 const DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [] }
 
@@ -28,6 +29,7 @@ const made = () => {
       procedure("roles.list", "app", async () => []),
       reading("tendies.state", "app", async (input): Promise<Read<WorkState>> => {
         if (input.tendy === BUILDER) return { kind: "read", answer: { kind: "idle" } }
+        if (input.tendy === AWAY) return { kind: "refused", error: "machine", why: "the link to devbox is down, so tendies.state got no answer" }
         return input.tendy === GONE ? { kind: "refused", error: "gone", why: "builder 2 has ended" } : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is on the roster` }
       }),
       procedure("tools.call", "tendy", async (input, as, signal) => {
@@ -110,12 +112,13 @@ describe("the door", () => {
     expect([answer, calls]).toEqual([{ status: 200, body: { kind: "done", done: { items: ["jam"] } } }, [`${BUILDER} shelf.peek`]])
   })
 
-  test("a read answers what it found, and says in an error frame that what was asked about is unknown or gone", async () => {
+  test("a read answers what it found, and says in an error frame that what was asked about is unknown, gone, or on a machine that did not answer", async () => {
     const { door } = made()
     const ask = async (tendy: string) => read(await door(arrived("POST", "/v1/rpc/tendies.state", APP, JSON.stringify({ tendy }))))
-    expect([await ask(BUILDER), await ask(GONE), await ask("t-nobody")]).toEqual([
+    expect([await ask(BUILDER), await ask(GONE), await ask(AWAY), await ask("t-nobody")]).toEqual([
       { status: 200, body: { kind: "idle" } },
       { status: 410, body: { error: { kind: "gone", why: "builder 2 has ended" } } },
+      { status: 503, body: { error: { kind: "machine", why: "the link to devbox is down, so tendies.state got no answer" } } },
       { status: 404, body: { error: { kind: "unknown", why: "no Tendy t-nobody is on the roster" } } },
     ])
   })
