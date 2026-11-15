@@ -1,0 +1,221 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { resolve } from "node:path"
+
+import { answerOf, isRefused, lineOf, type Refused } from "../../packages/client/src/index"
+import { lines } from "../../packages/programs/src/claude-code/lines"
+import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
+import type { Tendy } from "../../packages/view/src/index"
+
+const MAIN = resolve(import.meta.dir, "../../apps/daemon/src/main.ts")
+const CODE = resolve(import.meta.dir, "../acceptance/code")
+const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
+const ORIGIN = "http://tend.local"
+const SAID = "put jam on the shelf"
+
+const PROGRAM = `#!/bin/sh
+printf '%s' "$TEND_TENDY_TOKEN" > token
+printf '%s' "$$" > pid
+printf '%s\\n' "$@" > args
+exec "${process.execPath}" "${STAND_IN}" "$@"
+`
+
+type Sent = { readonly status: number; readonly body: unknown }
+
+type Seen = {
+  readonly health: Sent
+  readonly home: TendyId | null
+  readonly started: TendyId | null
+  readonly shown: Tendy | null
+  readonly said: AnswerOf<"tendies.say"> | Refused
+  readonly rows: readonly TranscriptRow[]
+  readonly runs: readonly string[]
+  readonly tokenInArgs: boolean
+  readonly peek: Sent
+  readonly count: Sent
+  readonly refused: readonly number[]
+  readonly aliveBefore: readonly boolean[]
+  readonly aliveAfter: readonly boolean[]
+  readonly exit: number
+  readonly socketLeft: boolean
+}
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const gone = async (pid: number): Promise<boolean> => {
+  for (let tries = 0; tries < 200 && alive(pid); tries += 1) await Bun.sleep(10)
+  return !alive(pid)
+}
+
+const exists = (path: string): Promise<boolean> =>
+  stat(path).then(
+    () => true,
+    () => false,
+  )
+
+const traced = async (root: string): Promise<Seen> => {
+  const under = `${root}/u`
+  const socket = `${under}/tend.sock`
+  const program = `${root}/program`
+  await writeFile(program, PROGRAM)
+  await chmod(program, 0o755)
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  try {
+    const told = lines(daemon.stdout)
+    const first = await told.next()
+    if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
+
+    const send = async (method: "GET" | "POST", path: string, credential: string | null, body: unknown): Promise<Sent> => {
+      const response = await fetch(`${ORIGIN}${path}`, {
+        unix: socket,
+        method,
+        headers: { ...(credential === null ? {} : { authorization: `Bearer ${credential}` }), ...(method === "POST" ? { "content-type": "application/json" } : {}) },
+        ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+      })
+      const text = await response.text()
+      return { status: response.status, body: text === "" ? null : JSON.parse(text) }
+    }
+    const app = await readFile(`${under}/credentials/app`, "utf8")
+    const call = async <N extends ProcedureName>(name: N, input: InputOf<N>): Promise<AnswerOf<N> | Refused> => {
+      const sent = await send("POST", `/v1/rpc/${name}`, app, input)
+      return answerOf(name, sent.status, sent.body)
+    }
+
+    const stopStream = new AbortController()
+    const stream = await fetch(`${ORIGIN}/v1/data/stream`, { unix: socket, headers: { authorization: `Bearer ${app}` }, signal: stopStream.signal })
+    const changes = lines(stream.body!)
+    let tendies: readonly Tendy[] = []
+    const change = async (): Promise<void> => {
+      const next = await changes.next()
+      if (next.done) throw new Error("the data stream ended")
+      const line = lineOf(next.value)
+      if (line.kind === "broken") throw new Error(`the data stream sent a line the app cannot read: ${line.why}`)
+      tendies = line.data.tendies
+    }
+    const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
+      let value = await read()
+      while (!done(value)) {
+        await change()
+        value = await read()
+      }
+      return value
+    }
+
+    const health = await send("GET", "/v1/health", null, null)
+    await change()
+    const home = tendies.find((tendy) => tendy.parent === null)?.id ?? null
+    if (home === null) throw new Error("the data stream shows no Tendy in Home")
+    const answer = await call("tendies.start", { role: RoleId.spelled("builder"), parent: home, brief: "", machine: "local" })
+    const started = isRefused(answer) ? null : startedBy(answer)
+    if (started === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
+    const shown = await until(async () => tendies.find((tendy) => tendy.id === started) ?? null, (tendy) => tendy !== null)
+
+    const said = await call("tendies.say", { tendy: started, words: SAID })
+    const rows = await until(
+      async () => {
+        const read = await call("tendies.transcript", { tendy: started })
+        return isRefused(read) ? [] : read
+      },
+      (read) => read.some((row) => row.kind === "agent"),
+    )
+
+    const work = `${under}/work/${started}`
+    const token = await readFile(`${work}/token`, "utf8")
+    const args = await readFile(`${work}/args`, "utf8")
+    const programPid = Number(await readFile(`${work}/pid`, "utf8"))
+    const children = Bun.spawnSync(["pgrep", "-P", String(programPid)]).stdout.toString().trim().split("\n").filter((pid) => pid !== "").map(Number)
+    const pids = [programPid, ...children]
+
+    const peek = await send("POST", "/v1/rpc/tools.call", token, { call: "shelf.peek", input: {} })
+    const count = await send("POST", "/v1/rpc/tools.call", token, { call: "shelf.count", input: {} })
+    const refused = await Promise.all([
+      send("POST", "/v1/rpc/tendies.list", null, {}),
+      send("POST", "/v1/rpc/tendies.list", "0".repeat(64), {}),
+      send("POST", "/v1/rpc/tendies.list", token, {}),
+      send("GET", "/v1/data/stream", token, null),
+      send("POST", "/v1/rpc/tools.call", app, { call: "shelf.peek", input: {} }),
+      send("POST", "/v1/mcp", null, { jsonrpc: "2.0", id: 1, method: "ping" }),
+    ])
+    const runs = await readdir(`${under}/runs`)
+    const aliveBefore = pids.map(alive)
+
+    stopStream.abort()
+    daemon.kill("SIGTERM")
+    const exit = await daemon.exited
+    return {
+      health,
+      home,
+      started,
+      shown,
+      said,
+      rows,
+      runs,
+      tokenInArgs: token === "" || args.includes(token),
+      peek,
+      count,
+      refused: refused.map((one) => one.status),
+      aliveBefore,
+      aliveAfter: await Promise.all(pids.map(async (pid) => !(await gone(pid)))),
+      exit,
+      socketLeft: await exists(socket),
+    }
+  } finally {
+    daemon.kill("SIGKILL")
+  }
+}
+
+describe("the tracer: a daemon, a program and its helper as real processes", () => {
+  let root = ""
+  let seen: Seen
+
+  beforeAll(async () => {
+    root = await mkdtemp(`${tmpdir()}/tend-tracer-`)
+    seen = await traced(root)
+  }, 30_000)
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  test("the daemon answers health", () => {
+    expect(seen.health).toMatchObject({ status: 200, body: { status: "ready" } })
+  })
+
+  test("a Builder started under Home is answered by its Tendy, and the data stream shows it under Home wearing builder", () => {
+    expect(seen.started).not.toBeNull()
+    expect([seen.shown?.parent, seen.shown?.role]).toEqual([seen.home, RoleId.spelled("builder")])
+  })
+
+  test("the person's words reach the program: the transcript holds them once, a shelf.put that is done, and the agent's words once, from one run", () => {
+    expect(seen.said).toMatchObject({ kind: "done" })
+    expect(seen.rows).toEqual([
+      { kind: "person", words: SAID },
+      { kind: "tool", tool: "shelf.put", outcome: "done" },
+      { kind: "agent", words: "I put jam on the shelf." },
+    ])
+    expect(seen.runs).toHaveLength(1)
+  })
+
+  test("the program's tool call went through the helper as that Tendy: its credential, never an argument, peeks the jam and is denied a call its role does not pick", () => {
+    expect(seen.tokenInArgs).toBe(false)
+    expect(seen.peek).toEqual({ status: 200, body: { kind: "done", done: { items: ["jam"] } } })
+    expect(seen.count).toMatchObject({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "denied" } } } })
+  })
+
+  test("no credential, one the daemon never drew, a Tendy's on the app's routes and the app's on a Tendy's are all refused", () => {
+    expect(seen.refused).toEqual([401, 401, 401, 401, 401, 401])
+  })
+
+  test("stopping the daemon ends the program and its helper and removes the socket", () => {
+    expect(seen.aliveBefore).toEqual([true, true])
+    expect([seen.exit, seen.aliveAfter, seen.socketLeft]).toEqual([0, [false, false], false])
+  })
+})

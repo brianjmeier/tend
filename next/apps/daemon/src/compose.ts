@@ -72,8 +72,6 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const credential = `${under}/credentials/app`
   const app = new Uint8Array(CREDENTIAL_BYTES)
   world.random.fill(app)
-  await world.files.createDirAll(under)
-  await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
 
   const changes = pulse()
   const said = turns(callOf(registry), changes.touch)
@@ -118,5 +116,6 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     closing.abort()
     await listening.listener.close()
   })
+  await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
   return { kind: "running", socket, credential }
 }
