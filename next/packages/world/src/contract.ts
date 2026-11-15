@@ -20,6 +20,7 @@ import {
   type Piped,
   type Processes,
   type Random,
+  type Sockets,
 } from "./index"
 
 const STEP = 20
@@ -443,6 +444,72 @@ export const httpContract = (adapter: string, make: () => HttpSubject): void => 
       expect(await settled(stalled)).toBe(false)
       deadline.abort("past its deadline")
       await expect(stalled).rejects.toBe("past its deadline")
+    })
+  })
+}
+
+export type SocketsSubject = {
+  readonly sockets: Sockets
+  readonly http: Http
+  readonly folder: string
+}
+
+const onSocket = (socket: string, method: "GET" | "POST", path: string, body: string) => ({
+  method,
+  url: `http://tend${path}`,
+  socket,
+  headers: [["x-tend", "1"]] as const,
+  body: bytes(body),
+})
+
+export const socketsContract = (adapter: string, make: () => Promise<SocketsSubject>): void => {
+  describe(`${adapter} sockets`, () => {
+    test("a send to a listening socket round-trips: the server sees the request, the sender its answer", async () => {
+      const { sockets, http, folder } = await make()
+      const socket = `${folder}/round.sock`
+      const seen: string[] = []
+      const listening = await sockets.listen(socket, async (arrived) => {
+        seen.push(`${arrived.method} ${arrived.path} ${arrived.headers.find(([name]) => name === "x-tend")?.[1]} ${text(arrived.body)}`)
+        return { kind: "whole", status: 201, headers: [["x-said", "back"]], body: bytes(`got ${text(arrived.body)}`) }
+      })
+      if (listening.kind !== "listening") throw new Error(`the socket was not listened on: ${listening.why}`)
+      const answer = await http.send(onSocket(socket, "POST", "/v1/echo", "hi"), null)
+      await listening.listener.close()
+      if (answer.kind !== "response") throw new Error(`the send was not answered: ${answer.kind}`)
+      expect([answer.status, answer.headers.find(([name]) => name === "x-said")?.[1], text(answer.body), seen]).toEqual([201, "back", "got hi", ["POST /v1/echo 1 hi"]])
+    })
+
+    test("an answer served as lines reaches the sender whole once its lines end", async () => {
+      const { sockets, http, folder } = await make()
+      const socket = `${folder}/lines.sock`
+      const lines = async function* () {
+        yield bytes("one\n")
+        yield bytes("two\n")
+      }
+      const listening = await sockets.listen(socket, async () => ({ kind: "lines", status: 200, headers: [], lines: lines() }))
+      if (listening.kind !== "listening") throw new Error(`the socket was not listened on: ${listening.why}`)
+      const answer = await http.send(onSocket(socket, "GET", "/v1/lines", ""), null)
+      await listening.listener.close()
+      if (answer.kind !== "response") throw new Error(`the send was not answered: ${answer.kind}`)
+      expect(text(answer.body)).toBe("one\ntwo\n")
+    })
+
+    test("a socket already listened on refuses a second listener", async () => {
+      const { sockets, folder } = await make()
+      const socket = `${folder}/twice.sock`
+      const first = await sockets.listen(socket, async () => ({ kind: "whole", status: 200, headers: [], body: new Uint8Array() }))
+      const second = await sockets.listen(socket, async () => ({ kind: "whole", status: 200, headers: [], body: new Uint8Array() }))
+      if (first.kind === "listening") await first.listener.close()
+      expect([first.kind, second.kind]).toEqual(["listening", "refused"])
+    })
+
+    test("a closed listener answers nothing more: a send to its socket is unreachable", async () => {
+      const { sockets, http, folder } = await make()
+      const socket = `${folder}/closed.sock`
+      const listening = await sockets.listen(socket, async () => ({ kind: "whole", status: 200, headers: [], body: bytes("here") }))
+      if (listening.kind !== "listening") throw new Error(`the socket was not listened on: ${listening.why}`)
+      await listening.listener.close()
+      expect((await http.send(onSocket(socket, "GET", "/v1/health", ""), null)).kind).toBe("unreachable")
     })
   })
 }

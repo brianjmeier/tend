@@ -29,6 +29,7 @@ import {
   type SpawnFault,
   type World,
 } from "./index"
+import { realSockets } from "./real-socket"
 
 const realClock: Clock = {
   now: () => Date.now(),
@@ -385,4 +386,5 @@ export const realWorld = (): World => ({
   processes: realProcesses(bootOf()),
   files: realFiles(),
   http: realHttp,
+  sockets: realSockets(),
 })

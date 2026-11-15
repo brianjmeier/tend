@@ -21,6 +21,9 @@ import {
   type Output,
   type Processes,
   type Random,
+  type Serve,
+  type Served,
+  type Sockets,
   type World,
 } from "./index"
 
@@ -470,6 +473,53 @@ export const fakeHttp = (): FakeHttp => {
   }
 }
 
+export type FakeSockets = Sockets & {
+  send(request: HttpRequest, signal: AbortSignal | null): Promise<HttpAnswer>
+  listening(): string[]
+}
+
+const drained = async (served: Served): Promise<Uint8Array> => {
+  if (served.kind === "whole") return served.body.slice()
+  const chunks: Uint8Array[] = []
+  for await (const line of served.lines) chunks.push(line)
+  const whole = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0))
+  chunks.reduce((at, chunk) => {
+    whole.set(chunk, at)
+    return at + chunk.length
+  }, 0)
+  return whole
+}
+
+export const fakeSockets = (): FakeSockets => {
+  const listening = new Map<string, Serve>()
+  return {
+    listening: () => [...listening.keys()].sort(),
+    listen: async (socket, serve) => {
+      if (listening.has(socket)) return { kind: "refused", why: `${socket} is already listened on` }
+      listening.set(socket, serve)
+      return {
+        kind: "listening",
+        listener: {
+          socket,
+          close: async () => {
+            if (listening.get(socket) === serve) listening.delete(socket)
+          },
+        },
+      }
+    },
+    send: async (request, signal) => {
+      if (signal !== null && signal.aborted) throw signal.reason
+      const serve = request.socket === null ? undefined : listening.get(request.socket)
+      if (serve === undefined) return { kind: "unreachable", why: `nothing listens on ${request.socket}` }
+      const path = new URL(request.url).pathname
+      const asked = new AbortController()
+      signal?.addEventListener("abort", () => asked.abort(signal.reason), { once: true })
+      const served = await serve({ method: request.method, path, headers: request.headers, body: request.body.slice(), signal: asked.signal })
+      return { kind: "response", status: served.status, headers: served.headers, body: await drained(served) }
+    },
+  }
+}
+
 export type FakeWorld = {
   readonly world: World
   readonly clock: ManualClock
@@ -477,6 +527,7 @@ export type FakeWorld = {
   readonly processes: FakeProcesses
   readonly files: MemFiles
   readonly http: FakeHttp
+  readonly sockets: FakeSockets
 }
 
 export const fakeWorld = (startsAt: number): FakeWorld => {
@@ -484,13 +535,16 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const env = fakeEnv()
   const processes = fakeProcesses()
   const files = memFiles()
-  const http = fakeHttp()
+  const scripted = fakeHttp()
+  const sockets = fakeSockets()
+  const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { clock, ids: seqIds(), random: seededRandom(0n), env, processes, files, http },
+    world: { clock, ids: seqIds(), random: seededRandom(0n), env, processes, files, http, sockets },
     clock,
     env,
     processes,
     files,
     http,
+    sockets,
   }
 }

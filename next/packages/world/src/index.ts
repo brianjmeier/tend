@@ -199,6 +199,31 @@ export type Http = {
   send(request: HttpRequest, signal: AbortSignal | null): Promise<HttpAnswer>
 }
 
+export type Arrived = {
+  readonly method: string
+  readonly path: string
+  readonly headers: readonly (readonly [string, string])[]
+  readonly body: Uint8Array
+  readonly signal: AbortSignal
+}
+
+export type Served =
+  | { readonly kind: "whole"; readonly status: number; readonly headers: readonly (readonly [string, string])[]; readonly body: Uint8Array }
+  | { readonly kind: "lines"; readonly status: number; readonly headers: readonly (readonly [string, string])[]; readonly lines: AsyncIterable<Uint8Array> }
+
+export type Serve = (arrived: Arrived) => Promise<Served>
+
+export type Listener = {
+  readonly socket: string
+  close(): Promise<void>
+}
+
+export type Listening = { readonly kind: "listening"; readonly listener: Listener } | { readonly kind: "refused"; readonly why: string }
+
+export type Sockets = {
+  listen(socket: string, serve: Serve): Promise<Listening>
+}
+
 export type World = {
   readonly clock: Clock
   readonly ids: Ids
@@ -207,6 +232,7 @@ export type World = {
   readonly processes: Processes
   readonly files: Files
   readonly http: Http
+  readonly sockets: Sockets
 }
 
 export type NameRefusal = {

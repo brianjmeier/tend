@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtemp, rm, stat } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { envContract, filesContract, httpContract, idsContract, processesContract, randomContract, timeContract, type Programs } from "./contract"
-import { fakeEnv, fakeHttp, fakeProcesses, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
+import { envContract, filesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
+import { fakeEnv, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
 import { command, sleep, type Command } from "./index"
 import { realWorld } from "./real"
 
@@ -54,6 +54,11 @@ httpContract("fake", () => {
   return { http, base, unreachable: "http://127.0.0.1:1" }
 })
 
+socketsContract("fake", async () => {
+  const fake = fakeWorld(FAKE_START)
+  return { sockets: fake.world.sockets, http: fake.world.http, folder: "/fake/sockets" }
+})
+
 const real = realWorld()
 const folders: string[] = []
 const scratch = async (): Promise<string> => {
@@ -92,6 +97,7 @@ processesContract("real", async () => {
 })
 filesContract("real", async () => ({ files: real.files, root: await scratch() }))
 httpContract("real", () => ({ http: real.http, base: `http://127.0.0.1:${server.port}`, unreachable: "http://127.0.0.1:1" }))
+socketsContract("real", async () => ({ sockets: real.sockets, http: real.http, folder: await scratch() }))
 
 const HOLDER = join(import.meta.dir, "real.ts")
 
@@ -131,6 +137,43 @@ describe("real adapters, beyond the shared contract", () => {
     const cwd = await scratch()
     const both = await real.processes.run(command("/bin/sh", ["-c", "echo out; echo err >&2; exit 3"], cwd), null)
     expect([both.exit, new TextDecoder().decode(both.stdout), new TextDecoder().decode(both.stderr)]).toEqual([{ kind: "code", code: 3 }, "out\n", "err\n"])
+  })
+
+  test("a socket is readable only by its owner, inside a folder only its owner opens, and gone once closed", async () => {
+    const root = await scratch()
+    const socket = `${root}/own/tend.sock`
+    const listening = await real.sockets.listen(socket, async () => ({ kind: "whole", status: 200, headers: [], body: new Uint8Array() }))
+    if (listening.kind !== "listening") throw new Error(listening.why)
+    const modes = [(await stat(`${root}/own`)).mode & 0o777, (await stat(socket)).mode & 0o777]
+    await listening.listener.close()
+    expect([modes, await real.files.kind(socket)]).toEqual([[0o700, 0o600], { kind: "missing" }])
+  })
+
+  test("a socket is refused in a folder others may open, and over a file that is not a socket", async () => {
+    const root = await scratch()
+    await mkdir(`${root}/open`)
+    await chmod(`${root}/open`, 0o755)
+    await writeFile(`${root}/plain`, "not a socket")
+    const serve = async () => ({ kind: "whole", status: 200, headers: [], body: new Uint8Array() }) as const
+    const open = await real.sockets.listen(`${root}/open/tend.sock`, serve)
+    const over = await real.sockets.listen(`${root}/plain`, serve)
+    expect([open.kind, over.kind]).toEqual(["refused", "refused"])
+  })
+
+  test("a socket left by a process that is gone is taken over", async () => {
+    const root = await scratch()
+    const socket = `${root}/left.sock`
+    const leaving = command(process.execPath, ["-e", `require("node:net").createServer().listen(${JSON.stringify(socket)}, () => console.log("up"))`], root)
+    const started = await real.processes.pipe({ ...leaving, env: [["PATH", real.env.var("PATH") ?? ""]] })
+    if (started.kind !== "started") throw new Error(`the leaving child did not start: ${started.kind}`)
+    await started.piped.output.getReader().read()
+    await started.piped.group.kill()
+    const left = (await stat(socket)).isSocket()
+    const listening = await real.sockets.listen(socket, async () => ({ kind: "whole", status: 200, headers: [], body: encoded("taken") }))
+    if (listening.kind !== "listening") throw new Error(listening.why)
+    const answer = await real.http.send({ method: "GET", url: "http://tend/", socket, headers: [], body: new Uint8Array() }, null)
+    await listening.listener.close()
+    expect([left, answer.kind === "response" ? new TextDecoder().decode(answer.body) : answer.kind]).toEqual([true, "taken"])
   })
 
   test("a private write is readable only by its owner, inside a folder only its owner opens", async () => {
