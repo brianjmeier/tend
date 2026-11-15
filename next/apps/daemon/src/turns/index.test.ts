@@ -410,6 +410,21 @@ describe("notices, wakes and notes", () => {
     expect(await b.rows()).toEqual([{ kind: "note", words: "checked out the branch", detail: { branch: "brian/jam" } }])
     expect(b.program.deliveries()).toEqual([])
   })
+
+  test("a note written to a Tendy with no conversation open lands after what its resting conversation wrote, and is told", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    const resting = conversation.rest(PERSON)
+    const touches = b.touches()
+    await b.kept.note(BUILDER, "Started over.")
+    await resting
+    expect([b.kept.of(BUILDER), (await b.rows()).slice(-2), b.touches() > touches]).toEqual([null, [{ kind: "note", words: "Stopped.", detail: null }, { kind: "note", words: "Started over.", detail: null }], true])
+    expect((await b.again().pages(BUILDER).page(null)).rows.map((one) => [one.n, one.row.kind])).toEqual([[0, "person"], [1, "tool"], [2, "note"], [3, "note"]])
+  })
 })
 
 describe("pages", () => {

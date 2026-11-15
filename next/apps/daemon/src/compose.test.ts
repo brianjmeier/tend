@@ -1550,3 +1550,82 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     expect(mails[0]).toEqual({ kind: "mail", from: { kind: "tend" }, words: `Mail from Tend:\n\n[tend answer] ${answered.id} — the person said Yes` })
   })
 })
+
+describe("the person renames a Tendy and starts one over, through the daemon's socket", () => {
+  const openedOn = async (under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const namesOf = async (daemon: Daemon): Promise<readonly string[]> => ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).map((one) => one.name)
+
+  const whyOf = (body: Json): readonly string[] => {
+    const answer = body as unknown as Answer
+    return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind]
+  }
+
+  test("a renamed Tendy goes by its new name in the list, the data stream, hosting and mail; the old name finds nobody; refusals come in their words; and the name stands after a restart, skipped by the next minted name", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    const home = await homeOf(first)
+    const sender = await startBuilder(first)
+    const tendy = await startBuilder(first)
+    const renamed = await rpc(first, "tendies.rename", first.app, { tendy, name: "  shelf   keeper " })
+    const listed = await namesOf(first)
+    const { data } = await firstData(first)
+    const hosting = await rpc(first, "tendies.hosting", first.app, { tendy })
+    const token = tendyToken(first, 0)
+    const toNew = await rpc(first, "tools.call", token, { call: "crew.mail", input: { to: "Shelf-Keeper", body: "the shelf is ready" } })
+    const toOld = await rpc(first, "tools.call", token, { call: "crew.mail", input: { to: "builder 2", body: "the shelf is ready" } })
+    const delivered = await until(async () => first.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
+    const refusals = [
+      await rpc(first, "tendies.rename", first.app, { tendy, name: "Builder 1" }),
+      await rpc(first, "tendies.rename", first.app, { tendy, name: "   " }),
+      await rpc(first, "tendies.rename", first.app, { tendy: home, name: "garden" }),
+    ].map((one) => whyOf(one.body))
+    const asTendy = [await rpc(first, "tendies.rename", token, { tendy, name: "mine" }), await rpc(first, "tendies.startOver", token, { tendy })].map((one) => one.status)
+    await rpc(first, "tendies.rename", first.app, { tendy, name: "builder 3" })
+    await first.stop()
+    const again = await openedOn(under)
+    const kept = await namesOf(again)
+    await startBuilder(again)
+    const minted = await namesOf(again)
+    await again.stop()
+    expect([renamed.body, listed, data.tendies.find((one) => one.id === tendy)?.name, (hosting.body as { displayName: string }).displayName]).toEqual([{ kind: "done", done: { name: "shelf keeper" } }, ["home", "builder 1", "shelf keeper"], "shelf keeper", "shelf keeper"])
+    expect([kindOfBody(toNew.body), kindOfBody(toOld.body), delivered]).toEqual(["done", "refused unknown", [`Mail from builder 1 (${sender}):\n\nthe shelf is ready`]])
+    expect(refusals).toEqual([
+      ["invalid", `Builder 1 is taken by builder 1: type a name no other Tendy here goes by.`],
+      ["invalid", "A name cannot be empty: type the name shelf keeper should go by."],
+      ["denied", "Home keeps its name"],
+    ])
+    expect([asTendy, kept, minted]).toEqual([[401, 401], ["home", "builder 1", "builder 3"], ["home", "builder 1", "builder 3", "builder 4"]])
+  })
+
+  test("a start over leaves a note in the transcript; the next words launch with no conversation to continue and with the brief, and the launch after that continues the new conversation", async () => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: home, brief: "build the shelf", machine: "local" })).body as Answer)!
+    daemon.program.play([{ kind: "say", text: "on it" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it" })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    const over = await rpc(daemon, "tendies.startOver", daemon.app, { tendy })
+    const noted = await rowsOf(daemon, tendy)
+    daemon.program.play([{ kind: "say", text: "fresh" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "hello again" })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent" && rows.length > noted.length)
+    daemon.program.play([{ kind: "exit", code: 0 }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "bye" })
+    await until(async () => (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { alive: boolean }, (seen) => !seen.alive)
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "back" })
+    const plans = daemon.program.launches()
+    const rows = await rowsOf(daemon, tendy)
+    await daemon.stop()
+    expect([over.body, noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: tendy } }, { kind: "note", words: "Started over.", detail: null }])
+    expect([plans.length, plans[0]!.resume, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[2]!.resume?.kind]).toEqual([3, null, null, "Your brief: build the shelf", "continue"])
+    expect(rows.slice(0, noted.length)).toEqual([...noted])
+  })
+})

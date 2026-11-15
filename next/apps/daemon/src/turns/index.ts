@@ -53,6 +53,7 @@ export type Conversations = {
   of(tendy: TendyId): Conversation | null
   pages(tendy: TendyId): Pages
   said(tendy: TendyId): string
+  note(tendy: TendyId, words: string): Promise<void>
   events: TurnEvents
 }
 
@@ -624,6 +625,16 @@ export const conversations = (
       return { page: (at) => kept.page(at), personLines: () => kept.personLines() }
     },
     said: (tendy) => spoken.get(tendy) ?? "",
+    note: (tendy, words) => {
+      const owner = ownerOf(tendy)
+      const rows: readonly TurnRow[] = [{ kind: "note", words, detail: null }]
+      const written = owner.chain.then(async () => {
+        await owner.transcript.append(rows)
+        appended(tendy, rows)
+      })
+      owner.chain = written.catch(() => undefined)
+      return written
+    },
     events: {
       subscribe: (signal) => subscribed(listeners, signal),
       switch: async (tendy, to) => {

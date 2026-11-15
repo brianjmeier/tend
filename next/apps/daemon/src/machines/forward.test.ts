@@ -89,6 +89,40 @@ describe("every verb on a Tendy runs on the machine that hosts it", () => {
     b.life.abort()
   })
 
+  test("a rename and a start over of a Tendy on devbox run on devbox, and of a Tendy here run here, in the person's hand", async () => {
+    const b = bench()
+    await settle()
+    const answers = [
+      await run(b, "tendies.rename", { tendy: FAR, name: "keeper" }),
+      await run(b, "tendies.startOver", { tendy: FAR }),
+      await run(b, "tendies.rename", { tendy: NEAR, name: "keeper" }),
+      await run(b, "tendies.startOver", { tendy: NEAR }),
+    ]
+    expect(answers).toEqual([
+      { kind: "read", answer: done("tendies.rename", devbox) },
+      { kind: "read", answer: done("tendies.startOver", devbox) },
+      { kind: "read", answer: done("tendies.rename", home) },
+      { kind: "read", answer: done("tendies.startOver", home) },
+    ])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.rename", "person"], [devbox, "tendies.startOver", "person"], [home, "tendies.rename", "person"], [home, "tendies.startOver", "person"]])
+    b.life.abort()
+  })
+
+  test("a rename and a start over of a Tendy that ended on devbox answer gone in the answer, and one devbox cannot be reached for answers the machine refusal", async () => {
+    const b = bench()
+    const gone = [await run(b, "tendies.rename", { tendy: GONE, name: "keeper" }), await run(b, "tendies.startOver", { tendy: GONE })]
+    b.pipe.cut(devbox)
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    await settle()
+    const cut = await run(b, "tendies.startOver", { tendy: FAR })
+    expect(gone).toEqual([
+      { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },
+      { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },
+    ])
+    expect(cut.kind === "read" && (cut.answer as Answer).kind === "refused" ? (cut.answer as Extract<Answer, { kind: "refused" }>).refusal.why : cut).toBe("the link to devbox is down, so tendies.startOver got no answer")
+    b.life.abort()
+  })
+
   test("a refusal devbox answers in an error frame comes back as one", async () => {
     const b = bench()
     await settle()

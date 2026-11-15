@@ -24,6 +24,7 @@ import {
   type Json,
   type Pinning,
   type Refusal,
+  type Renaming,
   type Saying,
   type SettingId,
   type Stopping,
@@ -59,7 +60,7 @@ export type TendiesOptions = {
   readonly program: ProgramName
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable">
   readonly runs: Pick<Runs, "launch" | "end" | "live">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
@@ -77,6 +78,8 @@ export type Tendies = {
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
   end(tendy: TendyId, by: Hand): Promise<Answer>
+  rename(renaming: Renaming, by: Hand): Promise<Answer>
+  startOver(tendy: TendyId, by: Hand): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   supervise(picking: Supervising): Promise<Answer>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
@@ -184,6 +187,10 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
+const NAME_AT_MOST = 64
+
+const tidied = (name: string): string => name.trim().replace(/\s+/g, " ")
+
 const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"], (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
   stopping: (name) => `${name}'s turn to finish stopping`,
@@ -267,6 +274,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   const launching = new Map<TendyId, Live>()
   const relaunching = new Map<TendyId, Promise<Woken>>()
   const ending = new Set<TendyId>()
+  const startingOver = new Map<TendyId, Promise<Answer>>()
   let named = firstNamed
   const home = first.find((record) => record.kind === "live" && record.parent === null)!.id
 
@@ -288,6 +296,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   }
 
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
+
+  const holding = (name: string, self: TendyId | null): Kept | null => {
+    const others = [...records.values(), ...launching.values()].filter((record) => record.id !== self)
+    const id = tendiesNamed(name, others)[0]
+    return id === undefined ? null : find(id)
+  }
+
+  const minted = (role: RoleId): string => {
+    named += 1
+    while (holding(`${role} ${named}`, null) !== null) named += 1
+    return `${role} ${named}`
+  }
 
   const write = async (record: Kept): Promise<void> => {
     await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(record.id), record]]))
@@ -371,11 +391,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    named += 1
     const entry: Live = {
       kind: "live",
       id: TendyId.spelled(`t-${world.ids.mint()}`),
-      name: `${start.role} ${named}`,
+      name: minted(start.role),
       role: start.role,
       parent: start.parent,
       machine: start.machine,
@@ -471,6 +490,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   }
 
   const wake = async (tendy: TendyId): Promise<Woken> => {
+    const over = startingOver.get(tendy)
+    if (over !== undefined) await over.catch(() => undefined)
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
@@ -523,6 +544,57 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
       ending.delete(tendy)
     }
     return done("ended", tendy)
+  }
+
+  const nameRefusal = (entry: Live, name: string): string | null => {
+    if (name === "") return `A name cannot be empty: type the name ${entry.name} should go by.`
+    const length = [...name].length
+    if (length > NAME_AT_MOST) return `A name is at most ${NAME_AT_MOST} characters, and this one has ${length}: type a shorter one.`
+    const other = holding(name, entry.id)
+    if (other === null) return null
+    return `${name} is taken by ${other.name}${other.kind === "ended" ? ", which has ended" : ""}: type a name no other Tendy here goes by.`
+  }
+
+  const rename = async (renaming: Renaming, by: Hand): Promise<Answer> => {
+    const entry = live(renaming.tendy)
+    if (!isLive(entry)) return entry
+    if (by.kind !== "person") return refused("denied", `${entry.name} is renamed by the person alone`)
+    if (entry.parent === null) return refused("denied", "Home keeps its name")
+    const name = tidied(renaming.name)
+    const refusing = nameRefusal(entry, name)
+    if (refusing !== null) return refused("invalid", refusing)
+    if (name === entry.name) return done("name", name)
+    try {
+      await keep(entry.id, (was) => ({ ...was, name }))
+    } catch (error) {
+      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${whyOf(error)})`)
+    }
+    return done("name", name)
+  }
+
+  const overNow = async (entry: Live, by: Hand): Promise<Answer> => {
+    await relaunching.get(entry.id)?.catch(() => undefined)
+    await conversations.of(entry.id)?.rest(by)
+    await runs.end(entry.id, by)
+    try {
+      await keep(entry.id, (was) => ({ ...was, conversation: null }))
+    } catch (error) {
+      return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${whyOf(error)})`)
+    }
+    await conversations.note(entry.id, "Started over.")
+    return done("startedOver", entry.id)
+  }
+
+  const startOver = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    if (by.kind !== "person") return refused("denied", `${entry.name} is started over by the person alone`)
+    if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: start it over once it has started`)
+    const running = startingOver.get(tendy)
+    if (running !== undefined) return running
+    const over = overNow(entry, by).finally(() => startingOver.delete(tendy))
+    startingOver.set(tendy, over)
+    return over
   }
 
   const pickRefusal = (picking: Supervising): Answer | null => {
@@ -632,6 +704,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,
     end,
+    rename,
+    startOver,
     told,
     supervise,
     pin,
