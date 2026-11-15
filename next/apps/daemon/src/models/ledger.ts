@@ -1,0 +1,118 @@
+import type { At, ProgramName } from "../../../../packages/protocol/src/index"
+import { WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+
+export const SHORT_HOLD_MS = 5 * 60_000
+export const RESET_GRACE_MS = 10 * 60_000
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+
+export type Account = { readonly program: ProgramName; readonly credential: Credential }
+
+export const accountOf = (route: Route): Account => ({ program: route.program, credential: route.credential })
+
+const nameOf = (credential: Credential): string | null => (credential.kind === "own" ? null : credential.name)
+
+export const sameCredential = (a: Credential, b: Credential): boolean => a.kind === b.kind && nameOf(a) === nameOf(b)
+
+export const sameAccount = (a: Account, b: Account): boolean => a.program === b.program && sameCredential(a.credential, b.credential)
+
+export type Reset = { readonly window: WindowName; readonly at: string; readonly zone: string }
+
+export type CredentialSetup = { readonly account: Account; readonly resets: readonly Reset[] }
+
+const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+const isZone = (zone: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export type ParsedReset = { readonly kind: "reset"; readonly reset: Reset } | { readonly kind: "refused"; readonly why: string }
+
+export const parseReset = (window: string, at: string, zone: string): ParsedReset => {
+  const name = WindowName.parse(window)
+  if (name.kind === "refused") return { kind: "refused", why: `The window ${JSON.stringify(window)} must be ${WindowName.grammar}.` }
+  if (!HH_MM.test(at)) return { kind: "refused", why: `The reset time ${JSON.stringify(at)} must be HH:MM, 00:00 to 23:59.` }
+  if (!isZone(zone)) return { kind: "refused", why: `${JSON.stringify(zone)} is not a time zone.` }
+  return { kind: "reset", reset: { window: name.id, at, zone } }
+}
+
+export type Mark = { readonly account: Account; readonly window: WindowName; readonly until: At | null }
+
+export type Ledger = { readonly at: At; readonly marks: readonly Mark[] }
+
+export const stampOf = (ms: number): At => new Date(ms).toISOString()
+
+const msOf = (at: At): number => Date.parse(at)
+
+export const withMark = (marks: readonly Mark[], mark: Mark): readonly Mark[] => [
+  ...marks.filter((kept) => !(sameAccount(kept.account, mark.account) && kept.window === mark.window)),
+  mark,
+]
+
+export const freeAt = (ledger: Ledger, account: Account): At | null => {
+  const ends = ledger.marks.filter((mark) => sameAccount(mark.account, account)).map((mark) => mark.until)
+  if (ends.includes(null)) return null
+  return stampOf(Math.max(msOf(ledger.at), ...ends.map((end) => msOf(end!))))
+}
+
+export const isFree = (ledger: Ledger, account: Account): boolean => {
+  const free = freeAt(ledger, account)
+  return free !== null && msOf(free) <= msOf(ledger.at)
+}
+
+const wallIn = (zone: string): ((instant: number) => number) => {
+  const format = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  })
+  return (instant) => {
+    const parts = Object.fromEntries(format.formatToParts(instant).map((part) => [part.type, Number(part.value)]))
+    return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!)
+  }
+}
+
+const declaredEnd = (window: WindowName, now: number, resets: readonly Reset[]): number | null => {
+  const rule = resets.find((reset) => reset.window === window)
+  if (rule === undefined) return null
+  const [, hour = "0", minute = "0"] = HH_MM.exec(rule.at) ?? []
+  const wall = wallIn(rule.zone)
+  const instantOf = (local: number): number => {
+    const guess = local - (wall(local) - local)
+    return local - (wall(guess) - guess)
+  }
+  const resetOn = (dayStart: number): number => instantOf(dayStart + Number(hour) * HOUR_MS + Number(minute) * MINUTE_MS)
+  const dayOf = (instant: number): number => Math.floor(wall(instant) / DAY_MS) * DAY_MS
+  const today = resetOn(dayOf(now))
+  const last = today <= now ? today : resetOn(dayOf(now) - DAY_MS)
+  if (now - last < RESET_GRACE_MS) return now + SHORT_HOLD_MS
+  return resetOn(dayOf(last) + DAY_MS)
+}
+
+const SIGNED_OUT = WindowName.spelled("signed_out")
+const RATE_LIMITED = WindowName.spelled("rate_limited")
+const SPEND_LIMIT = WindowName.spelled("spend_limit")
+
+export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[]): Mark | null => {
+  const nowMs = msOf(now)
+  const ahead = (end: number): At => stampOf(end <= nowMs ? nowMs + SHORT_HOLD_MS : end)
+  const marked = (window: WindowName, end: number | null): Mark => ({ account, window, until: end === null ? null : ahead(end) })
+  if (refusal.kind === "spent" && refusal.resets !== null) return marked(refusal.window, msOf(refusal.resets))
+  if (refusal.kind === "spent") return marked(refusal.window, declaredEnd(refusal.window, nowMs, resets))
+  if (refusal.kind === "rate-limited") return marked(RATE_LIMITED, refusal.resets === null ? nowMs + SHORT_HOLD_MS : msOf(refusal.resets))
+  if (refusal.kind === "signed-out") return marked(SIGNED_OUT, null)
+  if (refusal.kind === "spend-limit") return marked(SPEND_LIMIT, null)
+  return null
+}

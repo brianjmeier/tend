@@ -1,0 +1,101 @@
+import { describe, expect, test } from "bun:test"
+import { ProgramName } from "../../../../packages/protocol/src/index"
+import { CredentialName, WindowName, type ModelRefusal } from "../../../../packages/programs/src/index"
+import { freeAt, isFree, markOf, parseReset, withMark, type Account, type Mark, type Reset } from "./ledger"
+
+const NOW = "2026-01-05T09:00:00.000Z"
+const claude: Account = { program: ProgramName.spelled("claude-code"), credential: { kind: "home", name: CredentialName.spelled("work") } }
+const FIVE_HOUR = WindowName.spelled("five_hour")
+const WEEKLY = WindowName.spelled("seven_day")
+
+const spent = (window: WindowName, resets: string | null): ModelRefusal => ({ kind: "spent", window, resets, reason: null })
+
+const resetOf = (window: string, at: string, zone: string): Reset => {
+  const parsed = parseReset(window, at, zone)
+  if (parsed.kind === "refused") throw new Error(parsed.why)
+  return parsed.reset
+}
+
+const noonInBerlin = [resetOf("five_hour", "12:00", "Europe/Berlin")]
+
+describe("a mark", () => {
+  test("ends at the reset the provider reported", () => {
+    expect(markOf(claude, spent(FIVE_HOUR, "2026-01-05T13:00:00.000Z"), NOW, noonInBerlin)?.until).toBe("2026-01-05T13:00:00.000Z")
+  })
+
+  test("with no reported reset ends at the credential's declared daily reset for that window", () => {
+    expect(markOf(claude, spent(FIVE_HOUR, null), NOW, noonInBerlin)?.until).toBe("2026-01-05T11:00:00.000Z")
+    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-01-05T12:00:00.000Z", noonInBerlin)?.until).toBe("2026-01-06T11:00:00.000Z")
+  })
+
+  test("a spend within ten minutes of the declared reset holds five minutes", () => {
+    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-01-05T11:06:00.000Z", noonInBerlin)?.until).toBe("2026-01-05T11:11:00.000Z")
+  })
+
+  test("the declared reset is read on its zone's clock across a daylight-saving change", () => {
+    const newYork = [resetOf("five_hour", "09:00", "America/New_York")]
+    expect(markOf(claude, spent(FIVE_HOUR, null), "2026-03-07T15:00:00.000Z", newYork)?.until).toBe("2026-03-08T13:00:00.000Z")
+  })
+
+  test("with neither a reported nor a declared reset waits on a probe or a sign-in", () => {
+    expect(markOf(claude, spent(WEEKLY, null), NOW, noonInBerlin)?.until).toBeNull()
+  })
+
+  test("a rate limit holds five minutes", () => {
+    expect(markOf(claude, { kind: "rate-limited", resets: null }, NOW, [])?.until).toBe("2026-01-05T09:05:00.000Z")
+  })
+
+  test("a reported reset already past is a reset not yet in effect: it holds five minutes", () => {
+    expect(markOf(claude, spent(FIVE_HOUR, "2026-01-05T08:00:00.000Z"), NOW, [])?.until).toBe("2026-01-05T09:05:00.000Z")
+  })
+
+  test("a sign-out and a spend limit wait on a sign-in or a probe", () => {
+    expect(markOf(claude, { kind: "signed-out" }, NOW, [])?.until).toBeNull()
+    expect(markOf(claude, { kind: "spend-limit" }, NOW, [])?.until).toBeNull()
+  })
+
+  test("an overload, a server error and a refused request leave no mark", () => {
+    for (const refusal of [{ kind: "overloaded" }, { kind: "server-error" }, { kind: "content-refused" }] as const) expect(markOf(claude, refusal, NOW, [])).toBeNull()
+  })
+})
+
+describe("the ledger", () => {
+  const weekly: Mark = { account: claude, window: WEEKLY, until: "2026-01-09T00:00:00.000Z" }
+  const fiveHour: Mark = { account: claude, window: FIVE_HOUR, until: "2026-01-05T14:00:00.000Z" }
+
+  test("free_at is the latest end over a credential's marks", () => {
+    const ledger = { at: NOW, marks: [fiveHour, weekly] }
+    expect(freeAt(ledger, claude)).toBe("2026-01-09T00:00:00.000Z")
+    expect(isFree(ledger, claude)).toBe(false)
+    expect(isFree({ at: "2026-01-09T00:00:00.000Z", marks: [fiveHour, weekly] }, claude)).toBe(true)
+  })
+
+  test("a weekly mark survives a later five-hour mark on the same credential", () => {
+    const marks = withMark(withMark([], weekly), fiveHour)
+    expect(marks).toEqual([weekly, fiveHour])
+    expect(freeAt({ at: NOW, marks }, claude)).toBe("2026-01-09T00:00:00.000Z")
+  })
+
+  test("a mark on the same window replaces the one before", () => {
+    const later: Mark = { ...fiveHour, until: "2026-01-05T15:00:00.000Z" }
+    expect(withMark([fiveHour], later)).toEqual([later])
+  })
+
+  test("a credential with a mark that waits on a probe has no free time", () => {
+    expect(freeAt({ at: NOW, marks: [{ account: claude, window: WEEKLY, until: null }] }, claude)).toBeNull()
+  })
+
+  test("another credential's marks do not hold this one", () => {
+    const other: Account = { ...claude, credential: { kind: "tag", name: CredentialName.spelled("work") } }
+    expect(isFree({ at: NOW, marks: [weekly] }, other)).toBe(true)
+  })
+})
+
+describe("a declared reset", () => {
+  test("refuses a time that is not HH:MM, and a zone that is not one", () => {
+    expect(parseReset("five_hour", "7:00", "UTC").kind).toBe("refused")
+    expect(parseReset("five_hour", "24:00", "UTC").kind).toBe("refused")
+    expect(parseReset("five_hour", "07:00", "Mars/Olympus").kind).toBe("refused")
+    expect(parseReset("five hour", "07:00", "UTC").kind).toBe("refused")
+  })
+})
