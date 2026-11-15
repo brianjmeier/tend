@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/claude-code/lines"
-import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { PLANT_WORDS, RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
 
 type Seen = {
@@ -134,8 +134,10 @@ describe("the tracer: what a tool keeps survives a restart", () => {
   test("the Builder started before the restart is listed after it under the same id and name, and words said to it are answered by a new run launched to resume the conversation the first one named", () => {
     const first = seen.kept.before.find((one) => one.id === seen.firstBuilder)!
     const kept = seen.kept.listed.find((one) => one.id === seen.firstBuilder)
-    expect([kept?.name, kept?.role, kept?.parent, kept?.name]).toEqual([first.name, first.role, first.parent, "builder 1"])
-    expect(seen.kept.listed.find((one) => one.id === seen.secondBuilder)?.name).toBe("builder 2")
+    const second = seen.kept.listed.find((one) => one.id === seen.secondBuilder)?.name ?? ""
+    const plant = (name: string): boolean => PLANT_WORDS.some((word) => `${word[0]!.toUpperCase()}${word.slice(1)}` === name)
+    expect([kept?.name, kept?.role, kept?.parent, plant(first.name)]).toEqual([first.name, first.role, first.parent, true])
+    expect([plant(second), second === first.name]).toEqual([true, false])
     expect((seen.kept.said.body as { kind: string }).kind).toBe("done")
     expect(seen.kept.rows.slice(-2)).toEqual([
       { kind: "person", words: "are you back?" },

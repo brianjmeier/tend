@@ -165,10 +165,11 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   test("mail from a Builder on Home reaches the Builder on devbox as mail from it, and its answer comes back in its transcript read through Home", async () => {
     const near = await builderOn("local")
     const nearToken = await tokenOf(homeUnder(), near)
+    const nearName = (await listed()).find((one) => one.id === near)!.name
     const mailed = (await sender(`${homeUnder()}/tend.sock`)("POST", "/v1/rpc/tools.call", nearToken, { call: "crew.mail", input: { to: farTendy, body: "the shelf is ready" } })).body
     const there = await answeredBy(farTendy, (seen) => seen.filter((row) => row.kind === "agent").length >= 2)
     const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer
-    const words = `Mail from builder 1 (${near}):\n\nthe shelf is ready`
+    const words = `Mail from ${nearName} (${near}):\n\nthe shelf is ready`
     expect([mailed, ended.kind]).toEqual([{ kind: "done", done: { mailed: farTendy } }, "done"])
     expect(there.slice(-2)).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(near) }, words }, { kind: "agent", words: `I heard: ${words}` }])
   }, 60_000)

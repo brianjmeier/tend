@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/claude-code/lines"
-import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
+import { PLANT_WORDS, RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
 
 const READS = 400
@@ -103,7 +103,9 @@ describe("the tracer: the person stops a Builder's turn on a real daemon and let
   })
 
   test("tendies.hosting names the Builder's role, that it is alive, and the model of its route: none, on the program's own sign-in", () => {
-    expect(seen.hosting).toMatchObject({ displayName: "builder 1", role: "builder", alive: true, model: null, effort: null })
+    const name = isRefused(seen.hosting) ? "" : seen.hosting.displayName
+    expect(seen.hosting).toMatchObject({ role: "builder", alive: true, model: null, effort: null })
+    expect(PLANT_WORDS.map((word) => `${word[0]!.toUpperCase()}${word.slice(1)}`)).toContain(name)
   })
 
   test("while its turn runs, tendies.stop answers that it is stopping and hands back the words no answer had begun on", () => {

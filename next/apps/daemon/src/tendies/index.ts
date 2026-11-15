@@ -16,7 +16,6 @@ import {
   TendyId,
   text,
   union,
-  whole,
   type Adopting,
   type Answer,
   type AskId,
@@ -54,6 +53,7 @@ import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import type { Conversation, Conversations, Delivered } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
+import { nameOf, PLANT_NAMES } from "./names"
 
 export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
@@ -141,7 +141,7 @@ type Kept = Live | Ended
 
 type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly supervisors: readonly RoleId[] }
 
-type Index = { readonly named: number; readonly ids: readonly TendyId[] }
+type Index = { readonly ids: readonly TendyId[] }
 
 const credential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
 
@@ -185,7 +185,13 @@ const kept: Decoder<Kept> = {
   decode: (value, where, refuse) => current.decode(withHelping(withWorktree(value)), where, refuse),
 }
 
-const index = struct<Index>({ named: whole, ids: list(TendyId) })
+const counted = struct<Index>({ ids: list(TendyId) })
+
+const withoutCounter = (value: unknown): unknown => (isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "named")) : value)
+
+const index: Decoder<Index> = {
+  decode: (value, where, refuse) => counted.decode(withoutCounter(value), where, refuse),
+}
 
 const ROSTER = "roster"
 const INDEX = partKey([ROSTER, "index"])
@@ -223,7 +229,7 @@ const readPart = <T>(value: Json | null, decoder: Decoder<T>, what: string): Rea
   return decoded.kind === "decoded" ? { kind: "read", value: decoded.value } : { kind: "refused", why: `${what} does not read: ${decoded.why}` }
 }
 
-type Found = { readonly kind: "found"; readonly named: number; readonly records: readonly Kept[] } | { readonly kind: "fresh" } | { readonly kind: "refused"; readonly why: string }
+type Found = { readonly kind: "found"; readonly records: readonly Kept[] } | { readonly kind: "fresh" } | { readonly kind: "refused"; readonly why: string }
 
 const found = (writer: Writer): Found => {
   const doc = writer.doc()
@@ -242,7 +248,7 @@ const found = (writer: Writer): Found => {
   const named = new Set(indexed.value.ids.map(keyOf))
   const unnamed = stray.filter((key) => !named.has(key))
   if (unnamed.length > 0) return { kind: "refused", why: `the state document holds a Tendy record the roster's index does not name: ${unnamed.join(", ")}` }
-  return { kind: "found", named: indexed.value.named, records }
+  return { kind: "found", records }
 }
 
 export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {
@@ -269,15 +275,15 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
       worktree: null,
       helping: null,
     }
-    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named: 0, ids: [home.id] }], [keyOf(home.id), home]]))
-    return { kind: "opened", tendies: roster(options, [home], 0, report) }
+    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [home.id] }], [keyOf(home.id), home]]))
+    return { kind: "opened", tendies: roster(options, [home], report) }
   }
   const home = read.records.find((record) => record.kind === "live" && record.parent === null) ?? null
   if (home === null) return { kind: "refused", why: "the roster holds no Home Tendy" }
-  return { kind: "opened", tendies: roster(options, read.records, read.named, report) }
+  return { kind: "opened", tendies: roster(options, read.records, report) }
 }
 
-const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: number, report: Report): Tendies => {
+const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
   const { world, writer, registry, program, models, runs, conversations, forget, elsewhere, touched, machine, worktrees, setting, waiting } = options
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
@@ -286,7 +292,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
   const relaunching = new Map<TendyId, Promise<Woken>>()
   const ending = new Set<TendyId>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
-  let named = firstNamed
   const home = first.find((record) => record.kind === "live" && record.parent === null)!.id
 
   const alive = (): readonly Live[] => [...order.flatMap((id) => {
@@ -314,11 +319,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return id === undefined ? null : find(id)
   }
 
-  const minted = (role: RoleId): string => {
-    named += 1
-    while (holding(`${role} ${named}`, null) !== null) named += 1
-    return `${role} ${named}`
-  }
+  const minted = (id: TendyId): string => nameOf(id, PLANT_NAMES, (name) => holding(name, null) !== null)
 
   let writing: Promise<unknown> = Promise.resolve()
 
@@ -414,10 +415,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
+    const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const entry: Live = {
       kind: "live",
-      id: TendyId.spelled(`t-${world.ids.mint()}`),
-      name: minted(start.role),
+      id,
+      name: minted(id),
       role: start.role,
       parent: start.parent,
       machine: start.machine,
@@ -446,7 +448,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     }
     const written = launching.get(entry.id)!
     try {
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named, ids: [...order, entry.id] }], [keyOf(entry.id), written]]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written]]))
     } catch (error) {
       await runs.end(entry.id, { kind: "tend" })
       await releasing(placed)

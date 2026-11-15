@@ -80,7 +80,7 @@ const programIn = async (root: string): Promise<string> => {
   return program
 }
 
-type Mailed = { readonly first: string; readonly second: string; readonly sent: Sent; readonly rows: readonly TranscriptRow[]; readonly launches: readonly string[] }
+type Mailed = { readonly first: string; readonly firstName: string; readonly second: string; readonly sent: Sent; readonly rows: readonly TranscriptRow[]; readonly launches: readonly string[] }
 
 const mailedAfterRestart = async (root: string, kept: Bun.Subprocess[]): Promise<Mailed> => {
   const under = `${root}/u`
@@ -90,16 +90,18 @@ const mailedAfterRestart = async (root: string, kept: Bun.Subprocess[]): Promise
   const first = await builderUnder(before, home)
   const second = await builderUnder(before, home)
   await turn(before, second.id, "hello")
+  const names = ((await rpc(before, "tendies.list", before.app, {})).body as readonly TendyLine[]).map((one) => [one.id, one.name] as const)
+  const nameOf = (id: string): string => names.find(([listed]) => listed === id)![1]
   await stopped(before)
 
   const after = await daemonOn(under, program, kept)
   await turn(after, first.id, "are you back?")
   const token = await freshToken(after, first.id, first.token)
-  const sent = await rpc(after, "tools.call", token, { call: "crew.mail", input: { to: "builder 2", body: "the shelf is ready" } })
+  const sent = await rpc(after, "tools.call", token, { call: "crew.mail", input: { to: nameOf(second.id), body: "the shelf is ready" } })
   const rows = await answeredRows(after, second.id, 2)
   const launches = (await readFile(`${under}/work/${second.id}/conversations`, "utf8")).trim().split("\n")
   await stopped(after)
-  return { first: first.id, second: second.id, sent, rows, launches }
+  return { first: first.id, firstName: nameOf(first.id), second: second.id, sent, rows, launches }
 }
 
 type Gated = { readonly before: boolean; readonly written: Sent; readonly after: boolean; readonly other: boolean }
@@ -161,7 +163,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
   })
 
   test("a Builder mails a Builder that has had no run since the restart: it is launched again, resuming its conversation, and hears the mail once, as mail from the first", () => {
-    const words = `Mail from builder 1 (${mailed.first}):\n\nthe shelf is ready`
+    const words = `Mail from ${mailed.firstName} (${mailed.first}):\n\nthe shelf is ready`
     expect(mailed.sent).toEqual({ status: 200, body: { kind: "done", done: { mailed: mailed.second } } })
     expect(mailed.rows.slice(-2)).toEqual([
       { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(mailed.first) }, words },
