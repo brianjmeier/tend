@@ -19,6 +19,7 @@ import { nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../.
 import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import type { Report } from "../scope/task"
+import type { Woken } from "../tendies/index"
 import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
 import type { Conversations, Delivered } from "../turns/index"
 
@@ -39,6 +40,7 @@ export type MailOptions = {
   readonly lookup: TendyLookup
   readonly roles: Pick<RoleBook, "roles">
   readonly conversations: Pick<Conversations, "of">
+  readonly wake: (tendy: TendyId) => Promise<Woken>
   readonly links: (machine: MachineId) => Link | null
   readonly writer: Writer
   readonly under: string
@@ -114,7 +116,7 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
 const undelivered = (to: string, why: string): string => `Your mail to ${to} was not delivered: ${why}.`
 
 export const mail = (options: MailOptions): Mail => {
-  const { world, lookup, roles, conversations, links, writer, under, machine, home, life, report } = options
+  const { world, lookup, roles, conversations, wake, links, writer, under, machine, home, life, report } = options
   const { files, clock, ids } = world
   const chains = new Map<string, Promise<unknown>>()
   const parked = new Set<TendyId>()
@@ -220,12 +222,13 @@ export const mail = (options: MailOptions): Mail => {
     inTurn(to, async () => {
       await found
       const words = await wordsFor(to, sender, body)
-      const conversation = conversations.of(to)
+      const woken = await wake(to)
+      const conversation = woken.kind === "awake" ? conversations.of(to) : null
       if (conversation === null) {
         const waiting = (await readJson(parkedAt(to), parkedCodec)) ?? []
         await writeJson(parkedAt(to), [...waiting, { by, words }])
         parked.add(to)
-        return queued(`${to} to have a run on ${machine}`, "tendy")
+        return queued(`${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`, "tendy")
       }
       tell(await flush(to))
       return answerOf(to, await conversation.deliver({ by, words, kind: "mail" }))

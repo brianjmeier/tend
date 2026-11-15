@@ -32,7 +32,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import type { Picks, Roster, RosterEntry } from "../../../../packages/tend/src/ports"
+import { tendiesNamed, type Picks, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { localMachine, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
@@ -60,6 +60,8 @@ export type Tendies = {
   readonly home: TendyId
   start(start: TendyStart, by: Hand): Promise<Answer>
   say(saying: Saying): Promise<Answer>
+  wake(tendy: TendyId): Promise<Woken>
+  ended(ref: string): boolean
   end(tendy: TendyId, by: Hand): Promise<Answer>
   supervise(picking: Supervising): Promise<Answer>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
@@ -71,6 +73,8 @@ export type Tendies = {
   data(): Data
   follow(signal: AbortSignal): Promise<void>
 }
+
+export type Woken = { readonly kind: "awake" } | { readonly kind: "asleep"; readonly why: string }
 
 export type OpenedTendies = { readonly kind: "opened"; readonly tendies: Tendies } | { readonly kind: "refused"; readonly why: string }
 
@@ -339,14 +343,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return queued(HELD[delivered.why](entry.name), "delivery")
   }
 
+  const wake = async (tendy: TendyId): Promise<Woken> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
+    if (entry.routes === null) return { kind: "asleep", why: "Home's Tendy runs no program yet" }
+    if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
+    const launched = await relaunch(entry, entry.routes)
+    return launched.kind === "refused" ? { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` } : { kind: "awake" }
+  }
+
   const say = async (saying: Saying): Promise<Answer> => {
     const entry = live(saying.tendy)
     if (!isLive(entry)) return entry
-    if (entry.routes === null) return refused("unreachable", "Home's Tendy runs no program yet")
-    if (runs.live(entry.id) === null || conversations.of(entry.id) === null) {
-      const launched = await relaunch(entry, entry.routes)
-      if (launched.kind === "refused") return refused("unreachable", `${entry.name} could not be launched again: ${launched.why}`)
-    }
+    const woken = await wake(entry.id)
+    if (woken.kind === "asleep") return refused("unreachable", woken.why)
     const still = live(saying.tendy)
     if (!isLive(still)) return still
     const conversation = conversations.of(entry.id)
@@ -440,6 +450,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     home,
     start,
     say,
+    wake,
+    ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,
     end,
     supervise,
     pin,

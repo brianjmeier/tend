@@ -349,6 +349,59 @@ describe("words relaunch a Tendy with no live run", () => {
   })
 })
 
+describe("waking a Tendy with no run", () => {
+  test("after a restart, many wakes at once launch it once, resuming its kept conversation, and a Tendy with a run is awake already", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.home)
+    const token = await named(first, tendy)
+    await first.stop()
+    const again = await bench(fake)
+    const woken = await Promise.all([again.roster.wake(tendy), again.roster.wake(tendy), again.roster.wake(tendy)])
+    const later = await again.roster.wake(tendy)
+    expect([woken, later, again.program.launches().map((plan) => plan.resume), again.program.deliveries()]).toEqual([[{ kind: "awake" }, { kind: "awake" }, { kind: "awake" }], { kind: "awake" }, [{ kind: "continue", token }], []])
+    await again.stop()
+  })
+
+  test("Home's Tendy, an ended Tendy, one not on the roster and one whose launch is refused stay asleep, saying why", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const ended = await builderUnder(first, first.roster.home)
+    const kept = await builderUnder(first, first.roster.home)
+    await named(first, kept)
+    await first.roster.end(ended, PERSON)
+    await first.stop()
+    const other = await bench(fake, { ...OPEN, name: ProgramName.spelled("pi") })
+    const answers = await Promise.all([other.roster.home, ended, TendyId.spelled("t-nobody"), kept].map((one) => other.roster.wake(one)))
+    expect(answers).toEqual([
+      { kind: "asleep", why: "Home's Tendy runs no program yet" },
+      { kind: "asleep", why: "builder 1 has ended" },
+      { kind: "asleep", why: "no Tendy t-nobody is on the roster" },
+      { kind: "asleep", why: "builder 2 could not be launched again: this daemon runs only pi, not stand-in" },
+    ])
+    await other.stop()
+  })
+})
+
+describe("ended Tendies are known", () => {
+  test("by id and by name, after a restart too; a live Tendy and one never started are not", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    const ended = await builderUnder(b, b.roster.home)
+    const live = await builderUnder(b, b.roster.home)
+    await b.roster.end(ended, PERSON)
+    const seen = (roster: Tendies) => [roster.ended(ended), roster.ended("builder 1"), roster.ended("Builder-1"), roster.ended(live), roster.ended("builder 2"), roster.ended("t-nobody")]
+    const before = seen(b.roster)
+    await b.stop()
+    const again = await bench(fake)
+    expect([before, seen(again.roster)]).toEqual([
+      [true, true, true, false, false, false],
+      [true, true, true, false, false, false],
+    ])
+    await again.stop()
+  })
+})
+
 describe("ending a Tendy", () => {
   test("the person ends a Tendy: its run stops, models and the routing timer forget it, and its record is one slim ended row; a second end answers gone, as do its words", async () => {
     const fake = fakeWorld(FAKE_START)

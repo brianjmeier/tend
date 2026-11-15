@@ -10,6 +10,7 @@ import { FAKE_START, fakeWorld, memFiles, seededRandom, type FakeWorld, type Mem
 import { parseMachineId, type MachineId, type World } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, serveLink, type Link, type Served } from "../link/index"
 import { openWriter, type Writer } from "../state/index"
+import type { Woken } from "../tendies/index"
 import { conversations, type Conversations, type TurnRow } from "../turns/index"
 import { COLLECT_EVERY_MS, INLINE_BYTES, MAIL_COLLECT, MAIL_DELIVER, PREVIEW_CHARS, mail, type Mail } from "./index"
 
@@ -77,6 +78,8 @@ type Machine = {
   readonly links: Map<MachineId, Link>
   readonly life: AbortController
   readonly programs: Map<TendyId, FakeProgram>
+  readonly woken: TendyId[]
+  wake: (tendy: TendyId) => Promise<Woken>
   mail: Mail
   open(entry: RosterEntry): Promise<FakeProgram>
   rows(entry: RosterEntry): Promise<readonly TurnRow[]>
@@ -103,6 +106,10 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
       lookup,
       roles: { roles: () => [BUILDER, REVIEWER] },
       conversations: turns,
+      wake: (tendy) => {
+        machine.woken.push(tendy)
+        return machine.wake(tendy)
+      },
       links: (machine) => links.get(machine) ?? null,
       writer: opened.writer,
       under: UNDER,
@@ -124,6 +131,8 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
     get life() { return now.life },
     links,
     programs,
+    woken: [],
+    wake: async (tendy) => (now.turns.of(tendy) === null ? { kind: "asleep", why: "no program here" } : { kind: "awake" }),
     mail: now.mail,
     open: async (entry) => {
       const program = fakeProgram(ProgramName.spelled("fake"), NONE, world)
@@ -309,6 +318,12 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
     expect((await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind).toBe("missing")
   })
 
+  test("a Tendy that stays asleep when its wake is asked keeps the mail parked, and the answer says why", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    const answer = await home.mail.send(by(FERN), MOSS.id, "when you wake", null)
+    expect([home.woken, answer.kind === "queued" && answer.condition.waitsFor]).toEqual([[MOSS.id], `${MOSS.id} to have a run on ${HOME}: no program here`])
+  })
+
   test("a daemon that stops before then loses none: the next one finds it again", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.mail.send(by(FERN), MOSS.id, "first", null)
@@ -320,6 +335,52 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
     expect(await home.mail.send(by(FERN), MOSS.id, "third", null)).toMatchObject({ kind: "done" })
     await settle()
     expect(program.deliveries().map((delivery) => delivery.text.split("\n\n")[1])).toEqual(["first", "second", "third"])
+  })
+})
+
+describe("mail wakes a Tendy that has no run", () => {
+  test("the Tendy is woken and hears the mail as its first turn, once, and nothing is parked", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    const opened: FakeProgram[] = []
+    home.wake = async (tendy) => {
+      if (tendy === MOSS.id && opened.length === 0) opened.push(await home.open(MOSS))
+      return { kind: "awake" }
+    }
+    const answer = await home.mail.send(by(FERN), MOSS.id, "wake up", null)
+    await settle()
+    expect([answer, opened[0]!.deliveries().map((delivery) => delivery.text), mailRows(await home.rows(MOSS)).length]).toEqual([
+      { kind: "done", done: { mailed: MOSS.id } as never },
+      [`Mail from quiet fern (${FERN.id}):\n\nwake up`],
+      1,
+    ])
+    expect((await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind).toBe("missing")
+  })
+
+  test("a Tendy whose conversation is still held is asked to wake too, since its run may have ended, and one that stays asleep has the mail parked", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    const program = await home.open(MOSS)
+    const asked: TendyId[] = []
+    home.wake = async (tendy) => {
+      asked.push(tendy)
+      return { kind: "asleep", why: "its program is gone" }
+    }
+    const answer = await home.mail.send(by(FERN), MOSS.id, "still there?", null)
+    await settle()
+    expect([asked, answer.kind, program.deliveries().length, (await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind]).toEqual([[MOSS.id], "queued", 0, "file"])
+  })
+
+  test("mail parked before is heard first, then the new mail, each once", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    await home.mail.send(by(FERN), MOSS.id, "first", null)
+    await home.restart()
+    const opened: FakeProgram[] = []
+    home.wake = async () => {
+      if (opened.length === 0) opened.push(await home.open(MOSS))
+      return { kind: "awake" }
+    }
+    await home.mail.send(by(FERN), MOSS.id, "second", null)
+    await settle()
+    expect(opened[0]!.deliveries().map((delivery) => delivery.text.split("\n\n")[1])).toEqual(["first", "second"])
   })
 })
 
