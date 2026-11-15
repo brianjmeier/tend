@@ -11,6 +11,8 @@ import { tabKey, type Tabs } from "./tabs"
 
 const HOME: Subject = { kind: "home" }
 
+const SETTINGS: Subject = { kind: "settings" }
+
 const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings" }
 
 export function GardenShell({
@@ -92,6 +94,7 @@ export function GardenShell({
           <span className="flex-1 text-left">Jump to a garden or a Tendy</span>
           <Kbd>⌘K</Kbd>
         </button>
+        <IconButton name="settings" label="Settings" size={14} box={28} className="mb-[6px]" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} />
       </div>
       <ListingKept current={lastIn}>{panel()}</ListingKept>
     </div>

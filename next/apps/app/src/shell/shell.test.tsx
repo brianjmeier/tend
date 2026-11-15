@@ -136,6 +136,13 @@ describe("the garden shell", () => {
     expect(view.queryByText("What can be set")).toBeNull()
   })
 
+  test("the gear beside Jump opens Settings in its tab", () => {
+    const { view } = shell([], { kind: "home" }, SAMPLE)
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    expect(tabNames()).toEqual(["Home", "Settings"])
+    expect(selected()).toBe("Settings")
+  })
+
   test("closing the open tab goes back to Home", () => {
     const { view } = shell([BILLING_TAB], BILLING_TAB, SAMPLE)
 
