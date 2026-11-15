@@ -12,6 +12,7 @@ import {
   TendyId,
   ThreadId,
   withProposal,
+  type ArchivedLine,
   type Ask,
   type Changed,
   type GardenBoard,
@@ -186,3 +187,55 @@ export const fixture = (): Data => ({
     },
   ],
 })
+
+const CLOVER = TendyId.spelled("t-clover")
+const SORREL = TendyId.spelled("t-sorrel")
+const YARROW = TendyId.spelled("t-yarrow")
+const BRACKEN = TendyId.spelled("t-bracken")
+
+export const archivedFixture = (): ArchivedLine[] => [
+  {
+    id: CLOVER,
+    name: "clover",
+    role: BUILDER,
+    parent: MOSS,
+    startedAt: "2026-11-11T08:00:00.000Z",
+    endedAt: "2026-11-11T10:30:00.000Z",
+    endedBy: { kind: "person" },
+    why: "The rounding fix landed.",
+    kept: true,
+  },
+  {
+    id: SORREL,
+    name: "sorrel",
+    role: REVIEWER,
+    parent: MOSS,
+    startedAt: "2026-11-10T09:00:00.000Z",
+    endedAt: "2026-11-10T11:30:00.000Z",
+    endedBy: { kind: "tendy", tendy: MOSS },
+    why: "Review handed back to moss.",
+    kept: true,
+  },
+  {
+    id: YARROW,
+    name: "yarrow",
+    role: FIXER,
+    parent: FERN,
+    startedAt: "2026-11-11T11:00:00.000Z",
+    endedAt: "2026-11-11T11:20:00.000Z",
+    endedBy: { kind: "tendy", tendy: YARROW },
+    why: "Nothing left to fix.",
+    kept: true,
+  },
+  {
+    id: BRACKEN,
+    name: "bracken",
+    role: PLAN,
+    parent: null,
+    startedAt: "2026-11-01T09:00:00.000Z",
+    endedAt: "2026-11-02T09:00:00.000Z",
+    endedBy: { kind: "tend" },
+    why: null,
+    kept: false,
+  },
+]
