@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test"
+
+import { RoleId, TendyId, type InputOf } from "../../protocol/src/index"
+import type { Data } from "../../view/src/index"
+import { fixture } from "../../view/src/fake"
+import { answered, failed, type Scene } from "./fake"
+import { isRefused, type Client } from "./index"
+
+export type Made = { readonly client: Client; readonly close: () => Promise<void> }
+
+export type MakeClient = (scene: Scene) => Promise<Made>
+
+const MOSS = TendyId.spelled("t-moss")
+
+const START: InputOf<"tendies.start"> = { role: RoleId.spelled("builder"), parent: TendyId.spelled("t-juniper"), brief: "", machine: "local" }
+
+const sceneOf = (scene: Partial<Scene>): Scene => ({ reachable: true, script: {}, stream: [], ...scene })
+
+const using = async <T>(make: MakeClient, scene: Scene, use: (client: Client) => Promise<T>): Promise<T> => {
+  const made = await make(scene)
+  try {
+    return await use(made.client)
+  } finally {
+    await made.close()
+  }
+}
+
+const streamed = (): readonly Data[] => {
+  const whole = fixture()
+  return [whole, { ...whole, tendies: whole.tendies.slice(0, 2) }, { ...whole, tendies: whole.tendies.slice(0, 1) }]
+}
+
+export const clientContract = (name: string, make: MakeClient): void => {
+  describe(`${name}: the client`, () => {
+    test("a call carries its input and hands back the decoded answer", async () => {
+      const inputs: unknown[] = []
+      const scene = sceneOf({
+        script: {
+          "tendies.start": (input) => {
+            inputs.push(input)
+            return answered({ kind: "started", tendy: MOSS })
+          },
+        },
+      })
+      const answer = await using(make, scene, (client) => client.call("tendies.start", START))
+      expect(answer).toEqual({ kind: "started", tendy: MOSS })
+      expect(inputs).toEqual([START])
+    })
+
+    test("an error frame comes back as a refusal value with its kind and why", async () => {
+      const scene = sceneOf({ script: { "tendies.say": () => failed(400, "invalid", "words must be text") } })
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello" }))
+      expect(isRefused(answer)).toBe(true)
+      expect(answer).toMatchObject({ kind: "invalid", why: "words must be text" })
+    })
+
+    test("an unknown procedure is a refusal, not a throw", async () => {
+      const answer = await using(make, sceneOf({}), (client) => client.call("tendies.transcript", { tendy: MOSS }))
+      expect(isRefused(answer)).toBe(true)
+      expect(answer).toMatchObject({ kind: "unknown" })
+    })
+
+    test("an answer that does not decode is a refusal that says so", async () => {
+      const scene = sceneOf({ script: { "tendies.transcript": () => answered([{ kind: "shout", words: "hi" }]) } })
+      const answer = await using(make, scene, (client) => client.call("tendies.transcript", { tendy: MOSS }))
+      expect(isRefused(answer)).toBe(true)
+      expect(answer).toMatchObject({ kind: "undecodable" })
+      expect(isRefused(answer) ? answer.why : "").toContain("tendies.transcript")
+    })
+
+    test("a call to a daemon that is not there is a refusal that says it is unreachable", async () => {
+      const answer = await using(make, sceneOf({ reachable: false }), (client) => client.call("tendies.transcript", { tendy: MOSS }))
+      expect(isRefused(answer)).toBe(true)
+      expect(answer).toMatchObject({ kind: "unreachable" })
+    })
+
+    test("the data stream hands on each whole value in order and ends when its signal does", async () => {
+      const lines = streamed()
+      const seen: Data[] = []
+      await using(make, sceneOf({ stream: lines }), async (client) => {
+        const stop = new AbortController()
+        const followed = client.data(stop.signal, (data) => {
+          seen.push(data)
+          if (seen.length === lines.length) stop.abort()
+        })
+        await followed
+      })
+      expect(seen).toEqual([...lines])
+    })
+
+    test("a data stream from a daemon that is not there fails instead of waiting", async () => {
+      const stop = new AbortController()
+      const followed = using(make, sceneOf({ reachable: false }), (client) => client.data(stop.signal, () => {}))
+      await expect(followed).rejects.toBeInstanceOf(Error)
+    })
+  })
+}

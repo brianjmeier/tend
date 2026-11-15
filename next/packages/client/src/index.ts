@@ -1,0 +1,122 @@
+import {
+  ask,
+  decodeWith,
+  PROCEDURES,
+  at,
+  decodeGardenBoard,
+  list,
+  nullable,
+  PageId,
+  pageBody,
+  published,
+  RegionId,
+  RoleId,
+  roleInfo,
+  struct,
+  text,
+  TendyId,
+  thread,
+  view,
+  whole,
+  workState,
+  type AnswerOf,
+  type Decoder,
+  type GardenBoard,
+  type InputOf,
+  type ProcedureName,
+} from "../../protocol/src/index"
+import type { Data, Drawn, DrawnPage, Tendy } from "../../view/src/index"
+
+declare const REFUSED: unique symbol
+
+export type Refused = { readonly [REFUSED]: true; readonly kind: string; readonly why: string }
+
+const marks = new WeakSet<object>()
+
+export const refusal = (kind: string, why: string): Refused => {
+  const made = { kind, why } as Refused
+  marks.add(made)
+  return made
+}
+
+export const isRefused = (value: unknown): value is Refused => typeof value === "object" && value !== null && marks.has(value)
+
+export type Call = <N extends ProcedureName>(name: N, input: InputOf<N>) => Promise<AnswerOf<N> | Refused>
+
+export type Client = {
+  readonly call: Call
+  readonly data: (signal: AbortSignal, seen: (data: Data) => void) => Promise<void>
+}
+
+export type WireError = { readonly kind: string; readonly why: string }
+
+export const wireError = struct<WireError>({ kind: text, why: text })
+
+export type ErrorFrame = { readonly error: WireError }
+
+export const errorFrame = struct<ErrorFrame>({ error: wireError })
+
+const gardenBoard: Decoder<GardenBoard> = { decode: decodeGardenBoard }
+
+export const tendy = struct<Tendy>({
+  id: TendyId,
+  name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
+  machine: text,
+  supervisors: list(RoleId),
+  state: workState,
+  line: text,
+  startedAt: at,
+  activeAt: at,
+  board: gardenBoard,
+})
+
+export const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
+
+export const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, body: pageBody })
+
+export const data = struct<Data>({
+  roles: list(roleInfo),
+  tendies: list(tendy),
+  asks: list(ask),
+  drawn: list(drawn),
+  pages: list(drawnPage),
+  threads: list(thread),
+  published: list(published),
+})
+
+export type StreamLine = { readonly sequence: number; readonly data: Data }
+
+export const streamLine = struct<StreamLine>({ sequence: whole, data })
+
+export const answerOf = <N extends ProcedureName>(name: N, status: number, body: unknown): AnswerOf<N> | Refused => {
+  if (status !== 200) {
+    const frame = decodeWith(errorFrame, body)
+    if (frame.kind === "decoded") return refusal(frame.value.error.kind, frame.value.error.why)
+    return refusal("undecodable", `${name} answered ${status} without an error frame`)
+  }
+  const decoded = decodeWith(PROCEDURES[name].answer as Decoder<AnswerOf<N>>, body)
+  if (decoded.kind === "refused") return refusal("undecodable", `${name} answered what does not decode: ${decoded.why}`)
+  return decoded.value
+}
+
+export type Line = { readonly kind: "data"; readonly data: Data } | { readonly kind: "broken"; readonly why: string }
+
+export const lineOf = (line: string): Line => {
+  const parsed = parsedJson(line)
+  if (parsed.kind === "broken") return parsed
+  const decoded = decodeWith(streamLine, parsed.value)
+  if (decoded.kind === "refused") return { kind: "broken", why: `a line of the data stream does not decode: ${decoded.why}` }
+  return { kind: "data", data: decoded.value.data }
+}
+
+type Parsed = { readonly kind: "parsed"; readonly value: unknown } | { readonly kind: "broken"; readonly why: string }
+
+export const parsedJson = (body: string): Parsed => {
+  try {
+    return { kind: "parsed", value: JSON.parse(body) }
+  } catch {
+    return { kind: "broken", why: "what came back is not JSON" }
+  }
+}
