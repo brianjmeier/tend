@@ -18,6 +18,7 @@ const benchOf = (repo: FakeRepo): Bench => ({
   remote,
   base: "/work",
   touch: async (at) => { answered(repo.touch(at), "touched") },
+  create: async (at) => { answered(repo.create(at), "created") },
   commit: async (at) => {
     const made = repo.commit(at)
     if (made.kind !== "committed") throw new Error(`no commit at ${at}: ${JSON.stringify(made)}`)
@@ -55,9 +56,13 @@ type Bend =
   | "fetches-once"
   | "answers-the-old-head"
   | "squashes-onto-main"
+  | "checks-out-online"
+  | "counts-unpushed-from-the-default"
+  | "misses-new-files"
 
 const bent = (bend: Bend): RepoSubject => {
   const fake = served()
+  const created = new Set<string>()
   let ensured = 0
   const firstClone = async (): Promise<{ readonly kind: "ensured"; readonly dir: { readonly path: string } } | RepoFault> => {
     const listed = await fake.clones()
@@ -86,6 +91,17 @@ const bent = (bend: Bend): RepoSubject => {
       return answer
     },
     worktrees: (dir) => fake.worktrees(dir),
+    checkout: async (at) => {
+      if (bend === "checks-out-online") {
+        const fetched = await fake.ensure(remote, null)
+        if (fetched.kind !== "ensured") return fetched
+      }
+      const answer = await fake.checkout(at)
+      if (answer.kind !== "checkout") return answer
+      if (bend === "counts-unpushed-from-the-default") return { kind: "checkout", checkout: { ...answer.checkout, unpushed: answer.checkout.ahead } }
+      if (bend === "misses-new-files" && created.has(at)) return { kind: "checkout", checkout: { ...answer.checkout, changed: false } }
+      return answer
+    },
     removeWorktree: async (at) => {
       if (bend === "forces-removals") fake.commit(at)
       return fake.removeWorktree(at)
@@ -113,7 +129,17 @@ const bent = (bend: Bend): RepoSubject => {
       return answer
     },
   }
-  return { repo, bench: benchOf(fake) }
+  const bench = benchOf(fake)
+  return {
+    repo,
+    bench: {
+      ...bench,
+      create: async (at) => {
+        created.add(at)
+        await bench.create(at)
+      },
+    },
+  }
 }
 
 const clause = (starts: string): ((subject: RepoSubject) => Promise<void>) => {
@@ -144,6 +170,9 @@ describe("the repo contract fails a repo that", () => {
     ["fetches-once", "a branch is checked out", "a fast-forward push from a branch the remote has failed"],
     ["answers-the-old-head", "a squash", "the branch is not the one commit the squash answered"],
     ["squashes-onto-main", "a squash", "a squash onto a branch the clone does not have went"],
+    ["checks-out-online", "a checkout reads", "checkout failed"],
+    ["counts-unpushed-from-the-default", "a checkout reads", "commits an archive ref holds still read as unpushed"],
+    ["misses-new-files", "a checkout reads", "a new file no commit holds does not read as changed"],
   ]
   for (const [bend, starts, says] of cases) {
     test(bend, async () => {

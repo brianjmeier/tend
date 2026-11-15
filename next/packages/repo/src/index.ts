@@ -23,6 +23,14 @@ export type Worktree = {
   readonly branch: Branch
 }
 
+export type Checkout = {
+  readonly remote: Remote
+  readonly branch: Branch
+  readonly changed: boolean
+  readonly unpushed: number
+  readonly ahead: number
+}
+
 export type RepoFault =
   | { readonly kind: "unreachable"; readonly why: string }
   | { readonly kind: "missing"; readonly path: string }
@@ -36,6 +44,7 @@ export type Repo = {
   clones(): Promise<{ readonly kind: "clones"; readonly clones: readonly Clone[] } | RepoFault>
   addWorktree(dir: RepoDir, branch: Branch, at: string): Promise<{ readonly kind: "added" } | RepoFault>
   worktrees(dir: RepoDir): Promise<{ readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] } | RepoFault>
+  checkout(at: string): Promise<{ readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault>
   removeWorktree(at: string): Promise<{ readonly kind: "removed" } | RepoFault>
   unpushed(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault>
   push(at: string, push: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault>

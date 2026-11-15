@@ -1,7 +1,7 @@
 import { describe, test } from "bun:test"
 
 import { branchRef, parseBranch, parseRefName, type Branch, type CommitId, type NameRefusal, type Push, type RefName } from "../../world/src/index"
-import type { Remote, Repo, RepoDir, RepoFault } from "./index"
+import type { Checkout, Remote, Repo, RepoDir, RepoFault } from "./index"
 
 export const WAIT_MS = 120_000
 
@@ -9,6 +9,7 @@ export type Bench = {
   readonly remote: Remote
   readonly base: string
   touch(at: string): Promise<void>
+  create(at: string): Promise<void>
   commit(at: string): Promise<CommitId>
   advance(branch: Branch): Promise<CommitId>
   cut(): Promise<void>
@@ -62,6 +63,8 @@ const worktree = async (subject: RepoSubject, at: string, of: Branch): Promise<R
 }
 
 const unpushed = async ({ repo }: RepoSubject, at: string): Promise<readonly CommitId[]> => done("unpushed", await repo.unpushed(at, null)).commits
+
+const checkedOut = async ({ repo }: RepoSubject, at: string): Promise<Checkout> => done("checkout", await repo.checkout(at)).checkout
 
 export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Promise<void>>> = {
   "a remote has one clone, listed without reaching it, and a remote cut off is unreachable to a fetch, clone or no clone, until it mends": async (subject) => {
@@ -139,6 +142,32 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     done("addWorktree after a remove", await repo.addWorktree(dir, work, other))
     same("unpushed", await unpushed(subject, other), [last], "a removed worktree's branch lost the commit it had not sent")
     done("removeWorktree", await repo.removeWorktree(other))
+  },
+
+  "a checkout reads its remote, branch, changes, unpushed commits and commits ahead of the default branch from what the clone last fetched, the remote cut off or not, and a path that is no worktree is missing": async (subject) => {
+    const { repo, bench } = subject
+    const [work, at, fresh] = [branch(WORK), `${bench.base}/read`, `${bench.base}/fresh`]
+    await worktree(subject, at, work)
+    const clean = { remote: bench.remote, branch: work, changed: false, unpushed: 0, ahead: 0 }
+    same("checkout", await checkedOut(subject, at), clean, "a fresh worktree does not read clean")
+    await bench.touch(at)
+    same("checkout", await checkedOut(subject, at), { ...clean, changed: true }, "a changed file does not read as changed")
+    await bench.commit(at)
+    await bench.commit(at)
+    same("checkout", await checkedOut(subject, at), { ...clean, unpushed: 2, ahead: 2 }, "two commits the remote lacks do not read as unpushed and ahead")
+    await bench.cut()
+    same("checkout", await checkedOut(subject, at), { ...clean, unpushed: 2, ahead: 2 }, "a checkout reached for the remote while it was cut off")
+    await bench.mend()
+    done("a push to an archive ref", await repo.push(at, push(ref(`refs/tend/archive/${WORK}-read`), null), null))
+    same("checkout", await checkedOut(subject, at), { ...clean, ahead: 2 }, "commits an archive ref holds still read as unpushed, or no longer as ahead of the default branch")
+    const other = branch(`${WORK}-fresh`)
+    await worktree(subject, fresh, other)
+    await bench.create(fresh)
+    same("checkout", await checkedOut(subject, fresh), { ...clean, branch: other, changed: true }, "a new file no commit holds does not read as changed")
+    same("checkout", await repo.checkout(`${bench.base}/nowhere`), { kind: "missing", path: `${bench.base}/nowhere` }, "a path that is no worktree did not answer missing")
+    await bench.commit(fresh)
+    done("removeWorktree", await repo.removeWorktree(fresh))
+    done("removeWorktree", await repo.removeWorktree(at))
   },
 
   "a squash is one commit on where the branch left its base, leaving uncommitted changes, and is refused, changing nothing, with no commits since or a base the clone lacks": async (subject) => {

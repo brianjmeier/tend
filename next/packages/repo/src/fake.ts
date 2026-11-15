@@ -4,6 +4,7 @@ import type { Remote, Repo, RepoFault } from "./index"
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
   touch(at: string): { readonly kind: "touched" } | RepoFault
+  create(at: string): { readonly kind: "created" } | RepoFault
   commit(at: string): { readonly kind: "committed"; readonly commit: CommitId } | RepoFault
   advance(remote: Remote, branch: Branch): { readonly kind: "advanced"; readonly commit: CommitId } | RepoFault
   tip(remote: Remote, to: RefName): CommitId | null
@@ -46,6 +47,20 @@ export const fakeRepo = (): FakeRepo => {
     return commits
   }
 
+  const newer = (tip: CommitId, held: readonly CommitId[]): CommitId[] => {
+    const known = new Set(held.flatMap(line))
+    const commits = line(tip)
+    const first = commits.findIndex((commit) => known.has(commit))
+    return first < 0 ? commits : commits.slice(0, first)
+  }
+
+  const dirtied = <K extends string>(at: string, kind: K): { readonly kind: K } | RepoFault => {
+    const tree = trees.get(at)
+    if (tree === undefined) return { kind: "missing", path: at }
+    tree.dirty = true
+    return { kind }
+  }
+
   const unreachable = (remote: Remote): RepoFault => ({ kind: "unreachable", why: `${remote} cannot be reached` })
 
   const upstream = (remote: Remote): Upstream | null => {
@@ -79,12 +94,8 @@ export const fakeRepo = (): FakeRepo => {
       remotes.set(remote, { refs: new Map([[DEFAULT, first]]), reachable: true })
       return first
     },
-    touch: (at) => {
-      const tree = trees.get(at)
-      if (tree === undefined) return { kind: "missing", path: at }
-      tree.dirty = true
-      return { kind: "touched" }
-    },
+    touch: (at) => dirtied(at, "touched"),
+    create: (at) => dirtied(at, "created"),
     commit: (at) => {
       const found = head(at)
       if ("kind" in found) return found
@@ -138,6 +149,22 @@ export const fakeRepo = (): FakeRepo => {
       const listed = [...trees.entries()].filter(([, tree]) => tree.dir === dir.path)
       return { kind: "worktrees", worktrees: listed.map(([at, tree]) => ({ at, branch: tree.branch })) }
     },
+    checkout: async (at) => {
+      const found = head(at)
+      if ("kind" in found) return found
+      const fetched = [...found.local.fetched.values()]
+      const main = found.local.fetched.get(DEFAULT)
+      return {
+        kind: "checkout",
+        checkout: {
+          remote: found.local.remote,
+          branch: found.branch,
+          changed: trees.get(at)?.dirty === true,
+          unpushed: newer(found.tip, fetched).length,
+          ahead: newer(found.tip, main === undefined ? [] : [main]).length,
+        },
+      }
+    },
     removeWorktree: async (at) => {
       const tree = trees.get(at)
       if (tree === undefined) return { kind: "missing", path: at }
@@ -151,10 +178,7 @@ export const fakeRepo = (): FakeRepo => {
       if ("kind" in found) return found
       const fetched = ensure(found.local.remote)
       if (fetched.kind !== "ensured") return fetched
-      const held = new Set([...found.local.fetched.values()].flatMap(line))
-      const commits = line(found.tip)
-      const first = commits.findIndex((commit) => held.has(commit))
-      return { kind: "unpushed", commits: first < 0 ? commits : commits.slice(0, first) }
+      return { kind: "unpushed", commits: newer(found.tip, [...found.local.fetched.values()]) }
     },
     push: async (at, push: Push, signal) => {
       given(signal)
