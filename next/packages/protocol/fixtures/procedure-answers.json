@@ -167,6 +167,21 @@
       }
     }
   ],
+  "tendies.archived": [
+    {
+      "id": "t-sorrel",
+      "name": "sorrel",
+      "role": "builder",
+      "parent": "t-juniper",
+      "startedAt": "2026-11-14T09:00:00.000Z",
+      "endedAt": "2026-11-15T10:30:00.000Z",
+      "endedBy": {
+        "kind": "person"
+      },
+      "why": "Archived from its row's menu.",
+      "kept": true
+    }
+  ],
   "tendies.start": {
     "kind": "done",
     "done": {

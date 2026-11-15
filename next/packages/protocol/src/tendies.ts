@@ -1,4 +1,5 @@
-import { flag, list, nullable, struct, text, whole } from "./decode"
+import { hand, type Hand } from "./answer"
+import { at, flag, list, nullable, struct, text, whole, type At } from "./decode"
 import { RoleId, SkillName, TendyId } from "./ids"
 import { workState, type WorkState } from "./state"
 
@@ -38,4 +39,28 @@ export const tendyLine = struct<TendyLine>({
   supervisors: list(RoleId),
   helping: nullable(RoleId),
   state: workState,
+})
+
+export type ArchivedLine = {
+  readonly id: TendyId
+  readonly name: string
+  readonly role: RoleId
+  readonly parent: TendyId | null
+  readonly startedAt: At
+  readonly endedAt: At
+  readonly endedBy: Hand
+  readonly why: string | null
+  readonly kept: boolean
+}
+
+export const archivedLine = struct<ArchivedLine>({
+  id: TendyId,
+  name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
+  startedAt: at,
+  endedAt: at,
+  endedBy: hand,
+  why: nullable(text),
+  kept: flag,
 })

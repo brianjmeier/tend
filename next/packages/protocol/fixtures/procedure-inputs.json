@@ -137,6 +137,7 @@
     "role": "builder"
   },
   "tendies.list": {},
+  "tendies.archived": {},
   "tendies.start": {
     "role": "builder",
     "parent": "t-juniper",

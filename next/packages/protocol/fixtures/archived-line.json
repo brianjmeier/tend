@@ -1,0 +1,42 @@
+[
+  {
+    "id": "t-sorrel",
+    "name": "sorrel",
+    "role": "builder",
+    "parent": "t-juniper",
+    "startedAt": "2026-11-14T09:00:00.000Z",
+    "endedAt": "2026-11-15T10:30:00.000Z",
+    "endedBy": {
+      "kind": "person"
+    },
+    "why": "Archived from its row's menu.",
+    "kept": true
+  },
+  {
+    "id": "t-yarrow",
+    "name": "yarrow",
+    "role": "fixer",
+    "parent": "t-sorrel",
+    "startedAt": "2026-11-14T09:05:00.000Z",
+    "endedAt": "2026-11-14T18:00:00.000Z",
+    "endedBy": {
+      "kind": "tendy",
+      "tendy": "t-sorrel"
+    },
+    "why": "the fix landed",
+    "kept": true
+  },
+  {
+    "id": "t-quiet-heron",
+    "name": "quiet-heron",
+    "role": "builder",
+    "parent": "t-juniper",
+    "startedAt": "2026-11-10T08:00:00.000Z",
+    "endedAt": "2026-11-11T08:00:00.000Z",
+    "endedBy": {
+      "kind": "tend"
+    },
+    "why": null,
+    "kept": false
+  }
+]

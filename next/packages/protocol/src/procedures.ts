@@ -10,7 +10,7 @@ import { landing } from "./landing"
 import { machineLink, machinePress, machineReports, memoryFloor, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice } from "./settings"
 import { workState } from "./state"
-import { roleInfo, tendyLine } from "./tendies"
+import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { pageBody, subject, view, type Subject } from "./view"
 import { transcriptAt, transcriptPage } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape } from "./workflows"
@@ -180,6 +180,7 @@ export const PROCEDURES = {
   "roles.list": procedure(noInput, list(roleInfo)),
   "roles.words": procedure(roleOf, roleWords),
   "tendies.list": procedure(noInput, list(tendyLine)),
+  "tendies.archived": procedure(noInput, list(archivedLine)),
   "tendies.start": procedure(tendyStart, answer),
   "tendies.end": procedure(tendyEnding, answer),
   "tendies.say": procedure(saying, answer),
