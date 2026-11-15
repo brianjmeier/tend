@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { launchArgs } from "../../packages/programs/src/claude-code/launch"
 import { CLAUDE_CODE, claudeCode } from "../../packages/programs/src/claude-code/index"
-import { prompt, tendGuidance, type LaunchPlan, type ProgramEvent } from "../../packages/programs/src/index"
+import { prompt, tendGuidance, type LaunchPlan, type ProgramEvent, type Running } from "../../packages/programs/src/index"
 import { realWorld } from "../../packages/world/src/real"
 
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
@@ -105,16 +105,61 @@ describe("the stand-in speaks Claude Code's lines", () => {
   })
 })
 
+const helped = (plan: LaunchPlan, socket: string): LaunchPlan => ({
+  ...plan,
+  mcp: { command: process.execPath, args: [HELPER, "mcp", "--socket", socket], env: { TEND_TENDY_TOKEN: TOKEN } },
+  hook: { command: process.execPath, args: [HELPER, "hook", "--socket", socket, "--program", "claude-code"], env: { TEND_TENDY_TOKEN: TOKEN } },
+})
+
+const turnThrough = async (running: Running, said: string): Promise<readonly ProgramEvent[]> => {
+  const events = running.events()[Symbol.asyncIterator]()
+  expect(await running.deliver(prompt(said))).toEqual({ kind: "taken" })
+  const seen: ProgramEvent[] = []
+  let got = await events.next()
+  while (got.done !== true && got.value.kind !== "turn-ended") {
+    seen.push(got.value)
+    got = await events.next()
+  }
+  return seen
+}
+
+const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
+
 describe("Claude Code's adapter, the stand-in and the helper together", () => {
-  test("a 'put jam on the shelf' turn reaches Tend's socket as the Tendy and reads back as a done shelf_put", async () => {
+  test("a command whose hook cannot reach the daemon never runs, and the program hears why", async () => {
+    const folder = await mkdtemp(`${tmpdir()}/tend-unreached-`)
+    folders.push(folder)
+    const world = realWorld()
+    const end = new AbortController()
+    try {
+      const plan = helped(planIn(`${folder}/work`, ""), `${folder}/nobody.sock`)
+      await world.files.createDirAll(plan.cwd)
+      const launch = await claudeCode(world, { executable: STAND_IN }).launch(plan, end.signal)
+      if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
+      const seen = await turnThrough(launch.running, "run `touch made`")
+      const opened = seen.find((event) => event.kind === "item-opened" && event.what.kind === "command")
+      if (opened?.kind !== "item-opened") throw new Error(`no command item in ${JSON.stringify(seen)}`)
+      expect(opened.what).toEqual({ kind: "command", line: "touch made" })
+      const closed = seen.find((event) => event.kind === "item-closed" && event.item === opened.item)
+      expect(closed?.kind === "item-closed" && closed.outcome.kind).toBe("blocked")
+      expect(JSON.stringify(seen)).toContain("could not be reached")
+      expect(await exists(`${plan.cwd}/made`)).toBe(false)
+    } finally {
+      end.abort()
+    }
+  })
+
+  test("a 'put jam on the shelf' turn reaches Tend's socket as the Tendy, is not judged by the hook, and reads back as a done shelf_put", async () => {
     const folder = await mkdtemp(`${tmpdir()}/tend-chain-`)
     folders.push(folder)
     const socket = `${folder}/tend.sock`
     const bearers: (string | null)[] = []
+    const paths: string[] = []
     const daemon = Bun.serve({
       unix: socket,
       fetch: async (request) => {
         bearers.push(request.headers.get("authorization"))
+        paths.push(new URL(request.url).pathname)
         const message = (await request.json()) as { readonly id?: number; readonly method: string }
         if (message.id === undefined) return new Response(null, { status: 202 })
         const answer = (result: object): Response => Response.json({ jsonrpc: "2.0", id: message.id, result })
@@ -126,21 +171,11 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
     const world = realWorld()
     const end = new AbortController()
     try {
-      const plan: LaunchPlan = {
-        ...planIn(`${folder}/work`, ""),
-        mcp: { command: process.execPath, args: [HELPER, "mcp", "--socket", socket], env: { TEND_TENDY_TOKEN: TOKEN } },
-      }
+      const plan = helped(planIn(`${folder}/work`, ""), socket)
       await world.files.createDirAll(plan.cwd)
       const launch = await claudeCode(world, { executable: STAND_IN }).launch(plan, end.signal)
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-      const events = launch.running.events()[Symbol.asyncIterator]()
-      expect(await launch.running.deliver(prompt("put jam on the shelf"))).toEqual({ kind: "taken" })
-      const seen: ProgramEvent[] = []
-      let got = await events.next()
-      while (got.done !== true && got.value.kind !== "turn-ended") {
-        seen.push(got.value)
-        got = await events.next()
-      }
+      const seen = await turnThrough(launch.running, "put jam on the shelf")
       const tool = seen.find((event) => event.kind === "item-opened" && event.what.kind === "tool")
       if (tool?.kind !== "item-opened") throw new Error(`no tool item in ${JSON.stringify(seen)}`)
       expect(tool.what).toEqual({ kind: "tool", tool: "shelf_put" })
@@ -148,6 +183,7 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
       expect(seen.filter((event) => event.kind === "text-delta").map((event) => (event.kind === "text-delta" ? event.text : ""))).toEqual(["I put jam on the shelf."])
       expect(bearers.length).toBeGreaterThanOrEqual(3)
       expect(bearers.every((bearer) => bearer === `Bearer ${TOKEN}`)).toBe(true)
+      expect([...new Set(paths)]).toEqual(["/v1/mcp"])
     } finally {
       end.abort()
       await daemon.stop(true)

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { ProgramName, TendyId, type Hand } from "../../../../packages/protocol/src/index"
 import { claudeCode } from "../../../../packages/programs/src/claude-code/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { NONE, tendGuidance, type Capabilities, type LaunchPlan, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import { gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import type { Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type TurnRow } from "./index"
@@ -29,14 +29,14 @@ const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake" })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
-const plan = (n: number): LaunchPlan => ({
+const plan = (n: number, can: Capabilities): LaunchPlan => ({
   cwd: "/work/hours",
   folder: `/tend/runs/${n}`,
   guidance: tendGuidance(),
   skills: [],
   route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: HELPER, args: ["mcp"], env: {} },
-  hook: null,
+  hook: gated(can) ? { command: HELPER, args: ["hook"], env: {} } : null,
   resume: null,
 })
 
@@ -47,7 +47,7 @@ let runs = 0
 const launched = async (program: FakeProgram): Promise<Counted> => {
   runs += 1
   const end = new AbortController()
-  const launch = await program.launch(plan(runs), end.signal)
+  const launch = await program.launch(plan(runs, program.can()), end.signal)
   if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
   let stops = 0
   const inner = launch.running

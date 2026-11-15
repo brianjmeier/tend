@@ -223,6 +223,40 @@ describe("the composed daemon, over its socket", () => {
     expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401])
   })
 
+  test("judges a Tendy's own program call at gate.judge by the Tendy's credential alone, refusing it while no supervisor is picked", async () => {
+    const daemon = await started()
+    await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const call = { tool: "Bash", input: { command: "bun test" }, call: "command", subject: "bun test", cwd: daemon.under }
+    const answers = await Promise.all([
+      rpc(daemon, "gate.judge", token, call),
+      rpc(daemon, "gate.judge", token, { ...call, subject: null }),
+      rpc(daemon, "gate.judge", token, { tool: "Read", input: {}, call: "read", subject: ".", cwd: daemon.under }),
+      rpc(daemon, "gate.judge", daemon.app, call),
+      rpc(daemon, "gate.judge", null, call),
+    ])
+    await daemon.stop()
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 401, 401])
+    expect(answers.slice(0, 3).map((answer) => (answer.body as { kind: string }).kind)).toEqual(["refuse", "refuse", "refuse"])
+    expect((answers[0]!.body as { reason: string }).reason).toContain("no supervisor is picked over builder 1")
+  })
+
+  test("a supervisor picked over a Tendy with tendies.supervise judges the Tendy's calls; a role that supervises nothing, or an unknown one, is not picked", async () => {
+    const daemon = await started()
+    const tendy = await startBuilder(daemon)
+    const home = ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).find((one) => one.parent === null)!.id
+    const idle = await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["builder"] })
+    const unknown = await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["nobody"] })
+    const before = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "jam" } })
+    const picked = await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["safety"] })
+    const after = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "jam" } })
+    await daemon.stop()
+    expect([idle.body, unknown.body]).toEqual([{ refused: "builder supervises nothing" }, { refused: "no role is called nobody" }])
+    expect([(before.body as { kind: string }).kind, picked.body]).toEqual(["done", { supervised: home }])
+    expect(JSON.stringify(after.body)).toContain("safety would ask the person about shelf.put")
+    expect(tendy).not.toBe(home)
+  })
+
   test("speaks MCP to a Tendy: its role's tools are listed by their MCP names", async () => {
     const daemon = await started()
     await startBuilder(daemon)

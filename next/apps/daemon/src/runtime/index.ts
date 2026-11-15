@@ -1,4 +1,4 @@
-import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type At, type Hand, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type At, type GateAnswer, type Hand, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
@@ -18,6 +18,7 @@ import {
   type Allowed,
   type Caller,
   type Checker,
+  type Gated,
   type GatedCall,
   type MadeBy,
   type Picks,
@@ -51,6 +52,7 @@ export type LiveCall = { readonly check: CheckId; readonly caller: Caller; reado
 export type Runtime = {
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
+  judge(tendy: TendyId, gated: Gated, signal: AbortSignal | null): Promise<GateAnswer>
   live(): readonly LiveCall[]
   cancel(check: CheckId): boolean
   journal(): readonly Check[]
@@ -278,6 +280,29 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     told: async () => ({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "tend.told is not wired in the daemon yet" } }),
   }
 
+  const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
+    const entry = getTendy(lookup.now(), tendy)
+    if (entry === null) return { kind: "refuse", reason: `no Tendy ${tendy} is on the roster, so nobody may make this call` }
+    const caller = tendyCaller(entry)
+    const unjudged = supervisorsOver(lookup.now(), picks(), tendy).length === 0 && safety(caller.garden) !== "yolo"
+    if (unjudged) return { kind: "refuse", reason: `no supervisor is picked over ${entry.name}, so nobody judges what its program runs by itself: pick one over its garden, and the command can run` }
+    const check = CheckId.spelled(`check-${world.ids.mint()}`)
+    const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
+    const call: GatedCall = { check, caller, gated, at: at(), madeBy: { kind: "caller" } }
+    try {
+      const judgment = await judged.judge(call, signal).catch((error: unknown) => {
+        if (signal.aborted) return null
+        throw error
+      })
+      if (judgment === null) return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
+      if (judgment.kind === "allowed") return { kind: "allow" }
+      if (judgment.kind === "pending") return { kind: "refuse", reason: `the gate had not decided ${check} when it stopped waiting, so the call did not run` }
+      return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
+    } finally {
+      asked.delete(check)
+    }
+  }
+
   const toolsPicked = (): ToolId[] => {
     const code = registry()
     return [...new Set(code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolOf)))]
@@ -314,6 +339,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (getTendy(roster, garden) === null) return Promise.resolve(refused({ kind: "unknown", closest: closest(garden, roster.entries.map((entry) => entry.id)) }, `no garden ${garden} is on the roster`))
       return called(personCaller(garden), call, input, { kind: "caller" }, signal)
     },
+    judge: judgeOwn,
     live: () => [...live.values()].map((one) => one.line),
     cancel: (check) => {
       const found = live.get(check)

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { ModelId } from "../../../protocol/src/index"
-import { FAKE_START, fakeWorld, type PipedProgram } from "../../../world/src/fake"
+import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../../world/src/fake"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
 import { prompt, tendGuidance, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
@@ -11,6 +11,7 @@ import { lineBytes, lines } from "./lines"
 
 const EXECUTABLE = "/opt/claude/bin/claude"
 const SECRET = "0123456789abcdef0123456789abcdef"
+const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", "/under/tend.sock", "--program", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
 const STAND_IN = resolve(import.meta.dir, "../../../../tests/tracer/stand-in.ts")
 
 const route = (model: string): Route => ({ program: CLAUDE_CODE, credential: { kind: "own" }, model: ModelId.spelled(model), effort: null })
@@ -22,9 +23,13 @@ const plan = (): LaunchPlan => ({
   skills: [],
   route: route("claude-haiku-5-5"),
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", "/under/tend.sock"], env: { TEND_TENDY_TOKEN: SECRET } },
-  hook: null,
+  hook: HOOK,
   resume: null,
 })
+
+const printing = (w: FakeWorld, version: string): void => {
+  w.processes.scriptArgs(EXECUTABLE, ["--version"], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(`${version} (Claude Code)\n`), stderr: new Uint8Array() } })
+}
 
 type Bench = {
   readonly running: Running
@@ -37,10 +42,11 @@ const launched = async (): Promise<Bench & { readonly env: Readonly<Record<strin
   const w = fakeWorld(FAKE_START)
   for (const [name, value] of [["PATH", "/usr/bin"], ["HOME", "/Users/person"], ["ANTHROPIC_API_KEY", "sk-ant-daemon"], ["TEND_TENDY_TOKEN", "daemon's"]] as const) w.env.set(name, value)
   w.processes.script(EXECUTABLE, { kind: "runs" })
+  printing(w, "2.1.300")
   const launch = await claudeCode(w.world, { executable: EXECUTABLE }).launch(plan(), new AbortController().signal)
   if (launch.kind !== "running") throw new Error(`refused: ${JSON.stringify(launch)}`)
   const program = await w.processes.piped()
-  const ran = w.processes.ran()[0]
+  const ran = w.processes.ran().find((one) => one.args[0] === "-p")
   if (ran === undefined) throw new Error("nothing ran")
   return {
     running: launch.running,
@@ -108,6 +114,49 @@ describe("Claude Code launched through the world", () => {
     bench.end(3)
     expect(await nextEvent(bench)).toEqual({ kind: "exited", code: 3 })
     expect(await bench.running.deliver(prompt("still there?"))).toEqual({ kind: "gone" })
+  })
+
+  test("asks Claude Code its version before it starts it, and carries the plan's hook into what it says it launched", async () => {
+    const bench = await launched()
+    const first = await nextEvent(bench)
+    expect(first.kind === "launched" && first.launched.hook).toEqual(HOOK)
+  })
+
+  test("a gated launch on a Claude Code older than 2.1.295 is refused naming the version it needs, and the program never starts", async () => {
+    const w = fakeWorld(FAKE_START)
+    w.processes.script(EXECUTABLE, { kind: "runs" })
+    printing(w, "2.1.294")
+    const launch = await claudeCode(w.world, { executable: EXECUTABLE }).launch(plan(), new AbortController().signal)
+    expect(launch.kind).toBe("missing")
+    expect(launch.kind === "missing" && launch.why).toContain("2.1.295")
+    expect(w.processes.ran().map((one) => one.args)).toEqual([["--version"]])
+  })
+
+  test("a launch writes nothing into the working folder, the repository or Claude Code's own setup", async () => {
+    const w = fakeWorld(FAKE_START)
+    w.processes.script(EXECUTABLE, { kind: "runs" })
+    printing(w, "2.1.300")
+    w.env.set("HOME", "/Users/person")
+    for (const folder of ["/work/tendy", "/runs/run-1", "/Users/person/.claude"]) await w.files.createDirAll(folder)
+    const launch = await claudeCode(w.world, { executable: EXECUTABLE }).launch(plan(), new AbortController().signal)
+    expect(launch.kind).toBe("running")
+    const listed = await Promise.all(["/work/tendy", "/Users/person/.claude"].map((folder) => w.files.list(folder)))
+    expect(listed).toEqual([[], []])
+  })
+
+  test("reads each of Claude Code's own calls for the gate", () => {
+    const program = claudeCode(fakeWorld(FAKE_START).world, { executable: EXECUTABLE })
+    expect([
+      program.ownCall("Bash", { command: "bun test" }),
+      program.ownCall("Grep", { pattern: "x" }),
+      program.ownCall("WebSearch", { query: "bun hooks" }),
+      program.ownCall("mcp__github__get_issue", { number: 1 }),
+    ]).toEqual([
+      { kind: "command", line: "bun test" },
+      { kind: "tool", call: "read", subject: "." },
+      { kind: "tool", call: "web", subject: "bun hooks" },
+      { kind: "tool", call: "mcp", subject: 'mcp__github__get_issue {"number":1}' },
+    ])
   })
 
   test("is missing when the program is not there", async () => {

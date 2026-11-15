@@ -1,7 +1,9 @@
+import { closest, done, type Done, type GateAnswer, type ProgramCall, type RoleId, type Supervising, type TendyId } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { refused } from "../../../packages/tend/src/answers"
+import { getTendy, type Gated, type Roster } from "../../../packages/tend/src/ports"
 import { installForHome, type System } from "../../../packages/world/src/install"
 import { localMachine, type World } from "../../../packages/world/src/index"
 import { loadCode, type Build } from "./loader/index"
@@ -74,6 +76,29 @@ const callOf =
     return listed.find((one) => programTool === one.mcp || programTool.endsWith(`__${one.mcp}`))?.call ?? programTool
   }
 
+type Read = { readonly kind: "gated"; readonly gated: Gated } | { readonly kind: "refused"; readonly answer: GateAnswer }
+
+export const gatedOf = (call: ProgramCall): Read => {
+  if (call.call !== "command") return { kind: "gated", gated: { kind: "program", tool: call.tool, input: call.input, callKind: call.call, subject: call.subject, cwd: call.cwd } }
+  if (call.subject === null) return { kind: "refused", answer: { kind: "refuse", reason: `${call.tool} was sent as a command with no command line` } }
+  return { kind: "gated", gated: { kind: "command", line: call.subject, cwd: call.cwd } }
+}
+
+const pickRefusal = (roster: Roster, registry: Registry, picking: Supervising): string | null => {
+  if (getTendy(roster, picking.tendy) === null) return `no Tendy ${picking.tendy} is on the roster; the closest are ${closest(picking.tendy, roster.entries.map((entry) => entry.id)).join(", ")}`
+  const unknown = picking.supervisors.find((role) => registry.role(role) === null)
+  if (unknown !== undefined) return `no role is called ${unknown}`
+  const idle = picking.supervisors.find((role) => registry.role(role)!.supervises.length === 0)
+  return idle === undefined ? null : `${idle} supervises nothing`
+}
+
+const supervisedBy = (roster: Roster, registry: Registry, picks: Map<TendyId, readonly RoleId[]>, picking: Supervising): Done => {
+  const refusal = pickRefusal(roster, registry, picking)
+  if (refusal !== null) return done("refused", refusal)
+  picks.set(picking.tendy, [...new Set(picking.supervisors)])
+  return done("supervised", picking.tendy)
+}
+
 export const compose = async (composition: Composition): Promise<Composed> => {
   const { world, runtime, program, helper, build, report, repo, holder, under, code, home, system } = composition
   const refusal = await refusedUnder(world, under, home, system)
@@ -115,11 +140,12 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     },
   })
   const roster = tendies({ world, registry, runs: ran, conversations: talks, touched: changes.touch })
+  const picks = new Map<TendyId, readonly RoleId[]>()
   const running = callRuntime({
     world,
     registry,
     lookup: rosterLookup(roster.roster, changes, report),
-    picks: roster.picks,
+    picks: () => picks,
     admit: admission(roster.roster, () => roleBookOf(registry())),
     turns: talks.events,
     safety: reviewing,
@@ -142,6 +168,12 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("tendies.say", "app", (input) => roster.say(input)),
       procedure("tendies.transcript", "app", (input) => talks.pages(input.tendy).page(input.at)),
       procedure("tendies.state", "app", async (input) => roster.state(input.tendy)),
+      procedure("tendies.supervise", "app", async (input) => supervisedBy(roster.roster(), registry(), picks, input)),
+      procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => {
+        if (as.kind !== "tendy") return { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" }
+        const read = gatedOf(input)
+        return read.kind === "refused" ? read.answer : running.judge(as.tendy, read.gated, signal)
+      }),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
     ],
     mcp: {

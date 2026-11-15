@@ -1,5 +1,5 @@
 import type { Skill, TendyId } from "../../../../packages/protocol/src/index"
-import { tendGuidance, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../../../packages/programs/src/index"
+import { gated, tendGuidance, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import type { World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -59,14 +59,15 @@ export const runs = (options: RunsOptions): Runs => {
     await world.files.createDirAll(cwd)
     await world.files.createDirAll(folder)
     const guidance = tendGuidance()
+    const env = { [TOKEN_VARIABLE]: token }
     return {
       cwd,
       folder,
       guidance: { items: [...guidance.items, ...briefed(launching.brief)] },
       skills: launching.skills,
       route: { program: program.name, credential: { kind: "own" }, model: null, effort: null },
-      mcp: { command: helper.command, args: [...helper.args, "mcp", "--socket", socket], env: { [TOKEN_VARIABLE]: token } },
-      hook: null,
+      mcp: { command: helper.command, args: [...helper.args, "mcp", "--socket", socket], env },
+      hook: gated(program.can()) ? { command: helper.command, args: [...helper.args, "hook", "--socket", socket, "--program", program.name], env } : null,
       resume: null,
     }
   }

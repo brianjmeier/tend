@@ -50,7 +50,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       skills: [],
       route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
       mcp: { command: process.execPath, args: [`${folder}/mcp.ts`], env: {} },
-      hook: null,
+      hook: { command: "/nonexistent/tend-helper", args: ["hook"], env: {} },
       resume: null,
     }
     await world.files.createDirAll(plan.cwd)

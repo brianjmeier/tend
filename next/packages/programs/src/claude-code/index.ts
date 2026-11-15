@@ -1,21 +1,29 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
-import { NONE, renderGuidance, type Capabilities, type Launch, type Program } from "../index"
-import { launchArgs, launchEnv, refusal, serverName, toolsAt } from "./launch"
+import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
+import { ownCall } from "./hook"
+import { launchArgs, launchEnv, refusal, serverName, toolsAt, versionRefusal } from "./launch"
 import { runningOver } from "./running"
 import { translate } from "./translate"
 
 export const CLAUDE_CODE = ProgramName.spelled("claude-code")
 
-const CAN: Capabilities = { ...NONE, fork: true }
+const CAN: Capabilities = { ...NONE, fork: true, blockingHook: true }
 
 export type ClaudeCodeOptions = { readonly executable: string }
+
+const printedVersion = async (world: World, options: ClaudeCodeOptions, plan: LaunchPlan, signal: AbortSignal): Promise<LaunchRefusal | null> => {
+  const env = launchEnv(plan, (name) => world.env.var(name))
+  const ran = await world.processes.run({ program: options.executable, args: ["--version"], cwd: plan.cwd, env, stdin: new Uint8Array() }, signal)
+  if (ran.exit.kind === "not-started") return { kind: "missing", why: `Claude Code at ${options.executable} did not start: ${ran.exit.why}` }
+  return versionRefusal(new TextDecoder().decode(ran.stdout))
+}
 
 export const claudeCode = (world: World, options: ClaudeCodeOptions): Program => ({
   name: CLAUDE_CODE,
   can: () => CAN,
   launch: async (plan, signal): Promise<Launch> => {
-    const refused = refusal(CAN, plan)
+    const refused = refusal(CAN, plan) ?? (await printedVersion(world, options, plan, signal))
     if (refused !== null) return refused
     const server = serverName(world.random)
     const started = await world.processes.pipe({
@@ -29,10 +37,10 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
     if (started.kind === "denied") return { kind: "missing", why: `Claude Code at ${started.program} may not be run` }
     if (started.kind === "other") return { kind: "missing", why: started.why }
     const at = toolsAt(server)
-    const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: null }
+    const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: plan.hook }
     return { kind: "running", running: runningOver(started.piped, launched, signal) }
   },
   translate,
-  ownCall: () => null,
+  ownCall,
   home: () => null,
 })

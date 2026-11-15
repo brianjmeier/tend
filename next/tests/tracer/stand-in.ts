@@ -5,7 +5,12 @@ type Flags = {
   readonly mcpConfig: string
   readonly resume: string | null
   readonly fork: boolean
+  readonly hooks: readonly Hooked[]
 }
+
+type Hooked = { readonly matcher: RegExp; readonly command: string; readonly args: readonly string[]; readonly timeoutMs: number; readonly blocks: boolean }
+
+type Judged = { readonly kind: "allowed" } | { readonly kind: "refused"; readonly why: string }
 
 type Fields = { readonly [key: string]: unknown }
 
@@ -16,10 +21,12 @@ type Server = {
   readonly end: () => void
 }
 
-const SWITCHES = new Set(["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--fork-session"])
-const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume"])
+const VERSION = "2.1.300 (Claude Code)"
+const SWITCHES = new Set(["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions"])
+const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings"])
 const REQUIRED = ["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
 const SHELF = /^put (.+) on the shelf$/i
+const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in: ${why}\n`)
@@ -43,7 +50,52 @@ const flagsOf = (args: readonly string[]): Flags => {
   }
   for (const flag of REQUIRED) if (!seen.has(flag)) refuse(`${flag} is missing`)
   if (seen.get("--input-format") !== "stream-json" || seen.get("--output-format") !== "stream-json") refuse("input and output are stream-json")
-  return { mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session") }
+  if (seen.has("--settings") !== seen.has("--dangerously-skip-permissions")) refuse("the permission prompts are skipped exactly when a hook is set")
+  return { mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null) }
+}
+
+const hooksOf = (settings: string | null): readonly Hooked[] => {
+  if (settings === null) return []
+  const entries = fieldsOf(fieldsOf(fieldsOf(JSON.parse(settings)).hooks)).PreToolUse
+  return (Array.isArray(entries) ? entries : []).flatMap((entry) => {
+    const matcher = new RegExp(String(fieldsOf(entry).matcher ?? ""))
+    const hooks = fieldsOf(entry).hooks
+    return (Array.isArray(hooks) ? hooks : []).map((hook): Hooked => {
+      const fields = fieldsOf(hook)
+      if (fields.type !== "command" || typeof fields.command !== "string" || !Array.isArray(fields.args)) refuse("a hook is a command in exec form, with command and args")
+      return { matcher, command: String(fields.command), args: (fields.args as unknown[]).map(String), timeoutMs: Number(fields.timeout) * 1000, blocks: fields.onFailure === "block" }
+    })
+  })
+}
+
+const failed = (hook: Hooked, why: string): Judged => (hook.blocks ? { kind: "refused", why } : { kind: "allowed" })
+
+const ranHook = async (hook: Hooked, stdin: string): Promise<Judged> => {
+  let child: ReturnType<typeof Bun.spawn<"pipe", "pipe", "pipe">>
+  try {
+    child = Bun.spawn([hook.command, ...hook.args], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: process.env })
+  } catch (error) {
+    return failed(hook, `PreToolUse hook could not start: ${String(error)}`)
+  }
+  child.stdin.write(stdin)
+  void child.stdin.end()
+  const timer = setTimeout(() => child.kill(), hook.timeoutMs)
+  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  clearTimeout(timer)
+  if (code === 2) return { kind: "refused", why: stderr.trim() }
+  if (code !== 0) return failed(hook, `PreToolUse hook failed (${code}): ${stderr.trim()}`)
+  const decision = stdout.trim() === "" ? {} : fieldsOf(fieldsOf(JSON.parse(stdout)).hookSpecificOutput)
+  if (decision.permissionDecision === "deny") return { kind: "refused", why: String(decision.permissionDecisionReason ?? "") }
+  return { kind: "allowed" }
+}
+
+const judged = async (hooks: readonly Hooked[], conversation: string, tool: string, input: Fields): Promise<Judged> => {
+  const stdin = JSON.stringify({ session_id: conversation, transcript_path: "/stand-in/transcript.jsonl", cwd: process.cwd(), permission_mode: "bypassPermissions", hook_event_name: "PreToolUse", tool_name: tool, tool_input: input })
+  for (const hook of hooks.filter((one) => one.matcher.test(tool))) {
+    const one = await ranHook(hook, stdin)
+    if (one.kind === "refused") return one
+  }
+  return { kind: "allowed" }
 }
 
 const say = (frame: Fields): void => {
@@ -96,6 +148,10 @@ const textOf = (frame: Fields): string => {
 }
 
 const main = async (): Promise<void> => {
+  if (process.argv.length === 3 && process.argv[2] === "--version") {
+    process.stdout.write(`${VERSION}\n`)
+    return
+  }
   const flags = flagsOf(process.argv.slice(2))
   const conversation = flags.resume !== null && !flags.fork ? flags.resume : crypto.randomUUID()
   const server = await connect(flags.mcpConfig)
@@ -107,10 +163,35 @@ const main = async (): Promise<void> => {
   const tagged = (frame: Fields): Fields => ({ ...frame, session_id: conversation, uuid: mint("stand-in-") })
   say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`) })
 
+  const rejected = (id: string, why: string): void => {
+    say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: why, is_error: true }] }, tool_result_meta: [{ id, permission_decision: { decision: "reject" } }] }))
+  }
+
+  const ran = async (line: string): Promise<string> => {
+    const id = mint("toolu_stand_in_")
+    const input = { command: line, description: "Run what the person asked" }
+    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input }] } }))
+    const judgment = await judged(flags.hooks, conversation, "Bash", input)
+    if (judgment.kind === "refused") {
+      rejected(id, judgment.why)
+      return `I could not run \`${line}\`: ${judgment.why}`
+    }
+    const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: out, is_error: code !== 0 }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
+    return `I ran \`${line}\`.`
+  }
+
   const shelved = async (thing: string): Promise<string> => {
     if (server === null || !server.tools.includes("shelf_put")) return `I have no shelf_put tool, so ${thing} is not on the shelf.`
     const id = mint("toolu_stand_in_")
-    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: `mcp__${server.name}__shelf_put`, input: { item: thing } }] } }))
+    const tool = `mcp__${server.name}__shelf_put`
+    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: tool, input: { item: thing } }] } }))
+    const judgment = await judged(flags.hooks, conversation, tool, { item: thing })
+    if (judgment.kind === "refused") {
+      rejected(id, judgment.why)
+      return `I could not put ${thing} on the shelf: ${judgment.why}`
+    }
     const answer = await server.call("tools/call", { name: "shelf_put", arguments: { item: thing } })
     const result = fieldsOf(answer.result)
     const failed = answer.error !== undefined || result.isError === true
@@ -119,11 +200,18 @@ const main = async (): Promise<void> => {
     return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
   }
 
+  const replyTo = async (text: string, thing: string | null, line: string | null): Promise<string> => {
+    if (thing !== null) return shelved(thing)
+    if (line !== null) return ran(line)
+    return `I heard: ${text}`
+  }
+
   const turn = async (frame: Fields): Promise<void> => {
     const text = textOf(frame)
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
     const thing = SHELF.exec(text.trim())?.[1] ?? null
-    const reply = thing === null ? `I heard: ${text}` : await shelved(thing)
+    const line = COMMAND.exec(text)?.[1] ?? null
+    const reply = await replyTo(text, thing, line)
     say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: reply }] } }))
     say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: reply, usage: { input_tokens: 0, output_tokens: 0 } })
   }

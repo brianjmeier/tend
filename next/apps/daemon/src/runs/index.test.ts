@@ -66,6 +66,20 @@ describe("runs", () => {
     ])
     expect([token.length, kept.holder(token), plan.guidance.items.at(-1), kept.all().map((run) => [run.tendy, run.ended])]).toEqual([64, BUILDER, "Your brief: build it", [[BUILDER, null]]])
     expect(plan.mcp.args.some((arg) => arg.includes(token))).toBe(false)
+    expect(plan.hook).toBeNull()
+    await runtime.dispose()
+  })
+
+  test("a program with a blocking hook is launched with the helper's hook job, for that program, carrying the run's credential in its environment", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const program = fakeProgram(ProgramName.spelled("stand-in"), { ...NONE, blockingHook: true }, fake.world)
+    const { runtime, kept } = composed(fake.world, program, true)
+    const launched = await kept.launch({ tendy: BUILDER, skills: [], brief: "" })
+    if (launched.kind !== "launched") throw new Error(launched.why)
+    const plan = program.launches()[0]!
+    const token = plan.mcp.env[TOKEN_VARIABLE]!
+    expect(plan.hook).toEqual({ command: "/opt/bun", args: ["/next/apps/helper/src/main.ts", "hook", "--socket", "/under/tend.sock", "--program", "stand-in"], env: { [TOKEN_VARIABLE]: token } })
+    expect(kept.holder(token)).toBe(BUILDER)
     await runtime.dispose()
   })
 

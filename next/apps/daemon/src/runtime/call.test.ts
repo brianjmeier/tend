@@ -8,7 +8,7 @@ import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
 import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
-import type { Admit, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
+import type { Admit, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
 import { TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { garden } from "../../../../packages/tend/src/testing/index"
@@ -394,6 +394,76 @@ describe("the gate in the call path", () => {
     const again = await call(b, "shelf.put", { item: "jam" })
     expect([refusedCheck!.decided.kind, kindOf(once), again]).toEqual(["refused", "done", done("items", ["jam"])])
     expect(kindOf(b.calls.dismiss(refusedCheck!.check, { kind: "tend" }))).toBe("denied")
+  })
+})
+
+describe("a program's own call, judged for its Tendy", () => {
+  const command: Gated = { kind: "command", line: "touch kept-out", cwd: WORKTREE }
+  const read: Gated = { kind: "program", tool: "Read", input: { file_path: "/etc/hosts" }, callKind: "read", subject: "/etc/hosts", cwd: WORKTREE }
+
+  test("goes to the same gate and supervisors as a tool call, as the Tendy, and lands in the one journal", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    const heard: GatedCall[] = []
+    b.c.ruling = async (asked) => {
+      heard.push(asked)
+      return asked.gated.kind === "command" ? { kind: "refuse", reason: "it writes" } : { kind: "allow", reason: "it reads", words: null }
+    }
+    const refusedAnswer = await b.calls.judge(BUILDER, command, null)
+    const allowed = await b.calls.judge(BUILDER, read, null)
+    expect(refusedAnswer.kind).toBe("refuse")
+    expect(refusedAnswer.kind === "refuse" && refusedAnswer.reason.startsWith("watch refused it: it writes")).toBe(true)
+    expect(allowed).toEqual({ kind: "allow" })
+    expect(heard.map((one) => [one.caller.who, one.caller.role, one.gated])).toEqual([
+      [{ kind: "tendy", tendy: BUILDER }, RoleId.spelled("builder"), command],
+      [{ kind: "tendy", tendy: BUILDER }, RoleId.spelled("builder"), read],
+    ])
+    expect(b.calls.journal().map((one) => one.decided.kind)).toEqual(["allowed", "refused"])
+    expect(b.c.events).toEqual(["gate command", "gate program"])
+  })
+
+  test("with no supervisor picked over the Tendy is refused, saying nobody is there to judge it, and the gate is never asked", async () => {
+    const b = await bench(asIs)
+    const answer = await b.calls.judge(BUILDER, command, null)
+    expect(answer).toEqual({ kind: "refuse", reason: "no supervisor is picked over t-builder, so nobody judges what its program runs by itself: pick one over its garden, and the command can run" })
+    expect([b.c.events, b.calls.journal()]).toEqual([[], []])
+  })
+
+  test("from a Tendy not on the roster is refused, and the gate is never asked", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    const answer = await b.calls.judge(TendyId.spelled("t-gone"), command, null)
+    expect([answer.kind, b.c.events, b.calls.journal()]).toEqual(["refuse", [], []])
+  })
+
+  test("still undecided at the gate's wait is refused, since the program cannot wait on a queue", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = () => new Promise(() => {})
+    const judging = b.calls.judge(BUILDER, command, null)
+    await flush()
+    b.fake.clock.advance(CHECK_WAIT_MS)
+    expect((await judging).kind).toBe("refuse")
+  })
+
+  test("a ruling that asks the person is refused, since asking is not wired", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = async () => ({ kind: "ask", context: "a write", question: "Let it?", options: [] })
+    const answer = await b.calls.judge(BUILDER, command, null)
+    expect(answer.kind === "refuse" && answer.reason.includes("asking the person is not wired")).toBe(true)
+  })
+
+  test("whose request is dropped while the gate decides is refused at once", async () => {
+    const b = await bench(asIs)
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.ruling = () => new Promise(() => {})
+    const dropped = new AbortController()
+    const judging = b.calls.judge(BUILDER, command, dropped.signal)
+    await flush()
+    dropped.abort(new Error("the hook went away"))
+    const answer = await judging
+    expect(answer.kind === "refuse" && answer.reason.includes("the hook went away")).toBe(true)
   })
 })
 
