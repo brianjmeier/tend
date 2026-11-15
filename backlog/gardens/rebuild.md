@@ -382,6 +382,81 @@ said to fix them. Each has one spelling now:
 | Turn events were keyed by Tendy | Each event names its run, so a replaced run's late events close only what that run left open |
 | A roster entry said `host` | It says `machine`, as the wire does |
 
+## Step 1 as it stands
+
+Updated 14 November. Each module was decided in a brief, built test-first by
+an Opus builder, then reviewed, run for real and fixed before its commit.
+
+| Module | State | Run for real |
+|---|---|---|
+| `state` | Landed | The real lock and files, in its tests |
+| `registry`, `loader` | Landed | A real daemon reloads an edited tool without a restart (`next/tests/tracer/reload.test.ts`) |
+| `admission` | Landed; one shared function with the SDK's bench comes with `runtime` | |
+| `gate` | Landed | |
+| `worktrees`, the git adapter of `repo` | Landed | Real git in its tests; a real clone over https |
+| Tools: `push`, `tunnels`, `tickets` | Landed | Made-up fixtures only |
+| Tool: `github` | Landed | Read this repository's open pull requests from GitHub twice: 7 requests, then 2 |
+| `runtime`, `turns`, `link`, tool `safety-rules` | Being built | |
+| Tools: `pr`, `databases`, `messages`, `board`, `tendy` | Not started | |
+| Program adapters (pi, codex, opencode), `models` | Not started. Only recorded traffic can check them: tests run on the Claude subscription alone | |
+
+Limits each module is known to have. None blocks step 2; each is fixed by
+the module named, or put to Brian.
+
+| Module | Limit |
+|---|---|
+| `state` | A revision number can repeat after a set-aside. `restore` can overwrite a kept generation that is itself broken. A watcher that throws rejects a commit that already landed. |
+| `worktrees` | With no network, a checkout answers "unreachable" even when the clone holds the branch. `archive` refuses an owner whose id is not a valid ref part. |
+| `gate` | The journal and the standing passes live in memory and are lost on a restart. The limits (warn at 3 refusals, stop at 5) are fixed numbers. Late-read mail is the runtime's to send. |
+| `loader` | Bun never unloads a module, so each reload keeps the old code in memory. Symlinked folders are not walked. The loader's state is not on the wire yet. |
+| git adapter | A Tendy's own `git config` in its worktree is wiped on Tend's next call. Tend's own checkouts ignore `.gitattributes`, so line-ending and LFS attributes do not apply to them. On git older than 2.40 that switch is ignored and a worktree's attributes are live again; `real.test.ts` fails there. One call at a time per adapter. An ssh remote is not yet checked. |
+| git adapter, by design | A process that already writes inside the clone's own git folder, timed to Tend's calls, can still plant `info/attributes` and a filter together. Git has no switch for that file. The planting is itself a call the gate judges. Not chased further. |
+| `tickets` | Fixtures are hand-written, not recorded. Whether Linear takes a ticket's identifier as `relatedIssueId` needs one real call. |
+| `tunnels` | A tunnel is not closed when the Tendy that opened it ends. |
+| `github` | Reads the first 100 labels, comments and threads of a pull request. Its request budget is not shared with `pr`, because each tool has its own store: decided when `pr` is briefed. |
+| SDK bench | A tool's test cannot reach the bench's fake network, or script what `push` and `squash` answer. Fixed once `runtime` lands. |
+
+## The app, slice by slice
+
+The page in `next/apps/app` today (`page.tsx`, `talk.tsx`, `tendies.tsx`) is
+the tracer's test page. It is not the design. The design is the garden shell
+Brian approved on the patched version: `packages/gardens`, mounted by
+`packages/renderer/src/app/GardenApp.tsx`. It is copied whole, one commit
+per piece with its tests, and the test page is deleted in the commit that
+mounts the shell.
+
+The view model is already in `next/packages/view` (step 0), so each slice
+below is components over it.
+
+| Slice | What it is | From | Home | Step |
+|---|---|---|---|---|
+| Tokens | Colours, text voices, fonts, light and dark | `packages/kit/src/design-system.css` | `next/apps/app/src/design-system.css` (begun) | 2 |
+| Face | The drawn Tendy: poses, the seven colour sheets, sizes | `packages/gardens/src/sprite.tsx`, `sprite-poses.ts`, `assets/` | `next/apps/app/src/face/` | 2 |
+| Shell | Tabs, the sidebar, Home as the first board | `shell.tsx`, `tabs.ts` | `next/apps/app/src/shell/` | 2 |
+| Board | Regions placed from a template; the floating Tendy, its tray and corner seats; a region's own error | `board.tsx` | `next/apps/app/src/board/` | 2 |
+| Regions | Tendy header, Tendies, Tendies started, gardens, bound list, always running, drawn | `regions.tsx` | `next/apps/app/src/regions/` | 2 |
+| Transcript, composer | The conversation region: rows, mail rows, who said it, the composer | `packages/renderer/src` (chat, composer) | `next/apps/app/src/transcript/`, `composer/` | 2 |
+| Settings | The settings page, with the theme switch | `packages/renderer/src` | `next/apps/app/src/settings/` | 2 |
+| Asks | The needs-you region and its cards; answering from the board | `regions.tsx` (`NeedsYou`, `AskCard`) | `next/apps/app/src/regions/` | 3 |
+| Canvas | The canvas region, asks pinned on it | `regions.tsx` (`Canvas`) | `next/apps/app/src/regions/` | 3 |
+| Layout changes | Proposed regions, keep, drop, discard, lock | `board.tsx` (`Proposed`, `LayoutChanges`) | `next/apps/app/src/board/` | 3 |
+| Palette, archive | ⌘K, the archive page | `packages/renderer/src` | `next/apps/app/src/palette/` | 3 |
+| Comments | Pins, scrolling, shortcuts | `packages/renderer/src` | `next/apps/app/src/comments/` | 4 |
+
+The "From" of settings, palette, archive and comments is read when each is
+briefed; the rest was read on 14 November.
+
+How each slice is checked against what Brian saw:
+
+1. Its tests come with it (`board.test.tsx`, `shell.test.tsx`,
+   `views.test.tsx`, the sprite tests), changed only where a name changed.
+2. One made-up garden is drawn by both shells, the old one through
+   `GardenApp.tsx` and the new one through `next/apps/app`, at the same
+   window size, in light and in dark. The agent compares the screenshots
+   region by region and puts them in the pull request.
+3. A difference is a defect in the slice unless this file names it as
+   meant.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.
@@ -403,5 +478,9 @@ said to fix them. Each has one spelling now:
   `weigh`), and a held call names every ask. The `Checker` port still has
   only its fake: the gate module decides whether it wraps that rule for a
   program's own calls or goes.
+- **A garden with no supervisor.** A garden picks its supervisors, and with
+  none picked every call is allowed: nobody judges it. Leaned: keep the rule
+  and have Home pick Safety from the start, in step 2. The other way is to
+  refuse every call until a supervisor is picked.
 - A bug found later in code both trees hold: fixed in `next/` only, unless
   it blocks Brian's daily app.
