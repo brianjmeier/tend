@@ -394,12 +394,12 @@ an Opus builder, then reviewed, run for real and fixed before its commit.
 | `admission` | Landed, as one rule in the SDK that the fake garden and the daemon share | |
 | `gate` | Landed | |
 | `worktrees`, the git adapter of `repo` | Landed | Real git in its tests; a real clone over https |
-| Tools: `push`, `tunnels`, `tickets` | Landed | Made-up fixtures only |
+| Tools: `push`, `tunnels`, `tickets`, `safety-rules` | Landed | Made-up fixtures only |
 | Tool: `github` | Landed | Read this repository's open pull requests from GitHub twice: 7 requests, then 2 |
 | `runtime` | Landed: every call goes admit, gate, tool; stores on the state document | A real daemon is stopped and started again and a new Builder reads what the last one stored; a second daemon on the folder is refused (`next/tests/tracer/restart.test.ts`) |
 | `turns` | Landed beside the tracer's thin slice. The daemon's switch onto it is being built | A stand-in program only, until the switch |
 | `link` | Landed | Both ends over the fake pipe only: the real ssh pipe is step 2 |
-| Tools: `safety-rules`, `messages`, `board`, `tendy`, `pr` (reads and gates) | Being built | |
+| Tools: `messages`, `board`, `tendy`, `pr` (reads and gates) | Being built | |
 | Tools: `pr` (writes, merge rules), `databases` | Not started. `databases` needs Docker and the Supabase CLI to be checked for real, which waits for a devbox run | |
 | Program adapters (pi, codex, opencode), `models` | Not started. Only recorded traffic can check them: tests run on the Claude subscription alone | |
 
@@ -420,7 +420,8 @@ the module named, or put to Brian.
 | `runtime` | A write to the state document that fails ends the call as unreachable; it is not kept and tried again. A start made once can start twice if the daemon dies between the start and keeping its key. A tool's `ended` runs only for tools some role picks. A ruling that asks the person is answered as unreachable until asks exist. A request that hangs up does not cancel its call yet. |
 | `turns` | Paging reads the whole rows file once per Tendy, because the files port has no ranged read. The cache of read transcripts is never trimmed. No program switch or compaction on request (they come with `models`). |
 | `link` | No slow, busy or updating state. A large request is not sent again after a reconnect. A line that does not decode is dropped without a trace. After it has proved itself a lane may send a line of any size. The near end says whether the person asked, and the far end believes it: both machines are the person's. |
-| SDK bench | A tool's test cannot script what `push` and `squash` answer. |
+| `safety-rules` | It reads no git config, hooks or submodules on disk, so read-only git passes only under a saved decision. A wrapper it does not know (`bash -c`, `sudo`, `ssh`) is judged as the command itself, never by what it runs. The starter rules file is not written. Push branch checks and GitHub write detection are not carried. |
+| SDK | A tool's test cannot script what `push` and `squash` answer. Inside `defineTool`, an input written `{ type: "string", description }` types as `never` in its call; tools write the bare `"string"` and say what it means in `says`. |
 
 ## The app, slice by slice
 
