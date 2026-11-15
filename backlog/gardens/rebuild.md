@@ -439,7 +439,7 @@ the module named, or put to Brian.
 
 ## Step 2 as it stands
 
-Updated 15 November. Built the same way as step 1. Settings, templates and
+Updated 15 November. Built the same way as step 1. Settings, templates,
 mail and machines are composed into the daemon.
 
 | Module | State | Run for real |
