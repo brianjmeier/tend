@@ -114,6 +114,33 @@ describe("a Claude Code line becomes the program's events", () => {
     ])
   })
 
+  test("a sub-agent call opens an agent item named by its description, or by its kind when it has none, and its report closes it", () => {
+    const agent = (name: string, input: object, id: string): string =>
+      line({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] }, uuid: "0c1d2e3f-0000-4000-8000-00000000000a" })
+    const report = line({
+      type: "user",
+      message: { role: "user", content: [{ tool_use_id: "toolu_01Agent", type: "tool_result", content: [{ type: "text", text: "pong" }] }] },
+      uuid: "0c1d2e3f-0000-4000-8000-00000000000b",
+      tool_use_result: { status: "completed", agentId: "a0b1c2d3e4f5a6b7c", content: [{ type: "text", text: "pong" }] },
+    })
+    expect(translate(agent("Agent", { description: "Reply with pong", prompt: "Say pong.", subagent_type: "general-purpose" }, "toolu_01Agent"))).toEqual([
+      { kind: "item-opened", item: itemRef("toolu_01Agent"), what: { kind: "agent", name: "Reply with pong" } },
+    ])
+    expect(translate(agent("Task", { prompt: "Say pong.", subagent_type: "Explore" }, "toolu_01Task"))).toEqual([
+      { kind: "item-opened", item: itemRef("toolu_01Task"), what: { kind: "agent", name: "Explore" } },
+    ])
+    expect(translate(report)).toEqual([{ kind: "item-closed", item: itemRef("toolu_01Agent"), outcome: { kind: "done" } }])
+  })
+
+  test("compaction starting says compacting, a failed one says so, and its boundary resets the context", () => {
+    const status = (fields: object): string => line({ type: "system", subtype: "status", session_id: CONVERSATION, uuid: "0c1d2e3f-0000-4000-8000-00000000000c", ...fields })
+    expect(translate(status({ status: "compacting" }))).toEqual([{ kind: "compacting" }])
+    expect(translate(status({ status: null, compact_result: "success" }))).toEqual([])
+    expect(translate(status({ status: null, compact_result: "failed" }))).toEqual([{ kind: "compaction-failed" }])
+    const boundary = line({ type: "system", subtype: "compact_boundary", session_id: CONVERSATION, compact_metadata: { trigger: "manual", pre_tokens: 900, post_tokens: 300 } })
+    expect(translate(boundary)).toEqual([{ kind: "context-reset" }])
+  })
+
   test("a result gives its usage and ends the turn", () => {
     expect(translate(RESULT)).toEqual([{ kind: "usage", inputTokens: 8, outputTokens: 753 }, { kind: "turn-ended" }])
   })

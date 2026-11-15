@@ -25,6 +25,8 @@ const TENDS = /^mcp__tend_[0-9a-f]{16}__(.+)$/
 
 export const tendTool = (name: string): string | null => TENDS.exec(name)?.[1] ?? null
 
+const AGENTS: readonly string[] = ["Task", "Agent"]
+
 const blocksOf = (frame: Fields): readonly Fields[] => listOf(fieldsOf(frame.message).content).filter(isFields)
 
 const said = (content: unknown): string => {
@@ -33,9 +35,17 @@ const said = (content: unknown): string => {
   return listOf(content).flatMap((block) => textOf(fieldsOf(block).text) ?? []).join("\n")
 }
 
+const compaction = (frame: Fields): readonly ProgramEvent[] => {
+  if (frame.subtype === "compact_boundary") return [{ kind: "context-reset" }]
+  if (frame.subtype !== "status") return []
+  if (frame.status === "compacting") return [{ kind: "compacting" }]
+  if (frame.compact_result === "failed") return [{ kind: "compaction-failed" }]
+  return []
+}
+
 const system = (frame: Fields): readonly ProgramEvent[] => {
   const conversation = textOf(frame.session_id)
-  if (frame.subtype !== "init" || conversation === null) return []
+  if (frame.subtype !== "init" || conversation === null) return compaction(frame)
   return [{ kind: "resumable", token: resumeToken(conversation) }]
 }
 
@@ -65,6 +75,7 @@ const opened = (block: Fields): readonly ProgramEvent[] => {
   const tool = tendTool(name)
   if (tool !== null) return [{ kind: "item-opened", item: itemRef(id), what: { kind: "tool", tool } }]
   const input = fieldsOf(block.input)
+  if (AGENTS.includes(name)) return [{ kind: "item-opened", item: itemRef(id), what: { kind: "agent", name: textOf(input.description) ?? textOf(input.subagent_type) ?? name } }]
   const line = textOf(input.command) ?? `${name} ${JSON.stringify(block.input ?? null)}`
   return [{ kind: "item-opened", item: itemRef(id), what: { kind: "command", line } }]
 }
