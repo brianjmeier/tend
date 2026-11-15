@@ -1,17 +1,16 @@
 import {
-  addRegion,
   closest,
   decodeTemplate,
   decodeWith,
   done,
   expectExactRecord,
+  parseTemplate,
   TendyId,
   whole,
   type Answer,
   type Decoder,
   type Hand,
   type Json,
-  type Parsed,
   type RefusalKind,
   type SourceCatalogue,
   type Template,
@@ -82,12 +81,6 @@ const refused = (kind: RefusalKind, why: string): Answer => ({ kind: "refused", 
 
 const isShipped = (id: string): boolean => SHIPPED.some((template) => template.id === id)
 
-const checked = (template: Template, catalogue: SourceCatalogue): Parsed =>
-  template.regions.reduce<Parsed>(
-    (built, region) => (built.kind === "refused" ? built : addRegion(built.template, region, catalogue)),
-    { kind: "template", template: { id: template.id, regions: [] } },
-  )
-
 type Placed = (doc: Doc, key: PartKey) => { readonly kept: Kept; readonly answer: Answer } | { readonly kept: null; readonly answer: Answer }
 
 export const templates = ({ writer, catalogue }: TemplatesOptions): Templates => {
@@ -112,7 +105,7 @@ export const templates = ({ writer, catalogue }: TemplatesOptions): Templates =>
     if (isShipped(template.id)) return refused({ kind: "denied" }, `${template.id} is a template Tend ships: it cannot be written over. Save it under another name.`)
     const key = keyOf(template.id)
     if (key === null) return refused({ kind: "invalid" }, `"${template.id}" cannot name a template: use lowercase letters, digits, '.', '_' or '-'.`)
-    const parsed = checked(template, catalogue)
+    const parsed = parseTemplate(template, catalogue)
     if (parsed.kind === "refused") return refused({ kind: "invalid" }, parsed.reasons.join(" "))
     return committed(key, (doc) => {
       const at = heldAt(doc, key)

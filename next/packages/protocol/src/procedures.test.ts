@@ -75,6 +75,15 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(PROCEDURES["boards.keep"].answer, { kind: "kept" }))).toBe(true)
   })
 
+  test("a setting and a template are written by the person, and answer as every call does: done, or refused with why", () => {
+    const refused = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no such setting" } }
+    const answers = (["settings.write", "templates.write"] as const).map((name) => PROCEDURES[name].answer)
+    expect(answers.map((answer) => [decodes(decodeWith(answer, { kind: "done", done: { written: "gate.safety" } })), decodes(decodeWith(answer, refused)), decodes(decodeWith(answer, { written: "gate.safety" }))])).toEqual([
+      [true, true, false],
+      [true, true, false],
+    ])
+  })
+
   test("a Tendy takes another role by naming it", () => {
     const take = PROCEDURES["tendies.takeRole"].input
     expect(decodes(decodeWith(take, { tendy: "t-1", role: "fixer" }))).toBe(true)

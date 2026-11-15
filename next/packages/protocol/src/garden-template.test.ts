@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { addedOneByOne, CATALOGUE, HOME_TEMPLATE, taken } from "../test-support/garden-boards"
-import { addRegion, COMPONENTS, editTemplate, moveRegion, sourceKey, type Region, type Template } from "./garden-template"
+import { addRegion, COMPONENTS, editTemplate, moveRegion, parseTemplate, sourceKey, type Region, type Template } from "./garden-template"
 
 type Built = { readonly id: string; readonly regions: readonly unknown[] }
 
@@ -281,5 +281,48 @@ describe("a source that takes no parameters", () => {
       kind: "refused",
       reasons: ['Region "tendies": garden.tendies takes no parameters. Not taken: garden.'],
     })
+  })
+})
+
+describe("a whole template parsed at once", () => {
+  const whole = (input: Built) => parseTemplate(input as unknown as Template, CATALOGUE)
+  const spot = (id: string, row: number): Region => ({ ...sidebar, id, area: { column: 1, row, columns: 3, rows: 1 } })
+
+  test("takes what adding its regions one at a time takes, and answers the same template", () => {
+    expect(whole(JSON.parse(JSON.stringify(HOME_TEMPLATE)))).toEqual(addedOneByOne(HOME_TEMPLATE, CATALOGUE))
+    expect(whole(HOME_TEMPLATE)).toEqual({ kind: "template", template: HOME_TEMPLATE })
+  })
+
+  test("names the problems of every region in one pass, where adding them one at a time stops at the first", () => {
+    const input = { id: "two", regions: [{ ...spot("first", 1), component: "chart" }, { ...spot("second", 5), source: { name: "nowhere", params: {} } }] }
+    expect(whole(input)).toEqual({
+      kind: "refused",
+      reasons: [
+        `Region "first": "chart" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`,
+        `Region "second": "nowhere" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`,
+      ],
+    })
+    expect(refusals(input)).toHaveLength(1)
+  })
+
+  test("refuses two regions with one id, two that overlap, more than 48, and a field a template does not take", () => {
+    expect(whole({ id: "twice", regions: [spot("same", 1), spot("same", 5)] })).toEqual({ kind: "refused", reasons: ['Two regions are called "same".'] })
+    expect(whole({ id: "over", regions: [spot("one", 1), spot("two", 1)] })).toEqual({ kind: "refused", reasons: ['Regions "one" and "two" overlap.'] })
+    expect(whole({ id: "many", regions: Array.from({ length: 49 }, (_, index) => spot(`r${index}`, index + 1)) })).toEqual({
+      kind: "refused",
+      reasons: ["A template holds at most 48 regions, not 49. Remove one first."],
+    })
+    expect(whole({ ...lone(sidebar), colour: "red" } as Built)).toEqual({ kind: "refused", reasons: ['The template has "colour", which it does not take. It takes: id, regions.'] })
+  })
+
+  test("refuses a template with no id, or regions that are not a list", () => {
+    expect(whole({ id: "", regions: [] })).toEqual({ kind: "refused", reasons: ["A template needs an id."] })
+    expect(whole({ id: "flat", regions: "sidebar" } as unknown as Built)).toEqual({ kind: "refused", reasons: ["A template's regions must be a list."] })
+  })
+
+  test("keeps only the parameters a source takes, in the order the catalogue names them", () => {
+    const shuffled = { ...sidebar, component: "bound-list", source: { name: "github.pulls", params: { which: "open", repo: "acme/billing" } } }
+    const read = whole(lone(shuffled))
+    expect(read.kind === "template" && Object.keys(read.template.regions[0]!.source.params)).toEqual(["repo", "which"])
   })
 })

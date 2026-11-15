@@ -148,7 +148,7 @@ const procedure = <I, A>(input: Decoder<I>, answer: Decoder<A>): Procedure<I, A>
 
 export const PROCEDURES = {
   "settings.list": procedure(noInput, list(listedSetting)),
-  "settings.write": procedure(settingChoice, doneCodec),
+  "settings.write": procedure(settingChoice, answer),
   "machines.links": procedure(noInput, list(machineLink)),
   "machines.press": procedure(machinePress, answer),
   "memory.configure": procedure(memoryFloor, doneCodec),
@@ -164,7 +164,7 @@ export const PROCEDURES = {
   "boards.propose": procedure(proposing, proposed),
   "boards.keep": procedure(keeping, kept),
   "templates.list": procedure(noInput, list(template)),
-  "templates.write": procedure(templateWriting, doneCodec),
+  "templates.write": procedure(templateWriting, answer),
   "roles.list": procedure(noInput, list(roleInfo)),
   "roles.words": procedure(roleOf, roleWords),
   "tendies.list": procedure(noInput, list(tendyLine)),

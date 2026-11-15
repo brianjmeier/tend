@@ -199,7 +199,29 @@ export const addRegion = (template: Template, region: Region, catalogue: SourceC
   return laidOut({ ...template, regions: [...template.regions, added] })
 }
 
-export const moveRegion = (template: Template, id: string, area: GridArea): Parsed => {
+const twiceNamed = (regions: readonly Region[]): string[] => {
+  const ids = regions.map((region) => region.id)
+  return [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))].map((id) => `Two regions are called "${id}".`)
+}
+
+export const parseTemplate = (template: Template, catalogue: SourceCatalogue): Parsed => {
+  const input = template as unknown as Record<string, unknown>
+  const regions: readonly unknown[] = Array.isArray(input.regions) ? input.regions : []
+  const reasons = kept([
+    ...strangers(input, TEMPLATE_KEYS, (key) => `The template has "${key}", which it does not take. It takes: ${TEMPLATE_KEYS.join(", ")}.`),
+    typeof input.id === "string" && input.id !== "" ? null : "A template needs an id.",
+    Array.isArray(input.regions) ? null : "A template's regions must be a list.",
+    regionsReason(regions.length),
+    ...regions.flatMap((region, index) => regionReasons(region, index, catalogue)),
+  ])
+  if (reasons.length > 0) return { kind: "refused", reasons }
+  const read = regions.map((region) => regionOf(region as Record<string, unknown>, catalogue))
+  const twice = twiceNamed(read)
+  if (twice.length > 0) return { kind: "refused", reasons: twice }
+  return laidOut({ id: template.id, regions: read })
+}
+
+export const moveRegion =(template: Template, id: string, area: GridArea): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
   const reasons = areaReasons(`Region "${id}"`, area)
   if (reasons.length > 0) return { kind: "refused", reasons }

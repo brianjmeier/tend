@@ -122,6 +122,13 @@ describe("the person's templates", () => {
     expect(writer.doc().keys()).toEqual([])
   })
 
+  test("a template is checked whole, so the refusal names what is wrong in every region at once", async () => {
+    const { templates } = await bench()
+    const broken: Template = { id: "broken", regions: [{ ...chat, component: "chart" as never }, { ...asks, source: { name: "nowhere", params: {} } }] }
+    const why = refusalOf(await templates.write(broken, person)).why
+    expect([why.includes('"chart" is not a component'), why.includes('"nowhere" is not a source')]).toEqual([true, true])
+  })
+
   test("a source the daemon's catalogue does not have is refused", async () => {
     const { templates } = await bench()
     const pulls: Template = { id: "pulls", regions: [{ ...chat, component: "bound-list", source: { name: "github.pulls", params: {} } }] }

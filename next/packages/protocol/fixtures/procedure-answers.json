@@ -14,7 +14,10 @@
     }
   ],
   "settings.write": {
-    "written": "agents.sound"
+    "kind": "done",
+    "done": {
+      "written": "agents.sound"
+    }
   },
   "machines.links": [
     {
@@ -98,7 +101,10 @@
     }
   ],
   "templates.write": {
-    "written": "billing"
+    "kind": "done",
+    "done": {
+      "template": "billing"
+    }
   },
   "roles.list": [
     {
