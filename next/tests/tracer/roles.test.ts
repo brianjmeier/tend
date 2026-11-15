@@ -4,15 +4,26 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/claude-code/lines"
-import type { ListedSetting, RoleInfo, TendyLine, TranscriptPage, TranscriptRow } from "../../packages/protocol/src/index"
+import { startedBy, type Answer, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
 
 const NEXT = resolve(import.meta.dir, "../..")
 const READS = 400
+const BUILDER_SKILLS = ["pull-requests", "fixing", "delegating"] as const
+
+type Builder = {
+  readonly line: TendyLine | null
+  readonly launched: boolean
+  readonly skills: readonly string[]
+  readonly pushed: Sent
+  readonly viewed: Sent
+}
 
 type Seen = {
   readonly roles: readonly string[]
+  readonly wearable: readonly string[]
   readonly settings: readonly string[]
+  readonly repository: ListedSetting | null
   readonly home: TendyLine
   readonly unset: { readonly made: boolean; readonly said: string }
   readonly written: Sent
@@ -22,9 +33,21 @@ type Seen = {
   readonly safety: Sent
   readonly launches: readonly string[]
   readonly skill: string
+  readonly builder: Builder
 }
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
+
+const appeared = async (path: string): Promise<boolean> => {
+  for (let reads = 0; reads < READS && !(await exists(path)); reads += 1) await Bun.sleep(25)
+  return exists(path)
+}
+
+const skillsAt = async (work: string): Promise<readonly string[]> => {
+  const args = (await readFile(`${work}/args`, "utf8")).split("\n")
+  const plugin = args[args.indexOf("--plugin-dir") + 1]!
+  return Promise.all(BUILDER_SKILLS.map((name) => readFile(`${plugin}/skills/${name}/SKILL.md`, "utf8").catch(() => "")))
+}
 
 const lastWords = (rows: readonly TranscriptRow[]): string => {
   const said = rows.filter((row) => row.kind === "agent").at(-1)
@@ -56,10 +79,10 @@ const ran = async (root: string): Promise<Seen> => {
     }
     const work = `${under}/work/${home.id}`
 
-    const roles = ((await rpc("roles.list", app, {})).body as readonly RoleInfo[]).map((role) => role.id)
-    const settings = ((await rpc("settings.list", app, {})).body as readonly ListedSetting[]).map((listed) => listed.setting.id)
+    const infos = (await rpc("roles.list", app, {})).body as readonly RoleInfo[]
+    const listedSettings = (await rpc("settings.list", app, {})).body as readonly ListedSetting[]
     const unsetSaid = await turn("run `touch before-rules`")
-    await writeFile(rules, JSON.stringify({ bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["tendy.start *"] } } }))
+    await writeFile(rules, JSON.stringify({ bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["tendy.start *", "push.push *", "pr.view *"] } } }))
     const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rulesFile", path: [], value: rules })
     await turn("run `touch allowed`")
     const unmatchedSaid = await turn("run `touch unmatched`")
@@ -68,9 +91,15 @@ const ran = async (root: string): Promise<Seen> => {
     const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety", brief: "judge the garden" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
+    const builderId = startedBy((await rpc("tendies.start", app, { role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local" })).body as Answer)
+    const builderWork = `${under}/work/${builderId}`
+    const launched = builderId !== null && (await appeared(`${builderWork}/conversations`))
+    const builderToken = launched ? await readFile(`${builderWork}/token`, "utf8") : ""
     const seen: Seen = {
-      roles,
-      settings,
+      roles: infos.map((role) => role.id),
+      wearable: infos.filter((role) => role.pickable).map((role) => role.id),
+      settings: listedSettings.map((listed) => listed.setting.id),
+      repository: listedSettings.find((listed) => listed.setting.id === "builder.repository") ?? null,
       home,
       unset: { made: await exists(`${work}/before-rules`), said: unsetSaid },
       written,
@@ -80,6 +109,13 @@ const ran = async (root: string): Promise<Seen> => {
       safety,
       launches: (await readFile(`${work}/conversations`, "utf8")).trim().split("\n"),
       skill: args.includes("--plugin-dir") ? await readFile(`${plugin}/skills/gardening/SKILL.md`, "utf8") : "",
+      builder: {
+        line: ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builderId) ?? null,
+        launched,
+        skills: launched ? await skillsAt(builderWork) : [],
+        pushed: await rpc("tools.call", builderToken, { call: "push.push", input: { branch: "shelf-test" } }),
+        viewed: await rpc("tools.call", builderToken, { call: "pr.view", input: { owner: "acme", repo: "shelf", number: 1 } }),
+      },
     }
     daemon.kill("SIGTERM")
     await daemon.exited
@@ -89,7 +125,7 @@ const ran = async (root: string): Promise<Seen> => {
   }
 }
 
-describe("the tracer: the Gardener and Safety are the real roles of a daemon on next/", () => {
+describe("the tracer: the Gardener, Safety and the Builder are the real roles of a daemon on next/", () => {
   let root = ""
   let seen: Seen
 
@@ -102,8 +138,28 @@ describe("the tracer: the Gardener and Safety are the real roles of a daemon on 
     await rm(root, { recursive: true, force: true })
   })
 
-  test("every tool in next/tools and both roles load together, and Home is supervised by Safety from the start", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "safety"], true, ["safety"]])
+  test("every tool in next/tools and the three roles load together, and Home is supervised by Safety from the start", () => {
+    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "safety"], true, ["safety"]])
+  })
+
+  test("the Builder is the one role a started Tendy can wear", () => {
+    expect(seen.wearable).toEqual(["builder"])
+  })
+
+  test("settings list builder.repository, a text left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
+    expect(seen.repository).toMatchObject({ setting: { label: "The repository each Builder works in, in a worktree of its own", control: { kind: "text" }, value: "" }, default: "" })
+    expect(["github.token", "tickets.linear.token"].filter((id) => !seen.settings.includes(id))).toEqual([])
+  })
+
+  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched with its three skills where its program reads them", () => {
+    expect(seen.builder.line).toMatchObject({ role: "builder", parent: seen.home.id })
+    expect(seen.builder.launched).toBe(true)
+    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `tendy.start`"][at]!))).toEqual([true, true, true])
+  })
+
+  test("until its worktree is checked out, a Builder's push is refused saying it has none, and a GitHub read is refused saying the token cannot be read", () => {
+    expect(seen.builder.pushed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: expect.stringContaining("has no worktree") } } })
+    expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: expect.stringContaining("github.token") } } })
   })
 
   test("words to Home launch its program once, however many turns follow", () => {
