@@ -1,0 +1,333 @@
+import { describe, expect, test } from "bun:test"
+
+import { GARDENER, RoleId, SettingId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { done } from "../../../../packages/tend/src/answers"
+import { defineRole, defineTool, type Role, type SettingDeclaration, type Tool } from "../../../../packages/tend/src/declare"
+import { actionOf, toolOf, ToolId } from "../../../../packages/tend/src/ids"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import type { Registry } from "../registry/index"
+import { openWriter, type Writer } from "../state/index"
+import { fakeSecretStore } from "./fake"
+import { declarationsOf, settingsOn, type Declarations, type SecretStore, type Settings } from "./index"
+
+const DIR = "/bench/state"
+const HOME = TendyId.spelled("t-home")
+const OUTER = TendyId.spelled("t-outer")
+const INNER = TendyId.spelled("t-inner")
+const ABOVE: ReadonlyMap<TendyId, readonly TendyId[]> = new Map([
+  [HOME, []],
+  [OUTER, [HOME]],
+  [INNER, [OUTER, HOME]],
+])
+
+const id = (text: string): SettingId => SettingId.spelled(text)
+const ZONE = id("hours.zone")
+const LIMITS = id("hours.limits")
+const TOKEN = id("hours.token")
+const MODEL = id("builder.model")
+const SAFETY = id("builder.safety")
+const DEFAULTS = id("builder.defaults")
+
+const hours = (settings: readonly SettingDeclaration[]): Tool =>
+  defineTool({
+    id: "hours",
+    settings: [
+      { id: "hours.zone", label: "Time zone", default: "utc", control: { kind: "select", options: ["utc", "local"] } },
+      { id: "hours.limits", label: "Limits", default: { daily: 8, weekly: 40 }, control: { kind: "json" } },
+      ...settings,
+    ],
+    secrets: [{ id: "hours.token", label: "Hours sign-in" }],
+    actions: { now: { says: "Tells the time", input: {}, onlyReads: true, call: async () => done("now", 0) } },
+    listens: [],
+    publishes: {},
+    ended: async () => {},
+  })
+
+const role = (name: string, tools: readonly string[], settings: readonly SettingDeclaration[]): Role =>
+  defineRole({ id: name, tools, listens: [], supervises: [], skills: [], settings, secrets: [], template: "blank", helpers: [] })
+
+const builder = (): Role =>
+  role("builder", ["hours.now"], [
+    { id: "builder.model", label: "Model", default: "small", control: { kind: "text" } },
+    { id: "builder.safety", label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] } },
+    { id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text" } },
+  ])
+
+const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry => {
+  const byTool = new Map(tools.map((tool) => [tool.id, tool]))
+  const byRole = new Map(roles.map((one) => [one.id, one]))
+  return {
+    role: (at) => byRole.get(at) ?? null,
+    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: one.id, slot, base: true, pickable: true })),
+    tool: (at) => byTool.get(at) ?? null,
+    action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
+    listing: () => [],
+  }
+}
+
+const declared = (registry: Registry): Declarations => {
+  const found = declarationsOf(registry)
+  if (found.kind !== "declared") throw new Error(`the fixture declarations were refused: ${found.why}`)
+  return found.declarations
+}
+
+const fixture = (): Declarations => declared(registryOf([hours([])], [role(GARDENER, ["hours.now"], []), builder()]))
+
+type Bench = {
+  readonly fake: FakeWorld
+  readonly writer: Writer
+  readonly secrets: SecretStore
+  declarations: Declarations
+  readonly settings: Settings
+}
+
+const writerOn = async (fake: FakeWorld): Promise<Writer> => {
+  const opened = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "the settings bench", [])
+  if (opened.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(opened)}`)
+  return opened.writer
+}
+
+const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => Declarations): Settings =>
+  settingsOn({
+    writer,
+    declarations,
+    above: (garden) => ABOVE.get(garden) ?? [HOME],
+    home: HOME,
+    secrets,
+    homeAlone: [DEFAULTS],
+    gardenAlone: [SAFETY],
+  })
+
+const bench = async (): Promise<Bench> => {
+  const fake = fakeWorld(FAKE_START)
+  const writer = await writerOn(fake)
+  const secrets = fakeSecretStore()
+  const made: { declarations: Declarations } = { declarations: fixture() }
+  const settings = settingsWith(writer, secrets, () => made.declarations)
+  return Object.assign(made, { fake, writer, secrets, settings })
+}
+
+const HOME_SCOPE = { kind: "home" } as const
+const garden = (at: TendyId) => ({ kind: "garden", garden: at }) as const
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? `refused ${answer.refusal.kind.kind}` : answer.kind)
+
+const chosen = (settings: Settings, at: TendyId, setting: SettingId): Json | null => settings.read(at, setting)?.chosen ?? null
+
+const listing = (settings: Settings, at: TendyId, setting: SettingId) => settings.listed(at).find((one) => one.setting.id === setting)
+
+const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().map((key) => [key, writer.doc().part(key)]))
+
+describe("declarations", () => {
+  test("two owners declaring one id are refused, naming both", () => {
+    const pr = defineTool({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" } }], secrets: [], publishes: {} })
+    const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" } }])
+    const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]))
+    expect(found).toEqual({ kind: "refused", why: "the tool pr and the role pr both declare pr.base: one id has one declaration" })
+  })
+
+  test("an id outside its owner's name is refused, naming the owner and the id", () => {
+    const sly: Tool = { ...hours([]), settings: [{ id: id("fence.builder"), label: "Fence", default: null, control: { kind: "json" } }] }
+    const found = declarationsOf(registryOf([sly], [role(GARDENER, ["hours.now"], [])]))
+    expect(found).toEqual({ kind: "refused", why: "the tool hours declares fence.builder, outside its own name: name it hours or hours.<name>" })
+  })
+
+  test("an owner's own name and the names under it are declared", () => {
+    const found = declarationsOf(registryOf([hours([{ id: "hours", label: "Hours", default: true, control: { kind: "toggle" } }])], [role(GARDENER, ["hours.now"], []), builder()]))
+    expect(found.kind).toBe("declared")
+  })
+})
+
+describe("a garden reads upward", () => {
+  test("its own choice, else the nearest above it, else Home's, else the default, and listed says which", async () => {
+    const { settings } = await bench()
+    expect(settings.read(INNER, ZONE)).toEqual({ chosen: null, default: "utc" })
+    expect(listing(settings, INNER, ZONE)).toMatchObject({ chosen: false, from: { kind: "default" }, setting: { value: "utc" } })
+
+    expect(kindOf(await settings.write(HOME_SCOPE, ZONE, [], "local"))).toBe("done")
+    expect(chosen(settings, INNER, ZONE)).toBe("local")
+    expect(listing(settings, INNER, ZONE)).toMatchObject({ chosen: false, from: { kind: "chosen", at: HOME } })
+    expect(listing(settings, HOME, ZONE)).toMatchObject({ chosen: true, from: { kind: "chosen", at: HOME } })
+
+    expect(kindOf(await settings.write(garden(OUTER), MODEL, [], "outer-model"))).toBe("done")
+    expect(kindOf(await settings.write(HOME_SCOPE, MODEL, [], "home-model"))).toBe("done")
+    expect(chosen(settings, INNER, MODEL)).toBe("outer-model")
+    expect(listing(settings, INNER, MODEL)).toMatchObject({ chosen: false, from: { kind: "chosen", at: OUTER }, setting: { value: "outer-model" } })
+
+    expect(kindOf(await settings.write(garden(INNER), MODEL, [], "inner-model"))).toBe("done")
+    expect(chosen(settings, INNER, MODEL)).toBe("inner-model")
+    expect(listing(settings, INNER, MODEL)).toMatchObject({ chosen: true, from: { kind: "chosen", at: INNER } })
+    expect(chosen(settings, OUTER, MODEL)).toBe("outer-model")
+    expect(chosen(settings, HOME, MODEL)).toBe("home-model")
+  })
+})
+
+describe("one write path", () => {
+  test("a path writes the place inside the setting the garden reads, and null on the whole clears the choice there", async () => {
+    const { settings } = await bench()
+    await settings.write(HOME_SCOPE, LIMITS, [], { daily: 6, weekly: 30 })
+    expect(kindOf(await settings.write(garden(OUTER), LIMITS, ["daily"], 4))).toBe("done")
+    expect(chosen(settings, OUTER, LIMITS)).toEqual({ daily: 4, weekly: 30 })
+    expect(chosen(settings, HOME, LIMITS)).toEqual({ daily: 6, weekly: 30 })
+
+    expect(await settings.write(garden(OUTER), LIMITS, [], null)).toEqual(done("cleared", LIMITS))
+    expect(chosen(settings, OUTER, LIMITS)).toEqual({ daily: 6, weekly: 30 })
+    expect(listing(settings, OUTER, LIMITS)).toMatchObject({ chosen: false, from: { kind: "chosen", at: HOME } })
+  })
+
+  test("an undeclared id, a place the setting does not hold and a value its field cannot write are refused invalid, changing nothing", async () => {
+    const { settings, writer } = await bench()
+    await settings.write(HOME_SCOPE, ZONE, [], "local")
+    const before = writer.doc().revision
+    expect(kindOf(await settings.write(HOME_SCOPE, id("hours.nothing"), [], "x"))).toBe("refused invalid")
+    expect(kindOf(await settings.write(HOME_SCOPE, LIMITS, ["monthly"], 100))).toBe("refused invalid")
+    expect(kindOf(await settings.write(HOME_SCOPE, LIMITS, ["daily", "hours"], 1))).toBe("refused invalid")
+    expect(kindOf(await settings.write(HOME_SCOPE, ZONE, [], "mars"))).toBe("refused invalid")
+    expect(kindOf(await settings.write(garden(OUTER), ZONE, [], 3))).toBe("refused invalid")
+    expect(writer.doc().revision).toBe(before)
+    expect(chosen(settings, OUTER, ZONE)).toBe("local")
+    expect(chosen(settings, OUTER, LIMITS)).toBeNull()
+  })
+})
+
+describe("Home alone and garden alone", () => {
+  test("a setting chosen for all of Home refuses a garden's write, and every garden reads Home's", async () => {
+    const { settings, writer } = await bench()
+    const before = writer.doc().revision
+    expect(kindOf(await settings.write(garden(INNER), DEFAULTS, [], "pr-board"))).toBe("refused invalid")
+    expect(writer.doc().revision).toBe(before)
+    expect(kindOf(await settings.write(HOME_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
+    expect(chosen(settings, INNER, DEFAULTS)).toBe("pr-board")
+    expect(listing(settings, INNER, DEFAULTS)).toMatchObject({ chosen: false, from: { kind: "chosen", at: HOME } })
+  })
+
+  test("a setting chosen for one garden alone is read by no other garden, not one under it and not from Home", async () => {
+    const { settings } = await bench()
+    await settings.write(HOME_SCOPE, SAFETY, [], "yolo")
+    await settings.write(garden(OUTER), SAFETY, [], "yolo")
+    expect(chosen(settings, HOME, SAFETY)).toBe("yolo")
+    expect(chosen(settings, OUTER, SAFETY)).toBe("yolo")
+    expect(settings.read(INNER, SAFETY)).toEqual({ chosen: null, default: "reviewing" })
+    expect(listing(settings, INNER, SAFETY)).toMatchObject({ chosen: false, from: { kind: "default" }, setting: { value: "reviewing" } })
+  })
+})
+
+describe("secrets", () => {
+  test("a secret is kept through the store, never in the state document, and reads only as chosen or not", async () => {
+    const { settings, writer, secrets } = await bench()
+    expect(listing(settings, OUTER, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" }, setting: { value: null, control: { kind: "secret" } } })
+    expect(await settings.keepSecret(TOKEN, "s3cret-text")).toEqual(done("kept", TOKEN))
+    expect(await secrets.read(TOKEN)).toBe("s3cret-text")
+    expect(docText(writer)).not.toContain("s3cret-text")
+    expect(settings.read(OUTER, TOKEN)).toBeNull()
+    expect(listing(settings, OUTER, TOKEN)).toMatchObject({ chosen: false, from: { kind: "chosen", at: HOME }, setting: { value: null } })
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: true, setting: { value: null } })
+    expect(JSON.stringify(settings.listed(HOME))).not.toContain("s3cret-text")
+    expect(kindOf(await settings.write(HOME_SCOPE, TOKEN, [], "s3cret-text"))).toBe("refused invalid")
+    expect(docText(writer)).not.toContain("s3cret-text")
+
+    expect(await settings.keepSecret(TOKEN, null)).toEqual(done("cleared", TOKEN))
+    expect(await secrets.read(TOKEN)).toBeNull()
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" } })
+  })
+
+  test("a secret answers only the owner that declared it", async () => {
+    const { settings } = await bench()
+    await settings.keepSecret(TOKEN, "s3cret-text")
+    expect(await settings.secret({ kind: "tool", id: ToolId.spelled("hours") }, TOKEN)).toBe("s3cret-text")
+    expect(await settings.secret({ kind: "role", id: RoleId.spelled("hours") }, TOKEN)).toBeNull()
+    expect(await settings.secret({ kind: "tool", id: ToolId.spelled("pr") }, TOKEN)).toBeNull()
+    expect(await settings.secret({ kind: "tool", id: ToolId.spelled("hours") }, ZONE)).toBeNull()
+    expect(kindOf(await settings.keepSecret(ZONE, "local"))).toBe("refused invalid")
+  })
+})
+
+describe("a write the state document does not take", () => {
+  test("a choice and a secret answer unreachable with why, never a throw, and the choice is not read", async () => {
+    const { settings, writer, secrets } = await bench()
+    await settings.write(HOME_SCOPE, ZONE, [], "local")
+    await writer.close()
+    const written = await settings.write(garden(OUTER), ZONE, [], "utc")
+    expect(kindOf(written)).toBe("refused unreachable")
+    expect(written.kind === "refused" ? written.refusal.why : "").toContain("hours.zone was not written")
+    expect(chosen(settings, OUTER, ZONE)).toBe("local")
+    const kept = await settings.keepSecret(TOKEN, "s3cret-text")
+    expect(kindOf(kept)).toBe("refused unreachable")
+    expect(JSON.stringify(kept)).not.toContain("s3cret-text")
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false })
+  })
+
+  test("a secret store that fails answers unreachable, and the secret is not listed as given", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const writer = await writerOn(fake)
+    const broken: SecretStore = {
+      read: async () => null,
+      keep: async () => { throw new Error("the keychain is locked") },
+      remove: async () => { throw new Error("the keychain is locked") },
+    }
+    const settings = settingsWith(writer, broken, fixture)
+    const kept = await settings.keepSecret(TOKEN, "s3cret-text")
+    expect(kindOf(kept)).toBe("refused unreachable")
+    expect(kept.kind === "refused" ? kept.refusal.why : "").toContain("the keychain is locked")
+    expect(JSON.stringify(kept)).not.toContain("s3cret-text")
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" } })
+    expect(kindOf(await settings.keepSecret(TOKEN, null))).toBe("refused unreachable")
+  })
+})
+
+describe("choices are kept", () => {
+  test("one part per scope: a garden's write leaves Home's part and another garden's as they were", async () => {
+    const { settings, writer } = await bench()
+    await settings.write(HOME_SCOPE, ZONE, [], "local")
+    await settings.write(garden(INNER), MODEL, [], "inner-model")
+    const parts = (): Record<string, Json | null> => Object.fromEntries(writer.doc().keys().map((key) => [key, writer.doc().part(key)]))
+    const before = parts()
+    await settings.write(garden(OUTER), MODEL, [], "outer-model")
+    const after = parts()
+    const changed = Object.keys(after).filter((key) => JSON.stringify(after[key]) !== JSON.stringify(before[key]))
+    const holding = (text: string): readonly string[] => Object.keys(before).filter((key) => JSON.stringify(before[key]).includes(text))
+    expect(changed).toHaveLength(1)
+    expect(holding("local")).toHaveLength(1)
+    expect(holding("inner-model")).toHaveLength(1)
+    expect(changed).not.toContain(holding("local")[0])
+    expect(changed).not.toContain(holding("inner-model")[0])
+    expect(Object.keys(after).filter((key) => before[key] !== undefined)).toEqual(Object.keys(before))
+  })
+
+  test("a daemon reopened on the folder reads the same choices", async () => {
+    const { fake, writer, secrets, settings } = await bench()
+    await settings.write(HOME_SCOPE, ZONE, [], "local")
+    await settings.write(garden(OUTER), MODEL, [], "outer-model")
+    await settings.keepSecret(TOKEN, "s3cret-text")
+    await writer.close()
+    const reopened = settingsWith(await writerOn(fake), secrets, fixture)
+    expect(chosen(reopened, INNER, ZONE)).toBe("local")
+    expect(chosen(reopened, INNER, MODEL)).toBe("outer-model")
+    expect(listing(reopened, HOME, TOKEN)).toMatchObject({ chosen: true })
+  })
+
+  test("a choice whose declaration is gone is kept and not read, and reads again when it comes back", async () => {
+    const made = await bench()
+    const { settings } = made
+    await settings.write(garden(OUTER), MODEL, [], "outer-model")
+    made.declarations = declared(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]))
+    expect(settings.read(OUTER, MODEL)).toBeNull()
+    expect(listing(settings, OUTER, MODEL)).toBeUndefined()
+    expect(kindOf(await settings.write(garden(OUTER), ZONE, [], "local"))).toBe("done")
+    made.declarations = fixture()
+    expect(chosen(settings, OUTER, MODEL)).toBe("outer-model")
+    expect(chosen(settings, OUTER, ZONE)).toBe("local")
+  })
+
+  test("an ended garden's choices go with it, and the rest stay", async () => {
+    const { settings } = await bench()
+    await settings.write(HOME_SCOPE, MODEL, [], "home-model")
+    await settings.write(garden(OUTER), MODEL, [], "outer-model")
+    await settings.write(garden(INNER), ZONE, [], "local")
+    await settings.forget(OUTER)
+    expect(chosen(settings, OUTER, MODEL)).toBe("home-model")
+    expect(chosen(settings, INNER, ZONE)).toBe("local")
+    await settings.forget(HOME)
+    expect(chosen(settings, HOME, MODEL)).toBe("home-model")
+  })
+})
