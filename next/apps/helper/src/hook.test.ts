@@ -140,6 +140,57 @@ describe("whatever keeps the gate from answering blocks the call", () => {
   })
 })
 
+const PI = DOORS.pi!
+
+const piSaid = (tool: string, input: object): string => JSON.stringify({ tool, input, cwd: "/work/tendy" })
+
+const piAsked = (w: FakeWorld, stdin: string) => hook({ http: w.world.http, clock: w.world.clock, socket: SOCKET, token: TOKEN, door: PI, stdin })
+
+describe("the helper's hook job speaks for Tend's Pi add-on", () => {
+  const sent = async (tool: string, input: object): Promise<unknown> => {
+    const w = fakeWorld(FAKE_START)
+    const heard = gate(w, 200, { kind: "allow" })
+    expect(await piAsked(w, piSaid(tool, input))).toEqual({ code: 0, stdout: "", stderr: "" })
+    return heard[0]?.body
+  }
+
+  test("bash as its command", async () => {
+    expect(await sent("bash", { command: "bun test" })).toEqual({ tool: "bash", input: { command: "bun test" }, call: "command", subject: "bun test", cwd: "/work/tendy" })
+  })
+
+  test("edit and write as an edit of their path, read as a read of its path, and grep, find and ls as a read of theirs, . when they name none", async () => {
+    expect(await sent("edit", { path: "a.ts", oldText: "a", newText: "b" })).toMatchObject({ call: "edit", subject: "a.ts" })
+    expect(await sent("write", { path: "/work/tendy/b.ts", content: "" })).toMatchObject({ call: "edit", subject: "/work/tendy/b.ts" })
+    expect(await sent("read", { path: "/etc/hosts" })).toMatchObject({ call: "read", subject: "/etc/hosts" })
+    expect(await sent("grep", { pattern: "jam", path: "src" })).toMatchObject({ call: "read", subject: "src" })
+    expect(await sent("find", { pattern: "*.ts" })).toMatchObject({ call: "read", subject: "." })
+    expect(await sent("ls", {})).toMatchObject({ call: "read", subject: "." })
+  })
+
+  test("another MCP server's tool, or any tool Pi has not built in, as the whole call", async () => {
+    expect(await sent("mcp__github__get_issue", { number: 7 })).toMatchObject({ call: "mcp", subject: 'mcp__github__get_issue {"number":7}' })
+    expect(await sent("web_search", { query: "bun" })).toMatchObject({ call: "other", subject: 'web_search {"query":"bun"}' })
+  })
+
+  test("a refusal answers the block Pi takes, with the gate's reason after Tend's gate", async () => {
+    const w = fakeWorld(FAKE_START)
+    gate(w, 200, { kind: "refuse", reason: "the gate refused this command" })
+    expect(await piAsked(w, piSaid("bash", { command: "rm jam" }))).toEqual({ code: 0, stdout: `${JSON.stringify({ block: true, reason: "Tend's gate: the gate refused this command" })}\n`, stderr: "" })
+  })
+
+  test("a gate it cannot reach, or input that is not the add-on's, answers a block and exits 2, and nothing is asked of input it cannot read", async () => {
+    const unreached = await piAsked(fakeWorld(FAKE_START), piSaid("bash", { command: "ls" }))
+    expect(unreached.code).toBe(2)
+    expect(JSON.parse(unreached.stdout).reason).toStartWith("Tend's gate could not judge this call, so it was blocked: Tend could not be reached")
+    const w = fakeWorld(FAKE_START)
+    const heard = gate(w, 200, { kind: "allow" })
+    for (const stdin of ["{nope", said("Bash", { command: "ls" }), JSON.stringify({ tool: "bash", input: "ls", cwd: "/w" }), JSON.stringify({ tool: "bash", input: {}, cwd: "w" })]) {
+      expect([stdin, (await piAsked(w, stdin)).code]).toEqual([stdin, 2])
+    }
+    expect(heard).toEqual([])
+  })
+})
+
 describe("the hook job as a process", () => {
   const run = async (args: readonly string[], env: Readonly<Record<string, string>>, stdin: string) => {
     const child = Bun.spawn([process.execPath, MAIN, ...args], { stdin: new TextEncoder().encode(stdin), stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "", ...env } })
@@ -147,11 +198,14 @@ describe("the hook job as a process", () => {
     return { code, stdout, stderr }
   }
 
-  test("exits 2, blocking the call, when no daemon listens, and names no program it does not speak for", async () => {
+  test("exits 2, blocking the call, when no daemon listens, for Claude Code and for Pi, and names no program it does not speak for", async () => {
     const nowhere = await run(["hook", "--socket", "/nonexistent/tend.sock", "--program", "claude-code"], { TEND_TENDY_TOKEN: TOKEN }, said("Bash", { command: "ls" }))
     expect([nowhere.code, nowhere.stdout]).toEqual([2, ""])
     expect(nowhere.stderr).toContain("could not be reached")
-    expect((await run(["hook", "--socket", "/nonexistent/tend.sock", "--program", "pi"], { TEND_TENDY_TOKEN: TOKEN }, said("Bash", { command: "ls" }))).code).toBe(2)
+    const pi = await run(["hook", "--socket", "/nonexistent/tend.sock", "--program", "pi"], { TEND_TENDY_TOKEN: TOKEN }, piSaid("bash", { command: "ls" }))
+    expect(pi.code).toBe(2)
+    expect(JSON.parse(pi.stdout).reason).toContain("could not be reached")
+    expect((await run(["hook", "--socket", "/nonexistent/tend.sock", "--program", "codex"], { TEND_TENDY_TOKEN: TOKEN }, "")).code).toBe(2)
     expect((await run(["hook", "--socket", "/nonexistent/tend.sock"], { TEND_TENDY_TOKEN: TOKEN }, "")).code).toBe(2)
   })
 })

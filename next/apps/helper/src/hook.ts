@@ -1,4 +1,5 @@
 import { hookAnswer, hookBlocked, hookCall, type HookCall, type HookSaid } from "../../../packages/programs/src/claude-code/hook"
+import * as pi from "../../../packages/programs/src/pi/hook"
 import { decodeWith, PROCEDURES, type GateAnswer } from "../../../packages/protocol/src/index"
 import { sleep, type Clock, type Http, type HttpAnswer, type HttpRequest } from "../../../packages/world/src/index"
 
@@ -12,7 +13,10 @@ type Door = {
   readonly blocked: (why: string) => HookSaid
 }
 
-export const DOORS: Readonly<Record<string, Door>> = { "claude-code": { call: hookCall, answer: hookAnswer, blocked: hookBlocked } }
+export const DOORS: Readonly<Record<string, Door>> = {
+  "claude-code": { call: hookCall, answer: hookAnswer, blocked: hookBlocked },
+  pi: { call: pi.hookCall, answer: pi.hookAnswer, blocked: pi.hookBlocked },
+}
 
 export type HookJob = {
   readonly http: Http
