@@ -187,7 +187,7 @@ own permissions comes back with the gate's hook, not before.
 | Module | In the tracer | Left to its step |
 |---|---|---|
 | `scope` | The daemon's one Effect runtime and its scopes (from `apps/daemon/src/runtime/daemon-runtime.ts`), trimmed to the phases this daemon has | The shutdown budget |
-| `serve` | The four routes, the credentials, the decoders at the door | Idempotent calls, the tools-changed stream, forwarding to another machine |
+| `serve` | The four routes, the credentials, the decoders at the door | Idempotent calls, the tools-changed stream, forwarding to another machine, a heartbeat on the data stream so the app notices a daemon that died without closing it |
 | `registry` | Tools and roles read once from `--code` | Building, reloading, the source journal |
 | `runtime` | One call: the role picks it, the supervisors over the Tendy rule, the action runs under its deadline. No supervisor is picked in the tracer | Listeners, published values, the other verbs, runs that are listed and cancelled |
 | `tendies` | The roster in memory: the Gardener in Home, and the Tendies started under it | State on disk, ending, moving, the archive |

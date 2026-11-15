@@ -160,6 +160,30 @@ describe("real adapters, beyond the shared contract", () => {
     expect([open.kind, over.kind]).toEqual(["refused", "refused"])
   })
 
+  test("a stream that says nothing for longer than Bun's ten idle seconds is still open when its next line comes", async () => {
+    const root = await scratch()
+    const socket = `${root}/quiet.sock`
+    const later = Promise.withResolvers<void>()
+    const quiet = async function* (): AsyncGenerator<Uint8Array> {
+      yield encoded("first\n")
+      await later.promise
+      yield encoded("second\n")
+    }
+    const listening = await real.sockets.listen(socket, async () => ({ kind: "lines", status: 200, headers: [], lines: quiet() }))
+    if (listening.kind !== "listening") throw new Error(listening.why)
+    const response = await fetch("http://tend/", { unix: socket })
+    const reading = (async () => {
+      const got: string[] = []
+      for await (const chunk of response.body!) got.push(new TextDecoder().decode(chunk).trim())
+      return got
+    })().catch((error: unknown) => [`broke: ${String(error)}`])
+    await Bun.sleep(15_000)
+    later.resolve()
+    const got = await reading
+    await listening.listener.close()
+    expect(got).toEqual(["first", "second"])
+  }, 25_000)
+
   test("a socket left by a process that is gone is taken over", async () => {
     const root = await scratch()
     const socket = `${root}/left.sock`

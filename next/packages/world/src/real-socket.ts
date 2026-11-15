@@ -82,6 +82,10 @@ const responseOf = (served: Served): Response => {
 
 const sameFile = (found: Identity | null, ours: Identity): boolean => found !== null && found.dev === ours.dev && found.ino === ours.ino
 
+type UnixListen = Bun.Serve.UnixServeOptions<undefined> & { readonly idleTimeout: 0; fetch(request: Request): Promise<Response> }
+
+const neverIdledOut = (options: UnixListen): Bun.Server<undefined> => Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
+
 export const realSockets = (): Sockets => ({
   listen: async (socket, serve: Serve): Promise<Listening> => {
     const uid = process.getuid?.()
@@ -90,12 +94,10 @@ export const realSockets = (): Sockets => ({
     if (folder !== null) return { kind: "refused", why: folder }
     const stale = await freed(socket)
     if (stale !== null) return { kind: "refused", why: stale }
-    const server = Bun.serve({
+    const server = neverIdledOut({
       unix: socket,
-      fetch: async (request, served) => {
-        served.timeout(request, 0)
-        return responseOf(await serve(await arrivedOf(request)))
-      },
+      idleTimeout: 0,
+      fetch: async (request) => responseOf(await serve(await arrivedOf(request))),
     })
     await chmod(socket, 0o600)
     const made = await lstat(socket)
