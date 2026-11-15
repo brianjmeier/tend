@@ -23,7 +23,7 @@ export type Loaded = { readonly kind: "loaded"; readonly code: Code } | { readon
 
 export const BEAT_MS = 1_000
 
-type Fingerprint = ReadonlyMap<string, bigint | number>
+type Fingerprint = ReadonlyMap<string, { readonly stamp: string; readonly hash: bigint | number }>
 
 type Attempt = { readonly kind: "loaded"; readonly registry: Registry } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "cancelled" }
 
@@ -31,12 +31,18 @@ const SKIPPED = /^(\.|node_modules$)/
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
-const fingerprintOf = async (files: World["files"], folder: string): Promise<Fingerprint> => {
-  const found = new Map<string, bigint | number>()
+const fingerprintOf = async (files: World["files"], folder: string, before: Fingerprint): Promise<Fingerprint> => {
+  const found = new Map<string, { readonly stamp: string; readonly hash: bigint | number }>()
+  const read = async (path: string): Promise<void> => {
+    const stamp = await files.stamp(path)
+    if (stamp === null) return
+    const was = before.get(path)
+    found.set(path, was !== undefined && was.stamp === stamp ? was : { stamp, hash: Bun.hash(await files.read(path)) })
+  }
   const look = async (path: string): Promise<void> => {
     const kind = SKIPPED.test(nameOf(path)) ? "skipped" : (await files.kind(path)).kind
     if (kind === "folder") await walk(path)
-    if (kind === "file" || kind === "symlink") found.set(path, Bun.hash(await files.read(path)))
+    if (kind === "file" || kind === "symlink") await read(path)
   }
   const walk = async (at: string): Promise<void> => {
     for (const path of await files.list(at)) await look(path).catch(() => {})
@@ -45,7 +51,7 @@ const fingerprintOf = async (files: World["files"], folder: string): Promise<Fin
   return found
 }
 
-const same = (one: Fingerprint, other: Fingerprint): boolean => one.size === other.size && [...one].every(([path, hash]) => other.get(path) === hash)
+const same = (one: Fingerprint, other: Fingerprint): boolean => one.size === other.size && [...one].every(([path, { hash }]) => other.get(path)?.hash === hash)
 
 const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code: string, signal: AbortSignal): Promise<Attempt> => {
   try {
@@ -60,7 +66,7 @@ const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code
 
 export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, code: string, signal: AbortSignal): Promise<Loaded> => {
   const at = (): At => new Date(world.clock.now()).toISOString()
-  let seen = await fingerprintOf(world.files, code)
+  let seen = await fingerprintOf(world.files, code, new Map())
   const first = await attempt(world, build, code, signal)
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
   if (first.kind === "refused") return first
@@ -88,11 +94,10 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
 
   const beats = async (): Promise<void> => {
     while (await beat()) {
-      const now = await fingerprintOf(world.files, code)
-      if (!signal.aborted && !same(now, seen)) {
-        seen = now
-        await rebuild()
-      }
+      const now = await fingerprintOf(world.files, code, seen)
+      const changed = !same(now, seen)
+      seen = now
+      if (!signal.aborted && changed) await rebuild()
     }
   }
   void beats().catch((error: unknown) => {

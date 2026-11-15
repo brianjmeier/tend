@@ -182,6 +182,24 @@ describe("the loader", () => {
     expect([builds.seen.length, code.state().kind]).toEqual([1, "current"])
   })
 
+  test("a beat with no change reads no file's content, and a change reads only the file that changed", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const reads: string[] = []
+    const files: Files = { ...fake.files, read: (path) => { reads.push(path); return fake.files.read(path) } }
+    await write(files, "/code/tools/shelf.ts", toolFile("shelf", ["peek"], null))
+    await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
+    await write(files, "/code/notes/long.md", "notes")
+    const stop = new AbortController()
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(fake.files).build, "/code", stop.signal)
+    reads.length = 0
+    for (let beats = 0; beats < 10; beats += 1) await beat(fake.clock)
+    const quiet = [...reads]
+    await write(files, "/code/notes/long.md", "notes, changed")
+    await beat(fake.clock)
+    stop.abort()
+    expect([loaded.kind, quiet, reads]).toEqual(["loaded", [], ["/code/notes/long.md"]])
+  })
+
   test("editing only a helper a tool imports reloads the tool under the same id and call names", async () => {
     const { files, clock, code, stop } = await planted({
       "/code/lib/says.txt": "Counts the shelf.",
