@@ -1,13 +1,14 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu"
 import { useState } from "react"
 
-import type { Choice } from "../../../../packages/view/src/index"
 import { cx, Icon } from "./icons"
 import { iconButtonClass } from "./primitives"
 
+export type MenuOption = { readonly value: string; readonly label: string; readonly onChoose: () => void }
+
 export type MenuItem =
   | { readonly kind: "item"; readonly label: string; readonly onSelect: () => void }
-  | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly Choice[]; readonly onChoose: (value: string) => void }
+  | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
 
 export type MenuEntry = MenuItem | { readonly kind: "separator" }
 
@@ -28,7 +29,7 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Positioner side="right" align="start" sideOffset={4} className="z-[var(--z-menu)]">
         <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className="rounded-menu bg-card p-1 shadow-pop outline-none" style={{ width: 180 }}>
-          <BaseMenu.RadioGroup value={item.value} onValueChange={(value: string) => item.onChoose(value)}>
+          <BaseMenu.RadioGroup value={item.value} onValueChange={(value: string) => item.options.find((option) => option.value === value)?.onChoose()}>
             {item.options.map((option) => {
               const chosen = option.value === item.value
               return (

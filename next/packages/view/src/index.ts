@@ -94,7 +94,7 @@ const ROLE_PALETTES: readonly Palette[] = ["role-1", "role-2", "role-3", "role-4
 
 export const paletteOf = (role: RoleInfo): Palette => ROLE_PALETTES[(role.slot + ROLE_PALETTES.length - 1) % ROLE_PALETTES.length]!
 
-export type Choice = { readonly value: string; readonly label: string }
+export type Choice<Value extends string> = { readonly value: Value; readonly label: string }
 
 export type LineTone = "plain" | "ok" | "warn"
 
@@ -129,7 +129,7 @@ export type Trouble = { readonly role: string; readonly words: string }
 
 export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[] }
 
-export type Moves = { readonly role: RoleId; readonly roles: readonly Choice[]; readonly parent: TendyId; readonly parents: readonly Choice[] }
+export type Moves = { readonly role: RoleId; readonly roles: readonly Choice<RoleId>[]; readonly parent: TendyId; readonly parents: readonly Choice<TendyId>[] }
 
 export type TendyRowView = {
   readonly id: TendyId
@@ -176,7 +176,7 @@ export type ShapeViews = {
 
 export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape]
 
-export type Talk = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "choose"; readonly tendies: readonly Choice[] }
+export type Talk = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "choose"; readonly tendies: readonly Choice<TendyId>[] }
 
 export type FloatingTendy = {
   readonly name: string

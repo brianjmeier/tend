@@ -124,8 +124,18 @@ const rowMenu = (row: TendyRowView, act: Acts): readonly MenuEntry[] =>
   menuGroups(
     [{ kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }],
     [
-      { kind: "choice", label: "Role", value: row.moves.role, options: row.moves.roles, onChoose: (role) => void act({ kind: "move", tendy: row.id, role: role as typeof row.moves.role }) },
-      { kind: "choice", label: "Grows in", value: row.moves.parent, options: row.moves.parents, onChoose: (parent) => void act({ kind: "adopt", tendy: row.id, parent: parent as TendyId }) },
+      {
+        kind: "choice",
+        label: "Role",
+        value: row.moves.role,
+        options: row.moves.roles.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "move", tendy: row.id, role: value }) })),
+      },
+      {
+        kind: "choice",
+        label: "Grows in",
+        value: row.moves.parent,
+        options: row.moves.parents.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "adopt", tendy: row.id, parent: value }) })),
+      },
     ],
     [
       { kind: "item", label: "Start over", onSelect: () => void act({ kind: "restart", tendy: row.id }) },

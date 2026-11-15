@@ -26,9 +26,9 @@ const LEADS: Role = { id: RoleId.spelled("leads"), name: "Leads", palette: "role
 const WORKERS: Role = { id: RoleId.spelled("workers"), name: "Workers", palette: "role-2" }
 const PLANNERS: Role = { id: RoleId.spelled("planners"), name: "Planners", palette: "role-3" }
 
-const ROLES: readonly Choice[] = [LEADS, WORKERS, PLANNERS].map((role) => ({ value: role.id, label: role.name }))
+const ROLES: readonly Choice<RoleId>[] = [LEADS, WORKERS, PLANNERS].map((role) => ({ value: role.id, label: role.name }))
 
-const PARENTS: readonly Choice[] = [
+const PARENTS: readonly Choice<TendyId>[] = [
   { value: HOME, label: "Home" },
   { value: BILLING, label: "Billing rewrite" },
   { value: PAIRING, label: "Phone pairing" },

@@ -74,7 +74,7 @@ function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: Acts }) {
   return (
     <div className="flex flex-wrap gap-1">
       {talk.tendies.map((tendy) => (
-        <Press key={tendy.value} kind="quiet" icon="users" onClick={() => void act({ kind: "open", subject: { kind: "tendy", tendy: tendy.value as TendyId } })}>
+        <Press key={tendy.value} kind="quiet" icon="users" onClick={() => void act({ kind: "open", subject: { kind: "tendy", tendy: tendy.value } })}>
           {tendy.label}
         </Press>
       ))}

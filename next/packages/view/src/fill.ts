@@ -1,0 +1,235 @@
+import {
+  CORE_SOURCES,
+  COMPONENTS,
+  decodeWith,
+  GARDENER,
+  growsFrom,
+  list,
+  nullable,
+  regionOf,
+  shownRegions,
+  struct,
+  text,
+  words,
+  type Ask,
+  type AskId,
+  type Decoder,
+  type GardenBoard,
+  type Proposal,
+  type Proposer,
+  type Region,
+  type RoleId,
+  type RoleInfo,
+  type Subject,
+  type TendyId,
+  type WorkState,
+} from "../../protocol/src/index"
+import {
+  faceOf,
+  homeOf,
+  paletteOf,
+  publishedAs,
+  type AskView,
+  type AsksView,
+  type Board,
+  type BoardRegion,
+  type Choice,
+  type Data,
+  type FillBoard,
+  type FloatingTendy,
+  type LetteredOption,
+  type LineTone,
+  type ListItem,
+  type ListView,
+  type Palette,
+  type ProposalView,
+  type RunningItem,
+  type SourceView,
+  type Talk,
+  type Tendy,
+  type TendyHeaderView,
+  type TendyRowView,
+} from "./index"
+
+export const HOME_NAME = "Home"
+
+const LETTERS = ["A", "B", "C", "D", "E", "F"] as const
+
+export const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
+
+const spanOf = (ms: number): string => {
+  const minutes = Math.max(0, Math.round(ms / 60_000))
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  return `${Math.max(1, Math.round(hours / 24))}d`
+}
+
+export const ageOf = (iso: string, now: number): string => {
+  const then = Date.parse(iso)
+  return Number.isNaN(then) ? "" : spanOf(now - then)
+}
+
+const listItem = struct<ListItem>({ id: text, title: text, end: text, word: nullable(text), tone: words<LineTone>(["plain", "ok", "warn"]) })
+
+const listView: Decoder<ListView> = struct<ListView>({ from: text, items: list(listItem) })
+
+const bubbleOf = (asking: number): string | null => {
+  if (asking === 0) return null
+  return asking === 1 ? "1 ask waits on you." : `${asking} asks wait on you.`
+}
+
+const askIdOf = (state: WorkState): AskId | null => (state.kind === "waitingOnYou" ? state.ask : null)
+
+const isWords = (said: string): boolean => said !== ""
+
+const inOrder = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
+
+const layoutOf = (board: GardenBoard): Board["layout"] => (board.proposals.length === 0 ? { kind: "locked" } : { kind: "changes", count: board.proposals.length })
+
+const talkOn = (regions: readonly BoardRegion[], talk: Talk): Talk | null => (regions.some(({ view }) => view?.shape === "conversation") ? null : talk)
+
+const tendyOf = (data: Data, subject: Subject): Tendy => {
+  const tendy = subject.kind === "tendy" ? data.tendies.find((each) => each.id === subject.tendy) : homeOf(data)
+  if (tendy === undefined || tendy === null) throw new Error(`No Tendy the data holds has the board of ${subject.kind === "tendy" ? subject.tendy : subject.kind}.`)
+  return tendy
+}
+
+export const fillBoard: FillBoard = (subject, board, data, now) => {
+  const home = homeOf(data)
+  const owner = tendyOf(data, subject)
+  const homeId = home === null ? null : home.id
+  const byId = new Map<string, Tendy>(data.tendies.map((tendy) => [tendy.id, tendy]))
+  const childrenOf = (id: TendyId): readonly Tendy[] => data.tendies.filter((tendy) => tendy.parent === id)
+  const insideOf = (id: TendyId): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...insideOf(child.id)])
+  const roleOf = (id: string): RoleInfo | undefined => data.roles.find((role) => role.id === id)
+  const roleName = (id: RoleId): string => roleOf(id)?.name ?? id
+  const paletteFor = (id: RoleId): Palette => {
+    const role = roleOf(id)
+    return role === undefined || role.id === GARDENER ? "home" : paletteOf(role)
+  }
+  const placeOf = (tendy: Tendy): string => {
+    if (tendy.parent === null || tendy.parent === homeId) return HOME_NAME
+    return byId.get(tendy.parent)?.name ?? tendy.parent
+  }
+  const machineOf = (tendy: Tendy): string | null => (home === null || tendy.machine === home.machine ? null : tendy.machine)
+  const askOf = (tendy: Tendy): Ask | undefined => {
+    const waits = askIdOf(tendy.state)
+    return waits === null ? undefined : data.asks.find((each) => each.id === waits)
+  }
+  const lineOf = (tendy: Tendy): string => [askOf(tendy)?.questions[0]?.question ?? "", tendy.line].find(isWords) ?? ""
+  const asking = (tendies: readonly Tendy[]): number => tendies.filter((tendy) => tendy.state.kind === "waitingOnYou").length
+  const pickable: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
+  const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
+  const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && under.id !== tendy.id && !growsFrom((id) => byId.get(id)?.parent ?? undefined, under.id, tendy.id)
+
+  const rowOf = (tendy: Tendy): TendyRowView => ({
+    id: tendy.id,
+    name: tendy.name,
+    role: roleName(tendy.role),
+    palette: paletteFor(tendy.role),
+    place: placeOf(tendy),
+    line: lineOf(tendy),
+    age: ageOf(tendy.activeAt, now),
+    state: faceOf(tendy.state).state,
+    machine: machineOf(tendy),
+    moves: {
+      role: tendy.role,
+      roles: pickable,
+      parent: tendy.parent ?? owner.id,
+      parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))],
+    },
+    started: childrenOf(tendy.id).map(rowOf),
+  })
+
+  const optionsOf = (ask: Ask): readonly LetteredOption[] => {
+    const [only] = ask.questions
+    if (ask.questions.length !== 1 || only === undefined || ask.field.kind !== "choice") return []
+    return only.options.slice(0, LETTERS.length).map((option, index) => ({ key: LETTERS[index]!, label: option.label, act: { kind: "answer", ask: ask.id, value: option.label } }))
+  }
+
+  const askViewOf = (tendy: Tendy, ask: Ask): AskView => ({
+    key: ask.id,
+    who: { id: tendy.id, name: tendy.name, role: roleName(tendy.role), palette: paletteFor(tendy.role), garden: placeOf(tendy) },
+    at: ageOf(ask.raisedAt, now),
+    question: ask.questions[0]?.question ?? "",
+    questions: ask.questions.length,
+    options: optionsOf(ask),
+    open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
+  })
+
+  const isHome = owner.id === homeId
+  const members = isHome ? data.tendies : [owner, ...insideOf(owner.id)]
+  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(tendy, ask))), troubles: [] }
+  const running: readonly RunningItem[] = data.roles.map((role) => ({ name: role.name, line: tendiesWords(data.tendies.filter((tendy) => tendy.role === role.id).length), tone: "plain" }))
+  const inside = insideOf(owner.id).length
+  const machine = machineOf(owner)
+  const facts = isHome
+    ? [tendiesWords(inside)]
+    : [faceOf(owner.state).word, `in ${placeOf(owner)}`, machine === null ? "" : `on ${machine}`, inside === 0 ? "" : tendiesWords(inside)].filter(isWords)
+  const header: TendyHeaderView = {
+    tendy: owner.id,
+    name: isHome ? HOME_NAME : owner.name,
+    palette: isHome ? "home" : paletteFor(owner.role),
+    role: isHome ? null : roleName(owner.role),
+    facts,
+    said: lineOf(owner),
+  }
+
+  const core = (region: Region): SourceView | null => {
+    switch (CORE_SOURCES[region.source.name]?.shape) {
+      case "tendy":
+        return { shape: "tendy", view: header }
+      case "tendies":
+        return { shape: "tendies", view: { tendies: childrenOf(owner.id).map(rowOf) } }
+      case "asks":
+        return { shape: "asks", view: asks }
+      case "running":
+        return { shape: "running", view: { items: running } }
+      case "drawing": {
+        const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
+        return drawn === undefined ? null : { shape: "drawing", view: { by: owner.name, view: drawn.view } }
+      }
+      case "conversation":
+        return { shape: "conversation", view: { tendy: owner.id, started: childrenOf(owner.id).map(rowOf) } }
+      case "canvas":
+        return { shape: "canvas", view: { tendy: owner.id } }
+      case "list":
+      case undefined:
+        return null
+    }
+  }
+
+  const publishedIn = (region: Region): SourceView | null => {
+    const value = publishedAs(data, region.source.name)
+    if (value === null || COMPONENTS[region.component] !== "list") return null
+    const read = decodeWith(listView, value.value)
+    return read.kind === "decoded" ? { shape: "list", view: read.value } : null
+  }
+
+  const proposerOf = (by: Proposer): string => {
+    if (by.kind === "person") return "you"
+    if (by.kind === "tendy") return byId.get(by.tendy)?.name ?? by.tendy
+    return roleOf(by.role)?.name ?? by.role
+  }
+
+  const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by) })
+
+  const regions: readonly BoardRegion[] = inOrder(shownRegions(board)).map((region) => ({
+    region,
+    view: CORE_SOURCES[region.source.name] === undefined ? publishedIn(region) : core(region),
+    proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf),
+  }))
+
+  const tendy: FloatingTendy = {
+    name: owner.name,
+    palette: header.palette,
+    role: header.role,
+    facts,
+    bubble: bubbleOf(asking(members)),
+    talk: talkOn(regions, { kind: "tendy", tendy: owner.id }),
+    canSpawn: pickable.length > 0,
+  }
+
+  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), tendy }
+}
