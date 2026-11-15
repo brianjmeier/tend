@@ -373,6 +373,14 @@ export const memFiles = (): MemFiles => {
     },
     writeAtomic: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
     writePrivate: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
+    appendPrivate: async (path, bytes) => {
+      const there = entries.get(reach(path, true))
+      const before = there !== undefined && (there.kind === "file" || there.kind === "program") ? there.bytes : new Uint8Array()
+      const joined = new Uint8Array(before.length + bytes.length)
+      joined.set(before)
+      joined.set(bytes, before.length)
+      put(path, { kind: "file", bytes: joined })
+    },
     writeProgram: async (path, bytes) => { put(path, { kind: "program", bytes: bytes.slice() }) },
     isProgram: async (path) => {
       const entry = entries.get(reach(path, true))

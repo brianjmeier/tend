@@ -162,6 +162,7 @@ export type Files = {
   read(path: string): Promise<Uint8Array>
   writeAtomic(path: string, bytes: Uint8Array): Promise<void>
   writePrivate(path: string, bytes: Uint8Array): Promise<void>
+  appendPrivate(path: string, bytes: Uint8Array): Promise<void>
   writeProgram(path: string, bytes: Uint8Array): Promise<void>
   isProgram(path: string): Promise<boolean>
   createDirAll(path: string): Promise<void>

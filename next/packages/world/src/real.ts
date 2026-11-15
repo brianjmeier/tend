@@ -304,6 +304,17 @@ const realFiles = (): Files => {
     read: (path) => io(path, async () => new Uint8Array(await readFile(path))),
     writeAtomic: (path, bytes) => write(path, bytes, "shared"),
     writePrivate: (path, bytes) => write(path, bytes, "owner"),
+    appendPrivate: (path, bytes) =>
+      io(path, async () => {
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        const file = await open(path, fileConstants.O_WRONLY | fileConstants.O_APPEND | fileConstants.O_CREAT, 0o600)
+        try {
+          await file.writeFile(bytes)
+          await file.datasync()
+        } finally {
+          await file.close()
+        }
+      }),
     writeProgram: (path, bytes) => write(path, bytes, "program"),
     isProgram: (path) =>
       io(path, async () => {

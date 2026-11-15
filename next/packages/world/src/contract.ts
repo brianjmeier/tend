@@ -319,6 +319,17 @@ export const filesContract = (adapter: string, make: () => Promise<FilesSubject>
       expect(await files.list(`${root}/own`)).toEqual([`${root}/own/secret`])
     })
 
+    test("an append adds to the end of a file, making the file and its folders when they are not there, and leaves no draft behind", async () => {
+      const { files, root } = await make()
+      const rows = `${root}/kept/deep/rows.ndjson`
+      await files.appendPrivate(rows, bytes("one\n"))
+      await files.appendPrivate(rows, bytes("two\n"))
+      await files.appendPrivate(rows, new Uint8Array())
+      expect(text(await files.read(rows))).toBe("one\ntwo\n")
+      expect(await files.list(`${root}/kept/deep`)).toEqual([rows])
+      expect(await refusedAs(files.appendPrivate(`${root}/kept`, bytes("x")))).toBe("other")
+    })
+
     test("a program written is one the system may run, moves with its folder, and a plain write over it ends that", async () => {
       const { files, root } = await make()
       await files.writeProgram(`${root}/bin/run`, bytes("#!/bin/sh\n"))
