@@ -1,0 +1,133 @@
+import { render } from "@testing-library/react"
+import type { ReactNode } from "react"
+
+import { own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
+import type { Board, BoardRegion, Choice, FaceState, FloatingTendy, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
+import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
+import { TimersContext } from "../src/kit/tip"
+
+export const drawnWith = (ui: ReactNode) => {
+  const clock = manualClock(FAKE_START)
+  const wrapper = ({ children }: { readonly children: ReactNode }) => <TimersContext.Provider value={clock}>{children}</TimersContext.Provider>
+  return { clock, view: render(ui, { wrapper }) }
+}
+
+export const HOME = TendyId.spelled("juniper")
+export const BILLING = TendyId.spelled("billing")
+export const TIDAL_WREN = TendyId.spelled("tidal-wren")
+export const QUIET_HERON = TendyId.spelled("quiet-heron")
+export const CALM_MOTH = TendyId.spelled("calm-moth")
+export const DUSK_OTTER = TendyId.spelled("dusk-otter")
+export const PAIRING = TendyId.spelled("pairing")
+
+type Role = { readonly id: RoleId; readonly name: string; readonly palette: Palette }
+
+const LEADS: Role = { id: RoleId.spelled("leads"), name: "Leads", palette: "role-1" }
+const WORKERS: Role = { id: RoleId.spelled("workers"), name: "Workers", palette: "role-2" }
+const PLANNERS: Role = { id: RoleId.spelled("planners"), name: "Planners", palette: "role-3" }
+
+const ROLES: readonly Choice[] = [LEADS, WORKERS, PLANNERS].map((role) => ({ value: role.id, label: role.name }))
+
+const PARENTS: readonly Choice[] = [
+  { value: HOME, label: "Home" },
+  { value: BILLING, label: "Billing rewrite" },
+  { value: PAIRING, label: "Phone pairing" },
+]
+
+type Seed = { readonly id: TendyId; readonly name: string; readonly role: Role; readonly parent: TendyId; readonly place: string; readonly line: string; readonly age: string; readonly state: FaceState }
+
+const SEEDS: readonly Seed[] = [
+  { id: BILLING, name: "Billing rewrite", role: LEADS, parent: HOME, place: "Home", line: "2 of 6 shipped", age: "20m", state: "idle" },
+  { id: TIDAL_WREN, name: "tidal-wren", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Cap per endpoint, or per plan?", age: "41m", state: "needs" },
+  { id: QUIET_HERON, name: "quiet-heron", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Waiting on one Tendy it started.", age: "2h", state: "idle" },
+  { id: CALM_MOTH, name: "calm-moth", role: PLANNERS, parent: QUIET_HERON, place: "quiet-heron", line: "Listing the rounding cases.", age: "14m", state: "working" },
+  { id: DUSK_OTTER, name: "dusk-otter", role: WORKERS, parent: BILLING, place: "Billing rewrite", line: "Done for today.", age: "5h", state: "idle" },
+  { id: PAIRING, name: "Phone pairing", role: LEADS, parent: HOME, place: "Home", line: "1 of 4 shipped", age: "50m", state: "idle" },
+]
+
+export type Scene = { readonly gone: readonly TendyId[] }
+
+export const SAMPLE_SCENE: Scene = { gone: [] }
+
+const rowsUnder = (scene: Scene, parent: TendyId): readonly TendyRowView[] =>
+  SEEDS.filter((seed) => seed.parent === parent && !scene.gone.includes(seed.id)).map((seed) => ({
+    id: seed.id,
+    name: seed.name,
+    role: seed.role.name,
+    palette: seed.role.palette,
+    place: seed.place,
+    line: seed.line,
+    age: seed.age,
+    state: seed.state,
+    machine: null,
+    moves: { role: seed.role.id, roles: ROLES, parent: seed.parent, parents: PARENTS },
+    started: rowsUnder(scene, seed.id),
+  }))
+
+export const rowsOf = (scene: Scene, parent: TendyId): readonly TendyRowView[] => rowsUnder(scene, parent)
+
+export const SAMPLE_HOME: Template = {
+  id: "home",
+  regions: [
+    { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
+    { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") },
+  ],
+}
+
+export const SAMPLE_GARDEN: Template = {
+  id: "garden",
+  regions: [
+    { id: "tendy", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "tendies", title: "Tendies", area: { column: 5, row: 2, columns: 8, rows: 1 }, component: "tendies", source: own("garden.tendies") },
+    { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+  ],
+}
+
+const TROUBLES = [{ role: "Pantry", words: "disk 94%" }]
+
+const viewOf = (scene: Scene, of: TendyId, region: Region, header: SourceView): SourceView | null => {
+  const rows = rowsOf(scene, of)
+  if (region.source.name === "garden.tendy") return header
+  if (region.source.name === "garden.tendies") return { shape: "tendies", view: { tendies: rows } }
+  if (region.source.name === "garden.asks") return { shape: "asks", view: { asks: [], troubles: of === HOME ? TROUBLES : [] } }
+  if (region.source.name === "garden.running") return { shape: "running", view: { items: [{ name: "Leads", line: "2 Tendies", tone: "plain" }, { name: "Pantry", line: "disk 94%", tone: "warn" }] } }
+  if (region.source.name === "garden.conversation") return { shape: "conversation", view: { tendy: of, started: rows } }
+  if (region.source.name === "garden.canvas") return { shape: "canvas", view: { tendy: of } }
+  return null
+}
+
+const ordered = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
+
+const regionsOf = (scene: Scene, of: TendyId, template: Template, header: SourceView): readonly BoardRegion[] =>
+  ordered(template.regions).map((region) => ({ region, view: viewOf(scene, of, region, header), proposals: [] }))
+
+const talkOn = (regions: readonly BoardRegion[], of: TendyId): FloatingTendy["talk"] => (regions.some(({ view }) => view?.shape === "conversation") ? null : { kind: "tendy", tendy: of })
+
+export const homeBoard = (scene: Scene, template: Template): Board => {
+  const regions = regionsOf(scene, HOME, template, { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], said: "" } })
+  return {
+    of: HOME,
+    id: template.id,
+    regions,
+    layout: { kind: "locked" },
+    tendy: { name: "juniper", palette: "home", role: null, facts: ["6 Tendies"], bubble: "1 ask waits on you.", talk: talkOn(regions, HOME), canSpawn: true },
+  }
+}
+
+export const gardenBoard = (scene: Scene, of: TendyId, template: Template): Board => {
+  const seed = SEEDS.find((each) => each.id === of)!
+  const facts = ["idle", `in ${seed.place}`, ...(of === BILLING ? ["4 Tendies"] : [])]
+  const regions = regionsOf(scene, of, template, { shape: "tendy", view: { tendy: of, name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, said: seed.line } })
+  return {
+    of,
+    id: template.id,
+    regions,
+    layout: { kind: "locked" },
+    tendy: { name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, bubble: null, talk: talkOn(regions, of), canSpawn: true },
+  }
+}
+
+export const nameIn = (scene: Scene) => (tendy: TendyId): string | null => SEEDS.find((seed) => seed.id === tendy && !scene.gone.includes(seed.id))?.name ?? null
