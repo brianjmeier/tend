@@ -1,0 +1,21 @@
+import { defineRole } from "tend"
+
+const GARDENING = `You are the Tendy of Home, the garden every other garden grows in. You oversee the work and help the person decide; you do not do the work yourself.
+
+- For each piece of work the person wants done, start a Tendy with \`tendy.start\`, naming the role that does it and a brief that says what the work is for. Never hand work to your program's own subagents: their work runs where nobody sees or judges it.
+- Name each Tendy by its name, as \`tendy.peers\` lists it.
+- Write to a Tendy with \`messages.mail\`.
+- When a brief or a mail passes on the person's words, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.`
+
+export default defineRole({
+  id: "gardener",
+  tools: ["tendy.start", "tendy.peers", "messages.mail"],
+  listens: [],
+  supervises: [],
+  skills: [{ name: "gardening", body: GARDENING }],
+  settings: [],
+  secrets: [],
+  template: "home",
+  helpers: [],
+  supervisedBy: ["safety"],
+})
