@@ -12,6 +12,7 @@ import {
   BULK_AT,
   PING_LIMIT_MS,
   PING_WAIT_MS,
+  PROOF_LINE_MAX,
   PROVE_WAIT_MS,
   REDIAL_MS,
   link,
@@ -367,6 +368,20 @@ describe("the credential", () => {
     const reader = opened.channel.incoming.getReader()
     expect((await settled(reader.read())).kind).toBe("settled")
     expect(farEnd.heard).toHaveLength(0)
+  })
+
+  test("a lane that sends more than a credential's length with no line end is dropped at once, long before the proving wait is out", async () => {
+    const { fake } = await up()
+    const opened = await fake.open(devbox, "control", null)
+    if (opened.kind !== "opened") throw new Error("no lane")
+    const reader = opened.channel.incoming.getReader()
+    const read = reader.read()
+    await opened.channel.outgoing.send(encoder.encode("x".repeat(PROOF_LINE_MAX)))
+    await settle()
+    expect((await settled(read)).kind).toBe("waiting")
+    await opened.channel.outgoing.send(encoder.encode("x"))
+    await settle()
+    expect(await read).toEqual({ done: true, value: undefined })
   })
 
   test("a lane that says nothing is dropped once the proving wait is out", async () => {

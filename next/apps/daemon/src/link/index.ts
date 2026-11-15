@@ -41,6 +41,7 @@ export const REDIAL_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000,
 export const AWAY_AFTER_MS = 10 * 60_000
 export const BULK_AT = 256 * 1024
 export const PROVE_WAIT_MS = 10_000
+export const PROOF_LINE_MAX = 256
 const KEPT = 4096
 
 type ToFar =
@@ -76,7 +77,7 @@ const encoded = (message: ToFar | FromFar): Uint8Array => encoder.encode(`${JSON
 const PING = encoded({ kind: "ping" })
 const PONG = encoded({ kind: "pong" })
 
-type Lines = { push(bytes: Uint8Array): string[] }
+type Lines = { push(bytes: Uint8Array): string[]; waiting(): number }
 
 const lines = (): Lines => {
   const decoder = new TextDecoder()
@@ -88,6 +89,7 @@ const lines = (): Lines => {
       held = whole.pop() ?? ""
       return whole
     },
+    waiting: () => held.length,
   }
 }
 
@@ -578,7 +580,7 @@ export const serveLink = async (ends: FarEnds, from: MachineId, credential: Link
     let bytes = await readOr(reader)
     let keep = true
     while (bytes !== null && keep) {
-      keep = said.push(bytes).every(take)
+      keep = said.push(bytes).every(take) && (proved || said.waiting() <= PROOF_LINE_MAX)
       bytes = keep ? await readOr(reader) : null
     }
     if (proving !== null) clock.clearTimeout(proving)
