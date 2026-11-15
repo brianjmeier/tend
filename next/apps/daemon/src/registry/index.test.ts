@@ -56,6 +56,12 @@ describe("the registry", () => {
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["gardener", false], ["aide", false], ["lead", true], ["watch", false]])
   })
 
+  test("a role is named by its id's words, the first one capitalized", async () => {
+    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/shelf-keeper.ts": { default: bare("shelf-keeper", []) } })
+    const registry = registryOf(await loadRegistry(files, load, "/code"))
+    expect(registry.roles().map((role) => role.name)).toEqual(["Gardener", "Shelf keeper"])
+  })
+
   test("lists a role's calls under the names a program sees, each with what it says and its input", async () => {
     const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE))
     const listed = registry.listing(RoleId.spelled("builder"))

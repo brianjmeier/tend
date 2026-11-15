@@ -71,7 +71,7 @@ const loaded = async <T extends { readonly id: string }>(files: Files, load: Loa
 
 const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => new Map([...found].map(([id, one]) => [id, one.value]))
 
-const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1)}`
+const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1).replaceAll("-", " ")}`
 
 const roleInfos = (roles: ReadonlyMap<string, Role>): readonly RoleInfo[] => {
   const others = [...roles.values()].filter((role) => role.id !== GARDENER).sort((a, b) => a.id.localeCompare(b.id))
