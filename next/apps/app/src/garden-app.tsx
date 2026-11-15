@@ -13,6 +13,7 @@ import { RefusalStrip, type Notice } from "./kit/refusal"
 import { TimersContext } from "./kit/tip"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
+import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { SettingsPage } from "./settings/settings-page"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type HeldTabs, type Opening } from "./shell/tabs"
@@ -59,9 +60,6 @@ const refusalOf = (answer: Answer | Refused): string | null => {
 }
 
 const NOT_BUILT: Readonly<Partial<Record<Act["kind"], string>>> = {
-  rename: "Renaming a Tendy",
-  adopt: "Moving a Tendy to another garden",
-  restart: "Starting a Tendy over",
   jump: "Jumping to a garden or a Tendy",
   drop: "Changing a board's layout",
   discard: "Changing a board's layout",
@@ -100,12 +98,14 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
+  const [renaming, setRenaming] = useState<TendyId | null>(null)
   const subject = tabs.tabs.active
   const garden = boardOf(data, subject)
   const board = garden === null ? null : fillBoard(subject, garden, data, now)
   const onScreen = board === null ? home.id : board.of
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
+  const renamed = renaming === null ? null : (data.tendies.find((each) => each.id === renaming) ?? null)
 
   const said = (answer: Answer | Refused): void => setRefusal(refusalOf(answer))
 
@@ -114,7 +114,10 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
     if (act.kind === "close") return tabs.close(act.subject)
     setRefusal(null)
     if (act.kind === "spawn") return setStarting(act.parent)
+    if (act.kind === "rename") return setRenaming(act.tendy)
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(said)
+    if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(said)
+    if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
     if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(said)
     if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then(answeredOrRefused)
     setRefusal(notBuilt(act))
@@ -139,6 +142,14 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
     if (started === null) setRefusal("The daemon did not name the Tendy it started.")
     else tabs.open({ kind: "tendy", tendy: started })
     return { kind: "started" }
+  }
+
+  const rename = async (tendy: TendyId, name: string): Promise<Renamed> => {
+    const answer = await client.call("tendies.rename", { tendy, name })
+    if (isRefused(answer)) return { kind: "refused", why: answer.why }
+    if (answer.kind === "refused") return { kind: "refused", why: answer.refusal.why }
+    setRefusal(refusalOf(answer))
+    return { kind: "renamed" }
   }
 
   const conversation = (tendy: TendyId, started: ReactNode): ReactNode => {
@@ -182,6 +193,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
           onCancel={() => setStarting(null)}
         />
       )}
+      {renamed === null ? null : <RenameTendyDialog key={renamed.id} name={renamed.name} onRename={(name) => rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
       <RefusalStrip notice={notice} onGone={() => setNotice(null)} />
     </div>
   )

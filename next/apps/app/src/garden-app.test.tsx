@@ -258,11 +258,78 @@ describe("the garden shell on the daemon's data", () => {
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per endpoint"] }])
   })
 
-  test("a press nothing serves yet is still drawn, and says so in the strip", async () => {
+  test("Rename from a row's menu opens on its name, sends tendies.rename with what was typed, closes on done, and the row reads the new name once the data holds it", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.rename": () => answered({ kind: "done", done: { renamed: true } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Rename")
+    const dialog = body().getByRole("dialog", { name: "Rename Tendy" })
+    const box = within(dialog).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement
+    expect(box.value).toBe("moss")
+    fireEvent.change(box, { target: { value: "moss two" } })
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }))
+
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "moss two" }])
+    expect(body().queryByRole("dialog")).toBeNull()
+    expect(strip()).toBeNull()
+    const before = fixture()
+    act(() => client.show({ ...before, tendies: before.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, name: "moss two" } : tendy)) }))
+    expect(gardenLine(MOSS).textContent).toContain("moss two")
+  })
+
+  test("a refused rename stays in the open dialog with the daemon's words and what was typed", async () => {
     const { client } = mounted({})
     await waitFor(() => gardenLine(MOSS))
     await menuOf(gardenLine(MOSS), "Rename")
-    expect(strip()!.textContent).toContain("Renaming a Tendy is not in this version of Tend yet.")
+    const dialog = body().getByRole("dialog", { name: "Rename Tendy" })
+    const box = within(dialog).getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement
+    fireEvent.change(box, { target: { value: "moss two" } })
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }))
+
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: "moss two" }])
+    expect(within(dialog).getByRole("alert").textContent).toBe("no procedure tendies.rename")
+    expect(box.value).toBe("moss two")
+    expect(strip()).toBeNull()
+  })
+
+  test("Start over from a row's menu sends tendies.startOver at once, and a refusal shows in the strip", async () => {
+    const { client } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Start over")
+    expect(callsTo(client, "tendies.startOver")).toEqual([{ tendy: MOSS }])
+    await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.startOver"))
+  })
+
+  test("a Grows in choice sends tendies.adopt with the garden chosen, and a refusal shows in the strip", async () => {
+    const { client } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => {
+      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitem", { name: /^Grows in/ }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(body().getByRole("menuitemradio", { name: "fern" }))
+      await frame()
+    })
+    expect(callsTo(client, "tendies.adopt")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern") }])
+    await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.adopt"))
+  })
+
+  test("a start over the daemon does leaves the strip empty", async () => {
+    const done = () => answered({ kind: "done", done: { accepted: true } })
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.startOver": done } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Start over")
+    expect(callsTo(client, "tendies.startOver")).toEqual([{ tendy: MOSS }])
+    expect(strip()).toBeNull()
+  })
+
+  test("a press nothing serves yet is still drawn, and says so in the strip", async () => {
+    const { client } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
     fireEvent.click(body().getByRole("button", { name: /Jump to a garden or a Tendy/ }))
     expect(strip()!.textContent).toContain("Jumping to a garden or a Tendy is not in this version of Tend yet.")
     expect(client.calls.map((call) => call.name).filter((name) => name !== "tendies.transcript")).toEqual([])
