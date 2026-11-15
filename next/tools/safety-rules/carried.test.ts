@@ -24,6 +24,12 @@ test("R-623: read-only git passes under a saved decision that covers the Tendy, 
   expect(rule("git log --oneline -5", NO_RULES, [READ_ONLY_GIT], null, callerIn("t-1", "lead", "t-lead")).kind).toBe("ruled")
 })
 
+test("R-623: read-only git is the git the shell finds by name: a program called git at a path the call chose is not it", () => {
+  for (const line of ["./git status", "/tmp/build/git log", "bin/git diff", "../git show HEAD", "~/git status"]) {
+    expect(rule(line, NO_RULES, [READ_ONLY_GIT]).kind).toBe("review")
+  }
+})
+
 test("R-623: read-only git under a decision is never a write, a chain, or a word the shell expands", () => {
   for (const line of [
     "git fetch origin",

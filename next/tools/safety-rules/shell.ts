@@ -18,31 +18,28 @@ const digitsAt = (text: string, at: number): number => {
 
 const spacesAt = (text: string, at: number): number => {
   let end = at
-  while (end < text.length && isSpace(text[end]!)) end += 1
+  while (text[end] === " " || text[end] === "\t") end += 1
   return end
 }
 
 const ENDS_A_WORD = [" ", "\t", "\n", ";", "|", "&", "(", ")", "<", ">"]
 
 const harmlessAt = (text: string, at: number): number | null => {
-  const body = spacesAt(text, at)
-  const afterFd = digitsAt(text, body)
+  const afterFd = digitsAt(text, at)
   const tail = ((): number | null => {
     if (text.startsWith(">&", afterFd)) {
       const target = digitsAt(text, afterFd + 2)
       return target > afterFd + 2 ? target : null
     }
-    const unamped = text[body] === "&" ? body + 1 : body
-    const arrow = digitsAt(text, unamped)
-    if (text[arrow] !== ">") return null
-    const target = spacesAt(text, arrow + 1)
+    if (text[afterFd] !== ">") return null
+    const target = spacesAt(text, afterFd + 1)
     return text.startsWith("/dev/null", target) ? target + "/dev/null".length : null
   })()
   if (tail === null) return null
   return tail === text.length || ENDS_A_WORD.includes(text[tail]!) ? tail : null
 }
 
-const endsAWord = (text: string, at: number): boolean => at > 0 && isDigit(text[at]) && !isSpace(text[at - 1]!) && !ENDS_A_WORD.includes(text[at - 1]!)
+const endsAWord = (text: string, at: number): boolean => at > 0 && isDigit(text[at]) && !ENDS_A_WORD.includes(text[at - 1]!)
 
 const withoutHarmless = (text: string): string => {
   let kept = ""

@@ -159,6 +159,19 @@ test("digits that end a word are part of the word, never the number of a redirec
   expect(tierOf(exact, "psql staging 2>/dev/null")).toBe("allow")
 })
 
+test("an ampersand or a line end always ends a link: no redirection swallows it, so the command after it is judged", () => {
+  const rules = standard()
+  expect(tierOf(rules, "ls &2>/dev/null hg push --force")).toBe("deny")
+  expect(tierOf(rules, "ls &>/dev/null hg push --force")).toBe("deny")
+  expect(tierOf(rules, "ls & 2>/dev/null hg push --force")).toBe("deny")
+  expect(tierOf(rules, "ls\n2>/dev/null hg push --force")).toBe("deny")
+  expect(tierOf(rules, "ls\r\n>/dev/null hg push --force")).toBe("deny")
+  expect(tierOf(rules, "ls;2>&1 hg push --force")).toBe("deny")
+  expect(tierOf(rules, "ls >\n/dev/null hg push --force")).toBe("check")
+  expect(tierOf(rules, "hg status &>/dev/null")).toBe("allow")
+  expect(tierOf(rules, "hg status 2>&1 &")).toBe("allow")
+})
+
 test("an absolute deny outranks any allow", () => {
   const rules = commands(["hg push origin person/*"], [], [], ["*:main*"])
   expect(classify(command("hg push origin person/x:main"), rules, null, HOME)).toEqual(said("deny", "Matched absolute deny *:main*"))
@@ -234,7 +247,7 @@ test("a link collapses only the spaces the shell splits on", () => {
   const rules = standard()
   expect(tierOf(rules, "hg﻿status")).toBe("check")
   expect(tierOf(rules, "hg\u0085status")).toBe("check")
-  expect(tierOf(rules, "hg status﻿2>&1")).toBe("allow")
+  expect(tierOf(rules, "hg status﻿2>&1")).toBe("check")
   expect(tierOf(rules, "hg status >\u0085/dev/null")).toBe("check")
 })
 

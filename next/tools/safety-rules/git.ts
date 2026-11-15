@@ -87,7 +87,7 @@ export const namesGitFiles = (text: string): boolean => {
   return GIT_DIRECTORY.test(shell) || GLOBBED_DOTFILE.test(shell)
 }
 
-type GitCall = { readonly before: readonly string[]; readonly global: readonly string[]; readonly subcommand: string | null; readonly rest: readonly string[] }
+type GitCall = { readonly named: string; readonly before: readonly string[]; readonly global: readonly string[]; readonly subcommand: string | null; readonly rest: readonly string[] }
 
 const plainWords = (link: string): readonly string[] => wordsOf(link).map((word) => word.replace(/["']/g, ""))
 
@@ -99,7 +99,7 @@ const gitCallOf = (link: string): GitCall | null => {
   if (command === null || !isGit(words[command] ?? "")) return null
   let at = command + 1
   while (at < words.length && words[at]!.startsWith("-")) at += ["-c", "-C", "--config-env", "--git-dir", "--work-tree", "--namespace", "--exec-path"].includes(words[at]!) ? 2 : 1
-  return { before: words.slice(0, command), global: words.slice(command + 1, at), subcommand: words[at] ?? null, rest: words.slice(at + 1) }
+  return { named: words[command]!, before: words.slice(0, command), global: words.slice(command + 1, at), subcommand: words[at] ?? null, rest: words.slice(at + 1) }
 }
 
 const PROGRAM_OPTIONS: readonly string[] = ["upload-pack", "receive-pack", "exec"]
@@ -163,7 +163,7 @@ export const isReadOnlyGit = (link: string): boolean => {
   if (UNSAFE.test(link) || namesGitFiles(link) || plantsProgram(link)) return false
   if (wordsOf(link).some((word) => EXPANDS.test(word.replace(/'[^']*'|"[^"]*"/g, "")))) return false
   const git = gitCallOf(link)
-  if (git === null || git.before.length > 0 || git.global.some((option) => option !== "--no-pager") || git.subcommand === null) return false
+  if (git === null || git.named !== "git" || git.before.length > 0 || git.global.some((option) => option !== "--no-pager") || git.subcommand === null) return false
   if (git.rest.some((word) => abbreviates(word, NEVER_READ_ONLY))) return false
   const reads = Object.hasOwn(READS, git.subcommand) ? READS[git.subcommand]! : null
   return reads !== null && reads(git.rest)
