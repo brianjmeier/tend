@@ -192,24 +192,26 @@ export const mergeRuleActions = (io: Io, repository: string, station: string, ke
 	const replaced = (book: LeaseBook, pr: number, rules: RuleBook): LeaseBook => ({ version: 1, leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, rules } : lease)) });
 	const read = async (pr: number) => ({ pr, ...readRules(ownLease(await leases.book(), pr).rules) });
 	return {
-		set: async (pr: number, actor: Actor, texts: readonly string[]) => {
+		set: async (pr: number, actor: Actor, texts: readonly string[], forWorkers: (setBy: string) => boolean) => {
 			const by = byOf(actor, station);
 			const rules = texts.map((text) => parseRule(text.trim(), by));
 			const lease = ownLease(await leases.book(), pr);
 			const { removed: changed, before, after } = await leases.mutate((book) => {
 				const held = ownLease(book, pr).rules;
-				const { book: rulesBook, removed } = withRules(held, rules, by);
+				const { book: rulesBook, removed } = withRules(held, rules, { by, forWorkers });
 				return { book: replaced(book, pr, rulesBook), result: { removed, before: wordsOf(held), after: wordsOf(rulesBook) } };
 			});
 			const at = iso(io.now());
-			const what = changed.length === 0 ? `${RULES_SET}: ${texts.join("; ") || "none"}` : `${RULES_SET}: ${texts.join("; ") || "none"} (removed ${changed.length})`;
+			const onBehalf = [...new Set(changed.filter((rule) => rule.setBy !== by && by !== "brian").map((rule) => setterOf(rule.setBy, nameOf)))];
+			const forWhom = onBehalf.length === 0 ? "" : ` for ${listed(onBehalf)}`;
+			const what = changed.length === 0 ? `${RULES_SET}: ${texts.join("; ") || "none"}` : `${RULES_SET}: ${texts.join("; ") || "none"} (removed ${changed.length}${forWhom})`;
 			await leases.feed(lease.project, [{ pr, at, by, what, fromHead: lease.head, toHead: lease.head, newWork: false }]);
 			await keep(pr);
 			const added = after.filter((words) => !before.includes(words));
 			const removed = before.filter((words) => !after.includes(words));
 			const change = CHANGES[`${added.length > 0}:${removed.length > 0}`];
 			const now = await read(pr);
-			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}.`, waits.show(WAITS, now).value]);
+			if (change !== null) await noted(io, pr, `${pr}:set:${at}:${before.join(";")}>${after.join(";")}`, [`${setterOf(by, nameOf)} changed this PR's merge rules: ${change(added, removed)}${forWhom}.`, waits.show(WAITS, now).value]);
 			return now;
 		},
 		require: async (pr: number, actor: Actor, kind: ProofKind) => {

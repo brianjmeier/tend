@@ -180,3 +180,9 @@ test("Workers, Fixers and Reviewers Workers all hold the scheduled-send verbs on
 		for (const verb of ["scheduleSend", "listScheduledSends", "editScheduledSend", "cancelScheduledSend", "markScheduledSent"]) expect(actionsOf(owner)).toContain(`actions.workers.${verb}`);
 	}
 });
+
+test("a Fixers Worker that may start a preview round, which sets a merge rule, may also change the PR's merge rules so it can remove its own", () => {
+	const actions = actionsOf("fixers");
+	expect(actions).toContain("actions.fixers.startPreview");
+	expect(actions).toContain("actions.fixers.mergeRules");
+});

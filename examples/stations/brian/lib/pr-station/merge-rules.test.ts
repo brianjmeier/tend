@@ -503,3 +503,26 @@ test("a rule the station sets is set by the side that runs it", async () => {
 	await tend.press.mergeRules(4101, ["preview"], { kind: "station" });
 	expect((await tend.store().mergeRules.read(4101)).rules).toEqual([{ rule: "a preview round passed at this head", setBy: "reviewers" }]);
 });
+
+describe("the Fixers lead clears a rule its own Worker set", () => {
+	const PARROT = { kind: "session", id: "sess-parrot" } as const;
+	const JACKAL = { kind: "session", id: "sess-jackal" } as const;
+	const parrots = (setBy: string) => setBy === "sess-parrot";
+
+	test("the lead removes the Worker's preview rule; the feed and PR note record it as for that Worker", async () => {
+		const tend = await standing({ prs: [pr4101()] });
+		await tend.press.mergeRules(4101, ["preview"], PARROT);
+		await tend.press.mergeRules(4101, [], JACKAL, parrots);
+		expect((await tend.leases.book()).leases.find((lease) => lease.pr === 4101)!.rules.rules).toEqual([]);
+		expect((await fedWhat(tend)).filter((what) => what.startsWith("merge rules set")).at(-1)).toBe("merge rules set: none (removed 1 for a Tend session)");
+		expect((await mergeHold(tend))).toBeNull();
+	});
+
+	test("the lead still cannot clear a note, nor a rule someone outside its Workers set; a Worker cannot clear another's rule", async () => {
+		const tend = await standing({ prs: [pr4101()] });
+		await tend.press.mergeRules(4101, ["preview", "note: check staging"], PARROT);
+		await expect(tend.press.mergeRules(4101, ["preview"], JACKAL, parrots)).rejects.toThrow("Only Brian clears a note");
+		await expect(tend.press.mergeRules(4101, ["note: check staging"], JACKAL, () => false)).rejects.toThrow("sess-parrot set it");
+		await expect(tend.press.mergeRules(4101, ["note: check staging"], { kind: "session", id: "sess-yak" })).rejects.toThrow("sess-parrot set it");
+	});
+});

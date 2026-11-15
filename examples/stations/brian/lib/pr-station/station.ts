@@ -192,6 +192,8 @@ const waitsOnOf = (input: { decision?: string; ask?: string }): WaitsOn | null =
 	if (input.ask !== undefined) return { kind: "ask", id: input.ask };
 	return null;
 };
+const leadsWorkersOf = (ctx: ActionProps) => (setBy: string): boolean =>
+	isLeadCaller(ctx.caller, ctx.sessions) && ctx.sessions.some((session) => session.id === setBy && !isLeadSession(session));
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 export const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resources: ["@action"] }];
@@ -793,9 +795,9 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}),
 			},
 			mergeRules: {
-				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks, replacing the whole list; read it first in inspectPr's mergeRules: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Fixers lists each rule as met or unmet on its page, never on GitHub, refuses to merge it or switch auto-merge on while a rule is unmet, keeps it a draft while a rule is unmet, approved or not, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
+				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks, replacing the whole list; read it first in inspectPr's mergeRules: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Fixers lists each rule as met or unmet on its page, never on GitHub, refuses to merge it or switch auto-merge on while a rule is unmet, keeps it a draft while a rule is unmet, approved or not, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it, and the Fixers lead may remove one a Worker of this station set, recorded as for that Worker; only Brian clears a note.",
 				input: mergeRulesInput, access: "all",
-				run: (tend, input: InferActionInput<typeof mergeRulesInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.set(input.pr, callerActor(ctx), input.rules)),
+				run: (tend, input: InferActionInput<typeof mergeRulesInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.set(input.pr, callerActor(ctx), input.rules, leadsWorkersOf(ctx))),
 			},
 			ruleMet: {
 				description: "Record that a pull request's preview or testRecord merge rule is met at its current head, with the PR comment that shows it. A new head unmeets it again.",

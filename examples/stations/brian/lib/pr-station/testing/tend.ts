@@ -1279,7 +1279,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
       block: (pr: number, by: Blocking, input: BlockInput) => store.leases.block(pr, by, input),
       unblock: (pr: number, by: Blocking, id: string) => store.leases.unblock(pr, by, id),
-      mergeRules: (pr: number, rules: string[], by: Actor = BRIAN) => store.mergeRules.set(pr, by, rules),
+      mergeRules: (pr: number, rules: string[], by: Actor = BRIAN, forWorkers: (setBy: string) => boolean = () => false) => store.mergeRules.set(pr, by, rules, forWorkers),
       ruleMet: (pr: number, rule: "preview" | "testRecord", link: string, by: Actor = BRIAN) => store.mergeRules.met(pr, by, rule, link),
       startPreview: (pr: number, by: PreviewCaller) => store.previews.start(pr, by),
       previewAsk: (pr: number, by: PreviewCaller, question: string, asker: PreviewAsker) => store.previews.ask(pr, by, question, asker),

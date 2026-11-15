@@ -628,6 +628,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-473 — Safety's reviewers ride Tend's own fallback ladder, and the core moves every station on a spent budget at any 4xx, a refused key, a missing model or a provider outage](upkeep/issues/473-safety-reviewers-ride-the-core-fallback-ladder.md) | bug | done |
 | [UPK-474 — A failed heap or CPU read never takes the daemon down: the main-thread watch treats it as unknown](upkeep/issues/474-a-failed-heap-read-never-takes-the-daemon-down.md) | bug | done |
 | [UPK-475 — Cmd K: a wheel or trackpad scroll stays where it was put, through world updates and with the pointer resting on the list](upkeep/issues/475-cmd-k-scroll-stays-where-the-wheel-put-it.md) | bug | done |
+| [UPK-476 — A merge rule's setter can always clear it, and the Fixers lead clears one its own Worker set](upkeep/issues/476-a-merge-rules-setter-can-always-clear-its-rule.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

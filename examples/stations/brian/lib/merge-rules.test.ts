@@ -36,6 +36,18 @@ describe("reading a rule", () => {
 		expect(() => withRules(own, [], "sess-yak")).toThrow("Only Brian clears a note");
 		expect(withRules(book, [], "brian").book.rules).toEqual([]);
 	});
+
+	test("the Fixers lead removes a rule its own station's Worker set, recorded as for that setter; never a note, and never another setter's rule", () => {
+		const workers = (setBy: string) => setBy === "sess-parrot";
+		const lead = { by: "sess-jackal", forWorkers: workers };
+		const book = withRules(NO_RULES, [parseRule("preview", "sess-parrot"), parseRule("note: check staging", "sess-parrot"), parseRule("after: #4107", "sess-yak")], "sess-parrot").book;
+		const cleared = withRules(book, [parseRule("note: check staging", "sess-jackal"), parseRule("after: #4107", "sess-jackal")], lead);
+		expect(cleared.book.rules.map((rule) => rule.kind)).toEqual(["note", "after"]);
+		expect(cleared.removed).toEqual([{ kind: "preview", setBy: "sess-parrot" }]);
+		expect(() => withRules(book, [parseRule("preview", "sess-jackal"), parseRule("after: #4107", "sess-jackal")], lead)).toThrow("Only Brian clears a note");
+		expect(() => withRules(book, [parseRule("preview", "sess-jackal"), parseRule("note: check staging", "sess-jackal")], { by: "sess-jackal", forWorkers: (setBy) => setBy !== "sess-yak" })).toThrow("sess-yak set it");
+		expect(() => withRules(book, [parseRule("note: check staging", "sess-yak"), parseRule("after: #4107", "sess-yak")], "sess-yak")).toThrow("sess-parrot set it");
+	});
 });
 
 describe("judging the rules at a head", () => {

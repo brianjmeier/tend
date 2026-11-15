@@ -69,14 +69,18 @@ const unmetWordsOf = (rule: MergeRule): string => {
 	return rule.kind === "note" ? what : `${what[0]!.toLowerCase()}${what.slice(1)}`;
 };
 
-export const withRules = (book: RuleBook, next: readonly MergeRule[], by: string): { book: RuleBook; removed: MergeRule[] } => {
+export type Remover = string | { by: string; forWorkers: (setBy: string) => boolean };
+const mayRemove = (remover: Remover, setBy: string): boolean => (typeof remover === "string" ? remover === setBy : remover.by === setBy || remover.forWorkers(setBy));
+
+export const withRules = (book: RuleBook, next: readonly MergeRule[], remover: Remover): { book: RuleBook; removed: MergeRule[] } => {
+	const by = typeof remover === "string" ? remover : remover.by;
 	const kept = new Map(book.rules.map((rule) => [keyOf(rule), rule]));
 	const wanted = new Set(next.map(keyOf));
 	const removed = book.rules.filter((rule) => !wanted.has(keyOf(rule)));
 	for (const rule of removed) {
 		if (by === "brian") continue;
 		if (rule.kind === "note") throw new Error(`Only Brian clears a note: ${rule.text}.`);
-		if (rule.setBy !== by) throw new Error(`Only Brian or whoever set it removes ${unmetWordsOf(rule)}; ${rule.setBy} set it. Keep it in rules, or ask Brian.`);
+		if (!mayRemove(remover, rule.setBy)) throw new Error(`Only Brian or whoever set it removes ${unmetWordsOf(rule)}; ${rule.setBy} set it. Keep it in rules, or ask Brian.`);
 	}
 	const rules = [...new Map(next.map((rule) => [keyOf(rule), kept.get(keyOf(rule)) ?? rule])).values()];
 	return { book: { ...book, rules, unmet: [...new Set([...book.unmet, ...rules.filter((rule) => !kept.has(keyOf(rule))).map(unmetWordsOf)])], judgedAt: rules.length === book.rules.length && removed.length === 0 ? book.judgedAt : null }, removed };
