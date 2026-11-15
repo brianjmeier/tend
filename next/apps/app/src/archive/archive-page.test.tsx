@@ -152,7 +152,7 @@ describe("the archive page", () => {
     expect(calls("tendies.forget")).toEqual([])
     fireEvent.click(within(row(CLOVER)).getByRole("button", { name: "Delete" }))
     const confirm = view.getByRole("alertdialog", { name: "clover" })
-    expect(confirm.textContent).toContain("This cannot be undone.")
+    expect(confirm.textContent).toContain("This deletes the archived Tendy's record and its conversation for good. Commits it archived stay in the repository. This cannot be undone.")
     await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Delete forever" })))
     expect(calls("tendies.forget")).toEqual([{ tendy: CLOVER }])
   })

@@ -166,7 +166,157 @@ describe("the Archive tab", () => {
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
     await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Restore" })))
     expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: CLOVER }])
-    expect(selected()).toBe("t-clover")
+    expect(selected()).toBe("clover")
+  })
+})
+
+describe("the palette", () => {
+  const CLOVER = TendyId.spelled("t-clover")
+  const TITLE = "Jump to a garden or a Tendy"
+  const jumpBox = () => body().getByRole("button", { name: /Jump to a garden or a Tendy/ })
+  const palette = () => body().queryByRole("dialog", { name: TITLE })
+  const field = () => body().getByRole("combobox", { name: TITLE })
+  const commandK = (target: Element = document.body) => fireEvent.keyDown(target, { key: "k", metaKey: true })
+  const typed = async (words: string) => act(async () => fireEvent.change(field(), { target: { value: words } }))
+  const entered = async () => act(async () => fireEvent.keyDown(field(), { key: "Enter" }))
+  const archived = (restore: Script["tendies.restore"]): Script => ({ ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()), "tendies.restore": restore })
+  const labels = () => [...document.querySelectorAll('[role="group"]')].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll('[role="option"] > span:nth-child(2)')].map((label) => label.textContent)])
+
+  test("the jump box opens it and a second press closes it, and ⌘K from anywhere on the page does the same", async () => {
+    mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    fireEvent.click(jumpBox())
+    expect(palette()).not.toBeNull()
+    fireEvent.click(jumpBox())
+    expect(palette()).toBeNull()
+    await act(async () => commandK(gardenLine(MOSS)))
+    expect(palette()).not.toBeNull()
+    await act(async () => commandK(field()))
+    expect(palette()).toBeNull()
+  })
+
+  test("Ctrl+K opens it too; a held key, ⌘⇧K and ⌘⌥K do not", async () => {
+    mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => fireEvent.keyDown(document.body, { key: "K", metaKey: true, shiftKey: true }))
+    await act(async () => fireEvent.keyDown(document.body, { key: "k", metaKey: true, altKey: true }))
+    await act(async () => fireEvent.keyDown(document.body, { key: "k", metaKey: true, repeat: true }))
+    expect(palette()).toBeNull()
+    await act(async () => fireEvent.keyDown(document.body, { key: "k", ctrlKey: true }))
+    expect(palette()).not.toBeNull()
+  })
+
+  test("with nothing typed it lists the two actions, then Home and every Tendy", async () => {
+    mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    expect(labels()).toEqual([
+      ["Actions", ["Spawn a Tendy", "Archive"]],
+      ["Tendies", ["Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "fern", "ember", "reed"]],
+    ])
+  })
+
+  test("⌘K is ignored while the rename dialog is open, and the jump box while the Spawn a Tendy dialog is", async () => {
+    mounted({})
+    await menuOf(await waitFor(() => gardenLine(MOSS)), "Rename")
+    const rename = body().getByRole("dialog", { name: "Rename Tendy" })
+    await act(async () => commandK(within(rename).getByRole("textbox")))
+    expect(palette()).toBeNull()
+    fireEvent.keyDown(within(rename).getByRole("textbox"), { key: "Escape" })
+    fireEvent.click(within(body().getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
+    expect(body().getByRole("dialog", { name: "Spawn a Tendy in Home" })).toBeDefined()
+    fireEvent.click(jumpBox())
+    expect(palette()).toBeNull()
+  })
+
+  test("a Tendy's row opens its tab", async () => {
+    mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("heron")
+    await entered()
+    expect(palette()).toBeNull()
+    expect(selected()).toBe("quiet heron")
+  })
+
+  test("Spawn a Tendy opens the dialog for the garden on screen", async () => {
+    mounted({})
+    fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+    await act(async () => commandK())
+    await typed("> spawn")
+    expect(labels()).toEqual([["Actions", ["Spawn a Tendy"]]])
+    expect(document.querySelector('[role="option"]')!.textContent).toBe("Spawn a Tendyin moss")
+    await entered()
+    expect(palette()).toBeNull()
+    expect(body().getByRole("dialog", { name: "Spawn a Tendy in moss" })).toBeDefined()
+  })
+
+  test("Archive opens the Archive tab", async () => {
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("> archive")
+    await entered()
+    expect(selected()).toBe("Archive")
+    expect(await body().findByRole("tabpanel", { name: "Archive" })).toBeDefined()
+  })
+
+  test("an archived Tendy is found by its name, sends one tendies.restore, and opens a tab that reads its name before the data lists it", async () => {
+    const { client } = mounted({ script: archived(() => answered({ kind: "done", done: { restored: CLOVER } })) })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    expect(callsTo(client, "tendies.archived")).toEqual([{}])
+    await typed("clover")
+    expect(labels()).toEqual([["Archived", ["clover"]]])
+    expect(document.querySelector('[role="option"]')!.textContent).toBe("cloverArchived Builder · restore and open")
+    await entered()
+    expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: CLOVER }])
+    expect(selected()).toBe("clover")
+  })
+
+  test("an archived line whose earlier life was not kept is not offered", async () => {
+    mounted({ script: archived(() => answered({ kind: "done", done: {} })) })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("bracken")
+    expect(body().getByText("No matches")).toBeDefined()
+  })
+
+  test("a refused restore shows the daemon's words in the strip and opens nothing", async () => {
+    const { client } = mounted({ script: archived(() => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "moss has ended: restore moss first" } })) })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("clover")
+    await entered()
+    expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: CLOVER }])
+    expect(strip()!.textContent).toContain("moss has ended: restore moss first")
+    expect(selected()).toBe("Home")
+  })
+
+  test("a failed read of the archive lists no archived Tendy and still opens", async () => {
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.archived": () => failed(500, "internal", "the archive did not read") } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("clover")
+    expect(palette()).not.toBeNull()
+    expect(body().getByText("No matches")).toBeDefined()
+    expect(strip()).toBeNull()
+  })
+
+  test("a row run before leads as Recent the next time it opens, and still does after the daemon is lost and back", async () => {
+    const { client } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("fern")
+    await entered()
+    await act(async () => commandK())
+    expect(labels()[0]).toEqual(["Recent", ["fern"]])
+    await act(async () => commandK())
+    act(() => client.breaks("the daemon ended the data stream"))
+    fireEvent.click(await body().findByRole("button", { name: "Try again" }))
+    expect((await body().findByRole("tab", { name: "fern" })).getAttribute("aria-selected")).toBe("true")
+    await act(async () => commandK())
+    expect(labels()[0]).toEqual(["Recent", ["fern"]])
   })
 })
 
@@ -370,14 +520,6 @@ describe("the garden shell on the daemon's data", () => {
     await menuOf(gardenLine(MOSS), "Start over")
     expect(callsTo(client, "tendies.startOver")).toEqual([{ tendy: MOSS }])
     expect(strip()).toBeNull()
-  })
-
-  test("a press nothing serves yet is still drawn, and says so in the strip", async () => {
-    const { client } = mounted({})
-    await waitFor(() => gardenLine(MOSS))
-    fireEvent.click(body().getByRole("button", { name: /Jump to a garden or a Tendy/ }))
-    expect(strip()!.textContent).toContain("Jumping to a garden or a Tendy is not in this version of Tend yet.")
-    expect(client.calls.map((call) => call.name).filter((name) => name !== "tendies.transcript")).toEqual([])
   })
 
   test("ages follow the clock handed in", async () => {

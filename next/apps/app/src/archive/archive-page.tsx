@@ -26,7 +26,7 @@ export function ArchivePage({ archive, data, now }: { readonly archive: HeldArch
     list.current?.querySelector(`[data-archive-row="${CSS.escape(selected.id)}"]`)?.scrollIntoView?.({ block: "nearest" })
   }, [selected?.id])
   const restore = (row: ArchivedRowView) => {
-    if (row.restore.kind === "offered") archive.restore(row.id)
+    if (row.restore.kind === "offered") archive.restore(row.id, row.name)
   }
   const onKey = (event: KeyboardEvent<HTMLElement>, inSearch: boolean) => {
     if (selected === undefined || busy !== null) return
@@ -137,7 +137,7 @@ export function ArchivePage({ archive, data, now }: { readonly archive: HeldArch
           }}
           onCancel={() => setConfirm(null)}
         >
-          This permanently deletes the archived Tendy and its record. This cannot be undone.
+          This deletes the archived Tendy's record and its conversation for good. Commits it archived stay in the repository. This cannot be undone.
         </Confirm>
       )}
     </>
