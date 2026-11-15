@@ -1,5 +1,5 @@
 import type { Skill, TendyId } from "../../../../packages/protocol/src/index"
-import { gated, tendGuidance, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../../../packages/programs/src/index"
+import { gated, sameRoute, tendGuidance, type Capabilities, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type Route, type Running } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import type { World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -18,14 +18,18 @@ export type RunsOptions = {
   readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities) => void
 }
 
-export type Launching = { readonly tendy: TendyId; readonly skills: readonly Skill[]; readonly brief: string }
+export type Launching = { readonly tendy: TendyId; readonly skills: readonly Skill[]; readonly brief: string; readonly route: Route }
+
+export type RunRecord = Run & { readonly home: Route; readonly leftFrom: Route | null }
 
 export type Launched = { readonly kind: "launched"; readonly run: RunId } | { readonly kind: "refused"; readonly why: string }
 
 export type Runs = {
   launch(launching: Launching): Promise<Launched>
+  replace(tendy: TendyId, to: Route): Promise<Launched>
+  live(tendy: TendyId): RunRecord | null
   holder(credential: string): TendyId | null
-  all(): readonly Run[]
+  all(): readonly RunRecord[]
 }
 
 export const TOKEN_VARIABLE = "TEND_TENDY_TOKEN"
@@ -38,12 +42,13 @@ const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] 
 
 export const runs = (options: RunsOptions): Runs => {
   const { world, program, scope, report, under, socket, helper, opened } = options
-  const records: Run[] = []
+  const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
   const starting = new Set<TendyId>()
+  const enders = new Map<RunId, (by: RunId) => void>()
 
   const at = (): string => new Date(world.clock.now()).toISOString()
-  const update = (id: RunId, change: (run: Run) => Run): void => {
+  const update = (id: RunId, change: (run: RunRecord) => RunRecord): void => {
     const index = records.findIndex((run) => run.id === id)
     if (index >= 0) records[index] = change(records[index]!)
   }
@@ -53,61 +58,109 @@ export const runs = (options: RunsOptions): Runs => {
     return hex(bytes)
   }
 
-  const planFor = async (run: RunId, launching: Launching, token: string): Promise<LaunchPlan> => {
-    const cwd = `${under}/work/${launching.tendy}`
-    const folder = `${under}/runs/${run}`
-    await world.files.createDirAll(cwd)
-    await world.files.createDirAll(folder)
-    const guidance = tendGuidance()
+  const helpers = (token: string): { readonly mcp: McpServer; readonly hook: Hook | null } => {
     const env = { [TOKEN_VARIABLE]: token }
     return {
-      cwd,
-      folder,
-      guidance: { items: [...guidance.items, ...briefed(launching.brief)] },
-      skills: launching.skills,
-      route: { program: program.name, credential: { kind: "own" }, model: null, effort: null },
       mcp: { command: helper.command, args: [...helper.args, "mcp", "--socket", socket], env },
       hook: gated(program.can()) ? { command: helper.command, args: [...helper.args, "hook", "--socket", socket, "--program", program.name], env } : null,
+    }
+  }
+
+  const folderOf = async (run: RunId): Promise<string> => {
+    const folder = `${under}/runs/${run}`
+    await world.files.createDirAll(folder)
+    return folder
+  }
+
+  const planFor = async (run: RunId, launching: Launching, token: string): Promise<LaunchPlan> => {
+    const cwd = `${under}/work/${launching.tendy}`
+    await world.files.createDirAll(cwd)
+    const guidance = tendGuidance()
+    return {
+      cwd,
+      folder: await folderOf(run),
+      guidance: { items: [...guidance.items, ...briefed(launching.brief)] },
+      skills: launching.skills,
+      route: launching.route,
+      ...helpers(token),
       resume: null,
     }
   }
 
   const ended = (run: RunId, token: string, why: RunEnd): void => {
     credentials.delete(token)
-    update(run, (record) => ({ ...record, ended: { at: at(), why } }))
+    enders.delete(run)
+    update(run, (record) => (record.ended === null ? { ...record, ended: { at: at(), why } } : record))
   }
 
-  const launch = async (launching: Launching): Promise<Launched> => {
-    const { tendy } = launching
-    if (liveRun(records, tendy) !== null || starting.has(tendy)) return { kind: "refused", why: `${tendy} has a live run already; replacing a run is not wired yet` }
+  const refusedRoute = (to: Route): string | null => (to.program === program.name ? null : `this daemon runs only ${program.name}, not ${to.program}`)
+
+  const held = async (tendy: TendyId, work: () => Promise<Launched>): Promise<Launched> => {
     if (!scope.accepting) return { kind: "refused", why: "the daemon is stopping" }
     starting.add(tendy)
     try {
-      return await started(launching)
+      return await work()
     } finally {
       starting.delete(tendy)
     }
   }
 
-  const started = async (launching: Launching): Promise<Launched> => {
+  const live = (tendy: TendyId): RunRecord | null => records.find((run) => run.tendy === tendy && run.ended === null) ?? null
+
+  const launch = async (launching: Launching): Promise<Launched> => {
     const { tendy } = launching
-    const id = RunId.spelled(`run-${world.ids.mint()}`)
-    const token = credential()
-    const plan = await planFor(id, launching, token)
+    if (liveRun(records, tendy) !== null || starting.has(tendy)) return { kind: "refused", why: `${tendy} has a live run already` }
+    const wrong = refusedRoute(launching.route)
+    if (wrong !== null) return { kind: "refused", why: wrong }
+    return held(tendy, async () => {
+      const id = RunId.spelled(`run-${world.ids.mint()}`)
+      const token = credential()
+      return started(id, tendy, await planFor(id, launching, token), token, launching.route, null)
+    })
+  }
+
+  const replace = async (tendy: TendyId, to: Route): Promise<Launched> => {
+    const was = live(tendy)
+    if (was === null) return { kind: "refused", why: `${tendy} has no live run to move` }
+    if (starting.has(tendy)) return { kind: "refused", why: `${tendy} is being launched already` }
+    if (was.token === null) return { kind: "refused", why: `${tendy}'s program has not named its conversation yet, so it cannot be carried over` }
+    const wrong = refusedRoute(to)
+    if (wrong !== null) return { kind: "refused", why: wrong }
+    const resume = was.token
+    return held(tendy, async () => {
+      const id = RunId.spelled(`run-${world.ids.mint()}`)
+      const token = credential()
+      const plan: LaunchPlan = { ...was.plan, folder: await folderOf(id), route: to, ...helpers(token), resume: { kind: "continue", token: resume } }
+      const launched = await started(id, tendy, plan, token, was.home, sameRoute(to, was.home) ? null : was.plan.route)
+      if (launched.kind === "launched") {
+        update(was.id, (record) => ({ ...record, ended: { at: at(), why: { kind: "replaced", by: id } } }))
+        enders.get(was.id)?.(id)
+      }
+      return launched
+    })
+  }
+
+  const started = async (id: RunId, tendy: TendyId, plan: LaunchPlan, token: string, home: Route, leftFrom: Route | null): Promise<Launched> => {
     const outcome = Promise.withResolvers<Launched>()
     ownTask(scope, `the run ${id} of ${tendy}`, report, async (signal) => {
-      const launched = await program.launch(plan, signal).catch((error: unknown) => ({ kind: "invalid", why: String(error) }) as const)
+      const replaced = new AbortController()
+      const ending = AbortSignal.any([signal, replaced.signal])
+      const launched = await program.launch(plan, ending).catch((error: unknown) => ({ kind: "invalid", why: String(error) }) as const)
       if (launched.kind !== "running") {
         outcome.resolve({ kind: "refused", why: `${program.name} did not start: ${launched.why}` })
         return
       }
-      records.push({ id, tendy, plan, startedAt: at(), token: null, ended: null })
+      records.push({ id, tendy, plan, startedAt: at(), token: null, ended: null, home, leftFrom })
       credentials.set(token, tendy)
       let exit: RunEnd = { kind: "exited", code: null }
+      enders.set(id, (by) => {
+        exit = { kind: "replaced", by }
+        replaced.abort()
+      })
       const over = Promise.withResolvers<void>()
       const seen = (event: ProgramEvent): void => {
         if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
-        if (event.kind === "exited") exit = { kind: "exited", code: event.code }
+        if (event.kind === "exited" && exit.kind === "exited") exit = { kind: "exited", code: event.code }
       }
       const inner = launched.running
       const watched: Running = {
@@ -127,8 +180,8 @@ export const runs = (options: RunsOptions): Runs => {
         },
       }
       const stopped = new Promise<void>((resolve) => {
-        if (signal.aborted) resolve()
-        signal.addEventListener("abort", () => resolve(), { once: true })
+        if (ending.aborted) resolve()
+        ending.addEventListener("abort", () => resolve(), { once: true })
       })
       try {
         try {
@@ -148,6 +201,8 @@ export const runs = (options: RunsOptions): Runs => {
 
   return {
     launch,
+    replace,
+    live,
     holder: (token) => credentials.get(token) ?? null,
     all: () => [...records],
   }
