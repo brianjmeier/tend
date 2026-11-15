@@ -1,0 +1,124 @@
+import type { Piped } from "../../../world/src/index"
+import type { Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
+import { lineBytes, lines } from "../claude-code/lines"
+import { answerOf, translate, type Answer } from "./translate"
+
+const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]
+
+const COMMAND_PREFIX = "tend-"
+
+type Command = { readonly type: string; readonly [field: string]: unknown }
+
+const wordsOf = (delivery: Delivery, type: string): Command => {
+  const images = delivery.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
+  return images.length === 0 ? { type, message: delivery.text } : { type, message: delivery.text, images }
+}
+
+const kindOf = (delivery: Delivery, busy: boolean): string => {
+  if (!busy) return "prompt"
+  return delivery.mode === "steer" ? "steer" : "follow_up"
+}
+
+export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], signal: AbortSignal): Running => {
+  const queued: ProgramEvent[] = [...opening]
+  const wakes: (() => void)[] = []
+  const waiting = new Map<string, (answer: Answer | null) => void>()
+  let written: Promise<boolean> = Promise.resolve(true)
+  let ended = false
+  let gone = false
+  let busy = false
+  let sent = 0
+
+  const wake = (): void => {
+    for (const woken of wakes.splice(0)) woken()
+  }
+
+  const push = (event: ProgramEvent): void => {
+    queued.push(event)
+    wake()
+  }
+
+  const settle = (id: string, answer: Answer | null): void => {
+    waiting.get(id)?.(answer)
+    waiting.delete(id)
+  }
+
+  const send = (command: Command): { readonly written: Promise<boolean>; readonly answered: Promise<Answer | null> } => {
+    sent += 1
+    const id = `${COMMAND_PREFIX}${sent}`
+    const answered = new Promise<Answer | null>((resolve) => { waiting.set(id, resolve) })
+    const bytes = lineBytes(JSON.stringify({ ...command, id }))
+    written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
+    const wrote = written.then((ok) => {
+      if (!ok) settle(id, null)
+      return ok
+    })
+    return { written: wrote, answered }
+  }
+
+  const heard = (line: string): void => {
+    const answer = answerOf(line)
+    if (answer !== null) settle(answer.id, answer)
+    for (const event of translate(line)) push(event)
+  }
+
+  const finish = async (): Promise<void> => {
+    await (async () => {
+      for await (const line of lines(piped.output)) heard(line)
+    })().catch(() => null)
+    gone = true
+    for (const id of [...waiting.keys()]) settle(id, null)
+    const exit = await piped.group.wait()
+    push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
+    ended = true
+    wake()
+  }
+
+  const end = (): void => {
+    void piped.input.close().catch(() => null)
+    void piped.group.kill()
+  }
+
+  if (signal.aborted) end()
+  signal.addEventListener("abort", end, { once: true })
+  void finish()
+
+  return {
+    deliver: async (delivery): Promise<Delivered> => {
+      if (gone) return { kind: "gone" }
+      if (delivery.mode === "queue") return { kind: "unsupported", mode: delivery.mode }
+      if (busy && delivery.mode === "prompt") return { kind: "busy" }
+      const kind = kindOf(delivery, busy)
+      busy = true
+      const command = send(wordsOf(delivery, kind))
+      if (!(await command.written)) return { kind: "gone" }
+      if (kind !== "prompt") return { kind: "taken" }
+      const answer = await command.answered
+      if (answer === null) return { kind: "gone" }
+      if (answer.success) return { kind: "taken" }
+      busy = false
+      if (BUSY.some((said) => answer.error.startsWith(said))) return { kind: "busy" }
+      return { kind: "refused", why: answer.error }
+    },
+    events: async function* () {
+      while (!ended || queued.length > 0) {
+        const event = queued.shift()
+        if (event === undefined) {
+          await new Promise<void>((resolve) => { wakes.push(resolve) })
+        } else {
+          busy = busy && event.kind !== "turn-ended" && event.kind !== "exited"
+          yield event
+        }
+      }
+    },
+    stop: async (): Promise<Interrupt> => {
+      if (gone || !busy) return { kind: "nothing-running" }
+      const command = send({ type: "abort" })
+      if (!(await command.written)) return { kind: "refused", why: "Pi's input is closed" }
+      const answer = await command.answered
+      if (answer === null) return { kind: "nothing-running" }
+      if (answer.success) return { kind: "accepted" }
+      return { kind: "refused", why: `Pi would not abort its turn: ${answer.error}` }
+    },
+  }
+}
