@@ -31,6 +31,7 @@ export type Step =
   | { readonly kind: "say"; readonly text: string }
   | { readonly kind: "call"; readonly tool: string }
   | { readonly kind: "run"; readonly line: string }
+  | { readonly kind: "fail"; readonly line: string; readonly why: string }
   | { readonly kind: "agent"; readonly name: string }
   | { readonly kind: "refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "exit"; readonly code: number | null }
@@ -51,7 +52,7 @@ export type FakeProgram = Program & {
 
 type Pending =
   | { readonly kind: "event"; readonly event: ProgramEvent }
-  | { readonly kind: "run"; readonly item: ItemRef; readonly line: string }
+  | { readonly kind: "run"; readonly item: ItemRef; readonly line: string; readonly ran: ItemOutcome }
   | { readonly kind: "call"; readonly item: ItemRef; readonly tool: string }
 
 type Shared = {
@@ -148,7 +149,11 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     }
     if (step.kind === "run") {
       const at = item()
-      return [opened(at, { kind: "command", line: step.line }), { kind: "run", item: at, line: step.line }]
+      return [opened(at, { kind: "command", line: step.line }), { kind: "run", item: at, line: step.line, ran: { kind: "done" } }]
+    }
+    if (step.kind === "fail") {
+      const at = item()
+      return [opened(at, { kind: "command", line: step.line }), { kind: "run", item: at, line: step.line, ran: { kind: "failed", why: step.why } }]
     }
     if (step.kind === "agent") return [opened(item(), { kind: "agent", name: step.name })]
     if (step.kind === "refused") return [event({ kind: "model-refused", refusal: step.refusal })]
@@ -165,10 +170,10 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     poke()
   }
 
-  const gate = async (at: ItemRef, line: string): Promise<ProgramEvent> => {
-    if (plan.hook === null) return { kind: "item-closed", item: at, outcome: { kind: "done" } }
+  const gate = async (at: ItemRef, line: string, ran: ItemOutcome): Promise<ProgramEvent> => {
+    if (plan.hook === null) return { kind: "item-closed", item: at, outcome: ran }
     const answer = await world.processes.run(helperCommand(plan.hook, [line], plan.cwd, new Uint8Array()), null)
-    const outcome: ItemOutcome = succeeded(answer) ? { kind: "done" } : { kind: "blocked", why: `the hook did not let it run: ${JSON.stringify(answer.exit)}` }
+    const outcome: ItemOutcome = succeeded(answer) ? ran : { kind: "blocked", why: `the hook did not let it run: ${JSON.stringify(answer.exit)}` }
     return { kind: "item-closed", item: at, outcome }
   }
 
@@ -179,7 +184,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
   }
 
   const settle = (front: Pending): Promise<ProgramEvent> => {
-    if (front.kind === "run") return gate(front.item, front.line)
+    if (front.kind === "run") return gate(front.item, front.line, front.ran)
     if (front.kind === "call") return call(front.item, front.tool)
     return Promise.resolve(front.event)
   }

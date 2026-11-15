@@ -63,6 +63,13 @@ const TOOL_REFUSED = line({
   tool_result_meta: [{ id: "toolu_01YFLt2qm4ruxXr76mapgMWt", non_execution_kind: "permission-rule", permission_decision: { decision: "reject", source: "hook", reason_type: "hook" } }],
 })
 
+const TOOL_FAILED = line({
+  type: "user",
+  message: { role: "user", content: [{ type: "tool_result", content: "Exit code 1", is_error: true, tool_use_id: "toolu_01Hi8BoyLfkBA2XWAsdXQU9y" }] },
+  uuid: "5c2b9a41-7e0d-4f3a-9b6c-2d8e1f0a3b47",
+  tool_result_meta: [{ id: "toolu_01Hi8BoyLfkBA2XWAsdXQU9y", permission_decision: { decision: "accept" } }],
+})
+
 const TEXT = line({
   type: "assistant",
   message: { role: "assistant", content: [{ type: "text", text: "Jam is " }, { type: "text", text: "on the shelf." }] },
@@ -112,6 +119,12 @@ describe("a Claude Code line becomes the program's events", () => {
     expect(translate(TOOL_REFUSED)).toEqual([
       { kind: "item-closed", item: itemRef("toolu_01YFLt2qm4ruxXr76mapgMWt"), outcome: { kind: "blocked", why: "PreToolUse:Bash hook error: the gate refused this command" } },
     ])
+  })
+
+  test("a call that ran and reported an error closes failed with its result's words, and one rejected without the error flag is still blocked", () => {
+    expect(translate(TOOL_FAILED)).toEqual([{ kind: "item-closed", item: itemRef("toolu_01Hi8BoyLfkBA2XWAsdXQU9y"), outcome: { kind: "failed", why: "Exit code 1" } }])
+    const unflagged = TOOL_REFUSED.replace('"is_error":true', '"is_error":false')
+    expect(translate(unflagged)[0]).toMatchObject({ outcome: { kind: "blocked" } })
   })
 
   test("a sub-agent call opens an agent item named by its description, or by its kind when it has none, and its report closes it", () => {

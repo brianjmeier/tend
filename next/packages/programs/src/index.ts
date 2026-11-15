@@ -156,6 +156,7 @@ export type ItemKind =
 
 export type ItemOutcome =
   | { readonly kind: "done" }
+  | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "blocked"; readonly why: string }
 
 export type ModelRefusal =

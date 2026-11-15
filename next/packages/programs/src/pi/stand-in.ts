@@ -5,6 +5,7 @@ type Fields = { readonly [key: string]: unknown }
 
 const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
 const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]
+const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in pi: ${why}\n`)
@@ -67,17 +68,23 @@ const main = async (): Promise<void> => {
   const held = await loaded(flags.get("--extension")!)
   let calls = 0
   let messages = 0
-  const turn = async (id: unknown): Promise<void> => {
+  const ran = async (line: string): Promise<{ readonly said: string; readonly failed: boolean }> => {
+    const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    if (code === 0) return { said: out === "" ? "(no output)" : out, failed: false }
+    return { said: `${out}${err}\n\nCommand exited with code ${code}`, failed: true }
+  }
+  const turn = async (id: unknown, message: string): Promise<void> => {
     calls += 1
     messages += 1
     const call = `call_stand_in_${calls}`
-    const input = { command: "true" }
+    const input = { command: COMMAND.exec(message)?.[1] ?? "true" }
     say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
     say({ type: "agent_start" })
     say({ type: "tool_execution_start", toolCallId: call, toolName: "bash", args: input })
     const judged = await held({ type: "tool_call", toolCallId: call, toolName: "bash", input }, { cwd: process.cwd() })
-    const result = judged === undefined ? "(no output)" : judged.reason
-    say({ type: "tool_execution_end", toolCallId: call, toolName: "bash", result: { content: [{ type: "text", text: result }] }, isError: judged !== undefined })
+    const result = judged === undefined ? await ran(input.command) : { said: judged.reason, failed: true }
+    say({ type: "tool_execution_end", toolCallId: call, toolName: "bash", result: { content: [{ type: "text", text: result.said }] }, isError: result.failed })
     say({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "done" }], responseId: `stand-in-${messages}`, usage: { input: 0, output: 0 }, stopReason: "stop" } })
     say({ type: "agent_end", messages: [] })
     say({ type: "agent_settled", aborted: false })
@@ -85,7 +92,7 @@ const main = async (): Promise<void> => {
   for await (const line of lines(Bun.stdin.stream())) {
     const frame: unknown = line.trim() === "" ? {} : JSON.parse(line)
     const command = isFields(frame) ? frame : {}
-    if (command.type === "prompt") await turn(command.id)
+    if (command.type === "prompt") await turn(command.id, typeof command.message === "string" ? command.message : "")
     if (command.type === "steer" || command.type === "follow_up" || command.type === "abort") {
       say({ id: command.id, type: "response", command: command.type, success: true })
     }

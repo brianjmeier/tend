@@ -98,8 +98,10 @@ const decodeItemKind = (value: unknown): ItemKind | null => {
 
 const decodeOutcome = (value: unknown): ItemOutcome | null => {
   if (exactly(value, ["kind"]) !== null && (value as Fields).kind === "done") return { kind: "done" }
-  const blocked = exactly(value, ["kind", "why"])
-  if (blocked !== null && blocked.kind === "blocked" && isText(blocked.why)) return { kind: "blocked", why: blocked.why }
+  const said = exactly(value, ["kind", "why"])
+  if (said === null || !isText(said.why)) return null
+  if (said.kind === "failed") return { kind: "failed", why: said.why }
+  if (said.kind === "blocked") return { kind: "blocked", why: said.why }
   return null
 }
 

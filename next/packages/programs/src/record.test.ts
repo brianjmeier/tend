@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { ModelId, ProgramName, type Json } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake"
 import { fakeProgram } from "./fake"
-import { NONE, prompt, tendGuidance, type LaunchPlan, type ProgramEvent } from "./index"
-import { REDACTED, SCENARIOS, difference, readRecording, recorder, recordingBytes, replay, type Recorder } from "./record"
+import { itemRef, NONE, prompt, tendGuidance, type LaunchPlan, type ProgramEvent } from "./index"
+import { REDACTED, SCENARIOS, difference, readEvent, readRecording, recorder, recordingBytes, replay, type Recorder } from "./record"
 
 const NAME = ProgramName.spelled("fake")
 const AT = "2026-01-05T09:00:00Z"
@@ -147,6 +147,16 @@ describe("a recorded scenario", () => {
     expect(readRecording(new TextEncoder().encode("{\"program\":\"fake\"}")).kind).toBe("malformed")
     const recording = JSON.parse(text(recordingBytes(kept([]).recording(AT)))) as Record<string, unknown>
     expect(readRecording(new TextEncoder().encode(JSON.stringify({ ...recording, scenario: "lunch" }))).kind).toBe("malformed")
+  })
+
+  test("an item closes done, failed or blocked, each read back as written, and an outcome it does not know reads as nothing", () => {
+    const closed = (outcome: object): string => JSON.stringify({ kind: "item-closed", item: "cmd-1", outcome })
+    expect([closed({ kind: "done" }), closed({ kind: "failed", why: "exit 1" }), closed({ kind: "blocked", why: "the gate refused it" })].map(readEvent)).toEqual([
+      { kind: "item-closed", item: itemRef("cmd-1"), outcome: { kind: "done" } },
+      { kind: "item-closed", item: itemRef("cmd-1"), outcome: { kind: "failed", why: "exit 1" } },
+      { kind: "item-closed", item: itemRef("cmd-1"), outcome: { kind: "blocked", why: "the gate refused it" } },
+    ])
+    expect([closed({ kind: "crashed", why: "exit 1" }), closed({ kind: "failed" })].map(readEvent)).toEqual([null, null])
   })
 
   test("replays into the events its run reported", async () => {

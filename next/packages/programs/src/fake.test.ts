@@ -101,7 +101,7 @@ const settled = async (promise: Promise<unknown>): Promise<boolean> => {
 
 const scripted = (w: FakeWorld, can: Capabilities): FakeProgram => {
   const program = fake(w, can)
-  program.play([{ kind: "run", line: "true" }, { kind: "call", tool: "hours.now" }])
+  program.play([{ kind: "run", line: "true" }, { kind: "fail", line: "false", why: "exit 1" }, { kind: "call", tool: "hours.now" }])
   return program
 }
 
@@ -247,6 +247,25 @@ describe("the fake program's own commands", () => {
     const outcomes = await Promise.all(opened.map(async (one) => ran(await turn(one), "rm -r /work")?.kind))
 
     expect(outcomes).toEqual(["blocked", "blocked"])
+  })
+
+  test("a command that runs and fails closes failed with why, and one the hook refuses is blocked though it would have failed", async () => {
+    const w = fakeWorld(FAKE_START)
+    w.processes.script(HELPER, ends(0))
+    const letting = fake(w, BLOCKING)
+    letting.play([{ kind: "fail", line: "false", why: "exit 1" }])
+    const refused = fakeWorld(FAKE_START)
+    refused.processes.script(HELPER, ends(2))
+    const refusing = fake(refused, BLOCKING)
+    refusing.play([{ kind: "fail", line: "false", why: "exit 1" }])
+    const ungated = fake(fakeWorld(FAKE_START), NONE)
+    ungated.play([{ kind: "fail", line: "false", why: "exit 1" }])
+    const opened = [await launched(letting, plan(hook())), await launched(refusing, plan(hook())), await launched(ungated, plan(null))]
+
+    for (const one of opened) await one.running.deliver(prompt("Run false."))
+    const outcomes = await Promise.all(opened.map(async (one) => ran(await turn(one), "false")))
+
+    expect(outcomes).toEqual([{ kind: "failed", why: "exit 1" }, { kind: "blocked", why: "the hook did not let it run: {\"kind\":\"code\",\"code\":2}" }, { kind: "failed", why: "exit 1" }])
   })
 
   test("a command waits for as long as its hook does not answer", async () => {

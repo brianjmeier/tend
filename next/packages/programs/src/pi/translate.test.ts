@@ -90,14 +90,20 @@ describe("a Pi rpc line becomes the program's events", () => {
     expect(translate(start("bash", { command: "true" }, true))).toEqual([])
   })
 
-  test("a tool's end closes its item done, or blocked with the gate's words when its error carries them", () => {
+  test("a tool's end closes its item done, failed with its words when it errs, or blocked with the gate's words when its error carries them", () => {
     const end = (text: string, isError: boolean): string =>
       line({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text }] }, isError })
     expect(translate(end("(no output)", false))).toEqual([{ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "done" } }])
-    expect(translate(end("exit 1", true))).toEqual([{ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "done" } }])
+    expect(translate(end("exit 1", true))).toEqual([{ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "failed", why: "exit 1" } }])
     expect(translate(end("Tend's gate: the gate refused this command", true))).toEqual([
       { kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "blocked", why: "Tend's gate: the gate refused this command" } },
     ])
+  })
+
+  test("a failed call whose own output names the gate further in reads failed, not blocked", () => {
+    const said = "grep: no rule matched \"Tend's gate\""
+    const end = line({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text: said }] }, isError: true })
+    expect(translate(end)).toEqual([{ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "failed", why: said } }])
   })
 
   test("a line that is not JSON, or says nothing Tend reads, gives no event", () => {

@@ -89,12 +89,17 @@ const opened = (frame: Fields): readonly ProgramEvent[] => {
   return [{ kind: "item-opened", item: itemRef(id), what: called(name, frame.args) }]
 }
 
+const outcomeOf = (isError: boolean, said: string): ItemOutcome => {
+  if (!isError) return { kind: "done" }
+  if (said.startsWith(GATE_SAYS)) return { kind: "blocked", why: said }
+  return { kind: "failed", why: said }
+}
+
 const closed = (frame: Fields): readonly ProgramEvent[] => {
   const id = textOf(frame.toolCallId)
   if (id === null) return []
   const said = listOf(fieldsOf(frame.result).content).flatMap((block) => textOf(fieldsOf(block).text) ?? []).join("\n")
-  const outcome: ItemOutcome = frame.isError === true && said.includes(GATE_SAYS) ? { kind: "blocked", why: said } : { kind: "done" }
-  return [{ kind: "item-closed", item: itemRef(id), outcome }]
+  return [{ kind: "item-closed", item: itemRef(id), outcome: outcomeOf(frame.isError === true, said) }]
 }
 
 const nested = (frame: Fields): boolean => Object.hasOwn(frame, "parentToolCallId")

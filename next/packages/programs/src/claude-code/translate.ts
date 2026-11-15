@@ -55,11 +55,16 @@ const rejected = (frame: Fields, id: string): boolean =>
     return fields.id === id && fieldsOf(fields.permission_decision).decision === "reject"
   })
 
+const outcomeOf = (frame: Fields, id: string, block: Fields): ItemOutcome => {
+  if (rejected(frame, id)) return { kind: "blocked", why: said(block.content) }
+  if (block.is_error === true) return { kind: "failed", why: said(block.content) }
+  return { kind: "done" }
+}
+
 const closed = (frame: Fields, block: Fields): readonly ProgramEvent[] => {
   const id = textOf(block.tool_use_id)
   if (block.type !== "tool_result" || id === null) return []
-  const outcome: ItemOutcome = rejected(frame, id) ? { kind: "blocked", why: said(block.content) } : { kind: "done" }
-  return [{ kind: "item-closed", item: itemRef(id), outcome }]
+  return [{ kind: "item-closed", item: itemRef(id), outcome: outcomeOf(frame, id, block) }]
 }
 
 const user = (frame: Fields): readonly ProgramEvent[] => {
