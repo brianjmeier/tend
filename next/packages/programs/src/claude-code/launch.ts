@@ -26,7 +26,7 @@ export const mcpConfig = (server: string, mcp: McpServer): string => {
 
 export const hookSettings = (server: string, hook: Hook): string => {
   const command = { type: "command", command: hook.command, args: hook.args, timeout: HOOK_TIMEOUT_SECONDS, onFailure: "block" }
-  return JSON.stringify({ hooks: { PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }] } })
+  return JSON.stringify({ disableAllHooks: false, hooks: { PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }] } })
 }
 
 const gating = (plan: LaunchPlan, server: string): readonly string[] =>

@@ -60,6 +60,10 @@ describe("a launch's argument list", () => {
 describe("the hook a launch names", () => {
   const settings = JSON.parse(hookSettings(SERVER, HOOK)) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
 
+  test("says hooks stay on, so a repository's own settings cannot switch the gate off", () => {
+    expect((settings as { disableAllHooks?: unknown }).disableAllHooks).toBe(false)
+  })
+
   test("is one PreToolUse command in exec form, command and args, that blocks the call when it fails or times out", () => {
     const [entry] = settings.hooks.PreToolUse
     expect(settings.hooks.PreToolUse).toHaveLength(1)
