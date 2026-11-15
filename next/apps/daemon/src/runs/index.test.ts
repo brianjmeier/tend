@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import { ProgramName, TendyId } from "../../../../packages/protocol/src/index"
 import { fakeProgram } from "../../../../packages/programs/src/fake"
-import { NONE, prompt, type Program, type ProgramEvent } from "../../../../packages/programs/src/index"
+import { NONE, prompt, type Program, type ProgramEvent, type Running } from "../../../../packages/programs/src/index"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { command, type Group, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -20,10 +20,14 @@ afterAll(async () => {
   await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
 })
 
-const composed = (world: World, program: Program) => {
+const composed = (world: World, program: Program, reads: boolean) => {
   const runtime = createDaemonRuntime()
-  const heard: ProgramEvent[] = []
+  const seen: ProgramEvent[] = []
   const reported: string[] = []
+  const handed: Running[] = []
+  const read = async (running: Running): Promise<void> => {
+    for await (const event of running.events()) seen.push(event)
+  }
   const kept = runs({
     world,
     program,
@@ -32,9 +36,13 @@ const composed = (world: World, program: Program) => {
     under: "/under",
     socket: "/under/tend.sock",
     helper: HELPER,
-    heard: ({ event }) => heard.push(event),
+    opened: (tendy, _run, running) => {
+      if (tendy !== BUILDER) throw new Error(`opened for ${tendy}`)
+      handed.push(running)
+      if (reads) void read(running)
+    },
   })
-  return { runtime, kept, heard, reported }
+  return { runtime, kept, seen, reported, handed }
 }
 
 const settle = async (until: () => boolean): Promise<void> => {
@@ -45,7 +53,7 @@ describe("runs", () => {
   test("a launch draws the run's credential and folders and starts the helper with the credential in its environment", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
-    const { runtime, kept } = composed(fake.world, program)
+    const { runtime, kept } = composed(fake.world, program, true)
     const launched = await kept.launch({ tendy: BUILDER, skills: [], brief: "build it" })
     if (launched.kind !== "launched") throw new Error(launched.why)
     const plan = program.launches()[0]!
@@ -64,22 +72,22 @@ describe("runs", () => {
   test("a Tendy has one live run: a second launch is refused, and exactly one run was launched", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
-    const { runtime, kept } = composed(fake.world, program)
+    const { runtime, kept } = composed(fake.world, program, true)
     const both = await Promise.all([kept.launch({ tendy: BUILDER, skills: [], brief: "" }), kept.launch({ tendy: BUILDER, skills: [], brief: "" })])
     expect([both.map((one) => one.kind).sort(), program.launches().length]).toEqual([["launched", "refused"], 1])
     await runtime.dispose()
   })
 
-  test("what is delivered reaches the program and what the program says is heard, its resume token kept on the record", async () => {
+  test("the run is handed over once, before any event is read: what is delivered through it reaches the program and its one reader hears it all, the resume token kept on the record", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
-    const { runtime, kept, heard } = composed(fake.world, program)
+    const { runtime, kept, seen, handed } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, skills: [], brief: "" })
     program.play([{ kind: "say", text: "on it" }])
-    expect(await kept.deliver(BUILDER, prompt("go"))).toEqual({ kind: "taken" })
-    await settle(() => heard.some((event) => event.kind === "turn-ended"))
+    expect([handed.length, await handed[0]!.deliver(prompt("go"))]).toEqual([1, { kind: "taken" }])
+    await settle(() => seen.some((event) => event.kind === "turn-ended"))
     expect(program.deliveries().map((one) => one.text)).toEqual(["go"])
-    expect(heard.map((event) => event.kind)).toEqual(["launched", "resumable", "turn-started", "item-opened", "text-delta", "item-closed", "turn-ended"])
+    expect(seen.map((event) => event.kind)).toEqual(["launched", "resumable", "turn-started", "item-opened", "text-delta", "item-closed", "turn-ended"])
     expect(kept.all()[0]!.token as string | null).toBe("conversation-id-2")
     await runtime.dispose()
   })
@@ -87,11 +95,30 @@ describe("runs", () => {
   test("stopping the daemon stops the run: its record says so, its credential opens nothing and nothing more is delivered", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
-    const { runtime, kept } = composed(fake.world, program)
+    const { runtime, kept, handed, seen } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, skills: [], brief: "" })
     const token = program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
     await runtime.dispose()
-    expect([kept.all()[0]!.ended?.why, kept.holder(token), await kept.deliver(BUILDER, prompt("late"))]).toEqual([{ kind: "stopped", by: { kind: "tend" } }, null, { kind: "gone" }])
+    await settle(() => seen.some((event) => event.kind === "exited"))
+    expect([kept.all()[0]!.ended?.why, kept.holder(token), await handed[0]!.deliver(prompt("late"))]).toEqual([{ kind: "stopped", by: { kind: "tend" } }, null, { kind: "gone" }])
+  })
+
+  test("the run ends when its one reader reads the program's exit, and runs takes no event from that reader", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const { runtime, kept, handed, seen } = composed(fake.world, program, false)
+    await kept.launch({ tendy: BUILDER, skills: [], brief: "" })
+    const token = program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
+    program.play([{ kind: "say", text: "bye" }, { kind: "exit", code: 3 }])
+    await handed[0]!.deliver(prompt("go"))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const before = kept.all()[0]!.ended
+    for await (const event of handed[0]!.events()) seen.push(event)
+    await settle(() => kept.all()[0]!.ended !== null)
+    expect(before).toBeNull()
+    expect(seen.map((event) => event.kind)).toEqual(["launched", "resumable", "turn-started", "item-opened", "text-delta", "item-closed", "exited"])
+    expect([kept.all()[0]!.ended?.why, kept.holder(token)]).toEqual([{ kind: "exited", code: 3 }, null])
+    await runtime.dispose()
   })
 
   test("a program in its own process group is ended with the daemon (R-637)", async () => {
@@ -120,7 +147,11 @@ describe("runs", () => {
       },
     }
     const runtime = createDaemonRuntime()
-    const kept = runs({ world, program: sleeper, scope: runtime.scope("runs"), report: () => {}, under, socket: `${under}/tend.sock`, helper: HELPER, heard: () => {} })
+    const kept = runs({ world, program: sleeper, scope: runtime.scope("runs"), report: () => {}, under, socket: `${under}/tend.sock`, helper: HELPER, opened: (_tendy, _run, running) => {
+      void (async () => {
+        for await (const event of running.events()) void event
+      })()
+    } })
     await kept.launch({ tendy: BUILDER, skills: [], brief: "" })
     const pgid = groups[0]!.id.pgid
     const aliveBefore = (() => {

@@ -32,12 +32,17 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", machine: "devbox" }))).toBe(false)
   })
 
-  test("a transcript row is the person's words, the agent's words, a tool call or a letter, and nothing else", () => {
-    const rows = PROCEDURES["tendies.transcript"].answer
-    expect(decodes(decodeWith(rows, [{ kind: "tool", tool: "crew.mail", outcome: "blocked" }]))).toBe(true)
-    expect(decodes(decodeWith(rows, [{ kind: "tool", tool: "crew.mail", outcome: "maybe" }]))).toBe(false)
-    expect(decodes(decodeWith(rows, [{ kind: "mail", from: { kind: "person" }, words: "hi" }]))).toBe(true)
-    expect(decodes(decodeWith(rows, [{ kind: "thinking", words: "hm" }]))).toBe(false)
+  test("a transcript is read a page at a time from a cursor, newest first with none, and a row is the person's words, the agent's words, a tool call, a letter or a note, and nothing else", () => {
+    const transcript = PROCEDURES["tendies.transcript"]
+    expect(decodes(decodeWith(transcript.input, { tendy: "t-1", at: null }))).toBe(true)
+    expect(decodes(decodeWith(transcript.input, { tendy: "t-1", at: { kind: "after", row: 3 } }))).toBe(true)
+    expect(decodes(decodeWith(transcript.input, { tendy: "t-1" }))).toBe(false)
+    const page = (row: unknown) => ({ rows: [{ n: 0, at: "2026-11-14T09:00:00.000Z", row }], older: null, newer: null })
+    expect(decodes(decodeWith(transcript.answer, page({ kind: "tool", tool: "crew.mail", outcome: "blocked" })))).toBe(true)
+    expect(decodes(decodeWith(transcript.answer, page({ kind: "tool", tool: "crew.mail", outcome: "maybe" })))).toBe(false)
+    expect(decodes(decodeWith(transcript.answer, page({ kind: "mail", from: { kind: "person" }, words: "hi" })))).toBe(true)
+    expect(decodes(decodeWith(transcript.answer, page({ kind: "note", words: "Stopped.", detail: null })))).toBe(true)
+    expect(decodes(decodeWith(transcript.answer, page({ kind: "thinking", words: "hm" })))).toBe(false)
   })
 
   test("a tool call names the call, tool.action, and its input; who calls is the caller, not a field", () => {

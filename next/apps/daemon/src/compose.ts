@@ -9,14 +9,14 @@ import type { Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
-import { roleBookOf, rosterLookup, spokenTurns } from "./runtime/ports"
+import { roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import type { Report } from "./scope/task"
 import { procedure, serve } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { openWriter } from "./state/index"
 import { tendies } from "./tendies/index"
-import { turns, type Turns } from "./turns/index"
+import { conversations } from "./turns/index"
 
 export type Composition = {
   readonly world: World
@@ -99,24 +99,29 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   world.random.fill(app)
 
   const changes = pulse()
-  const said = turns(callOf(registry), changes.touch)
-  const spoken = spokenTurns()
-  const told: Turns = {
-    ...said,
-    said: (tendy, words) => {
-      said.said(tendy, words)
-      spoken.said(tendy)
+  const life = new AbortController()
+  runtime.scope("runs").own(() => life.abort())
+  const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch)
+  const ran = runs({
+    world,
+    program,
+    scope: runtime.scope("runs"),
+    report,
+    under,
+    socket,
+    helper,
+    opened: (tendy, _run, running, can) => {
+      talks.open(tendy, running, can)
     },
-  }
-  const ran = runs({ world, program, scope: runtime.scope("runs"), report, under, socket, helper, heard: said.heard })
-  const roster = tendies({ world, registry, runs: ran, turns: told, touched: changes.touch })
+  })
+  const roster = tendies({ world, registry, runs: ran, conversations: talks, touched: changes.touch })
   const running = callRuntime({
     world,
     registry,
     lookup: rosterLookup(roster.roster, changes, report),
     picks: roster.picks,
     admit: admission(roster.roster, () => roleBookOf(registry())),
-    turns: spoken.events,
+    turns: talks.events,
     safety: reviewing,
     writer,
     repo,
@@ -135,16 +140,16 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("tendies.list", "app", async () => roster.lines()),
       procedure("tendies.start", "app", (input) => roster.start(input)),
       procedure("tendies.say", "app", (input) => roster.say(input)),
-      procedure("tendies.transcript", "app", async (input) => said.transcript(input.tendy)),
-      procedure("tendies.state", "app", async (input) => said.state(input.tendy)),
-      procedure("tools.call", "tendy", async (input, as) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, null) : refused("denied", "a tool is called by a Tendy"))),
+      procedure("tendies.transcript", "app", (input) => talks.pages(input.tendy).page(input.at)),
+      procedure("tendies.state", "app", async (input) => roster.state(input.tendy)),
+      procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
     ],
     mcp: {
       list: (tendy) => {
         const entry = roster.roster().entries.find((one) => one.id === tendy)
         return entry === undefined ? [] : registry().listing(entry.role)
       },
-      call: (tendy, call, input) => running.call(tendy, call, input, null),
+      call: (tendy, call, input, signal) => running.call(tendy, call, input, signal),
     },
     data: roster.data,
     pulse: changes,

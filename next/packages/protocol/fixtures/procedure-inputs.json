@@ -148,7 +148,11 @@
     "words": "Start with the slowest query."
   },
   "tendies.transcript": {
-    "tendy": "t-builder-1"
+    "tendy": "t-builder-1",
+    "at": {
+      "kind": "before",
+      "row": 120
+    }
   },
   "tendies.takeRole": {
     "tendy": "t-builder-1",

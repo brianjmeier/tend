@@ -164,29 +164,64 @@
       "said": true
     }
   },
-  "tendies.transcript": [
-    {
-      "kind": "person",
-      "words": "Start with the slowest query."
-    },
-    {
-      "kind": "agent",
-      "words": "Looking at the query plan."
-    },
-    {
-      "kind": "tool",
-      "tool": "crew.mail",
-      "outcome": "done"
-    },
-    {
-      "kind": "mail",
-      "from": {
-        "kind": "tendy",
-        "tendy": "t-reviewer-2"
+  "tendies.transcript": {
+    "rows": [
+      {
+        "n": 70,
+        "at": "2026-11-14T09:00:00.000Z",
+        "row": {
+          "kind": "person",
+          "words": "Start with the slowest query."
+        }
       },
-      "words": "Looks good."
+      {
+        "n": 71,
+        "at": "2026-11-14T09:01:00.000Z",
+        "row": {
+          "kind": "agent",
+          "words": "Looking at the query plan."
+        }
+      },
+      {
+        "n": 72,
+        "at": "2026-11-14T09:02:00.000Z",
+        "row": {
+          "kind": "tool",
+          "tool": "crew.mail",
+          "outcome": "done"
+        }
+      },
+      {
+        "n": 73,
+        "at": "2026-11-14T09:03:00.000Z",
+        "row": {
+          "kind": "mail",
+          "from": {
+            "kind": "tendy",
+            "tendy": "t-reviewer-2"
+          },
+          "words": "Looks good."
+        }
+      },
+      {
+        "n": 74,
+        "at": "2026-11-14T09:04:00.000Z",
+        "row": {
+          "kind": "note",
+          "words": "Stopped.",
+          "detail": null
+        }
+      }
+    ],
+    "older": {
+      "kind": "before",
+      "row": 70
+    },
+    "newer": {
+      "kind": "after",
+      "row": 74
     }
-  ],
+  },
   "tendies.takeRole": {
     "kind": "done",
     "done": {
@@ -301,7 +336,9 @@
       "waitsFor": "the person to answer the gate",
       "on": {
         "kind": "asks",
-        "asks": ["ask-7"]
+        "asks": [
+          "ask-7"
+        ]
       }
     }
   },

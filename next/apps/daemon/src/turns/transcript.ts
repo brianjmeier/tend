@@ -1,29 +1,15 @@
-import { at, decodeWith, hand, json, struct, text, union, words, type At, type Json, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, struct, transcriptRow, type At, type Cursor, type PersonLine, type Row, type TranscriptPage, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { FileError, type Clock, type Files } from "../../../../packages/world/src/index"
 
-export type TurnRow = TranscriptRow | { readonly kind: "note"; readonly words: string; readonly detail: Json }
+export type { Cursor, PersonLine, Row, TranscriptPage } from "../../../../packages/protocol/src/index"
 
-export type Row = { readonly n: number; readonly at: At; readonly row: TurnRow }
-
-export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
-
-export type TranscriptPage = { readonly rows: readonly Row[]; readonly older: Cursor | null; readonly newer: Cursor | null }
-
-export type PersonLine = { readonly line: string; readonly answered: string | null; readonly at: At }
+export type TurnRow = TranscriptRow
 
 export const PAGE = 50
 
 type Stored = { readonly at: At; readonly row: TurnRow }
 
-const turnRow = union<TurnRow>({
-  person: { words: text },
-  agent: { words: text },
-  tool: { tool: text, outcome: words<"done" | "blocked">(["done", "blocked"]) },
-  mail: { from: hand, words: text },
-  note: { words: text, detail: json },
-})
-
-const stored = struct<Stored>({ at, row: turnRow })
+const stored = struct<Stored>({ at, row: transcriptRow })
 
 export const rowLine = (at: At, row: TurnRow): string => `${JSON.stringify({ at, row })}\n`
 
@@ -54,7 +40,7 @@ const parsed = (line: string): unknown => {
   }
 }
 
-const linesOf =(bytes: Uint8Array): string[] => new TextDecoder().decode(bytes).split("\n").filter((line) => line !== "")
+const linesOf = (bytes: Uint8Array): string[] => new TextDecoder().decode(bytes).split("\n").filter((line) => line !== "")
 
 export const transcript = (files: Files, clock: Clock, path: string): Transcript => {
   const lines: string[] = []

@@ -53,6 +53,7 @@ const ROWS: readonly TranscriptRow[] = [
   { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full" },
   { kind: "tool", tool: "shelf.drop", outcome: "blocked" },
   { kind: "agent", words: "Jam is on the shelf." },
+  { kind: "note", words: "Stopped.", detail: null },
 ]
 
 const page = (scene: Partial<Scene>) => {
@@ -62,7 +63,9 @@ const page = (scene: Partial<Scene>) => {
   return { client, timers }
 }
 
-const transcriptScript = (rows: readonly TranscriptRow[]): Script => ({ "tendies.transcript": () => answered(rows) })
+const transcriptScript = (rows: readonly TranscriptRow[]): Script => ({
+  "tendies.transcript": () => answered({ rows: rows.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }),
+})
 
 const home = (): HTMLElement => body().getByRole("navigation", { name: "Home" })
 
@@ -107,8 +110,8 @@ describe("the tracer page", () => {
     expect((await within(home()).findByRole("alert")).textContent).toBe("The Builder did not start: it waits for a machine with room")
   })
 
-  test("the transcript shows person, agent, tool and mail rows distinctly and in order", async () => {
-    page({ script: transcriptScript(ROWS) })
+  test("the transcript reads the newest page and shows person, agent, tool, mail and note rows distinctly and in order", async () => {
+    const { client } = page({ script: transcriptScript(ROWS) })
     fireEvent.click(await body().findByRole("button", { name: /^moss\b/ }))
     const list = await body().findByRole("list", { name: "Transcript with moss" })
     expect(within(list).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
@@ -117,7 +120,9 @@ describe("the tracer page", () => {
       "Mail from fernthe shelf is full",
       "shelf.dropblocked",
       "mossJam is on the shelf.",
+      "Stopped.",
     ])
+    expect(client.calls.filter((call) => call.name === "tendies.transcript").map((call) => call.input)).toContainEqual({ tendy: MOSS, at: null })
   })
 
   test("the composer is disabled with a reason while nothing is picked, then sends once and clears", async () => {
@@ -136,6 +141,17 @@ describe("the tracer page", () => {
     await waitFor(() => expect(box.value).toBe(""))
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: MOSS, words: "put jam on the shelf" }])
     expect((send as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("a queued say is sent and waiting, not an error: the words clear and the composer says what they wait for", async () => {
+    page({ script: { ...transcriptScript([]), "tendies.say": () => answered({ kind: "queued", condition: { waitsFor: "moss's turn running now to end", on: { kind: "delivery" } } }) } })
+    fireEvent.click(await body().findByRole("button", { name: /^moss\b/ }))
+    const box = (await body().findByRole("textbox", { name: "Say to moss" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "and also this" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(box.value).toBe(""))
+    expect(within(box.closest("form")!).getByRole("status").textContent).toBe("Sent. It waits for moss's turn running now to end.")
+    expect(within(box.closest("form")!).queryByRole("alert")).toBeNull()
   })
 
   test("a refused say keeps the words and says why where the person typed", async () => {

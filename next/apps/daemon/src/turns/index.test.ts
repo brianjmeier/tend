@@ -1,111 +1,493 @@
 import { describe, expect, test } from "bun:test"
 
-import { TendyId } from "../../../../packages/protocol/src/index"
-import { itemRef, type ProgramEvent } from "../../../../packages/programs/src/index"
-import { RunId } from "../../../../packages/programs/src/run"
-import { turns, type Heard } from "./index"
+import { ProgramName, TendyId, type Hand } from "../../../../packages/protocol/src/index"
+import { claudeCode } from "../../../../packages/programs/src/claude-code/index"
+import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
+import { NONE, tendGuidance, type Capabilities, type LaunchPlan, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import type { Files } from "../../../../packages/world/src/index"
+import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
+import { STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type TurnRow } from "./index"
+import { rowLine } from "./transcript"
 
 const BUILDER = TendyId.spelled("t-builder")
-const from = (run: string) => (event: ProgramEvent): Heard => ({ tendy: BUILDER, run: RunId.spelled(run), event })
-const first = from("run-1")
-const second = from("run-2")
-const said = (item: string, text: string): ProgramEvent[] => [
-  { kind: "item-opened", item: itemRef(item), what: { kind: "message" } },
-  { kind: "text-delta", item: itemRef(item), text: text.slice(0, 3) },
-  { kind: "text-delta", item: itemRef(item), text: text.slice(3) },
-  { kind: "item-closed", item: itemRef(item), outcome: { kind: "done" } },
-]
-const called = (item: string, tool: string): ProgramEvent[] => [
-  { kind: "item-opened", item: itemRef(item), what: { kind: "tool", tool } },
-  { kind: "item-closed", item: itemRef(item), outcome: { kind: "done" } },
-]
+const UNDER = "/tend/turns"
+const HELPER = "/opt/tend/helper"
+const PERSON: Hand = { kind: "person" }
+const TEND: Hand = { kind: "tend" }
+const PEER: Hand = { kind: "tendy", tendy: TendyId.spelled("t-peer") }
+const STEERS: Capabilities = { ...NONE, steer: true }
+const QUEUES: Capabilities = { ...NONE, queue: true }
+const CLAUDE_CODE = claudeCode(fakeWorld(FAKE_START).world, { executable: "/bin/claude" }).can()
 
-const made = () => {
-  let touches = 0
-  const kept = turns((tool) => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool), () => {
-    touches += 1
-  })
-  return { kept, touches: () => touches }
+const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
+
+const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
+
+const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words" })
+const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail" })
+const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake" })
+
+const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
+
+const plan = (n: number): LaunchPlan => ({
+  cwd: "/work/hours",
+  folder: `/tend/runs/${n}`,
+  guidance: tendGuidance(),
+  skills: [],
+  route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null },
+  mcp: { command: HELPER, args: ["mcp"], env: {} },
+  hook: null,
+  resume: null,
+})
+
+type Counted = { readonly running: Running; stops(): number; readonly end: AbortController }
+
+let runs = 0
+
+const launched = async (program: FakeProgram): Promise<Counted> => {
+  runs += 1
+  const end = new AbortController()
+  const launch = await program.launch(plan(runs), end.signal)
+  if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
+  let stops = 0
+  const inner = launch.running
+  return {
+    running: { deliver: (delivery) => inner.deliver(delivery), events: () => inner.events(), stop: () => { stops += 1; return inner.stop() } },
+    stops: () => stops,
+    end,
+  }
 }
 
-describe("turns", () => {
-  test("a turn's events become the person's words, the tool rows and the agent's words, in the order they opened", () => {
-    const { kept } = made()
-    kept.said(BUILDER, "put jam on the shelf")
-    const events: ProgramEvent[] = [{ kind: "turn-started" }, ...called("item-1", "mcp__tend_00__shelf_put"), ...said("item-2", "jam is on the shelf"), { kind: "turn-ended" }]
-    events.forEach((event) => kept.heard(first(event)))
-    expect(kept.transcript(BUILDER)).toEqual([
+type Bench = {
+  readonly w: FakeWorld
+  readonly program: FakeProgram
+  readonly kept: Conversations
+  readonly told: TurnEvent[]
+  touches(): number
+  open(program: FakeProgram): Promise<Counted & { readonly conversation: Conversation }>
+  again(): Conversations
+  rows(): Promise<readonly TurnRow[]>
+  holdCalls(): void
+  freeCalls(): void
+}
+
+const bench = (can: Capabilities, files: Files | null): Bench => {
+  const w = fakeWorld(FAKE_START)
+  const world = files === null ? w.world : { ...w.world, files }
+  const life = new AbortController()
+  let touches = 0
+  const touched = (): void => {
+    touches += 1
+  }
+  const kept = conversations(world, UNDER, callOf, life.signal, touched)
+  const told: TurnEvent[] = []
+  void (async () => {
+    for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
+  })()
+  w.processes.script(HELPER, ends(0))
+  return {
+    w,
+    program: fakeProgram(ProgramName.spelled("fake"), can, w.world),
+    kept,
+    told,
+    touches: () => touches,
+    open: async (program) => {
+      const counted = await launched(program)
+      const conversation = kept.open(BUILDER, counted.running, program.can())
+      await settle()
+      return { ...counted, conversation }
+    },
+    again: () => conversations(world, UNDER, callOf, life.signal, touched),
+    rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
+    holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
+    freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
+  }
+}
+
+const modes = (program: FakeProgram) => program.deliveries().map((delivery) => [delivery.mode, delivery.text])
+
+describe("a conversation's rows come from the one assembler", () => {
+  test("the person's words once, a done tool row and the agent's words once", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "call", tool: "mcp__tend_00__shelf_put" }, { kind: "say", text: "jam is on the shelf" }])
+    expect(await conversation.deliver(person("put jam on the shelf"))).toEqual({ kind: "started" })
+    await settle()
+    expect(await b.rows()).toEqual([
       { kind: "person", words: "put jam on the shelf" },
       { kind: "tool", tool: "shelf.put", outcome: "done" },
       { kind: "agent", words: "jam is on the shelf" },
     ])
+    expect(conversation.state()).toEqual({ kind: "idle" })
   })
 
-  test("a turn-start that arrives while a turn runs is a steer's echo: the person's words stay once and one turn end rests it", () => {
-    const { kept } = made()
-    kept.said(BUILDER, "first")
-    kept.heard(first({ kind: "turn-started" }))
-    kept.said(BUILDER, "and also this")
-    kept.heard(first({ kind: "turn-started" }))
-    const working = kept.state(BUILDER)
-    kept.heard(first({ kind: "turn-ended" }))
-    expect([working, kept.state(BUILDER)]).toEqual([{ kind: "working", verb: "working" }, { kind: "idle" }])
-    expect(kept.transcript(BUILDER)).toEqual([
+  test("a newer run for the same Tendy closes only what the older one left open, and the older one's end changes nothing", async () => {
+    const b = bench(NONE, null)
+    const first = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await first.conversation.deliver(person("peek"))
+    await settle()
+    const second = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "still here" }])
+    expect(await second.conversation.deliver(person("again"))).toEqual({ kind: "started" })
+    first.end.abort()
+    await settle()
+    expect(await b.rows()).toEqual([
+      { kind: "person", words: "peek" },
+      { kind: "tool", tool: "shelf_peek", outcome: "blocked" },
+      { kind: "person", words: "again" },
+      { kind: "agent", words: "still here" },
+    ])
+    expect(b.kept.of(BUILDER)).toBe(second.conversation)
+    expect(await first.conversation.deliver(person("late"))).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } })
+  })
+})
+
+describe("what the roster reads", () => {
+  test("said is the newest closed agent row's words, empty before any, and a new reader on the same folder has seen none", async () => {
+    const b = bench(NONE, null)
+    const before = b.kept.said(BUILDER)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "first words" }, { kind: "call", tool: "shelf_peek" }, { kind: "say", text: "last words" }])
+    await conversation.deliver(person("talk"))
+    await settle()
+    expect([before, b.kept.said(BUILDER), b.again().said(BUILDER)]).toEqual(["", "last words", ""])
+  })
+
+  test("every row written and every change of state is told, so the data stream moves", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    const quiet = b.touches()
+    await conversation.deliver(person("start"))
+    await settle()
+    const working = b.touches()
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    b.freeCalls()
+    await settle()
+    const idle = b.touches()
+    expect(conversation.state()).toEqual({ kind: "idle" })
+    await conversation.note("a note", null)
+    expect([working > quiet, idle > working, b.touches() > idle]).toEqual([true, true, true])
+  })
+})
+
+describe("deliveries go in the way the program can take them", () => {
+  const during = async (can: Capabilities) => {
+    const b = bench(can, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    expect(await conversation.deliver(person("first"))).toEqual({ kind: "started" })
+    await settle()
+    return { b, conversation, answer: await conversation.deliver(person("and also this")) }
+  }
+
+  test("during a turn, words steer a program that steers, and show once (R-664)", async () => {
+    const { b, answer } = await during(STEERS)
+    expect(answer).toEqual({ kind: "steered" })
+    b.freeCalls()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["steer", "and also this"]])
+    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "first" }, { kind: "person", words: "and also this" }])
+  })
+
+  test("during a turn, words queue in a program that only queues", async () => {
+    const { b, answer } = await during(QUEUES)
+    expect(answer).toEqual({ kind: "queued" })
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["queue", "and also this"]])
+  })
+
+  test("during a turn, a program that does neither gets the words as its next turn, shown once", async () => {
+    const { b, answer, conversation } = await during(NONE)
+    expect(answer).toEqual({ kind: "queued" })
+    expect(modes(b.program)).toEqual([["prompt", "first"]])
+    b.freeCalls()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"]])
+    expect(await b.rows()).toEqual([
       { kind: "person", words: "first" },
+      { kind: "tool", tool: "shelf_peek", outcome: "done" },
       { kind: "person", words: "and also this" },
     ])
+    expect(conversation.state()).toEqual({ kind: "idle" })
   })
 
-  test("an item still open shows nothing, and a turn that rests with a tool still running shows it blocked", () => {
-    const { kept } = made()
-    kept.heard(first({ kind: "turn-started" }))
-    kept.heard(first({ kind: "item-opened", item: itemRef("item-1"), what: { kind: "tool", tool: "shelf_peek" } }))
-    const during = kept.transcript(BUILDER)
-    kept.heard(first({ kind: "exited", code: 1 }))
-    expect([during, kept.transcript(BUILDER)]).toEqual([[], [{ kind: "tool", tool: "shelf_peek", outcome: "blocked" }]])
+  test("A Claude Code turn with a background agent running stays open, and a message sent meanwhile goes in as a steer", async () => {
+    const b = bench(CLAUDE_CODE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "agent", name: "helper" }])
+    await conversation.deliver(person("look into it"))
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    expect(await conversation.deliver(person("meanwhile"))).toEqual({ kind: "steered" })
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    b.program.report("helper")
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "idle" })
+    expect(await b.rows()).toEqual([
+      { kind: "person", words: "look into it" },
+      { kind: "person", words: "meanwhile" },
+      { kind: "tool", tool: "helper", outcome: "done" },
+    ])
+  })
+})
+
+describe("a stalled turn", () => {
+  test("takes whoever's words reach it, words already waiting first, and a turn being stopped holds them", async () => {
+    const b = bench(NONE, null)
+    b.holdCalls()
+    const first = await b.open(b.program)
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await first.conversation.deliver(person("start"))
+    expect(await first.conversation.deliver(mail("waiting one"))).toEqual({ kind: "queued" })
+    expect(await first.conversation.rest(TEND)).toEqual([mail("waiting one")])
+
+    const steering = fakeProgram(ProgramName.spelled("fake"), STEERS, b.w.world)
+    const { conversation } = await b.open(steering)
+    steering.play([{ kind: "call", tool: "shelf_peek" }])
+    expect(await conversation.deliver(person("waiting two"))).toEqual({ kind: "queued" })
+    expect(modes(steering)).toEqual([["prompt", "waiting one"]])
+    await settle()
+    b.w.clock.advance(STALL_SILENCE_MS)
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "stalled", silentFor: STALL_SILENCE_MS })
+    expect(modes(steering)).toEqual([["prompt", "waiting one"], ["steer", "waiting two"]])
+    expect(await conversation.deliver({ by: PEER, words: "over to you", kind: "hand-off" })).toEqual({ kind: "steered" })
+    await conversation.stop(PERSON)
+    expect(await conversation.deliver(mail("too late"))).toEqual({ kind: "held", why: "stopping" })
+    expect(steering.deliveries().length).toBe(3)
+  })
+})
+
+describe("stop", () => {
+  test("sends the interrupt before any other await and answers at once with the person's words taken back", async () => {
+    const b = bench(NONE, null)
+    const { conversation, stops } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    await conversation.deliver(person("taken back"))
+    await conversation.deliver(mail("kept"))
+    const answer = conversation.stop(PERSON)
+    expect(stops()).toBe(1)
+    expect(await answer).toEqual({ stopping: true, withdrawn: ["taken back"] })
+    b.freeCalls()
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "idle" })
+    expect((await b.rows()).at(-1)).toEqual({ kind: "note", words: "Stopped.", detail: null })
+    expect(modes(b.program)).toEqual([["prompt", "start"]])
+    await conversation.resume(PERSON)
+    expect(modes(b.program)).toEqual([["prompt", "start"], ["prompt", "kept"]])
   })
 
-  test("an item a program repeats or names after it closed changes nothing", () => {
-    const { kept } = made()
-    const events: ProgramEvent[] = [...said("item-1", "once"), ...said("item-1", "again"), { kind: "text-delta", item: itemRef("item-1"), text: "late" }]
-    events.forEach((event) => kept.heard(first(event)))
-    expect([kept.transcript(BUILDER), kept.line(BUILDER)]).toEqual([[{ kind: "agent", words: "once" }], "once"])
+  test("a stop during word delivery stops the turn those words start", async () => {
+    const b = bench(NONE, null)
+    const { conversation, stops } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "never said" }])
+    const delivered = conversation.deliver(person("start"))
+    const stopped = conversation.stop(PERSON)
+    expect(await stopped).toEqual({ stopping: true, withdrawn: [] })
+    expect(await delivered).toEqual({ kind: "started" })
+    await settle()
+    expect(stops()).toBe(2)
+    expect(await b.rows()).toEqual([{ kind: "person", words: "start" }, { kind: "note", words: "Stopped.", detail: null }])
+    expect(conversation.state()).toEqual({ kind: "idle" })
   })
 
-  test("a later run that names an item as an earlier run did adds its own row", () => {
-    const { kept } = made()
-    said("item-1", "from the first run").forEach((event) => kept.heard(first(event)))
-    said("item-1", "from the second run").forEach((event) => kept.heard(second(event)))
-    expect(kept.transcript(BUILDER)).toEqual([
-      { kind: "agent", words: "from the first run" },
-      { kind: "agent", words: "from the second run" },
+  test("a failed interrupt acknowledgement keeps the stop, is resent after the grace, and the turn is put to rest", async () => {
+    const b = bench(NONE, null)
+    const { conversation, stops } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    b.program.refuseStop("busy elsewhere")
+    expect(await conversation.stop(PERSON)).toEqual({ stopping: true, withdrawn: [] })
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    b.w.clock.advance(STOP_GRACE_MS)
+    await settle()
+    expect(stops()).toBe(2)
+    expect(conversation.state()).toEqual({ kind: "idle" })
+    expect(await b.rows()).toEqual([
+      { kind: "person", words: "start" },
+      { kind: "tool", tool: "shelf_peek", outcome: "blocked" },
+      { kind: "note", words: "Stopped.", detail: null },
     ])
   })
 
-  test("a replaced run's late exit closes only what that run left open, and the turn the new run is in goes on", () => {
-    const { kept } = made()
-    kept.heard(first({ kind: "turn-started" }))
-    kept.heard(first({ kind: "item-opened", item: itemRef("item-1"), what: { kind: "tool", tool: "shelf_peek" } }))
-    kept.heard(second({ kind: "turn-started" }))
-    kept.heard(second({ kind: "item-opened", item: itemRef("item-1"), what: { kind: "message" } }))
-    kept.heard(second({ kind: "text-delta", item: itemRef("item-1"), text: "still here" }))
-    kept.heard(first({ kind: "exited", code: null }))
-    expect([kept.state(BUILDER), kept.transcript(BUILDER)]).toEqual([{ kind: "working", verb: "working" }, [{ kind: "tool", tool: "shelf_peek", outcome: "blocked" }]])
-    kept.heard(second({ kind: "item-closed", item: itemRef("item-1"), outcome: { kind: "done" } }))
-    kept.heard(second({ kind: "turn-ended" }))
-    expect([kept.state(BUILDER), kept.transcript(BUILDER)]).toEqual([
-      { kind: "idle" },
-      [
-        { kind: "tool", tool: "shelf_peek", outcome: "blocked" },
-        { kind: "agent", words: "still here" },
-      ],
-    ])
+  test("only the person's Stop holds later turns; Tend's stop ends the turn and holds nothing", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    expect(await b.kept.events.stop(BUILDER, TEND)).toBeNull()
+    b.freeCalls()
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "idle" })
+    expect(await conversation.deliver(mail("after Tend's stop"))).toEqual({ kind: "started" })
+    await settle()
+    await conversation.stop(PERSON)
+    expect(await conversation.deliver(mail("after the person's Stop"))).toEqual({ kind: "held", why: "stopped" })
+    expect(await conversation.deliver(person("go on"))).toEqual({ kind: "queued" })
+    expect(modes(b.program).map(([, text]) => text)).toEqual(["start", "after Tend's stop", "after the person's Stop"])
+  })
+})
+
+describe("rest and restart", () => {
+  test("rest hands back every word oldest first, refuses later words, and a restart takes on the words, the Stop and the notice", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    await conversation.stop(PERSON)
+    await conversation.notify("the brief moved")
+    expect(await conversation.deliver(mail("two"))).toEqual({ kind: "held", why: "stopping" })
+    expect(await conversation.deliver({ by: PEER, words: "three", kind: "hand-off" })).toEqual({ kind: "held", why: "stopping" })
+    expect(await conversation.rest(PERSON)).toEqual([mail("two"), { by: PEER, words: "three", kind: "hand-off" }])
+    expect(await conversation.deliver(mail("four"))).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } })
+    expect(b.kept.of(BUILDER)).toBeNull()
+
+    const restarted = b.again()
+    const program = fakeProgram(ProgramName.spelled("fake"), NONE, b.w.world)
+    const { running } = await launched(program)
+    const next = restarted.open(BUILDER, running, NONE)
+    expect(await next.deliver(wake("wake up"))).toEqual({ kind: "held", why: "stopped" })
+    expect(await next.deliver(person("go"))).toEqual({ kind: "queued" })
+    expect(modes(program)).toEqual([["prompt", "the brief moved\n\ntwo"]])
+  })
+})
+
+describe("notices, wakes and notes", () => {
+  test("a notice never starts a turn or steers, goes first in the next turn as Tend's row, and a later one replaces it", async () => {
+    const b = bench(STEERS, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await conversation.notify("first notice")
+    b.freeCalls()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "start"]])
+    await conversation.notify("second notice")
+    expect(conversation.state()).toEqual({ kind: "idle" })
+    expect(await conversation.deliver(person("next"))).toEqual({ kind: "started" })
+    expect(modes(b.program)[1]).toEqual(["prompt", "second notice\n\nnext"])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice" }, { kind: "person", words: "next" }])
   })
 
-  test("every change is told, so the data stream can follow it", () => {
-    const { kept, touches } = made()
-    kept.said(BUILDER, "hello")
-    kept.heard(first({ kind: "turn-started" }))
-    expect(touches()).toBe(2)
+  test("a wake starts a resting conversation's turn on Tend's words, and a later wake never replaces one not yet read", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    expect(await conversation.deliver(wake("wake one"))).toEqual({ kind: "started" })
+    expect(await conversation.deliver(wake("wake two"))).toEqual({ kind: "queued" })
+    expect(await conversation.deliver(wake("wake three"))).toEqual({ kind: "queued" })
+    b.freeCalls()
+    await settle()
+    expect(modes(b.program).map(([, text]) => text)).toEqual(["wake one", "wake two", "wake three"])
+    expect((await b.rows())[0]).toEqual({ kind: "mail", from: TEND, words: "wake one" })
+  })
+
+  test("a note is a system row at once and reaches no program", async () => {
+    const b = bench(STEERS, null)
+    const { conversation } = await b.open(b.program)
+    await conversation.note("checked out the branch", { branch: "brian/jam" })
+    expect(await b.rows()).toEqual([{ kind: "note", words: "checked out the branch", detail: { branch: "brian/jam" } }])
+    expect(b.program.deliveries()).toEqual([])
+  })
+})
+
+describe("pages", () => {
+  test("a resting Tendy's 5,000 rows page newest first with no conversation open, reading the file once", async () => {
+    const at = new Date(FAKE_START).toISOString()
+    const seeding = fakeWorld(FAKE_START)
+    await seeding.files.writePrivate(`${UNDER}/${BUILDER}/rows.ndjson`, new TextEncoder().encode(Array.from({ length: 5000 }, (_, n) => rowLine(at, { kind: "agent", words: `row ${n}` })).join("")))
+    let reads = 0
+    const files: Files = { ...seeding.files, read: (path) => { reads += 1; return seeding.files.read(path) } }
+    const b = bench(NONE, files)
+    const pages = b.kept.pages(BUILDER)
+    const newest = await pages.page(null)
+    expect(newest.rows.at(-1)?.row).toEqual({ kind: "agent", words: "row 4999" })
+    if (newest.older === null) throw new Error("no older page")
+    expect((await pages.page(newest.older)).rows[0]?.n).toBe(4900)
+    expect(reads).toBe(1)
+  })
+
+  test("a page read during a burst of 1,000 rows answers without waiting for the burst", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play(Array.from({ length: 1000 }, (_, n) => ({ kind: "say", text: `said ${n}` }) as const))
+    await conversation.deliver(person("talk"))
+    const page = await conversation.page(null)
+    expect(b.told.some((event) => event.kind === "ended")).toBe(false)
+    expect(page.rows.length).toBeLessThan(50)
+    while (!b.told.some((event) => event.kind === "ended")) await settle()
+    expect((await conversation.page(null)).rows.at(-1)?.row).toEqual({ kind: "agent", words: "said 999" })
+  })
+
+  test("a long conversation keeps one folder across runs (R-633), and a new reader pages them all", async () => {
+    const b = bench(NONE, null)
+    const first = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "one" }])
+    await first.conversation.deliver(person("a"))
+    await settle()
+    await first.conversation.rest(TEND)
+    const second = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "two" }])
+    await second.conversation.deliver(person("b"))
+    await settle()
+    expect((await b.again().pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual([
+      { kind: "person", words: "a" },
+      { kind: "agent", words: "one" },
+      { kind: "person", words: "b" },
+      { kind: "agent", words: "two" },
+    ])
+    expect(await b.again().pages(BUILDER).personLines()).toEqual([
+      { line: "a", answered: null, at: new Date(FAKE_START).toISOString() },
+      { line: "b", answered: "one", at: new Date(FAKE_START).toISOString() },
+    ])
+  })
+})
+
+describe("turn events", () => {
+  test("report person-said, started, stalled, working, stopped and ended for the conversation", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    b.w.clock.advance(STALL_SILENCE_MS)
+    await settle()
+    b.freeCalls()
+    await settle()
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(mail("again"))
+    await b.kept.events.stop(BUILDER, TEND)
+    b.freeCalls()
+    await settle()
+    expect(b.told.map((event) => event.kind).filter((kind) => kind !== "resumable")).toEqual([
+      "person-said",
+      "started",
+      "stalled",
+      "working",
+      "ended",
+      "started",
+      "stopped",
+      "ended",
+    ])
+    expect(b.told).toContainEqual({ kind: "stopped", by: TEND })
   })
 })

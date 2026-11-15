@@ -17,6 +17,7 @@ type Seen = {
   readonly shown: Tendy | null
   readonly said: AnswerOf<"tendies.say"> | Refused
   readonly rows: readonly TranscriptRow[]
+  readonly line: string
   readonly runs: readonly string[]
   readonly tokenInArgs: boolean
   readonly peek: Sent
@@ -99,11 +100,12 @@ const traced = async (root: string): Promise<Seen> => {
     const said = await call("tendies.say", { tendy: started, words: SAID })
     const rows = await until(
       async () => {
-        const read = await call("tendies.transcript", { tendy: started })
-        return isRefused(read) ? [] : read
+        const read = await call("tendies.transcript", { tendy: started, at: null })
+        return isRefused(read) ? [] : read.rows.map((one) => one.row)
       },
       (read) => read.some((row) => row.kind === "agent"),
     )
+    const line = (await until(async () => tendies.find((tendy) => tendy.id === started)?.line ?? "", (said) => said !== "")) as string
 
     const work = `${under}/work/${started}`
     const token = await readFile(`${work}/token`, "utf8")
@@ -135,6 +137,7 @@ const traced = async (root: string): Promise<Seen> => {
       shown,
       said,
       rows,
+      line,
       runs,
       tokenInArgs: token === "" || args.includes(token),
       peek,
@@ -180,6 +183,10 @@ describe("the tracer: a daemon, a program and its helper as real processes", () 
       { kind: "agent", words: "I put jam on the shelf." },
     ])
     expect(seen.runs).toHaveLength(1)
+  })
+
+  test("the roster line carries the agent's last words", () => {
+    expect(seen.line).toBe("I put jam on the shelf.")
   })
 
   test("the program's tool call went through the helper as that Tendy: its credential, never an argument, peeks the jam and is denied a call its role does not pick", () => {

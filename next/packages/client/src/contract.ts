@@ -55,21 +55,21 @@ export const clientContract = (name: string, make: MakeClient): void => {
     })
 
     test("an unknown procedure is a refusal, not a throw", async () => {
-      const answer = await using(make, sceneOf({}), (client) => client.call("tendies.transcript", { tendy: MOSS }))
+      const answer = await using(make, sceneOf({}), (client) => client.call("tendies.transcript", { tendy: MOSS, at: null }))
       expect(isRefused(answer)).toBe(true)
       expect(answer).toMatchObject({ kind: "unknown" })
     })
 
     test("an answer that does not decode is a refusal that says so", async () => {
       const scene = sceneOf({ script: { "tendies.transcript": () => answered([{ kind: "shout", words: "hi" }]) } })
-      const answer = await using(make, scene, (client) => client.call("tendies.transcript", { tendy: MOSS }))
+      const answer = await using(make, scene, (client) => client.call("tendies.transcript", { tendy: MOSS, at: null }))
       expect(isRefused(answer)).toBe(true)
       expect(answer).toMatchObject({ kind: "undecodable" })
       expect(isRefused(answer) ? answer.why : "").toContain("tendies.transcript")
     })
 
     test("a call to a daemon that is not there is a refusal that says it is unreachable", async () => {
-      const answer = await using(make, sceneOf({ reachable: false }), (client) => client.call("tendies.transcript", { tendy: MOSS }))
+      const answer = await using(make, sceneOf({ reachable: false }), (client) => client.call("tendies.transcript", { tendy: MOSS, at: null }))
       expect(isRefused(answer)).toBe(true)
       expect(answer).toMatchObject({ kind: "unreachable" })
     })

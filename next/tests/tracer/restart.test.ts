@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/claude-code/lines"
-import { RoleId, startedBy, type Answer, type TendyLine } from "../../packages/protocol/src/index"
+import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
 
 type Seen = {
@@ -14,6 +14,8 @@ type Seen = {
   readonly stillServes: Sent
   readonly secondBuilder: string
   readonly firstBuilder: string
+  readonly before: readonly TranscriptRow[]
+  readonly after: Sent
 }
 
 const READS = 200
@@ -45,6 +47,9 @@ const builderOf = async (running: Running, under: string): Promise<{ readonly id
   return { id: started, token: await readFile(tokenFile, "utf8") }
 }
 
+const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> =>
+  ((await running.send("POST", "/v1/rpc/tendies.transcript", running.app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
+
 const restarted = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
   const program = `${root}/program`
@@ -55,6 +60,12 @@ const restarted = async (root: string): Promise<Seen> => {
   try {
     const builder = await builderOf(first, under)
     const put = await first.send("POST", "/v1/rpc/tools.call", builder.token, { call: "shelf.put", input: { item: "jam" } })
+    await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello" })
+    let before = await rowsOf(first, builder.id)
+    for (let reads = 0; reads < READS && !before.some((row) => row.kind === "agent"); reads += 1) {
+      await Bun.sleep(25)
+      before = await rowsOf(first, builder.id)
+    }
 
     const intruder = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
     kept.push(intruder)
@@ -69,9 +80,10 @@ const restarted = async (root: string): Promise<Seen> => {
     kept.push(second.daemon)
     const after = await builderOf(second, under)
     const peek = await second.send("POST", "/v1/rpc/tools.call", after.token, { call: "shelf.peek", input: {} })
+    const read = await second.send("POST", "/v1/rpc/tendies.transcript", second.app, { tendy: builder.id, at: null })
     second.daemon.kill("SIGTERM")
     await second.daemon.exited
-    return { put, stillServes, firstExit, second: { exit, said, pid: first.daemon.pid }, peek, secondBuilder: after.id, firstBuilder: builder.id }
+    return { put, stillServes, firstExit, second: { exit, said, pid: first.daemon.pid }, peek, secondBuilder: after.id, firstBuilder: builder.id, before, after: read }
   } finally {
     kept.forEach((one) => one.kill("SIGKILL"))
   }
@@ -94,6 +106,15 @@ describe("the tracer: what a tool keeps survives a restart", () => {
     expect([seen.put, seen.firstExit]).toEqual([{ status: 200, body: { kind: "done", done: { items: ["jam"] } } }, 0])
     expect(seen.peek).toEqual({ status: 200, body: { kind: "done", done: { items: ["jam"] } } })
     expect(seen.secondBuilder).not.toBe(seen.firstBuilder)
+  })
+
+  test("a transcript written before the restart is read through tendies.transcript for that Tendy after it, though the roster no longer holds it", () => {
+    expect(seen.before).toEqual([
+      { kind: "person", words: "hello" },
+      { kind: "agent", words: "I heard: hello" },
+    ])
+    expect(seen.after.status).toBe(200)
+    expect((seen.after.body as TranscriptPage).rows.map((one): TranscriptRow => one.row)).toEqual([...seen.before])
   })
 
   test("a second daemon started on the same folder while the first runs exits non-zero, saying who holds it", () => {

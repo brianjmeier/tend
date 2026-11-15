@@ -10,21 +10,21 @@ import {
   type Saying,
   type TendyLine,
   type TendyStart,
+  type WorkState,
 } from "../../../../packages/protocol/src/index"
-import { prompt, type Delivery } from "../../../../packages/programs/src/index"
-import { done, refusal, refused } from "../../../../packages/tend/src/answers"
+import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Picks, Roster, RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { localMachine, type World } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
 import type { Runs } from "../runs/index"
-import type { Turns } from "../turns/index"
+import type { Conversations, Delivered } from "../turns/index"
 
 export type TendiesOptions = {
   readonly world: World
   readonly registry: () => Registry
-  readonly runs: Runs
-  readonly turns: Turns
+  readonly runs: Pick<Runs, "launch">
+  readonly conversations: Pick<Conversations, "of" | "said">
   readonly touched: () => void
 }
 
@@ -40,14 +40,22 @@ export type Tendies = {
   readonly home: TendyId
   start(start: TendyStart): Promise<Answer>
   say(saying: Saying): Promise<Answer>
+  state(tendy: TendyId): WorkState
   roster(): Roster
   picks(): Picks
   lines(): readonly TendyLine[]
   data(): Data
 }
 
+const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"], (name: string) => string>> = {
+  stopped: (name) => `you to resume ${name}, which you stopped`,
+  stopping: (name) => `${name}'s turn to finish stopping`,
+  compacting: (name) => `${name} to finish compacting its conversation`,
+  switching: (name) => `${name} to finish switching its program`,
+}
+
 export const tendies = (options: TendiesOptions): Tendies => {
-  const { world, registry, runs, turns, touched } = options
+  const { world, registry, runs, conversations, touched } = options
   const machine = localMachine()
   const at = (): At => new Date(world.clock.now()).toISOString()
   const home: Entry = { id: TendyId.spelled(`t-${world.ids.mint()}`), name: "home", role: GARDENER, parent: null, startedAt: at() }
@@ -56,7 +64,9 @@ export const tendies = (options: TendiesOptions): Tendies => {
 
   const find = (id: TendyId): Entry | null => entries.find((entry) => entry.id === id) ?? null
 
-  const line = (entry: Entry): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, supervisors: [], state: turns.state(entry.id) })
+  const state = (tendy: TendyId): WorkState => conversations.of(tendy)?.state() ?? { kind: "idle" }
+
+  const line = (entry: Entry): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, supervisors: [], state: state(entry.id) })
 
   const startRefusal = (start: TendyStart): Refusal | null => {
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
@@ -81,32 +91,27 @@ export const tendies = (options: TendiesOptions): Tendies => {
     return done("started", entry.id)
   }
 
-  const deliveryFor = (tendy: TendyId, words: string): Delivery | null => {
-    if (!turns.running(tendy)) return prompt(words)
-    const can = runs.can()
-    if (can.steer) return { ...prompt(words), mode: "steer" }
-    if (can.queue) return { ...prompt(words), mode: "queue" }
-    return null
+  const answered = (entry: Entry, delivered: Delivered): Answer => {
+    if (delivered.kind === "started" || delivered.kind === "steered") return done("said", entry.id)
+    if (delivered.kind === "queued") return queued(`${entry.name}'s turn running now to end`, "delivery")
+    if (delivered.kind === "refused") return { kind: "refused", refusal: delivered.refusal }
+    return queued(HELD[delivered.why](entry.name), "delivery")
   }
 
   const say = async (saying: Saying): Promise<Answer> => {
     const entry = find(saying.tendy)
     if (entry === null) return refused({ kind: "unknown", closest: closest(saying.tendy, entries.map((one) => one.id)) }, `no Tendy ${saying.tendy} is on the roster`)
     if (entry.parent === null) return refused("unreachable", "Home's Tendy runs no program yet")
-    const delivery = deliveryFor(entry.id, saying.words)
-    if (delivery === null) return refused("unreachable", `${entry.name} is in a turn and ${runs.program()} takes nothing more until it ends`)
-    const delivered = await runs.deliver(entry.id, delivery)
-    if (delivered.kind === "gone") return refused("gone", `${entry.name}'s run has ended`)
-    if (delivered.kind !== "taken") return refused("unreachable", `${runs.program()} did not take the words: ${delivered.kind === "refused" ? delivered.why : delivered.kind}`)
-    turns.said(entry.id, saying.words)
-    return done("said", entry.id)
+    const conversation = conversations.of(entry.id)
+    if (conversation === null) return refused("gone", `${entry.name}'s run has ended`)
+    return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words" }))
   }
 
-  const rosterEntry = (entry: Entry): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, worktree: null, state: turns.state(entry.id), helping: null })
+  const rosterEntry = (entry: Entry): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine, worktree: null, state: state(entry.id), helping: null })
 
   const tendyOf = (entry: Entry): Tendy => ({
     ...line(entry),
-    line: turns.line(entry.id),
+    line: conversations.said(entry.id),
     startedAt: entry.startedAt,
     activeAt: entry.startedAt,
     board: starterBoard(registry().role(entry.role)?.template ?? "blank"),
@@ -116,6 +121,7 @@ export const tendies = (options: TendiesOptions): Tendies => {
     home: home.id,
     start,
     say,
+    state,
     roster: () => ({ entries: entries.map(rosterEntry) }),
     picks: () => new Map(),
     lines: () => entries.map(line),

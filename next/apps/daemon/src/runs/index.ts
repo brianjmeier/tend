@@ -1,5 +1,5 @@
-import type { ProgramName, Skill, TendyId } from "../../../../packages/protocol/src/index"
-import { tendGuidance, type Capabilities, type Delivered, type Delivery, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../../../packages/programs/src/index"
+import type { Skill, TendyId } from "../../../../packages/protocol/src/index"
+import { tendGuidance, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import type { World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -15,7 +15,7 @@ export type RunsOptions = {
   readonly under: string
   readonly socket: string
   readonly helper: Helper
-  readonly heard: (heard: { readonly tendy: TendyId; readonly run: RunId; readonly event: ProgramEvent }) => void
+  readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities) => void
 }
 
 export type Launching = { readonly tendy: TendyId; readonly skills: readonly Skill[]; readonly brief: string }
@@ -24,9 +24,6 @@ export type Launched = { readonly kind: "launched"; readonly run: RunId } | { re
 
 export type Runs = {
   launch(launching: Launching): Promise<Launched>
-  deliver(tendy: TendyId, delivery: Delivery): Promise<Delivered>
-  can(): Capabilities
-  program(): ProgramName
   holder(credential: string): TendyId | null
   all(): readonly Run[]
 }
@@ -40,9 +37,8 @@ const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toStrin
 const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] : [`Your brief: ${brief}`])
 
 export const runs = (options: RunsOptions): Runs => {
-  const { world, program, scope, report, under, socket, helper, heard } = options
+  const { world, program, scope, report, under, socket, helper, opened } = options
   const records: Run[] = []
-  const live = new Map<TendyId, Running>()
   const credentials = new Map<string, TendyId>()
   const starting = new Set<TendyId>()
 
@@ -75,8 +71,7 @@ export const runs = (options: RunsOptions): Runs => {
     }
   }
 
-  const ended = (run: RunId, tendy: TendyId, token: string, why: RunEnd): void => {
-    live.delete(tendy)
+  const ended = (run: RunId, token: string, why: RunEnd): void => {
     credentials.delete(token)
     update(run, (record) => ({ ...record, ended: { at: at(), why } }))
   }
@@ -106,18 +101,45 @@ export const runs = (options: RunsOptions): Runs => {
         return
       }
       records.push({ id, tendy, plan, startedAt: at(), token: null, ended: null })
-      live.set(tendy, launched.running)
       credentials.set(token, tendy)
-      outcome.resolve({ kind: "launched", run: id })
       let exit: RunEnd = { kind: "exited", code: null }
+      const over = Promise.withResolvers<void>()
+      const seen = (event: ProgramEvent): void => {
+        if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
+        if (event.kind === "exited") exit = { kind: "exited", code: event.code }
+      }
+      const inner = launched.running
+      const watched: Running = {
+        deliver: (delivery) => inner.deliver(delivery),
+        stop: () => inner.stop(),
+        events: async function* () {
+          try {
+            for await (const event of inner.events()) {
+              seen(event)
+              yield event
+            }
+          } catch (error) {
+            over.resolve()
+            throw error
+          }
+          over.resolve()
+        },
+      }
+      const stopped = new Promise<void>((resolve) => {
+        if (signal.aborted) resolve()
+        signal.addEventListener("abort", () => resolve(), { once: true })
+      })
       try {
-        for await (const event of launched.running.events()) {
-          if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
-          if (event.kind === "exited") exit = { kind: "exited", code: event.code }
-          heard({ tendy, run: id, event })
+        try {
+          opened(tendy, id, watched, program.can())
+        } catch (error) {
+          outcome.resolve({ kind: "refused", why: `the run's conversation did not open: ${String(error)}` })
+          throw error
         }
+        outcome.resolve({ kind: "launched", run: id })
+        await Promise.race([over.promise, stopped])
       } finally {
-        ended(id, tendy, token, signal.aborted ? { kind: "stopped", by: { kind: "tend" } } : exit)
+        ended(id, token, signal.aborted ? { kind: "stopped", by: { kind: "tend" } } : exit)
       }
     })
     return outcome.promise
@@ -125,13 +147,6 @@ export const runs = (options: RunsOptions): Runs => {
 
   return {
     launch,
-    deliver: async (tendy, delivery) => {
-      const running = live.get(tendy)
-      if (running === undefined) return { kind: "gone" }
-      return running.deliver(delivery)
-    },
-    can: () => program.can(),
-    program: () => program.name,
     holder: (token) => credentials.get(token) ?? null,
     all: () => [...records],
   }

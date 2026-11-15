@@ -39,7 +39,7 @@ export const start = async (daemon: Daemon, parent: TendyId, roleName: string, b
   return started
 }
 
-export const transcript = (daemon: Daemon, tendy: TendyId): Promise<readonly TranscriptRow[]> => daemon.call("tendies.transcript", { tendy }, PERSON)
+export const transcript = async (daemon: Daemon, tendy: TendyId): Promise<readonly TranscriptRow[]> => (await daemon.call("tendies.transcript", { tendy, at: null }, PERSON)).rows.map((one) => one.row)
 
 export const agentSaid = (rows: readonly TranscriptRow[], words: string): boolean => rows.some((row) => row.kind === "agent" && row.words.includes(words))
 

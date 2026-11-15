@@ -12,6 +12,7 @@ import { listedSetting, settingChoice } from "./settings"
 import { workState } from "./state"
 import { roleInfo, tendyLine } from "./tendies"
 import { pageBody, subject, view, type Subject } from "./view"
+import { transcriptAt, transcriptPage } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape } from "./workflows"
 
 export type NoInput = {}
@@ -107,21 +108,6 @@ export const templateWriting = struct<TemplateWriting>({ template })
 export type Saying = { readonly tendy: TendyId; readonly words: string }
 export const saying = struct<Saying>({ tendy: TendyId, words: text })
 
-export type ToolOutcome = "done" | "blocked"
-
-export type TranscriptRow =
-  | { readonly kind: "person"; readonly words: string }
-  | { readonly kind: "agent"; readonly words: string }
-  | { readonly kind: "tool"; readonly tool: string; readonly outcome: ToolOutcome }
-  | { readonly kind: "mail"; readonly from: Hand; readonly words: string }
-
-export const transcriptRow = union<TranscriptRow>({
-  person: { words: text },
-  agent: { words: text },
-  tool: { tool: text, outcome: words<ToolOutcome>(["done", "blocked"]) },
-  mail: { from: hand, words: text },
-})
-
 export type RoleTaking = { readonly tendy: TendyId; readonly role: RoleId }
 export const roleTaking = struct<RoleTaking>({ tendy: TendyId, role: RoleId })
 
@@ -174,7 +160,7 @@ export const PROCEDURES = {
   "tendies.start": procedure(tendyStart, answer),
   "tendies.end": procedure(tendyEnding, answer),
   "tendies.say": procedure(saying, answer),
-  "tendies.transcript": procedure(tendyOf, list(transcriptRow)),
+  "tendies.transcript": procedure(transcriptAt, transcriptPage),
   "tendies.takeRole": procedure(roleTaking, answer),
   "tendies.supervise": procedure(supervising, doneCodec),
   "tendies.state": procedure(tendyOf, workState),

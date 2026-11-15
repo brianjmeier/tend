@@ -3,9 +3,9 @@ import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { GARDENER, ProgramName, startedBy, type Answer, type Json, type TendyId, type TendyLine, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { GARDENER, ProgramName, startedBy, type Answer, type Json, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
-import { NONE } from "../../../packages/programs/src/index"
+import { NONE, type Capabilities } from "../../../packages/programs/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
 import type { Data } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
@@ -68,12 +68,12 @@ const running = (composed: Composed): Extract<Composed, { readonly kind: "runnin
   return composed
 }
 
-const started = async (): Promise<Daemon> => startedOn(helperStandIn(realWorld()), ACCEPTANCE, () => imported)
+const started = async (): Promise<Daemon> => startedOn(helperStandIn(realWorld()), ACCEPTANCE, () => imported, NONE)
 
-const startedOn = async (world: World, code: string, build: (under: string) => Build): Promise<Daemon> => {
+const startedOn = async (world: World, code: string, build: (under: string) => Build, can: Capabilities): Promise<Daemon> => {
   const under = await scratch()
   const runtime = createDaemonRuntime()
-  const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+  const program = fakeProgram(ProgramName.spelled("stand-in"), can, world)
   const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: "the compose test", under, code, home: await scratch(), system: "macos" }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
@@ -95,6 +95,9 @@ const send = async (daemon: Daemon, method: "GET" | "POST", path: string, creden
 }
 
 const rpc = async (daemon: Daemon, procedure: string, credential: string | null, input: Json) => send(daemon, "POST", `/v1/rpc/${procedure}`, credential, input)
+
+const rowsOf = async (daemon: Daemon, tendy: TendyId): Promise<readonly TranscriptRow[]> =>
+  ((await rpc(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).body as unknown as TranscriptPage).rows.map((one) => one.row)
 
 const firstData = async (daemon: Daemon): Promise<{ readonly sequence: number; readonly data: Data }> => {
   const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
@@ -150,7 +153,7 @@ describe("the composed daemon, over its socket", () => {
     daemon.program.play([{ kind: "call", tool: "shelf_put" }, { kind: "say", text: "jam is on the shelf" }])
     const said = await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "put jam on the shelf" })
     const transcript = await until(
-      async () => (await rpc(daemon, "tendies.transcript", daemon.app, { tendy })).body as unknown as readonly TranscriptRow[],
+      () => rowsOf(daemon, tendy),
       (rows) => rows.some((row) => row.kind === "agent"),
     )
     const launches = daemon.program.launches().length
@@ -163,12 +166,41 @@ describe("the composed daemon, over its socket", () => {
     ])
   })
 
+  const during = async (can: Capabilities) => {
+    const free = Promise.withResolvers<void>()
+    const real = helperStandIn(realWorld())
+    const held: World = { ...real, processes: { ...real.processes, run: async (cmd, signal) => { await free.promise; return real.processes.run(cmd, signal) } } }
+    const daemon = await startedOn(held, ACCEPTANCE, () => imported, can)
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "call", tool: "shelf_put" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "put jam on the shelf" })
+    await until(async () => (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as { kind: string }, (state) => state.kind === "working")
+    const second = (await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "and the honey" })).body as unknown as Answer
+    free.resolve()
+    const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.filter((row) => row.kind === "person").length === 2 && seen.some((row) => row.kind === "tool"))
+    const modes = daemon.program.deliveries().map((one) => one.mode)
+    await daemon.stop()
+    return { second, modes, persons: rows.filter((row) => row.kind === "person") }
+  }
+
+  test("words said while a turn runs are steered in by a program that steers, and show once (R-664)", async () => {
+    const { second, modes, persons } = await during({ ...NONE, steer: true })
+    expect([second.kind, modes]).toEqual(["done", ["prompt", "steer"]])
+    expect(persons).toEqual([{ kind: "person", words: "put jam on the shelf" }, { kind: "person", words: "and the honey" }])
+  })
+
+  test("words said while a turn runs in a program that takes nothing more are answered queued, go in as its next turn, and show once (R-664)", async () => {
+    const { second, modes, persons } = await during(NONE)
+    expect([second.kind, modes]).toEqual(["queued", ["prompt", "prompt"]])
+    expect(persons).toEqual([{ kind: "person", words: "put jam on the shelf" }, { kind: "person", words: "and the honey" }])
+  })
+
   test("the call was the Tendy's: tools.call as it peeks the jam, and a call its role does not pick is denied", async () => {
     const daemon = await started()
     const tendy = await startBuilder(daemon)
     daemon.program.play([{ kind: "call", tool: "shelf_put" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "put jam on the shelf" })
-    await until(async () => (await rpc(daemon, "tendies.transcript", daemon.app, { tendy })).body as unknown as readonly TranscriptRow[], (rows) => rows.some((row) => row.kind === "tool"))
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "tool"))
     const token = tendyToken(daemon, 0)
     const peek = await rpc(daemon, "tools.call", token, { call: "shelf.peek", input: {} })
     const count = await rpc(daemon, "tools.call", token, { call: "shelf.count", input: {} })
@@ -184,7 +216,7 @@ describe("the composed daemon, over its socket", () => {
     const answers = await Promise.all([
       rpc(daemon, "tools.call", null, { call: "shelf.peek", input: {} }),
       rpc(daemon, "tools.call", "0".repeat(64), { call: "shelf.peek", input: {} }),
-      rpc(daemon, "tendies.transcript", token, { tendy }),
+      rpc(daemon, "tendies.transcript", token, { tendy, at: null }),
       send(daemon, "POST", "/v1/mcp", null, { jsonrpc: "2.0", id: 1, method: "tools/list" }),
     ])
     await daemon.stop()
@@ -214,7 +246,7 @@ describe("the composed daemon, while its code changes", () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     const clock = manualClock(FAKE_START)
-    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK))
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK), NONE)
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
     const names = async (): Promise<readonly string[]> =>

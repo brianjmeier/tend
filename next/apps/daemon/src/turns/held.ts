@@ -1,6 +1,6 @@
 import { decodeWith, flag, hand, list, nullable, struct, text, words } from "../../../../packages/protocol/src/index"
 import { FileError, type Files } from "../../../../packages/world/src/index"
-import type { Delivery } from "./conversation"
+import type { Delivery } from "./index"
 
 export type Held = { readonly stopped: boolean; readonly words: readonly Delivery[]; readonly notice: string | null }
 

@@ -1,0 +1,35 @@
+[
+  {
+    "kind": "person",
+    "words": "Start with the slowest query."
+  },
+  {
+    "kind": "agent",
+    "words": "Looking at the query plan."
+  },
+  {
+    "kind": "tool",
+    "tool": "crew.mail",
+    "outcome": "done"
+  },
+  {
+    "kind": "mail",
+    "from": {
+      "kind": "tendy",
+      "tendy": "t-reviewer-2"
+    },
+    "words": "Looks good."
+  },
+  {
+    "kind": "note",
+    "words": "Stopped.",
+    "detail": null
+  },
+  {
+    "kind": "note",
+    "words": "checked out the branch",
+    "detail": {
+      "branch": "brian/jam"
+    }
+  }
+]

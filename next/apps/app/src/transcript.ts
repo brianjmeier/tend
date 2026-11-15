@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { isRefused, type Client } from "../../../packages/client/src/index"
-import type { TendyId, TranscriptRow } from "../../../packages/protocol/src/index"
+import type { Row, TendyId } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
 
 export type Every = (ms: number, act: () => void) => () => void
 
 export type Transcript =
   | { readonly kind: "reading" }
-  | { readonly kind: "read"; readonly rows: readonly TranscriptRow[] }
+  | { readonly kind: "read"; readonly rows: readonly Row[] }
   | { readonly kind: "refused"; readonly why: string }
 
 export type Following = { readonly transcript: Transcript; readonly again: () => void }
@@ -24,9 +24,9 @@ export const useTranscript = (client: Client, tendy: TendyId | null, data: Data,
 
   const again = useCallback(() => {
     if (tendy === null) return
-    void client.call("tendies.transcript", { tendy }).then((answer) => {
+    void client.call("tendies.transcript", { tendy, at: null }).then((answer) => {
       if (asked.current !== tendy) return
-      setTranscript(isRefused(answer) ? { kind: "refused", why: answer.why } : { kind: "read", rows: answer })
+      setTranscript(isRefused(answer) ? { kind: "refused", why: answer.why } : { kind: "read", rows: answer.rows })
     })
   }, [client, tendy])
 

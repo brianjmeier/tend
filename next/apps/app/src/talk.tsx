@@ -1,4 +1,4 @@
-import { Ban, Check, Mail, SendHorizontal, Wrench } from "lucide-react"
+import { Ban, Check, Clock, Info, Mail, SendHorizontal, Wrench } from "lucide-react"
 import { useState, type KeyboardEvent, type SyntheticEvent } from "react"
 
 import { isRefused, type Client } from "../../../packages/client/src/index"
@@ -27,6 +27,13 @@ function Row({ row, data, tendy }: { readonly row: TranscriptRow; readonly data:
       <li className="flex flex-col items-start gap-1">
         <span className="text-meta font-medium text-muted">{tendy.name}</span>
         <p className="m-0 max-w-[80%] whitespace-pre-wrap text-prose text-ink">{row.words}</p>
+      </li>
+    )
+  if (row.kind === "note")
+    return (
+      <li className="flex items-center gap-2 text-meta text-muted">
+        <Info aria-hidden="true" size={13} />
+        {row.words}
       </li>
     )
   if (row.kind === "tool")
@@ -74,18 +81,20 @@ function Rows({ transcript, data, tendy }: { readonly transcript: Transcript; re
   if (transcript.rows.length === 0) return <p className="m-0 text-meta text-muted">Nothing said yet.</p>
   return (
     <ol aria-label={`Transcript with ${tendy.name}`} className="m-0 flex list-none flex-col gap-3 p-0">
-      {transcript.rows.map((row, index) => (
-        <Row key={index} row={row} data={data} tendy={tendy} />
+      {transcript.rows.map((one) => (
+        <Row key={one.n} row={one.row} data={data} tendy={tendy} />
       ))}
     </ol>
   )
 }
 
-type Sending = { readonly kind: "ready" } | { readonly kind: "sending" } | { readonly kind: "refused"; readonly why: string }
+export type Said = { readonly kind: "sent" } | { readonly kind: "waiting"; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
+
+type Sending = { readonly kind: "ready" } | { readonly kind: "sending" } | Said
 
 export type ComposerProps = {
   readonly tendy: Tendy | null
-  readonly say: (words: string) => Promise<string | null>
+  readonly say: (words: string) => Promise<Said>
 }
 
 export function Composer({ tendy, say }: ComposerProps) {
@@ -96,11 +105,9 @@ export function Composer({ tendy, say }: ComposerProps) {
   const send = async () => {
     if (blocked || words.length === 0) return
     setSending({ kind: "sending" })
-    const why = await say(words)
-    if (why === null) {
-      setDraft("")
-      setSending({ kind: "ready" })
-    } else setSending({ kind: "refused", why })
+    const said = await say(words)
+    if (said.kind !== "refused") setDraft("")
+    setSending(said)
   }
   const submitted = (event: SyntheticEvent) => {
     event.preventDefault()
@@ -117,6 +124,12 @@ export function Composer({ tendy, say }: ComposerProps) {
       {sending.kind === "refused" ? (
         <p role="alert" className="m-0 rounded-row bg-red-wash px-2 py-[6px] text-meta text-red">
           Not sent: {sending.why}
+        </p>
+      ) : null}
+      {sending.kind === "waiting" ? (
+        <p role="status" className="m-0 flex items-center gap-[6px] text-meta text-muted">
+          <Clock aria-hidden="true" size={13} />
+          Sent. It waits for {sending.waitsFor}.
         </p>
       ) : null}
       <div className="flex items-end gap-2">
@@ -159,12 +172,14 @@ export type TalkProps = {
 
 export function Talk({ client, data, tendy, every }: TalkProps) {
   const { transcript, again } = useTranscript(client, tendy === null ? null : tendy.id, data, every)
-  const say = async (words: string): Promise<string | null> => {
-    if (tendy === null) return "nothing is picked"
+  const say = async (words: string): Promise<Said> => {
+    if (tendy === null) return { kind: "refused", why: "nothing is picked" }
     const answer = await client.call("tendies.say", { tendy: tendy.id, words })
     again()
-    if (isRefused(answer)) return answer.why
-    return answer.kind === "refused" ? answer.refusal.why : null
+    if (isRefused(answer)) return { kind: "refused", why: answer.why }
+    if (answer.kind === "refused") return { kind: "refused", why: answer.refusal.why }
+    if (answer.kind === "queued") return { kind: "waiting", waitsFor: answer.condition.waitsFor }
+    return { kind: "sent" }
   }
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-paper">

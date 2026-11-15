@@ -11,6 +11,7 @@ import { machineLink, machineReports, memoryFloor, storageLine } from "./machine
 import { PROCEDURES, type ProcedureName } from "./procedures"
 import { listedSetting, settingChoice } from "./settings"
 import { holdLine, linkState, workState } from "./state"
+import { cursor, personLine, transcriptPage, transcriptRow } from "./transcript"
 import { fill, view } from "./view"
 import { workflowShape } from "./workflows"
 
@@ -43,6 +44,10 @@ const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["filter", filter],
   ["board-filter", boardFilter],
   ["workflow-shape", workflowShape],
+  ["transcript-row", transcriptRow],
+  ["cursor", cursor],
+  ["transcript-page", transcriptPage],
+  ["person-line", personLine],
 ] as never
 
 const sentAgain = <T>(decoder: Decoder<T>, value: unknown): unknown => {
