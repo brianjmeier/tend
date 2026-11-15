@@ -1,0 +1,238 @@
+import { afterEach, describe, expect, test } from "bun:test"
+
+import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import type { Pipe } from "../../../../packages/pipe/src/index"
+import { done, refused } from "../../../../packages/tend/src/answers"
+import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
+import type { MachineId, Output } from "../../../../packages/world/src/index"
+import { mintLinkCredential, serveLink, type LinkCredential, type Served } from "../link/index"
+import { linking, type Linking } from "./linking"
+import { START_PATIENCE_MS, type FarCommand } from "./start"
+
+const devbox = "devbox" as MachineId
+const home = "local" as MachineId
+const decoder = new TextDecoder()
+const reported: string[] = []
+const report = (what: string, error: unknown): void => { reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }
+
+afterEach(() => {
+  expect(reported).toEqual([])
+  reported.length = 0
+})
+
+const FAR: FarCommand = { helper: ["/opt/bun", "/tend/helper.ts"], daemon: ["/opt/bun", "/tend/daemon.ts"], log: "/far/daemon.log" }
+
+const OK: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
+
+const answering: Served = {
+  call: async (_by, _procedure, input) => ({ kind: "answered", value: input }),
+  frames: async function* () {},
+}
+
+const settle = async (): Promise<void> => {
+  for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
+}
+
+const pass = async (clock: ManualClock, ms: number): Promise<void> => {
+  let gone = 0
+  while (gone < ms) {
+    const step = Math.min(1_000, ms - gone)
+    clock.advance(step)
+    gone += step
+    await settle()
+  }
+}
+
+type Host = { readonly pipe: FakePipe; readonly scripts: string[]; opens: number; serving: boolean; held: (() => void) | null; holds: boolean }
+
+type Bench = { readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[] }
+
+const bench = (): Bench => {
+  const clock = manualClock(FAKE_START)
+  const credential = mintLinkCredential({ random: seededRandom(8n) })
+  const life = new AbortController()
+  const hosts = new Map<string, Host>()
+  const reached: string[] = []
+  const host = (alias: string): Host => {
+    const found = hosts.get(alias)
+    if (found !== undefined) return found
+    const pipe = fakePipe()
+    let daemon = new AbortController()
+    const made: Host = { pipe, scripts: [], opens: 0, serving: true, held: null, holds: false }
+    pipe.shell(devbox, (script) => {
+      made.scripts.push(decoder.decode(script))
+      if (made.serving) {
+        daemon.abort()
+        daemon = new AbortController()
+        void serveLink(pipe.serve(devbox), home, credential, answering, { clock }, report, AbortSignal.any([life.signal, daemon.signal]))
+      }
+      return OK
+    })
+    hosts.set(alias, made)
+    return made
+  }
+  const reach = (alias: string): Pipe => {
+    reached.push(alias)
+    const at = host(alias)
+    return {
+      open: (machine, lane, signal) => {
+        at.opens += 1
+        return at.pipe.open(machine, lane, signal)
+      },
+      run: async (machine, script, signal) => {
+        if (at.holds) await new Promise<void>((resolve) => { at.held = resolve })
+        return at.pipe.run(machine, script, signal)
+      },
+    }
+  }
+  const machines = linking({ credential, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal })
+  return { clock, credential, machines, life, host, reached }
+}
+
+describe("linking follows Home's machines.linked", () => {
+  test("a machine named for the first time is linked at once at its host and its daemon started with the link's credential on its input", async () => {
+    const { clock, credential, machines, host, reached, life } = bench()
+    expect(await machines.follow({ devbox: "tend-devbox" })).toEqual(done("linked", ["devbox"]))
+    await settle()
+    expect(reached).toEqual(["tend-devbox"])
+    expect(host("tend-devbox").scripts).toHaveLength(1)
+    expect(host("tend-devbox").scripts[0]).toContain(`<<'TEND'\n${credential.line()}\nTEND\n`)
+    expect(host("tend-devbox").scripts[0]?.split("\n")[0]).not.toContain(credential.line())
+    await pass(clock, 2_000)
+    expect(machines.link(devbox)?.state().kind).toBe("connected")
+    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString() }])
+    life.abort()
+  })
+
+  test("a machine whose host changed is unlinked and linked again at the new host", async () => {
+    const { clock, machines, host, reached, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 2_000)
+    const before = machines.link(devbox)
+    await machines.follow({ devbox: "tend-devbox-2" })
+    await pass(clock, 2_000)
+    expect(reached).toEqual(["tend-devbox", "tend-devbox-2"])
+    expect(machines.link(devbox)).not.toBe(before)
+    expect(await before?.request({ kind: "person" }, "echo", null, null)).toEqual({ kind: "fault", fault: { machine: devbox, procedure: "echo", reason: "the link to devbox was stopped", waitMs: null } })
+    expect(host("tend-devbox-2").scripts).toHaveLength(1)
+    expect(machines.link(devbox)?.state().kind).toBe("connected")
+    life.abort()
+  })
+
+  test("a machine taken out is unlinked at once, and nothing is started for it again", async () => {
+    const { clock, machines, host, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 2_000)
+    host("tend-devbox").serving = false
+    expect(await machines.follow({})).toEqual(done("linked", []))
+    expect(machines.link(devbox)).toBeNull()
+    expect(machines.links()).toEqual([])
+    await pass(clock, 3 * START_PATIENCE_MS)
+    expect(host("tend-devbox").scripts).toHaveLength(1)
+    life.abort()
+  })
+
+  test("a machine named again with the same host keeps its link and is not started again", async () => {
+    const { clock, machines, host, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 2_000)
+    const before = machines.link(devbox)
+    await machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    expect(machines.link(devbox)).toBe(before)
+    expect(host("tend-devbox").scripts).toHaveLength(1)
+    life.abort()
+  })
+
+  test("a value the reader refuses is refused, and the machines linked stay as they are", async () => {
+    const { clock, machines, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 2_000)
+    const answer = await machines.follow({ local: "tend-local" })
+    expect(answer.kind).toBe("refused")
+    expect(machines.links().map((one) => one.machine)).toEqual(["devbox"])
+    life.abort()
+  })
+})
+
+describe("what machines.links answers for a link", () => {
+  test("a machine never reached reads down from when it was linked, never connected before its first answer", async () => {
+    const { machines, host, life } = bench()
+    host("tend-devbox").serving = false
+    await machines.follow({ devbox: "tend-devbox" })
+    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null }])
+    await settle()
+    expect(machines.links()[0]?.link.kind).toBe("down")
+    life.abort()
+  })
+
+  test("a machine signed out reads signed out", async () => {
+    const { machines, host, life } = bench()
+    host("tend-devbox").pipe.refuse(devbox, { kind: "signed-out" })
+    await machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    expect(machines.links()[0]?.link).toEqual({ kind: "signedOut" })
+    expect(reported.splice(0)).toEqual(["the daemon on devbox did not start: devbox is signed out, so the start did not reach it; sign in to devbox again"])
+    life.abort()
+  })
+
+  test("a link that was up and dropped reads down, seen when it was last connected", async () => {
+    const { clock, machines, host, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 2_000)
+    host("tend-devbox").serving = false
+    host("tend-devbox").pipe.cut(devbox)
+    host("tend-devbox").pipe.refuse(devbox, { kind: "unreachable" })
+    await settle()
+    await pass(clock, 1_000)
+    const [one] = machines.links()
+    expect(one?.link.kind).toBe("down")
+    expect(one?.seen).toBe(new Date(FAKE_START + 2_000).toISOString())
+    life.abort()
+  })
+})
+
+describe("the presses on a linked machine", () => {
+  test("Reconnect dials again now, past the wait its redials have grown to", async () => {
+    const { clock, machines, host, life } = bench()
+    host("tend-devbox").serving = false
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 20_000)
+    const opened = host("tend-devbox").opens
+    expect(await machines.press({ machine: "devbox", verb: "reconnect" })).toEqual(done("redialled", "devbox"))
+    await settle()
+    expect(host("tend-devbox").opens).toBe(opened + 1)
+    life.abort()
+  })
+
+  test("Restart starts the daemon again, and is refused while one is being started", async () => {
+    const { clock, machines, host, life } = bench()
+    const at = host("tend-devbox")
+    at.holds = true
+    await machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    expect(await machines.press({ machine: "devbox", verb: "restart" })).toEqual(refused("invalid", "devbox's daemon is being started already"))
+    at.holds = false
+    at.held?.()
+    await pass(clock, 35_000)
+    expect(machines.link(devbox)?.state().kind).toBe("connected")
+    expect(await machines.press({ machine: "devbox", verb: "restart" })).toEqual(done("started", "devbox"))
+    expect(at.scripts).toHaveLength(2)
+    life.abort()
+  })
+
+  test("Reload and Sync are refused, each saying what is missing", async () => {
+    const { machines, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    expect(await machines.press({ machine: "devbox", verb: "reload" })).toEqual(refused("invalid", "devbox's daemon cannot be reloaded: a daemon on another machine has no reload call yet; Restart starts it again"))
+    expect(await machines.press({ machine: "devbox", verb: "sync" })).toEqual(refused("invalid", "devbox cannot be synced: this Tend stages no builds on other machines yet"))
+    life.abort()
+  })
+
+  test("a press on a machine not linked is refused naming the closest linked ones", async () => {
+    const { machines, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    expect(await machines.press({ machine: "devbax", verb: "reconnect" })).toEqual(refused({ kind: "unknown", closest: ["devbox"] }, "Tend links no machine devbax"))
+    life.abort()
+  })
+})
