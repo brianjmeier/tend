@@ -13,8 +13,13 @@ export type MenuItem =
 
 export type MenuEntry = MenuItem | { readonly kind: "separator" }
 
+const offered = (item: MenuItem): boolean => item.kind !== "choice" || item.options.length > 0
+
 export const menuGroups = (...groups: readonly (readonly MenuItem[])[]): MenuEntry[] =>
-  groups.filter((group) => group.length > 0).flatMap((group, index): MenuEntry[] => (index === 0 ? [...group] : [{ kind: "separator" }, ...group]))
+  groups
+    .map((group) => group.filter(offered))
+    .filter((group) => group.length > 0)
+    .flatMap((group, index): MenuEntry[] => (index === 0 ? [...group] : [{ kind: "separator" }, ...group]))
 
 const ITEM =
   "flex h-7 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"

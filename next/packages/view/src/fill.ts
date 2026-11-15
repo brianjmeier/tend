@@ -41,6 +41,7 @@ import {
   type LineTone,
   type ListItem,
   type ListView,
+  type Moves,
   type Palette,
   type ProposalView,
   type RunningItem,
@@ -121,7 +122,14 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const asking = (tendies: readonly Tendy[]): number => tendies.filter((tendy) => tendy.state.kind === "waitingOnYou").length
   const pickable: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
-  const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && under.id !== tendy.id && !growsFrom((id) => byId.get(id)?.parent ?? undefined, under.id, tendy.id)
+  const mayHold = (tendy: Tendy, under: Tendy): boolean =>
+    under.helping === null && under.machine === tendy.machine && !growsFrom((id) => byId.get(id)?.parent ?? undefined, under.id, tendy.id)
+  const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && under.id !== tendy.id && (under.id === tendy.parent || mayHold(tendy, under))
+  const movesOf = (tendy: Tendy): Moves => {
+    const parent = tendy.parent ?? owner.id
+    if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [] }
+    return { role: tendy.role, roles: pickable, parent, parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))] }
+  }
 
   const rowOf = (tendy: Tendy): TendyRowView => ({
     id: tendy.id,
@@ -133,12 +141,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     age: ageOf(tendy.activeAt, now),
     state: faceOf(tendy.state).state,
     machine: machineOf(tendy),
-    moves: {
-      role: tendy.role,
-      roles: pickable,
-      parent: tendy.parent ?? owner.id,
-      parents: [...homeChoice, ...data.tendies.filter((under) => maySit(tendy, under)).map((under) => ({ value: under.id, label: under.name }))],
-    },
+    moves: movesOf(tendy),
     started: childrenOf(tendy.id).map(rowOf),
   })
 

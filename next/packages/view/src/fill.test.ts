@@ -201,7 +201,7 @@ describe("where a row may move", () => {
     { value: RoleId.spelled("reviewer"), label: "Reviewer" },
   ]
 
-  test("its roles are the roles a Tendy may be given; it may grow under Home first, then any Tendy in the order they grow, never itself or one inside its own garden", () => {
+  test("its roles are the roles a Tendy may be given; it may grow under Home first, then any Tendy on its machine in the order they grow, never itself or one inside its own garden", () => {
     expect(rowOf(MOSS).moves).toEqual({
       role: RoleId.spelled("builder"),
       roles: PICKABLE,
@@ -209,10 +209,27 @@ describe("where a row may move", () => {
       parents: [
         { value: JUNIPER, label: "Home" },
         { value: FERN, label: "fern" },
-        { value: EMBER, label: "ember" },
       ],
     })
-    expect(rowOf(CALM_MOTH).moves.parents.map((choice) => choice.value)).toEqual([JUNIPER, MOSS, TIDAL_WREN, QUIET_HERON, DUSK_OTTER, FERN, EMBER, REED])
+    expect(rowOf(CALM_MOTH).moves.parents.map((choice) => choice.value)).toEqual([JUNIPER, MOSS, TIDAL_WREN, QUIET_HERON, DUSK_OTTER, FERN, REED])
+  })
+
+  test("a Tendy on another machine is no other row's choice of where to grow, and the row on it is offered Home and where it grows now", () => {
+    const offered = everyRow(rows).filter((row) => row.id !== EMBER).flatMap((row) => row.moves.parents.map((choice) => choice.value))
+    expect(offered).not.toContain(EMBER)
+    expect(rowOf(EMBER).moves.parents).toEqual([
+      { value: JUNIPER, label: "Home" },
+      { value: FERN, label: "fern" },
+    ])
+  })
+
+  test("a helper is nobody's parent and is not moved: no row may grow under it, and its own row offers no role and no place", () => {
+    const helped = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, helping: RoleId.spelled("builder") } : tendy)) }
+    const all = everyRow(viewOf(filled(helped, HOME), "gardens", "tendies").tendies)
+    expect(all.flatMap((row) => row.moves.parents.map((choice) => choice.value))).not.toContain(REED)
+    const reed = all.find((row) => row.id === REED)!
+    expect([reed.moves.roles, reed.moves.parents]).toEqual([[], []])
+    expect(all.find((row) => row.id === MOSS)!.moves.roles).toEqual(PICKABLE)
   })
 
   test("a board offers Spawn a Tendy only while a role may be given", () => {

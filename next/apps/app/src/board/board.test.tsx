@@ -176,6 +176,16 @@ describe("a garden's board", () => {
     expect(region("asks").textContent).toBe("Needs you0Nothing waits on you.")
   })
 
+  test("a helper's line offers no Role and no Grows in, and keeps Rename, Start over and Archive", async () => {
+    const helper = (row: TendyRowView): TendyRowView => (row.id === BILLING ? { ...row, moves: { ...row.moves, roles: [], parents: [] } } : row)
+    const { view } = drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map(helper)))
+    await act(async () => {
+      openMenu(within(gardenLine("billing")).getByRole("button", { name: "More" }))
+      await frame()
+    })
+    expect(within(view.getByRole("menu", { name: "More" })).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Rename", "Start over", "Archive"])
+  })
+
   test("a line in the gardens list offers what can be done to its Tendy, and using it does not open the garden", async () => {
     const { view, acts } = drawn(homeOn(STARTER_HOME))
     const chosen = async (id: string, verb: string) => {
