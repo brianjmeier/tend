@@ -1,0 +1,53 @@
+import { defineTool, done, getTendy, peersOf, refused, type Json, type Roster, type RosterEntry, type Tend } from "tend"
+
+const seenFrom = (roster: Roster, tend: Tend): readonly RosterEntry[] => {
+  const who = tend.caller.who
+  if (who.kind !== "tendy") return roster.entries
+  const own = getTendy(roster, who.tendy)
+  return own === null ? [] : [own, ...peersOf(roster, who.tendy)]
+}
+
+export default defineTool({
+  id: "tendy",
+  settings: [],
+  secrets: [],
+  actions: {
+    start: {
+      says: "Starts a Tendy in your own garden, wearing the role named, with the brief you give it.",
+      input: { role: "string", brief: "string" },
+      onlyReads: false,
+      call: async (tend, input) => (input.brief.trim() === "" ? refused("invalid", "a start needs a brief: say what the new Tendy should do") : tend.start(input.role, input.brief)),
+    },
+    listen: {
+      says: "Adds a listener as you: every so many milliseconds it runs when, the source of a function, and while that answers a value it runs then with it.",
+      input: { id: "string", every: "number", when: "string", then: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.listen({ id: input.id, every: input.every, when: input.when, then: input.then }),
+    },
+    unlisten: {
+      says: "Removes one of your listeners, by its id.",
+      input: { id: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.unlisten(input.id),
+    },
+    listeners: {
+      says: "Your listeners, each with its id, interval and the source of its when and then.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => done("listeners", tend.listeners().map((one) => ({ id: one.id, every: one.every, when: one.when, then: one.then }))),
+    },
+    peers: {
+      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent and state.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) =>
+        done(
+          "peers",
+          seenFrom(tend.roster(), tend).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json })),
+        ),
+    },
+  },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
