@@ -69,7 +69,7 @@ describe("the registry", () => {
     const picking = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare("gardener", ["shelf.nope"]) } })
     const empty = await planted({ "/code/roles/gardener.ts": { default: { id: "gardener" } } })
     expect([await loadRegistry(picking.files, picking.load, "/code"), await loadRegistry(empty.files, empty.load, "/code")]).toEqual([
-      { kind: "refused", why: "gardener picks shelf.nope, which no tool has" },
+      { kind: "refused", why: "/code/roles/gardener.ts: gardener picks shelf.nope, which no tool has" },
       { kind: "refused", why: "/code/roles/gardener.ts does not default-export a role made by defineRole" },
     ])
   })

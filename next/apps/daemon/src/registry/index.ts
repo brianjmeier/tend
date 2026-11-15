@@ -38,17 +38,22 @@ const sources = async (files: Files, folder: string): Promise<readonly string[]>
   }
 }
 
-const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folder: string, what: string, is: (value: unknown) => value is T): Promise<Map<string, T>> => {
-  const found = new Map<string, T>()
+type Found<T> = { readonly path: string; readonly value: T }
+
+const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folder: string, what: string, is: (value: unknown) => value is T): Promise<Map<string, Found<T>>> => {
+  const found = new Map<string, Found<T>>()
   for (const path of await sources(files, folder)) {
     const module = await load(path)
     const value = isRecord(module) ? module.default : null
     if (!is(value)) throw new Refused(`${path} does not default-export a ${what} made by define${what === "tool" ? "Tool" : "Role"}`)
-    if (found.has(value.id)) throw new Refused(`two ${what}s are called ${value.id}`)
-    found.set(value.id, value)
+    const earlier = found.get(value.id)
+    if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${what} ${value.id}`)
+    found.set(value.id, { path, value })
   }
   return found
 }
+
+const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => new Map([...found].map(([id, one]) => [id, one.value]))
 
 const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1)}`
 
@@ -60,11 +65,12 @@ const roleInfos = (roles: ReadonlyMap<string, Role>): readonly RoleInfo[] => {
 
 export const loadRegistry = async (files: Files, load: Load, code: string): Promise<Loaded> => {
   try {
-    const tools = await loaded(files, load, `${code}/tools`, "tool", isTool)
-    const roles = await loaded(files, load, `${code}/roles`, "role", isRole)
+    const tools = valuesOf(await loaded(files, load, `${code}/tools`, "tool", isTool))
+    const found = await loaded(files, load, `${code}/roles`, "role", isRole)
+    const roles = valuesOf(found)
     if (!roles.has(GARDENER)) throw new Refused(`${code}/roles holds no ${GARDENER}: Home's Tendy wears it`)
     const action = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
-    const unknown = [...roles.values()].flatMap((role) => role.tools.filter((call) => action(call) === null).map((call) => `${role.id} picks ${call}, which no tool has`))
+    const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => action(call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no tool has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
     const infos = roleInfos(roles)
     const registry: Registry = {
