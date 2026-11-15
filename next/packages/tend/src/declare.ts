@@ -65,6 +65,10 @@ export type Tool<A extends Actions = Actions> = {
   ended(tend: Tend, tendy: TendyId): Promise<void>
 }
 
+export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: SettingId }
+
+export type WorksInDeclaration = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: string }
+
 export type Role = {
   readonly id: RoleId
   readonly tools: readonly CallName[]
@@ -76,6 +80,7 @@ export type Role = {
   readonly template: StarterBoardName
   readonly helpers: readonly RoleId[]
   readonly supervisedBy: readonly RoleId[]
+  readonly worksIn: WorksIn
 }
 
 export type SettingDeclaration = { readonly id: string; readonly label: string; readonly default: Json; readonly control: Control }
@@ -131,6 +136,7 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[], 
   readonly template: string
   readonly helpers: readonly string[]
   readonly supervisedBy: readonly string[]
+  readonly worksIn: WorksInDeclaration
 }
 
 class Faulty extends Error {}
@@ -284,6 +290,15 @@ const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, 
 const templateOf = (template: unknown, fault: Fault): StarterBoardName =>
   isStarterBoardName(template) ? template : fault("template", `${JSON.stringify(template)} names no starter board: name one of ${STARTER_BOARD_NAMES.join(", ")}`)
 
+const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fault): WorksIn => {
+  const declared = worksIn as { readonly kind?: unknown; readonly repository?: unknown } | null | undefined
+  if (declared?.kind === "folder") return { kind: "folder" }
+  if (declared?.kind !== "worktree") return fault("worksIn", 'must be { kind: "folder" } or { kind: "worktree", repository }')
+  const own = settings.find((setting) => setting.id === declared.repository && setting.control.kind === "text")
+  if (own === undefined) return fault("worksIn.repository", `${String(declared.repository)} is none of the role's own text settings: declare it in settings with a text control`)
+  return { kind: "worktree", repository: own.id }
+}
+
 export const defineRole = <const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: RoleDeclaration<Ls, Ss>): Role =>
   declared("role", declaration.id, (fault) => {
     const id = spelledAs(RoleId, declaration.id, "id", fault)
@@ -310,5 +325,6 @@ export const defineRole = <const Ls extends readonly unknown[], const Ss extends
       template: templateOf(declaration.template, fault),
       helpers,
       supervisedBy,
+      worksIn: worksInOf(declaration.worksIn, settings, fault),
     }
   })

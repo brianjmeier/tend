@@ -53,6 +53,7 @@ const planner = defineRole({
   template: "garden",
   helpers: [],
   supervisedBy: [],
+  worksIn: { kind: "folder" },
 })
 
 export type Bench = { readonly g: Garden; readonly tend: Tend; readonly http: Scripted }

@@ -29,6 +29,7 @@ export default defineRole({
   template: "blank",
   helpers: [],
   supervisedBy: [],
+  worksIn: { kind: "folder" },
 })
 `
 

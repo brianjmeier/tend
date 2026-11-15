@@ -18,6 +18,8 @@ export type {
   SupervisorDeclaration,
   Tool,
   ToolDeclaration,
+  WorksIn,
+  WorksInDeclaration,
 } from "./declare"
 export { done, doneAll, outcomeOf, queued, refusal, refused, valueOf } from "./answers"
 export type { Got, Outcome, Refusing, Waiting } from "./answers"

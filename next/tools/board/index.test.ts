@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import board from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
+  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
 const planted = () => garden({ tools: [board], roles: [role("drawer", ["board.page", "board.reply", "board.resolve"]), role("blind", [])] })
 

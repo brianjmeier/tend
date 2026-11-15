@@ -10,7 +10,7 @@ import safety from "./index"
 const RULES_AT = "/home/permissions.json"
 const PEERS = "tendy.peers"
 
-const builder = defineRole({ id: "builder", tools: [PEERS, "tendy.start"], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
+const builder = defineRole({ id: "builder", tools: [PEERS, "tendy.start"], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
 const planted = (): { readonly g: Garden; readonly tend: Tend } => {
   const g = garden({ tools: [safetyRulesTool, tendyTool], roles: [safety, builder] })

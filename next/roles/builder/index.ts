@@ -66,4 +66,5 @@ export default defineRole({
   template: "garden",
   helpers: ["builder"],
   supervisedBy: [],
+  worksIn: { kind: "worktree", repository: "builder.repository" },
 })

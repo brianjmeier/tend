@@ -15,7 +15,7 @@ const registryOf = (loaded: Loaded): Registry => {
   return loaded.registry
 }
 
-const bare = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
+const bare = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
 const shelf = defineTool({
   id: "shelf",
@@ -75,8 +75,8 @@ describe("the registry", () => {
   })
 
   test("refuses a role supervised by a role that is not loaded, or by one that supervises nothing, naming the file, the role and the name", async () => {
-    const supervisedBy = (supervisors: readonly string[]) => defineRole({ id: "gardener", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], supervisedBy: supervisors })
-    const judge = defineRole({ id: "safety", tools: [], listens: [], supervises: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }], skills: [], settings: [], secrets: [], template: "blank", helpers: [], supervisedBy: [] })
+    const supervisedBy = (supervisors: readonly string[]) => defineRole({ id: "gardener", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], supervisedBy: supervisors, worksIn: { kind: "folder" } })
+    const judge = defineRole({ id: "safety", tools: [], listens: [], supervises: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }], skills: [], settings: [], secrets: [], template: "blank", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
     const missing = await planted({ "/code/roles/gardener.ts": { default: supervisedBy(["safety"]) } })
     const idle = await planted({ "/code/roles/gardener.ts": { default: supervisedBy(["builder"]) }, "/code/roles/builder.ts": { default: bare("builder", []) } })
     const good = await planted({ "/code/roles/gardener.ts": { default: supervisedBy(["safety"]) }, "/code/roles/safety.ts": { default: judge } })

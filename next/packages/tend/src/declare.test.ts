@@ -28,6 +28,7 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   template: "garden",
   helpers: ["builder"],
   supervisedBy: ["safety"],
+  worksIn: { kind: "folder" },
   ...change,
 })
 
@@ -158,10 +159,24 @@ describe("defineRole checks the declaration when the file loads", () => {
 
   test("the roles that supervise a role's Tendies from their start are read as role ids, each named once", () => {
     expect(defineRole(role({})).supervisedBy).toEqual(["safety"] as never)
-    expect(defineRole(role({ supervisedBy: [] })).supervisedBy).toEqual([])
-    expect(() => defineRole(role({ supervisedBy: ["Safety Gate"] }))).toThrow('role "builder": supervisedBy[0] not a RoleId')
-    expect(() => defineRole(role({ supervisedBy: ["safety", "safety"] }))).toThrow('role "builder": supervisedBy names safety twice')
+    expect(defineRole(role({ supervisedBy: [], worksIn: { kind: "folder" } })).supervisedBy).toEqual([])
+    expect(() => defineRole(role({ supervisedBy: ["Safety Gate"], worksIn: { kind: "folder" } }))).toThrow('role "builder": supervisedBy[0] not a RoleId')
+    expect(() => defineRole(role({ supervisedBy: ["safety", "safety"], worksIn: { kind: "folder" } }))).toThrow('role "builder": supervisedBy names safety twice')
     expect(() => defineRole(role({ supervisedBy: "safety" as never }))).toThrow('role "builder": supervisedBy must be a list')
+  })
+
+  test("a role says where its Tendies work: a folder of their own, or a worktree of the repository one of its own text settings names", () => {
+    const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "text" } } as const
+    const colour = { id: "builder.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey"] } } as const
+    expect(defineRole(role({})).worksIn).toEqual({ kind: "folder" })
+    expect(defineRole(role({ settings: [repository], worksIn: { kind: "worktree", repository: "builder.repository" } })).worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
+    expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "builder.repository" } }))).toThrow(
+      'role "builder": worksIn.repository builder.repository is none of the role\'s own text settings: declare it in settings with a text control',
+    )
+    expect(() => defineRole(role({ settings: [colour], worksIn: { kind: "worktree", repository: "builder.colour" } }))).toThrow("worksIn.repository builder.colour is none of the role's own text settings")
+    expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "github.token" } }))).toThrow("worksIn.repository github.token is none of the role's own text settings")
+    expect(() => defineRole(role({ worksIn: { kind: "desk" } as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
+    expect(() => defineRole(role({ worksIn: undefined as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
   })
 
   test("a skill must be named in the skill grammar and say something", () => {

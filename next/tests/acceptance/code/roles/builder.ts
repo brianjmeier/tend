@@ -11,4 +11,5 @@ export default defineRole({
   template: "garden",
   helpers: ["reviewer"],
   supervisedBy: [],
+  worksIn: { kind: "folder" },
 })

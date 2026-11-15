@@ -9,7 +9,7 @@ import tendyTool from "../../tools/tendy/index"
 import safety from "../safety/index"
 import gardener from "./index"
 
-const builder = defineRole({ id: "builder", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
+const builder = defineRole({ id: "builder", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 

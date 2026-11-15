@@ -18,4 +18,5 @@ export default defineRole({
   template: "home",
   helpers: [],
   supervisedBy: ["safety"],
+  worksIn: { kind: "folder" },
 })

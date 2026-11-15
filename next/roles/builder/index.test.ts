@@ -53,6 +53,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([builder.settings, builder.secrets]).toEqual([[{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "text" } }], []] as never)
   })
 
+  test("its Tendies work in a worktree of the repository builder.repository names", () => {
+    expect(builder.worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
+  })
+
   test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {
     const g = garden({ tools: [tendyTool, messagesTool], roles: [gardener, builder] })
     const tend = g.wear("builder")

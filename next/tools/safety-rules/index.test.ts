@@ -33,8 +33,9 @@ const planted = () => {
     template: "blank",
     helpers: [],
     supervisedBy: [],
+    worksIn: { kind: "folder" },
   })
-  const builder = defineRole({ id: "builder", tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
+  const builder = defineRole({ id: "builder", tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
   const g = garden({ tools: [safetyRulesTool], roles: [gate, builder] })
   g.supervise(g.home, "gate")
   const person = g.wear("builder")

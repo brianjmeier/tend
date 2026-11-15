@@ -10,7 +10,7 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
 const role = (id: string, tools: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
+  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
 const hours = defineTool({
   id: "hours",
@@ -91,6 +91,7 @@ const reads = defineRole({
   template: "blank",
   helpers: [],
   supervisedBy: [],
+  worksIn: { kind: "folder" },
 })
 
 const planted = () =>
@@ -344,6 +345,7 @@ describe("listeners, draws and the repository", () => {
       template: "blank",
       helpers: [],
       supervisedBy: [],
+      worksIn: { kind: "folder" },
     })
     const source = "async () => true"
     const gone = async (leaves: (g: ReturnType<typeof garden>, lead: Tend, tendy: TendyId) => Promise<unknown>): Promise<readonly unknown[]> => {
@@ -429,6 +431,7 @@ describe("the person's press", () => {
     template: "blank",
     helpers: [],
     supervisedBy: [],
+    worksIn: { kind: "folder" },
   })
   const pressing = () => garden({ tools: [hours, relay, fixtureTool], roles: [fixtureRole, refuses, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
 
