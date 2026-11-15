@@ -48,6 +48,14 @@ describe("the registry", () => {
     expect(registry.action(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
   })
 
+  test("a role a supervising role lists as a helper is one a started Tendy cannot wear; one only a non-supervising role lists still is", async () => {
+    const watch = defineRole({ id: "watch", tools: [], listens: [], supervises: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "watched", words: null }) }], skills: [], settings: [], secrets: [], template: "blank", helpers: ["aide"], supervisedBy: [], worksIn: { kind: "folder" } })
+    const lead = defineRole({ id: "lead", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: ["lead"], supervisedBy: [], worksIn: { kind: "folder" } })
+    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/watch.ts": { default: watch }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
+    const registry = registryOf(await loadRegistry(files, load, "/code"))
+    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["gardener", false], ["aide", false], ["lead", true], ["watch", false]])
+  })
+
   test("lists a role's calls under the names a program sees, each with what it says and its input", async () => {
     const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE))
     const listed = registry.listing(RoleId.spelled("builder"))

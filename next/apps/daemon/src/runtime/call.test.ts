@@ -168,7 +168,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git],
-    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), role("watch", ["shelf.peek"], [look])],
+    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek"], [look]), helpers: [RoleId.spelled("fixer")] }],
   }
 }
 
@@ -229,8 +229,8 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     writer: opened.writer,
     repo,
     report: (what) => reports.push(what),
-    start: async (by, parent, role, brief) => {
-      starts.push(`${handWords(by)} started ${role} under ${parent}: ${brief}`)
+    start: async (by, parent, role, brief, helping) => {
+      starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)
       roster.put(entry(id, role, parent, null, localMachine()))
       return done("started", id)
@@ -244,6 +244,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)
       return done("mailed", to)
     },
+    told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z" }] } }),
   })
   return {
     ...shared,
@@ -392,6 +393,43 @@ describe("one admission rule, on the garden and on the runtime", () => {
     })
     expect(onRuntime).toEqual(onGarden)
     expect(onRuntime).toEqual(["supervisor", "done", "denied", "tool", "done", "done"])
+  })
+})
+
+describe("a supervisor's helpers", () => {
+  const asSupervisor = async (b: Bench, script: (tend: Tend) => Promise<unknown>): Promise<unknown> => {
+    const seen: { value: unknown } = { value: null }
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.bySupervisor = async (tend) => {
+      seen.value = await script(tend)
+    }
+    await call(b, "shelf.peek", {})
+    b.c.bySupervisor = async () => {}
+    return seen.value
+  }
+
+  test("a supervisor starts a helper its role lists, in the picker's garden and in Tend's hand, helping its role", async () => {
+    const b = await bench(asIs)
+    const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees"))
+    expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${HOME}, helping watch: fix what the watch sees`]])
+  })
+
+  test("a supervisor's start of a role its role does not list is refused naming the list, and nothing starts", async () => {
+    const b = await bench(asIs)
+    const answer = (await asSupervisor(b, (tend) => tend.start("builder", "build"))) as Answer
+    expect([kindOf(answer), whyOf(answer), b.starts]).toEqual(["denied", "watch starts only the helpers its role lists, and builder is not one: it lists fixer", []])
+  })
+
+  test("a supervisor's start kept under a key starts once for that garden and that supervisor", async () => {
+    const b = await bench(asIs)
+    const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it"))
+    const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it"))
+    expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${HOME}/watch/for-the-builder`]])
+  })
+
+  test("tend.told answers what the daemon's told says of a Tendy", async () => {
+    const b = await bench(asIs)
+    expect(await asSupervisor(b, (tend) => tend.told(BUILDER))).toEqual({ kind: "told", told: { brief: `the brief of ${BUILDER}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z" }] } })
   })
 })
 

@@ -1,6 +1,7 @@
 import { GARDENER, isRecord, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../../../../packages/tend/src/action-schema"
 import type { Action, Role, Tool } from "../../../../packages/tend/src/declare"
+import { startersOf } from "../../../../packages/tend/src/helpers"
 import { actionOf, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 
@@ -74,8 +75,9 @@ const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slic
 
 const roleInfos = (roles: ReadonlyMap<string, Role>): readonly RoleInfo[] => {
   const others = [...roles.values()].filter((role) => role.id !== GARDENER).sort((a, b) => a.id.localeCompare(b.id))
+  const wearable = (role: Role): boolean => role.supervises.length === 0 && startersOf(roles.values(), role.id).length === 0
   const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, base: false, pickable: false }
-  return [gardener, ...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, base: true, pickable: role.supervises.length === 0 }))]
+  return [gardener, ...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, base: true, pickable: wearable(role) }))]
 }
 
 export const loadRegistry = async (files: Files, load: Load, code: string): Promise<Loaded> => {

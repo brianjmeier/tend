@@ -4,6 +4,7 @@ import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
 import { done, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Action } from "../../../../packages/tend/src/declare"
+import { notAHelperWords } from "../../../../packages/tend/src/helpers"
 import { CallName, toolOf, type ToolId } from "../../../../packages/tend/src/ids"
 import {
   getTendy,
@@ -24,6 +25,7 @@ import {
   type Picks,
   type RosterEntry,
   type TendyLookup,
+  type Telling,
 } from "../../../../packages/tend/src/ports"
 import { hear, openTend, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { branchRef, sleep, type Branch, type MachineId, type World } from "../../../../packages/world/src/index"
@@ -45,10 +47,11 @@ export type RuntimeOptions = {
   readonly writer: Writer
   readonly repo: Repo
   readonly report: Report
-  readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string) => Promise<Answer>
+  readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: RoleId | null) => Promise<Answer>
   readonly end: (by: Hand, tendy: TendyId) => Promise<Answer>
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
+  readonly told: (tendy: TendyId) => Promise<Telling>
 }
 
 export type LiveCall = { readonly check: CheckId; readonly caller: Caller; readonly call: string; readonly since: At }
@@ -73,6 +76,8 @@ type Kept = { readonly tendy: TendyId; readonly role: string; readonly brief: st
 
 const UNWORN = RoleId.spelled("unworn")
 
+const TEND: Hand = { kind: "tend" }
+
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
 
 const nobodyRuled = (over: readonly { readonly role: RoleId }[], name: string): string => {
@@ -96,7 +101,7 @@ const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail } = options
+  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -225,20 +230,20 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return no(refused("gone", `the repository lists no worktree at ${entry.worktree}, where ${entry.name}'s should be`))
   }
 
-  const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
+  const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, key: string, helping: RoleId | null): Promise<Answer> => {
     const part = partKey(["starts", ...scope, key])
     const first = keptOf(writer.doc().part(part))
     if (first !== null && first.role === role && first.brief === brief) return done("started", first.tendy)
     if (first !== null) return refused("invalid", `${key} already started ${first.tendy} wearing ${first.role}; another role or brief takes another key`)
-    const answer = await start(by, parent, role, brief)
+    const answer = await start(by, parent, role, brief, helping)
     const tendy = startedBy(answer)
     if (tendy !== null) await writer.commit(() => new Map([[part, { tendy, role, brief }]]))
     return answer
   }
 
-  const startOnce = (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, key: string): Promise<Answer> => {
+  const startOnce = (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, key: string, helping: RoleId | null): Promise<Answer> => {
     const named = [...scope, key].join(" ")
-    const kept = (): Promise<Answer> => startKept(scope, by, parent, role, brief, key)
+    const kept = (): Promise<Answer> => startKept(scope, by, parent, role, brief, key, helping)
     const before = starting.get(named)
     const next = before === undefined ? kept() : before.then(kept, kept)
     starting.set(named, next)
@@ -248,15 +253,24 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return next
   }
 
+  const startHelper = async (supervisor: RoleId, garden: TendyId, role: RoleId, brief: string, once: string | null): Promise<Answer> => {
+    const own = registry().role(supervisor)
+    if (own === null) return refused({ kind: "unknown", closest: [] }, `no role is called ${supervisor}`)
+    if (!own.helpers.includes(role)) return refused("denied", notAHelperWords(own, role))
+    if (once === null) return start(TEND, garden, role, brief, supervisor)
+    return startOnce(["supervisor", garden, supervisor], TEND, garden, role, brief, once, supervisor)
+  }
+
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     handOff: async () => notWired("tend.handOff"),
     start: async (tend, role, brief, once) => {
       const caller = tend.caller
-      if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, once)
-      if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy or the person")
-      if (once === null) return start(caller.who, caller.who.tendy, role, brief)
-      return startOnce([caller.who.tendy], caller.who, caller.who.tendy, role, brief, once)
+      if (caller.kind === "supervisor") return startHelper(caller.role, caller.garden, role, brief, once)
+      if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, once, null)
+      if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy, a supervisor or the person")
+      if (once === null) return start(caller.who, caller.who.tendy, role, brief, null)
+      return startOnce([caller.who.tendy], caller.who, caller.who.tendy, role, brief, once, null)
     },
     end: (tend, tendy) => end(tend.caller.who, tendy),
     ask: async () => notWired("tend.ask"),
@@ -288,7 +302,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     setting: (tend, id) => setting(tend.caller.garden, id),
     roster: () => lookup.now(),
     covered: () => [],
-    told: async () => ({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "tend.told is not wired in the daemon yet" } }),
+    told: (tendy) => told(tendy),
   }
 
   const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {

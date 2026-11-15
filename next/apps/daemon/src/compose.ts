@@ -293,10 +293,11 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     writer,
     repo,
     report,
-    start: (by, parent, role, brief) => roster.start({ role, parent, brief, machine }, by),
+    start: (by, parent, role, brief, helping) => roster.start({ role, parent, brief, machine }, by, helping),
     end: (by, tendy) => roster.end(tendy, by),
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
+    told: (tendy) => roster.told(tendy),
   })
   calls = running
 
@@ -389,7 +390,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("tendies.list", "app", async () => joinedLines()),
-      router.start((input, by) => roster.start(input, by)),
+      router.start((input, by) => roster.start(input, by, null)),
       ...router.verbs(verbs),
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => {
         if (as.kind !== "tendy") return { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" }

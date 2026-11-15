@@ -885,6 +885,96 @@ describe("the composed daemon carries mail", () => {
   })
 })
 
+const KEEP_TOOL = `import { defineTool, done } from "tend"
+
+export default defineTool({
+  id: "keep",
+  settings: [],
+  secrets: [],
+  actions: { note: { says: "Notes what to do with the keeper's helper.", input: { act: "string" }, onlyReads: false, call: async (tend) => done("checked", tend.checked().map((allowed) => allowed.reason)) } },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
+`
+
+const HELPED_SUPERVISOR = `import { defineRole, type GatedCall, type Ruling, type Tend } from "tend"
+
+const actOf = (call: GatedCall): string | null => (call.gated.kind === "tool" && call.gated.call === "keep.note" ? String((call.gated.input as { act: string }).act) : null)
+
+const helpers = (tend: Tend) => tend.roster().entries.filter((entry) => entry.helping !== null)
+
+const acted = async (tend: Tend, act: string): Promise<string> => {
+  if (act === "start") return JSON.stringify(await tend.start("aide", "Help keep."))
+  if (act === "start-other") return JSON.stringify(await tend.start("noter", "Note."))
+  if (act === "end") return JSON.stringify(await Promise.all(helpers(tend).map((entry) => tend.end(entry.id, "kept enough"))))
+  return JSON.stringify(helpers(tend).map((entry) => ({ role: entry.role, parent: entry.parent, helping: entry.helping })))
+}
+
+export default defineRole({
+  id: "keeper",
+  tools: [],
+  listens: [],
+  supervises: [{ id: "keeps", when: async (_tend, call) => actOf(call), then: async (tend, _call, act): Promise<Ruling> => ({ kind: "allow", reason: await acted(tend, act), words: null }) }],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "blank",
+  helpers: ["aide"],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+`
+
+const plainRole = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
+
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+`
+
+describe("the composed daemon starts a supervisor's helper", () => {
+  test("a supervisor picked over a garden starts its helper there for a Tendy's call; the roster names what it helps; a Tendy and the person are refused the same start; the supervisor ends it; and it ends with the Tendy it stands under", async () => {
+    const code = await postCode(POST_TOOL)
+    await writeFile(`${code}/tools/keep.ts`, KEEP_TOOL)
+    await writeFile(`${code}/roles/keeper.ts`, HELPED_SUPERVISOR)
+    await writeFile(`${code}/roles/aide.ts`, plainRole("aide", []))
+    await writeFile(`${code}/roles/noter.ts`, plainRole("noter", ["keep.note", "crew.start"]))
+    const reports: string[] = []
+    const { world, runtime, program, composed, under } = await composedOn(code, reports)
+    const opened = running(composed)
+    const app = new TextDecoder().decode(await world.files.read(opened.credential))
+    const daemon: Daemon = { under, socket: opened.socket, app, program, stop: () => runtime.dispose() }
+    const home = await homeOf(daemon)
+    const lead = await startUnder(daemon, "noter", home)
+    await rpc(daemon, "tendies.supervise", daemon.app, { tendy: lead, supervisors: ["keeper"] })
+    const token = tendyToken(daemon, 0)
+    const note = async (act: string): Promise<string> => {
+      const body = (await rpc(daemon, "tools.call", token, { call: "keep.note", input: { act } })).body as unknown as { readonly done: { readonly checked: readonly string[] } }
+      return body.done.checked[0]!
+    }
+    const startedHelper = JSON.parse(await note("start")) as Answer
+    const helper = startedBy(startedHelper)
+    const looked = JSON.parse(await note("look")) as Json
+    const listed = (await linesOf(daemon)).find((one) => one.id === helper)
+    const words = "aide is a helper keeper starts for the Tendies it supervises, so a Tendy or the person never starts it"
+    const byPerson = (await rpc(daemon, "tendies.start", daemon.app, { role: "aide", parent: lead, brief: "", machine: "local" })).body
+    const byTendy = (await rpc(daemon, "tools.call", token, { call: "crew.start", input: { role: "aide", brief: "" } })).body
+    const notAHelper = JSON.parse(await note("start-other")) as Answer
+    const ended = JSON.parse(await note("end")) as Json
+    const again = startedBy(JSON.parse(await note("start")) as Answer)
+    const endedLead = (await rpc(daemon, "tendies.end", daemon.app, { tendy: lead, why: "done" })).body
+    const left = (await linesOf(daemon)).map((one) => one.id)
+    await daemon.stop()
+    expect([helper !== null, looked, listed?.parent, listed?.role]).toEqual([true, [{ role: "aide", parent: lead, helping: "keeper" }], lead, "aide"])
+    expect([byPerson, byTendy]).toEqual([
+      { kind: "refused", refusal: { kind: { kind: "denied" }, why: words } },
+      { kind: "refused", refusal: { kind: { kind: "denied" }, why: words } },
+    ])
+    expect(notAHelper).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "keeper starts only the helpers its role lists, and noter is not one: it lists aide" } })
+    expect(ended).toEqual([{ kind: "done", done: { ended: helper } }])
+    expect([again !== null && again !== helper, endedLead, left]).toEqual([true, { kind: "done", done: { ended: lead } }, [home]])
+  })
+})
+
 const DEVBOX = "devbox" as MachineId
 const FAR_COMMAND = { helper: ["/stand-in/bun", "/stand-in/helper/main.ts"], daemon: ["/stand-in/bun", "/stand-in/daemon/main.ts"], log: "/stand-in/daemon.log" }
 const DONE_OUTPUT: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }

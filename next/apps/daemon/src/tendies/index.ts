@@ -35,7 +35,8 @@ import {
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/declare"
-import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
+import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote, type Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -57,7 +58,7 @@ export type TendiesOptions = {
   readonly program: ProgramName
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable">
   readonly runs: Pick<Runs, "launch" | "end" | "live">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
@@ -68,12 +69,13 @@ export type TendiesOptions = {
 
 export type Tendies = {
   readonly home: TendyId
-  start(start: TendyStart, by: Hand): Promise<Answer>
+  start(start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer>
   startFromHome(start: TendyStart, by: Hand, supervisors: readonly RoleId[]): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
   end(tendy: TendyId, by: Hand): Promise<Answer>
+  told(tendy: TendyId): Promise<Telling>
   supervise(picking: Supervising): Promise<Answer>
   pin(pinning: Pinning, by: Hand): Promise<Answer>
   unpin(tendy: TendyId, by: Hand): Promise<Answer>
@@ -110,6 +112,7 @@ type Live = {
   readonly routes: Routes | null
   readonly supervisors: readonly RoleId[]
   readonly worktree: string | null
+  readonly helping: RoleId | null
 }
 
 type Ended = {
@@ -126,7 +129,7 @@ type Ended = {
 
 type Kept = Live | Ended
 
-type Asked = { readonly kind: "here" } | { readonly kind: "home"; readonly supervisors: readonly RoleId[] }
+type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly supervisors: readonly RoleId[] }
 
 type Index = { readonly named: number; readonly ids: readonly TendyId[] }
 
@@ -159,12 +162,17 @@ const current: Decoder<Kept> = union<Kept>({
     routes: nullable(routes),
     supervisors: list(RoleId),
     worktree: nullable(text),
+    helping: nullable(RoleId),
   },
   ended: { id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), startedAt: atCodec, endedAt: atCodec, endedBy: hand, worktree: nullable(givenUp) },
 })
 
+const withWorktree = (value: unknown): unknown => (isRecord(value) && !("worktree" in value) ? { ...value, worktree: null } : value)
+
+const withHelping = (value: unknown): unknown => (isRecord(value) && value.kind === "live" && !("helping" in value) ? { ...value, helping: null } : value)
+
 const kept: Decoder<Kept> = {
-  decode: (value, where, refuse) => current.decode(isRecord(value) && !("worktree" in value) ? { ...value, worktree: null } : value, where, refuse),
+  decode: (value, where, refuse) => current.decode(withHelping(withWorktree(value)), where, refuse),
 }
 
 const index = struct<Index>({ named: whole, ids: list(TendyId) })
@@ -239,6 +247,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
       routes: null,
       supervisors: gardener.supervisedBy,
       worktree: null,
+      helping: null,
     }
     await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named: 0, ids: [home.id] }], [keyOf(home.id), home]]))
     return { kind: "opened", tendies: roster(options, [home], 0, report) }
@@ -304,6 +313,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     const role = registry().role(start.role)
     if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}`)
     if (role.supervises.length > 0) return refusal("denied", `${start.role} supervises, so it is picked with tendies.supervise and never worn by a Tendy`)
+    const starters = asked.kind === "here" && asked.helping !== null ? [] : startersOf(registry().roles().flatMap((info) => registry().role(info.id) ?? []), start.role)
+    if (starters.length > 0) return refusal("denied", helperStartWords(start.role, starters))
     const parent = asked.kind === "here" ? live(start.parent) : null
     if (parent !== null && !isLive(parent)) return parent.refusal
     if (start.machine !== machine) return refusal("unreachable", `${start.machine} is another machine; starting a Tendy there is not wired yet`)
@@ -368,6 +379,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
       routes: { home: spawn.route, on: spawn.route },
       supervisors: asked.kind === "here" ? role.supervisedBy : [...new Set(asked.supervisors)],
       worktree: null,
+      helping: asked.kind === "here" ? asked.helping : null,
     }
     launching.set(entry.id, entry)
     const checkout = await checkedOut(entry, place)
@@ -401,7 +413,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return done("started", entry.id)
   }
 
-  const start = (start: TendyStart, by: Hand): Promise<Answer> => started(start, by, { kind: "here" })
+  const start = (start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer> => started(start, by, { kind: "here", helping })
 
   const startFromHome = (start: TendyStart, by: Hand, supervisors: readonly RoleId[]): Promise<Answer> => started(start, by, { kind: "home", supervisors })
 
@@ -474,6 +486,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     if (entry.parent === null) return "Home's Tendy is never ended"
     if (by.kind === "person") return null
     if (by.kind === "tendy" && entry.startedBy.kind === "tendy" && entry.startedBy.tendy === by.tendy) return null
+    if (by.kind === "tend" && entry.helping !== null) return null
     return `${entry.name} may be ended by the person or by the Tendy that started it`
   }
 
@@ -482,9 +495,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     if (!isLive(entry)) return entry
     const denied = mayEnd(entry, by)
     if (denied !== null) return refused("denied", denied)
-    const under = [...alive(), ...elsewhere()].filter((one) => one.parent === tendy)
+    const under = [...alive(), ...elsewhere()].filter((one) => one.parent === tendy && one.helping === null)
     if (under.length > 0) return refused("invalid", `${entry.name} has Tendies under it that have not ended: ${under.map((one) => one.name).join(", ")}`)
     if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: end it once it has started`)
+    const helpers = alive().filter((one) => one.parent === tendy && one.helping !== null)
+    for (const helper of helpers) {
+      const helperEnded = await end(helper.id, { kind: "tend" })
+      if (helperEnded.kind === "refused") return refused("invalid", `${entry.name} was not ended: its helper ${helper.name} did not end (${helperEnded.refusal.why})`)
+    }
     ending.add(tendy)
     try {
       await relaunching.get(tendy)?.catch(() => undefined)
@@ -579,7 +597,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     await serial
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: null })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping })
+
+  const told = async (tendy: TendyId): Promise<Telling> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    const lines = await conversations.pages(tendy).personLines()
+    return { kind: "told", told: { brief: entry.brief === "" ? null : entry.brief, said: lines.map((one) => ({ line: one.line, answered: one.answered, at: one.at })) } }
+  }
 
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
@@ -601,6 +626,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,
     end,
+    told,
     supervise,
     pin,
     unpin,

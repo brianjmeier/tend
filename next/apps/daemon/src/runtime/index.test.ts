@@ -50,6 +50,7 @@ const composed = async (picks: Picks) => {
     end: async (_by, tendy) => done("ended", tendy),
     setting: () => null,
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
+    told: async () => ({ kind: "told", told: { brief: null, said: [] } }),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts }
