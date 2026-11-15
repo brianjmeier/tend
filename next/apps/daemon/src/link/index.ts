@@ -1,0 +1,612 @@
+import type { Hand } from "../../../../packages/protocol/src/answer"
+import { decodeWith, flag, json, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
+import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
+import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
+import type { Report } from "../scope/task"
+
+export type LinkState =
+  | { readonly kind: "dialing"; readonly since: At }
+  | { readonly kind: "connected"; readonly since: At }
+  | { readonly kind: "down"; readonly since: At; readonly why: string; readonly retryAt: At }
+  | { readonly kind: "signed-out"; readonly since: At; readonly why: string }
+
+export type MachineFault = { readonly machine: MachineId; readonly procedure: string; readonly reason: string; readonly waitMs: number | null }
+
+export type Forwarded = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "fault"; readonly fault: MachineFault }
+
+export type Frame = { readonly revision: number; readonly body: Json }
+
+export type Away = { readonly machine: MachineId; readonly since: At; readonly why: string }
+
+export type Link = {
+  state(): LinkState
+  watch(heard: (state: LinkState) => void, signal: AbortSignal): void
+  away(heard: (away: Away) => void, signal: AbortSignal): void
+  redial(): void
+  request(by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded>
+  frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
+}
+
+export type Served = {
+  call(by: Hand, procedure: string, input: Json, signal: AbortSignal): Promise<{ readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }>
+  frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
+}
+
+export type LinkCredential = { line(): string; proves(said: Uint8Array): boolean }
+
+export const PING_AFTER_MS = 15_000
+export const PING_WAIT_MS = 15_000
+export const PING_LIMIT_MS = PING_AFTER_MS + PING_WAIT_MS
+export const REDIAL_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
+export const AWAY_AFTER_MS = 10 * 60_000
+export const BULK_AT = 256 * 1024
+export const PROVE_WAIT_MS = 10_000
+const KEPT = 4096
+
+type ToFar =
+  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json; readonly person: boolean }
+  | { readonly kind: "cancel"; readonly id: string }
+  | { readonly kind: "ping" }
+  | { readonly kind: "from"; readonly revision: number }
+
+type FromFar =
+  | { readonly kind: "answer"; readonly id: string; readonly value: Json }
+  | { readonly kind: "failed"; readonly id: string; readonly why: string }
+  | { readonly kind: "pong" }
+  | { readonly kind: "frame"; readonly revision: number; readonly body: Json }
+
+const toFar = union<ToFar>({
+  call: { id: text, procedure: text, input: json, person: flag },
+  cancel: { id: text },
+  ping: {},
+  from: { revision: whole },
+})
+
+const fromFar = union<FromFar>({
+  answer: { id: text, value: json },
+  failed: { id: text, why: text },
+  pong: {},
+  frame: { revision: whole, body: json },
+})
+
+const encoder = new TextEncoder()
+
+const encoded = (message: ToFar | FromFar): Uint8Array => encoder.encode(`${JSON.stringify(message)}\n`)
+
+const PING = encoded({ kind: "ping" })
+const PONG = encoded({ kind: "pong" })
+
+type Lines = { push(bytes: Uint8Array): string[] }
+
+const lines = (): Lines => {
+  const decoder = new TextDecoder()
+  let held = ""
+  return {
+    push: (bytes) => {
+      held += decoder.decode(bytes, { stream: true })
+      const whole = held.split("\n")
+      held = whole.pop() ?? ""
+      return whole
+    },
+  }
+}
+
+const parsed = <T>(decoder: Decoder<T>, line: string): T | null => {
+  try {
+    const read = decodeWith(decoder, JSON.parse(line))
+    return read.kind === "decoded" ? read.value : null
+  } catch {
+    return null
+  }
+}
+
+const stamp = (ms: number): At => new Date(ms).toISOString()
+
+const redialAfter = (tries: number): number => REDIAL_MS[Math.min(tries, REDIAL_MS.length - 1)] ?? 30_000
+
+const owned = (report: Report, what: string) => (error: unknown): void => report(what, error)
+
+const letGo = (channel: Channel, reader: ReadableStreamDefaultReader<Uint8Array>, report: Report, what: string): void => {
+  void reader.cancel().catch(owned(report, `${what}: its reader would not cancel`))
+  void channel.outgoing.close().catch(owned(report, `${what} would not close`))
+}
+
+const readOr = async (reader: ReadableStreamDefaultReader<Uint8Array>): Promise<Uint8Array | null> => {
+  try {
+    const read = await reader.read()
+    return read.done ? null : read.value
+  } catch {
+    return null
+  }
+}
+
+const whyOf = (machine: MachineId, fault: LinkFault): string => {
+  if (fault.kind === "signed-out") return `the sign-in to ${machine} has run out; sign in to ${machine} again`
+  if (fault.kind === "refused") return `${machine} refused the connection: ${fault.why}`
+  return `no connection to ${machine} could be opened`
+}
+
+const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+
+export const mintLinkCredential = (world: Pick<World, "random">): LinkCredential => {
+  const secret = new Uint8Array(32)
+  world.random.fill(secret)
+  const line = hex(secret)
+  const expected = encoder.encode(line)
+  return {
+    line: () => line,
+    proves: (said) => {
+      let differs = said.length ^ expected.length
+      for (let at = 0; at < expected.length; at += 1) differs |= (expected[at] ?? 0) ^ (said[at] ?? 0)
+      return differs === 0
+    },
+  }
+}
+
+type Pending = { readonly procedure: string; readonly line: Uint8Array; readonly settle: (answer: Forwarded) => void }
+
+type Wire = { readonly channel: Channel; readonly reader: ReadableStreamDefaultReader<Uint8Array>; readonly said: Lines; spoke: boolean }
+
+export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Link => {
+  const { clock, ids } = world
+  const proof = encoder.encode(`${credential.line()}\n`)
+  const stoppedWhy = `the link to ${machine} was stopped`
+  const watchers = new Set<(state: LinkState) => void>()
+  const awayWatchers = new Set<(away: Away) => void>()
+  const pending = new Map<string, Pending>()
+  const unsentCancels: string[] = []
+  let current: LinkState = { kind: "dialing", since: stamp(clock.now()) }
+  let wire: Wire | null = null
+  let dialing = false
+  let heardAt = clock.now()
+  let pingSent: number | null = null
+  let retryAt: number | null = null
+  let tick: unknown = null
+  let awayTimer: unknown = null
+  let awayReported = false
+  let lostSince: number | null = null
+  let lastWhy = ""
+  let tries = 0
+
+  const become = (next: LinkState): void => {
+    current = next
+    for (const heard of [...watchers]) heard(next)
+  }
+
+  const disarm = (): void => {
+    if (tick !== null) clock.clearTimeout(tick)
+    tick = null
+  }
+
+  const arm = (atMs: number, fire: () => void): void => {
+    disarm()
+    tick = clock.setTimeout(() => {
+      tick = null
+      fire()
+    }, atMs - clock.now())
+  }
+
+  const disarmAway = (): void => {
+    if (awayTimer !== null) clock.clearTimeout(awayTimer)
+    awayTimer = null
+  }
+
+  const armAway = (): void => {
+    if (awayTimer !== null || awayReported || lostSince === null) return
+    const since = lostSince
+    awayTimer = clock.setTimeout(() => {
+      awayTimer = null
+      awayReported = true
+      for (const heard of [...awayWatchers]) heard({ machine, since: stamp(since), why: lastWhy })
+    }, since + AWAY_AFTER_MS - clock.now())
+  }
+
+  const fault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine, procedure, reason, waitMs } })
+
+  const faultAll = (reason: string, waitMs: number | null): void => {
+    const waiting = [...pending.values()]
+    pending.clear()
+    for (const call of waiting) call.settle(fault(call.procedure, reason, waitMs))
+  }
+
+  const lane = `the control lane to ${machine}`
+
+  const drop = (on: Wire): void => {
+    void on.reader.cancel().catch(owned(report, `${lane}: its reader would not cancel`))
+  }
+
+  const sendOn = (on: Wire, bytes: Uint8Array): void => {
+    void on.channel.outgoing.send(bytes).then(
+      (sent) => { if (sent.kind !== "sent") drop(on) },
+      (error: unknown) => {
+        report(`a send on ${lane} failed`, error)
+        drop(on)
+      },
+    )
+  }
+
+  const redialNow = (): void => {
+    void dial().catch(owned(report, `dialing ${machine} failed`))
+  }
+
+  const schedule = (): void => {
+    if (wire === null) return
+    if (pingSent === null) arm(heardAt + PING_AFTER_MS, ping)
+    else arm(pingSent + PING_WAIT_MS, silent)
+  }
+
+  const ping = (): void => {
+    if (wire === null) return
+    pingSent = clock.now()
+    sendOn(wire, PING)
+    schedule()
+  }
+
+  const failed = (why: string, signedOut: boolean): void => {
+    const was = wire
+    wire = null
+    if (was !== null) letGo(was.channel, was.reader, report, lane)
+    pingSent = null
+    disarm()
+    const now = clock.now()
+    lostSince ??= now
+    lastWhy = why
+    armAway()
+    if (signedOut) {
+      retryAt = null
+      become({ kind: "signed-out", since: stamp(now), why })
+      faultAll(why, null)
+      return
+    }
+    const next = now + redialAfter(tries)
+    tries += 1
+    retryAt = next
+    become({ kind: "down", since: stamp(lostSince), why, retryAt: stamp(next) })
+    faultAll(why, next - now)
+    arm(next, redialNow)
+  }
+
+  const silent = (): void => {
+    if (wire === null) return
+    const seconds = PING_WAIT_MS / 1000
+    failed(
+      wire.spoke
+        ? `${machine} went silent: nothing came back within ${seconds} s of a ping`
+        : `${machine} took the connection but its daemon did not answer within ${seconds} s`,
+      false,
+    )
+  }
+
+  const connected = (on: Wire): void => {
+    on.spoke = true
+    tries = 0
+    lostSince = null
+    retryAt = null
+    awayReported = false
+    disarmAway()
+    become({ kind: "connected", since: stamp(clock.now()) })
+    for (const id of unsentCancels.splice(0)) sendOn(on, encoded({ kind: "cancel", id }))
+    for (const call of pending.values()) sendOn(on, call.line)
+  }
+
+  const heard = (on: Wire, bytes: Uint8Array): void => {
+    if (on !== wire) return
+    heardAt = clock.now()
+    pingSent = null
+    if (!on.spoke) connected(on)
+    for (const line of on.said.push(bytes)) {
+      const message = parsed(fromFar, line)
+      if (message !== null && (message.kind === "answer" || message.kind === "failed")) {
+        const call = pending.get(message.id)
+        pending.delete(message.id)
+        if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value } : fault(call.procedure, message.why, null))
+      }
+    }
+    schedule()
+  }
+
+  const lost = (on: Wire): void => {
+    if (on !== wire) return
+    if (!on.spoke) {
+      failed(`${machine} let the connection go before its daemon answered: nothing is serving there`, false)
+      return
+    }
+    wire = null
+    pingSent = null
+    disarm()
+    lostSince ??= clock.now()
+    redialNow()
+  }
+
+  const listen = async (on: Wire): Promise<void> => {
+    let bytes = await readOr(on.reader)
+    while (bytes !== null) {
+      heard(on, bytes)
+      bytes = await readOr(on.reader)
+    }
+    lost(on)
+  }
+
+  const dial = async (): Promise<void> => {
+    if (life.aborted || wire !== null || dialing) return
+    dialing = true
+    disarm()
+    if (current.kind !== "dialing") become({ kind: "dialing", since: stamp(clock.now()) })
+    const opened = await pipe.open(machine, "control", life).catch(() => null)
+    dialing = false
+    if (opened === null || life.aborted) {
+      if (opened !== null && opened.kind === "opened") void opened.channel.outgoing.close().catch(owned(report, `${lane} would not close`))
+      return
+    }
+    if (opened.kind !== "opened") {
+      failed(whyOf(machine, opened), opened.kind === "signed-out")
+      return
+    }
+    const fresh: Wire = { channel: opened.channel, reader: opened.channel.incoming.getReader(), said: lines(), spoke: false }
+    wire = fresh
+    heardAt = clock.now()
+    pingSent = clock.now()
+    schedule()
+    void listen(fresh).catch(owned(report, `listening on ${lane} failed`))
+    sendOn(fresh, proof)
+    sendOn(fresh, PING)
+  }
+
+  const overBulk = async (procedure: string, id: string, line: Uint8Array, signal: AbortSignal | null): Promise<Forwarded> => {
+    const both = AbortSignal.any(signal === null ? [life] : [life, signal])
+    const dropped = (): Forwarded => {
+      if (life.aborted) return fault(procedure, stoppedWhy, null)
+      if (signal !== null && signal.aborted) throw signal.reason
+      return fault(procedure, `the bulk connection to ${machine} dropped before ${procedure} was answered`, null)
+    }
+    const opened = await pipe.open(machine, "bulk", both).catch(() => null)
+    if (opened === null) return dropped()
+    if (opened.kind !== "opened") return fault(procedure, whyOf(machine, opened), null)
+    const { channel } = opened
+    const reader = channel.incoming.getReader()
+    const onAbort = (): void => {
+      void channel.outgoing.send(encoded({ kind: "cancel", id })).then(() => letGo(channel, reader, report, `the bulk lane to ${machine}`), owned(report, `a cancel on the bulk lane to ${machine} failed`))
+    }
+    both.addEventListener("abort", onAbort, { once: true })
+    const said = lines()
+    let answer: Forwarded | null = null
+    try {
+      await channel.outgoing.send(proof)
+      await channel.outgoing.send(line)
+      let bytes = await readOr(reader)
+      while (bytes !== null && answer === null) {
+        const message = said.push(bytes).map((each) => parsed(fromFar, each)).find((each) => (each?.kind === "answer" || each?.kind === "failed") && each.id === id)
+        if (message?.kind === "answer") answer = { kind: "answered", value: message.value }
+        if (message?.kind === "failed") answer = fault(procedure, message.why, null)
+        bytes = answer === null ? await readOr(reader) : null
+      }
+    } finally {
+      both.removeEventListener("abort", onAbort)
+    }
+    if (both.aborted) return dropped()
+    letGo(channel, reader, report, `a lane to ${machine}`)
+    return answer ?? dropped()
+  }
+
+  const request = (by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> => {
+    if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+    if (life.aborted) return Promise.resolve(fault(procedure, stoppedWhy, null))
+    if (current.kind === "signed-out") return Promise.resolve(fault(procedure, current.why, null))
+    if (current.kind === "down") return Promise.resolve(fault(procedure, current.why, retryAt === null ? null : Math.max(0, retryAt - clock.now())))
+    const id = ids.mint()
+    const line = encoded({ kind: "call", id, procedure, input, person: by.kind === "person" })
+    if (line.length >= BULK_AT) return overBulk(procedure, id, line, signal)
+    return new Promise<Forwarded>((resolve, reject) => {
+      const onAbort = (): void => {
+        if (!pending.delete(id)) return
+        if (wire !== null && wire.spoke) sendOn(wire, encoded({ kind: "cancel", id }))
+        else unsentCancels.push(id)
+        reject(signal?.reason)
+      }
+      pending.set(id, {
+        procedure,
+        line,
+        settle: (answer) => {
+          signal?.removeEventListener("abort", onAbort)
+          resolve(answer)
+        },
+      })
+      signal?.addEventListener("abort", onAbort, { once: true })
+      if (wire !== null && wire.spoke) sendOn(wire, line)
+    })
+  }
+
+  async function* frames(from: number, signal: AbortSignal): AsyncIterable<Frame> {
+    const both = AbortSignal.any([life, signal])
+    let at = from
+    let quiet = 0
+    while (!both.aborted) {
+      const opened = await pipe.open(machine, "streams", both).catch(() => null)
+      let heardAny = false
+      if (opened !== null && opened.kind === "opened") {
+        const { channel } = opened
+        const reader = channel.incoming.getReader()
+        const onAbort = (): void => letGo(channel, reader, report, `a lane to ${machine}`)
+        both.addEventListener("abort", onAbort, { once: true })
+        try {
+          await channel.outgoing.send(proof)
+          await channel.outgoing.send(encoded({ kind: "from", revision: at }))
+          const said = lines()
+          let bytes = await readOr(reader)
+          while (bytes !== null) {
+            heardAny = true
+            for (const line of said.push(bytes)) {
+              const message = parsed(fromFar, line)
+              if (message !== null && message.kind === "frame" && message.revision > at) {
+                at = message.revision
+                yield { revision: message.revision, body: message.body }
+              }
+            }
+            bytes = await readOr(reader)
+          }
+        } finally {
+          both.removeEventListener("abort", onAbort)
+          letGo(channel, reader, report, `a lane to ${machine}`)
+        }
+      }
+      quiet = heardAny ? 0 : quiet + 1
+      if (quiet > 0) await sleep(clock, redialAfter(quiet - 1), both).catch(() => undefined)
+    }
+  }
+
+  const stop = (): void => {
+    disarm()
+    disarmAway()
+    const was = wire
+    wire = null
+    if (was !== null) letGo(was.channel, was.reader, report, lane)
+    faultAll(stoppedWhy, null)
+    watchers.clear()
+    awayWatchers.clear()
+  }
+
+  life.addEventListener("abort", stop, { once: true })
+  redialNow()
+
+  return {
+    state: () => current,
+    watch: (heardBy, signal) => {
+      watchers.add(heardBy)
+      signal.addEventListener("abort", () => watchers.delete(heardBy), { once: true })
+    },
+    away: (heardBy, signal) => {
+      awayWatchers.add(heardBy)
+      signal.addEventListener("abort", () => awayWatchers.delete(heardBy), { once: true })
+    },
+    redial: () => {
+      if (life.aborted) return
+      if (wire === null && !dialing) {
+        tries = 0
+        redialNow()
+      }
+      if (wire !== null && wire.spoke && pingSent === null) ping()
+    },
+    request,
+    frames,
+  }
+}
+
+type Kept =
+  | { readonly kind: "running"; readonly waiting: Set<Outgoing>; readonly stop: AbortController }
+  | { readonly kind: "done"; readonly line: Uint8Array }
+
+export const serveLink = async (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock">, report: Report, life: AbortSignal): Promise<void> => {
+  const { clock } = world
+  const calls = new Map<string, Kept>()
+  const done: string[] = []
+  const lanes = new Set<Promise<void>>()
+  const machineHand: Hand = { kind: "machine", machine: from }
+
+  const finish = (id: string, stop: AbortController, answered: { readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }): void => {
+    const kept = calls.get(id)
+    if (stop.signal.aborted || kept === undefined || kept.kind !== "running") return
+    const line = encoded(answered.kind === "answered" ? { kind: "answer", id, value: answered.value } : { kind: "failed", id, why: answered.why })
+    calls.set(id, { kind: "done", line })
+    done.push(id)
+    for (const old of done.splice(0, Math.max(0, done.length - KEPT))) calls.delete(old)
+    for (const near of kept.waiting) void near.send(line).catch(owned(report, `an answer to ${from} could not be sent`))
+  }
+
+  const callIn = (message: Extract<ToFar, { kind: "call" }>, near: Outgoing): void => {
+    const kept = calls.get(message.id)
+    if (kept?.kind === "done") {
+      void near.send(kept.line).catch(owned(report, `an answer to ${from} could not be sent`))
+      return
+    }
+    if (kept?.kind === "running") {
+      kept.waiting.add(near)
+      return
+    }
+    const stop = new AbortController()
+    calls.set(message.id, { kind: "running", waiting: new Set([near]), stop })
+    const by = message.person ? ({ kind: "person" } as const) : machineHand
+    served.call(by, message.procedure, message.input, stop.signal).then(
+      (answered) => finish(message.id, stop, answered),
+      (error: unknown) => finish(message.id, stop, { kind: "failed", why: error instanceof Error ? error.message : String(error) }),
+    )
+  }
+
+  const cancelIn = (id: string): void => {
+    const kept = calls.get(id)
+    if (kept?.kind !== "running") return
+    calls.delete(id)
+    kept.stop.abort()
+  }
+
+  const pump = async (near: Outgoing, revision: number, signal: AbortSignal): Promise<void> => {
+    for await (const frame of served.frames(revision, signal)) {
+      const sent = await near.send(encoded({ kind: "frame", revision: frame.revision, body: frame.body }))
+      if (sent.kind !== "sent" || signal.aborted) return
+    }
+  }
+
+  const answerLane = async ({ lane, channel }: FarEnd): Promise<void> => {
+    const reader = channel.incoming.getReader()
+    const end = (): void => { void reader.cancel().catch(owned(report, `a lane from ${from}: its reader would not cancel`)) }
+    life.addEventListener("abort", end, { once: true })
+    let proving: unknown = clock.setTimeout(end, PROVE_WAIT_MS)
+    const streaming = new AbortController()
+    const said = lines()
+    let proved = false
+    let streamed = false
+    const take = (line: string): boolean => {
+      if (!proved) {
+        proved = credential.proves(encoder.encode(line))
+        clock.clearTimeout(proving)
+        proving = null
+        return proved
+      }
+      const message = parsed(toFar, line)
+      if (message === null) return true
+      if (lane === "streams") {
+        if (message.kind === "from" && !streamed) {
+          streamed = true
+          void pump(channel.outgoing, message.revision, streaming.signal).catch(owned(report, `streaming to ${from} failed`))
+        }
+        return true
+      }
+      if (message.kind === "ping") void channel.outgoing.send(PONG).catch(owned(report, `a pong to ${from} could not be sent`))
+      if (message.kind === "call") callIn(message, channel.outgoing)
+      if (message.kind === "cancel") cancelIn(message.id)
+      return true
+    }
+    let bytes = await readOr(reader)
+    let keep = true
+    while (bytes !== null && keep) {
+      keep = said.push(bytes).every(take)
+      bytes = keep ? await readOr(reader) : null
+    }
+    if (proving !== null) clock.clearTimeout(proving)
+    life.removeEventListener("abort", end)
+    streaming.abort()
+    for (const kept of calls.values()) {
+      if (kept.kind === "running") kept.waiting.delete(channel.outgoing)
+    }
+    letGo(channel, reader, report, `a ${lane} lane from ${from}`)
+  }
+
+  const reader = ends.getReader()
+  const stopAll = (): void => {
+    void reader.cancel().catch(owned(report, `the lanes from ${from} would not stop`))
+    for (const kept of calls.values()) {
+      if (kept.kind === "running") kept.stop.abort()
+    }
+    calls.clear()
+  }
+  life.addEventListener("abort", stopAll, { once: true })
+  if (life.aborted) stopAll()
+  let next = await reader.read().catch(() => ({ done: true, value: undefined }) as const)
+  while (!next.done) {
+    const answered = answerLane(next.value)
+    lanes.add(answered)
+    void answered.finally(() => lanes.delete(answered)).catch(owned(report, `a lane from ${from} failed`))
+    next = await reader.read().catch(() => ({ done: true, value: undefined }) as const)
+  }
+  await Promise.all([...lanes])
+  life.removeEventListener("abort", stopAll)
+}
