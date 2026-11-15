@@ -6,6 +6,10 @@
     "path": [],
     "value": false
   },
+  "settings.secret": {
+    "id": "calendar.token",
+    "value": "made-up-words"
+  },
   "machines.links": {},
   "machines.press": {
     "machine": "devbox",

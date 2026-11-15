@@ -19,6 +19,12 @@
       "written": "agents.sound"
     }
   },
+  "settings.secret": {
+    "kind": "done",
+    "done": {
+      "kept": "calendar.token"
+    }
+  },
   "machines.links": [
     {
       "machine": "devbox",

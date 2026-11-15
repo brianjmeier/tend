@@ -8,7 +8,7 @@ import type { BoardEdit, Template } from "./garden-template"
 import { ActionId, AskId, CheckId, PageId, RegionId, RoleId, ThreadId, TendyId } from "./ids"
 import { landing } from "./landing"
 import { machineLink, machinePress, machineReports, memoryFloor, storageLine } from "./machines"
-import { listedSetting, settingChoice } from "./settings"
+import { listedSetting, secretGiving, settingChoice } from "./settings"
 import { workState } from "./state"
 import { roleInfo, tendyLine } from "./tendies"
 import { pageBody, subject, view, type Subject } from "./view"
@@ -156,6 +156,7 @@ const procedure = <I, A>(input: Decoder<I>, answer: Decoder<A>): Procedure<I, A>
 export const PROCEDURES = {
   "settings.list": procedure(noInput, list(listedSetting)),
   "settings.write": procedure(settingChoice, answer),
+  "settings.secret": procedure(secretGiving, answer),
   "machines.links": procedure(noInput, list(machineLink)),
   "machines.press": procedure(machinePress, answer),
   "memory.configure": procedure(memoryFloor, doneCodec),

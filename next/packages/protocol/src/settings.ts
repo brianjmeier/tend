@@ -1,4 +1,4 @@
-import { flag, isRecord, json, list, struct, text, union, type Json } from "./decode"
+import { flag, isRecord, json, list, nullable, struct, text, union, type Json } from "./decode"
 import { SettingId, TendyId } from "./ids"
 
 export type Control =
@@ -44,3 +44,7 @@ export const listedSetting = struct<ListedSetting>({ setting, chosen: flag })
 export type SettingChoice = { readonly tendy: TendyId; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 
 export const settingChoice = struct<SettingChoice>({ tendy: TendyId, id: SettingId, path: list(text), value: json })
+
+export type SecretGiving = { readonly id: SettingId; readonly value: string | null }
+
+export const secretGiving = struct<SecretGiving>({ id: SettingId, value: nullable(text) })

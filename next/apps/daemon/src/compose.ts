@@ -302,6 +302,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("roles.list", "app", async () => registry().roles()),
       procedure("settings.list", "app", async () => settings.listed(roster.home).map(onWire)),
       procedure("tendies.settings", "app", async (input) => (getTendy(roster.roster(), input.tendy) === null ? [] : settings.listed(input.tendy).map(onWire))),
+      procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
       procedure("settings.write", "app", async (input) => {
         const listed = roster.roster().entries
         if (getTendy(roster.roster(), input.tendy) === null) return refused({ kind: "unknown", closest: closest(input.tendy, listed.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`)

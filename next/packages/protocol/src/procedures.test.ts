@@ -84,6 +84,16 @@ describe("the procedures the acceptance run drives", () => {
     ])
   })
 
+  test("a secret is given by its id and its words, or null to clear it, and answers as every call does", () => {
+    const secret = PROCEDURES["settings.secret"]
+    expect(decodes(decodeWith(secret.input, { id: "hours.token", value: "words" }))).toBe(true)
+    expect(decodes(decodeWith(secret.input, { id: "hours.token", value: null }))).toBe(true)
+    expect(decodes(decodeWith(secret.input, { id: "hours.token" }))).toBe(false)
+    expect(decodes(decodeWith(secret.input, { id: "hours.token", value: 4 }))).toBe(false)
+    expect(decodes(decodeWith(secret.input, { tendy: "t-home", id: "hours.token", value: "words" }))).toBe(false)
+    expect(decodes(decodeWith(secret.answer, { kind: "done", done: { kept: "hours.token" } }))).toBe(true)
+  })
+
   test("a Tendy's hosting names the model and effort it runs on, each null when it never launched", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", identityRevision: 0, alive: true, role: "builder", pinned: null, ladders: [], worktree: false, supervised: false }
