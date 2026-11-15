@@ -391,13 +391,16 @@ an Opus builder, then reviewed, run for real and fixed before its commit.
 |---|---|---|
 | `state` | Landed | The real lock and files, in its tests |
 | `registry`, `loader` | Landed | A real daemon reloads an edited tool without a restart (`next/tests/tracer/reload.test.ts`) |
-| `admission` | Landed; one shared function with the SDK's bench comes with `runtime` | |
+| `admission` | Landed, as one rule in the SDK that the fake garden and the daemon share | |
 | `gate` | Landed | |
 | `worktrees`, the git adapter of `repo` | Landed | Real git in its tests; a real clone over https |
 | Tools: `push`, `tunnels`, `tickets` | Landed | Made-up fixtures only |
 | Tool: `github` | Landed | Read this repository's open pull requests from GitHub twice: 7 requests, then 2 |
-| `runtime`, `turns`, `link`, tool `safety-rules` | Being built | |
-| Tools: `pr`, `databases`, `messages`, `board`, `tendy` | Not started | |
+| `runtime` | Landed: every call goes admit, gate, tool; stores on the state document | A real daemon is stopped and started again and a new Builder reads what the last one stored; a second daemon on the folder is refused (`next/tests/tracer/restart.test.ts`) |
+| `turns` | Landed beside the tracer's thin slice. The daemon's switch onto it is being built | A stand-in program only, until the switch |
+| `link` | Landed | Both ends over the fake pipe only: the real ssh pipe is step 2 |
+| Tools: `safety-rules`, `messages`, `board`, `tendy`, `pr` (reads and gates) | Being built | |
+| Tools: `pr` (writes, merge rules), `databases` | Not started. `databases` needs Docker and the Supabase CLI to be checked for real, which waits for a devbox run | |
 | Program adapters (pi, codex, opencode), `models` | Not started. Only recorded traffic can check them: tests run on the Claude subscription alone | |
 
 Limits each module is known to have. None blocks step 2; each is fixed by
@@ -414,7 +417,10 @@ the module named, or put to Brian.
 | `tickets` | Fixtures are hand-written, not recorded. Whether Linear takes a ticket's identifier as `relatedIssueId` needs one real call. |
 | `tunnels` | A tunnel is not closed when the Tendy that opened it ends. |
 | `github` | Reads the first 100 labels, comments and threads of a pull request. Its request budget is not shared with `pr`, because each tool has its own store: decided when `pr` is briefed. |
-| SDK bench | A tool's test cannot reach the bench's fake network, or script what `push` and `squash` answer. Fixed once `runtime` lands. |
+| `runtime` | A write to the state document that fails ends the call as unreachable; it is not kept and tried again. A start made once can start twice if the daemon dies between the start and keeping its key. A tool's `ended` runs only for tools some role picks. A ruling that asks the person is answered as unreachable until asks exist. A request that hangs up does not cancel its call yet. |
+| `turns` | Paging reads the whole rows file once per Tendy, because the files port has no ranged read. The cache of read transcripts is never trimmed. No program switch or compaction on request (they come with `models`). |
+| `link` | No slow, busy or updating state. A large request is not sent again after a reconnect. A line that does not decode is dropped without a trace. After it has proved itself a lane may send a line of any size. The near end says whether the person asked, and the far end believes it: both machines are the person's. |
+| SDK bench | A tool's test cannot script what `push` and `squash` answer. |
 
 ## The app, slice by slice
 
