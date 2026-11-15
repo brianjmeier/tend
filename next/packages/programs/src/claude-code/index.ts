@@ -2,7 +2,7 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { ownCall } from "./hook"
-import { launchArgs, launchEnv, refusal, serverName, toolsAt, versionRefusal } from "./launch"
+import { launchArgs, launchEnv, pluginFiles, refusal, serverName, toolsAt, versionRefusal } from "./launch"
 import { runningOver } from "./running"
 import { translate } from "./translate"
 
@@ -19,11 +19,22 @@ const printedVersion = async (world: World, options: ClaudeCodeOptions, plan: La
   return versionRefusal(new TextDecoder().decode(ran.stdout))
 }
 
+const skillsWritten = async (world: World, plan: LaunchPlan): Promise<LaunchRefusal | null> => {
+  for (const [path, body] of pluginFiles(plan)) {
+    try {
+      await world.files.writeAtomic(path, new TextEncoder().encode(body))
+    } catch (error) {
+      return { kind: "missing", why: `the skills could not be written to ${path}: ${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+  return null
+}
+
 export const claudeCode = (world: World, options: ClaudeCodeOptions): Program => ({
   name: CLAUDE_CODE,
   can: () => CAN,
   launch: async (plan, signal): Promise<Launch> => {
-    const refused = refusal(CAN, plan) ?? (await printedVersion(world, options, plan, signal))
+    const refused = refusal(CAN, plan) ?? (await printedVersion(world, options, plan, signal)) ?? (await skillsWritten(world, plan))
     if (refused !== null) return refused
     const server = serverName(world.random)
     const started = await world.processes.pipe({

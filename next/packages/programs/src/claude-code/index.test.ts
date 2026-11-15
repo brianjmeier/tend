@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { ModelId } from "../../../protocol/src/index"
+import { ModelId, SkillName } from "../../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../../world/src/fake"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
@@ -142,6 +142,39 @@ describe("Claude Code launched through the world", () => {
     expect(launch.kind).toBe("running")
     const listed = await Promise.all(["/work/tendy", "/Users/person/.claude"].map((folder) => w.files.list(folder)))
     expect(listed).toEqual([[], []])
+  })
+
+  test("a launch with skills writes them as a plugin in the run's folder and points Claude Code at it", async () => {
+    const w = fakeWorld(FAKE_START)
+    w.processes.script(EXECUTABLE, { kind: "runs" })
+    printing(w, "2.1.300")
+    const skills = [{ name: SkillName.spelled("gardening"), body: "Tend the garden." }, { name: SkillName.spelled("a.b_c-2"), body: "Second." }]
+    const launch = await claudeCode(w.world, { executable: EXECUTABLE }).launch({ ...plan(), skills }, new AbortController().signal)
+    expect(launch.kind).toBe("running")
+    const read = async (path: string): Promise<string> => new TextDecoder().decode(await w.files.read(`/runs/run-1/claude-code/${path}`))
+    expect([await read(".claude-plugin/plugin.json"), await read("skills/gardening/SKILL.md"), await read("skills/a.b_c-2/SKILL.md")]).toEqual(['{"name":"tend"}', "Tend the garden.", "Second."])
+    const args = w.processes.ran().find((one) => one.args[0] === "-p")!.args
+    expect(args.slice(args.indexOf("--plugin-dir"), args.indexOf("--plugin-dir") + 2)).toEqual(["--plugin-dir", "/runs/run-1/claude-code"])
+  })
+
+  test("a launch with no skills names no plugin folder and writes nothing in the run's folder", async () => {
+    const w = fakeWorld(FAKE_START)
+    w.processes.script(EXECUTABLE, { kind: "runs" })
+    printing(w, "2.1.300")
+    await w.files.createDirAll("/runs/run-1")
+    const launch = await claudeCode(w.world, { executable: EXECUTABLE }).launch(plan(), new AbortController().signal)
+    expect(launch.kind).toBe("running")
+    expect([await w.files.list("/runs/run-1"), w.processes.ran().find((one) => one.args[0] === "-p")!.args.includes("--plugin-dir")]).toEqual([[], false])
+  })
+
+  test("skills that cannot be written refuse the launch, naming the file, and the program never starts", async () => {
+    const w = fakeWorld(FAKE_START)
+    w.processes.script(EXECUTABLE, { kind: "runs" })
+    printing(w, "2.1.300")
+    await w.files.writeAtomic("/runs/run-1/claude-code", new TextEncoder().encode("in the way"))
+    const launch = await claudeCode(w.world, { executable: EXECUTABLE }).launch({ ...plan(), skills: [{ name: SkillName.spelled("gardening"), body: "Tend the garden." }] }, new AbortController().signal)
+    expect([launch.kind, launch.kind === "missing" && launch.why.includes("/runs/run-1/claude-code/")]).toEqual(["missing", true])
+    expect(w.processes.ran().some((one) => one.args[0] === "-p")).toBe(false)
   })
 
   test("reads each of Claude Code's own calls for the gate", () => {

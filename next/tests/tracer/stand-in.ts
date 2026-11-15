@@ -25,7 +25,7 @@ type Server = {
 
 const VERSION = "2.1.300 (Claude Code)"
 const SWITCHES = new Set(["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions"])
-const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings"])
+const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir"])
 const REQUIRED = ["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
 const SHELF = /^put (.+) on the shelf$/i
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i

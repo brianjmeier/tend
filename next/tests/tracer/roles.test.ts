@@ -21,6 +21,7 @@ type Seen = {
   readonly asked: string
   readonly safety: Sent
   readonly launches: readonly string[]
+  readonly skill: string
 }
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
@@ -65,6 +66,8 @@ const ran = async (root: string): Promise<Seen> => {
     const asked = await turn('ask the person "Shall I go on?"')
     const token = await readFile(`${work}/token`, "utf8")
     const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety", brief: "judge the garden" } })
+    const args = (await readFile(`${work}/args`, "utf8")).split("\n")
+    const plugin = args[args.indexOf("--plugin-dir") + 1]!
     const seen: Seen = {
       roles,
       settings,
@@ -76,6 +79,7 @@ const ran = async (root: string): Promise<Seen> => {
       asked,
       safety,
       launches: (await readFile(`${work}/conversations`, "utf8")).trim().split("\n"),
+      skill: args.includes("--plugin-dir") ? await readFile(`${plugin}/skills/gardening/SKILL.md`, "utf8") : "",
     }
     daemon.kill("SIGTERM")
     await daemon.exited
@@ -104,6 +108,10 @@ describe("the tracer: the Gardener and Safety are the real roles of a daemon on 
 
   test("words to Home launch its program once, however many turns follow", () => {
     expect(seen.launches.length).toBe(1)
+  })
+
+  test("its launch carries the Gardener's skill, where the program reads skills from", () => {
+    expect(seen.skill).toContain("You are the Tendy of Home")
   })
 
   test("with no rules file chosen, Home's own command is refused naming the setting, and does not run", () => {

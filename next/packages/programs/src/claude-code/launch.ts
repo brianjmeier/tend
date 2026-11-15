@@ -38,6 +38,21 @@ const resumed = (plan: LaunchPlan): readonly string[] => {
   return ["--resume", plan.resume.token]
 }
 
+export const PLUGIN_MANIFEST = '{"name":"tend"}'
+
+export const pluginFolder = (plan: LaunchPlan): string | null => (plan.skills.length === 0 ? null : `${plan.folder}/claude-code`)
+
+export const pluginFiles = (plan: LaunchPlan): readonly (readonly [string, string])[] => {
+  const folder = pluginFolder(plan)
+  if (folder === null) return []
+  return [[`${folder}/.claude-plugin/plugin.json`, PLUGIN_MANIFEST], ...plan.skills.map((skill): readonly [string, string] => [`${folder}/skills/${skill.name}/SKILL.md`, skill.body])]
+}
+
+const plugged = (plan: LaunchPlan): readonly string[] => {
+  const folder = pluginFolder(plan)
+  return folder === null ? [] : ["--plugin-dir", folder]
+}
+
 export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] => [
   "-p",
   "--input-format",
@@ -54,6 +69,7 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   "--allowedTools",
   `mcp__${server}`,
   ...gating(plan, server),
+  ...plugged(plan),
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),
   ...(plan.route.effort === null ? [] : ["--effort", plan.route.effort]),
   ...resumed(plan),
