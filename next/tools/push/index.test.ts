@@ -14,8 +14,6 @@ const planted = () => garden({ tools: [push], roles: [role("builder", ["push.pus
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
-const ranNothing = (tend: Tend): boolean => (tend.world.processes as unknown as { ran(): readonly unknown[] }).ran().length === 0
-
 const hostAnswering = (answer: Answer): { readonly host: Host; readonly reached: () => number } => {
   let reached = 0
   const answered = async (): Promise<Answer> => {
@@ -38,7 +36,7 @@ describe("push.push", () => {
     const answer = await builder.call("push.push", { branch: "feature/edge" })
     expect(answer).toEqual(done("pushed", "refs/heads/feature/edge"))
     expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: null } } as never])
-    expect(ranNothing(builder)).toBe(true)
+    expect(g.world.processes.ran()).toEqual([])
   })
 
   test("asks the host to replace the remote branch only under the lease the input names", async () => {
@@ -97,7 +95,7 @@ describe("push.squash", () => {
     expect(answer.kind).toBe("done")
     expect(answer.kind === "done" ? answer.done.squashed : null).toMatch(/^[0-9a-f]{40}$/)
     expect(g.record().squashes).toEqual([{ by: builder.caller.who, base: "main", message: "feat: one commit" } as never])
-    expect(ranNothing(builder)).toBe(true)
+    expect(g.world.processes.ran()).toEqual([])
   })
 
   test("a refusal from the host reaches the agent unchanged, with its reason", async () => {

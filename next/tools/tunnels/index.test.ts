@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, type Answer, type Json, type Tend } from "tend"
-import { garden, type FakeWorld } from "tend/testing"
+import { defineRole, done, type Answer, type Json } from "tend"
+import { garden } from "tend/testing"
 
 import tunnels from "./index"
 
@@ -17,12 +17,10 @@ const planted = (remote: { readonly host: string; readonly user: string } | null
     g.choose("tunnels.user", remote.user)
   }
   const builder = g.wear("builder")
-  return { g, builder, processes: processesOf(builder) }
+  return { g, builder, processes: g.world.processes }
 }
 
 const withRemote = () => planted({ host: "work.example", user: "builder" })
-
-const processesOf = (tend: Tend): FakeWorld["processes"] => tend.world.processes as FakeWorld["processes"]
 
 const bytes = (words: string): Uint8Array => new TextEncoder().encode(words)
 

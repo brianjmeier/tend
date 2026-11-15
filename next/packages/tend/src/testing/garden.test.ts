@@ -138,6 +138,13 @@ describe("calls", () => {
     expect(g.clock.pending()).toEqual([])
   })
 
+  test("a test scripts the world a call reaches through the garden: its processes, network and files are the ones every Tend is handed", () => {
+    const g = planted()
+    const tend = g.wear("planner")
+    expect([tend.world.processes, tend.world.http, tend.world.files, tend.world.env].map((each, at) => each === [g.world.processes, g.world.http, g.world.files, g.world.env][at])).toEqual([true, true, true, true])
+    expect(g.world.clock).toBe(g.clock)
+  })
+
   test("a call name outside the grammar is refused invalid, and one its role does not pick is denied", async () => {
     const tend = planted().wear("planner")
     expect(kindOf(await tend.call("hours", {}))).toBe("invalid")
