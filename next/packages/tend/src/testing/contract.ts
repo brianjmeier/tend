@@ -61,7 +61,7 @@ const MINUTE = 60_000
 type Declared = { readonly listens: readonly ListenerDeclaration<unknown>[]; readonly supervises: readonly SupervisorDeclaration<unknown>[] }
 
 const role = (id: string, tools: readonly string[], declared: Declared): Role =>
-  defineRole({ id, tools, listens: declared.listens, supervises: declared.supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+  defineRole({ id, tools, listens: declared.listens, supervises: declared.supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
 
 const plain = (id: string, tools: readonly string[]): Role => role(id, tools, { listens: [], supervises: [] })
 

@@ -27,6 +27,7 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   secrets: [],
   template: "garden",
   helpers: ["builder"],
+  supervisedBy: ["safety"],
   ...change,
 })
 
@@ -153,6 +154,14 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(defineRole(role({ supervises: [judge] })).supervises.map((one) => one.id)).toEqual(["judge"] as never)
     expect(() => defineRole(role({ supervises: [judge, judge] }))).toThrow('role "builder": supervises names judge twice')
     expect(() => defineRole(role({ supervises: [{ ...judge, then: "allow" as never }] }))).toThrow('role "builder": supervises[0].then must be a function')
+  })
+
+  test("the roles that supervise a role's Tendies from their start are read as role ids, each named once", () => {
+    expect(defineRole(role({})).supervisedBy).toEqual(["safety"] as never)
+    expect(defineRole(role({ supervisedBy: [] })).supervisedBy).toEqual([])
+    expect(() => defineRole(role({ supervisedBy: ["Safety Gate"] }))).toThrow('role "builder": supervisedBy[0] not a RoleId')
+    expect(() => defineRole(role({ supervisedBy: ["safety", "safety"] }))).toThrow('role "builder": supervisedBy names safety twice')
+    expect(() => defineRole(role({ supervisedBy: "safety" as never }))).toThrow('role "builder": supervisedBy must be a list')
   })
 
   test("a skill must be named in the skill grammar and say something", () => {

@@ -27,4 +27,5 @@ export default defineRole({
   secrets: [],
   template: "blank",
   helpers: [],
+  supervisedBy: [],
 })

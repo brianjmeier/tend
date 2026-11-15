@@ -87,6 +87,12 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
     const action = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
     const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => action(call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no tool has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
+    const unsupervised = [...found.values()].flatMap(({ path, value }) => value.supervisedBy.flatMap((by) => {
+      const supervisor = roles.get(by)
+      if (supervisor === undefined) return [`${path}: ${value.id} is supervised by ${by}, which no role in ${code}/roles is`]
+      return supervisor.supervises.length === 0 ? [`${path}: ${value.id} is supervised by ${by}, which supervises nothing`] : []
+    }))
+    if (unsupervised.length > 0) throw new Refused(unsupervised.join("; "))
     const infos = roleInfos(roles)
     const registry: Registry = {
       role: (id) => roles.get(id) ?? null,

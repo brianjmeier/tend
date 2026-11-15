@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import tendy from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
 
 const ALL = ["tendy.start", "tendy.listen", "tendy.unlisten", "tendy.listeners", "tendy.peers"]
 

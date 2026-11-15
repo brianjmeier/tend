@@ -14,7 +14,7 @@ const CALLS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates"
 const planted = (token: string | null): Garden => {
   const g = garden({
     tools: [github, pr],
-    roles: [defineRole({ id: "lander", tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })],
+    roles: [defineRole({ id: "lander", tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })],
   })
   if (token !== null) g.choose("github.token", token)
   return g

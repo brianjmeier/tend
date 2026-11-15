@@ -11,7 +11,7 @@ export const ONE = { owner: "o", repo: "r", number: 1 }
 
 const CALLS = [...Object.keys(pr.actions).map((name) => `pr.${name}`), "github.pulls"]
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
 
 const allowing = (id: string, rule: (call: GatedCall) => Ruling) =>
   defineRole({
@@ -24,6 +24,7 @@ const allowing = (id: string, rule: (call: GatedCall) => Ruling) =>
     secrets: [],
     template: "blank",
     helpers: [],
+    supervisedBy: [],
   })
 
 export const QUOTE = "remember that every kettle change is reviewed by kim"

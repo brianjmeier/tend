@@ -16,7 +16,7 @@ type Verdict = "admitted" | Refusal
 type Made = { readonly caller: Caller; readonly answers: { readonly [call: string]: Answer } }
 
 const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
-  defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+  defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
 
 const INPUTS: { readonly [call: string]: Json } = { "shelf.put": { item: "jam" }, "shelf.peek": {}, "shelf.count": {} }
 

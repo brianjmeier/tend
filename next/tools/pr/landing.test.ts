@@ -17,7 +17,7 @@ const NUDGE = "@review-bot please resolve the threads you opened"
 
 const CALLS = Object.keys(pr.actions).map((name) => `pr.${name}`)
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
 
 const onWords = defineRole({
   id: "words-safety",
@@ -35,6 +35,7 @@ const onWords = defineRole({
   secrets: [],
   template: "blank",
   helpers: [],
+  supervisedBy: [],
 })
 
 type Heard = { readonly answers: Answer[]; input: Json }

@@ -75,6 +75,7 @@ export type Role = {
   readonly secrets: readonly SecretDecl[]
   readonly template: StarterBoardName
   readonly helpers: readonly RoleId[]
+  readonly supervisedBy: readonly RoleId[]
 }
 
 export type SettingDeclaration = { readonly id: string; readonly label: string; readonly default: Json; readonly control: Control }
@@ -129,6 +130,7 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[], 
   readonly secrets: readonly SecretDeclaration[]
   readonly template: string
   readonly helpers: readonly string[]
+  readonly supervisedBy: readonly string[]
 }
 
 class Faulty extends Error {}
@@ -288,6 +290,8 @@ export const defineRole = <const Ls extends readonly unknown[], const Ss extends
     const { settings, secrets } = ownedBy(id, declaration, fault)
     const helpers = listed<string>(declaration.helpers, "helpers", fault).map((helper, index) => spelledAs(RoleId, helper, `helpers[${index}]`, fault))
     once(helpers, "helpers", fault)
+    const supervisedBy = listed<string>(declaration.supervisedBy, "supervisedBy", fault).map((supervisor, index) => spelledAs(RoleId, supervisor, `supervisedBy[${index}]`, fault))
+    once(supervisedBy, "supervisedBy", fault)
     return {
       id,
       tools,
@@ -298,5 +302,6 @@ export const defineRole = <const Ls extends readonly unknown[], const Ss extends
       secrets,
       template: templateOf(declaration.template, fault),
       helpers,
+      supervisedBy,
     }
   })

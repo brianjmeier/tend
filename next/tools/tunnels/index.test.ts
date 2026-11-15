@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import tunnels from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
+  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [] })
 
 const CALLS = ["tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"]
 
