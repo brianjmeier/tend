@@ -20,6 +20,7 @@ import {
   Settings,
   Shapes,
   Square,
+  Undo2,
   Wrench,
   X,
 } from "lucide-react"
@@ -50,6 +51,7 @@ const ICONS = {
   pin: Pin,
   pin_off: PinOff,
   copy: Copy,
+  undo: Undo2,
 } as const
 
 export type IconName = keyof typeof ICONS
