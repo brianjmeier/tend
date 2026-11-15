@@ -136,11 +136,11 @@ export const proposing = struct<Proposing>({ board: subject, edit: boardEdit })
 export type Proposed = { readonly kind: "proposed"; readonly proposal: string } | { readonly kind: "refused"; readonly reasons: readonly string[] }
 export const proposed = union<Proposed>({ proposed: { proposal: text }, refused: { reasons: list(text) } })
 
-export type Keeping = { readonly board: Subject; readonly proposal: string }
-export const keeping = struct<Keeping>({ board: subject, proposal: text })
+export type Dropping = { readonly board: Subject; readonly proposal: string }
+export const dropping = struct<Dropping>({ board: subject, proposal: text })
 
-export type Kept = { readonly kind: "kept" } | { readonly kind: "refused"; readonly reasons: readonly string[] }
-export const kept = union<Kept>({ kept: {}, refused: { reasons: list(text) } })
+export type BoardChanged = { readonly kind: "changed" } | { readonly kind: "refused"; readonly reasons: readonly string[] }
+export const boardChanged = union<BoardChanged>({ changed: {}, refused: { reasons: list(text) } })
 
 export type ProgramCallKind = "command" | "edit" | "read" | "mcp" | "web" | "other"
 
@@ -174,7 +174,9 @@ export const PROCEDURES = {
   "boards.pages": procedure(boardOf, dict(PageId, pageBody)),
   "boards.press": procedure(boardPress, answer),
   "boards.propose": procedure(proposing, proposed),
-  "boards.keep": procedure(keeping, kept),
+  "boards.drop": procedure(dropping, boardChanged),
+  "boards.discard": procedure(boardOf, boardChanged),
+  "boards.lock": procedure(boardOf, boardChanged),
   "templates.list": procedure(noInput, list(template)),
   "templates.write": procedure(templateWriting, answer),
   "roles.list": procedure(noInput, list(roleInfo)),

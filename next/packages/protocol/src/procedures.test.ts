@@ -65,14 +65,22 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(judge.answer, { kind: "pending", check: "check-1" }))).toBe(false)
   })
 
-  test("a board proposal carries one edit the template takes, and keeping one names it", () => {
+  test("a board proposal carries one edit the template takes; one is dropped by its id, and a board's proposals are discarded or locked whole", () => {
     const propose = PROCEDURES["boards.propose"]
     expect(decodes(decodeWith(propose.input, { board: { kind: "home" }, edit: { kind: "add", region } }))).toBe(true)
     expect(decodes(decodeWith(propose.input, { board: { kind: "home" }, edit: { kind: "add", region: { ...region, component: "chart" } } }))).toBe(false)
     expect(decodes(decodeWith(propose.input, { board: { kind: "home" }, edit: { kind: "paint", region: "running" } }))).toBe(false)
     expect(decodes(decodeWith(propose.answer, { kind: "refused", reasons: ["The board already holds 24 waiting proposals."] }))).toBe(true)
-    expect(decodes(decodeWith(PROCEDURES["boards.keep"].input, { board: { kind: "home" }, proposal: "proposal-1" }))).toBe(true)
-    expect(decodes(decodeWith(PROCEDURES["boards.keep"].answer, { kind: "kept" }))).toBe(true)
+    expect(decodes(decodeWith(PROCEDURES["boards.drop"].input, { board: { kind: "home" }, proposal: "proposal-1" }))).toBe(true)
+    expect(decodes(decodeWith(PROCEDURES["boards.drop"].input, { board: { kind: "home" } }))).toBe(false)
+    expect(decodes(decodeWith(PROCEDURES["boards.discard"].input, { board: { kind: "home" } }))).toBe(true)
+    expect(decodes(decodeWith(PROCEDURES["boards.lock"].input, { board: { kind: "home" } }))).toBe(true)
+    for (const name of ["boards.drop", "boards.discard", "boards.lock"] as const) {
+      expect(decodes(decodeWith(PROCEDURES[name].answer, { kind: "changed" }))).toBe(true)
+      expect(decodes(decodeWith(PROCEDURES[name].answer, { kind: "refused", reasons: ["There is no proposal \"proposal-9\"."] }))).toBe(true)
+      expect(decodes(decodeWith(PROCEDURES[name].answer, { kind: "kept" }))).toBe(false)
+    }
+    expect("boards.keep" in PROCEDURES).toBe(false)
   })
 
   test("a setting and a template are written by the person, and answer as every call does: done, or refused with why", () => {

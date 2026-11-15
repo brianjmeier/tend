@@ -59,7 +59,7 @@ describe("the acceptance harness, composing the real daemon on the fake world", 
 
   test("throws the daemon's words when it answers other than 200", () =>
     onOne(async (daemons) => {
-      await expect(daemons.daemon(0).call("boards.keep", { board: { kind: "home" }, proposal: "p-1" }, PERSON)).rejects.toThrow("boards.keep answered 404: boards.keep is not served by the daemon yet")
+      await expect(daemons.daemon(0).call("boards.presence", { board: { kind: "home" } }, PERSON)).rejects.toThrow("boards.presence answered 404: boards.presence is not served by the daemon yet")
     }))
 
   test("throws for the hands nothing serves", () =>

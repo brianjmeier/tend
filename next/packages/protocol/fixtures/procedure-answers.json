@@ -101,10 +101,19 @@
     "kind": "proposed",
     "proposal": "proposal-1"
   },
-  "boards.keep": {
+  "boards.drop": {
     "kind": "refused",
     "reasons": [
       "There is no proposal \"proposal-9\"."
+    ]
+  },
+  "boards.discard": {
+    "kind": "changed"
+  },
+  "boards.lock": {
+    "kind": "refused",
+    "reasons": [
+      "The proposal \"proposal-2\" no longer applies: The region \"running\" is not on the board. Drop it, then lock."
     ]
   },
   "templates.list": [

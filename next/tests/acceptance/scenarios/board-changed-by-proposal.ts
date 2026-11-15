@@ -16,7 +16,7 @@ const RUNNING: Region = {
 
 export const boardChangedByProposal: Scenario = {
   name: "board-changed-by-proposal",
-  proves: "Home's board is changed by proposing a region and keeping it; no code changes.",
+  proves: "Home's board is changed by proposing a region and locking the layout; no code changes.",
   needs: ["state/state", "state/boot", "link/serve", "gardens/gardens", "gardens/boards"],
   waitsFor: [],
   daemons: "one",
@@ -38,11 +38,11 @@ export const boardChangedByProposal: Scenario = {
     expect(pending?.proposals.map((each) => each.id)).toEqual([proposed.proposal])
     expect(pending === null ? [] : shownRegions(pending).map((each) => each.id)).toContain(RUNNING.id)
 
-    expect(await home.call("boards.keep", { board, proposal: proposed.proposal }, PERSON)).toEqual({ kind: "kept" })
-    const kept = await homeBoard()
-    expect(kept?.template.regions).toContainEqual(RUNNING)
-    expect(kept?.proposals).toEqual([])
-    expect(await home.call("boards.keep", { board, proposal: proposed.proposal }, PERSON)).toMatchObject({ kind: "refused" })
+    expect(await home.call("boards.lock", { board }, PERSON)).toEqual({ kind: "changed" })
+    const locked = await homeBoard()
+    expect(locked?.template.regions).toContainEqual(RUNNING)
+    expect(locked?.proposals).toEqual([])
+    expect(await home.call("boards.drop", { board, proposal: proposed.proposal }, PERSON)).toMatchObject({ kind: "refused" })
     expect(await code()).toEqual(codeBefore)
   },
 }

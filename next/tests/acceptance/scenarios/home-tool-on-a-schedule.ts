@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 
-import { decodeWith, json, list, struct, text, type Json, type Proposed, type Region } from "../../../packages/protocol/src/index"
+import { decodeWith, json, list, struct, text, type Json, type Region } from "../../../packages/protocol/src/index"
 import { homeOf } from "../../../packages/view/src/index"
 import type { Scenario } from "../scenario"
 import { PERSON, eventually } from "../steps"
@@ -8,11 +8,6 @@ import { PERSON, eventually } from "../steps"
 const HOUR_MS = 3_600_000
 
 const STOCKED = "pantry.stocked"
-
-const proposalOf = (answer: Proposed): string => {
-  if (answer.kind === "refused") throw new Error(`boards.propose: ${answer.reasons.join(" ")}`)
-  return answer.proposal
-}
 
 const pantryRegion: Region = {
   id: "pantry",
@@ -49,7 +44,8 @@ export const homeToolOnASchedule: Scenario = {
     const home = daemons.daemon(0)
     const board = { kind: "home" } as const
     const proposed = await home.call("boards.propose", { board, edit: { kind: "add", region: pantryRegion } }, PERSON)
-    expect(await home.call("boards.keep", { board, proposal: proposalOf(proposed) }, PERSON)).toEqual({ kind: "kept" })
+    expect(proposed.kind).toBe("proposed")
+    expect(await home.call("boards.lock", { board }, PERSON)).toEqual({ kind: "changed" })
     const before = await home.call("tendies.list", {}, PERSON)
 
     daemons.clock().advance(HOUR_MS)

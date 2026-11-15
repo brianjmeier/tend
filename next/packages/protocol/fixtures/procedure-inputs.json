@@ -103,11 +103,21 @@
       }
     }
   },
-  "boards.keep": {
+  "boards.drop": {
     "board": {
       "kind": "home"
     },
     "proposal": "proposal-1"
+  },
+  "boards.discard": {
+    "board": {
+      "kind": "home"
+    }
+  },
+  "boards.lock": {
+    "board": {
+      "kind": "home"
+    }
   },
   "templates.list": {},
   "templates.write": {
