@@ -71,6 +71,7 @@ beforeAll(async () => {
     world,
     report: (what, error) => { throw new Error(`${what}: ${String(error)}`) },
     life: life.signal,
+    listings: { follow: () => {}, keepOnly: async () => {} },
   })
 })
 

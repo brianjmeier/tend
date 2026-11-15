@@ -45,7 +45,7 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
 
 type Host = { readonly pipe: FakePipe; readonly scripts: string[]; opens: number; serving: boolean; held: (() => void) | null; holds: boolean }
 
-type Bench = { readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[] }
+type Bench = { readonly followed: string[]; readonly kept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[] }
 
 const bench = (): Bench => {
   const clock = manualClock(FAKE_START)
@@ -85,11 +85,23 @@ const bench = (): Bench => {
       },
     }
   }
-  const machines = linking({ credential, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal })
-  return { clock, credential, machines, life, host, reached }
+  const followed: string[] = []
+  const kept: (readonly string[])[] = []
+  const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
+  const machines = linking({ credential, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings })
+  return { followed, kept, clock, credential, machines, life, host, reached }
 }
 
 describe("linking follows Home's machines.linked", () => {
+  test("each machine linked has its listing followed, and each value followed keeps the listings of the machines it names alone", async () => {
+    const { followed, kept, machines, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await machines.follow({ devbox: "tend-devbox-2" })
+    await machines.follow({})
+    expect([followed, kept]).toEqual([["devbox", "devbox"], [["devbox"], ["devbox"], []]])
+    life.abort()
+  })
+
   test("a machine named for the first time is linked at once at its host and its daemon started with the link's credential on its input", async () => {
     const { clock, credential, machines, host, reached, life } = bench()
     expect(await machines.follow({ devbox: "tend-devbox" })).toEqual(done("linked", ["devbox"]))

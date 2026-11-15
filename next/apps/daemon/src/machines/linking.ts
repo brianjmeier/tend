@@ -5,6 +5,7 @@ import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Link, LinkCredential, LinkState } from "../link/index"
 import type { Report } from "../scope/task"
 import { linksOn } from "./index"
+import type { Listings } from "./listings"
 import { readLinked } from "./linked"
 import { press, wireLink } from "./press"
 import { keepStarted, startFar, type FarCommand } from "./start"
@@ -16,6 +17,7 @@ export type LinkingOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly report: Report
   readonly life: AbortSignal
+  readonly listings: Pick<Listings, "follow" | "keepOnly">
 }
 
 export type Linking = {
@@ -35,7 +37,7 @@ type Kept = {
 }
 
 export const linking = (options: LinkingOptions): Linking => {
-  const { credential, reach, far, world, report, life } = options
+  const { credential, reach, far, world, report, life, listings } = options
   const links = linksOn(credential, world, report, life)
   const kept = new Map<MachineId, Kept>()
   let following: Promise<unknown> = Promise.resolve()
@@ -72,6 +74,7 @@ export const linking = (options: LinkingOptions): Linking => {
       was = next
     }, signal)
     kept.set(machine, one)
+    listings.follow(machine, added, signal)
     void keepStarted(machine, added, one.start, world.clock, report, signal).catch((error: unknown) => report(`keeping the daemon on ${machine} started failed`, error))
   }
 
@@ -81,6 +84,7 @@ export const linking = (options: LinkingOptions): Linking => {
     for (const [machine, was] of [...kept]) {
       if (read.linked.get(machine) !== was.alias) unlink(machine, was)
     }
+    await listings.keepOnly([...read.linked.keys()])
     for (const [machine, alias] of read.linked) {
       if (!kept.has(machine)) linkNew(machine, alias)
     }

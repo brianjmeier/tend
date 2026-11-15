@@ -6,6 +6,7 @@ import { mintLinkCredential, type Link, type LinkCredential } from "../link/inde
 import type { Report } from "../scope/task"
 import { MACHINES_LINKED, readLinked } from "./linked"
 import { linking } from "./linking"
+import type { Listings } from "./listings"
 import type { FarCommand } from "./start"
 
 export type Told = { readonly kind: "told"; readonly far: FarCommand; readonly reach: (alias: string) => Pipe } | { readonly kind: "not-told" }
@@ -29,6 +30,7 @@ export type MachinesOptions = {
   readonly world: Pick<World, "clock" | "ids" | "random">
   readonly report: Report
   readonly life: AbortSignal
+  readonly listings: Pick<Listings, "follow" | "keepOnly">
 }
 
 const UNTOLD = "this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"
@@ -41,8 +43,8 @@ const shapeRefusal = (value: Json): string | null => {
 }
 
 const told = (far: Extract<Told, { readonly kind: "told" }>, options: MachinesOptions): Machines => {
-  const { world, report, life } = options
-  const linked = linking({ credential: mintLinkCredential(world), reach: far.reach, far: far.far, world, report, life })
+  const { world, report, life, listings } = options
+  const linked = linking({ credential: mintLinkCredential(world), reach: far.reach, far: far.far, world, report, life, listings })
   return {
     link: linked.link,
     refusal: shapeRefusal,
@@ -62,11 +64,12 @@ const untoldRefusal = (value: Json): string | null => {
   return read.linked.size > 0 ? `${MACHINES_LINKED} names ${[...read.linked.keys()].join(", ")}, but ${UNTOLD}` : null
 }
 
-const untold = (report: Report): Machines => ({
+const untold = (report: Report, listings: Pick<Listings, "keepOnly">): Machines => ({
   link: () => null,
   refusal: untoldRefusal,
   follow: async () => done("linked", []),
   start: async (value) => {
+    await listings.keepOnly([])
     const why = untoldRefusal(value)
     if (why !== null) report(AT_START, new Error(why))
   },
@@ -89,7 +92,7 @@ const elsewhere = (machine: MachineId): Machines => {
 export const machinesHere = (here: ThisMachine, options: MachinesOptions): Machines => {
   if (here.kind === "linked") return elsewhere(here.machine)
   if (here.far.kind === "told") return told(here.far, options)
-  return untold(options.report)
+  return untold(options.report, options.listings)
 }
 
 export const handedCredential = (here: ThisMachine): LinkCredential | null => (here.kind === "linked" ? here.credential : null)
