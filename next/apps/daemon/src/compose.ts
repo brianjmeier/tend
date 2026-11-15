@@ -18,7 +18,7 @@ import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import type { Report } from "./scope/task"
-import { procedure, serve } from "./serve/index"
+import { procedure, reading, serve } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Listed, type SecretStore } from "./settings/index"
 import { openWriter } from "./state/index"
@@ -268,6 +268,13 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("tendies.supervise", "app", (input) => roster.supervise(input)),
       procedure("tendies.pin", "app", (input) => roster.pin(input, PERSON)),
       procedure("tendies.unpin", "app", (input) => roster.unpin(input.tendy, PERSON)),
+      reading("tendies.hosting", "app", async (input) => {
+        const read = roster.hosting(input.tendy)
+        if (read.kind === "hosting") return { kind: "read", answer: read.hosting }
+        return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
+      }),
+      procedure("tendies.stop", "app", (input) => roster.stop(input.tendy, PERSON)),
+      procedure("tendies.resume", "app", (input) => roster.resume(input.tendy, PERSON)),
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => {
         if (as.kind !== "tendy") return { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" }
         const read = gatedOf(input)
