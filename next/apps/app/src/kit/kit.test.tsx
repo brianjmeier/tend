@@ -1,9 +1,11 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { manualClock } from "../../../../packages/world/src/fake"
+import { Banner } from "./banner"
+import { Confirm } from "./confirm"
 import { Icon } from "./icons"
 import { Loader } from "./loader"
 import { RefusalStrip } from "./refusal"
@@ -46,5 +48,69 @@ describe("the kit pieces the conversation draws with", () => {
       </TimersContext.Provider>,
     )
     expect(view.container.querySelector("[data-tone]")!.className).toContain("text-red")
+  })
+})
+
+describe("confirm", () => {
+  test("the verb confirms, Cancel and the scrim do not", () => {
+    let confirmed = 0
+    let cancelled = 0
+    const view = render(
+      <Confirm title="Delete clover" verb="Delete forever" onConfirm={() => confirmed++} onCancel={() => cancelled++}>
+        This cannot be undone.
+      </Confirm>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    fireEvent.click(view.getByRole("alertdialog").parentElement as HTMLElement)
+    fireEvent.click(view.getByRole("alertdialog"))
+    expect(cancelled).toBe(2)
+    expect(confirmed).toBe(0)
+    fireEvent.click(view.getByRole("button", { name: "Delete forever" }))
+    expect(confirmed).toBe(1)
+  })
+
+  test("a confirm lands on Cancel, keeps Tab between its two presses, and returns focus to the invoker", async () => {
+    const invoker = document.body.appendChild(document.createElement("button"))
+    invoker.focus()
+    const view = render(
+      <Confirm title="Delete clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => {}}>
+        This cannot be undone.
+      </Confirm>,
+    )
+    const dialog = view.getByRole("alertdialog", { name: "Delete clover" })
+    const cancel = view.getByRole("button", { name: "Cancel" })
+    const verb = view.getByRole("button", { name: "Delete forever" })
+    await waitFor(() => expect(document.activeElement).toBe(cancel))
+    fireEvent.keyDown(verb, { key: "Tab" })
+    expect(document.activeElement).toBe(cancel)
+    fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true })
+    expect(document.activeElement).toBe(verb)
+    expect(dialog.getAttribute("aria-modal")).toBe("true")
+    view.unmount()
+    expect(document.activeElement).toBe(invoker)
+    invoker.remove()
+  })
+
+  test("Escape cancels", () => {
+    let cancelled = 0
+    const view = render(
+      <Confirm title="Delete clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => cancelled++}>
+        This cannot be undone.
+      </Confirm>,
+    )
+    fireEvent.keyDown(view.getByRole("alertdialog"), { key: "Escape" })
+    expect(cancelled).toBe(1)
+  })
+})
+
+describe("the trouble banner", () => {
+  test("is an alert with its words and the press it is given, which carries a glyph", () => {
+    let retried = 0
+    const view = render(<Banner press={{ label: "Retry", icon: "retry", onPress: () => retried++ }}>Tend could not read the archive.</Banner>)
+    expect(view.getByRole("alert").textContent).toBe("Tend could not read the archive.Retry")
+    const retry = view.getByRole("button", { name: "Retry" })
+    expect(retry.querySelector("svg")).not.toBeNull()
+    fireEvent.click(retry)
+    expect(retried).toBe(1)
   })
 })

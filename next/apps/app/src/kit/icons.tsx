@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   Bot,
   Check,
   ChevronDown,
@@ -21,6 +23,7 @@ import {
   Settings,
   Shapes,
   Square,
+  Trash2,
   Undo2,
   Wrench,
   X,
@@ -54,6 +57,9 @@ const ICONS = {
   copy: Copy,
   undo: Undo2,
   external: ExternalLink,
+  archive: Archive,
+  restore: ArchiveRestore,
+  trash: Trash2,
 } as const
 
 export type IconName = keyof typeof ICONS

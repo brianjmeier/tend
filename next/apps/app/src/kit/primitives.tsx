@@ -38,12 +38,13 @@ export function Kbd({ children }: { readonly children: ReactNode }) {
   )
 }
 
-export type PressKind = "primary" | "quiet" | "ghost"
+export type PressKind = "primary" | "quiet" | "ghost" | "danger"
 
 const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   primary: "bg-ink text-paper border-transparent",
   quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
   ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
+  danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
 }
 
 export const pressClass = (kind: PressKind): string =>
