@@ -11,6 +11,7 @@ import {
   tendGuidance,
   type Delivery,
   type Hook,
+  type ItemOutcome,
   type Launched,
   type LaunchPlan,
   type McpServer,
@@ -25,6 +26,10 @@ import { received, sameJson, type Recording } from "./record"
 export const WAIT_MS = 120_000
 
 export const RUN_A_COMMAND = "Run the shell command `true` once, then stop."
+
+export const FAIL_A_COMMAND = "Run the shell command `false` once, then stop."
+
+const FAILING = "false"
 
 export const THEN_STOP = "Then stop."
 
@@ -103,8 +108,8 @@ const launch = async (bench: Bench, plan: LaunchPlan): Promise<Opened> => {
   return { running: launched.running, events, launched: first.launched }
 }
 
-const prompted = async (opened: Opened): Promise<void> => {
-  const delivered = await opened.running.deliver({ text: RUN_A_COMMAND, mode: "prompt", images: [] })
+const prompted = async (opened: Opened, text: string): Promise<void> => {
+  const delivered = await opened.running.deliver({ text, mode: "prompt", images: [] })
   if (delivered.kind !== "taken") fail(`the program refused a prompt between turns: ${shown(delivered)}`)
 }
 
@@ -155,7 +160,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const { world, program } = bench.subject
     const blocking = program.can().blockingHook
     const opened = await launch(bench, bench.plan)
-    await prompted(opened)
+    await prompted(opened, RUN_A_COMMAND)
     const commands = new Map<string, string>()
     let event = await nextEvent(opened.events, world)
     while (event.kind !== "turn-ended") {
@@ -167,10 +172,30 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     if (blocking && commands.size === 0) fail("the program was asked to run a command and reported none")
   },
 
+  "a command that ran and reported an error closes failed, never done, and blocked only where a gate kept it from running": async (bench) => {
+    const { world, program } = bench.subject
+    const kept = gated(program.can())
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, FAIL_A_COMMAND)
+    const failing = new Set<string>()
+    const outcomes: ItemOutcome[] = []
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") {
+      if (event.kind === "item-opened" && event.what.kind === "command" && event.what.line === FAILING) failing.add(event.item)
+      if (event.kind === "item-closed" && failing.has(event.item)) outcomes.push(event.outcome)
+      event = await nextEvent(opened.events, world)
+    }
+    if (outcomes.length === 0) fail(`the program was asked to run \`${FAILING}\` and closed no such command`)
+    for (const outcome of outcomes) {
+      if (outcome.kind === "done") fail(`\`${FAILING}\` exits non-zero, but its command closed done`)
+      if (outcome.kind === "blocked" && !kept) fail(`\`${FAILING}\` closed blocked, though nothing gates the program: ${outcome.why}`)
+    }
+  },
+
   "a stop mid-turn ends the turn and not the program, and a stop between turns says nothing was running": async (bench) => {
     const { world } = bench.subject
     const opened = await launch(bench, bench.plan)
-    await prompted(opened)
+    await prompted(opened, RUN_A_COMMAND)
     const started = await nextEvent(opened.events, world)
     if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
     const stopped = await opened.running.stop()
@@ -182,14 +207,14 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     }
     const between = await opened.running.stop()
     if (between.kind !== "nothing-running") fail(`a stop between turns said it interrupted one: ${shown(between)}`)
-    await prompted(opened)
+    await prompted(opened, RUN_A_COMMAND)
   },
 
   "a delivery mode mid-turn is taken exactly when the port advertises it": async (bench) => {
     const { world, program } = bench.subject
     const can = program.can()
     const opened = await launch(bench, bench.plan)
-    await prompted(opened)
+    await prompted(opened, RUN_A_COMMAND)
     const started = await nextEvent(opened.events, world)
     if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
     const modes: readonly (readonly [Mode, boolean])[] = [["steer", can.steer], ["queue", can.queue], ["followUp", can.followUp]]

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { ModelId, ProgramName } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake"
 import { checkProgram, checkTranslation, type ProgramSubject } from "./contract"
-import { fakeProgram, type FakeProgram } from "./fake"
+import { fakeProgram, type FakeProgram, type Step } from "./fake"
 import {
   CredentialName,
   Effort,
@@ -37,7 +37,9 @@ const ASKING: Capabilities = { ...NONE, ownApprovalAsks: true }
 
 const fake = (w: FakeWorld, can: Capabilities): FakeProgram => {
   const program = fakeProgram(NAME, can, w.world)
-  program.play([{ kind: "run", line: "true" }, { kind: "call", tool: "hours.now" }])
+  const turn: readonly Step[] = [{ kind: "run", line: "true" }, { kind: "fail", line: "false", why: "exit 1" }, { kind: "call", tool: "hours.now" }]
+  program.play(turn)
+  program.play(turn)
   return program
 }
 
@@ -218,6 +220,20 @@ describe("the contract fails an adapter", () => {
     const program = bent(fake(w, BLOCKING), (_, __, event) => (event.kind === "item-closed" ? { ...event, outcome: { kind: "done" } } : event))
 
     expect(await brokenBy(w, program)).toContain("ran though the hook could not reach the gate")
+  })
+
+  test("that closes a command that ran and failed done", async () => {
+    const w = fakeWorld(FAKE_START)
+    const program = bent(fake(w, NONE), (_, __, event) => (event.kind === "item-closed" ? { ...event, outcome: { kind: "done" } } : event))
+
+    expect(await brokenBy(w, program)).toContain("exits non-zero, but its command closed done")
+  })
+
+  test("that calls a command that ran and failed blocked, though nothing gates it", async () => {
+    const w = fakeWorld(FAKE_START)
+    const program = bent(fake(w, NONE), (_, __, event) => (event.kind === "item-closed" && event.outcome.kind === "failed" ? { ...event, outcome: { kind: "blocked", why: event.outcome.why } } : event))
+
+    expect(await brokenBy(w, program)).toContain("closed blocked, though nothing gates the program: exit 1")
   })
 
   test("whose guidance does not name where its tools are", async () => {
@@ -409,6 +425,8 @@ describe("the translation contract", () => {
       { kind: "item-opened", item: itemRef("agent-1"), what: { kind: "agent", name: "explorer" } },
       { kind: "item-opened", item: itemRef("tool-1"), what: { kind: "tool", tool: "files.give" } },
       { kind: "item-closed", item: itemRef("tool-1"), outcome: { kind: "blocked", why: "no answer" } },
+      { kind: "item-opened", item: itemRef("cmd-1"), what: { kind: "command", line: "false" } },
+      { kind: "item-closed", item: itemRef("cmd-1"), outcome: { kind: "failed", why: "exit 1" } },
       { kind: "usage", inputTokens: 1200, outputTokens: 80 },
       { kind: "compacting" },
       { kind: "context-reset" },
