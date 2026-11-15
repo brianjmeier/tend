@@ -2,15 +2,16 @@ import { defineRole, type Answer, type Json, type Tend } from "tend"
 import { garden, type FakeWorld, type Garden } from "tend/testing"
 
 import github from "./index"
+import type { Author, PrFacts, Review } from "./facts"
 import type { Item } from "./pulls"
 
 export const GRAPHQL = "https://api.github.com/graphql"
 
 export const TEND = "tend-agent"
 
-type Http = FakeWorld["http"]
+export type Http = FakeWorld["http"]
 
-type Answered = Parameters<Http["respond"]>[2]
+export type Answered = Parameters<Http["respond"]>[2]
 
 const picks = (id: string) => defineRole({ id, tools: ["github.pulls"], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [] })
 
@@ -18,12 +19,6 @@ export const planted = (token: string | null): Garden => {
   const g = garden({ tools: [github], roles: [picks("lander"), picks("reviewer")] })
   if (token !== null) g.choose("github.token", token)
   return g
-}
-
-export const httpOf = (tend: Tend): Http => {
-  const http = tend.world.http
-  if (!("respond" in http)) throw new Error("the test garden's world has no scripted HTTP")
-  return http as Http
 }
 
 const bytes = (body: string): Uint8Array => new TextEncoder().encode(body)
@@ -78,7 +73,7 @@ export const pull = (n: number, version: number): Pull => ({
   autoMergeRequest: null,
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
   reviewRequests: { nodes: [] },
-  reviews: startOf([{ id: `R${n}`, author: { __typename: "User", login: "ana" }, state: "APPROVED", body: "", commit: { oid: head(n, version) } }]),
+  reviews: startOf([{ id: `R${n}`, author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(n, version) } }]),
   timelineItems: startOf([]),
   comments: { nodes: [{ id: `C${n}`, author: { __typename: "Bot", login: "review-bot" }, body: "walkthrough" }] },
   reviewThreads: { nodes: [{ id: `T${n}`, isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "ana" } }] } }] },
@@ -132,3 +127,44 @@ export const drive = async <T>(g: Garden, work: Promise<T>, stepMs: number, most
   }
   return step(0)
 }
+
+export const person = (login: string): Author => ({ login, bot: false })
+
+export const bot = (login: string): Author => ({ login, bot: true })
+
+export const HEAD = "a".repeat(40)
+
+export const OLD_HEAD = "b".repeat(40)
+
+export const reviewed = (id: string, by: Author, state: Review["state"], at: string | null): Review => ({ id, by, association: "MEMBER", state, head: at, body: "" })
+
+export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
+  id: "PR_1",
+  number: 7,
+  title: "Teach the kettle to whistle",
+  url: "https://github.com/acme/kettle/pull/7",
+  author: person("robin"),
+  association: "MEMBER",
+  fork: false,
+  labels: [],
+  head: HEAD,
+  headAt: "2026-01-04T08:00:00Z",
+  headRef: "robin/whistle",
+  baseRef: "main",
+  baseHead: "c".repeat(40),
+  defaultBranch: "main",
+  draft: false,
+  mergeable: "MERGEABLE",
+  queuePosition: null,
+  autoMerge: false,
+  ci: "green",
+  passedChecks: ["unit"],
+  requestedReviewers: [],
+  reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)],
+  dismissals: [],
+  tend: TEND,
+  whole: true,
+  comments: [],
+  threads: [],
+  ...changes,
+})

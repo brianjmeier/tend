@@ -43,6 +43,7 @@ export type Reach = Pick<Tend, "world" | "store" | "signal" | "setting">
 export type Client = {
   graphql(query: string, variables: Json): Promise<Read<Json>>
   rest(method: Method, path: string, body: Json | null): Promise<Read<Json>>
+  restText(path: string): Promise<Read<string>>
   graphqlWrite(mutation: string, variables: Json, again: Again): Promise<Read<Json>>
   restWrite(method: Method, path: string, body: Json | null, again: Again): Promise<Read<Json>>
   cancelledBy(signal: AbortSignal): Client
@@ -176,7 +177,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     })
   }
 
-  const send = async (method: Method, url: string, body: Json | null): Promise<Read<Json>> => {
+  const sendRaw = async (method: Method, url: string, body: Json | null): Promise<Read<Uint8Array>> => {
     if (reach.signal.aborted) return faulted({ kind: "cancelled" })
     const at = now()
     const resting = restingUntil(budgetOf(await reach.store.get(BUDGET)), at)
@@ -205,9 +206,15 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
       return faulted({ kind: "token-refused", status: answer.status })
     }
     if (answer.status < 200 || answer.status >= 300) return faulted({ kind: "status", status: answer.status })
-    if (answer.body.length === 0) return { kind: "read", value: null }
+    return { kind: "read", value: answer.body }
+  }
+
+  const send = async (method: Method, url: string, body: Json | null): Promise<Read<Json>> => {
+    const sent = await sendRaw(method, url, body)
+    if (sent.kind === "fault") return sent
+    if (sent.value.length === 0) return { kind: "read", value: null }
     try {
-      return { kind: "read", value: JSON.parse(decoder.decode(answer.body)) as Json }
+      return { kind: "read", value: JSON.parse(decoder.decode(sent.value)) as Json }
     } catch (error) {
       return faulted({ kind: "decode", why: error instanceof Error ? error.message : String(error) })
     }
@@ -240,6 +247,14 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     return sent
   }
 
+  const restText = async (path: string): Promise<Read<string>> => {
+    const sent = await sendRaw("GET", `${REST}${path}`, null)
+    if (sent.kind === "fault") return sent
+    shared.spent += 1
+    await answered(null, null)
+    return { kind: "read", value: decoder.decode(sent.value) }
+  }
+
   const cancelledBy = (signal: AbortSignal): Client => clientOver({ world: reach.world, store: reach.store, setting: reach.setting, signal: AbortSignal.any([reach.signal, signal]) }, shared)
 
   const once = async (write: (within: Client) => Promise<Read<Json>>): Promise<Read<Json>> => {
@@ -268,6 +283,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
   return {
     graphql,
     rest,
+    restText,
     graphqlWrite: (mutation, variables, again) => tried((within) => within.graphql(mutation, variables), again, 1),
     restWrite: (method, path, body, again) => tried((within) => within.rest(method, path, body), again, 1),
     cancelledBy,

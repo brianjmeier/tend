@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { answer, detail, drive, flush, head, heads, httpOf, itemsOf, kindOf, listPage, ok, planted, pulls, status, why } from "./fixtures"
+import { answer, detail, drive, flush, head, heads, itemsOf, kindOf, listPage, ok, planted, pulls, status, why } from "./fixtures"
 import { caughtUp, DETAIL_STALL_MS } from "./pulls"
 
 const MINUTE = 60_000
@@ -9,7 +9,7 @@ describe("a pass", () => {
   test("answers every open pull request with its facts, read now", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1]]))
     answer(http, detail(1, 1))
     answer(http, detail(2, 1))
@@ -29,7 +29,7 @@ describe("a pass", () => {
   test("an unchanged pull request whose detail is under ten minutes old is not read again", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1]]))
     answer(http, detail(1, 1))
     answer(http, detail(2, 1))
@@ -47,7 +47,7 @@ describe("a pass", () => {
   test("a pull request whose list fields changed is read again alone", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1]]))
     answer(http, detail(1, 1))
     answer(http, detail(2, 1))
@@ -64,7 +64,7 @@ describe("a pass", () => {
   test("a detail ten minutes old is read again though its list fields did not change", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1]]))
     answer(http, detail(1, 1))
     await pulls(tend)
@@ -80,7 +80,7 @@ describe("a pass", () => {
   test("one pull request whose read fails is one failed item naming why, and the others are answered", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1], [3, 1]]))
     answer(http, detail(1, 1))
     answer(http, status(200, [], '{"data": {"repository": '))
@@ -97,7 +97,7 @@ describe("a pass", () => {
   test("a pull request whose fields GitHub sent wrong fails only its own item", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1]]))
     answer(http, detail(1, 1))
     answer(http, ok({ data: { viewer: { login: "tend-agent" }, repository: { defaultBranchRef: { name: "main" }, pullRequest: { number: 2, mergeable: 7 } } } }))
@@ -110,7 +110,7 @@ describe("a pass", () => {
   test("a pull request GitHub no longer has open is left out", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1]]))
     answer(http, detail(1, 1))
     answer(http, ok({ data: { repository: { pullRequest: null } } }))
@@ -121,7 +121,7 @@ describe("a pass", () => {
   test("a read before the last act is not caught up, and a failed item never is", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1]]))
     answer(http, detail(1, 1))
 
@@ -138,7 +138,7 @@ describe("detail reads", () => {
   test("run four at a time", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]]))
     Array.from({ length: 6 }, () => http.respondNever("POST", "https://api.github.com/graphql"))
 
@@ -158,7 +158,7 @@ describe("detail reads", () => {
   test("a pass of thirteen stalled details answers inside the tool deadline", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage(Array.from({ length: 13 }, (_, at) => [at + 1, 1] as const)))
     Array.from({ length: 13 }, () => http.respondNever("POST", "https://api.github.com/graphql"))
 
@@ -171,7 +171,7 @@ describe("detail reads", () => {
   test("a stalled detail read keeps that pull request's last detail this pass, saying when it was read", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1]]))
     answer(http, detail(1, 1))
     answer(http, detail(2, 1))
@@ -202,13 +202,13 @@ describe("the token", () => {
 
     expect(kindOf(answered)).toBe("invalid")
     expect(why(answered)).toBe("github.token is not given yet: set the GitHub token in settings")
-    expect(httpOf(tend).sent()).toEqual([])
+    expect(g.world.http.sent()).toEqual([])
   })
 
   test("a token GitHub refuses is refused naming the secret, and the pass starts no read after the refusal", async () => {
     const g = planted("expired")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]]))
     answer(http, status(401, [], '{"message": "Bad credentials"}'))
 
@@ -223,7 +223,7 @@ describe("the token", () => {
   test("a list read GitHub refuses the token for sends nothing after it", async () => {
     const g = planted("expired")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, status(401, [], '{"message": "Bad credentials"}'))
 
     const answered = await pulls(tend)
@@ -235,7 +235,7 @@ describe("the token", () => {
   test("the token goes to GitHub as a bearer header", async () => {
     const g = planted("s3cret")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([]))
 
     await pulls(tend)
@@ -248,7 +248,7 @@ describe("cancelling", () => {
   test("a call dropped at the tool deadline sends no further request", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respondNever("POST", "https://api.github.com/graphql")
     answer(http, listPage([[1, 1]]))
 

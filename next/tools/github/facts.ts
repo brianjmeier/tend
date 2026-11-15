@@ -20,11 +20,11 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } } } }
+      commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
-      reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } state body commit { oid } } }
+      reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
-      comments(last: 100) { nodes { id author { __typename login } body } }
+      comments(last: 100) { nodes { id author { __typename login } body createdAt } }
       reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } } } } }
     }
   }
@@ -35,7 +35,7 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      reviews(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } state body commit { oid } } }
+      reviews(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
     }
   }
 }`
@@ -62,11 +62,11 @@ export type Ci = "green" | "red" | "running"
 
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 
-export type Review = { readonly id: string; readonly by: Author; readonly state: ReviewState; readonly head: string | null; readonly body: string }
+export type Review = { readonly id: string; readonly by: Author; readonly association: Association; readonly state: ReviewState; readonly head: string | null; readonly body: string }
 
 export type Dismissal = { readonly review: string; readonly by: Author | null; readonly was: ReviewState }
 
-export type Comment = { readonly id: string; readonly by: Author; readonly body: string }
+export type Comment = { readonly id: string; readonly by: Author; readonly body: string; readonly at: string | null }
 
 export type Thread = { readonly id: string; readonly resolved: boolean; readonly openedBy: Author }
 
@@ -80,9 +80,11 @@ export type PrFacts = {
   readonly fork: boolean
   readonly labels: readonly string[]
   readonly head: string
+  readonly headAt: string | null
   readonly headRef: string
   readonly baseRef: string
   readonly baseHead: string
+  readonly defaultBranch: string | null
   readonly draft: boolean
   readonly mergeable: Mergeable
   readonly queuePosition: number | null
@@ -98,10 +100,12 @@ export type PrFacts = {
   readonly threads: readonly Thread[]
 }
 
-const loginKey = (login: string): string => {
+export const loginKey = (login: string): string => {
   const lower = login.toLowerCase()
   return lower.endsWith("[bot]") ? lower.slice(0, -"[bot]".length) : lower
 }
+
+export const sameLogin = (one: string, other: string): boolean => loginKey(one) === loginKey(other)
 
 export const tends = (facts: PrFacts, who: Author): boolean => facts.tend === null || loginKey(facts.tend) === loginKey(who.login)
 
@@ -159,16 +163,19 @@ export const paged = <T>(decoder: Decoder<T>): Decoder<Paged<T>> =>
 
 const isWhole = <T>(list: Paged<T>): boolean => list.pageInfo !== null && !list.pageInfo.hasPreviousPage
 
+const association = absentOr(oneOf<Association>(["OWNER", "MEMBER", "COLLABORATOR"], "OTHER"), "OTHER")
+
 export const review: Decoder<Review> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly author: Author; readonly state: ReviewState; readonly body: string; readonly commit: { readonly oid: string } | null }>({
+    const raw = shape<{ readonly id: string; readonly author: Author; readonly authorAssociation: Association; readonly state: ReviewState; readonly body: string; readonly commit: { readonly oid: string } | null }>({
       id: text,
       author,
+      authorAssociation: association,
       state: reviewState,
       body: text,
       commit: absentOr(shape<{ readonly oid: string }>({ oid: text }), null),
     }).decode(value, where, refuse)
-    return { id: raw.id, by: raw.author, state: raw.state, head: raw.commit?.oid ?? null, body: raw.body }
+    return { id: raw.id, by: raw.author, association: raw.authorAssociation, state: raw.state, head: raw.commit?.oid ?? null, body: raw.body }
   },
 }
 
@@ -216,10 +223,15 @@ const rollup: Decoder<Rollup> = {
   },
 }
 
-const headRollup: Decoder<Rollup | null> = {
+export type HeadCommit = { readonly at: string | null; readonly rollup: Rollup | null }
+
+const headCommit: Decoder<HeadCommit> = {
   decode: (value, where, refuse) => {
-    const commits = nodes(shape<{ readonly commit: { readonly statusCheckRollup: Rollup | null } }>({ commit: shape({ statusCheckRollup: absentOr(rollup, null) }) })).decode(value, where, refuse)
-    return commits[0]?.commit.statusCheckRollup ?? null
+    const commits = nodes(
+      shape<{ readonly commit: { readonly committedDate: string | null; readonly statusCheckRollup: Rollup | null } }>({ commit: shape({ committedDate: absentOr(text, null), statusCheckRollup: absentOr(rollup, null) }) }),
+    ).decode(value, where, refuse)
+    const commit = commits[0]?.commit ?? null
+    return { at: commit?.committedDate ?? null, rollup: commit?.statusCheckRollup ?? null }
   },
 }
 
@@ -240,7 +252,7 @@ export type RawPull = {
   readonly mergeable: Mergeable
   readonly mergeQueueEntry: { readonly position: number } | null
   readonly autoMergeRequest: Json
-  readonly commits: Rollup | null
+  readonly commits: HeadCommit
   readonly reviewRequests: readonly { readonly requestedReviewer: { readonly login: string | null } | null }[]
   readonly reviews: Paged<Review>
   readonly timelineItems: Paged<Dismissal | null> | null
@@ -250,8 +262,8 @@ export type RawPull = {
 
 const comment: Decoder<Comment> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly author: Author; readonly body: string }>({ id: text, author, body: text }).decode(value, where, refuse)
-    return { id: raw.id, by: raw.author, body: raw.body }
+    const raw = shape<{ readonly id: string; readonly author: Author; readonly body: string; readonly createdAt: string | null }>({ id: text, author, body: text, createdAt: absentOr(text, null) }).decode(value, where, refuse)
+    return { id: raw.id, by: raw.author, body: raw.body, at: raw.createdAt }
   },
 }
 
@@ -272,7 +284,7 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   title: text,
   url: text,
   author,
-  authorAssociation: absentOr(oneOf<Association>(["OWNER", "MEMBER", "COLLABORATOR"], "OTHER"), "OTHER"),
+  authorAssociation: association,
   isCrossRepository: absentOr(flag, false),
   labels: absentOr(nodes(shape<{ readonly name: string }>({ name: text })), []),
   headRefOid: text,
@@ -283,7 +295,7 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   mergeQueueEntry: absentOr(shape<{ readonly position: number }>({ position: whole }), null),
   autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
-  commits: headRollup,
+  commits: headCommit,
   reviewRequests: nodes(shape<{ readonly requestedReviewer: { readonly login: string | null } | null }>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
   reviews: paged(review),
   timelineItems: absentOr(paged(dismissal), null),
@@ -344,8 +356,8 @@ export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly pa
   return { ci: worst([...latest.values()].map(ciOfCheck)), passed }
 }
 
-export const factsOf = (raw: RawPull, tend: string | null): PrFacts => {
-  const { ci, passed } = ciOf(raw.commits)
+export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null): PrFacts => {
+  const { ci, passed } = ciOf(raw.commits.rollup)
   const dismissals = raw.timelineItems?.nodes.filter((one): one is Dismissal => one !== null) ?? []
   return {
     id: raw.id,
@@ -357,9 +369,11 @@ export const factsOf = (raw: RawPull, tend: string | null): PrFacts => {
     fork: raw.isCrossRepository,
     labels: raw.labels.map((label) => label.name),
     head: raw.headRefOid,
+    headAt: raw.commits.at,
     headRef: raw.headRefName,
     baseRef: raw.baseRefName,
     baseHead: raw.baseRefOid,
+    defaultBranch,
     draft: raw.isDraft,
     mergeable: raw.mergeable,
     queuePosition: raw.mergeQueueEntry?.position ?? null,

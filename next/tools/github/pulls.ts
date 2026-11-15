@@ -115,9 +115,9 @@ export const pull = async (github: Client, query: Query, number: number): Promis
   const stacked = defaultBranch !== null && defaultBranch !== raw.baseRefName
   const runs = stacked ? await checkRuns(github, query, raw.headRefOid, 1, []) : null
   if (runs !== null && runs.kind === "fault") return runs
-  const commits = runs === null ? raw.commits : withRuns(raw.commits, runs.value.runs, runs.value.whole)
+  const commits = runs === null ? raw.commits : { ...raw.commits, rollup: withRuns(raw.commits.rollup, runs.value.runs, runs.value.whole) }
   const whole = { ...raw, reviews: reviews.value, timelineItems: dismissals === null ? null : dismissals.value, commits }
-  return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null) }
+  return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch) }
 }
 
 const detailWithin = async (tend: Tend, github: Client, query: Query, number: number, by: number): Promise<Read<PrFacts | null>> => {

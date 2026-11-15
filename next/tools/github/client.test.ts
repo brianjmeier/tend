@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { Json } from "tend"
 
 import { client, faultWords, WRITE_TRIES, type Read } from "./client"
-import { answer, detail, drive, flush, GRAPHQL, httpOf, itemsOf, kindOf, listPage, ok, planted, pulls, status, why } from "./fixtures"
+import { answer, detail, drive, flush, GRAPHQL, itemsOf, kindOf, listPage, ok, planted, pulls, status, why } from "./fixtures"
 
 const MINUTE = 60_000
 
@@ -14,7 +14,7 @@ describe("the budget", () => {
   test("each call is charged its cost", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, ok({ data: { rateLimit: { cost: 3, remaining: 4000, resetAt: "2026-01-05T10:00:00Z" }, repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } }))
     const listedOnly = await pulls(tend)
     answer(http, listPage([[1, 1]]))
@@ -27,7 +27,7 @@ describe("the budget", () => {
   test("a named retry-after rests every call until then, and nothing is sent while resting", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, status(403, [["Retry-After", "120"]], ""))
     answer(http, listPage([]))
 
@@ -47,7 +47,7 @@ describe("the budget", () => {
   test("blind rests double on repeats, up to thirty minutes", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     const rest = async (): Promise<number> => {
       answer(http, tooMany())
       const start = g.clock.now()
@@ -65,7 +65,7 @@ describe("the budget", () => {
   test("an answer ends the run of refusals", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, tooMany())
     await pulls(tend)
     g.clock.advance(5 * MINUTE)
@@ -79,7 +79,7 @@ describe("the budget", () => {
   test("an exhausted GraphQL budget rests until its reset", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, ok({ data: { rateLimit: { cost: 1, remaining: 0, resetAt: "2026-01-05T09:30:00Z" }, repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } }))
     await pulls(tend)
 
@@ -90,7 +90,7 @@ describe("the budget", () => {
   test("a GraphQL RATE_LIMITED error rests and doubles like any refusal", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     const limited = () => ok({ data: null, errors: [{ type: "RATE_LIMITED", message: "slow down" }] })
     answer(http, limited())
     const first = await pulls(tend)
@@ -103,7 +103,7 @@ describe("the budget", () => {
   test("an answer beside a refusal keeps the rest in force", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1]]))
     answer(http, tooMany())
     answer(http, detail(2, 1))
@@ -117,17 +117,17 @@ describe("the budget", () => {
   test("every role that picks github.pulls shares one budget", async () => {
     const g = planted("t0ken")
     const lander = g.wear("lander")
-    answer(httpOf(lander), tooMany())
+    answer(g.world.http, tooMany())
     await pulls(lander)
 
     expect(why(await pulls(g.wear("reviewer")))).toBe(restingWords("2026-01-05T09:05:00.000Z"))
-    expect(httpOf(lander).sent().length).toBe(1)
+    expect(g.world.http.sent().length).toBe(1)
   })
 
   test("two clients over one store share the one budget", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respond("GET", "https://api.github.com/repos/o/r", tooMany())
 
     const first = await client(tend).rest("GET", "/repos/o/r", null)
@@ -143,7 +143,7 @@ describe("failures are classified from what GitHub answered", () => {
   test("a gateway answer whose words say rate limit starts no rest", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, status(502, [], "API rate limit exceeded"))
     answer(http, listPage([]))
 
@@ -156,7 +156,7 @@ describe("failures are classified from what GitHub answered", () => {
   test("a GraphQL error is told by its type, never its message", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, ok({ data: null, errors: [{ type: "FORBIDDEN", message: "API rate limit exceeded" }] }))
     answer(http, listPage([]))
 
@@ -167,7 +167,7 @@ describe("failures are classified from what GitHub answered", () => {
   test("a 403 is a rate limit only when GitHub's headers say so", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     answer(http, status(403, [], '{"message": "You have exceeded a secondary rate limit"}'))
     answer(http, status(403, [["X-RateLimit-Remaining", "0"], ["X-RateLimit-Reset", String(Date.parse("2026-01-05T09:40:00Z") / 1_000)]], ""))
 
@@ -181,7 +181,7 @@ describe("failures are classified from what GitHub answered", () => {
   test("no connection is unreachable, naming why", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    answer(httpOf(tend), { kind: "unreachable", why: "connection reset" })
+    answer(g.world.http, { kind: "unreachable", why: "connection reset" })
 
     expect(why(await pulls(tend))).toBe("GitHub could not be reached: connection reset")
   })
@@ -208,7 +208,7 @@ describe("writes", () => {
   test("a write safe to send twice that meets a gateway fault is sent again", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respond("PUT", MERGE, status(504, [], ""))
     http.respond("PUT", MERGE, ok({ merged: true }))
 
@@ -221,7 +221,7 @@ describe("writes", () => {
   test("a safe write that never answers fails naming its tries", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     Array.from({ length: WRITE_TRIES }, () => http.respondNever("PUT", MERGE))
 
     const { answer: answered } = await drive(g, client(tend).restWrite("PUT", "/repos/o/r/pulls/1/merge", null, { kind: "safe" }), 1_000, 600_000)
@@ -233,7 +233,7 @@ describe("writes", () => {
   test("a fault that will not pass is never sent again", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respond("PUT", MERGE, status(422, [], ""))
 
     const { answer: answered } = await drive(g, client(tend).restWrite("PUT", "/repos/o/r/pulls/1/merge", null, { kind: "safe" }), 1_000, 600_000)
@@ -245,7 +245,7 @@ describe("writes", () => {
   test("a comment that timed out but landed is not posted twice, nor reported failed", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respondNever("POST", COMMENTS)
     const posted = { html_url: "https://github.com/o/r/pull/1#issuecomment-7" }
     const { reads, landed } = landedAs([posted])
@@ -259,7 +259,7 @@ describe("writes", () => {
   test("a comment a read says did not land is posted again", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respond("POST", COMMENTS, { kind: "unreachable", why: "reset" })
     http.respond("POST", COMMENTS, ok({ id: 8 }))
 
@@ -272,7 +272,7 @@ describe("writes", () => {
   test("a comment whose landing cannot be read is not posted again", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respond("POST", COMMENTS, status(502, [], ""))
     const unreadable = async (): Promise<Read<Json | null>> => ({ kind: "fault", fault: { kind: "unreachable", why: "down" } })
 
@@ -293,13 +293,13 @@ describe("cancelling", () => {
     const answered = await client(tend).cancelledBy(stop.signal).graphql("query { viewer { login } }", {})
 
     expect(answered).toEqual({ kind: "fault", fault: { kind: "cancelled" } })
-    expect(httpOf(tend).sent().filter((request) => request.url === GRAPHQL)).toEqual([])
+    expect(g.world.http.sent().filter((request) => request.url === GRAPHQL)).toEqual([])
   })
 
   test("a write paused between tries sends nothing more once its signal fires", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
-    const http = httpOf(tend)
+    const http = g.world.http
     http.respond("PUT", MERGE, status(503, [], ""))
     http.respond("PUT", MERGE, ok({ merged: true }))
     const stop = new AbortController()
@@ -315,5 +315,27 @@ describe("cancelling", () => {
     expect(sentBefore).toBe(1)
     expect(answered).toEqual({ kind: "fault", fault: { kind: "cancelled" } })
     expect(sentTo(http.sent(), MERGE)).toBe(1)
+  })
+})
+
+describe("a text read", () => {
+  test("answers GitHub's body as text, charged to the budget like any read", async () => {
+    const g = planted("t0ken")
+    const tend = g.wear("lander")
+    g.world.http.respond("GET", "https://api.github.com/repos/o/r/actions/jobs/7/logs", status(200, [], "line one\nline two\n"))
+    const github = client(tend)
+
+    const read = await github.restText("/repos/o/r/actions/jobs/7/logs")
+
+    expect(read).toEqual({ kind: "read", value: "line one\nline two\n" })
+    expect(github.spent()).toBe(1)
+  })
+
+  test("a status GitHub refuses is a fault, not text", async () => {
+    const g = planted("t0ken")
+    const tend = g.wear("lander")
+    g.world.http.respond("GET", "https://api.github.com/repos/o/r/actions/jobs/7/logs", status(404, [], '{"message": "Not Found"}'))
+
+    expect(await client(tend).restText("/repos/o/r/actions/jobs/7/logs")).toEqual({ kind: "fault", fault: { kind: "status", status: 404 } })
   })
 })

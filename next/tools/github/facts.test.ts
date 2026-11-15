@@ -1,15 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import type { Json } from "tend"
 
-import { answer, detail, detailOf, head, httpOf, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, TEND, type Pull } from "./fixtures"
+import { answer, detail, detailOf, head, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, TEND, type Answered, type Pull } from "./fixtures"
 import { dismissalOf, dismissedByPerson, type PrFacts } from "./facts"
 
-type Answered = Parameters<ReturnType<typeof httpOf>["respond"]>[2]
 
 const read = async (answers: readonly Answered[], runs: readonly Json[]): Promise<{ readonly facts: PrFacts; readonly sent: readonly { readonly url: string; readonly body: Json }[] }> => {
   const g = planted("t0ken")
   const tend = g.wear("lander")
-  const http = httpOf(tend)
+  const http = g.world.http
   answer(http, listPage([[1, 1]]))
   answers.forEach((each) => answer(http, each))
   runs.forEach((page, at) => http.respond("GET", `https://api.github.com/repos/o/r/commits/${head(1, 1)}/check-runs?per_page=100&page=${at + 1}`, ok(page)))
@@ -132,6 +131,12 @@ describe("reviews and dismissals", () => {
     expect(befores).toEqual(["r-cursor", "d-cursor"])
   })
 
+  test("a review carries its reviewer's standing in the repository, and none where GitHub names none or one this tool does not know", async () => {
+    const standing = (id: string, said: Json | undefined): Json => ({ ...(review(id, "kim", "APPROVED") as { readonly [key: string]: Json }), ...(said === undefined ? {} : { authorAssociation: said }) })
+    const { facts } = await read([detailOf(withLists(startOf([standing("R1", "COLLABORATOR"), standing("R2", "CONTRIBUTOR"), standing("R3", undefined)]), startOf([])), { login: TEND })], [])
+    expect(facts.reviews.map((each) => each.association)).toEqual(["COLLABORATOR", "OTHER", "OTHER"])
+  })
+
   test("a list GitHub cut short counts as unknown", async () => {
     const noCursor = await read([detailOf(withLists(pageBefore(null, []), startOf([])), { login: TEND })], [])
     expect(noCursor.facts.whole).toBe(false)
@@ -155,5 +160,22 @@ describe("reviews and dismissals", () => {
     const { facts } = await read([detailOf(withLists(startOf(ids.map((id) => review(id, "lee", "DISMISSED"))), startOf(dismissals)), { login: TEND })], [])
     expect(ids.map((id) => dismissedByPerson(facts, id))).toEqual([true, false, false, false, false])
     expect(dismissalOf(facts, "R1")?.was).toBe("CHANGES_REQUESTED")
+  })
+})
+
+describe("the head and the base", () => {
+  test("a pull request's facts carry when its head was committed, the repository's default branch, and when each comment was made", async () => {
+    const shown: Pull = {
+      ...pull(1, 1),
+      commits: { nodes: [{ commit: { committedDate: "2026-01-04T08:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] },
+      comments: { nodes: [{ id: "C1", author: user("ana"), body: "one more thing", createdAt: "2026-01-04T09:00:00Z" }] },
+    }
+    const { facts } = await read([detailOf(shown, { login: TEND })], [])
+    expect([facts.headAt, facts.defaultBranch, facts.comments[0]?.at]).toEqual(["2026-01-04T08:00:00Z", "main", "2026-01-04T09:00:00Z"])
+  })
+
+  test("a head or comment GitHub sent no time for reads as unknown", async () => {
+    const { facts } = await read([detail(1, 1)], [])
+    expect([facts.headAt, facts.comments[0]?.at]).toEqual([null, null])
   })
 })
