@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, ProgramName, RoleId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { GARDENER, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, type Capabilities, type Program, type ProgramEvent, type ResumeToken } from "../../../../packages/programs/src/index"
+import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
+import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
-import type { MachineId, World } from "../../../../packages/world/src/index"
+import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { ANYTHING, LadderName, models, type Fence, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
@@ -14,6 +16,7 @@ import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { conversations, type Conversations } from "../turns/index"
+import { worktrees, type Worktrees } from "../worktrees/index"
 import type { Role } from "../../../../packages/tend/src/declare"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { openTendies, type OpenedTendies, type Tendies } from "./index"
@@ -50,14 +53,46 @@ type Bench = {
   readonly choices: Models
   readonly talks: Conversations
   readonly forgotten: readonly TendyId[]
+  readonly trees: Worktrees
+  readonly asked: readonly (readonly [TendyId, SettingId])[]
   touches(): number
   rows(tendy: TendyId): Promise<readonly Json[]>
   stop(): Promise<void>
 }
 
-type Setup = { readonly machine: MachineId; readonly can: Capabilities; readonly fence: Fence; readonly name: ProgramName; readonly names: boolean; readonly registry: Registry; readonly elsewhere: readonly RosterEntry[] }
+type Setup = {
+  readonly machine: MachineId
+  readonly can: Capabilities
+  readonly fence: Fence
+  readonly name: ProgramName
+  readonly names: boolean
+  readonly launches: boolean
+  readonly registry: Registry
+  readonly elsewhere: readonly RosterEntry[]
+  readonly repo: FakeRepo
+  readonly chosen: Map<string, Json>
+}
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, registry: REGISTRY, elsewhere: [] }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], repo: fakeRepo(), chosen: new Map() }
+
+const REPOSITORY = SettingId.spelled("builder.repository")
+const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
+const TREES = "/under/worktrees"
+
+const inWorktrees = (registry: Registry): Registry =>
+  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text" } }], worksIn: { kind: "worktree", repository: REPOSITORY } }))
+
+const worktreeSetup = (): Setup => {
+  const repo = fakeRepo()
+  repo.serve(REMOTE)
+  return { ...OPEN, registry: inWorktrees(REGISTRY), repo, chosen: new Map() }
+}
+
+const choose = (setup: Setup, garden: TendyId, value: Json): void => {
+  setup.chosen.set(`${garden} ${REPOSITORY}`, value)
+}
+
+const refusing = (program: FakeProgram): FakeProgram => ({ ...program, launch: async () => ({ kind: "invalid", why: "the program is not installed" }) })
 
 const unnamed = (program: FakeProgram): FakeProgram => ({
   ...program,
@@ -79,7 +114,8 @@ const unnamed = (program: FakeProgram): FakeProgram => ({
 
 const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened: OpenedTendies; readonly bench: Omit<Bench, "roster"> }> => {
   const played = fakeProgram(setup.name, setup.can, fake.world)
-  const program: Program = setup.names ? played : unnamed(played)
+  const named = setup.names ? played : unnamed(played)
+  const program: Program = setup.launches ? named : refusing(named)
   const runtime = createDaemonRuntime()
   const writer = await stateWriter(fake.world)
   let touches = 0
@@ -92,6 +128,9 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: "/under/tend.sock", helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) } })
   const choices = models({ world: fake.world, writer, ladders: () => [{ name: LadderName.spelled("solo"), rungs: [], returnOnReset: true, onRefusal: null, serves: [] }], fenceOf: () => setup.fence, credentials: () => [] })
   const forgotten: TendyId[] = []
+  const trees = worktrees(setup.repo, TREES)
+  if ("kind" in trees) throw new Error(trees.why)
+  const asked: (readonly [TendyId, SettingId])[] = []
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
@@ -106,6 +145,11 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       await choices.forget(tendy)
     },
     elsewhere: () => setup.elsewhere,
+    worktrees: trees,
+    setting: (garden, id) => {
+      asked.push([garden, id])
+      return { chosen: setup.chosen.get(`${garden} ${id}`) ?? null, default: "" }
+    },
     touched,
     report: (what, error) => {
       throw new Error(`${what}: ${String(error)}`)
@@ -120,7 +164,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     await runtime.dispose()
     await writer.close()
   }
-  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, touches: () => touches, rows, stop } }
+  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, trees, asked, touches: () => touches, rows, stop } }
 }
 
 const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
@@ -461,7 +505,7 @@ describe("ending a Tendy", () => {
       true,
       null,
     ])
-    expect(Object.keys(record).sort()).toEqual(["endedAt", "endedBy", "id", "kind", "name", "parent", "role", "startedAt"])
+    expect(Object.keys(record).sort()).toEqual(["endedAt", "endedBy", "id", "kind", "name", "parent", "role", "startedAt", "worktree"])
     expect([record.kind, record.name, record.endedBy]).toEqual(["ended", "builder 1", PERSON])
     expect([kindOf(await b.roster.end(tendy, PERSON)), kindOf(await b.roster.say({ tendy, words: "hi" })), b.roster.lines().map((one) => one.id)]).toEqual(["gone", "gone", [b.roster.home]])
     await b.stop()
@@ -667,7 +711,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
 })
 
 describe("a role says who supervises its Tendies from the start", () => {
-  const safeGardener = changed(REGISTRY, GARDENER, (role) => ({ ...role, supervisedBy: [SAFETY] }))
+  const safeGardener = changed(REGISTRY, GARDENER, (role) => ({ ...role, supervisedBy: [SAFETY], worksIn: { kind: "folder" } }))
 
   test("a fresh Home picks the supervisors the Gardener names, and keeps them after a restart", async () => {
     const fake = fakeWorld(FAKE_START)
@@ -680,7 +724,7 @@ describe("a role says who supervises its Tendies from the start", () => {
   })
 
   test("a started Tendy picks the supervisors its role names, and tendies.supervise replaces them", async () => {
-    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, supervisedBy: [SAFETY] })) })
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, supervisedBy: [SAFETY], worksIn: { kind: "folder" } })) })
     const tendy = await builderUnder(b, b.roster.home)
     const first = b.roster.lines().find((one) => one.id === tendy)!.supervisors
     await b.roster.supervise({ tendy, supervisors: [] })
@@ -753,6 +797,176 @@ describe("a Tendy whose role is gone from the code folder", () => {
     await first.stop()
     const again = await bench(fake, { ...OPEN, registry: changed(REGISTRY, BUILDER, () => null) })
     expect([await again.roster.wake(tendy), again.program.launches().length]).toEqual([{ kind: "asleep", why: "builder 1 wears the role builder, which is no longer in the code folder" }, 0])
+    await again.stop()
+  })
+})
+
+const heldOwners = async (b: Bench): Promise<readonly TendyId[]> => {
+  const held = await b.trees.held()
+  if (held.kind !== "held") throw new Error(JSON.stringify(held))
+  return held.held.map((one) => one.owner)
+}
+
+const recordOf = (b: Bench, tendy: TendyId): { readonly [field: string]: Json } => b.writer.doc().part(partKey(["roster", "tendies", tendy])) as { readonly [field: string]: Json }
+
+const branchOf = (tendy: TendyId): Branch => parseBranch(tendy) as Branch
+
+describe("a role whose Tendies work in a worktree", () => {
+  test("a start checks out a worktree of the repository chosen in the starter's garden, on a branch named for the Tendy, and launches it there; its record, roster entry and hosting say so", async () => {
+    const setup = worktreeSetup()
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, setup)
+    choose(setup, b.roster.home, REMOTE)
+    const tendy = await builderUnder(b, b.roster.home)
+    const at = `${TREES}/${tendy}`
+    const hosted = b.roster.hosting(tendy)
+    expect([b.program.launches()[0]!.cwd, b.roster.roster().entries.find((one) => one.id === tendy)!.worktree, hosted.kind === "hosting" && hosted.hosting.worktree, recordOf(b, tendy).worktree]).toEqual([at, at, true, at])
+    expect(await setup.repo.checkout(at)).toMatchObject({ kind: "checkout", checkout: { remote: REMOTE, branch: branchOf(tendy) } })
+    expect(b.asked).toEqual([[b.roster.home, REPOSITORY]])
+    await b.stop()
+  })
+
+  test("a Tendy of a role that works in a folder has none: its entry and hosting say so, and it is launched in its own folder under Tend's data", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.home)
+    const hosted = b.roster.hosting(tendy)
+    expect([b.program.launches()[0]!.cwd, b.roster.roster().entries.find((one) => one.id === tendy)!.worktree, hosted.kind === "hosting" && hosted.hosting.worktree, b.asked]).toEqual([`/under/work/${tendy}`, null, false, []])
+    await b.stop()
+  })
+
+  test("a Builder started by a Builder reads the repository in its starter's garden and gets a worktree of its own, on its own branch from the remote's default branch", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, REMOTE)
+    const lead = await builderUnder(b, b.roster.home)
+    const other = parseRemote("ssh://git.example/other.git") as Remote
+    setup.repo.serve(other)
+    choose(setup, lead, other)
+    const helper = await builderUnder(b, lead, { kind: "tendy", tendy: lead })
+    const read = await setup.repo.checkout(`${TREES}/${helper}`)
+    expect(b.asked.at(-1)).toEqual([lead, REPOSITORY])
+    expect(read).toMatchObject({ kind: "checkout", checkout: { remote: other, branch: branchOf(helper), ahead: 0 } })
+    expect(await heldOwners(b)).toEqual([lead, helper])
+    await b.stop()
+  })
+
+  test("with no repository chosen the start is refused naming the setting and where to choose it, and nothing is checked out, launched or kept", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    const revision = b.writer.doc().revision
+    const atHome = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
+    choose(setup, b.roster.home, REMOTE)
+    const lead = await builderUnder(b, b.roster.home)
+    choose(setup, lead, "")
+    const before = b.writer.doc().revision
+    const under = await b.roster.start({ role: BUILDER, parent: lead, brief: "", machine: "local" }, PERSON)
+    expect([atHome, under]).toEqual([
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under Home" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under builder 1 or a garden above it" } },
+    ])
+    expect([revision < before, b.writer.doc().revision, b.program.launches().length, await heldOwners(b), b.roster.lines().length]).toEqual([true, before, 1, [lead], 2])
+    await b.stop()
+  })
+
+  test("a repository that is not a remote is refused the same way, before anything is checked out", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, "the shelf repo")
+    const refused = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
+    expect(refused).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: 'builder.repository is "the shelf repo", which is not a repository git can fetch: choose another in Settings, under Home' } })
+    expect([b.program.launches().length, await heldOwners(b), b.roster.lines().length]).toEqual([0, [], 1])
+    await b.stop()
+  })
+
+  test("a checkout that fails refuses the start in the repository's words, launching nothing and keeping nothing", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, "ssh://git.example/nowhere.git")
+    const revision = b.writer.doc().revision
+    const refused = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
+    expect(refused).toMatchObject({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: expect.stringContaining("builder 1 was not started: its worktree of ssh://git.example/nowhere.git could not be checked out (") } })
+    expect([b.program.launches().length, b.writer.doc().revision, b.roster.lines().length]).toEqual([0, revision, 1])
+    await b.stop()
+  })
+
+  test("a launch that is refused gives the worktree back and keeps nothing", async () => {
+    const setup = { ...worktreeSetup(), launches: false }
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, REMOTE)
+    const revision = b.writer.doc().revision
+    const refused = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
+    expect([kindOf(refused), await heldOwners(b), b.writer.doc().revision, b.roster.lines().length]).toEqual(["unreachable", [], revision, 1])
+    await b.stop()
+  })
+
+  test("a start whose record cannot be kept stops its run and gives the worktree back", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, REMOTE)
+    await b.writer.close()
+    const refused = await b.roster.start({ role: BUILDER, parent: b.roster.home, brief: "", machine: "local" }, PERSON)
+    expect([kindOf(refused), await heldOwners(b), b.ran.all().filter((run) => run.ended === null).length, b.roster.lines().length]).toEqual(["unreachable", [], 0, 1])
+    await b.stop()
+  })
+
+  test("after a restart, and on words to a Tendy with no run, it is launched again in the same worktree", async () => {
+    const setup = worktreeSetup()
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake, setup)
+    choose(setup, first.roster.home, REMOTE)
+    const tendy = await builderUnder(first, first.roster.home)
+    await named(first, tendy)
+    await first.stop()
+    const again = await bench(fake, setup)
+    await again.roster.say({ tendy, words: "still there?" })
+    expect([again.program.launches().map((plan) => plan.cwd), again.roster.roster().entries.find((one) => one.id === tendy)!.worktree]).toEqual([[`${TREES}/${tendy}`], `${TREES}/${tendy}`])
+    await again.stop()
+  })
+
+  test("ending it removes a worktree with nothing unpushed, and the ended record says it was removed", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, REMOTE)
+    const tendy = await builderUnder(b, b.roster.home)
+    expect([kindOf(await b.roster.end(tendy, PERSON)), recordOf(b, tendy).worktree, await heldOwners(b)]).toEqual(["done", { kind: "removed" }, []])
+    await b.stop()
+  })
+
+  test("ending it archives unpushed commits, then removes the worktree, and the ended record names the ref", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, REMOTE)
+    const tendy = await builderUnder(b, b.roster.home)
+    const made = setup.repo.commit(`${TREES}/${tendy}`)
+    if (made.kind !== "committed") throw new Error("no commit")
+    const ref = parseRefName(`refs/tend/archive/${tendy}/${tendy}`) as RefName
+    expect([kindOf(await b.roster.end(tendy, PERSON)), recordOf(b, tendy).worktree, setup.repo.tip(REMOTE, ref), await heldOwners(b)]).toEqual(["done", { kind: "archived", ref }, made.commit, []])
+    await b.stop()
+  })
+
+  test("a worktree that cannot be given up is kept where it is: the Tendy ends anyway and its record names the path and why", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.home, REMOTE)
+    const tendy = await builderUnder(b, b.roster.home)
+    const at = `${TREES}/${tendy}`
+    setup.repo.touch(at)
+    expect([kindOf(await b.roster.end(tendy, PERSON)), recordOf(b, tendy).worktree, await heldOwners(b), b.roster.lines().length]).toEqual(["done", { kind: "kept", at, why: `${at} has changes that are not committed` }, [tendy], 1])
+    await b.stop()
+  })
+
+  test("a record kept before Tendies held worktrees reads as holding none", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.home)
+    const gone = await builderUnder(first, first.roster.home)
+    await first.roster.end(gone, PERSON)
+    const { worktree: _live, ...oldLive } = recordOf(first, tendy)
+    const { worktree: _ended, ...oldEnded } = recordOf(first, gone)
+    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, oldLive], [partKey(["roster", "tendies", gone]) as never, oldEnded]]))
+    await first.stop()
+    const again = await bench(fake)
+    expect([again.roster.roster().entries.find((one) => one.id === tendy)?.worktree, again.roster.ended(gone)]).toEqual([null, true])
     await again.stop()
   })
 })

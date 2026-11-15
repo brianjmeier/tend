@@ -3,15 +3,17 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } f
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { GARDENER, ModelId, ProgramName, startedBy, type Answer, type Json, type ListedSetting, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { GARDENER, ModelId, ProgramName, startedBy, TendyId, type Answer, type Json, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
+import { parseRemote, type Remote } from "../../../packages/repo/src/index"
+import { gitRepo } from "../../../packages/repo/src/real"
 import type { Data } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock, type ManualClock } from "../../../packages/world/src/fake"
-import type { Command, MachineId, Output, World } from "../../../packages/world/src/index"
+import { parseBranch, type Branch, type Command, type MachineId, type Output, type World } from "../../../packages/world/src/index"
 import { installForHome } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, GATE_SAFETY, NO_MODEL_SETTINGS, safetyOf, type Composed, type ModelSettings } from "./compose"
@@ -26,6 +28,7 @@ import { partKey } from "./runtime/stores"
 import { openWriter } from "./state/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 import { fakeSecretStore } from "./settings/fake"
+import { worktrees } from "./worktrees/index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
 const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }
@@ -85,7 +88,7 @@ const startedOn = async (world: World, code: string, build: (under: string) => B
   const under = await scratch()
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), can, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
 }
@@ -341,7 +344,7 @@ describe("where the daemon may run", () => {
       [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
         const runtime = createDaemonRuntime()
         const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
         await runtime.dispose()
         return composed.kind
       }),
@@ -372,7 +375,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(STAND_IN, NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }
   }
@@ -469,7 +472,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const world = { ...helperStandIn(realWorld()), clock: manualClock(FAKE_START) }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(STAND_IN, NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore() }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -584,6 +587,7 @@ export default defineRole({
   template: "garden",
   helpers: [],
   supervisedBy: [],
+  worksIn: { kind: "folder" },
 })
 `
 
@@ -603,7 +607,7 @@ const composedOn = async (code: string, reports: string[]) => {
   const world = { ...helperStandIn(realWorld()), clock }
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+  const composed = await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
   return { under, clock, world, runtime, program, composed }
 }
 
@@ -903,7 +907,7 @@ const composedAs = async (machine: ThisMachine, under: string, reports: string[]
   const runtime = createDaemonRuntime()
   const world = helperStandIn(realWorld())
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, runtime, program, helper: HELPER, build: imported, report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: fakeRepo(), holder: HOLDER, machine, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+  const composed = await compose({ world, runtime, program, helper: HELPER, build: imported, report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
   return { runtime, composed, program }
 }
 
@@ -1156,5 +1160,138 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     await pair.stop()
     expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["devbox", "local"] }, why: "Tend links no machine devbx, so no Tendy is started there" } })
     expect(launches).toBe(0)
+  })
+})
+
+const KEEPER = `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "keeper",
+  tools: ["push.push"],
+  listens: [],
+  supervises: [],
+  skills: [],
+  settings: [{ id: "keeper.repository", label: "The repository a keeper works in", default: "", control: { kind: "text" } }],
+  secrets: [],
+  template: "garden",
+  helpers: [],
+  supervisedBy: [],
+  worksIn: { kind: "worktree", repository: "keeper.repository" },
+})
+`
+
+const GIT_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+
+const GIT_ENV: readonly (readonly [string, string])[] = [
+  ["PATH", GIT_PATH],
+  ["GIT_CONFIG_NOSYSTEM", "1"],
+  ["GIT_CONFIG_GLOBAL", "/dev/null"],
+  ["GIT_AUTHOR_NAME", "Bench"],
+  ["GIT_AUTHOR_EMAIL", "bench@example.invalid"],
+  ["GIT_COMMITTER_NAME", "Bench"],
+  ["GIT_COMMITTER_EMAIL", "bench@example.invalid"],
+]
+
+const git = async (args: readonly string[], cwd: string): Promise<string> => {
+  const output = await realWorld().processes.run({ program: "git", args: ["-c", "core.hooksPath=/dev/null", ...args], cwd, env: GIT_ENV, stdin: new Uint8Array() }, null)
+  if (output.exit.kind !== "code" || output.exit.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(output.stderr)}`)
+  return new TextDecoder().decode(output.stdout).trim()
+}
+
+const bareRemote = async (folder: string): Promise<string> => {
+  const bare = join(folder, "remote.git")
+  await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], folder)
+  const seed = join(folder, "seed")
+  await git(["init", "--quiet", "--initial-branch=main", "--", seed], folder)
+  await writeFile(join(seed, "README"), "the shelf\n")
+  await git(["add", "README"], seed)
+  await git(["commit", "--quiet", "-m", "first"], seed)
+  await git(["push", "--quiet", bare, "main"], seed)
+  return bare
+}
+
+type Kept = Daemon & { readonly remote: string; readonly bare: string; readonly root: string }
+
+const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await writeFile(`${code}/tools/push.ts`, await readFile(resolve(import.meta.dir, "../../../tools/push/index.ts"), "utf8"))
+  await writeFile(`${code}/roles/keeper.ts`, KEEPER)
+  const folder = await scratch()
+  const bare = await bareRemote(folder)
+  const remote = `file://${bare}`
+  const under = await scratch()
+  const world = helperStandIn(realWorld())
+  const repo = gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]])
+  const root = `${under}/worktrees`
+  if (orphan !== null) {
+    const left = worktrees(gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]]), root)
+    if ("kind" in left) throw new Error(left.why)
+    const out = await left.checkout(orphan, { remote: parseRemote(remote) as Remote, branch: parseBranch(orphan) as Branch }, null)
+    if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
+  }
+  const runtime = createDaemonRuntime()
+  const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: root, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+  const app = new TextDecoder().decode(await world.files.read(composed.credential))
+  return { under, socket: composed.socket, app, program, remote, bare, root, stop: () => runtime.dispose() }
+}
+
+const missing = (path: string): Promise<boolean> => stat(path).then(() => false, () => true)
+
+describe("a role whose Tendies work in a worktree, on real git through the daemon's socket", () => {
+  test("not chosen, a start is refused naming the setting; a value that is not a remote is refused before it is kept, and empty text is kept", async () => {
+    const daemon = await keeperDaemon(null)
+    const home = await homeOf(daemon)
+    const start = await rpc(daemon, "tendies.start", daemon.app, { role: "keeper", parent: home, brief: "", machine: "local" })
+    const typo = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "keeper.repository", path: [], value: "the shelf" })
+    const cleared = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "keeper.repository", path: [], value: "" })
+    const listed = await rpc(daemon, "settings.list", daemon.app, {})
+    await daemon.stop()
+    expect(start.body).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is not chosen, and a keeper works in a worktree of the repository it names: choose it in Settings, under Home" } })
+    expect(typo.body).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: 'keeper.repository names the repository a Tendy\'s worktree is checked out from, and "the shelf" is not a repository git can fetch' } })
+    expect([kindOfBody(cleared.body), listedOf(listed.body).find(([id]) => id === "keeper.repository")]).toEqual(["done", ["keeper.repository", "", true]])
+    expect(daemon.program.launches()).toEqual([])
+  })
+
+  test("chosen, a Tendy is launched in a worktree on a branch named for it, pushes its own branch to the remote, and ended with a commit unpushed it is archived and its folder is gone", async () => {
+    const daemon = await keeperDaemon(null)
+    const home = await homeOf(daemon)
+    const chosen = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "keeper.repository", path: [], value: daemon.remote })
+    const tendy = await startUnder(daemon, "keeper", home)
+    const cwd = daemon.program.launches()[0]!.cwd
+    const branch = await git(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
+    await writeFile(join(cwd, "shelf.txt"), "jam\n")
+    await git(["add", "shelf.txt"], cwd)
+    await git(["commit", "--quiet", "-m", "jam on the shelf"], cwd)
+    const pushedCommit = await git(["rev-parse", "HEAD"], cwd)
+    const pushed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "push.push", input: { branch: tendy } })
+    const hosting = await rpc(daemon, "tendies.hosting", daemon.app, { tendy })
+    await git(["commit", "--quiet", "--allow-empty", "-m", "not pushed yet"], cwd)
+    const unpushed = await git(["rev-parse", "HEAD"], cwd)
+    const ended = await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done" })
+    const gone = await missing(cwd)
+    await daemon.stop()
+    expect([kindOfBody(chosen.body), cwd, branch, pushed.body, (hosting.body as { worktree: boolean }).worktree]).toEqual(["done", `${daemon.root}/${tendy}`, tendy, { kind: "done", done: { pushed: `refs/heads/${tendy}` } }, true])
+    expect(await git(["--git-dir", daemon.bare, "rev-parse", `refs/heads/${tendy}`], daemon.under)).toBe(pushedCommit)
+    expect([kindOfBody(ended.body), await git(["--git-dir", daemon.bare, "rev-parse", `refs/tend/archive/${tendy}/${tendy}`], daemon.under), gone]).toEqual(["done", unpushed, true])
+  })
+
+  test("a worktrees root the module refuses stops the daemon at start in the module's own words", async () => {
+    const under = await scratch()
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
+    const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/.hidden/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+    await runtime.dispose()
+    expect(composed).toEqual({ kind: "refused", why: `the worktree root ${JSON.stringify(`${under}/.hidden/worktrees`)} has a dot-folder segment, so ignore rules a repository writes for its own tree (.local/, .cache/) would match its worktrees' paths` })
+    expect(await missing(`${under}/state`)).toBe(true)
+  })
+
+  test("a worktree left by a daemon that died before it kept its Tendy is swept when the daemon opens", async () => {
+    const orphan = TendyId.spelled("t-orphan")
+    const daemon = await keeperDaemon(orphan)
+    const swept = await until(async () => missing(`${daemon.root}/${orphan}`), (gone) => gone)
+    await daemon.stop()
+    expect(swept).toBe(true)
   })
 })

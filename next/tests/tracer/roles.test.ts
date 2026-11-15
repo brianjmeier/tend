@@ -12,10 +12,11 @@ const READS = 400
 const BUILDER_SKILLS = ["pull-requests", "fixing", "delegating"] as const
 
 type Builder = {
+  readonly unchosen: Sent
   readonly line: TendyLine | null
   readonly launched: boolean
+  readonly worktree: string
   readonly skills: readonly string[]
-  readonly pushed: Sent
   readonly viewed: Sent
 }
 
@@ -47,6 +48,22 @@ const skillsAt = async (work: string): Promise<readonly string[]> => {
   const args = (await readFile(`${work}/args`, "utf8")).split("\n")
   const plugin = args[args.indexOf("--plugin-dir") + 1]!
   return Promise.all(BUILDER_SKILLS.map((name) => readFile(`${plugin}/skills/${name}/SKILL.md`, "utf8").catch(() => "")))
+}
+
+const git = async (args: readonly string[], cwd: string): Promise<void> => {
+  const env = { PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "Bench", GIT_AUTHOR_EMAIL: "bench@example.invalid", GIT_COMMITTER_NAME: "Bench", GIT_COMMITTER_EMAIL: "bench@example.invalid" }
+  const child = Bun.spawn(["git", "-c", "core.hooksPath=/dev/null", ...args], { cwd, env, stdin: "ignore", stdout: "ignore", stderr: "pipe" })
+  const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+  if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${err}`)
+}
+
+const madeRemote = async (root: string): Promise<string> => {
+  const bare = `${root}/remote.git`
+  await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], root)
+  await git(["init", "--quiet", "--initial-branch=main", "--", `${root}/seed`], root)
+  await git(["commit", "--quiet", "--allow-empty", "-m", "first"], `${root}/seed`)
+  await git(["push", "--quiet", bare, "main"], `${root}/seed`)
+  return `file://${bare}`
 }
 
 const lastWords = (rows: readonly TranscriptRow[]): string => {
@@ -91,8 +108,11 @@ const ran = async (root: string): Promise<Seen> => {
     const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety", brief: "judge the garden" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
-    const builderId = startedBy((await rpc("tendies.start", app, { role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local" })).body as Answer)
-    const builderWork = `${under}/work/${builderId}`
+    const builderStart = { role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local" }
+    const unchosen = await rpc("tendies.start", app, builderStart)
+    await rpc("settings.write", app, { tendy: home.id, id: "builder.repository", path: [], value: await madeRemote(root) })
+    const builderId = startedBy((await rpc("tendies.start", app, builderStart)).body as Answer)
+    const builderWork = `${under}/worktrees/${builderId}`
     const launched = builderId !== null && (await appeared(`${builderWork}/conversations`))
     const builderToken = launched ? await readFile(`${builderWork}/token`, "utf8") : ""
     const seen: Seen = {
@@ -110,10 +130,11 @@ const ran = async (root: string): Promise<Seen> => {
       launches: (await readFile(`${work}/conversations`, "utf8")).trim().split("\n"),
       skill: args.includes("--plugin-dir") ? await readFile(`${plugin}/skills/gardening/SKILL.md`, "utf8") : "",
       builder: {
+        unchosen,
+        worktree: builderWork,
         line: ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builderId) ?? null,
         launched,
         skills: launched ? await skillsAt(builderWork) : [],
-        pushed: await rpc("tools.call", builderToken, { call: "push.push", input: { branch: "shelf-test" } }),
         viewed: await rpc("tools.call", builderToken, { call: "pr.view", input: { owner: "acme", repo: "shelf", number: 1 } }),
       },
     }
@@ -151,14 +172,15 @@ describe("the tracer: the Gardener, Safety and the Builder are the real roles of
     expect(["github.token", "tickets.linear.token"].filter((id) => !seen.settings.includes(id))).toEqual([])
   })
 
-  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched with its three skills where its program reads them", () => {
+  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its three skills where its program reads them", () => {
     expect(seen.builder.line).toMatchObject({ role: "builder", parent: seen.home.id })
     expect(seen.builder.launched).toBe(true)
+    expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
     expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `tendy.start`"][at]!))).toEqual([true, true, true])
   })
 
-  test("until its worktree is checked out, a Builder's push is refused saying it has none, and with no token given a GitHub read is refused in the GitHub tool's own words", () => {
-    expect(seen.builder.pushed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: expect.stringContaining("has no worktree") } } })
+  test("with no repository chosen a Builder's start is refused naming builder.repository and where to choose it, and with no token given a GitHub read is refused in the GitHub tool's own words", () => {
+    expect(seen.builder.unchosen).toEqual({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder.repository is not chosen, and a builder works in a worktree of the repository it names: choose it in Settings, under Home" } } })
     expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: "github.token is not given yet: set the GitHub token in settings" } } })
   })
 

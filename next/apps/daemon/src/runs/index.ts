@@ -20,6 +20,7 @@ export type RunsOptions = {
 
 export type Launching = {
   readonly tendy: TendyId
+  readonly worktree: string | null
   readonly skills: readonly Skill[]
   readonly brief: string
   readonly route: Route
@@ -82,8 +83,8 @@ export const runs = (options: RunsOptions): Runs => {
   }
 
   const planFor = async (run: RunId, launching: Launching, token: string): Promise<LaunchPlan> => {
-    const cwd = `${under}/work/${launching.tendy}`
-    await world.files.createDirAll(cwd)
+    const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
+    if (launching.worktree === null) await world.files.createDirAll(cwd)
     const guidance = tendGuidance()
     return {
       cwd,

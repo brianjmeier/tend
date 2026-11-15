@@ -1,6 +1,6 @@
 import { closest, CORE_SOURCES, HOME_MACHINE, SettingId, writeAt, type Answer, type GateAnswer, type Hand, type Json, type ProgramCall, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
-import type { Repo } from "../../../packages/repo/src/index"
+import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { refused } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
@@ -25,7 +25,7 @@ import type { Safety } from "./gate/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
-import type { Report } from "./scope/task"
+import { ownTask, type Report } from "./scope/task"
 import { procedure, serve, type Read as Answered } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
@@ -35,6 +35,7 @@ import { templates } from "./templates/index"
 import { openTendies } from "./tendies/index"
 import { routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
+import { sweepEvery, worktrees } from "./worktrees/index"
 
 export type Composition = {
   readonly world: World
@@ -44,6 +45,7 @@ export type Composition = {
   readonly build: Build
   readonly report: Report
   readonly repo: Repo
+  readonly worktrees: string
   readonly holder: Holder
   readonly machine: ThisMachine
   readonly under: string
@@ -105,6 +107,18 @@ export const refusedUnder = async (world: World, under: string, home: string, sy
   return null
 }
 
+const repositoriesOf = (registry: Registry): readonly SettingId[] =>
+  registry.roles().flatMap((info) => {
+    const role = registry.role(info.id)
+    return role !== null && role.worksIn.kind === "worktree" ? [role.worksIn.repository] : []
+  })
+
+export const repositoryRefusal = (id: SettingId, value: Json | null): string | null => {
+  if (value === null || value === "") return null
+  if (typeof value === "string" && typeof parseRemote(value) === "string") return null
+  return `${id} names the repository a Tendy's worktree is checked out from, and ${JSON.stringify(value)} is not a repository git can fetch`
+}
+
 const callOf =
   (registry: () => Registry): ((programTool: string) => string) =>
   (programTool) => {
@@ -141,6 +155,8 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const machine = machineOf(here)
   const refusal = await refusedUnder(world, under, home, system)
   if (refusal !== null) return { kind: "refused", why: refusal }
+  const trees = worktrees(repo, composition.worktrees)
+  if ("kind" in trees) return { kind: "refused", why: trees.why }
   const state = `${under}/state`
   const opened = await openHere(here, () => openWriter(world, state, holderLine(holder), []), world.clock)
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
@@ -217,11 +233,14 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       await settings.forget(tendy)
     },
     elsewhere: farEntries,
+    worktrees: trees,
+    setting: (garden, id) => settings.read(garden, id),
     touched: changes.touch,
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
   const roster = opening.tendies
+  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const joinedRoster = (): Roster => ({ entries: joined(roster.roster().entries, farEntries()) })
   const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farListings.tendies().map(lineOf))
   const joinedData = (): Data => {
@@ -282,6 +301,10 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   calls = running
 
   const writeSetting = async (at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+    if (repositoriesOf(registry()).includes(id)) {
+      const refusing = repositoryRefusal(id, writtenValue(settings.read(at.kind === "home" ? roster.home : at.garden, id), path, value))
+      if (refusing !== null) return refused("invalid", refusing)
+    }
     if (id !== MACHINES_LINKED || at.kind !== "home") return settings.write(at, id, path, value)
     const whole = writtenValue(settings.read(roster.home, id), path, value)
     const refusal = whole === null ? null : machines.refusal(whole)

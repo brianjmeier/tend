@@ -126,6 +126,7 @@ const composed = await runtime.boot(() =>
       ["PATH", world.env.var("PATH") ?? "/usr/bin:/bin"],
       ["HOME", world.env.var("HOME") ?? "/"],
     ]),
+    worktrees: `${resolve(flags.under)}/worktrees`,
     holder: { pid: process.pid, words: `the tend daemon with pid ${process.pid}` },
     machine,
     under: resolve(flags.under),

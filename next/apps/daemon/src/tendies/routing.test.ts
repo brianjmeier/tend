@@ -58,7 +58,7 @@ const bench = async (ladders: readonly Ladder[], credentials: readonly Credentia
   const following = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) }).follow(life.signal)
   const spawn = choices.resolveSpawn(BUILDER, STAND_IN, null, null)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
-  const launched = await ran.launch({ tendy: TENDY, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null })
+  const launched = await ran.launch({ tendy: TENDY, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null })
   if (launched.kind === "refused") throw new Error(launched.why)
   await settle()
   return {

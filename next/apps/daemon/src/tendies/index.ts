@@ -4,6 +4,7 @@ import {
   decodeWith,
   GARDENER,
   hand,
+  isRecord,
   list,
   ModelId,
   nullable,
@@ -23,6 +24,7 @@ import {
   type Pinning,
   type Refusal,
   type Saying,
+  type SettingId,
   type Stopping,
   type Supervising,
   type TendyHosting,
@@ -32,9 +34,12 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
+import type { Role } from "../../../../packages/tend/src/declare"
 import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
+import type { SettingValue } from "../../../../packages/tend/src/tend"
+import { parseRemote, type Remote, type Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
-import type { MachineId, World } from "../../../../packages/world/src/index"
+import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { Runs } from "../runs/index"
@@ -42,6 +47,7 @@ import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import type { Conversations, Delivered } from "../turns/index"
+import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 
 export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
@@ -54,6 +60,8 @@ export type TendiesOptions = {
   readonly conversations: Pick<Conversations, "of" | "said" | "events">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
+  readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
+  readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly touched: () => void
   readonly report: Report
 }
@@ -101,6 +109,7 @@ type Live = {
   readonly conversation: string | null
   readonly routes: Routes | null
   readonly supervisors: readonly RoleId[]
+  readonly worktree: string | null
 }
 
 type Ended = {
@@ -112,6 +121,7 @@ type Ended = {
   readonly startedAt: At
   readonly endedAt: At
   readonly endedBy: Hand
+  readonly worktree: GivenUp | null
 }
 
 type Kept = Live | Ended
@@ -126,7 +136,16 @@ const route = struct<Route>({ program: ProgramName, credential, model: nullable(
 
 const routes = struct<Routes>({ home: route, on: route })
 
-const kept: Decoder<Kept> = union<Kept>({
+const refName: Decoder<RefName> = {
+  decode: (value, where, refuse) => {
+    const parsed = typeof value === "string" ? parseRefName(value) : null
+    return typeof parsed === "string" ? parsed : refuse(`${where} must be a ref name`)
+  },
+}
+
+const givenUp = union<GivenUp>({ removed: {}, archived: { ref: refName }, kept: { at: text, why: text } })
+
+const current: Decoder<Kept> = union<Kept>({
   live: {
     id: TendyId,
     name: text,
@@ -139,9 +158,14 @@ const kept: Decoder<Kept> = union<Kept>({
     conversation: nullable(text),
     routes: nullable(routes),
     supervisors: list(RoleId),
+    worktree: nullable(text),
   },
-  ended: { id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), startedAt: atCodec, endedAt: atCodec, endedBy: hand },
+  ended: { id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), startedAt: atCodec, endedAt: atCodec, endedBy: hand, worktree: nullable(givenUp) },
 })
+
+const kept: Decoder<Kept> = {
+  decode: (value, where, refuse) => current.decode(isRecord(value) && !("worktree" in value) ? { ...value, worktree: null } : value, where, refuse),
+}
 
 const index = struct<Index>({ named: whole, ids: list(TendyId) })
 
@@ -214,6 +238,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
       conversation: null,
       routes: null,
       supervisors: gardener.supervisedBy,
+      worktree: null,
     }
     await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named: 0, ids: [home.id] }], [keyOf(home.id), home]]))
     return { kind: "opened", tendies: roster(options, [home], 0, report) }
@@ -224,7 +249,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: number, report: Report): Tendies => {
-  const { world, writer, registry, program, models, runs, conversations, forget, elsewhere, touched, machine } = options
+  const { world, writer, registry, program, models, runs, conversations, forget, elsewhere, touched, machine, worktrees, setting } = options
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
@@ -285,12 +310,49 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     return null
   }
 
+  type Place = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly remote: Remote } | Refused
+
+  const placeOf = (role: Role, start: TendyStart): Place => {
+    if (role.worksIn.kind === "folder") return { kind: "folder" }
+    const id = role.worksIn.repository
+    const read = setting(start.parent, id)
+    const value = read?.chosen ?? read?.default ?? ""
+    const parent = start.parent === home ? null : find(start.parent)
+    const where = parent === null ? "Home" : `${parent.name} or a garden above it`
+    if (value === "") return refusedWith("invalid", `${id} is not chosen, and a ${role.id} works in a worktree of the repository it names: choose it in Settings, under ${where}`)
+    const remote = typeof value === "string" ? parseRemote(value) : null
+    if (typeof remote !== "string") return refusedWith("invalid", `${id} is ${JSON.stringify(value)}, which is not a repository git can fetch: choose another in Settings, under ${where}`)
+    return { kind: "worktree", remote }
+  }
+
+  type CheckedOut = { readonly kind: "checked-out"; readonly at: string | null } | Refused
+
+  const checkedOut = async (entry: Live, place: Place): Promise<CheckedOut> => {
+    if (place.kind !== "worktree") return { kind: "checked-out", at: null }
+    const branch = parseBranch(entry.id)
+    if (typeof branch !== "string") return refusedWith("invalid", `${entry.name} was not started: its id ${entry.id} cannot name a branch`)
+    const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch }, null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
+    if (answer.kind === "checked-out") return { kind: "checked-out", at: answer.worktree.at }
+    const why = answer.kind === "branch-held" ? `its branch is checked out for ${answer.by}` : faultWords(answer)
+    return refusedWith(answer.kind === "branch-held" ? "invalid" : "unreachable", `${entry.name} was not started: its worktree of ${place.remote} could not be checked out (${why})`)
+  }
+
+  const heldAt = (at: string, tendy: TendyId): Worktree => ({ at, branch: parseBranch(tendy) as Branch })
+
+  const releasing = async (entry: Live): Promise<void> => {
+    if (entry.worktree === null) return
+    const released = await worktrees.release(heldAt(entry.worktree, entry.id), null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
+    if (released.kind !== "removed") report(`giving back the worktree ${entry.worktree} of ${entry.name}, which did not start`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
+  }
+
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
     const refusing = startRefusal(start, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
+    const role = registry().role(start.role)!
+    const place = placeOf(role, start)
+    if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    const role = registry().role(start.role)!
     named += 1
     const entry: Live = {
       kind: "live",
@@ -305,10 +367,19 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
       conversation: null,
       routes: { home: spawn.route, on: spawn.route },
       supervisors: asked.kind === "here" ? role.supervisedBy : [...new Set(asked.supervisors)],
+      worktree: null,
     }
     launching.set(entry.id, entry)
-    const launched = await runs.launch({ tendy: entry.id, skills: role.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null })
+    const checkout = await checkedOut(entry, place)
+    if (checkout.kind === "refused") {
+      launching.delete(entry.id)
+      return checkout
+    }
+    const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
+    launching.set(entry.id, placed)
+    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: role.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null })
     if (launched.kind === "refused") {
+      await releasing(placed)
       launching.delete(entry.id)
       return { kind: "refused", refusal: refusal("unreachable", launched.why) }
     }
@@ -316,8 +387,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     try {
       await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { named, ids: [...order, entry.id] }], [keyOf(entry.id), written]]))
     } catch (error) {
-      launching.delete(entry.id)
       await runs.end(entry.id, { kind: "tend" })
+      await releasing(placed)
+      launching.delete(entry.id)
       return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${whyOf(error)})`)
     }
     const latest = launching.get(entry.id)!
@@ -353,6 +425,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     if (route.kind !== "routed") return route
     const launched = await runs.launch({
       tendy: entry.id,
+      worktree: entry.worktree,
       skills: role.skills,
       brief: entry.brief,
       route: route.routes.on,
@@ -416,8 +489,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     try {
       await relaunching.get(tendy)?.catch(() => undefined)
       await runs.end(tendy, by)
+      const given = entry.worktree === null ? null : await worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
       await forget(tendy)
-      await write({ kind: "ended", id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, startedAt: entry.startedAt, endedAt: at(), endedBy: by })
+      await write({ kind: "ended", id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, startedAt: entry.startedAt, endedAt: at(), endedBy: by, worktree: given })
     } catch (error) {
       return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${whyOf(error)})`)
     } finally {
@@ -470,7 +544,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
         role: entry.role,
         pinned: models.pinned(entry.id)?.ladder ?? null,
         ladders: models.pinnable(entry.role),
-        worktree: false,
+        worktree: entry.worktree !== null,
         supervised: supervisorsOver(rosterNow(), picksNow(), entry.id).length > 0,
         model: on?.model ?? null,
         effort: on?.effort ?? null,
@@ -505,7 +579,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], firstNamed: num
     await serial
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: null, state: state(entry.id), helping: null })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: null })
 
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
