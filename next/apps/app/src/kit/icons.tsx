@@ -12,6 +12,7 @@ import {
   List,
   Paperclip,
   Pin,
+  PinOff,
   Plus,
   RotateCw,
   Search,
@@ -47,6 +48,7 @@ const ICONS = {
   square: Square,
   inbox: Inbox,
   pin: Pin,
+  pin_off: PinOff,
   copy: Copy,
 } as const
 

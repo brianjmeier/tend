@@ -1,13 +1,14 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu"
 import { useState } from "react"
 
-import { cx, Icon } from "./icons"
-import { iconButtonClass } from "./primitives"
+import { cx, Icon, type IconName } from "./icons"
+import { iconButtonClass, pressClass } from "./primitives"
 
 export type MenuOption = { readonly value: string; readonly label: string; readonly onChoose: () => void }
 
 export type MenuItem =
   | { readonly kind: "item"; readonly label: string; readonly onSelect: () => void }
+  | { readonly kind: "note"; readonly label: string }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
 
 export type MenuEntry = MenuItem | { readonly kind: "separator" }
@@ -52,6 +53,12 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
       {items.map((item, index) => {
         if (item.kind === "separator") return <BaseMenu.Separator key={index} className="mx-[6px] my-1 h-px bg-line" />
         if (item.kind === "choice") return <ChoiceRow key={index} item={item} />
+        if (item.kind === "note")
+          return (
+            <BaseMenu.Item key={index} disabled title={item.label} className={cx(ITEM, "text-ink")}>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            </BaseMenu.Item>
+          )
         return (
           <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
@@ -72,6 +79,25 @@ export function MenuButton({ items, label, size, box, width }: { readonly items:
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="bottom" align="end" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
           <BaseMenu.Popup aria-label={label} aria-labelledby={undefined} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width }}>
+            <MenuRows items={items} />
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  )
+}
+
+export function PressMenu({ items, label, menuLabel, word, icon, width }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly word: string; readonly icon: IconName; readonly width: number }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+      <BaseMenu.Trigger type="button" aria-label={label} className={cx(pressClass("ghost"), open && "bg-selected")}>
+        <Icon name={icon} size={14} />
+        {word}
+      </BaseMenu.Trigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner side="bottom" align="start" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
+          <BaseMenu.Popup aria-label={menuLabel} aria-labelledby={undefined} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width }}>
             <MenuRows items={items} />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
