@@ -30,7 +30,7 @@ export { briefNames, report, REPORT_CHARS } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
 export type { ListenerSource, Report, Work } from "./work"
-export { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, wearerIn, weigh } from "./ports"
+export { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, wearerIn, weigh } from "./ports"
 export type {
   Admission,
   Admit,

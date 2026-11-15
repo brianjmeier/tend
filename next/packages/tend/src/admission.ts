@@ -35,7 +35,7 @@ const byRole = (caller: Caller, role: RoleId, call: CallName, roles: RoleBook): 
 
 export const admit = (call: Call, roster: Roster, roles: RoleBook): Admission => {
   const claimed = call.caller
-  if (claimed.kind === "tool") return admitted(claimed)
+  if (claimed.kind === "tool" || claimed.kind === "person") return admitted(claimed)
   if (claimed.kind === "supervisor") return byRole(claimed, claimed.role, call.call, roles)
   const entry = getTendy(roster, claimed.who.tendy)
   if (entry === null) return refusedWith(notOnRoster(claimed.who.tendy, roster))

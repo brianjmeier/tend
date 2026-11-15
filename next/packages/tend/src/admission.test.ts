@@ -4,7 +4,7 @@ import { GARDENER, RoleId, TendyId, type Answer, type Json, type Refusal } from 
 import { done } from "./answers"
 import { defineRole, defineTool, type Role, type SupervisorDeclaration } from "./declare"
 import { CallName } from "./ids"
-import { tendyCaller, type Admission, type Admit, type Caller, type RosterEntry } from "./ports"
+import { personCaller, tendyCaller, type Admission, type Admit, type Caller, type RosterEntry } from "./ports"
 import type { Tend } from "./tend"
 import { garden, type Garden } from "./testing/index"
 import { fakeRoster } from "./testing/fakes"
@@ -159,6 +159,16 @@ describe("admit, beside the fake garden", () => {
     const verdicts = ["shelf.put", "shelf.count"].map((call) => ask(port, made.caller, call))
     expect(verdicts).toEqual(["shelf.put", "shelf.count"].map((call) => fromGarden(made.answers[call]!)))
     expect(verdicts).toEqual(["admitted", "admitted"])
+  })
+  test("the person, wearing no role, is admitted to every call, a call no role picks too, as the garden admits them, and an unknown call is still refused unknown", async () => {
+    const { g, port } = planted()
+    const person = g.press(g.home)
+    const made = await callAll(person, ["shelf.put", "shelf.count"])
+    const verdicts = ["shelf.put", "shelf.count", "nobody.picks"].map((call) => ask(port, personCaller(g.home), call))
+    expect(verdicts).toEqual(["admitted", "admitted", "admitted"])
+    expect(["shelf.put", "shelf.count"].map((call) => fromGarden(made.answers[call]!))).toEqual(["admitted", "admitted"])
+    expect(port.admit({ caller: person.caller, call: CallName.spelled("shelf.put"), input: {} })).toEqual({ kind: "admitted", admitted: { caller: personCaller(g.home) } })
+    expect(kindOf(fromGarden(await person.call("nobody.picks", {})))).toBe("unknown")
   })
 })
 

@@ -9,6 +9,7 @@ export type Caller =
   | { readonly kind: "tendy"; readonly who: Extract<Hand, { readonly kind: "tendy" }>; readonly role: RoleId; readonly garden: TendyId }
   | { readonly kind: "supervisor"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: RoleId; readonly garden: TendyId }
   | { readonly kind: "tool"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: null; readonly garden: TendyId }
+  | { readonly kind: "person"; readonly who: Extract<Hand, { readonly kind: "person" }>; readonly role: null; readonly garden: TendyId }
 
 export type RosterEntry = {
   readonly id: TendyId
@@ -32,6 +33,8 @@ export const standsIn = (entry: RosterEntry): TendyId => entry.parent ?? entry.i
 export const tendyCaller = (entry: RosterEntry): Caller => ({ kind: "tendy", who: { kind: "tendy", tendy: entry.id }, role: entry.role, garden: standsIn(entry) })
 
 export const toolCaller = (garden: TendyId): Caller => ({ kind: "tool", who: { kind: "tend" }, role: null, garden })
+
+export const personCaller = (garden: TendyId): Caller => ({ kind: "person", who: { kind: "person" }, role: null, garden })
 
 const HEAD_AT_LEAST = 8
 
