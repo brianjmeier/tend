@@ -1,0 +1,189 @@
+import { sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
+import type { Channel, Lane, LinkFault, Outgoing, Pipe } from "./index"
+
+export type SshConfig = {
+  readonly ssh: string
+  readonly host: (machine: MachineId) => string | null
+  readonly remote: readonly string[]
+}
+
+export const CONNECT_MS = 60_000
+
+export const READY = "tend-ready\n"
+
+const OPTIONS: readonly string[] = [
+  "-T",
+  "-o", "BatchMode=yes",
+  "-o", "ControlMaster=no",
+  "-o", "ControlPath=none",
+  "-o", "ServerAliveInterval=5",
+  "-o", "ServerAliveCountMax=4",
+  "-o", "ConnectTimeout=30",
+]
+
+const SSH_LOST = 255
+
+const ALIAS = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
+
+const SIGN_IN: readonly string[] = [
+  "There was a problem refreshing your current auth tokens: ",
+  "There was a problem refreshing auth tokens for account ",
+  "There was a problem reauthenticating while refreshing your current auth tokens: ",
+  "You do not currently have an active account selected.",
+  "Please run:",
+]
+
+const GCLOUD_ERROR = "ERROR: (gcloud."
+
+const UNREACHABLE: LinkFault = { kind: "unreachable" }
+
+const refused = (why: string): LinkFault => ({ kind: "refused", why })
+
+const signsOut = (line: string, said: string): boolean => {
+  if (!line.startsWith(GCLOUD_ERROR)) return false
+  const named = line.indexOf(") ", GCLOUD_ERROR.length)
+  if (named < 0) return false
+  const rest = line.slice(named + 2)
+  return SIGN_IN.some((phrase) => rest.startsWith(phrase)) && (!rest.startsWith("Please run:") || said.includes("gcloud auth login"))
+}
+
+export const faultOf = (said: string): LinkFault => (said.split("\n").some((line) => signsOut(line, said)) ? { kind: "signed-out" } : UNREACHABLE)
+
+const shellWord = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
+
+const given = (signal: AbortSignal | null): void => {
+  if (signal !== null && signal.aborted) throw signal.reason
+}
+
+const notStarted = (fault: SpawnFault): string => {
+  if (fault.kind === "not-found") return `${fault.program} was not found`
+  if (fault.kind === "denied") return `${fault.program} may not be run`
+  return fault.why
+}
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+const READY_BYTES = encoder.encode(READY)
+
+const joined = (before: Uint8Array, more: Uint8Array): Uint8Array => {
+  const whole = new Uint8Array(before.length + more.length)
+  whole.set(before)
+  whole.set(more, before.length)
+  return whole
+}
+
+const agrees = (heard: Uint8Array): boolean => heard.subarray(0, READY_BYTES.length).every((byte, at) => byte === READY_BYTES[at])
+
+type Waited =
+  | { readonly kind: "read"; readonly read: Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>> }
+  | { readonly kind: "late" }
+  | { readonly kind: "gave-up" }
+
+type Readied = { readonly kind: "ready"; readonly rest: Uint8Array } | { readonly kind: "ended" } | { readonly kind: "stranger" } | { readonly kind: "late" } | { readonly kind: "gave-up" }
+
+const readied = async (reader: ReadableStreamDefaultReader<Uint8Array>, timers: Timers, signal: AbortSignal | null): Promise<Readied> => {
+  const done = new AbortController()
+  const late = sleep(timers, CONNECT_MS, done.signal).then((): Waited => ({ kind: "late" }), () => new Promise<Waited>(() => {}))
+  const gaveUp = new Promise<Waited>((resolve) => {
+    signal?.addEventListener("abort", () => resolve({ kind: "gave-up" }), { once: true, signal: done.signal })
+  })
+  let heard: Uint8Array = new Uint8Array()
+  try {
+    while (heard.length < READY_BYTES.length) {
+      const waited = await Promise.race([reader.read().then((read): Waited => ({ kind: "read", read })), late, gaveUp])
+      if (waited.kind !== "read") return waited
+      if (waited.read.done) return { kind: "ended" }
+      heard = joined(heard, waited.read.value)
+      if (!agrees(heard)) return { kind: "stranger" }
+    }
+    return { kind: "ready", rest: heard.slice(READY_BYTES.length) }
+  } finally {
+    done.abort()
+  }
+}
+
+const channelOver = (piped: Piped, reader: ReadableStreamDefaultReader<Uint8Array>, rest: Uint8Array): Channel => {
+  let letGo = false
+  const outgoing: Outgoing = {
+    send: async (bytes) => {
+      if (letGo) return UNREACHABLE
+      return piped.input.write(bytes).then(() => ({ kind: "sent" }) as const, () => UNREACHABLE)
+    },
+    close: async () => {
+      if (letGo) return
+      letGo = true
+      await piped.input.close()
+    },
+  }
+  const incoming = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      if (rest.length > 0) controller.enqueue(rest)
+    },
+    pull: async (controller) => {
+      const read = await reader.read()
+      if (read.done) controller.close()
+      else controller.enqueue(read.value)
+    },
+    cancel: async () => {
+      await piped.group.kill()
+      await reader.cancel()
+    },
+  })
+  return { incoming, outgoing }
+}
+
+export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, config: SshConfig): Pipe => {
+  const aliasOf = (machine: MachineId): { readonly kind: "alias"; readonly alias: string } | LinkFault => {
+    const alias = config.host(machine)
+    if (alias === null) return refused(`${machine} has no ssh host`)
+    if (!ALIAS.test(alias)) return refused(`the ssh host of ${machine} is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long`)
+    return { kind: "alias", alias }
+  }
+
+  const sshCommand = (alias: string, remote: string, stdin: Uint8Array): Command => ({
+    program: config.ssh,
+    args: [...OPTIONS, "--", alias, remote],
+    cwd: "/",
+    env: Object.entries(world.env.vars()),
+    stdin,
+  })
+
+  const laneCommand = (lane: Lane): string =>
+    ["/bin/sh", "-c", `printf 'tend-ready\\n'; exec "$@"`, "tend-lane", ...config.remote, lane].map(shellWord).join(" ")
+
+  return {
+    open: async (machine, lane, signal) => {
+      given(signal)
+      const host = aliasOf(machine)
+      if (host.kind !== "alias") return host
+      const started = await world.processes.pipe(sshCommand(host.alias, laneCommand(lane), new Uint8Array()))
+      if (started.kind !== "started") return refused(`ssh could not start: ${notStarted(started)}`)
+      const { piped } = started
+      const kill = (): void => { void piped.group.kill() }
+      signal?.addEventListener("abort", kill, { once: true })
+      void piped.group.wait().then(() => signal?.removeEventListener("abort", kill))
+      const reader = piped.output.getReader()
+      const ready = await readied(reader, world.clock, signal)
+      if (ready.kind === "ready") return { kind: "opened", channel: channelOver(piped, reader, ready.rest) }
+      if (ready.kind === "ended") {
+        await piped.group.wait()
+        return faultOf(decoder.decode(piped.errors()))
+      }
+      void reader.cancel()
+      await piped.group.kill()
+      if (ready.kind === "gave-up") throw signal?.reason
+      if (ready.kind === "late") return UNREACHABLE
+      return refused("the far end did not answer as Tend")
+    },
+    run: async (machine, script, signal) => {
+      given(signal)
+      const host = aliasOf(machine)
+      if (host.kind !== "alias") return host
+      const output = await world.processes.run(sshCommand(host.alias, "/bin/sh -s", script), signal)
+      if (output.exit.kind === "not-started") return refused(`ssh could not start: ${output.exit.why}`)
+      if (output.exit.kind === "signal") return UNREACHABLE
+      if (output.exit.code === SSH_LOST) return faultOf(decoder.decode(output.stderr))
+      return { kind: "ran", output }
+    },
+  }
+}

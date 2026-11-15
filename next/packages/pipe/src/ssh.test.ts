@@ -1,0 +1,298 @@
+import { describe, expect, test } from "bun:test"
+
+import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../world/src/fake"
+import { KILLED, type Exit, type MachineId, type Output } from "../../world/src/index"
+import type { Channel, Lane, LinkFault } from "./index"
+import { CONNECT_MS, READY, faultOf, sshPipe } from "./ssh"
+
+const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
+const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+
+const devbox = "devbox" as MachineId
+const HOST = "tend-devbox"
+const OPTIONS = ["-T", "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4", "-o", "ConnectTimeout=30"]
+const SIGNED_OUT = "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed.\n"
+
+type Bench = {
+  readonly fake: FakeWorld
+  readonly pipe: ReturnType<typeof sshPipe>
+}
+
+const bench = (hosts: Readonly<Record<string, string>>, remote: readonly string[]): Bench => {
+  const fake = fakeWorld(FAKE_START)
+  fake.env.set("HOME", "/home/someone")
+  fake.env.set("PATH", "/usr/bin:/bin")
+  const pipe = sshPipe(fake.world, { ssh: "/usr/bin/ssh", host: (machine: MachineId) => hosts[machine] ?? null, remote })
+  return { fake, pipe }
+}
+
+const reaching = (): Bench => {
+  const made = bench({ devbox: HOST }, ["tend-far", "lane", "--socket", "/run/tend/far.sock"])
+  made.fake.processes.script("/usr/bin/ssh", { kind: "runs" })
+  return made
+}
+
+const settles = async <T>(promise: Promise<T>): Promise<{ readonly settled: boolean }> => {
+  let settled = false
+  void promise.then(() => { settled = true }, () => { settled = true })
+  for (let turn = 0; turn < 10; turn += 1) await Promise.resolve()
+  return { settled }
+}
+
+const ends = async (program: PipedProgram, { fake }: Bench, said: string, exit: Exit): Promise<void> => {
+  await program.errors.write(encoded(said))
+  await program.says.close()
+  fake.processes.end(program.group, exit)
+}
+
+const openedOn = async (made: Bench, lane: Lane, signal: AbortSignal | null): Promise<{ readonly channel: Channel; readonly program: PipedProgram }> => {
+  const opening = made.pipe.open(devbox, lane, signal)
+  const program = await made.fake.processes.piped()
+  await program.says.write(encoded(READY))
+  const opened = await opening
+  if (opened.kind !== "opened") throw new Error(`the lane did not open: ${JSON.stringify(opened)}`)
+  return { channel: opened.channel, program }
+}
+
+const nextText = async (channel: Channel): Promise<string | null> => {
+  const reader = channel.incoming.getReader()
+  const read = await reader.read()
+  reader.releaseLock()
+  return read.done ? null : decoded(read.value)
+}
+
+const output = (exit: Exit, stdout: string, stderr: string): Output => ({ exit, stdout: encoded(stdout), stderr: encoded(stderr) })
+
+describe("what an ssh that failed by itself said, as a fault", () => {
+  test("gcloud's sign-in phrases read as signed out, and anything else as unreachable", () => {
+    const said = [
+      SIGNED_OUT,
+      "ERROR: (gcloud.compute.ssh) There was a problem refreshing auth tokens for account someone@example.test: token expired\n",
+      "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem reauthenticating while refreshing your current auth tokens: denied\n",
+      "debug1: reading\nERROR: (gcloud.compute.start-iap-tunnel) You do not currently have an active account selected.\n",
+      "ERROR: (gcloud.compute.start-iap-tunnel) Please run:\n\n  $ gcloud auth login\n\nto complete reauthentication.\n",
+      "ERROR: (gcloud.compute.start-iap-tunnel) Please run:\n\n  $ gcloud components update\n",
+      "ERROR: (gcloud.compute.start-iap-tunnel) Error while connecting [4003: 'failed to connect to backend'].\n",
+      "There was a problem refreshing your current auth tokens: not from gcloud\n",
+      "ssh: connect to host devbox port 22: Operation timed out\n",
+      "",
+    ]
+    expect(said.map((words) => faultOf(words).kind)).toEqual(["signed-out", "signed-out", "signed-out", "signed-out", "signed-out", "unreachable", "unreachable", "unreachable", "unreachable", "unreachable"])
+  })
+})
+
+describe("a lane is its own ssh", () => {
+  test("each open starts one ssh with its own connection's options, the host, and one quoted command that says ready and runs the far end with the lane's name, in the person's environment", async () => {
+    const made = bench({ devbox: HOST }, ["tend-far", "it's here"])
+    made.fake.processes.script("/usr/bin/ssh", { kind: "runs" })
+    await openedOn(made, "control", null)
+    await openedOn(made, "bulk", null)
+
+    const ran = made.fake.processes.ran()
+    expect(ran.map((cmd) => cmd.args)).toEqual([
+      [...OPTIONS, "--", HOST, `'/bin/sh' '-c' 'printf '"'"'tend-ready\\n'"'"'; exec "$@"' 'tend-lane' 'tend-far' 'it'"'"'s here' 'control'`],
+      [...OPTIONS, "--", HOST, `'/bin/sh' '-c' 'printf '"'"'tend-ready\\n'"'"'; exec "$@"' 'tend-lane' 'tend-far' 'it'"'"'s here' 'bulk'`],
+    ])
+    expect(ran[0]?.env).toEqual([["HOME", "/home/someone"], ["PATH", "/usr/bin:/bin"]])
+  })
+
+  test("an open answers only after the ready line, which may come in pieces, and what follows it is the channel's first bytes", async () => {
+    const made = reaching()
+    const opening = made.pipe.open(devbox, "streams", null)
+    const program = await made.fake.processes.piped()
+    await program.says.write(encoded("tend-"))
+    expect((await settles(opening)).settled).toBe(false)
+    await program.says.write(encoded("ready\nfirst frame"))
+
+    const opened = await opening
+    if (opened.kind !== "opened") throw new Error(`the lane did not open: ${JSON.stringify(opened)}`)
+    expect(await nextText(opened.channel)).toBe("first frame")
+  })
+
+  test("bytes go to ssh's input and come back from its output, whole and in order", async () => {
+    const { channel, program } = await openedOn(reaching(), "control", null)
+    const sent = program.sent.getReader()
+
+    expect(await channel.outgoing.send(encoded("request"))).toEqual({ kind: "sent" })
+    const heard = await sent.read()
+    await program.says.write(encoded("answer"))
+
+    expect(heard.done ? null : decoded(heard.value)).toBe("request")
+    expect(await nextText(channel)).toBe("answer")
+  })
+})
+
+describe("ready, or a fault, once", () => {
+  const failedOpen = async (said: string, exit: Exit): Promise<unknown> => {
+    const made = reaching()
+    const opening = made.pipe.open(devbox, "control", null)
+    await ends(await made.fake.processes.piped(), made, said, exit)
+    return opening
+  }
+
+  test("an ssh that ends before the ready line is read into a fault from what it said, and no text of it travels further", async () => {
+    expect(await failedOpen(SIGNED_OUT, { kind: "code", code: 255 })).toEqual({ kind: "signed-out" })
+    expect(await failedOpen("ssh: Could not resolve hostname tend-devbox: nodename nor servname provided\n", { kind: "code", code: 255 })).toEqual({ kind: "unreachable" })
+  })
+
+  test("a far end that says something other than the ready line is refused, and its ssh is killed", async () => {
+    const made = reaching()
+    const opening = made.pipe.open(devbox, "control", null)
+    const program = await made.fake.processes.piped()
+    await program.says.write(encoded("Welcome to the machine\n"))
+
+    const refused = await opening
+    expect(refused.kind).toBe("refused")
+    expect(made.fake.processes.live()).toEqual([])
+  })
+
+  test("no ready line within the connect time is unreachable, and the ssh is killed", async () => {
+    const made = reaching()
+    const opening = made.pipe.open(devbox, "control", null)
+    await made.fake.processes.piped()
+    await settles(opening)
+    made.fake.clock.advance(CONNECT_MS - 1)
+    expect((await settles(opening)).settled).toBe(false)
+    made.fake.clock.advance(1)
+
+    expect(await opening).toEqual({ kind: "unreachable" })
+    expect(made.fake.processes.live()).toEqual([])
+    expect(made.fake.clock.pending()).toEqual([])
+  })
+
+  test("an ssh that cannot start is refused, saying so", async () => {
+    const made = bench({ devbox: HOST }, ["tend-far"])
+    const refused = await made.pipe.open(devbox, "control", null)
+    expect(refused.kind === "refused" && refused.why.includes("ssh could not start")).toBe(true)
+  })
+})
+
+describe("hosts are checked", () => {
+  test("a machine with no host is refused, naming it", async () => {
+    const made = bench({}, ["tend-far"])
+    const answers = [await made.pipe.open(devbox, "control", null), await made.pipe.run(devbox, encoded("true\n"), null)]
+    expect(answers.map((answer) => answer.kind === "refused" && answer.why.includes("devbox"))).toEqual([true, true])
+  })
+
+  test("an alias that could be read as an option or holds anything but letters, digits and ._@+- is refused, and no ssh starts", async () => {
+    const aliases = ["", "-oProxyCommand=touch", ".hidden", "two words", "semi;colon", "quote'd", "line\nbreak", `a${"b".repeat(255)}`]
+    const kinds: string[] = []
+    for (const alias of aliases) {
+      const made = bench({ devbox: alias }, ["tend-far"])
+      made.fake.processes.script("/usr/bin/ssh", { kind: "runs" })
+      kinds.push((await made.pipe.open(devbox, "control", null)).kind, (await made.pipe.run(devbox, encoded("true\n"), null)).kind)
+      expect(made.fake.processes.ran()).toEqual([])
+    }
+    expect(new Set(kinds)).toEqual(new Set(["refused"]))
+  })
+
+  test("an alias of letters, digits and ._@+- up to 255 long is taken, and the host is asked again at every open", async () => {
+    const hosts: Record<string, string> = { devbox: "someone@dev_box.1+x-y" }
+    const fake = fakeWorld(FAKE_START)
+    fake.processes.script("/usr/bin/ssh", { kind: "ends", output: output({ kind: "code", code: 0 }, "", "") })
+    const pipe = sshPipe(fake.world, { ssh: "/usr/bin/ssh", host: (machine: MachineId) => hosts[machine] ?? null, remote: ["tend-far"] })
+    await pipe.run(devbox, encoded("true\n"), null)
+    hosts.devbox = `a${"b".repeat(254)}`
+    await pipe.run(devbox, encoded("true\n"), null)
+    expect(fake.processes.ran().map((cmd) => cmd.args[OPTIONS.length + 1])).toEqual(["someone@dev_box.1+x-y", `a${"b".repeat(254)}`])
+  })
+})
+
+describe("a script is one more ssh", () => {
+  const ranWith = async (answer: Output | null): Promise<{ readonly made: Bench; readonly ran: Awaited<ReturnType<Bench["pipe"]["run"]>> }> => {
+    const made = bench({ devbox: HOST }, ["tend-far"])
+    if (answer !== null) made.fake.processes.script("/usr/bin/ssh", { kind: "ends", output: answer })
+    return { made, ran: await made.pipe.run(devbox, encoded("echo hi\nexit 3\n"), null) }
+  }
+
+  test("the script goes to /bin/sh -s on ssh's input, and its own exit, failing or not, is answered with both streams whole", async () => {
+    const answer = output({ kind: "code", code: 3 }, "hi\n", "warned\n")
+    const { made, ran } = await ranWith(answer)
+    const cmd = made.fake.processes.ran()[0]
+
+    expect(ran).toEqual({ kind: "ran", output: answer })
+    expect([cmd?.args, decoded(cmd?.stdin ?? new Uint8Array())]).toEqual([[...OPTIONS, "--", HOST, "/bin/sh -s"], "echo hi\nexit 3\n"])
+  })
+
+  test("ssh's own exit is a fault read from what it said, a signal is unreachable, and an ssh that cannot start is refused saying so", async () => {
+    const lost = (said: string): Output => output({ kind: "code", code: 255 }, "", said)
+    const answers = [
+      (await ranWith(lost(SIGNED_OUT))).ran,
+      (await ranWith(lost("ssh: connect to host tend-devbox port 22: Connection refused\n"))).ran,
+      (await ranWith(output({ kind: "signal", signal: KILLED }, "", ""))).ran,
+    ]
+    const notStarted = (await ranWith(null)).ran
+
+    expect(answers).toEqual([{ kind: "signed-out" }, { kind: "unreachable" }, { kind: "unreachable" }])
+    expect(notStarted.kind === "refused" && notStarted.why.includes("ssh could not start")).toBe(true)
+  })
+
+  test("a run whose caller gives up rejects with the reason", async () => {
+    const made = reaching()
+    const stop = new AbortController()
+    const running = made.pipe.run(devbox, encoded("sleep 30\n"), stop.signal)
+    stop.abort("no longer wanted")
+    await expect(running).rejects.toBe("no longer wanted")
+  })
+})
+
+describe("letting go and stopping", () => {
+  test("closing the outgoing side ends ssh's input, and the incoming still hears until the far end lets go", async () => {
+    const made = reaching()
+    const { channel, program } = await openedOn(made, "control", null)
+
+    await channel.outgoing.close()
+    expect(await new Response(program.sent).bytes()).toEqual(new Uint8Array())
+    expect(await channel.outgoing.send(encoded("late"))).toEqual({ kind: "unreachable" })
+    await program.says.write(encoded("last answer"))
+    await program.says.close()
+
+    expect(decoded(await new Response(channel.incoming).bytes())).toBe("last answer")
+  })
+
+  test("an open whose caller gave up before it starts rejects with the reason, and no ssh starts", async () => {
+    const made = reaching()
+    const gone = new AbortController()
+    gone.abort("gone already")
+
+    await expect(made.pipe.open(devbox, "control", gone.signal)).rejects.toBe("gone already")
+    expect(made.fake.processes.ran()).toEqual([])
+  })
+
+  test("an open aborted while it waits for the ready line rejects with the reason and kills its ssh", async () => {
+    const made = reaching()
+    const stop = new AbortController()
+    const opening = made.pipe.open(devbox, "control", stop.signal)
+    await made.fake.processes.piped()
+    stop.abort("no longer wanted")
+
+    await expect(opening).rejects.toBe("no longer wanted")
+    expect([made.fake.processes.live(), made.fake.clock.pending()]).toEqual([[], []])
+  })
+
+  test("an aborted signal kills the ssh of a lane that opened", async () => {
+    const made = reaching()
+    const stop = new AbortController()
+    const kept = await openedOn(made, "control", null)
+    await openedOn(made, "bulk", stop.signal)
+    stop.abort("done with bulk")
+
+    expect(made.fake.processes.live()).toEqual([kept.program.group])
+  })
+
+  test("a channel nobody reads any more leaves no ssh behind", async () => {
+    const made = reaching()
+    const { channel } = await openedOn(made, "streams", null)
+    await channel.incoming.cancel()
+    expect(made.fake.processes.live()).toEqual([])
+  })
+
+  test("a send once its ssh has gone is unreachable", async () => {
+    const made = reaching()
+    const { channel, program } = await openedOn(made, "control", null)
+    await program.sent.cancel()
+    made.fake.processes.end(program.group, { kind: "code", code: 255 })
+    const sent: LinkFault | { readonly kind: "sent" } = await channel.outgoing.send(encoded("after"))
+    expect(sent).toEqual({ kind: "unreachable" })
+  })
+})
