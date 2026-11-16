@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, GARDENER, RoleId, SettingId, TendyId, text, type Answer, type Ask, type GateAnswer, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, PageId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
@@ -143,6 +143,9 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }) },
       propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
       hand: { says: "Hands work to a role.", input: { to: "string" }, onlyReads: false, call: async (tend, input) => tend.handOff(input.to, { title: "Review the shelf", brief: "Read it.", report: null }) },
+      reply: { says: "Replies on a thread.", input: { thread: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(ThreadId.spelled(input.thread), "fixed") },
+      resolve: { says: "Resolves or reopens a thread.", input: { thread: "string", resolved: "boolean" }, onlyReads: false, call: async (tend, input) => tend.resolve(ThreadId.spelled(input.thread), input.resolved) },
+      threads: { says: "Reads the caller's threads.", input: {}, onlyReads: true, call: async (tend) => done("threads", tend.threads().map((one) => one.id)) },
     },
     listens: [],
     publishes: {},
@@ -174,7 +177,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   }
   const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
     defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.hand", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.hand", "probe.reply", "probe.resolve", "probe.threads", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git, safetyRulesTool],
     roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict"], []), { ...role("watch", ["shelf.peek", "safety-rules.review"], [look]), helpers: [RoleId.spelled("fixer")] }],
@@ -292,6 +295,17 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     handOff: async (caller, to, work) => {
       c.events.push(`handOff ${caller.who.kind === "tendy" ? caller.who.tendy : caller.who.kind} ${to} ${work.title}`)
       return done("handedTo", to)
+    },
+    comments: {
+      reply: async (by, thread, body) => {
+        c.events.push(`reply ${handWords(by)} ${thread} ${body}`)
+        return done("replied", thread)
+      },
+      resolve: async (by, thread, resolved) => {
+        c.events.push(`resolve ${handWords(by)} ${thread} ${resolved}`)
+        return done(resolved ? "resolved" : "reopened", thread)
+      },
+      threads: (tendy) => [{ id: ThreadId.spelled(`th-of-${tendy}`), tendy, page: PageId.spelled("notes"), on: { kind: "page" }, body: "Why?", at: "2026-01-05T09:00:00.000Z", replies: [], resolved: null, mark: null }],
     },
   })
   return {
@@ -897,5 +911,23 @@ describe("a Tendy fills its own board", () => {
     await call(b, "shelf.put", { item: "jam" })
     expect([pressed, tool, ...supervised]).toEqual([refused("denied", FILLED_BY_TENDY), refused("denied", FILLED_BY_TENDY), refused("denied", FILLED_BY_TENDY)])
     expect(b.c.events.filter((one) => one.startsWith("page") || one.startsWith("draw"))).toEqual([])
+  })
+})
+
+describe("a Tendy answers comments on its pages", () => {
+  test("its reply, resolve and reopen reach the comments in its own hand, and it reads its own threads", async () => {
+    const b = await bench(asIs)
+    const answers = [await call(b, "probe.reply", { thread: "th-1" }), await call(b, "probe.resolve", { thread: "th-1", resolved: true }), await call(b, "probe.resolve", { thread: "th-1", resolved: false }), await call(b, "probe.threads", {})]
+    expect(answers).toEqual([done("replied", "th-1"), done("resolved", "th-1"), done("reopened", "th-1"), done("threads", [`th-of-${BUILDER}`])])
+    expect(b.c.events).toEqual([`reply ${BUILDER} th-1 fixed`, `resolve ${BUILDER} th-1 true`, `resolve ${BUILDER} th-1 false`])
+  })
+
+  test("the person's press passes as the person, a tool's own hand passes as Tend, and neither reads any thread", async () => {
+    const b = await bench(asIs)
+    const pressed = await b.calls.press(BUILDER, "probe.reply", { thread: "th-1" }, null)
+    const read = await b.calls.press(BUILDER, "probe.threads", {}, null)
+    const tool = await withTend(b.calls.toolHand(BUILDER, toolOf(CallName.spelled("probe.reply")), { kind: "caller" }), async (tend) => [await tend.resolve(ThreadId.spelled("th-1"), true), tend.threads()])
+    expect([pressed, read, tool]).toEqual([done("replied", "th-1"), done("threads", []), [done("resolved", "th-1"), []]])
+    expect(b.c.events).toEqual(["reply the person th-1 fixed", "resolve the tend th-1 true"])
   })
 })

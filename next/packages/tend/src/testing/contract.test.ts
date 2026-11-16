@@ -1,4 +1,4 @@
-import { contract, garden, type Bench, type MakeBench, type MakeProposingBench } from "tend/testing"
+import { contract, garden, type Bench, type MakeBench, type MakeCommentingBench, type MakeProposingBench } from "tend/testing"
 
 const fake: MakeBench = (tools, roles): Bench => {
   const g = garden({ tools, roles })
@@ -34,3 +34,10 @@ const proposing: MakeProposingBench = async (tools, roles) => {
 }
 
 contract.proposals(proposing)
+
+const commenting: MakeCommentingBench = async (tools, roles) => {
+  const g = garden({ tools, roles })
+  return { wear: g.wear, comment: g.comment, letters: async (tendy) => g.record().mails.filter((one) => one.to === tendy).map((one) => one.body) }
+}
+
+contract.comments(commenting)

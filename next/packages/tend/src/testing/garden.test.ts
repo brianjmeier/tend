@@ -365,21 +365,19 @@ describe("listeners, draws and the repository", () => {
     expect(await gone((g, _lead, tendy) => g.leave(tendy))).toEqual([])
   })
 
-  test("draws, pages, replies, resolves, pushes and squashes are kept with the hand that made them", async () => {
+  test("draws, pages, pushes and squashes are kept with the hand that made them", async () => {
     const g = planted()
     const tend = g.wear("planner")
     const view = { kind: "prose", markdown: "Nine to six." } as const
     expect(await tend.draw("main", view)).toEqual(done("drawn", "main"))
     expect(kindOf(await tend.draw("a region", view))).toBe("invalid")
     await tend.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
-    await tend.reply("th-1" as never, "done")
-    await tend.resolve("th-1" as never)
     const to = parseRefName("refs/heads/planning") as RefName
     expect(await tend.push({ to, lease: null })).toEqual(done("pushed", to))
     const squashed = await tend.squash(parseBranch("main") as Branch, "Plan the week")
     expect(String(field(squashed, "squashed"))).toMatch(/^[0-9a-f]{40}$/)
     const record = g.record()
-    expect([record.draws.length, record.pages.length, record.replies.length, record.resolves.length, record.pushes.length, record.squashes.length]).toEqual([1, 1, 1, 1, 1, 1])
+    expect([record.draws.length, record.pages.length, record.pushes.length, record.squashes.length]).toEqual([1, 1, 1, 1])
     expect(record.pushes[0]?.by).toEqual(tend.caller.who)
   })
 })
@@ -457,7 +455,7 @@ describe("the person's press", () => {
     expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
   })
 
-  test("what the person starts, hands off, mails, draws, pages, replies and resolves is kept as by the person, in the garden pressed on", async () => {
+  test("what the person starts, hands off, mails, draws and pages is kept as by the person, in the garden pressed on", async () => {
     const g = pressing()
     const person = g.press(g.home)
     const tendy = await startedBy(person, "planner", "Plan the week.")
@@ -468,11 +466,9 @@ describe("the person's press", () => {
     await person.mail(tendy, "skip Friday")
     await person.draw("main", { kind: "prose", markdown: "Nine to six." })
     await person.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
-    await person.reply("th-1" as never, "done")
-    await person.resolve("th-1" as never)
     const record = g.record()
-    const hands = [record.starts[0]!.by, record.handOffs[0]!.by, record.mails[0]!.by, record.draws[0]!.by, record.pages[0]!.by, record.replies[0]!.by, record.resolves[0]!.by]
-    expect(hands).toEqual(Array(7).fill({ kind: "person" }))
+    const hands = [record.starts[0]!.by, record.handOffs[0]!.by, record.mails[0]!.by, record.draws[0]!.by, record.pages[0]!.by]
+    expect(hands).toEqual(Array(5).fill({ kind: "person" }))
   })
 
   test("the person ends what they started and nothing a Tendy started", async () => {

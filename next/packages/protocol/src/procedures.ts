@@ -1,7 +1,7 @@
-import { at, decodeWith, dict, empty, flag, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, decodeWith, dict, empty, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask } from "./ask"
-import { letter, thread, type Letter } from "./comments"
+import { letter, type Letter } from "./comments"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
 import type { BoardEdit, Template } from "./garden-template"
@@ -30,9 +30,6 @@ export const roleOf = struct<RoleOf>({ role: RoleId })
 
 export type CheckOf = { readonly check: CheckId }
 export const checkOf = struct<CheckOf>({ check: CheckId })
-
-export type ThreadOf = { readonly thread: ThreadId }
-export const threadOf = struct<ThreadOf>({ thread: ThreadId })
 
 export type UndoOf = { readonly ask: AskId }
 export const undoOf = struct<UndoOf>({ ask: AskId })
@@ -108,8 +105,15 @@ export const boardPress = struct<BoardPress>({ board: subject, action: ActionId,
 export type FileWrite = { readonly tendy: TendyId; readonly path: string; readonly text: string }
 export const fileWrite = struct<FileWrite>({ tendy: TendyId, path: text, text })
 
-export type Sending = { readonly letter: Letter }
-export const sending = struct<Sending>({ letter })
+export const SEND_KEY_CHARS = 128
+
+const sendKey = refined(text, (key) => (key.trim() === "" || key.length > SEND_KEY_CHARS ? `a send's key is the page's own, 1 to ${SEND_KEY_CHARS} characters that are not all blank` : null))
+
+export type Sending = { readonly letter: Letter; readonly key: string }
+export const sending = struct<Sending>({ letter, key: sendKey })
+
+export type Resolving = { readonly thread: ThreadId; readonly resolved: boolean }
+export const resolving = struct<Resolving>({ thread: ThreadId, resolved: flag })
 
 export type ReplyOn = { readonly thread: ThreadId; readonly body: string }
 export const replyOn = struct<ReplyOn>({ thread: ThreadId, body: text })
@@ -218,8 +222,7 @@ export const PROCEDURES = {
   "workflows.view": procedure(runOf, workflowShape),
   "comments.send": procedure(sending, doneCodec),
   "comments.reply": procedure(replyOn, doneCodec),
-  "comments.resolve": procedure(threadOf, doneCodec),
-  "comments.threads": procedure(boardOf, list(thread)),
+  "comments.resolve": procedure(resolving, doneCodec),
   "tools.call": procedure(toolCall, answer),
   "gate.judge": procedure(programCall, gateAnswer),
   "tools.published": procedure(noInput, list(published)),

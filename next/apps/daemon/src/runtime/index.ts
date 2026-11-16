@@ -33,6 +33,7 @@ import {
 } from "../../../../packages/tend/src/ports"
 import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { branchRef, sleep, type Branch, type MachineId, type World } from "../../../../packages/world/src/index"
+import type { Comments } from "../comments/index"
 import { gate, type Check, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
@@ -65,6 +66,7 @@ export type RuntimeOptions = {
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
   readonly handOff: (caller: Caller, to: RoleId, work: Work) => Promise<Answer>
+  readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
 }
 
 export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId }
@@ -121,7 +123,7 @@ const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff } = options
+  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff, comments } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -310,8 +312,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     draw: async (tend, region, view) => (tend.caller.kind === "tendy" ? draw(tend.caller.who.tendy, region, view) : NOT_ITS_TENDY),
     page: async (tend, region, id, body) => (tend.caller.kind === "tendy" ? page(tend.caller.who.tendy, region, id, body) : NOT_ITS_TENDY),
     propose: async (tend, edit) => (tend.caller.kind === "tendy" ? propose(tend.caller.who.tendy, edit) : refused("denied", PROPOSED_BY_ITS_TENDY)),
-    reply: async () => notWired("tend.reply"),
-    resolve: async () => notWired("tend.resolve"),
+    reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
+    resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),
+    threads: (tend) => (tend.caller.kind === "tendy" ? comments.threads(tend.caller.who.tendy) : []),
     listen: async () => notWired("tend.listen"),
     unlisten: async () => notWired("tend.unlisten"),
     listeners: () => [],

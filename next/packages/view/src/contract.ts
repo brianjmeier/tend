@@ -91,6 +91,13 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.threads.forEach((each) => expect(data.pages.some((page) => page.tendy === each.tendy && page.page === each.page)).toBe(true))
     })
 
+    test("a thread on an html page is on the page as a whole: its frame runs no script, so nothing in it is named", () => {
+      data.threads.forEach((each) => {
+        const shown = data.pages.find((page) => page.tendy === each.tendy && page.page === each.page)
+        expect([each.id, shown?.body.kind === "html" && each.on.kind !== "page"]).toEqual([each.id, false])
+      })
+    })
+
     test("a Tendy draws only into a region of its own board that is left to it: its canvas or a drawing", () => {
       data.drawn.forEach((drawn) => {
         const region = tendyOf(drawn.by)?.board.template.regions.find((each) => each.id === drawn.region)

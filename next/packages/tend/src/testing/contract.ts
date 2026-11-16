@@ -26,7 +26,7 @@ import {
   type ToolDeclaration,
   type Work,
 } from "../index"
-import type { GardenBoard } from "../../../protocol/src/index"
+import { PageId, type GardenBoard, type Letter } from "../../../protocol/src/index"
 import { getTendy, peersOf } from "../ports"
 import { PROPOSED_BY_ITS_TENDY } from "../tend"
 import type { Taught } from "./fakes"
@@ -58,6 +58,14 @@ export type ProposingBench = {
   press(call: string, input: Json): Promise<Answer>
   board(tendy: TendyId): GardenBoard
 }
+
+export type CommentingBench = {
+  wear(role: string): Tend | Promise<Tend>
+  comment(letter: Letter, key: string): Promise<Answer>
+  letters(tendy: TendyId): Promise<readonly string[]>
+}
+
+export type MakeCommentingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<CommentingBench>
 
 export type MakeProposingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<ProposingBench>
 
@@ -700,6 +708,80 @@ export const proposals = (make: MakeProposingBench): void => {
       const answer = await planner.call("plan.torn", {})
       expect(kindOf(answer)).toBe("invalid")
       expect(b.board(tendyOf(planner)).proposals).toEqual([])
+    })
+  })
+}
+
+export const comments = (make: MakeCommentingBench): void => {
+  describe("comments on a Tendy's page", () => {
+    const PLAN = PageId.spelled("plan")
+    const pager = tool("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PLAN, { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
+    const bench = () => make([pager], [plain("planner", ["pager.plan"])])
+    const paged = async (b: CommentingBench): Promise<Tend> => {
+      const planner = await b.wear("planner")
+      const answer = await planner.call("pager.plan", {})
+      if (answer.kind !== "done") throw new Error(`the plan was not paged: ${JSON.stringify(answer)}`)
+      return planner
+    }
+    const letterTo = (tendy: TendyId, page: PageId, bodies: readonly string[]): Letter => ({ kind: "comments", to: tendy, comments: bodies.map((body) => ({ page, on: { kind: "page" }, body, mark: null })) })
+
+    test("the person's comments on a Tendy's page reach it as one letter naming each thread", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      expect(await b.comment(letterTo(tendyOf(planner), PLAN, ["Friday?", "Who ships it?"]), "send-1")).toEqual(done("sent", 2))
+      const threads = planner.threads()
+      const letters = await b.letters(tendyOf(planner))
+      expect(threads.map((one) => [one.page, one.body, one.resolved])).toEqual([
+        [PLAN, "Friday?", null],
+        [PLAN, "Who ships it?", null],
+      ])
+      expect(letters).toHaveLength(1)
+      expect(threads.filter((one) => letters[0]!.includes(one.id))).toHaveLength(2)
+    })
+
+    test("a send made again under its key delivers once", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      const letter = letterTo(tendyOf(planner), PLAN, ["Friday?"])
+      const first = await b.comment(letter, "send-1")
+      expect(await b.comment(letter, "send-1")).toEqual(first)
+      expect([planner.threads().length, (await b.letters(tendyOf(planner))).length]).toEqual([1, 1])
+    })
+
+    test("a comment on a page the Tendy does not show is refused, and nothing is kept or mailed", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      expect(kindOf(await b.comment(letterTo(tendyOf(planner), PageId.spelled("notes"), ["Old?"]), "send-1"))).toBe("invalid")
+      expect([planner.threads(), await b.letters(tendyOf(planner))]).toEqual([[], []])
+    })
+
+    test("the Tendy reads its threads, replies, resolves and reopens them, and its reply mails nobody", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      await b.comment(letterTo(tendyOf(planner), PLAN, ["Friday?"]), "send-1")
+      const id = planner.threads()[0]!.id
+      expect(await planner.reply(id, "Yes, Friday.")).toEqual(done("replied", id))
+      expect(planner.threads()[0]!.replies.map((one) => [one.from, one.body])).toEqual([[planner.caller.who, "Yes, Friday."]])
+      expect(await planner.resolve(id, true)).toEqual(done("resolved", id))
+      const closed = planner.threads()[0]!.resolved
+      expect(closed?.by).toEqual(planner.caller.who)
+      expect(await planner.resolve(id, true)).toEqual(done("resolved", id))
+      expect(planner.threads()[0]!.resolved).toEqual(closed)
+      expect(kindOf(await planner.reply(id, "One more thing."))).toBe("invalid")
+      expect(await planner.resolve(id, false)).toEqual(done("reopened", id))
+      expect(planner.threads()[0]!.resolved).toBeNull()
+      expect(await b.letters(tendyOf(planner))).toHaveLength(1)
+    })
+
+    test("another Tendy reads none of the threads, and its reply and resolve are refused", async () => {
+      const b = await bench()
+      const planner = await paged(b)
+      await b.comment(letterTo(tendyOf(planner), PLAN, ["Friday?"]), "send-1")
+      const id = planner.threads()[0]!.id
+      const other = await b.wear("planner")
+      expect(other.threads()).toEqual([])
+      expect([kindOf(await other.reply(id, "Mine now.")), kindOf(await other.resolve(id, true))]).toEqual(["denied", "denied"])
+      expect([planner.threads()[0]!.replies, planner.threads()[0]!.resolved]).toEqual([[], null])
     })
   })
 }

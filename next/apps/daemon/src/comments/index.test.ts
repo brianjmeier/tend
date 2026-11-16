@@ -1,0 +1,350 @@
+import { describe, expect, test } from "bun:test"
+
+import { BODY_CHARS, PageId, REPLIES_KEPT, starterBoard, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type NewComment, type PageBody } from "../../../../packages/protocol/src/index"
+import { done } from "../../../../packages/tend/src/answers"
+import type { DrawnPage } from "../../../../packages/view/src/index"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import type { Place } from "../boards/index"
+import { openWriter, type PartKey, type Writer } from "../state/index"
+import { comments, commentsKey, PART_BYTES, type Comments } from "./index"
+
+const DIR = "/home/someone/tend/state"
+const WREN = TendyId.spelled("t-wren")
+const FINCH = TendyId.spelled("t-finch")
+const FAR = TendyId.spelled("t-far")
+const PLAN = PageId.spelled("plan")
+const NOTES = PageId.spelled("notes")
+const PERSON: Hand = { kind: "person" }
+const TEND: Hand = { kind: "tend" }
+
+const asWren: Hand = { kind: "tendy", tendy: WREN }
+const asFinch: Hand = { kind: "tendy", tendy: FINCH }
+
+type Mailed = { readonly from: Hand; readonly to: TendyId; readonly body: string; readonly key: string }
+
+type Bench = {
+  readonly fake: FakeWorld
+  readonly writer: Writer
+  readonly places: Map<TendyId, Place>
+  readonly comments: Comments
+  readonly pages: DrawnPage[]
+  readonly mailed: Mailed[]
+  readonly reports: string[]
+  readonly touches: () => number
+  refuseMail(times: number): void
+  reopen(): Promise<Bench>
+}
+
+const md = (markdown: string): PageBody => ({ kind: "markdown", markdown })
+
+const here = (name: string): Place => ({ kind: "here", name, starter: starterBoard("garden") })
+
+const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, pages: DrawnPage[], mailed: Mailed[]): Promise<Bench> => {
+  const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "comments test", [])
+  if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
+  const reports: string[] = []
+  let touched = 0
+  let refusing = 0
+  const made = comments({
+    world: fake.world,
+    writer: answer.writer,
+    place: (tendy) => places.get(tendy) ?? { kind: "unknown" },
+    pages: () => pages,
+    mail: async (from, to, body, key) => {
+      if (refusing > 0) {
+        refusing -= 1
+        throw new Error("the daemon stopped before the letter was handed to mail")
+      }
+      mailed.push({ from, to, body, key })
+      return done("mailed", to)
+    },
+    touched: () => {
+      touched += 1
+    },
+    report: (what) => {
+      reports.push(what)
+    },
+  })
+  return {
+    fake,
+    writer: answer.writer,
+    places,
+    comments: made,
+    pages,
+    mailed,
+    reports,
+    touches: () => touched,
+    refuseMail: (times) => {
+      refusing = times
+    },
+    reopen: async () => {
+      await answer.writer.close()
+      return opened(fake, places, pages, mailed)
+    },
+  }
+}
+
+const bench = async (): Promise<Bench> => {
+  const places = new Map<TendyId, Place>([
+    [WREN, here("Wren")],
+    [FINCH, here("Finch")],
+    [FAR, { kind: "away", name: "Heron", machine: "devbox" }],
+  ])
+  return opened(fakeWorld(FAKE_START), places, [
+    { tendy: WREN, page: PLAN, body: md("# Plan\n\nShip on Friday.") },
+    { tendy: WREN, page: NOTES, body: { kind: "html", html: "<p>Notes</p>" } },
+    { tendy: FAR, page: PLAN, body: md("# Far") },
+  ], [])
+}
+
+const onPage = (page: PageId, body: string): NewComment => ({ page, on: { kind: "page" }, body, mark: null })
+const onWords = (page: PageId, quote: string, body: string): NewComment => ({ page, on: { kind: "element", selector: "p:nth-of-type(1)", quote }, body, mark: null })
+const letterTo = (to: TendyId, comments: readonly NewComment[]): Letter => ({ kind: "comments", to, comments })
+
+const whyOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+
+const sentOne = async (b: Bench, body: string): Promise<ThreadId> => {
+  const answer = await b.comments.deliver(PERSON, letterTo(WREN, [onWords(PLAN, "Friday", body)]), `key-${body}`)
+  if (answer.kind !== "done") throw new Error(whyOf(answer))
+  return b.comments.threads(WREN).at(-1)!.id
+}
+
+describe("delivering the person's comments", () => {
+  test("many comments are one write, one thread each, and one letter from Tend naming every thread", async () => {
+    const b = await bench()
+    const answer = await b.comments.deliver(PERSON, letterTo(WREN, [onWords(PLAN, "Friday", "Which Friday?"), onPage(NOTES, "Shorter, please.")]), "draft-1")
+    const threads = b.comments.threads(WREN)
+    expect(answer).toEqual(done("sent", 2))
+    expect(threads.map((one) => [one.tendy, one.page, one.on.kind, one.body, one.at, one.replies, one.resolved])).toEqual([
+      [WREN, PLAN, "element", "Which Friday?", new Date(FAKE_START).toISOString(), [], null],
+      [WREN, NOTES, "page", "Shorter, please.", new Date(FAKE_START).toISOString(), [], null],
+    ])
+    expect(b.mailed.map((one) => [one.from, one.to])).toEqual([[TEND, WREN]])
+    expect(threads.every((one) => b.mailed[0]!.body.includes(`Thread ${one.id}, `))).toBe(true)
+    expect(b.touches()).toBe(1)
+  })
+
+  test("the same key twice mints nothing more and mails again under the same mail key", async () => {
+    const b = await bench()
+    const letter = letterTo(WREN, [onPage(PLAN, "Which Friday?")])
+    const first = await b.comments.deliver(PERSON, letter, "draft-1")
+    const again = await b.comments.deliver(PERSON, letter, "draft-1")
+    expect(again).toEqual(first)
+    expect(b.comments.threads(WREN)).toHaveLength(1)
+    expect(b.mailed.map((one) => one.key)).toEqual([b.mailed[0]!.key, b.mailed[0]!.key])
+    expect(b.mailed[1]!.body).toBe(b.mailed[0]!.body)
+  })
+
+  test("a crash between the write and the mail loses nothing: the send made again mails the kept letter under its key, and mints nothing", async () => {
+    const b = await bench()
+    const letter = letterTo(WREN, [onPage(PLAN, "Which Friday?")])
+    b.refuseMail(1)
+    const lost = await b.comments.deliver(PERSON, letter, "draft-1")
+    const kept = b.comments.threads(WREN)
+    const again = await (await b.reopen()).comments.deliver(PERSON, letter, "draft-1")
+    expect(whyOf(lost)).toStartWith("unreachable: the comments were kept, and the letter to Wren was not handed to mail")
+    expect(kept).toHaveLength(1)
+    expect(again).toEqual(done("sent", 1))
+    expect(b.mailed).toHaveLength(1)
+    expect(b.mailed[0]!.body).toContain(`Thread ${kept[0]!.id}, `)
+  })
+
+  test("the same key for another Tendy is another send", async () => {
+    const b = await bench()
+    b.pages.push({ tendy: FINCH, page: PLAN, body: md("# Finch") })
+    await b.comments.deliver(PERSON, letterTo(WREN, [onPage(PLAN, "a")]), "draft-1")
+    await b.comments.deliver(PERSON, letterTo(FINCH, [onPage(PLAN, "b")]), "draft-1")
+    expect([b.comments.threads(WREN).length, b.comments.threads(FINCH).length, new Set(b.mailed.map((one) => one.key)).size]).toEqual([1, 1, 2])
+  })
+
+  describe("is refused in words before anything is written", () => {
+    const refusedWith = async (b: Bench, by: Hand, letter: Letter): Promise<string> => {
+      const answer = await b.comments.deliver(by, letter, "draft-1")
+      expect([b.comments.threads(letter.to), b.mailed, b.touches()]).toEqual([[], [], 0])
+      return whyOf(answer)
+    }
+
+    test("when anyone but the person sends it", async () => {
+      const b = await bench()
+      expect(await refusedWith(b, asFinch, letterTo(WREN, [onPage(PLAN, "x")]))).toBe("denied: a comment is the person's: a Tendy answers one with board.reply")
+      expect(await refusedWith(b, TEND, letterTo(WREN, [onPage(PLAN, "x")]))).toBe("denied: a comment is the person's: a Tendy answers one with board.reply")
+    })
+
+    test("when the letter holds no comment", async () => {
+      expect(await refusedWith(await bench(), PERSON, letterTo(WREN, []))).toBe("invalid: a letter of comments holds at least one comment")
+    })
+
+    test("when the Tendy is not live", async () => {
+      const b = await bench()
+      b.places.set(WREN, { kind: "ended", name: "Wren" })
+      expect(await refusedWith(b, PERSON, letterTo(WREN, [onPage(PLAN, "x")]))).toBe("gone: Wren has ended, so no comment reaches it")
+      expect(await refusedWith(b, PERSON, letterTo(TendyId.spelled("t-nobody"), [onPage(PLAN, "x")]))).toBe("unknown: no Tendy t-nobody is kept here, so no comment reaches it")
+    })
+
+    test("when a comment names a page the Tendy does not hold now, naming the page", async () => {
+      expect(await refusedWith(await bench(), PERSON, letterTo(WREN, [onPage(PLAN, "x"), onPage(PageId.spelled("old"), "y")]))).toBe('invalid: Wren does not show a page "old" now: it shows "plan" and "notes"')
+    })
+
+    test("when a comment names an element of an html page", async () => {
+      expect(await refusedWith(await bench(), PERSON, letterTo(WREN, [onWords(NOTES, "Notes", "x")]))).toBe('invalid: "notes" is an html page, whose frame runs no script, so a comment on it is on the page as a whole')
+    })
+
+    test("when a body is blank or past 4,000 characters", async () => {
+      expect(await refusedWith(await bench(), PERSON, letterTo(WREN, [onPage(PLAN, " ")]))).toBe("invalid: a comment says something: its body is blank")
+      expect(await refusedWith(await bench(), PERSON, letterTo(WREN, [onPage(PLAN, "x".repeat(BODY_CHARS + 1))]))).toBe(`invalid: a comment holds at most ${BODY_CHARS} characters, and this one holds ${BODY_CHARS + 1}`)
+    })
+
+    test("when the Tendy would hold more than 200 threads", async () => {
+      const b = await bench()
+      await b.comments.deliver(PERSON, letterTo(WREN, Array.from({ length: THREADS_KEPT - 1 }, (_, n) => onPage(PLAN, `c${n}`))), "many")
+      const answer = await b.comments.deliver(PERSON, letterTo(WREN, [onPage(PLAN, "one"), onPage(PLAN, "two")]), "two-more")
+      expect(whyOf(answer)).toBe(`invalid: Wren holds ${THREADS_KEPT - 1} comment threads, and a Tendy holds at most ${THREADS_KEPT}, so 2 more do not fit`)
+      expect(b.comments.threads(WREN)).toHaveLength(THREADS_KEPT - 1)
+      expect(await b.comments.deliver(PERSON, letterTo(WREN, [onPage(PLAN, "one")]), "one-more")).toEqual(done("sent", 1))
+    })
+
+    test("when the Tendy's threads would pass 256 KiB", async () => {
+      const b = await bench()
+      const big = (n: number) => letterTo(WREN, Array.from({ length: 30 }, (_, at) => onPage(PLAN, `${n}-${at} ${"x".repeat(BODY_CHARS - 10)}`)))
+      const answers = [await b.comments.deliver(PERSON, big(1), "big-1"), await b.comments.deliver(PERSON, big(2), "big-2"), await b.comments.deliver(PERSON, big(3), "big-3")]
+      expect(answers.map(whyOf).slice(0, 2)).toEqual(["done", "done"])
+      expect(whyOf(answers[2]!)).toStartWith("invalid: Wren's comment threads would keep ")
+      expect(whyOf(answers[2]!)).toEndWith(`bytes, and a Tendy keeps at most ${PART_BYTES} (256 KiB) of them: say it in fewer words`)
+      expect(b.comments.threads(WREN)).toHaveLength(60)
+    })
+
+    test("when the Tendy runs on another machine, naming it and the machine", async () => {
+      expect(await refusedWith(await bench(), PERSON, letterTo(FAR, [onPage(PLAN, "x")]))).toBe("unreachable: a comment on Heron's page is not built for a Tendy on another machine: Heron runs on devbox")
+    })
+  })
+})
+
+describe("replying on a thread", () => {
+  test("the person's reply is kept with its hand and time and mailed once to the page's Tendy with a recall of the thread", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    b.fake.clock.advance(60_000)
+    expect(await b.comments.reply(PERSON, id, "The 20th.")).toEqual(done("replied", id))
+    const replies = b.comments.threads(WREN)[0]!.replies
+    expect(replies).toEqual([{ from: PERSON, body: "The 20th.", at: new Date(FAKE_START + 60_000).toISOString() }])
+    expect(b.mailed.slice(1).map((one) => [one.from, one.to, one.body.split("\n")[0]])).toEqual([[TEND, WREN, `The person replied on thread ${id} of your page "plan", which began: "Which Friday?"`]])
+    expect(b.mailed[1]!.key).not.toBe(b.mailed[0]!.key)
+  })
+
+  test("the page's Tendy replies on its own thread, and nobody is mailed", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    expect(await b.comments.reply(asWren, id, "The 20th.")).toEqual(done("replied", id))
+    expect(b.comments.threads(WREN)[0]!.replies.map((one) => one.from)).toEqual([asWren])
+    expect(b.mailed).toHaveLength(1)
+  })
+
+  test("another Tendy's reply and Tend's own hand are refused, naming the page's Tendy", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    expect(whyOf(await b.comments.reply(asFinch, id, "Mine."))).toBe(`denied: thread ${id} is on Wren's page "plan": only the person and Wren answer or close it`)
+    expect(whyOf(await b.comments.reply(TEND, id, "Mine."))).toBe(`denied: thread ${id} is on Wren's page "plan": only the person and Wren answer or close it`)
+    expect(b.comments.threads(WREN)[0]!.replies).toEqual([])
+  })
+
+  test("a thread nobody keeps is refused naming the closest", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    const answer = await b.comments.reply(PERSON, ThreadId.spelled(`${id}x`), "x")
+    expect(answer.kind === "refused" && answer.refusal.kind).toEqual({ kind: "unknown", closest: [id] })
+  })
+
+  test("a blank body, one past 4,000 characters, a 51st reply and a reply on a resolved thread are refused in words", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    expect(whyOf(await b.comments.reply(PERSON, id, ""))).toBe("invalid: a reply says something: its body is blank")
+    expect(whyOf(await b.comments.reply(PERSON, id, "x".repeat(BODY_CHARS + 1)))).toBe(`invalid: a reply holds at most ${BODY_CHARS} characters, and this one holds ${BODY_CHARS + 1}`)
+    for (let n = 0; n < REPLIES_KEPT; n += 1) await b.comments.reply(asWren, id, `reply ${n}`)
+    expect(whyOf(await b.comments.reply(PERSON, id, "one more"))).toBe(`invalid: thread ${id} holds ${REPLIES_KEPT} replies, the most a thread holds`)
+    const other = await sentOne(b, "Who ships?")
+    await b.comments.resolve(PERSON, other, true)
+    expect(whyOf(await b.comments.reply(PERSON, other, "again"))).toBe(`invalid: thread ${other} is resolved: reopen it to reply on it`)
+  })
+
+  test("a reply or a resolve on a thread of an ended Tendy is refused, and on a Tendy now on another machine is not built", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    b.places.set(WREN, { kind: "ended", name: "Wren" })
+    const ended = [whyOf(await b.comments.reply(PERSON, id, "x")), whyOf(await b.comments.resolve(PERSON, id, true))]
+    b.places.set(WREN, { kind: "away", name: "Wren", machine: "devbox" })
+    const away = [whyOf(await b.comments.reply(PERSON, id, "x")), whyOf(await b.comments.resolve(PERSON, id, true))]
+    expect(ended).toEqual(["gone: Wren has ended, so its threads are closed to replies and resolves", "gone: Wren has ended, so its threads are closed to replies and resolves"])
+    expect(away).toEqual(["unreachable: a reply on Wren's page is not built for a Tendy on another machine: Wren runs on devbox", "unreachable: resolving a thread on Wren's page is not built for a Tendy on another machine: Wren runs on devbox"])
+    expect(b.comments.threads(WREN)[0]!.replies).toEqual([])
+  })
+})
+
+describe("resolving and reopening a thread", () => {
+  test("the person and the page's Tendy resolve and reopen; setting a thread to the state it is in changes nothing; nobody is mailed", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    const before = b.touches()
+    expect(await b.comments.resolve(asWren, id, true)).toEqual(done("resolved", id))
+    const closed = b.comments.threads(WREN)[0]!.resolved
+    b.fake.clock.advance(1_000)
+    expect(await b.comments.resolve(PERSON, id, true)).toEqual(done("resolved", id))
+    expect(b.comments.threads(WREN)[0]!.resolved).toEqual(closed)
+    expect(closed).toEqual({ by: asWren, at: new Date(FAKE_START).toISOString() })
+    expect(await b.comments.resolve(PERSON, id, false)).toEqual(done("reopened", id))
+    expect(await b.comments.resolve(PERSON, id, false)).toEqual(done("reopened", id))
+    expect(b.comments.threads(WREN)[0]!.resolved).toBeNull()
+    expect([b.touches() - before, b.mailed.length]).toEqual([2, 1])
+  })
+
+  test("another Tendy's resolve is refused, and the thread stays as it was", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    expect(whyOf(await b.comments.resolve(asFinch, id, true))).toBe(`denied: thread ${id} is on Wren's page "plan": only the person and Wren answer or close it`)
+    expect(b.comments.threads(WREN)[0]!.resolved).toBeNull()
+  })
+})
+
+describe("the threads the data shows", () => {
+  test("open and resolved threads of the pages each live Tendy holds now", async () => {
+    const b = await bench()
+    const open = await sentOne(b, "Which Friday?")
+    const closed = await sentOne(b, "Who ships?")
+    await b.comments.resolve(PERSON, closed, true)
+    expect(b.comments.shown().map((one) => one.id)).toEqual([open, closed])
+  })
+
+  test("a thread whose page the Tendy no longer holds is left out, and comes back when the page is drawn again", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    const plan = b.pages.splice(0, 1)
+    const pruned = b.comments.shown()
+    b.pages.unshift(...plan)
+    expect([pruned, b.comments.shown().map((one) => one.id), b.comments.threads(WREN).map((one) => one.id)]).toEqual([[], [id], [id]])
+  })
+
+  test("an ended Tendy's threads are not shown", async () => {
+    const b = await bench()
+    await sentOne(b, "Which Friday?")
+    b.pages.splice(0, 2)
+    expect(b.comments.shown()).toEqual([])
+  })
+
+  test("threads are kept across a reopen of the state document", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    await b.comments.reply(asWren, id, "The 20th.")
+    const again = await b.reopen()
+    expect(again.comments.threads(WREN).map((one) => [one.id, one.replies.length])).toEqual([[id, 1]])
+    expect(again.comments.shown().map((one) => one.id)).toEqual([id])
+  })
+
+  test("a part this version cannot read is left alone, refused in words, and reported once", async () => {
+    const b = await bench()
+    await b.writer.commit(() => new Map<PartKey, Json>([[commentsKey(WREN), { threads: "torn" }]]))
+    const answer = await b.comments.deliver(PERSON, letterTo(WREN, [onPage(PLAN, "x")]), "draft-1")
+    expect(whyOf(answer)).toBe("invalid: Wren's comment threads are kept in a shape this version cannot read, so they are left as they are")
+    expect([b.comments.threads(WREN), b.comments.shown()]).toEqual([[], []])
+    expect(b.reports).toEqual(["Wren's comment threads are kept in a shape this version cannot read, so they are left as they are"])
+    expect(b.writer.doc().part(commentsKey(WREN))).toEqual({ threads: "torn" })
+  })
+})

@@ -10,7 +10,7 @@ const GARDENING = `You are the Tendy of Home, the garden every other garden grow
 
 export default defineRole({
   id: "gardener",
-  tools: ["tendy.start", "tendy.peers", "messages.mail", "board.page", "board.add", "board.move", "board.remove"],
+  tools: ["tendy.start", "tendy.peers", "messages.mail", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"],
   listens: [],
   supervises: [],
   skills: [{ name: "gardening", description: "How the Tendy of Home works. Read it before your first action.", body: GARDENING }],

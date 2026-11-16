@@ -457,9 +457,8 @@
     "replied": "t-1"
   },
   "comments.resolve": {
-    "resolved": "t-1"
+    "reopened": "t-1"
   },
-  "comments.threads": [],
   "tools.call": {
     "kind": "queued",
     "condition": {

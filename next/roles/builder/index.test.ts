@@ -43,9 +43,9 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([builder.template, builder.listens, builder.supervises, builder.supervisedBy, builder.helpers]).toEqual(["garden", [], [], [], ["builder"]] as never)
   })
 
-  test("it proposes changes to its own board with board.add, board.move and board.remove, and picks no lock, discard or drop", () => {
+  test("it pages its board, answers the person's comments on its pages, and proposes changes with board.add, board.move and board.remove, and picks no lock, discard or drop", () => {
     const picked: readonly string[] = builder.tools
-    expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.add", "board.move", "board.remove"], []])
+    expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], []])
   })
 
   test("it has three skills, and each names only calls the role picks", () => {

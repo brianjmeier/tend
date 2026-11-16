@@ -4,7 +4,12 @@ import {
   closest,
   CORE_SOURCES,
   GARDENER,
+  letterRefusal,
+  letterWords,
+  replyRefusal,
+  replyWords,
   starterBoard,
+  ThreadId,
   withProposal,
   TendyId,
   writeAt,
@@ -15,7 +20,9 @@ import {
   type Control,
   type GardenBoard,
   type Hand,
+  type HeldPage,
   type Json,
+  type Letter,
   type PageBody,
   type PageId,
   type RegionId,
@@ -23,7 +30,7 @@ import {
   type Setting,
   type SettingId,
   type SourceCatalogue,
-  type ThreadId,
+  type Thread,
   type View,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
@@ -61,8 +68,6 @@ import { helperStartWords, notAHelperWords, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly region: RegionId; readonly view: View }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
-export type Replied = { readonly by: Hand; readonly thread: ThreadId; readonly body: string }
-export type Resolved = { readonly by: Hand; readonly thread: ThreadId }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
@@ -77,8 +82,7 @@ export type Recorded = {
   readonly mails: readonly Mailed[]
   readonly draws: readonly Drawn[]
   readonly pages: readonly Paged[]
-  readonly replies: readonly Replied[]
-  readonly resolves: readonly Resolved[]
+  readonly threads: readonly Thread[]
   readonly handOffs: readonly HandedOff[]
   readonly starts: readonly Started[]
   readonly ends: readonly Ended[]
@@ -103,6 +107,7 @@ export type Garden = RoleBook & {
   advance(ms: number): Promise<readonly Looked[]>
   acted(): Promise<readonly Acted[]>
   answer(ask: AskId, label: string): Promise<Answer>
+  comment(letter: Letter, key: string): Promise<Answer>
   published(name: string): Json | null
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
@@ -150,8 +155,7 @@ const emptyRecord = (): Kept => ({
   mails: [],
   draws: [],
   pages: [],
-  replies: [],
-  resolves: [],
+  threads: [],
   handOffs: [],
   starts: [],
   ends: [],
@@ -215,6 +219,7 @@ export const garden = (planted: Planted): Garden => {
   const kept = emptyRecord()
   const boards = new Map<TendyId, GardenBoard>()
   const keyed = new Map<string, Started>()
+  const sends = new Map<string, Answer>()
   const acts: Acted[] = []
   let minted = 0
 
@@ -441,14 +446,25 @@ export const garden = (planted: Planted): Garden => {
       boards.set(who.tendy, changed.board)
       return done("proposed", changed.board.proposals.at(-1)!.id)
     },
-    reply: async (tend, thread, body) => {
-      kept.replies.push({ by: tend.caller.who, thread, body })
-      return done("replied", thread)
+    reply: async (tend, id, body) => {
+      const found = threadFor(tend.caller.who, id)
+      if (found.kind === "refused") return found.answer
+      const wrong = replyRefusal(found.thread, body)
+      if (wrong !== null) return refused("invalid", wrong)
+      const by = tend.caller.who
+      kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, replies: [...found.thread.replies, { from: by, body, at: at() }] }
+      if (by.kind === "person") kept.mails.push({ by: { kind: "tend" }, to: found.thread.tendy, body: replyWords(found.thread, body) })
+      return done("replied", id)
     },
-    resolve: async (tend, thread) => {
-      kept.resolves.push({ by: tend.caller.who, thread })
-      return done("resolved", thread)
+    resolve: async (tend, id, resolved) => {
+      const found = threadFor(tend.caller.who, id)
+      if (found.kind === "refused") return found.answer
+      const answer = done(resolved ? "resolved" : "reopened", id)
+      if ((found.thread.resolved !== null) === resolved) return answer
+      kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by: tend.caller.who, at: at() } : null }
+      return answer
     },
+    threads: (tend) => kept.threads.filter((one) => tend.caller.who.kind === "tendy" && one.tendy === tend.caller.who.tendy),
     listen: async (tend, listener) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "only a Tendy adds a listener; a tool or a role declares its own")
@@ -486,6 +502,36 @@ export const garden = (planted: Planted): Garden => {
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     covered: (tend) => coveredFor(roster.roster(), picks, tend.caller),
     told: (tendy) => words.told(tendy),
+  }
+
+  const heldPages = (tendy: TendyId): HeldPage[] => {
+    const latest = new Map(kept.pages.filter((one) => one.by.kind === "tendy" && one.by.tendy === tendy).map((one) => [one.page, one.body.kind] as const))
+    return [...latest].map(([page, kind]) => ({ page, kind }))
+  }
+
+  type Found = { readonly kind: "thread"; readonly thread: Thread } | { readonly kind: "refused"; readonly answer: Answer }
+
+  const threadFor = (by: Hand, id: ThreadId): Found => {
+    const thread = kept.threads.find((one) => one.id === id)
+    if (thread === undefined) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(id, kept.threads.map((one) => one.id)) }, `no comment thread ${id} is kept`) }
+    const own = by.kind === "person" || (by.kind === "tendy" && by.tendy === thread.tendy)
+    return own ? { kind: "thread", thread } : { kind: "refused", answer: refused("denied", `thread ${id} is on a page of ${entryOf(thread.tendy).name}: only the person and ${entryOf(thread.tendy).name} answer or close it`) }
+  }
+
+  const comment = async (letter: Letter, key: string): Promise<Answer> => {
+    const sent = `${letter.to}\u0000${key}`
+    const first = sends.get(sent)
+    if (first !== undefined) return first
+    const refusing = roster.live(letter.to)
+    if (refusing !== null) return { kind: "refused", refusal: refusing }
+    const wrong = letterRefusal(letter, heldPages(letter.to), entryOf(letter.to).name, kept.threads.filter((one) => one.tendy === letter.to).length)
+    if (wrong !== null) return refused("invalid", wrong)
+    const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, page: one.page, on: one.on, body: one.body, at: at(), replies: [], resolved: null, mark: one.mark }))
+    kept.threads.push(...minted)
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted) })
+    const answer = done("sent", minted.length)
+    sends.set(sent, answer)
+    return answer
   }
 
   const tendOf = (tendy: TendyId): Tend => {
@@ -676,6 +722,7 @@ export const garden = (planted: Planted): Garden => {
     advance,
     acted,
     answer,
+    comment,
     published: (name) => published.get(name) ?? null,
     sources: toolSources,
     choose,

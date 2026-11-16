@@ -3,25 +3,31 @@
     "id": "t-1",
     "tendy": "t-quiet-heron",
     "page": "report",
-    "element": "#totals",
-    "quote": "41 refunds",
+    "on": {
+      "kind": "element",
+      "selector": "#totals",
+      "quote": "41 refunds"
+    },
     "body": "Is this today's number?",
+    "at": "2026-11-16T09:00:00.000Z",
     "replies": [
       {
         "from": {
           "kind": "tendy",
           "tendy": "t-quiet-heron"
         },
-        "body": "Yes, since midnight."
+        "body": "Yes, since midnight.",
+        "at": "2026-11-16T09:01:00.000Z"
       },
       {
         "from": {
           "kind": "person"
         },
-        "body": "Thanks"
+        "body": "Thanks",
+        "at": "2026-11-16T09:02:00.000Z"
       }
     ],
-    "resolved": false,
+    "resolved": null,
     "mark": {
       "kind": "arrow",
       "from": {
@@ -38,11 +44,19 @@
     "id": "t-2",
     "tendy": "t-quiet-heron",
     "page": "report",
-    "element": "[data-board-row=\"7\"]",
-    "quote": "",
+    "on": {
+      "kind": "page"
+    },
     "body": "Drop this row",
+    "at": "2026-11-16T09:00:00.000Z",
     "replies": [],
-    "resolved": true,
+    "resolved": {
+      "by": {
+        "kind": "tendy",
+        "tendy": "t-quiet-heron"
+      },
+      "at": "2026-11-16T10:00:00.000Z"
+    },
     "mark": {
       "kind": "ring",
       "rect": {
@@ -57,11 +71,15 @@
     "id": "t-3",
     "tendy": "t-bold-finch",
     "page": "plan",
-    "element": "#chart",
-    "quote": "",
+    "on": {
+      "kind": "element",
+      "selector": "#chart",
+      "quote": ""
+    },
     "body": "This dip",
+    "at": "2026-11-16T09:00:00.000Z",
     "replies": [],
-    "resolved": false,
+    "resolved": null,
     "mark": {
       "kind": "path",
       "points": [
@@ -80,11 +98,15 @@
     "id": "t-4",
     "tendy": "t-bold-finch",
     "page": "plan",
-    "element": "#header",
-    "quote": "Plan",
+    "on": {
+      "kind": "element",
+      "selector": "#header",
+      "quote": "Plan"
+    },
     "body": "Rename",
+    "at": "2026-11-16T09:00:00.000Z",
     "replies": [],
-    "resolved": false,
+    "resolved": null,
     "mark": null
   }
 ]

@@ -8,7 +8,7 @@ import board from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
-const planted = () => garden({ tools: [board], roles: [role("drawer", ["board.page", "board.reply", "board.resolve", "board.add", "board.move", "board.remove"]), role("blind", [])] })
+const planted = () => garden({ tools: [board], roles: [role("drawer", ["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -60,7 +60,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "main", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.actions).sort()).toEqual(["add", "move", "page", "remove", "reply", "resolve"])
+    expect(Object.keys(board.actions).sort()).toEqual(["add", "move", "page", "remove", "reopen", "reply", "resolve", "threads"])
   })
 })
 
@@ -107,19 +107,70 @@ describe("board.add, board.move and board.remove", () => {
   })
 })
 
-describe("board.reply and board.resolve", () => {
-  test("replies on a thread as the caller", async () => {
+describe("board.threads, board.reply, board.resolve and board.reopen", () => {
+  const commented = async () => {
     const g = planted()
     const drawer = g.wear("drawer")
-    expect(await drawer.call("board.reply", { thread: "th-7", body: "fixed in the next push" })).toEqual(done("replied", "th-7"))
-    expect(g.record().replies).toEqual([{ by: drawer.caller.who, thread: "th-7", body: "fixed in the next push" }] as never)
+    const me = tendyOf(drawer.caller.who)
+    await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    const letter = {
+      kind: "comments",
+      to: me,
+      comments: [
+        { page: "plan", on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Ship on Friday." }, body: "Which Friday?", mark: null },
+        { page: "plan", on: { kind: "page" }, body: "Shorter, please.", mark: null },
+      ],
+    }
+    expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))
+    const [first, second] = g.record().threads.map((one) => one.id)
+    return { g, drawer, name: g.roster.roster().entries.find((one) => one.id === me)!.name, first: first!, second: second! }
+  }
+
+  test("threads lists each open thread's id, page, what it is on, the person's words and the replies, with hands by name", async () => {
+    const { g, drawer, name, first, second } = await commented()
+    await drawer.call("board.reply", { thread: first, body: "The 20th." })
+    await g.press(g.home).reply(first, "Thanks.")
+    await drawer.call("board.resolve", { thread: second })
+    const listed = await drawer.call("board.threads", {})
+    const at = new Date(g.clock.now()).toISOString()
+    expect(listed).toEqual(
+      done("threads", [
+        {
+          thread: first,
+          page: "plan",
+          on: 'the words "Ship on Friday."',
+          body: "Which Friday?",
+          at,
+          replies: [
+            { from: name, body: "The 20th.", at },
+            { from: "the person", body: "Thanks.", at },
+          ],
+        },
+      ]),
+    )
   })
 
-  test("resolves a thread as the caller", async () => {
-    const g = planted()
-    const drawer = g.wear("drawer")
-    expect(await drawer.call("board.resolve", { thread: "th-7" })).toEqual(done("resolved", "th-7"))
-    expect(g.record().resolves).toEqual([{ by: drawer.caller.who, thread: "th-7" }] as never)
+  test("reply, resolve and reopen act as the caller, by the thread id", async () => {
+    const { g, drawer, first } = await commented()
+    expect(await drawer.call("board.reply", { thread: first, body: "fixed in the next push" })).toEqual(done("replied", first))
+    expect(await drawer.call("board.resolve", { thread: first })).toEqual(done("resolved", first))
+    expect(g.record().threads[0]!.resolved?.by).toEqual(drawer.caller.who)
+    expect(await g.press(g.home).resolve(first, true)).toEqual(done("resolved", first))
+    expect(g.record().threads[0]!.resolved?.by).toEqual(drawer.caller.who)
+    expect(await drawer.call("board.reopen", { thread: first })).toEqual(done("reopened", first))
+    expect(g.record().threads[0]!.resolved).toBeNull()
+    expect(g.record().threads[0]!.replies.map((one) => [one.from, one.body])).toEqual([[drawer.caller.who, "fixed in the next push"]])
+  })
+
+  test("another Tendy lists none of the threads, and its reply and resolve are refused", async () => {
+    const { g, first } = await commented()
+    const other = g.wear("drawer")
+    expect(await other.call("board.threads", {})).toEqual(done("threads", []))
+    expect([kindOf(await other.call("board.reply", { thread: first, body: "mine" })), kindOf(await other.call("board.resolve", { thread: first }))]).toEqual(["denied", "denied"])
+  })
+
+  test("threads only reads", () => {
+    expect([board.actions.threads.onlyReads, board.actions.reply.onlyReads, board.actions.resolve.onlyReads, board.actions.reopen.onlyReads]).toEqual([true, false, false, false])
   })
 })
 
@@ -131,13 +182,13 @@ describe("admission", () => {
       ["board.page", { region: "main", page: "plan", markdown: "a" }],
       ["board.reply", { thread: "th-1", body: "b" }],
       ["board.resolve", { thread: "th-1" }],
+      ["board.reopen", { thread: "th-1" }],
+      ["board.threads", {}],
       ["board.remove", { region: "asks" }],
     ]
     for (const [call, input] of inputs) {
       expect(await blind.call(call, input)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `blind does not pick ${call}` } })
     }
     expect(g.record().pages).toEqual([])
-    expect(g.record().replies).toEqual([])
-    expect(g.record().resolves).toEqual([])
   })
 })

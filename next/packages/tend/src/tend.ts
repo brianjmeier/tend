@@ -17,6 +17,7 @@ import {
   type PageBody,
   type Refusal,
   type TendyId,
+  type Thread,
   type ThreadId,
   type View,
 } from "../../protocol/src/index"
@@ -63,7 +64,8 @@ export type Tend = {
   page(region: string, page: string, body: PageBody): Promise<Answer>
   propose(edit: BoardEdit): Promise<Answer>
   reply(thread: ThreadId, body: string): Promise<Answer>
-  resolve(thread: ThreadId): Promise<Answer>
+  resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
+  threads(): readonly Thread[]
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>
   listen(listener: ListenerText): Promise<Answer>
   unlisten(id: string): Promise<Answer>
@@ -90,7 +92,8 @@ export type Host = {
   page(tend: Tend, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, edit: BoardEdit): Promise<Answer>
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
-  resolve(tend: Tend, thread: ThreadId): Promise<Answer>
+  resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
+  threads(tend: Tend): readonly Thread[]
   listen(tend: Tend, listener: ListenerSource): Promise<Answer>
   unlisten(tend: Tend, listener: ListenerId): Promise<Answer>
   listeners(tend: Tend): readonly ListenerSource[]
@@ -194,7 +197,8 @@ export const openTend = (opening: Opening): Opened => {
       return read.kind === "decoded" ? act(() => host.propose(tend, read.value)) : Promise.resolve(refused("invalid", `a board does not take this edit: ${read.why}`))
     },
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
-    resolve: (thread) => act(() => host.resolve(tend, thread)),
+    resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
+    threads: () => host.threads(tend),
     setting: (id, as) => {
       const setting = SettingId.spelled(id)
       const value = host.setting(tend, setting)

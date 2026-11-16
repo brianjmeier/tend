@@ -45,6 +45,7 @@ import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote, type Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { boardKey, shownBoard, starterOf, type Place as BoardPlace } from "../boards/index"
+import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { handoffParts } from "../handoffs/index"
 import { listenerParts } from "../listeners/index"
@@ -718,7 +719,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (record.kind === "live") return refused("invalid", `${record.name} has not ended: end it first, then forget it`)
     try {
       await inTurn(async () => {
-        await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], [boardKey(tendy), null], [drawsKey(tendy), null], ...listenerParts(doc, tendy).map((part) => [part, null] as const), ...handoffParts(doc, tendy).map((part) => [part, null] as const)]))
+        await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], [boardKey(tendy), null], [drawsKey(tendy), null], [commentsKey(tendy), null], ...listenerParts(doc, tendy).map((part) => [part, null] as const), ...handoffParts(doc, tendy).map((part) => [part, null] as const)]))
         records.delete(tendy)
         order.splice(order.indexOf(tendy), 1)
         touched()

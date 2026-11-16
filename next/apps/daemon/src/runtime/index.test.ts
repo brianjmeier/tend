@@ -59,6 +59,7 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
     page: async () => refused("unreachable", "no draws in this test"),
     propose: async () => refused("unreachable", "no proposals in this test"),
     handOff: async () => refused("unreachable", "no hand-offs in this test"),
+    comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner }

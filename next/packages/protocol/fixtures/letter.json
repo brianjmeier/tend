@@ -5,8 +5,11 @@
     "comments": [
       {
         "page": "report",
-        "element": "#totals",
-        "quote": "41 refunds",
+        "on": {
+          "kind": "element",
+          "selector": "#totals",
+          "quote": "41 refunds"
+        },
         "body": "Split by day",
         "mark": {
           "kind": "line",
@@ -22,8 +25,9 @@
       },
       {
         "page": "report",
-        "element": "#footer",
-        "quote": "",
+        "on": {
+          "kind": "page"
+        },
         "body": "Remove",
         "mark": null
       }

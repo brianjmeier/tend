@@ -10,12 +10,14 @@ import { defineRole, type Listener, type Role, type Tool } from "../../../../../
 import { actionOf, toolOf } from "../../../../../packages/tend/src/ids"
 import { getTendy, supervisorCaller, tendyCaller, type Caller, type Picks, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Acted, Bench, HandedOff, Looked, MakeBench, MakeProposingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
+import type { Acted, Bench, CommentingBench, HandedOff, Looked, MakeBench, MakeCommentingBench, MakeProposingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import type { Work } from "../../../../../packages/tend/src/work"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, type MachineId } from "../../../../../packages/world/src/index"
 import { openAsks, type Asks } from "../../asks/index"
 import { answerOf, boards, shownBoard, starterOf } from "../../boards/index"
+import { comments } from "../../comments/index"
+import { draws } from "../../draws/index"
 import { handOffLetter, handoffs } from "../../handoffs/index"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
@@ -111,11 +113,11 @@ const settle = async (): Promise<void> => {
   for (let flush = 0; flush < 200; flush += 1) await Promise.resolve()
 }
 
-type Letter = { readonly from: Hand; readonly to: TendyId; readonly body: string }
+type Letter = { readonly from: Hand; readonly to: TendyId; readonly body: string; readonly key: string | null }
 
 type Asked = { readonly caller: Caller; readonly to: RoleId; readonly work: Work }
 
-type DaemonBench = Bench & ProposingBench
+type DaemonBench = Bench & ProposingBench & CommentingBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -176,7 +178,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, links: () => null, writer, under: `${UNDER}/mail`, machine, home: machine, life: life.signal, report })
   const sent: Letter[] = []
   const send = (from: Hand, to: TendyId, body: string, key: string | null): Promise<Answer> => {
-    sent.push({ from, to, body })
+    sent.push({ from, to, body, key })
     return letters.send(from, to, body, key)
   }
   const handed = handoffs({
@@ -195,6 +197,8 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   asking = asks
   const starter = (tendy: TendyId) => starterOf(registry.role(getTendy(roster.roster(), tendy)?.role ?? GARDENER_ROLE.id))
   const layouts = boards({ writer, world, home: roster.home, place: (tendy) => roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: changes.touch })
+  const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
+  const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const handOffsAsked: Asked[] = []
   const calls = runtime({
     world,
@@ -217,12 +221,13 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
     draw: async () => refused("unreachable", "no board is drawn on the daemon's bench"),
-    page: async () => refused("unreachable", "no page is drawn on the daemon's bench"),
+    page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     handOff: (caller, to, work) => {
       handOffsAsked.push({ caller, to, work })
       return handed.handOff(caller, to, work)
     },
+    comments: commenting,
   })
   const looking = listeners({
     world,
@@ -325,9 +330,13 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     },
     press: (call, input) => calls.press(roster.home, call, input, null),
     board: (tendy) => shownBoard(writer.doc(), tendy, starter(tendy)),
+    comment: (letter, key) => commenting.deliver(PERSON, letter, key),
+    letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
   }
 }
 
 export const daemonBench: MakeBench = (tools, roles) => daemon(tools, roles)
 
 export const proposingDaemon: MakeProposingBench = (tools, roles) => daemon(tools, roles)
+
+export const commentingDaemon: MakeCommentingBench = (tools, roles) => daemon(tools, roles)

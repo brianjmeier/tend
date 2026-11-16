@@ -268,26 +268,25 @@
       "comments": [
         {
           "page": "report",
-          "element": "#totals",
-          "quote": "",
+          "on": {
+            "kind": "element",
+            "selector": "#totals",
+            "quote": "41 refunds"
+          },
           "body": "Split by day",
           "mark": null
         }
       ]
-    }
+    },
+    "key": "draft-3"
   },
   "comments.reply": {
     "thread": "t-1",
     "body": "Done"
   },
   "comments.resolve": {
-    "thread": "t-1"
-  },
-  "comments.threads": {
-    "board": {
-      "kind": "tendy",
-      "tendy": "t-quiet-heron"
-    }
+    "thread": "t-1",
+    "resolved": false
   },
   "tools.call": {
     "call": "crew.mail",

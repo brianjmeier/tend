@@ -70,7 +70,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { closest, COMPONENTS, decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
+export { closest, COMPONENTS, onWords, decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
@@ -93,7 +93,9 @@ export type {
   Shape,
   Skill,
   StarterBoardName,
+  On,
   TendyId,
+  Thread,
   ThreadId,
   View,
   Waits,

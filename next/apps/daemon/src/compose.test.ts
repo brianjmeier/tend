@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } f
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { GARDENER, ModelId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll } from "../../../packages/tend/src/answers"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
@@ -2890,5 +2890,146 @@ describe("a hand-off between Home's machine and the linked one", () => {
     expect(handed.body).toEqual(doneAll({ handedTo: "fixer", reached: fixer }) as unknown as Json)
     expect(delivered).toEqual([letterFrom(name, near)])
     expect(pair.reports).toEqual([])
+  })
+})
+
+describe("the composed daemon carries the person's comments to a page's Tendy", () => {
+  const BOARD_TOOL = resolve(import.meta.dir, "../../../tools/board/index.ts")
+  const TOLD_TOOL = `import { defineTool, doneAll, refused } from "tend"
+
+export default defineTool({
+  id: "told",
+  settings: [],
+  secrets: [],
+  actions: {
+    read: {
+      says: "The lines the person typed to the caller.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        if (tend.caller.who.kind !== "tendy") return refused("denied", "a Tendy reads what it was told")
+        const told = await tend.told(tend.caller.who.tendy)
+        return told.kind === "told" ? doneAll({ said: told.told.said.map((one) => one.line) }) : { kind: "refused", refusal: told.refusal }
+      },
+    },
+  },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
+`
+
+  const commentingCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(BOARD_TOOL, `${code}/tools/board.ts`)
+    await writeFile(`${code}/tools/told.ts`, TOLD_TOOL)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "board.page", "board.threads", "board.reply", "board.resolve", "told.read"]`))
+    return code
+  }
+
+  const openedAt = async (code: string, under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call, input })).body as unknown as Answer
+
+  const PLAN = PageId.spelled("plan")
+
+  const TWO: readonly NewComment[] = [
+    { page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Ship on Friday." }, body: "Which Friday?", mark: null },
+    { page: PLAN, on: { kind: "page" }, body: "Shorter, please.", mark: null },
+  ]
+
+  const letterOf = (tendy: TendyId, comments: readonly NewComment[]): Letter => ({ kind: "comments", to: tendy, comments })
+
+  const sendOf = (letter: Letter, key: string): Json => ({ letter, key }) as unknown as Json
+
+  const commentLetters = async (daemon: Daemon, tendy: TendyId): Promise<readonly string[]> =>
+    (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes("The person left") ? [row.words] : []))
+
+  test("a Tendy's markdown page takes two comments in one letter: its conversation shows one letter naming both threads, the data carries them, and its reply and resolve show in the data", async () => {
+    const daemon = await openedAt(await commentingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    expect(kindOfBody((await tool(daemon, token, "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })) as unknown as Json)).toBe("done")
+    const sent = await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
+    const again = await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
+    const letters = await until(() => commentLetters(daemon, tendy), (seen) => seen.length > 0)
+    const shown = (await firstData(daemon)).data.threads
+    const [first, second] = shown.map((one) => one.id)
+    const replied = await tool(daemon, token, "board.reply", { thread: first!, body: "The 20th." })
+    const resolved = await tool(daemon, token, "board.resolve", { thread: second! })
+    const listed = await tool(daemon, token, "board.threads", {})
+    const after = (await firstData(daemon)).data.threads
+    await settleFor(50)
+    const lettersAfter = await commentLetters(daemon, tendy)
+    await daemon.stop()
+    expect([sent.body, again.body]).toEqual([{ sent: 2 }, { sent: 2 }])
+    expect(lettersAfter).toHaveLength(1)
+    expect(letters[0]).toStartWith('Mail from Tend:\n\nThe person left 2 comments on your page "plan".')
+    expect([first, second].every((id) => letters[0]!.includes(`Thread ${id}, `))).toBe(true)
+    expect(shown.map((one) => [one.tendy, one.page, one.on.kind, one.body, one.replies, one.resolved])).toEqual([
+      [tendy, "plan", "element", "Which Friday?", [], null],
+      [tendy, "plan", "page", "Shorter, please.", [], null],
+    ])
+    expect([replied, resolved]).toEqual([done("replied", first!), done("resolved", second!)])
+    expect(listed.kind === "done" && (listed.done.threads as readonly { readonly thread: string }[]).map((one) => one.thread)).toEqual([first!])
+    expect(after.map((one) => [one.replies.map((reply) => [reply.from, reply.body]), one.resolved?.by ?? null])).toEqual([
+      [[[{ kind: "tendy", tendy }, "The 20th."]], null],
+      [[], { kind: "tendy", tendy }],
+    ])
+  })
+
+  test("the person's reply reaches the Tendy once as mail from Tend, and neither it nor the comments count as a line the person typed", async () => {
+    const daemon = await openedAt(await commentingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    daemon.program.play([{ kind: "say", text: "on it" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "draw the plan" })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    await tool(daemon, token, "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
+    const [first] = (await firstData(daemon)).data.threads.map((one) => one.id)
+    const replied = await rpc(daemon, "comments.reply", daemon.app, { thread: first!, body: "Yes, the 20th." })
+    const mails = await until(() => mailRows(daemon, tendy), (rows) => rows.length >= 2)
+    const told = await tool(daemon, token, "told.read", {})
+    const reopened = await rpc(daemon, "comments.resolve", daemon.app, { thread: first!, resolved: false })
+    const refusedSend = await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, [{ page: PageId.spelled("old"), on: { kind: "page" }, body: "x", mark: null }]), "draft-2"))
+    const name = await nameOn(daemon, tendy)
+    await daemon.stop()
+    expect(replied.body).toEqual({ replied: first! })
+    expect(mails.map((row) => (row.kind === "mail" ? [row.from, row.words.split("\n")[2]] : null))).toEqual([
+      [{ kind: "tend" }, 'The person left 2 comments on your page "plan".'],
+      [{ kind: "tend" }, `The person replied on thread ${first} of your page "plan", which began: "Which Friday?"`],
+    ])
+    expect(told).toEqual(doneAll({ said: ["draw the plan"] }))
+    expect(reopened.body).toEqual({ reopened: first! })
+    expect(errorOf(refusedSend.body).why).toBe(`${name} does not show a page "old" now: it shows "plan"`)
+  })
+
+  test("an ended Tendy's threads leave the data, come back with a restore, and go with a forget", async () => {
+    const daemon = await openedAt(await commentingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    await tool(daemon, tendyToken(daemon, 0), "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
+    await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done" })
+    const ended = (await firstData(daemon)).data.threads
+    await rpc(daemon, "tendies.restore", daemon.app, { tendy })
+    const restored = (await firstData(daemon)).data.threads
+    await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done again" })
+    const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy })
+    await daemon.stop()
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const part = opened.writer.doc().part(partKey(["comments", tendy]))
+    await opened.writer.close()
+    expect([ended, restored.length, kindOfBody(forgotten.body), part]).toEqual([[], 2, "done", null])
   })
 })

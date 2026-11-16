@@ -1,4 +1,4 @@
-import { COMPONENTS, defineTool, refused, type Answer, type ComponentName, type PageBody, type ThreadId } from "tend"
+import { COMPONENTS, defineTool, done, getTendy, onWords, refused, type Answer, type ComponentName, type Hand, type PageBody, type Roster, type ThreadId } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -17,6 +17,12 @@ const paramsOf = (written: string): Params => {
   const names = pairs.map(([name]) => name)
   const twice = names.find((name, at) => names.indexOf(name) !== at)
   return twice === undefined ? { kind: "params", params: Object.fromEntries(pairs) } : { kind: "twice", name: twice }
+}
+
+const handName = (roster: Roster, hand: Hand): string => {
+  if (hand.kind === "tendy") return getTendy(roster, hand.tendy)?.name ?? hand.tendy
+  if (hand.kind === "person") return "the person"
+  return hand.kind === "machine" ? `the machine ${hand.machine}` : "Tend"
 }
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
@@ -58,17 +64,36 @@ export default defineTool({
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),
     },
+    threads: {
+      says: "Lists the open comment threads on your pages: each thread's id, its page, what it is on, the person's words and the replies so far.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        const roster = tend.roster()
+        const open = tend.threads().filter((one) => one.resolved === null)
+        return done(
+          "threads",
+          open.map((one) => ({ thread: one.id, page: one.page, on: onWords(one.on), body: one.body, at: one.at, replies: one.replies.map((reply) => ({ from: handName(roster, reply.from), body: reply.body, at: reply.at })) })),
+        )
+      },
+    },
     reply: {
-      says: "Replies on a comment thread of your board, by the thread id the comment's message names.",
+      says: "Replies on a comment thread of your pages, by the thread id its letter or board.threads names. The person reads it on the page.",
       input: { thread: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.reply(input.thread as ThreadId, input.body),
     },
     resolve: {
-      says: "Resolves a comment thread of your board, by the thread id the comment's message names.",
+      says: "Resolves a comment thread of your pages, by its thread id, once it is answered.",
       input: { thread: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.resolve(input.thread as ThreadId),
+      call: async (tend, input) => tend.resolve(input.thread as ThreadId, true),
+    },
+    reopen: {
+      says: "Reopens a resolved comment thread of your pages, by its thread id, to reply on it again.",
+      input: { thread: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.resolve(input.thread as ThreadId, false),
     },
   },
   listens: [],
