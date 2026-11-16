@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 01:45. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 01:51. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -33,9 +33,13 @@ you". Step 3 is more than half built. Step 4 has not started.
   And the Fixer role exists (its tools and its fixing skill from the
   old fix brief, no listener), with a tool action that lets an agent
   hand work to a role. Nothing starts a Fixer or uses the action yet.
-- **Running now:** one builder running the SDK's whole contract against
-  the daemon; today the daemon is checked against four of its eleven
-  suites, and its start does not refuse a brief the test bench refuses.
+- **Running now:** no builder. The one running the SDK's whole contract
+  against the daemon has handed back, and its work is reviewed but not
+  committed: the full test run on it is still going. It found three
+  places the daemon broke a promise (a start's brief naming a call its
+  role does not pick, a supervisor's mail reaching a Tendy it covers,
+  supervisors' helpers showing on a Tendy's roster) and fixed them. None
+  of that counts as landed until the run passes.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
