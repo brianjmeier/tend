@@ -63,6 +63,7 @@ const nothingWhy = (facts: PrFacts, followUps: readonly Debt[]): string => {
 }
 
 export const owes = (facts: PrFacts, rulings: Rulings): Owed => {
+  if (facts.state !== "open") return { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }
   const owing = always(facts)
   const asked = facts.draft ? [] : feedback(facts)
   const approved = rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0

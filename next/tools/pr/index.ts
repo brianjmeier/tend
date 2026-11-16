@@ -53,7 +53,7 @@ export default defineTool({
       },
     },
     view: {
-      says: "One pull request's facts, read from GitHub now: head, base, draft, mergeable, CI, reviews, dismissals, comments and threads; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it.",
+      says: "One pull request's facts, read from GitHub now: head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it.",
       input: PR,
       onlyReads: true,
       call: (tend, input) => judged(tend, input, (found, _rulings, record) => doneAll({ facts: found.facts, held: standing(tend, record, found.facts.head) })),

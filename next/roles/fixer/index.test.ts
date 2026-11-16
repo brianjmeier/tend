@@ -316,8 +316,11 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     expect([letters(), asked().length]).toEqual([[CI_LETTER], 3])
   })
 
-  test.todo("a closed or merged pull request sends nothing", () => {
-    throw new Error("not built: pr.owes does not say whether a pull request is open, closed or merged")
+  test("a closed or merged pull request sends nothing, whatever its checks, and the listener goes on looking", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([detailOf({ ...pull(1, 1), commits: RED, state: "MERGED" }, { login: TEND }), detailOf({ ...pull(1, 1), commits: RED, state: "CLOSED" }, { login: TEND })])
+    expect([letters(), asked().length]).toEqual([[], 2])
   })
 
   test("a refused pr.owes marks nothing, and the next look sends", async () => {

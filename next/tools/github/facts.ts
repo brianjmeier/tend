@@ -18,7 +18,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
+      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state isDraft mergeable
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
       commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
@@ -58,6 +58,10 @@ export type Association = "OWNER" | "MEMBER" | "COLLABORATOR" | "OTHER"
 
 export type Mergeable = "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
 
+export type PullState = "open" | "closed" | "merged"
+
+const PULL_STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as const satisfies Readonly<Record<string, PullState>>
+
 export type Ci = "green" | "red" | "running"
 
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
@@ -87,6 +91,7 @@ export type PrFacts = {
   readonly baseRef: string
   readonly baseHead: string
   readonly defaultBranch: string | null
+  readonly state: PullState
   readonly draft: boolean
   readonly mergeable: Mergeable
   readonly queuePosition: number | null
@@ -250,6 +255,7 @@ export type RawPull = {
   readonly headRefName: string
   readonly baseRefName: string
   readonly baseRefOid: string
+  readonly state: keyof typeof PULL_STATES
   readonly isDraft: boolean
   readonly mergeable: Mergeable
   readonly mergeQueueEntry: { readonly position: number } | null
@@ -312,6 +318,7 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   headRefName: text,
   baseRefName: text,
   baseRefOid: text,
+  state: words<keyof typeof PULL_STATES>(["OPEN", "CLOSED", "MERGED"]),
   isDraft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   mergeQueueEntry: absentOr(shape<{ readonly position: number }>({ position: whole }), null),
@@ -395,6 +402,7 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     baseRef: raw.baseRefName,
     baseHead: raw.baseRefOid,
     defaultBranch,
+    state: PULL_STATES[raw.state],
     draft: raw.isDraft,
     mergeable: raw.mergeable,
     queuePosition: raw.mergeQueueEntry?.position ?? null,
@@ -442,6 +450,7 @@ export const keptFacts: Decoder<PrFacts> = struct<PrFacts>({
   baseRef: text,
   baseHead: text,
   defaultBranch: nullable(text),
+  state: words<PullState>(["open", "closed", "merged"]),
   draft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   queuePosition: nullable(whole),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { answer, detail, drive, flush, head, heads, itemsOf, kindOf, listPage, ok, planted, pulls, status, why } from "./fixtures"
+import { answer, detail, detailOf, drive, flush, head, heads, itemsOf, kindOf, listPage, ok, planted, pull, pulls, status, why } from "./fixtures"
 import { caughtUp, DETAIL_STALL_MS } from "./pulls"
 
 const MINUTE = 60_000
@@ -105,6 +105,17 @@ describe("a pass", () => {
     const items = itemsOf(await pulls(tend))
 
     expect(heads(items)).toEqual([head(1, 1), "#2 failed"])
+  })
+
+  test("a pull request's facts say whether it is open, closed or merged, and a state GitHub does not have fails its read", async () => {
+    const read = async (state: string): Promise<string> => {
+      const g = planted("t0ken")
+      answer(g.world.http, listPage([[1, 1]]))
+      answer(g.world.http, detailOf({ ...pull(1, 1), state }, { login: "tend" }))
+      const item = itemsOf(await pulls(g.wear("lander")))[0]!
+      return item.item === "read" ? item.facts.state : item.item
+    }
+    expect([await read("OPEN"), await read("CLOSED"), await read("MERGED"), await read("LOCKED")]).toEqual(["open", "closed", "merged", "failed"])
   })
 
   test("a pull request GitHub no longer has open is left out", async () => {

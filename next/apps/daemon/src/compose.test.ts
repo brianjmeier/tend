@@ -4603,6 +4603,7 @@ const shownPull = (ci: "SUCCESS" | "FAILURE", reviews: readonly Json[], threads:
   headRefName: "robin/shelf",
   baseRefName: "main",
   baseRefOid: "c".repeat(40),
+  state: "OPEN",
   isDraft: false,
   mergeable: "MERGEABLE",
   mergeQueueEntry: null,

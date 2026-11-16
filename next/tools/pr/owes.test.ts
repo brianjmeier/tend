@@ -26,6 +26,15 @@ describe("what a pull request owes", () => {
     expect(owes(handFacts({}), DEFAULT_RULINGS).kind).toBe("nothing")
   })
 
+  test("a merged or closed pull request owes nothing, whatever waits on it, and says which it is", () => {
+    const waiting: Partial<PrFacts> = { ...unapproved, ...feedback, mergeable: "CONFLICTING", ci: "red" }
+    expect([owes(handFacts({ ...waiting, state: "merged" }), DEFAULT_RULINGS), owes(handFacts({ ...waiting, state: "closed" }), DEFAULT_RULINGS), owes(handFacts(waiting), DEFAULT_RULINGS).kind]).toEqual([
+      { kind: "nothing", why: "it is merged", followUps: [] },
+      { kind: "nothing", why: "it is closed", followUps: [] },
+      "owed",
+    ])
+  })
+
   test("a conflict owes a rebase onto its base, red CI a fix, and a change request at the head a fix to its reviewer", () => {
     const owed = owes(handFacts({ ...unapproved, mergeable: "CONFLICTING", ci: "red", reviews: [reviewed("R2", person("kim"), "CHANGES_REQUESTED", HEAD)] }), DEFAULT_RULINGS)
     if (owed.kind !== "owed") throw new Error("nothing was owed")
