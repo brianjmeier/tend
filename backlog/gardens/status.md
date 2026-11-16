@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 03:40. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 03:45. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ you". Step 3 is more than half built. Step 4 has begun: comments are built.
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
 - **Tests:** 2,615 pass outside the app, three runs in a row; 0 fail;
-  the four checks are clean. The app, the view and the client: 501
+  the four checks are clean. The app, the view and the client: 502
   pass, three runs in a row.
 - **Landed since the last update:** Home runs the tool calls of a Tendy
   on another machine. That machine's daemon checks the Tendy's
@@ -55,7 +55,11 @@ you". Step 3 is more than half built. Step 4 has begun: comments are built.
   Tendy redraws the page a thread follows its words, and says so when
   the words are gone. Walked on a real page against a throwaway daemon.
   Built on the leans in decisions 16 to 20.
-- **Running now:** nothing.
+  And the foot of a long page now scrolls clear of the Tendy resting
+  over it, so it no longer covers a thread's Reply and Resolve there.
+  Measured on a real page.
+- **Running now:** one read-only map of boot, handover and diagnostics
+  (the next part of step 4). Nothing is being built.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -298,10 +302,9 @@ part built, `[ ]` is not started.
 - [x] A tool's listeners on their schedule, and its published values
 - [x] What a Tendy puts on its board: a page on its canvas, markdown or
       html in a locked frame, kept across a restart
-- [~] The canvas page's rough edges: headings now read by level; still
-      open are page bodies sent in every data frame and the floating
-      Tendy over a long page's corner (it can now sit over a thread's
-      Reply and Resolve there)
+- [~] The canvas page's rough edges: headings now read by level, and
+      the foot of a page scrolls clear of the Tendy resting over it;
+      still open are page bodies sent in every data frame
 - [ ] A renderer for structured views and their presses (nothing draws
       one yet)
 - [x] Role listeners, once per Tendy wearing the role
