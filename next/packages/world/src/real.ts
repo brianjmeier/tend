@@ -159,10 +159,12 @@ const inputOf = (child: ChildProcess): Input => {
       }),
     close: () =>
       new Promise((resolve) => {
-        if (stdin === null || stdin.writableEnded) {
+        if (stdin === null || stdin.writableEnded || stdin.destroyed) {
           resolve()
           return
         }
+        stdin.once("close", () => resolve())
+        stdin.once("error", () => resolve())
         stdin.end(() => resolve())
       }),
   }

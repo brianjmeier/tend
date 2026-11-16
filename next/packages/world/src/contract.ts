@@ -252,6 +252,16 @@ export const processesContract = (adapter: string, make: () => Promise<Processes
       expect(await cat.group.wait()).toEqual({ kind: "code", code: 0 })
     })
 
+    test("closing the input of a piped program that has already ended answers at once", async () => {
+      const { processes, cwd, programs } = await make()
+      const gone = await startedPiped(processes.pipe(command(programs.cat, [], cwd)))
+      await gone.group.kill()
+      expect(await gone.group.wait()).toEqual({ kind: "signal", signal: KILLED })
+      await gone.input.write(bytes("late\n")).catch(() => null)
+      await gone.input.close()
+      await gone.input.close()
+    })
+
     test("a piped program that says a lot on its error stream never stalls on it, and the last 16 KiB of what it said are kept", async () => {
       const { processes, cwd, programs } = await make()
       const noisy = await startedPiped(processes.pipe(command(programs.sh, ["-c", NOISY], cwd)))
