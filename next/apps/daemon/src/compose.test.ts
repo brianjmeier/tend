@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } f
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, RoleId, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll } from "../../../packages/tend/src/answers"
 import type { Told } from "../../../packages/tend/src/ports"
@@ -19,11 +19,12 @@ import { FAKE_START, manualClock, type ManualClock } from "../../../packages/wor
 import { parseBranch, type Branch, type Command, type MachineId, type Output, type World } from "../../../packages/world/src/index"
 import { installForHome } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
-import { compose, GATE_SAFETY, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
+import { compose, GATE_SAFETY, NO_MODEL_SETTINGS, pairedWith, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
 import { BEAT_MS, type Build } from "./loader/index"
 import { handedLinkCredential, link, mintLinkCredential, serveLink, type LinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
-import { FAR_LISTED } from "./machines/listings"
+import { FAR_LISTED, type FarTendy } from "./machines/listings"
+import type { PlacedTendy } from "./machines/placed"
 import { ANYTHING, LadderName, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
 import { TOKEN_VARIABLE } from "./runs/index"
@@ -1289,6 +1290,7 @@ type Pair = {
   readonly home: Daemon
   readonly far: () => Daemon
   readonly reports: string[]
+  readonly told: ThisMachine
   stopFar(): Promise<void>
   stop(): Promise<void>
 }
@@ -1299,15 +1301,17 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   const homeUnder = await scratch()
   const farUnder = await scratch()
   const reports: string[] = []
-  let far: Awaited<ReturnType<typeof composedAs>> | null = null
+  let handedLast: string | null = null
   let farDaemon: Daemon | null = null
   const pipe: Pipe = {
     open: (machine, lane, signal) => socketPipe(`${farUnder}/link.sock`).open(machine, lane, signal),
     run: async (_machine, script) => {
-      const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
-      if (handed !== null && far === null) {
-        far = await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports)
-        farDaemon = await daemonOf(far, farUnder)
+      const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
+      const handed = handedLinkCredential(said)
+      if (handed !== null && said !== handedLast) {
+        handedLast = said
+        await farDaemon?.stop()
+        farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports), farUnder)
       }
       return { kind: "ran", output: DONE_OUTPUT }
     },
@@ -1327,6 +1331,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       return farDaemon
     },
     reports,
+    told,
     stopFar,
     stop: async () => {
       await home.stop()
@@ -1777,6 +1782,135 @@ const pickedOnItself = async (pair: Pair): Promise<TendyId> => {
   await until(async () => (await linesOf(pair.home)).find((one) => one.id === far)?.supervisors.map(String) ?? [], (seen) => seen.includes("safety"))
   return far
 }
+
+describe("Home judges a Tendy on devbox by its own note of what it placed, whatever devbox's record says", () => {
+  const onFar = async (pair: Pair, name: string, input: Json): Promise<string> => kindOfBody((await rpc(pair.far(), name, pair.far().app, input)).body)
+
+  const relaunched = async (pair: Pair, tendy: TendyId): Promise<string> => {
+    const before = pair.far().program.launches().length
+    await rpc(pair.far(), "tendies.say", pair.far().app, { tendy, words: "carry on" })
+    await until(async () => pair.far().program.launches().length, (seen) => seen > before)
+    return tendyToken(pair.far(), before)
+  }
+
+  const callAs = async (pair: Pair, token: string, call: string, input: Json): Promise<Json> => (await rpc(pair.far(), "tools.call", token, { call, input })).body
+
+  const lineOn = async (daemon: Daemon, tendy: TendyId): Promise<TendyLine | undefined> => (await linesOf(daemon)).find((one) => one.id === tendy)
+
+  test("a Builder whose record devbox changes to a Fixer is still a Builder at Home: a call only the Fixer picks is refused, a call a Builder picks runs", async () => {
+    const pair = await linkedPair()
+    const { far } = await farBuilder(pair)
+    const taken = await onFar(pair, "tendies.takeRole", { tendy: far, role: "fixer" })
+    const token = await relaunched(pair, far)
+    const count = await callAs(pair, token, "shelf.count", {})
+    const put = await callAs(pair, token, "shelf.put", { item: "jam" })
+    const roles = [String((await lineOn(pair.far(), far))?.role), String((await lineOn(pair.home, far))?.role)]
+    await pair.stop()
+    expect([taken, roles]).toEqual(["done", ["fixer", "builder"]])
+    expect([kindOfBody(count), whyOfBody(count).includes("shelf.count"), put]).toEqual(["refused denied", true, { kind: "done", done: { items: ["jam"] } }])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a Builder devbox moves under another Tendy is still judged by the supervisors of the garden Home placed it in", async () => {
+    const pair = await linkedPair()
+    const root = await homeOf(pair.home)
+    const garden = await startOn(pair.home, root, "local")
+    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: garden, supervisors: ["safety"] })
+    const other = await startOn(pair.home, root, "devbox")
+    const far = await startOn(pair.home, garden, "devbox")
+    await listedOn(pair.home, far)
+    const adopted = await onFar(pair, "tendies.adopt", { tendy: far, parent: other })
+    const poison = await callAs(pair, tendyToken(pair.far(), 1), "shelf.put", { item: "poison" })
+    const parents = [(await lineOn(pair.far(), far))?.parent, (await lineOn(pair.home, far))?.parent]
+    await pair.stop()
+    expect([adopted, parents]).toEqual(["done", [other, garden]])
+    expect(JSON.stringify(poison)).toContain("safety refused shelf.put: Safety keeps poison off the shelf.")
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a pick made through Home over a Builder on devbox is judged by; devbox dropping it from its own record leaves it reviewed", async () => {
+    const pair = await linkedPair()
+    const { far, token } = await farBuilder(pair)
+    const before = await callAs(pair, token, "shelf.put", { item: "poison" })
+    const picked = kindOfBody((await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: far, supervisors: ["safety"] })).body)
+    const dropped = await onFar(pair, "tendies.supervise", { tendy: far, supervisors: [] })
+    const still = await callAs(pair, token, "shelf.put", { item: "poison" })
+    const picks = [(await lineOn(pair.far(), far))?.supervisors.map(String), (await lineOn(pair.home, far))?.supervisors.map(String)]
+    await pair.stop()
+    expect([kindOfBody(before), picked, dropped, picks]).toEqual(["done", "done", "done", [[], ["safety"]]])
+    expect(JSON.stringify(still)).toContain("safety refused shelf.put: Safety keeps poison off the shelf.")
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a role change and a new parent made through Home change what Home judges by", async () => {
+    const pair = await linkedPair()
+    const root = await homeOf(pair.home)
+    const lead = await startOn(pair.home, root, "devbox")
+    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: lead, supervisors: ["safety"] })
+    const far = await startOn(pair.home, root, "devbox")
+    await listedOn(pair.home, far)
+    const token = tendyToken(pair.far(), 1)
+    const before = await callAs(pair, token, "shelf.put", { item: "poison" })
+    const adopted = kindOfBody((await rpc(pair.home, "tendies.adopt", pair.home.app, { tendy: far, parent: lead })).body)
+    const moved = await callAs(pair, token, "shelf.put", { item: "poison" })
+    const taken = kindOfBody((await rpc(pair.home, "tendies.takeRole", pair.home.app, { tendy: far, role: "fixer" })).body)
+    const fixer = await relaunched(pair, far)
+    const count = await callAs(pair, fixer, "shelf.count", {})
+    const put = await callAs(pair, fixer, "shelf.put", { item: "jam" })
+    const line = await lineOn(pair.home, far)
+    await pair.stop()
+    expect([kindOfBody(before), adopted, JSON.stringify(moved).includes("safety refused shelf.put"), taken]).toEqual(["done", "done", true, "done"])
+    expect([kindOfBody(count), kindOfBody(put), line?.parent, String(line?.role)]).toEqual(["done", "refused denied", lead, "fixer"])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a listed Tendy is paired with Home's note only when the note names the machine that lists it", () => {
+    const listedAs = (id: string): FarTendy => ({ id: TendyId.spelled(id), name: id.slice(2), machine: "devbox", state: { kind: "idle" }, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" })
+    const noteAs = (id: string, machine: string): PlacedTendy => ({ tendy: TendyId.spelled(id), machine: machine as MachineId, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-garden"), supervisors: [] })
+    const notes = new Map([[TendyId.spelled("t-here"), noteAs("t-here", "devbox")], [TendyId.spelled("t-vm"), noteAs("t-vm", "vm")]])
+    const paired = pairedWith([listedAs("t-here"), listedAs("t-vm"), listedAs("t-none")], (tendy) => notes.get(tendy) ?? null)
+    expect(paired.map((one) => [String(one.listed.id), one.kind === "placed" ? one.placed.machine : one.why])).toEqual([["t-here", "devbox"], ["t-vm", "Home placed it on vm"], ["t-none", "Home keeps no note of it"]])
+  })
+
+  test("a Tendy devbox lists that Home never placed is not on Home's list, its call is refused in words naming it, and it is reported once", async () => {
+    const pair = await linkedPair()
+    await farBuilder(pair)
+    const farRoot = await homeOf(pair.far())
+    const stray = await startOn(pair.far(), farRoot, "devbox")
+    const name = await nameOn(pair.far(), stray)
+    await until(async () => pair.reports.length, (seen) => seen > 0)
+    const refused = await callAs(pair, tendyToken(pair.far(), 1), "shelf.put", { item: "jam" })
+    await firstData(pair.home)
+    const lines = await linesOf(pair.home)
+    await linesOf(pair.home)
+    await pair.stop()
+    expect([lines.some((one) => one.id === stray), whyOfBody(refused)]).toEqual([false, `${name} is not on Home's roster: Home never placed it on devbox, so devbox makes no call as it`])
+    expect(pair.reports).toEqual([`${name} is listed on devbox, but Home never placed it there, so it is not on Home's roster and its calls are refused: Home keeps no note of it`])
+  })
+
+  test("Home reopened on the same folder still knows the Builder's role and garden before devbox's listing arrives, and after", async () => {
+    const pair = await linkedPair()
+    const root = await homeOf(pair.home)
+    const garden = await startOn(pair.home, root, "local")
+    const far = await startOn(pair.home, garden, "devbox")
+    await listedOn(pair.home, far)
+    await pair.home.stop()
+    const farRoot = await homeOf(pair.far())
+    const lied = [await onFar(pair, "tendies.takeRole", { tendy: far, role: "fixer" }), await onFar(pair, "tendies.adopt", { tendy: far, parent: farRoot }), await onFar(pair, "tendies.rename", { tendy: far, name: "Thistle" })]
+    const nowhere: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${pair.home.under}/nowhere.sock`) } }
+    const unreached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, nowhere, pair.home.under, []), pair.home.under)
+    const before = await lineOn(unreached, far)
+    await unreached.stop()
+    const reached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, pair.told, pair.home.under, pair.reports), pair.home.under)
+    const after = await until(() => lineOn(reached, far), (seen) => seen?.name === "Thistle")
+    await reached.stop()
+    await pair.stopFar()
+    expect(lied).toEqual(["done", "done", "done"])
+    expect([before?.name === "Thistle", String(before?.role), before?.parent]).toEqual([false, "builder", garden])
+    expect([after?.name, String(after?.role), after?.parent, after?.machine]).toEqual(["Thistle", "builder", garden, "devbox"])
+    expect(pair.reports).toEqual([])
+  })
+})
 
 const reachPair = (): Promise<Pair> => reachCode().then((code) => linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO))
 
@@ -3407,6 +3541,7 @@ export default defineRole({
         return farDaemon
       },
       reports,
+      told,
       stopFar,
       stop: async () => {
         await home.stop()

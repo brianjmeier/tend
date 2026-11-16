@@ -26,8 +26,12 @@ const listed: Decoder<readonly Listed[]> = list(struct<Listed>({ call: CallName,
 
 type Placed = { readonly kind: "placed"; readonly entry: RosterEntry } | { readonly kind: "refused"; readonly why: string }
 
-const placed = (roster: Roster, from: MachineId, tendy: TendyId): Placed => {
+export type ListedName = (tendy: TendyId) => string | null
+
+const placed = (roster: Roster, listed: ListedName, from: MachineId, tendy: TendyId): Placed => {
   const entry = getTendy(roster, tendy)
+  const name = entry === null ? listed(tendy) : null
+  if (name !== null) return { kind: "refused", why: `${name} is not on Home's roster: Home never placed it on ${from}, so ${from} makes no call as it` }
   if (entry === null) return { kind: "refused", why: `no Tendy ${tendy} is on Home's roster, so ${from} makes no call as it` }
   if (entry.machine === HOME_MACHINE) return { kind: "refused", why: `${entry.name} is Home's own Tendy, so ${from} makes no call as it` }
   if (entry.machine !== from) return { kind: "refused", why: `${entry.name} runs on ${entry.machine}, so ${from} makes no call as it` }
@@ -35,19 +39,19 @@ const placed = (roster: Roster, from: MachineId, tendy: TendyId): Placed => {
 }
 
 const servedAs =
-  <T>(ask: Decoder<T>, roster: () => Roster, run: (entry: RosterEntry, ask: T, signal: AbortSignal) => Promise<Json>, refusing: (why: string) => Json) =>
+  <T>(ask: Decoder<T>, roster: () => Roster, listed: ListedName, run: (entry: RosterEntry, ask: T, signal: AbortSignal) => Promise<Json>, refusing: (why: string) => Json) =>
   async (from: MachineId, input: Json, signal: AbortSignal): Promise<Served> => {
     const read = decodeWith(asked(ask), input)
     if (read.kind === "refused") return { kind: "failed", why: `Home does not read what ${from} sent: ${read.why}` }
-    const at = placed(roster(), from, read.value.tendy)
+    const at = placed(roster(), listed, from, read.value.tendy)
     if (at.kind === "refused") return { kind: "answered", value: refusing(at.why) }
     return { kind: "answered", value: await run(at.entry, read.value.ask, signal) }
   }
 
-export const homeServes = (roster: () => Roster, here: TendyCalls): HomeServes => ({
-  [FAR_CALL]: servedAs(toolCall, roster, async (entry, ask, signal) => (await here.call(entry.id, ask, signal)) as unknown as Json, (why) => refused("denied", why) as unknown as Json),
-  [FAR_JUDGE]: servedAs(programCall, roster, async (entry, ask, signal) => (await here.judge(entry.id, ask, signal)) as unknown as Json, (reason) => ({ kind: "refuse", reason })),
-  [FAR_TOOLS]: servedAs(json, roster, async (entry) => (await here.tools(entry.id)) as unknown as Json, () => []),
+export const homeServes = (roster: () => Roster, here: TendyCalls, listed: ListedName): HomeServes => ({
+  [FAR_CALL]: servedAs(toolCall, roster, listed, async (entry, ask, signal) => (await here.call(entry.id, ask, signal)) as unknown as Json, (why) => refused("denied", why) as unknown as Json),
+  [FAR_JUDGE]: servedAs(programCall, roster, listed, async (entry, ask, signal) => (await here.judge(entry.id, ask, signal)) as unknown as Json, (reason) => ({ kind: "refuse", reason })),
+  [FAR_TOOLS]: servedAs(json, roster, listed, async (entry) => (await here.tools(entry.id)) as unknown as Json, () => []),
 })
 
 const faultWords = ({ reason, waitMs }: MachineFault): string => (waitMs === null ? reason : `${reason}, and Home tries this machine again in ${Math.ceil(waitMs / 1000)} s`)

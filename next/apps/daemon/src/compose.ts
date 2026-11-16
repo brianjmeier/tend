@@ -24,6 +24,7 @@ import { byHost, overLink, type Host, type Prepared, type Verbs } from "./machin
 import { endedRefusal } from "./machines/forwarded"
 import { joined } from "./machines/joined"
 import { FAR_LISTED, listings, type FarTendy } from "./machines/listings"
+import { placedOn, type PlacedTendy } from "./machines/placed"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
@@ -176,11 +177,25 @@ const writtenValue = (read: SettingValue | null, path: readonly string[], value:
   return writeAt(valueOf(read), path, value ?? null)
 }
 
-const entryOf = (tendy: FarTendy): RosterEntry => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine as MachineId, worktree: null, state: tendy.state, helping: null })
+type FarPlaced = { readonly listed: FarTendy; readonly placed: PlacedTendy }
 
-const listedOf = ({ board: _board, ...listed }: Tendy): FarTendy => listed
+type Stray = { readonly kind: "stray"; readonly listed: FarTendy; readonly why: string }
 
-const lineOf = (tendy: FarTendy): TendyLine => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine, supervisors: tendy.supervisors, helping: tendy.helping, state: tendy.state })
+export type Paired = { readonly kind: "placed"; readonly listed: FarTendy; readonly placed: PlacedTendy } | Stray
+
+export const pairedWith = (listed: readonly FarTendy[], noteOf: (tendy: TendyId) => PlacedTendy | null): readonly Paired[] =>
+  listed.map((one) => {
+    const placed = noteOf(one.id)
+    if (placed === null) return { kind: "stray", listed: one, why: "Home keeps no note of it" }
+    if (placed.machine !== one.machine) return { kind: "stray", listed: one, why: `Home placed it on ${placed.machine}` }
+    return { kind: "placed", listed: one, placed }
+  })
+
+const entryOf = ({ listed, placed }: FarPlaced): RosterEntry => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, worktree: null, state: listed.state, helping: null })
+
+const listedOf = ({ board: _board, role: _role, parent: _parent, supervisors: _supervisors, helping: _helping, ...listed }: Tendy): FarTendy => listed
+
+const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, supervisors: placed.supervisors, helping: null, state: listed.state })
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 
@@ -273,6 +288,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let followed: Promise<void> = Promise.resolve()
   let carried: Promise<void> = Promise.resolve()
   let helped: Promise<void> = Promise.resolve()
+  let strayed: Promise<void> = Promise.resolve()
   const unrouting = new AbortController()
   runtime.scope("serve").own(async () => {
     unrouting.abort()
@@ -280,6 +296,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     await followed
     await carried
     await helped
+    await strayed
     schedule?.stop()
     await calls?.stop()
     await asking?.stop()
@@ -311,7 +328,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const farListings = listings({ writer, clock: world.clock, report, touched: changes.touch, stopping: unrouting.signal })
-  const farEntries = (): readonly RosterEntry[] => farListings.tendies().map(entryOf)
+  const notes = placedOn({ writer, report, touched: changes.touch })
+  const farPaired = (): readonly Paired[] => pairedWith(farListings.tendies(), notes.of)
+  const farPlaced = (): readonly FarPlaced[] => farPaired().flatMap((one) => (one.kind === "placed" ? [one] : []))
+  const farStrays = (): readonly Stray[] => farPaired().flatMap((one) => (one.kind === "stray" ? [one] : []))
+  const farEntries = (): readonly RosterEntry[] => farPlaced().map(entryOf)
+  const strayName = (tendy: TendyId): string | null => farStrays().find((one) => one.listed.id === tendy)?.listed.name ?? null
   const local: TendyCalls = {
     call: (tendy, call, signal) => running.call(tendy, call.call, call.input, signal),
     judge: async (tendy, call, signal) => {
@@ -323,7 +345,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return entry === null ? [] : registry().listing(entry.role)
     },
   }
-  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: homeServes(() => joinedRoster(), local), build: buildId, log: diagnostics.log })
+  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: homeServes(() => joinedRoster(), local, strayName), build: buildId, log: diagnostics.log })
   const choices = models({ world, writer, ...modelSettings })
   const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
@@ -368,7 +390,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await steps.next("the modules")
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const joinedRoster = (): Roster => ({ entries: joined(roster.roster().entries, farEntries()) })
-  const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farListings.tendies().map(lineOf))
+  const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farPlaced().map(lineOf))
   const placeOf = (tendy: TendyId): Place => {
     const own = roster.boardPlace(tendy)
     if (own.kind !== "unknown") return own
@@ -378,12 +400,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return ended === null ? own : { kind: "ended", name: ended.name }
   }
   const drawing = draws({ writer, place: placeOf, live: () => joinedRoster().entries.map((entry) => entry.id), touched: changes.touch, report })
-  const farShown = (): readonly Tendy[] => farListings.tendies().map((one) => ({ ...one, board: shownBoard(writer.doc(), one.id, starterOf(registry().role(one.role))) }))
+  const farShown = (): readonly Tendy[] => farPlaced().map((one) => ({ ...one.listed, ...lineOf(one), board: shownBoard(writer.doc(), one.listed.id, starterOf(registry().role(one.placed.role))) }))
   const joinedData = (): Data => {
     const own = roster.data()
     return { ...own, tendies: joined(own.tendies, farShown()), asks: asking === null ? [] : asking.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), published: schedule === null ? [] : schedule.published() }
   }
-  const joinedPicks = (): Picks => new Map([...roster.picks(), ...farListings.tendies().filter((one) => one.supervisors.length > 0).map((one) => [one.id, one.supervisors] as const)])
+  const joinedPicks = (): Picks => new Map([...roster.picks(), ...farPlaced().filter((one) => one.placed.supervisors.length > 0).map((one) => [one.listed.id, one.placed.supervisors] as const)])
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
@@ -444,17 +466,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       if (ended.kind === "refused") report(`ending ${helper.name}, a helper of ${helper.helping} in ${gone.name}'s garden, after ${gone.name} ended on ${gone.machine}`, new Error(ended.refusal.why))
     }
   }
-  const farHelpersFollow = async (signal: AbortSignal): Promise<void> => {
+  const onEachChange = async (work: () => Promise<void>, signal: AbortSignal): Promise<void> => {
     let seen = changes.sequence()
-    await farHelpersEnd()
+    await work()
     while (!signal.aborted) {
       const next = await changes.after(seen, signal)
       if (next === null) return
       seen = next
-      await farHelpersEnd()
+      await work()
     }
   }
-  helped = farHelpersFollow(unrouting.signal).catch((error: unknown) => report("ending the helpers of Tendies that ended on another machine", error))
+  helped = onEachChange(farHelpersEnd, unrouting.signal).catch((error: unknown) => report("ending the helpers of Tendies that ended on another machine", error))
   const acts = worktreeActs(lookup, repo)
   const running = callRuntime({
     world,
@@ -557,7 +579,19 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return { kind: "ready", place }
   }
 
-  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock })
+  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: (role) => registry().role(role)?.supervisedBy ?? [], report })
+  const told = new Set<TendyId>()
+  const straysTold = async (): Promise<void> => {
+    const strays = farStrays()
+    ;[...told].filter((id) => !strays.some((one) => one.listed.id === id)).forEach((id) => told.delete(id))
+    strays
+      .filter((one) => !told.has(one.listed.id) && !router.settling(one.listed.machine as MachineId, one.listed.id))
+      .forEach((one) => {
+        told.add(one.listed.id)
+        report(`${one.listed.name} is listed on ${one.listed.machine}, but Home never placed it there, so it is not on Home's roster and its calls are refused`, new Error(one.why))
+      })
+  }
+  strayed = onEachChange(straysTold, unrouting.signal).catch((error: unknown) => report("telling of Tendies another machine lists that Home never placed", error))
 
   const supervisedAtHome = (handler: Handler): Handler => {
     if (handler.name !== "tendies.hosting") return handler
@@ -577,7 +611,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       served: farServed({
         [MAIL_DELIVER]: async (by, input) => ({ kind: "answered", value: await letters.deliver(by, input) }),
         [MAIL_COLLECT]: async (by, input) => ({ kind: "answered", value: await letters.collect(by, input) }),
-        [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies.map(listedOf) as unknown as Json }),
+        [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies.filter((one) => one.parent !== null).map(listedOf) as unknown as Json }),
         [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
         ...overLink(verbs, roster),
         ...worktreesOverLink(acts),

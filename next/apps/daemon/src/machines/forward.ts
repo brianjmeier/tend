@@ -18,15 +18,18 @@ import {
   type Json,
   type ProcedureName,
   type Refusal,
+  type RoleId,
   type TendyStart,
 } from "../../../../packages/protocol/src/index"
-import { refused } from "../../../../packages/tend/src/answers"
+import { refusal, refused, valueOf } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import { place, type Place } from "../tendies/place"
+import type { Report } from "../scope/task"
 import { reading, type Handler, type Read, type ReadError } from "../serve/index"
 import type { Procedure } from "./far"
 import { endedRefusal, forwarded as sendOver, type Sent } from "./forwarded"
+import type { Placed, PlacedChange } from "./placed"
 
 export const TENDY_VERBS = [
   "tendies.say",
@@ -81,6 +84,10 @@ export type RouterOptions = {
   readonly linked: () => readonly string[]
   readonly prepare: (start: TendyStart) => Prepared
   readonly clock: Pick<Clock, "now">
+  readonly placed: Placed
+  readonly own: (tendy: TendyId) => string | null
+  readonly supervisedBy: (role: RoleId) => readonly RoleId[]
+  readonly report: Report
 }
 
 export type Router = {
@@ -88,9 +95,32 @@ export type Router = {
   startAway(to: MachineId, start: TendyStart, by: Hand, signal: AbortSignal): Promise<Answer>
   endAway(to: MachineId, tendy: TendyId, by: Hand, why: string, signal: AbortSignal): Promise<Answer>
   verbs(verbs: Verbs): readonly Handler[]
+  settling(machine: MachineId, tendy: TendyId): boolean
 }
 
 const PERSON: Hand = { kind: "person" }
+
+const TEND: Hand = { kind: "tend" }
+
+const UNNOTED = "Home could not keep its note of where it placed it"
+
+const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+const answerWhy = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : `it answered ${answer.kind}`)
+
+type Noted = { readonly change: PlacedChange; readonly unnoted: (machine: MachineId, was: string) => string }
+
+const notedOf = (name: TendyVerb, input: unknown, supervisedBy: (role: RoleId) => readonly RoleId[]): Noted | null => {
+  if (name === "tendies.takeRole") {
+    const { role } = input as InputOf<"tendies.takeRole">
+    return { change: { kind: "role", role, supervisedBy: supervisedBy(role) }, unnoted: (machine, was) => `${machine} changed this Tendy's role to ${role}, and Home could not note it, so Home still judges it as ${was}` }
+  }
+  if (name === "tendies.adopt") return { change: { kind: "parent", parent: (input as InputOf<"tendies.adopt">).parent }, unnoted: (machine) => `${machine} gave this Tendy a new parent, and Home could not note it, so Home still judges it in the garden it had` }
+  if (name === "tendies.supervise") return { change: { kind: "supervisors", supervisors: (input as InputOf<"tendies.supervise">).supervisors }, unnoted: (machine) => `${machine} kept the new picks over this Tendy, and Home could not note them, so Home still judges it by the picks it had` }
+  return null
+}
+
+const isDone = (read: Read<unknown>): boolean => read.kind === "read" && (read.answer as Answer).kind === "done"
 
 const IN_ANSWER: ReadonlySet<string> = new Set<TendyVerb>(["tendies.say", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.supervise", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "settings.write"])
 
@@ -107,7 +137,9 @@ export const refusedAs = <N extends TendyVerb>(name: N, refusing: Refusal): Read
 const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine", "invalid"]), why: text } })
 
 export const byHost = (options: RouterOptions): Router => {
-  const { machine, host, link, linked, prepare, clock } = options
+  const { machine, host, link, linked, prepare, clock, placed, own, supervisedBy, report } = options
+  const starting = new Map<MachineId, number>()
+  const letGo = new Set<TendyId>()
 
   const forwarded = <A>(to: MachineId, name: string, input: Json, by: Hand, signal: AbortSignal, decoder: Decoder<A>): Promise<Sent<A>> => sendOver(link(to), to, name, input, by, signal, decoder, clock)
 
@@ -117,18 +149,75 @@ export const byHost = (options: RouterOptions): Router => {
       if (at.kind === "here") return here(input, PERSON, signal)
       if (at.kind === "ended") return refusedAs(name, endedRefusal(at.name, at.machine))
       const sent = await forwarded(at.machine, name, input as Json, PERSON, signal, readOf(PROCEDURES[name].answer as Decoder<AnswerOf<N>>))
-      return sent.kind === "answered" ? sent.value : refusedAs(name, sent.refusal)
+      if (sent.kind !== "answered") return refusedAs(name, sent.refusal)
+      return noting(name, input, at.machine, sent.value)
     })
+
+  const noting = async <N extends TendyVerb>(name: N, input: unknown, to: MachineId, read: Read<AnswerOf<N>>): Promise<Read<AnswerOf<N>>> => {
+    const noted = notedOf(name, input, supervisedBy)
+    const was = placed.of((input as { readonly tendy: TendyId }).tendy)
+    if (noted === null || was === null || !isDone(read)) return read
+    try {
+      await placed.change(was.tendy, noted.change)
+      return read
+    } catch (error) {
+      return refusedAs(name, refusal("unreachable", `${noted.unnoted(to, was.role)} (${whyOf(error)})`))
+    }
+  }
 
   const answered = async (to: MachineId, name: string, input: FarStart | FarEnd, by: Hand, signal: AbortSignal): Promise<Answer> => {
     const sent = await forwarded(to, name, input as unknown as Json, by, signal, answerCodec)
     return sent.kind === "answered" ? sent.value : { kind: "refused", refusal: sent.refusal }
   }
 
+  const ended = async (to: MachineId, start: TendyStart, tendy: TendyId, error: unknown, signal: AbortSignal): Promise<Answer> => {
+    letGo.add(tendy)
+    const why = `${UNNOTED} (${whyOf(error)})`
+    const end = await answered(to, FAR_END, { tendy, why: UNNOTED, by: TEND }, TEND, signal)
+    if (end.kind === "done") return refused("unreachable", `the ${start.role} started on ${to} was ended there in Tend's hand: ${why}`)
+    const left = `the ${start.role} started on ${to} is left running there with no calls`
+    const because = `${why}, and ending it failed (${answerWhy(end)})`
+    report(left, new Error(because))
+    return refused("unreachable", `${left}: ${because}`)
+  }
+
+  const heldAs = (tendy: TendyId): string | null => {
+    const was = placed.of(tendy)
+    if (was !== null) return `Home placed it on ${was.machine} as a ${was.role}`
+    const name = own(tendy)
+    return name === null ? null : `it is ${name}, on ${machine}`
+  }
+
+  const noteStart = async (to: MachineId, start: TendyStart, answer: Answer, signal: AbortSignal): Promise<Answer> => {
+    if (answer.kind !== "done") return answer
+    const started = valueOf(answer, "started", TendyId)
+    if (started.kind !== "value") {
+      report(`${to} answered the start of a ${start.role} without naming the Tendy it started, so Home keeps no note of it and refuses its calls`, new Error(answerWhy(started)))
+      return started
+    }
+    const held = heldAs(started.value)
+    if (held !== null) {
+      const words = `${to} answered the start of a ${start.role} naming a Tendy Home already holds, so Home takes no note of this start`
+      report(words, new Error(held))
+      return refused("invalid", words)
+    }
+    try {
+      await placed.note({ tendy: started.value, machine: to, role: start.role, parent: start.parent, supervisors: supervisedBy(start.role) })
+      return answer
+    } catch (error) {
+      return ended(to, start, started.value, error, signal)
+    }
+  }
+
   const startAway = async (to: MachineId, start: TendyStart, by: Hand, signal: AbortSignal): Promise<Answer> => {
     const ready = prepare(start)
     if (ready.kind === "refused") return { kind: "refused", refusal: ready.refusal }
-    return answered(to, FAR_START, { start, place: ready.place, by }, by, signal)
+    starting.set(to, (starting.get(to) ?? 0) + 1)
+    try {
+      return await noteStart(to, start, await answered(to, FAR_START, { start, place: ready.place, by }, by, signal), signal)
+    } finally {
+      starting.set(to, (starting.get(to) ?? 1) - 1)
+    }
   }
 
   return {
@@ -144,6 +233,7 @@ export const byHost = (options: RouterOptions): Router => {
     startAway,
     endAway: (to, tendy, by, why, signal) => answered(to, FAR_END, { tendy, why, by }, by, signal),
     verbs: (verbs) => TENDY_VERBS.map((name) => routed(name, verbs[name] as Verb<typeof name>)),
+    settling: (to, tendy) => (starting.get(to) ?? 0) > 0 || letGo.has(tendy),
   }
 }
 

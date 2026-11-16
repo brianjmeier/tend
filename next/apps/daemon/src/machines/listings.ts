@@ -1,4 +1,4 @@
-import { at, decodeWith, list, nullable, RoleId, struct, TendyId, text, workState, type Decoder, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, list, struct, TendyId, text, workState, type Decoder, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -11,7 +11,7 @@ export const FAR_LISTED = "tendies.listed"
 
 export const READ_AGAIN_MS = 5_000
 
-export type FarTendy = Omit<Tendy, "board">
+export type FarTendy = Omit<Tendy, "board" | "role" | "parent" | "supervisors" | "helping">
 
 export type FarEnded = { readonly machine: MachineId; readonly name: string }
 
@@ -39,11 +39,7 @@ type Kept = { readonly machine: string; readonly tendies: readonly FarTendy[] }
 export const farTendy = struct<FarTendy>({
   id: TendyId,
   name: text,
-  role: RoleId,
-  parent: nullable(TendyId),
   machine: text,
-  supervisors: list(RoleId),
-  helping: nullable(RoleId),
   state: workState,
   line: text,
   startedAt: at,

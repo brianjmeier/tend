@@ -54,6 +54,8 @@ const homeRuns = (ran: Ran[], hold: Promise<void>): TendyCalls => ({
   tools: async () => SHELF,
 })
 
+const STRAY = TendyId.spelled("t-stray")
+
 const bench = async (machine: MachineId) => {
   const clock = manualClock(FAKE_START)
   const pipe = fakePipe()
@@ -62,7 +64,7 @@ const bench = async (machine: MachineId) => {
   const ran: Ran[] = []
   const free = Promise.withResolvers<void>()
   free.resolve()
-  const links = linksServing(credential, homeServes(() => ({ entries: [GARDENER, ON_DEVBOX, ON_VM] }), homeRuns(ran, free.promise)), { clock, ids: seqIds() }, report, life.signal)
+  const links = linksServing(credential, homeServes(() => ({ entries: [GARDENER, ON_DEVBOX, ON_VM] }), homeRuns(ran, free.promise), (tendy) => (tendy === STRAY ? "Thistle" : null)), { clock, ids: seqIds() }, report, life.signal)
   const far = toHome(farLink(pipe.serve(machine), home, credential, servesNothing, { clock, ids: seqIds() }, report, life.signal))
   links.add(machine, pipe)
   await settle()
@@ -90,6 +92,7 @@ describe("a Tendy's call passed from its machine to Home", () => {
     expect(await refusedWhy(GARDENER.id)).toBe("Home Gardener is Home's own Tendy, so devbox makes no call as it")
     expect(await refusedWhy(ON_VM.id)).toBe("Fig runs on vm, so devbox makes no call as it")
     expect(await refusedWhy(TendyId.spelled("t-nobody"))).toBe("no Tendy t-nobody is on Home's roster, so devbox makes no call as it")
+    expect(await refusedWhy(STRAY)).toBe("Thistle is not on Home's roster: Home never placed it on devbox, so devbox makes no call as it")
     const judged: GateAnswer = await far.judge(GARDENER.id, COMMAND, life.signal)
     expect(judged).toEqual({ kind: "refuse", reason: "Home Gardener is Home's own Tendy, so devbox makes no call as it" })
     expect(await far.tools(ON_VM.id)).toEqual([])
@@ -140,7 +143,7 @@ describe("a call Home took before it was lost", () => {
     const life = new AbortController()
     const ran: Ran[] = []
     const held = Promise.withResolvers<void>()
-    const links = linksServing(credential, homeServes(() => ({ entries: [ON_DEVBOX] }), homeRuns(ran, held.promise)), { clock, ids: seqIds() }, report, life.signal)
+    const links = linksServing(credential, homeServes(() => ({ entries: [ON_DEVBOX] }), homeRuns(ran, held.promise), () => null), { clock, ids: seqIds() }, report, life.signal)
     const far = toHome(farLink(pipe.serve(devbox), home, credential, servesNothing, { clock, ids: seqIds() }, report, life.signal))
     links.add(devbox, pipe)
     await settle()
@@ -167,7 +170,7 @@ describe("a call resent across a redial", () => {
     const life = new AbortController()
     const ran: Ran[] = []
     const free = Promise.withResolvers<void>()
-    const links = linksServing(credential, homeServes(() => ({ entries: [ON_DEVBOX] }), homeRuns(ran, free.promise)), { clock, ids: seqIds() }, report, life.signal)
+    const links = linksServing(credential, homeServes(() => ({ entries: [ON_DEVBOX] }), homeRuns(ran, free.promise), () => null), { clock, ids: seqIds() }, report, life.signal)
     const far = toHome(farLink(pipe.serve(devbox), home, credential, servesNothing, { clock, ids: seqIds() }, report, life.signal))
     links.add(devbox, pipe)
     await settle()
