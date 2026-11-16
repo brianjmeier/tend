@@ -720,6 +720,37 @@ How each slice is checked against what Brian saw:
   machine (`next/apps/daemon/src/main.ts`), and Home's data already
   lists the Tendies of a linked machine. Not checked: how the app on the
   Mac reaches a Home that runs on the devbox.
+- **What a Tendy on another machine still cannot do.** Mapped on 16
+  November (read-only). Checked on two linked daemons: a Tendy whose
+  role works in a worktree cannot start on a linked machine, because
+  that daemon reads the role's repository setting in its own settings
+  and settings are Home's. The real Builder is such a role; no test
+  role was. Read from the code and not yet proved: what Safety's
+  reviewer answers for a far Tendy's call, and that a far daemon's git
+  has no credential but a key file. The slices, in the order a Builder
+  on the devbox needs them:
+  1. The start carries where the Tendy works (Home resolves the
+     repository and sends it); each daemon of a two-daemon test gets
+     its own repository.
+  2. What a far Tendy was told, read by Home over the link (Safety's
+     reviewer runs at Home).
+  3. Push and squash as their own module, run by the daemon that hosts
+     the worktree, called from Home over the link.
+  4. A far Tendy's board, pages and comments kept at Home: `placeOf`,
+     the live draws and the listing's board are what place it
+     elsewhere today.
+  5. A far Tendy starts one under itself, on its own machine, and ends
+     one from a tool.
+  6. Home's own note of what it placed (role, garden, supervisors), so
+     it judges a far call by what it wrote and not by the far
+     listing. Leaned over moving the whole record to Home, which is
+     six to eight slices in `tendies`; Brian's to rule.
+  7. Listeners for a far Tendy.
+  8. The archive across machines (restore and forget are not routed).
+  9. The far daemon stops composing the stores nothing reads.
+  Not sized: a request Home sends a linked daemon may run twice after
+  a redial; two machines mint plant names apart, so two Tendies on
+  Home's list can share one; `tunnels` opens at Home.
 - **The PR roles' flow.** The Fixer and the Reviewer replace the old PR
   station's two sides, and three things about them are workflow rulings
   nobody has made for gardens. Leaned and not yet put to Brian:

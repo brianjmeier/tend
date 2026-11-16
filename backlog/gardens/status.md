@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 06:42. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 06:56. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -60,10 +60,42 @@ built, and most of boot.
     fixed at their cause (all in the tests, none in the daemon). The
     daemon's main test file then passed 40 runs in a row, four at a
     time.
-- **Running now:** a read-only map of what a Tendy on another machine
-  still cannot do: push its work, show a page on its board, take
-  comments, start a Tendy under it. It reads and builds nothing; I
-  decide the modules from it. It rests on decisions 7, 8, 9 and 12.
+- **Found by the map of what a Tendy on another machine cannot do**
+  (read-only, done):
+  - A real Builder cannot start on the devbox at all. It works in a
+    worktree of the repository chosen in Settings, and the devbox's
+    daemon looks for that setting in its own settings, which hold
+    nothing. I checked it on two linked daemons: the start is refused
+    "not chosen" although it is chosen at Home. No test caught it
+    because every test role works in a plain folder.
+  - After the start, in the order a Builder would meet them: Safety's
+    reviewer cannot read what it was told (decision 13), it cannot
+    start a helper under itself, cannot push or squash, cannot show a
+    page, cannot take comments. Opening a pull request works only as a
+    shell command on the devbox, with GitHub signed in there
+    (decision 25).
+  - Keeping a far Tendy's board at Home (lean 7) is mostly removing
+    refusals: boards, pages, comments and asks are already Home's.
+  - Trust (decision 12) has a middle way, which is what I will build
+    on: Home writes down the role, garden and supervisors of every
+    Tendy it places on another machine and judges by its own note, not
+    by what that machine lists. About two slices, against six to eight
+    for moving the whole record to Home.
+- **Running now**, two builders on separate parts of the daemon:
+  - The start: Home works out which repository a Tendy works in and
+    tells the machine that runs it, so a Builder can start on the
+    devbox. Each daemon in a two-daemon test also gets its own
+    repository, which they shared until now (so no test could say
+    which machine ran git).
+  - Push and squash: taken out of the runtime as their own part that
+    either daemon can run for a Tendy it hosts, with the call that
+    carries them from Home to the other machine. Wiring it in comes
+    after both land.
+- **Next, in this order:** what a far Tendy was told read from Home
+  (unblocks Safety's reviewer), boards, pages and comments kept at
+  Home, a far Tendy starting one under itself, Home's note of what it
+  placed, listeners, the archive across machines, and the far daemon's
+  leftovers.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -113,13 +145,20 @@ None stops the work in progress. Each has a lean I am building on.
     a daemon that lied could run Home's tools, with Home's secrets,
     under any role and no supervisor. Lean: settle it with decision 7,
     by Home keeping every Tendy's record and the other machine only
-    running programs. Not blocking: the other machine is yours and Home
-    starts its daemon itself.
+    running programs. The map priced it: moving the whole record is six
+    to eight slices, most of them splitting the largest module. A
+    middle way is two: Home notes the role, garden and supervisors of
+    each Tendy it places elsewhere and judges by that note. The other
+    machine can then still say which of its own Tendies is calling, and
+    nothing more. Lean now: the middle way, and the full move only if
+    you want the other machine to be a pure runner. Not blocking: the
+    other machine is yours and Home starts its daemon itself.
 13. **Safety's reviewer for a far Tendy's call is not built.** The
     reviewer reads what the Tendy was told, and for a far Tendy that is
     on the other machine, so the read is refused. Reported by the
     builder; no test covers what the far Tendy then hears. Follows
-    decision 9.
+    decision 9. Being built next: Home asks the other machine for what
+    the Tendy was told, and the reviewer still runs at Home.
 14. **Lock layout locks everything waiting, seen or not.** A proposal a
     Tendy makes just before you press Lock is locked with the rest.
     Lean: the lock names the proposals you saw and is refused if more
@@ -186,6 +225,19 @@ None stops the work in progress. Each has a lean I am building on.
     turn a page that sets dark text and no ground unreadable. Lean:
     leave it white, and tell the Tendy in its board tool which ground
     and ink the app uses, so it can write a page that fits.
+
+25. **Who opens a pull request for a Builder on the devbox.** No tool
+    opens one today: a Builder runs `gh pr create` in its own shell, on
+    the machine it runs on, with GitHub signed in there. Every read and
+    write after that goes through Home with Home's token. Lean: leave
+    it until you rule decisions 2 to 4, since it is part of the same
+    flow.
+26. **How git on the devbox reaches a private repository.** The
+    daemon's git gets no credential helper and no agent, so today only
+    a key file with no passphrase under the home folder works. Options:
+    pass the ssh agent through, keep the key file, or have Home send a
+    token. Lean: the agent, chosen by whoever launches the daemon
+    there. Blocks the first real push from the devbox, not the tests.
 
 ## Ruled on 15 November, to build
 
@@ -396,9 +448,19 @@ part built, `[ ]` is not started.
 - [ ] A new Home daemon taking over from a running one (after the
       acceptance run)
 - [x] A far Tendy's call through Home, and two daemons in the harness
-- [ ] What needs a far Tendy's own machine from Home: push and squash,
-      its board and pages, starting a Tendy under it, what it was told,
-      its listeners; and the far daemon's leftover stores and Gardener
+- [x] What a Tendy on another machine still cannot do, mapped
+- [ ] A start on another machine carries where the Tendy works
+      (running)
+- [ ] Push and squash for a Tendy on another machine (the two halves
+      running; wiring and the proof on two daemons after)
+- [ ] What a far Tendy was told, read from Home (Safety's reviewer)
+- [ ] A far Tendy's board, pages and comments kept at Home
+- [ ] A far Tendy starting one under itself, and ending it from a tool
+- [ ] Home's own note of what it placed on another machine
+      (decision 12)
+- [ ] Listeners for a far Tendy
+- [ ] The archive across machines: restore and forget a far Tendy
+- [ ] The far daemon's leftover stores and Gardener
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire
 - [ ] The acceptance run on the Mac and the devbox
