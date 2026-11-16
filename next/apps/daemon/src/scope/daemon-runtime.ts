@@ -1,8 +1,12 @@
 import { Cause, Effect, ExecutionStrategy, Exit, Runtime, Scope } from "effect"
 
-export type Phase = "serve" | "runs"
+export type Phase = "programs" | "serve" | "runs"
 
-const PHASES: readonly Phase[] = ["serve", "runs"]
+const TOLD_FIRST: readonly Phase[] = ["programs", "serve"]
+
+const DRAINED_IN_ORDER: readonly Phase[] = ["serve", "programs", "runs"]
+
+const WORDS: Readonly<Record<Phase, string>> = { serve: "serving", programs: "the programs it started", runs: "its background work" }
 
 export type Stop = () => void | Promise<void>
 
@@ -35,7 +39,7 @@ export const createDaemonRuntime = () => {
   const sync = Runtime.runSync(runtime)
   const runPromise = Runtime.runPromise(runtime)
   const runPromiseExit = Runtime.runPromiseExit(runtime)
-  const layers = new Map<Phase, Layer>(PHASES.map((phase) => [phase, { scope: sync(Scope.make(ExecutionStrategy.parallel)), begin: new Set<() => void>(), closing: false }]))
+  const layers = new Map<Phase, Layer>(DRAINED_IN_ORDER.map((phase) => [phase, { scope: sync(Scope.make(ExecutionStrategy.parallel)), begin: new Set<() => void>(), closing: false }]))
   const layerOf = (phase: Phase): Layer => layers.get(phase)!
   const beginLayer = (phase: Phase): void => {
     const layer = layerOf(phase)
@@ -43,14 +47,17 @@ export const createDaemonRuntime = () => {
     layer.closing = true
     for (const begin of layer.begin) begin()
   }
+  const drained = new Set<Phase>()
   const drainLayer = async (phase: Phase): Promise<unknown[]> => {
     beginLayer(phase)
     const exit = await runPromiseExit(Scope.close(layerOf(phase).scope, Exit.void))
+    drained.add(phase)
     return Exit.isFailure(exit) ? [...Cause.failures(exit.cause), ...Cause.defects(exit.cause)] : []
   }
   let stopping = false
   let disposed: Promise<void> | null = null
   let booting: Promise<unknown> | null = null
+  let started = false
 
   const checkpoint = (): void => {
     if (stopping) throw new DaemonStartupInterrupted()
@@ -148,12 +155,17 @@ export const createDaemonRuntime = () => {
     disposed = (async () => {
       const failures: unknown[] = []
       await (booting?.catch(() => undefined) ?? Promise.resolve())
-      for (const phase of PHASES) failures.push(...(await drainLayer(phase)))
+      for (const phase of DRAINED_IN_ORDER) failures.push(...(await drainLayer(phase)))
       if (failures.length > 0) throw new AggregateError(failures, "The daemon did not stop cleanly.")
     })()
-    beginLayer("serve")
+    for (const phase of TOLD_FIRST) beginLayer(phase)
     return disposed
   }
+
+  const unsettled = (): readonly string[] => [
+    ...(booting !== null && !started ? ["the start"] : []),
+    ...DRAINED_IN_ORDER.filter((phase) => !drained.has(phase)).map((phase) => WORDS[phase]),
+  ]
 
   return {
     scope: (phase: Phase): DaemonScope => {
@@ -174,10 +186,13 @@ export const createDaemonRuntime = () => {
         return value
       })
       booting = running
-      void running.catch(() => undefined)
+      void running.finally(() => {
+        started = true
+      }).catch(() => undefined)
       return running
     },
     dispose,
+    unsettled,
   }
 }
 
