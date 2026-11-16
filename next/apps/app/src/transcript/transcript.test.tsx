@@ -9,6 +9,7 @@ import { WordsContext, type Words } from "./markdown"
 import { Entry, type NameOf } from "./rows"
 import type { Transcript } from "../conversation/transcript"
 import { TranscriptView } from "./transcript"
+import { voicesOf } from "../../test-support/voices"
 
 afterEach(cleanup)
 
@@ -82,6 +83,13 @@ describe("an agent's answer", () => {
     expect(turn.querySelector("pre code")!.textContent).toBe("shelf ls")
     expect(turn.querySelector("a")!.getAttribute("href")).toBe("https://example.com/shelf")
     expect(turn.querySelector(".rounded-pane")).toBeNull()
+  })
+
+  test("draws every heading level at the row's one size", () => {
+    const view = drawn(page([{ kind: "agent", words: ["# One", "## Two", "### Three", "###### Six"].join("\n\n") }]), [])
+    const turn = view.container.querySelector("[data-turn='agent']")!
+    expect([...turn.querySelectorAll("h4")].map((heading) => heading.textContent)).toEqual(["One", "Two", "Three", "Six"])
+    expect(voicesOf(turn)).toEqual(["text-row-title", "text-row-title", "text-row-title", "text-row-title"])
   })
 })
 

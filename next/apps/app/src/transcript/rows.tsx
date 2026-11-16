@@ -29,7 +29,7 @@ function Mail({ from, words, nameOf }: { readonly from: Hand; readonly words: st
   const [open, setOpen] = useState(false)
   return (
     <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} open={open} onToggle={() => setOpen((held) => !held)}>
-      <Markdown text={words} />
+      <Markdown text={words} drawnIn="row" />
     </FoldedTurn>
   )
 }
@@ -39,7 +39,7 @@ export function Entry({ row, nameOf }: { readonly row: TranscriptRow; readonly n
     case "person":
       return <PersonWords words={row.words} queued={false} />
     case "agent":
-      return row.words.trim() === "" ? null : <Markdown text={row.words} />
+      return row.words.trim() === "" ? null : <Markdown text={row.words} drawnIn="row" />
     case "tool":
       return (
         <Trace

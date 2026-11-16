@@ -64,13 +64,22 @@ const tableCellClass = (alignment: TableAlignment): string | null => {
 
 const CELL = "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
 
-const blockOf = (block: MarkdownBlock, key: string, open: OpenLink): ReactNode => {
+export type DrawnIn = "row" | "page"
+
+const PAGE_HEADING: readonly string[] = ["mb-2 mt-5 text-wordmark leading-[1.25]", "mb-1.5 mt-5 text-page-heading leading-[1.3]", "mb-1 mt-4 text-touch leading-[1.4]"]
+
+const headingLook = (level: number, drawnIn: DrawnIn): string => {
+  if (drawnIn === "row") return "mb-1 mt-3 text-row-title leading-[1.4]"
+  return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!
+}
+
+const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: DrawnIn): ReactNode => {
   switch (block.kind) {
     case "code":
       return <CodeBlock key={key} block={block} />
     case "heading":
       return (
-        <h4 key={key} className="mb-1 mt-3 text-row-title font-semibold leading-[1.4] text-ink">
+        <h4 key={key} className={cx(headingLook(block.level, drawnIn), "font-semibold text-ink")}>
           {renderMarkdownInline(block.text, key, open)}
         </h4>
       )
@@ -128,11 +137,11 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink): ReactNode =
   }
 }
 
-export function Markdown({ text }: { readonly text: string }) {
+export function Markdown({ text, drawnIn }: { readonly text: string; readonly drawnIn: DrawnIn }) {
   const { open } = useWords()
   return (
     <div className="min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]">
-      {parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, open))}
+      {parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, open, drawnIn))}
     </div>
   )
 }

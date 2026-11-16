@@ -126,7 +126,7 @@ const readTable = (lines: readonly string[], index: number, start: { readonly he
 
 const endsParagraph = (lines: readonly string[], index: number): boolean => {
   const next = lines[index] ?? ""
-  return next.trim() === "" || next.startsWith("```") || /^#{1,4}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null
+  return next.trim() === "" || next.startsWith("```") || /^#{1,6}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null
 }
 
 const readParagraph = (lines: readonly string[], index: number): Read => {
@@ -143,7 +143,7 @@ const readBlock = (lines: readonly string[], index: number): Read => {
   const line = lines[index] ?? ""
   const fence = /^```(\S*)\s*$/.exec(line)
   if (fence !== null) return readFence(lines, index, fence[1] ?? "")
-  const heading = /^(#{1,4})\s+(.*)$/.exec(line)
+  const heading = /^(#{1,6})\s+(.*)$/.exec(line)
   if (heading !== null) return { block: { kind: "heading", level: (heading[1] ?? "#").length, text: heading[2] ?? "" }, next: index + 1 }
   if (LIST_ITEM.test(line)) return readList(lines, index)
   if (line.startsWith(">")) return readQuote(lines, index)

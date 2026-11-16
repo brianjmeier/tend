@@ -34,7 +34,7 @@ const writes = async (): Promise<void> => {}
 const md = (text: string, world: Held = held(writes)) => {
   const view = render(
     <WordsContext.Provider value={world.words}>
-      <Markdown text={text} />
+      <Markdown text={text} drawnIn="row" />
     </WordsContext.Provider>,
   )
   return { view, ...world }
@@ -89,6 +89,12 @@ describe("markdown block characterization", () => {
     expect(view.container.querySelector("ul")?.textContent).toBe("alphabeta")
     expect(view.container.querySelector("ol")?.textContent).toBe("onetwo")
     expect(view.container.querySelector("blockquote")?.textContent).toBe("quoted together")
+  })
+
+  test("a heading of any level from one to six ends the paragraph above it", () => {
+    const { view } = md(["a line", "###### Six"].join("\n"))
+    expect(view.getByText("a line").tagName).toBe("P")
+    expect(view.getByRole("heading", { level: 4, name: "Six" })).toBeTruthy()
   })
 
   test("marks only an unterminated code fence as open", () => {

@@ -675,7 +675,7 @@ function PageShown({ by, page, body }: { readonly by: string; readonly page: str
   if (body.kind === "html") return <iframe title={`${page}, by ${by}`} sandbox="" srcDoc={`${PAGE_POLICY}${body.html}`} className="block min-h-[160px] w-full flex-1 border-0" />
   return (
     <div data-page={page} className="min-h-0 flex-1 overflow-y-auto">
-      <Markdown text={body.markdown} />
+      <Markdown text={body.markdown} drawnIn="page" />
     </div>
   )
 }

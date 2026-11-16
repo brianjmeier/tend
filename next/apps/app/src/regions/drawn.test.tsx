@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 import { PageId, TendyId, type View } from "../../../../packages/protocol/src/index"
 import type { Drawing, DrawingView } from "../../../../packages/view/src/index"
 import { drawnWith } from "../../test-support/boards"
+import { voicesOf } from "../../test-support/voices"
 import { WordsContext } from "../transcript/markdown"
 import { RENDERS } from "./regions"
 
@@ -24,6 +25,10 @@ const words: View = { kind: "stack", items: [{ kind: "heading", text: "Retries",
 const markdownPage: Drawing = { kind: "page", page: HANDOFF, body: { kind: "markdown", markdown: MARKDOWN } }
 
 const htmlPage: Drawing = { kind: "page", page: HANDOFF, body: { kind: "html", html: "<h1>Invoice 1042</h1>" } }
+
+const HEADINGS = ["# One", "## Two", "### Three", "#### Four", "##### Five", "###### Six"].join("\n\n")
+
+const headingsPage: Drawing = { kind: "page", page: HANDOFF, body: { kind: "markdown", markdown: HEADINGS } }
 
 const by = (drawing: Drawing): DrawingView => ({ by: "dusk otter", drawing })
 
@@ -58,6 +63,10 @@ describe("a canvas", () => {
     const shownOn = canvas(by(markdownPage))
     expect(shownOn.querySelector("script")).toBeNull()
     expect(shownOn.textContent).toContain("A <script>alert(1)</script> stays words.")
+  })
+
+  test("with a markdown page gives its first three heading levels three voices, the largest first, and levels four to six the third", () => {
+    expect(voicesOf(canvas(by(headingsPage)))).toEqual(["text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
   })
 
   test("with an html page shows it in a frame that runs nothing and reaches nothing, filling the canvas", () => {
