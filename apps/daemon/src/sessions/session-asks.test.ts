@@ -585,3 +585,20 @@ test("a secret answered after its station stopped waiting goes nowhere: the sess
   expect(JSON.stringify(writer.current())).not.toContain(CODE)
   await expect(workers.askForStation("s1", { ...station.secret, question: " " })).rejects.toThrow("The question must be words.")
 })
+
+test("only the person answers a station's own ask: the person's double is refused and the station's code never hears it", async () => {
+  const { workers, stored } = await world()
+  const chosen: string[] = []
+  const raised = await workers.askForStation("s1", {
+    context: "Asking for Google Cloud access",
+    question: "Allow gcloud for: read gs://acme-staging; no writes?",
+    answer: { kind: "words", options: [{ label: "Allow", consequence: "Starts the sign-in" }, { label: "Deny", consequence: "Nothing runs" }] },
+    answered: async (value) => { chosen.push(value); return "Allowed." },
+    closed: () => {},
+  })
+  await expect(workers.answerAsk("s1", { ask: raised.id, values: ["Allow"], by: double })).rejects.toThrow("Only the person answers this question.")
+  const secret = await workers.askForStation("s1", stationAsked().secret)
+  await expect(workers.answerAsk("s1", { ask: secret.id, values: [CODE], by: double })).rejects.toThrow("Only the person answers this question.")
+  expect(chosen).toEqual([])
+  expect(stored().asks.every((ask) => ask.answer === null)).toBe(true)
+})
