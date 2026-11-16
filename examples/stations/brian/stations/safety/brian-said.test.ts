@@ -40,7 +40,7 @@ const pressOf = (sessionId: string): GatedCall => ({
 });
 const shellOf = (sessionId: string): GatedCall => ({ ...pressOf(sessionId), door: "claude-code", kind: "shell", tool: "Bash", subject: "curl https://example.com", input: {}, policy: null });
 
-const world = (files: { failingPrompts?: boolean; decisions?: string } = {}) => {
+const world = (files: { failingPrompts?: boolean; decisions?: string; comments?: Record<string, readonly object[]> } = {}) => {
 	let ids = 0;
 	let now = 0;
 	let timerIds = 0;
@@ -62,7 +62,11 @@ const world = (files: { failingPrompts?: boolean; decisions?: string } = {}) => 
 		subscriptionProviders: [],
 		report: () => {},
 	});
+	const board = files.comments === undefined ? {} : {
+		board: { comments: { list: async (input: { session?: string }) => ({ owner: { session: input.session }, boards: input.session === undefined ? {} : { lead: { revision: 1521, comments: files.comments![input.session] ?? [] } } }) } },
+	};
 	const tend = {
+		...board,
 		draw: async () => {},
 		sessions: {
 			spawn: async (input: { refs: readonly { id: string }[]; conversation: { prompt: string } }) => {
@@ -702,3 +706,78 @@ test("an agent's fix words found word for word in a line of Brian's still go to 
 	await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: false, reason: "he said not to" });
 	expect(wordsSourceOf((await check.verdict).reason)).toBeNull();
 });
+
+describe("Brian's words on the boards a session holds", () => {
+	const ORDER = "move and have the RBAC agent that already knows a lot more dedup, I think some of these are not needed";
+	const PUPPY = { sessionId: "sess-7a1c0e55-9b2d", callsign: "tawny-puma", station: "workers", parentId: ORGANIZER.sessionId };
+	const PROBE = "read the RBAC issues in Linear to dedup them";
+	const commentBy = (author: unknown, body: string, sentAt: string, replies: readonly object[] = []) => ({ id: `bc-${sentAt}`, target: { shape: "decisions", element: { selector: "#q4-r", text: "Dedup the RBAC tickets?" }, at: { x: 0, y: 0 } }, author, body, state: "sent", revision: 1521, createdAt: sentAt, sentAt, replies });
+	const askAboutBoard = async (made: ReturnType<typeof world>, rows: readonly ConversationTranscriptRow[], quotedWords?: string, organizer: GatedSession = gatedAs(ORGANIZER)) => {
+		await made.gated([organizer, gatedAs(PUPPY)]);
+		await organizerSpoke(made, rows);
+		const check = await made.judge(shellOf(PUPPY.sessionId), [said("user", `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): Brian said: ${ORDER}`)]);
+		const asked = made.asAgent(made.reviewerOf(PUPPY.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: PROBE, ...(quotedWords === undefined ? {} : { quotedWords }) });
+		await made.settle();
+		return { check, asked, question: made.lastTo(made.reviewerOf(ORGANIZER.sessionId)) };
+	};
+
+	test("his comment on the session's board reaches the question with its time and element, and its words can be quoted", async () => {
+		const made = world({ comments: { [ORGANIZER.sessionId]: [commentBy("user", ORDER, "2026-11-16T15:58:00.000Z")] } });
+		const { asked, question } = await askAboutBoard(made, [said("user", "triage the RBAC tickets")]);
+		const brians = question.slice(question.indexOf(">>> BRIAN START"), question.indexOf(">>> BRIAN END"));
+		expect(brians).toContain(`Brian: ${ORDER}`);
+		expect(brians).toContain("2026-11-16T15:58:00.000Z");
+		expect(brians).toContain("#q4-r");
+		expect(brians.indexOf("triage the RBAC tickets")).toBeLessThan(brians.indexOf(ORDER));
+		await answerAsOrganizerOf(made, { said: true, quote: ORDER });
+		expect(await asked).toMatchObject({ said: true, quote: ORDER });
+	});
+
+	test("quoted words matching only his board comment are confirmed by code", async () => {
+		const made = world({ comments: { [ORGANIZER.sessionId]: [commentBy("user", ORDER, "2026-11-16T15:58:00.000Z")] } });
+		const { asked, question } = await askAboutBoard(made, [said("user", "triage the RBAC tickets")], ORDER);
+		expect(question).not.toContain(">>> BRIAN START");
+		const answer = (await asked) as { said: boolean; quote: string; reason: string };
+		expect(answer.said).toBe(true);
+		expect(answer.quote).toContain(ORDER);
+		expect(answer.reason).toContain("at 2026-11-16T15:58:00.000Z");
+	});
+
+	test("his reply under a comment counts; an agent's comment or reply with the same words never does", async () => {
+		const REPLY = "yes, dedup them all and show me a page to check";
+		const made = world({ comments: { [ORGANIZER.sessionId]: [
+			commentBy({ session: ORGANIZER.sessionId }, ORDER, "2026-11-16T15:50:00.000Z", [{ author: { session: ORGANIZER.sessionId }, body: "Shall I dedup?", at: "2026-11-16T15:51:00.000Z" }, { author: "user", body: REPLY, at: "2026-11-16T15:52:00.000Z" }]),
+		] } });
+		const { question } = await askAboutBoard(made, [said("user", "triage the RBAC tickets")], ORDER);
+		const brians = question.slice(question.indexOf(">>> BRIAN START"), question.indexOf(">>> BRIAN END"));
+		expect(brians.split("\n").filter((line) => line.startsWith("Brian:"))).toEqual(["Brian: triage the RBAC tickets", `Brian: ${REPLY}`]);
+		expect(brians).toContain(`Agent asked: "Shall I dedup?"`);
+	});
+
+	test("his answer to the session's ask counts as his line, with what it answered", async () => {
+		const made = world();
+		const ask = { id: "ask-1", askedAt: "2026-11-16T15:40:00.000Z", raisedBy: { kind: "agent" }, questions: [{ question: "Dedup the RBAC tickets?", options: [], answer: { kind: "free" } }], wait: { waits: true }, answer: { at: "2026-11-16T15:58:00.000Z", by: { kind: "person" }, values: [ORDER], delivery: { kind: "delivered", at: "2026-11-16T15:58:01.000Z" } } };
+		const agentAnswered = { ...ask, id: "ask-2", answer: { ...ask.answer, by: { kind: "session", sessionId: PUPPY.sessionId, name: "tawny-puma" }, values: ["merge every RBAC PR now"] } };
+		const { asked, question } = await askAboutBoard(made, [said("user", "triage the RBAC tickets")], undefined, { ...gatedAs(ORGANIZER), asks: [ask, agentAnswered] } as GatedSession);
+		const brians = question.slice(question.indexOf(">>> BRIAN START"), question.indexOf(">>> BRIAN END"));
+		expect(brians).toContain(`Agent asked: "Dedup the RBAC tickets?"`);
+		expect(brians).toContain(`Brian: ${ORDER}`);
+		expect(brians).not.toContain("merge every RBAC PR now");
+		await answerAsOrganizerOf(made, { said: true, quote: ORDER });
+		expect(await asked).toMatchObject({ said: true, quote: ORDER });
+	});
+
+	test("when lines must be cut, the newest are kept: a fresh board order is never the one left out", async () => {
+		const chatter = Array.from({ length: 70 }, (_, index) => ({ item: { role: "user", parts: [{ kind: "text", text: `noted ${String(index)}` }], at: `2026-11-12T12:${String(index).padStart(2, "0")}:00.000Z` } }) as ConversationTranscriptRow);
+		const made = world({ comments: { [ORGANIZER.sessionId]: [commentBy("user", ORDER, "2026-11-16T15:58:00.000Z")] } });
+		const { question } = await askAboutBoard(made, chatter);
+		const brians = question.slice(question.indexOf(">>> BRIAN START"), question.indexOf(">>> BRIAN END"));
+		expect(brians).toContain(`Brian: ${ORDER}`);
+		expect(brians).toContain("noted 69");
+		expect(brians).not.toContain("noted 0\n");
+		expect(brians).toContain("older messages of Brian's");
+	});
+});
+
+const answerAsOrganizerOf = (made: ReturnType<typeof world>, answer: object) =>
+	made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), ...answer });

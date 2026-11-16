@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { defineStation, type ActionProps, type AgentFallback, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { citedIdsOf, lookUpCited, type CommentOwner, type CommentsList } from "./cited-comments";
+import { citedIdsOf, commentsListOf, lookUpCited, type CommentOwner } from "./cited-comments";
 import { createBrianSaid, type ClaimOf, type GatedSession, type Transcripts } from "./brian-said";
 import { createDecisions, isDecisionLead, LEAD_PROPOSES, ONLY_BRIAN, ONLY_LEADS, STORE_IS_SAFETYS } from "./decisions";
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
@@ -81,12 +81,6 @@ export const SAFETY_PRICES = {
 	"litellm/openai/us/gpt-5.6-luna": { input: 0.2, output: 1.2 },
 	"litellm/fireworks/global/deepseek-v4-1-flash": { input: 0.22, output: 0.66 },
 } as const;
-
-const commentsListOf = (tend: SafetyTend): CommentsList | null => {
-	const comments: unknown = (tend as { board?: { comments?: unknown } }).board?.comments;
-	const list: unknown = typeof comments === "object" && comments !== null && "list" in comments ? comments.list : null;
-	return typeof list === "function" ? (input) => (list as CommentsList).call(comments, input) : null;
-};
 
 const safetyModelsFor = (keys: readonly string[], subscriptionProviders: readonly string[]) => {
 	if (!keys.includes("maxInputPerMillion") || !keys.includes("defaults")) return {};

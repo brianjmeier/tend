@@ -1,7 +1,8 @@
 import type { CheckRequest, ConversationTranscriptRow } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { askedEnd, brianLinesOf, leftOutOf, olderQuestionPrompt, questionPrompt, shownLines, standingWords, type BrianLine } from "./brief";
+import { commentsListOf, personLinesOn } from "./cited-comments";
+import { askedEnd, brianLinesOf, inTimeOrder, leftOutOf, olderQuestionPrompt, questionPrompt, shownLines, standingWords, type BrianLine } from "./brief";
 import { isStaleRead, readFresh } from "./lib/fresh-read";
 import { namesSubject } from "./lib/lead";
 import { clip, oneLine } from "./lib/text";
@@ -16,7 +17,7 @@ export type AnswerInput = { question: string; said: boolean; quote?: string; ser
 export type BrianSaidAnswer = { said: boolean; quote: string | null; replyingTo: string | null; session: string; reason: string };
 
 type Standing = Parameters<Reviewer["ask"]>[1][number];
-type Known = { id: string; callsign: string | null; parentId: string | null };
+type Known = { id: string; callsign: string | null; parentId: string | null; asks: BrianLine[] };
 type Question = { about: string; finish: (answer: AnswerInput) => void };
 type Put = { kind: "answered"; answer: AnswerInput } | { kind: "late" } | { kind: "unasked"; why: string };
 type Heard = { kind: "said"; quote: string; replyingTo: string | null; serves: string | null; at: string | null } | { kind: "refused"; why: string } | { kind: "unreadable"; why: string };
@@ -65,6 +66,18 @@ const stated = (claim: string, lines: readonly BrianLine[]): string => {
 const parentOf = (session: GatedSession): string | null => {
 	const parent = (session as { parentId?: unknown }).parentId;
 	return typeof parent === "string" ? parent : null;
+};
+type AskSeen = { id?: unknown; questions?: readonly { question?: unknown }[]; answer?: { at?: unknown; by?: { kind?: unknown }; values?: readonly unknown[] } | null };
+const askLinesOf = (session: GatedSession): BrianLine[] => {
+	const asks = (session as { asks?: unknown }).asks;
+	if (!Array.isArray(asks)) return [];
+	return (asks as AskSeen[]).flatMap((ask) => {
+		const answer = ask.answer;
+		if (answer?.by?.kind !== "person" || typeof answer.at !== "string" || !Array.isArray(answer.values)) return [];
+		const words = answer.values.filter((value): value is string => typeof value === "string").join("\n");
+		const asked = (ask.questions ?? []).map((question) => (typeof question.question === "string" ? question.question : "")).join("\n");
+		return words === "" ? [] : [{ asked: asked === "" ? null : asked, words, at: answer.at, on: `ask ${String(ask.id)}` }];
+	});
 };
 const rowText = (row: ConversationTranscriptRow): string => row.item.parts.map((part) => (part.kind === "text" ? part.text : "")).join("\n");
 
@@ -150,18 +163,22 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 	const hear = async (tend: ReviewerTend, onBoard: readonly Standing[], about: string, claimOf: ClaimOf, quotedWords: string): Promise<Heard> => {
 		const read = options.transcripts.get(about);
 		if (read === undefined) return { kind: "refused", why: `Safety has not read ${labelOf(about)}'s conversation yet.` };
+		const elsewhere = [...known.get(about)?.asks ?? [], ...await personLinesOn(commentsListOf(tend), about)];
 		const unreadable: Heard = { kind: "unreadable", why: `${labelOf(about)}'s conversation changed each time Safety read it.` };
 		const unlessStale = (error: unknown): null => {
 			if (isStaleRead(error)) return null;
 			throw error;
 		};
-		const typed = wordCount(quotedWords) >= MIN_QUOTED_WORDS ? await quotedIn(read, quotedWords).catch(unlessStale) : [];
+		const isQuoted = wordCount(quotedWords) >= MIN_QUOTED_WORDS;
+		const typed = isQuoted ? await quotedIn(read, quotedWords).catch(unlessStale) : [];
 		if (typed === null) return unreadable;
 		if (typed.length > 0) return heardFrom(typed, null);
+		const pinned = isQuoted ? matchesOf(inTimeOrder([], elsewhere), quotedWords) : [];
+		if (pinned.length > 0) return heardFrom(pinned, null);
 		const rows = await readAll(read, options.maxPages).catch(unlessStale);
 		if (rows === null) return unreadable;
 		const claim = claimOf(rows);
-		const lines: BrianLine[] = brianLinesOf(rows);
+		const lines: BrianLine[] = inTimeOrder(brianLinesOf(rows), elsewhere);
 		if (lines.length === 0) return { kind: "refused", why: `Brian wrote nothing in ${labelOf(about)}.` };
 		const older = lines.slice(0, shownLines(lines).left);
 		const first = await putToReviewer(tend, onBoard, about, (id) => questionPrompt(options.stationId, id, claim, lines));
@@ -204,7 +221,7 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			return read === undefined ? "" : standingWords(brianLinesOf(await readPages(read, options.maxPages)));
 		},
 		gated: (sessions: readonly GatedSession[]): void => {
-			for (const session of sessions) known.set(session.sessionId, { id: session.sessionId, callsign: session.callsign, parentId: parentOf(session) });
+			for (const session of sessions) known.set(session.sessionId, { id: session.sessionId, callsign: session.callsign, parentId: parentOf(session), asks: askLinesOf(session) });
 		},
 		ancestorsOf: (sessionId: string): string[] => {
 			const chain: string[] = [];

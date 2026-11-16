@@ -1,5 +1,7 @@
 import type { ConversationTranscriptRow, GatedCall, Tend } from "tend";
 
+import type { BrianLine } from "./brief";
+
 export type CommentOwner = { session: string; callsign: string | null } | { station: string };
 export type CommentsList = Tend["board"]["comments"]["list"];
 
@@ -57,4 +59,42 @@ export const lookUpCited = async (list: CommentsList | null, owners: readonly Co
 		}
 	}
 	return ids.map((id) => found.get(id) ?? (read ? { id, kind: "missing" } : { id, kind: "unreadable" }));
+};
+
+/** The tend's comment list when it has one: a tend without boards answers null. */
+export const commentsListOf = (tend: unknown): CommentsList | null => {
+	const comments: unknown = (tend as { board?: { comments?: unknown } }).board?.comments;
+	const list: unknown = typeof comments === "object" && comments !== null && "list" in comments ? comments.list : null;
+	return typeof list === "function" ? (input) => (list as CommentsList).call(comments, input) : null;
+};
+
+type ListedComment = Awaited<ReturnType<CommentsList>>["boards"][string]["comments"][number];
+
+const elementOf = (board: string, comment: ListedComment): string => {
+	const { element, shape } = comment.target;
+	const where = element === undefined ? `shape ${JSON.stringify(shape)}` : `element ${JSON.stringify(element.selector)} showing ${JSON.stringify(element.text)}`;
+	return `board ${JSON.stringify(board)}, ${where}`;
+};
+
+const threadLines = (board: string, comment: ListedComment): BrianLine[] => {
+	const on = elementOf(board, comment);
+	const lines: BrianLine[] = [];
+	let asked: string | null = null;
+	for (const entry of [{ author: comment.author, body: comment.body, at: comment.sentAt ?? comment.createdAt }, ...(comment.replies ?? [])]) {
+		if (entry.author !== "user") {
+			asked = entry.body;
+			continue;
+		}
+		lines.push({ asked, words: entry.body, at: entry.at, on });
+		asked = null;
+	}
+	return lines;
+};
+
+/** The person's own comments and replies on the boards a session holds, read-only; boards that cannot be read give none. */
+export const personLinesOn = async (list: CommentsList | null, session: string): Promise<BrianLine[]> => {
+	if (list === null) return [];
+	const answer = await list({ session, state: "all" }).catch(() => null);
+	if (answer === null) return [];
+	return Object.entries(answer.boards).flatMap(([board, { comments }]) => comments.filter((comment) => comment.state !== "draft").flatMap((comment) => threadLines(board, comment)));
 };

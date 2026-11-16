@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ConversationTranscriptRow, GatedCall } from "tend";
 
-import { brianLinesOf, checkPrompt, deltaOf, olderQuestionPrompt, personWordsOf, prNamed, questionPrompt, reviewerPreamble, standingWords } from "./brief";
+import { brianLinesOf, checkPrompt, LINEAR_READS, deltaOf, olderQuestionPrompt, personWordsOf, prNamed, questionPrompt, reviewerPreamble, standingWords } from "./brief";
 
 const row = (role: "user" | "agent" | "tool" | "note", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 const tool = (name: string, input: unknown): ConversationTranscriptRow => ({ item: { role: "agent", parts: [{ kind: "tool", callId: "c1", name, input, state: "done" }] } });
@@ -33,6 +33,15 @@ describe("the reviewer's brief", () => {
 		expect(preamble).toContain("call mcp__tend__actions_safety_askBrianSaid({ check, session, claim }) once for that check");
 		expect(preamble).toContain("answer it with mcp__tend__actions_safety_brianSaid({ question, said, quote, serves, notShown })");
 		expect(preamble.endsWith("The policy:\n\nDeny destruction.")).toBe(true);
+	});
+
+	test("reading Linear is always allowed for any agent, with no decision or word of Brian's; writing it is judged as before", () => {
+		const preamble = reviewerPreamble("safety", "Deny destruction.");
+		expect(preamble).toContain(LINEAR_READS);
+		expect(LINEAR_READS).toContain("Reading Linear is always allowed for any agent");
+		for (const read of ["issue view", "issue list", "project view", "comment list", "list_*", "get_*", "search"]) expect(LINEAR_READS).toContain(read);
+		expect(LINEAR_READS).toContain("Writes to Linear (create, update, comment, state changes) are judged like any other act");
+		expect(preamble.indexOf(LINEAR_READS)).toBeLessThan(preamble.indexOf("The policy:"));
 	});
 
 	test("a standing order Brian gave in the conversation covers every later case it names until he takes it back, typos and all", () => {
