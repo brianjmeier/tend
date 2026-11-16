@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 03:05. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 03:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,17 +12,20 @@ you". Step 3 is about half built. Step 4 has not started.
 - **Acceptance run: 7 of 8 scenarios pass** on the real daemon over a
   fake world. Scenario 3 waits on Home running a far Tendy's tool
   calls, which you ruled on 16 November and is being mapped.
-- **Tests:** 2,384 pass outside the app, 421 in the app and the view, 0
+- **Tests:** 2,398 pass outside the app, 421 in the app and the view, 0
   fail; the four checks are clean.
 - **Landed since the last update:** a Tendy writes a page onto its
   canvas and the page shows it, markdown or html, kept across a restart
   (walked on a real page against a throwaway daemon). Scenario 4 is
   rewritten around the reviewer's verdict and passes: Safety allows,
   refuses, or sends a call to its reviewer, and you are never asked.
-- **Running now:** one builder makes a role's listeners run once per
-  Tendy wearing the role, with your ruling on who judges a listener.
-  Next in line: taking the dead ask out of the SDK and the daemon, then
-  a Tendy proposing a change to its own board.
+  A role's listeners run once per Tendy wearing the role, as that Tendy,
+  and it is told once when one fails.
+- **Running now:** one builder moves a tool's listeners from Home to
+  each Tendy whose role picks the tool, as you corrected; a read-only
+  map of Home running every Tendy's tool calls. Next in line: taking
+  the dead ask out of the SDK and the daemon, then a Tendy proposing a
+  change to its own board.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -183,14 +186,16 @@ part built, `[ ]` is not started.
       page's corner
 - [ ] A renderer for structured views and their presses (nothing draws
       one yet)
-- [~] Role listeners, once per Tendy wearing the role (builder running)
+- [x] Role listeners, once per Tendy wearing the role
+- [~] A tool's listeners run for each Tendy whose role picks the tool,
+      not in Home (builder running)
 - [ ] `tend.handOff` (mapped; next)
 - [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
 - [ ] A Tendy proposes a change to its own board (ruled; to build)
-- [ ] The supervisors over a listener's Tendy judge its calls, and the
-      Tendy is told when it fails (ruled; to build)
+- [x] The supervisors over a listener's Tendy judge its calls, and the
+      Tendy is told when it fails
 - [ ] A garden naming a kept template as its board
 - [ ] The other roles the map names: Plan, Spec writer, Upkeep
 - [ ] A real tool in `next/tools` that listens or publishes (today only
