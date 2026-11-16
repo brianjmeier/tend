@@ -40,8 +40,8 @@ modules it needs land.
    and Home's list shows the garden in its Tendy's words.
 3. The same on a second machine. The Tendy runs there; calls reach it by
    Tendy, with no other address.
-4. A tool call goes admit, supervise, call. One that Home's supervisor
-   (Safety) cannot settle by its rules goes to its reviewer, whose verdict
+4. A tool call goes admit, supervise, call. One that Safety
+   cannot settle by its rules goes to its reviewer, whose verdict
    lets it through or refuses it. The person is not asked, and the Tendy
    that made the call never hears from Safety.
 5. A role's code is edited on disk. The running daemon serves the new code
@@ -104,7 +104,7 @@ Roles, from what exists today:
 | Workers | **Builder**. Its lead is the garden's Tendy. |
 | Fixers, Reviewers (one PR station, two sides) | **Fixer** and **Reviewer**, both picking the `pr` tool |
 | Backlog | **Plan** and **Spec writer**, picking `tickets` |
-| Safety | **Safety**, a supervisor Home picks, and **Safety reviewer**, the helper it starts |
+| Safety | **Safety**, part of every role, and **Safety reviewer**, the session it starts beside each reviewed Tendy |
 | Pantry, Tunnels | The `databases` and `tunnels` tools, which Home holds. No role, and no Tendy runs in their name |
 | Upkeep | **Upkeep**: a garden with a keeper and the builders it starts |
 | Shells | Not a role. Whether a shell is a run is open (see "Open") |
@@ -317,8 +317,6 @@ base account, refuse a model with no price, and never fail open.
 ## Ruled on 2026-11-13, after the first version of this file
 
 - **Retrospective is dropped.** Nothing of it is copied.
-- **Pantry, Tunnels and the Safety gate are Tendies in Home that run code**,
-  as in the Rust port. Replaced on 2026-11-14, below.
 - **The Rust port is deleted.** `dioxus/` goes with the old tree and nothing
   in `next/` keeps it in step: no generated wire, no drift test, no second
   copy of a rule. Its module map and cards in `../rust-rewrite/` stay as the
@@ -360,15 +358,11 @@ rewritten to match, and its three examples show each shape in use:
 - **A tool publishes values a board reads.** `publishes` names a shape, an
   interval and a read. A board region binds to `<tool>.<name>`, so a
   component follows Tend or the outside world with no agent in the middle.
-- **Supervisors.** A role with `supervises` stands before the calls of
-  other Tendies and is invisible to them: a Tendy never hears from its
-  supervisor. A Tendy picks a supervisor and it covers that Tendy's own
-  calls and every call made in its garden and the gardens inside it, so
-  Home's covers everything. `when` looks at the call and answers what it saw, or nothing;
-  `then` allows or refuses (it never asks the person: ruled 15 November,
-  below). Safety is one. Others that
-  fit and need not be built now: one that notices a Tendy struggling with
-  Tend, one that reports a Tendy that is stuck or has left its goal.
+- **Supervising.** `when` looks at a call and answers what it saw, or
+  nothing; `then` allows or refuses (it never asks the person: ruled 15
+  November, below). A Tendy never hears from what supervises it. Where
+  supervising is declared and what it covers: "Decided on 2026-11-16:
+  Safety", below.
 - **Every call is `tool.action`.** A role lists the calls it may make by
   that name.
 - **The Tendy is the unit on the wire.** Ids are a Tendy's and the
@@ -437,6 +431,37 @@ linked daemon or Home's note describes that code, not the design. To
 build: one interface for what one Tendy does to another, with one
 implementation here and one over the link, designed before any code.
 
+## Decided on 2026-11-16: Safety
+
+The decisions are in `README.md`, "Safety". Safety as built is a role
+with `supervises`, picked on a garden and covering every Tendy inside
+it; the Gardener names it, so Home picks it at first boot. That is
+the shape the decisions replace. Read from his words, to build:
+
+1. Supervising is declared by a tool: `supervises` leaves the role's
+   declaration and `supervisedBy` goes. The `when` and `then` pair, and
+   `hear` and `weigh`, stay as they are.
+2. Every role holds the Safety tool, put there by the registry and not
+   by the role's own list, so a role's code cannot leave it out. A
+   garden's picks and `tendies.supervise` go: nothing picks Safety.
+3. The reviewer stays a separate Tendy in the Safety reviewer role,
+   started beside the Tendy whose call it reviews, on that Tendy's
+   machine. Today it starts at Home for a Tendy on another machine.
+4. One setting turns Safety down, read up the chain of gardens, with
+   one row on the settings page (`gate.safety` is this already). A
+   Tendy on another machine keeps the value it last read and uses it
+   while the link is down.
+5. The person's saved decisions and the shared rules file become
+   settings on gardens, inherited downwards. Today the decisions are
+   one list in the `safety-rules` tool's store on Home's daemon.
+6. Others that fit the same concept and are not asked for now: one
+   that keeps a Tendy on its goal, a lead that decides on the person's
+   behalf, Upkeep's transcript watchers.
+
+Open, put to Brian: what a supervising tool covers, its owner's calls
+alone (Safety) or the calls of the Tendies in its owner's garden (a
+lead deciding on his behalf).
+
 ## Ruled on 2026-11-15
 
 Brian's answers to what "Open" held, in his words where quoted.
@@ -449,33 +474,21 @@ Brian's answers to what "Open" held, in his words where quoted.
   it. Built: a supervisor's ruling is allow or refuse in the SDK's types,
   so a rule that asks does not compile; the bench and the daemon hold no
   ask of a supervisor's.
-- **Who judges a listener's calls.** "the supervisors picked over the
-  agent setting the listener hear them, if it fails, it reports to that
-  agent." Read as: a role's listener is set by the Tendy wearing the
-  role, so that Tendy's supervisors judge its calls and that Tendy is
-  told when it fails; a tool's listener stands in Home, so the
-  supervisors picked over Home's Tendy judge its calls and Home's Tendy
-  is told. Told once when a listener starts failing, and not again until
-  it has worked and fails again, so a listener that fails every minute
-  does not wake its Tendy every minute (that last rule is the builder's
-  lean, not his words). Not built yet.
-  Corrected by Brian on 15 November: "every listener should not go to
-  home. Each tendy should handle its own listeners." So a tool's listener
-  does not stand in Home. Read as: it belongs to each Tendy whose role
-  picks the tool, runs for that Tendy in its garden, is judged by the
-  supervisors over that Tendy, and that Tendy is told when it fails. The
-  pantry, which the Gardener picks, is still Home's Tendy's; a tool a
-  Builder picks is each Builder's. Built on 15 November.
-  Brian on that reading, 15 November: a listener "is a generalization of
-  a monitor, works just like one", and on a tool five Builders pick:
-  "They are not aware of each other ... if 5 different agent ask for the
-  same thing, yeah, it must run 5 times and the results will be given to
-  the 5 agents." So a listener is one Tendy's own, as a Worker's monitor
-  is in the old tree (`examples/stations/brian/docs/worker-monitors.md`):
-  it adds a clock and no reach, runs as its Tendy, is judged as its
-  Tendy's own call, and what it finds goes to that Tendy alone. Each
-  run is told which Tendy it is for; nothing is shared or deduplicated
-  between Tendies.
+- **Who judges a listener's calls.** "every listener should not go to
+  home. Each tendy should handle its own listeners." A listener "is a
+  generalization of a monitor, works just like one", and on a tool five
+  Builders pick: "They are not aware of each other ... if 5 different
+  agent ask for the same thing, yeah, it must run 5 times and the
+  results will be given to the 5 agents." So a listener is one Tendy's
+  own, as a Worker's monitor is in the old tree
+  (`examples/stations/brian/docs/worker-monitors.md`): it adds a clock
+  and no reach, runs as its Tendy, is judged as its Tendy's own call,
+  and what it finds goes to that Tendy alone. "If it fails, it reports
+  to that agent": told once when a listener starts failing, and not
+  again until it has worked and fails again (that last rule is the
+  builder's lean, not his words). Each run is told which Tendy it is
+  for; nothing is shared or deduplicated between Tendies. Built on 15
+  November.
 - **Who proposes a board change.** "a Tendy proposes for its own board
   through a tool action, and you lock." Built on 16 November (see "A
   Tendy proposes a change to its own board" under step 3).
@@ -888,13 +901,5 @@ How each slice is checked against what Brian saw:
   Settled with the ask's removal: the review waits 40 s, less than the
   gate's 45 s, so a reviewer that never answers refuses the call in the
   review's own words.
-- **A garden with no supervisor.** A garden picks its supervisors, and with
-  none picked every call to one of Tend's tools is allowed: nobody judges it.
-  What a program runs by itself (a shell command, an edit) is refused until
-  one that rules on such calls is picked, since the program is launched with
-  its own prompts off.
-  Done in step 2: the rule is kept, and the Gardener names Safety as its
-  supervisor from the start, so Home picks it at first boot. The person can
-  still change a garden's picks with `tendies.supervise`.
 - A bug found later in code both trees hold: fixed in `next/` only, unless
   it blocks Brian's daily app.

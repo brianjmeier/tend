@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 13:46. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 14:04. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -166,48 +166,87 @@ built, and most of boot.
   down was finished by its builder and is set aside, uncommitted: it
   goes against "Decided on 16 November: machines".
 - **Decided today:** what a garden is, how work moves between
-  Tendies, and how machines fit (three "Decided on 16 November"
-  sections). The first two fit what is built on one machine. The
-  third does not fit what is built for a second machine. Nothing is
-  being built until the open questions on machines are answered.
+  Tendies, how machines fit, and where Safety sits (four "Decided on
+  16 November" sections). The first two fit what is built on one
+  machine. The third does not fit what is built for a second machine.
+  The fourth changes how Safety is built on every machine. Nothing is
+  being built until the open questions below are answered.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
 
 ## Decisions waiting on you
 
-Seven gaps I see in the machines model, put to you in the thread. They
-block the design of the one interface between Tendies, and so the
-rebuild of the second machine. They do not block the garden and
-workflow work on one machine. Then one older question.
+Gaps I see in the machines and Safety models, put to you in the
+thread. The first five block the design of the one interface between
+Tendies, and so the rebuild of the second machine. The sixth blocks
+moving Safety into every role. None blocks the garden and workflow
+work on one machine. Then one older question.
 
 1. **What a Tendy may do outside its own garden.** A Reviewer started
    beside a Builder is not inside the Builder's garden, yet the
    Builder's listener must read its result. Lean: a Tendy sees,
    messages and reads the results of the Tendies in the garden it
-   stands in; it ends or reviews only inside its own.
-2. **Is reviewing general, or Safety's alone?** Lean: general. A lead's
-   tool may review the calls of the Tendies in its garden, under
-   Safety, and any refusal refuses.
-3. **Safety out of reach.** Safety on one machine reviews a Tendy's
-   call on another through the link. Lean: with the link down those
-   calls are refused in words; only "yolo" keeps that Tendy working.
-4. **Settings and secrets across machines.** Lean: a setting is read
-   up the chain of gardens through the same interface, so a secret
-   given at Home crosses the link when a tool needs it and is not
-   stored on the other machine.
-5. **Are daemons peers?** Today one daemon dials and only it may ask.
+   stands in; it ends them only inside its own.
+2. **Secrets across machines.** A setting is read up the chain of
+   gardens and a Tendy keeps what it last read (decided). A secret is
+   not a setting to keep a copy of. Lean: a secret given at Home
+   crosses the link when a tool needs it, is not stored on the other
+   machine, and with the link down that tool call is refused in words.
+3. **Are daemons peers?** Today one daemon dials and only it may ask.
    Lean: peers; either side reaches a Tendy on the other, and "Home on
    the devbox" only means the root Tendy runs there.
-6. **A tool's memory.** Lean: it is its owner's, on its owner's
-   machine; two Builders with one tool keep two. Sharing is an
-   optimisation inside one daemon.
-7. **The machine you sit at is not a Tendy.** A tunnel opens where you
+4. **A tool's memory.** Today a tool keeps one store per daemon,
+   shared by every Tendy that holds it. Lean: it is its owner's, on
+   its owner's machine; two Builders with one tool keep two, and what
+   must be shared is a setting on a garden.
+5. **The machine you sit at is not a Tendy.** A tunnel opens where you
    sit, but a Builder's tunnels tool runs where the Builder does. Lean:
    your machine is one more thing reached through the same interface.
-8. **Who opens a pull request for a Builder on another machine.** No
+6. **What a supervising tool covers.** Safety on a Builder reviews that
+   Builder's calls. A lead that decides on your behalf would rule on
+   the calls of the Tendies in its garden. Lean: a supervising tool
+   says which of the two it covers, its owner alone or its owner's
+   garden; Safety says its owner alone, so no call is reviewed once
+   per garden above it.
+7. **Who opens a pull request for a Builder on another machine.** No
    tool opens one today: a Builder runs `gh pr create` in its own
    shell, signed in on its machine. Lean: leave it so.
+
+## Decided on 16 November: Safety
+
+"The responsibility moves, but the power shouldn't."
+
+1. Safety is part of every role. It is not a tool of Home's with power
+   over every agent inside it: "is just configuration, nothing special
+   about Home."
+2. A Tendy cannot shed it. Every role has Safety by construction, and
+   only you turn it down.
+3. The reviewer is another session: "the agent trying to make a tool
+   call is not the same that will review it." One reviewer per
+   reviewed agent, started implicitly beside it, on that agent's
+   machine.
+4. Supervising is a tool concept in the code, and Safety is built on
+   it. Others can be built on it later, none asked for now: one that
+   keeps an agent on its goal, a lead that decides on your behalf,
+   Upkeep's transcript watchers.
+5. Safety is changed in one place, with one screen. "Not one Safety
+   duplication per role." What is chosen is a setting read up the
+   chain of gardens. With the link to another machine down, a Tendy's
+   Safety uses what it last read.
+6. What Safety learned from you is settings, inherited down the
+   gardens. It is not a reviewer's private memory.
+
+**Not aligned: how Safety is built.** Today Safety is a role that
+supervises, picked on a garden and covering everything inside it, and
+Home picks it at first boot. So it is exactly "a tool of Home's with
+power over every agent". A garden's picks can be changed, which is a
+second place to change Safety beside its setting. Your saved decisions
+are one list in the tool's own store on Home's daemon, each with a
+scope, not settings on gardens. For a Tendy on another machine the
+reviewer runs at Home. The reviewer is
+already a separate session, one per reviewed agent, and "yolo" is
+already a setting read up the gardens: those two fit.
 
 ## Decided on 16 November: machines
 
@@ -215,21 +254,16 @@ workflow work on one machine. Then one older question.
 
 1. Home is a role like any other, with tools that apply over its
    garden. Its garden holds everything, so its tools reach everything.
-2. Safety is one of Home's tools. It starts when Home starts and
-   reviews every agent inside Home's garden, at any depth. "Safety runs
-   on Home" means only that.
-3. Any role can have tools that do other things over its own garden: a
+2. Any role can have tools that do other things over its own garden: a
    Fixer's listen to checks, comments and conflicts; a Reviewer's are
    told when a pull request changes.
-4. A tool runs on the daemon of the machine its owner runs on. Each
+3. A tool runs on the daemon of the machine its owner runs on. Each
    Tendy's tool calls are its own.
-5. What belongs to a Tendy lives on its machine.
-6. Crossing machines is seamless: everything one agent can do to
+4. What belongs to a Tendy lives on its machine.
+5. Crossing machines is seamless: everything one agent can do to
    another is one interface, and the same works through the link when
    the two are on different machines. "This is really important."
-7. Safety's reviewers run one per reviewed agent, started implicitly
-   beside it, on that agent's machine.
-8. No patches: "primitives should stay simple."
+6. No patches: "primitives should stay simple."
 
 **Not aligned: everything built for a second machine.** It was built
 on my reading that Home runs every Tendy's tool calls and keeps its
@@ -237,7 +271,7 @@ board, pages, comments, asks and settings. That reading was wrong. The
 code works and its tests pass, but it is not this design: Home's
 daemon is a special kind, each thing that crosses machines has its own
 hand-made call, and a Tendy on the other machine owns almost nothing.
-It stays as it is until the one interface of decision 6 is designed.
+It stays as it is until the one interface of decision 5 is designed.
 A finished slice that went further that way (the other machine's
 daemon stripped down) is set aside, uncommitted.
 
@@ -316,8 +350,8 @@ that gets all cases covered."
 3. Nothing in core decides who receives work. No rule of the kind "it
    goes back where it came from" or "the nearest Tendy in that role".
 4. A listener, or the Tendy itself, may change that Tendy's own role,
-   judged by its supervisors. Never another Tendy's. The person may
-   change any.
+   judged as every call of that Tendy is. Never another Tendy's. The
+   person may change any.
 5. A Tendy leaves a result, and a listener reads it. When a turn ends
    with no result, the listener tells the Tendy to leave one, so code
    catches what an agent forgets.
@@ -352,8 +386,8 @@ Not built yet, from both sets of decisions:
 
 - **A supervisor never asks you.** Built: scenario 4 proves it, and the
   ask is out of the SDK and the daemon.
-- **A listener's calls are judged by the supervisors over the Tendy that
-  set it, and that Tendy is told when it fails.** You corrected my
+- **A listener's calls are judged as the calls of the Tendy that set
+  it, and that Tendy is told when it fails.** You corrected my
   reading on 15 November: no listener goes to Home, each Tendy handles
   its own. So a tool's listener belongs to each Tendy whose role picks
   the tool. A listener works like a monitor: one Tendy's own, and a
@@ -605,6 +639,13 @@ part built, `[ ]` is not started.
       the link, and the second machine rebuilt on it ("Decided on
       16 November: machines"). The boxes above this one that speak of a
       far Tendy are built to the earlier design.
+- [ ] Safety in every role: supervising declared by a tool, the
+      Safety tool on every role by construction, a garden's picks
+      gone, the reviewer beside its Tendy on that Tendy's machine,
+      your saved decisions and the rules file as settings on gardens
+      ("Decided on 16 November: Safety"). The boxes above that speak
+      of a supervisor role or its picks are built to the earlier
+      design.
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire
 - [ ] The acceptance run on the Mac and the devbox

@@ -203,10 +203,9 @@ station, and it is in the type check and the test run), one commit per kept
 thing with its tests, and the acceptance run in garden terms written first.
 The plan is `rebuild.md`.
 
-Ruled after the plan's first version: Retrospective is dropped; Pantry,
-Tunnels and the Safety gate are Tendies in Home that run code, "like on
-rust"; and "the rust port is deleted", so `dioxus/` goes with the old tree
-and the new one does not keep it in step.
+Ruled after the plan's first version: Retrospective is dropped; and "the
+rust port is deleted", so `dioxus/` goes with the old tree and the new one
+does not keep it in step.
 
 ## Rulings on what a Tendy is, 2026-11-11
 
@@ -270,8 +269,8 @@ that gets all cases covered."
 3. Nothing in core decides who receives work. No rule of the kind "it
    goes back where it came from" or "the nearest Tendy in that role".
 4. A listener, or the Tendy itself, may change that Tendy's own role,
-   judged by its supervisors. Never another Tendy's. The person may
-   change any.
+   judged as every call of that Tendy is. Never another Tendy's. The
+   person may change any.
 5. A Tendy leaves a result, and a listener reads it. When a turn ends
    with no result, the listener tells the Tendy to leave one, so code
    catches what an agent forgets.
@@ -287,21 +286,40 @@ that gets all cases covered."
 
 1. Home is a role like any other, with tools that apply over its
    garden. Its garden holds everything, so its tools reach everything.
-2. Safety is one of Home's tools. It starts when Home starts and
-   reviews every agent inside Home's garden, at any depth. "Safety runs
-   on Home" means only that.
-3. Any role can have tools that do other things over its own garden: a
+2. Any role can have tools that do other things over its own garden: a
    Fixer's listen to checks, comments and conflicts; a Reviewer's are
    told when a pull request changes.
-4. A tool runs on the daemon of the machine its owner runs on. Each
+3. A tool runs on the daemon of the machine its owner runs on. Each
    Tendy's tool calls are its own.
-5. What belongs to a Tendy lives on its machine.
-6. Crossing machines is seamless: everything one agent can do to
+4. What belongs to a Tendy lives on its machine.
+5. Crossing machines is seamless: everything one agent can do to
    another is one interface, and the same works through the link when
    the two are on different machines. "This is really important."
-7. Safety's reviewers run one per reviewed agent, started implicitly
-   beside it, on that agent's machine.
-8. No patches: "primitives should stay simple."
+6. No patches: "primitives should stay simple."
+
+## Safety, decided 2026-11-16
+
+"The responsibility moves, but the power shouldn't."
+
+1. Safety is part of every role. It is not a tool of Home's with power
+   over every agent inside it: "is just configuration, nothing special
+   about Home."
+2. A Tendy cannot shed it. Every role has Safety by construction, and
+   only the person turns it down.
+3. The reviewer is another session: "the agent trying to make a tool
+   call is not the same that will review it." One reviewer per
+   reviewed agent, started implicitly beside it, on that agent's
+   machine.
+4. Supervising is a tool concept in the code, and Safety is built on
+   it. Others can be built on it later, none asked for now: one that
+   keeps an agent on its goal, a lead that decides on the person's
+   behalf, Upkeep's transcript watchers.
+5. Safety is changed in one place, with one screen. "Not one Safety
+   duplication per role." What is chosen is a setting read up the
+   chain of gardens. With the link to another machine down, a Tendy's
+   Safety uses what it last read.
+6. What Safety learned from the person is settings, inherited down the
+   gardens. It is not a reviewer's private memory.
 
 ## Rulings on the look, 2026-11-11
 
