@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 02:20, with the page coming back by itself added at 02:45. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 03:10. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,7 +12,7 @@ you". Step 3 is more than half built. Step 4 has not started.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,537 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,552 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 451
   pass, three runs in a row.
 - **Landed since the last update:** Home runs the tool calls of a Tendy
@@ -42,8 +42,12 @@ you". Step 3 is more than half built. Step 4 has not started.
   board stays on screen with one line saying Tend is not reachable, and
   it dials again with no press. A page's headings now read as headings
   (three sizes). Walked on a real page against a throwaway daemon.
-- **Running now:** one builder, on a supervisor's own listeners (the one
-  contract case the daemon still leaves out). Nothing of it is committed.
+  And a supervisor's own listeners run: a role you pick as a supervisor
+  can look on a schedule at the Tendies it covers. That was the last
+  contract case the daemon left out; it now keeps every suite but the
+  one that waits on listeners a Tendy writes itself.
+- **Running now:** one read-only mapper, on how comments on a board's
+  pages worked in the old tree, so the first step-4 slice can be briefed.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -264,8 +268,9 @@ part built, `[ ]` is not started.
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
 - [x] A Tendy proposes a change to its own board
-- [x] The SDK's contract runs on the daemon's real runtime (one case
-      left out by name: a supervisor's listener, not built)
+- [x] The SDK's contract runs on the daemon's real runtime (every suite
+      but listeners a Tendy writes itself, which wait on the isolate)
+- [x] A supervisor's listeners, and `tend.covered`
 - [x] The supervisors over a listener's Tendy judge its calls, and the
       Tendy is told when it fails
 - [x] A supervisor's ruling is allow or refuse: the ask is out of the
