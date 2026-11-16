@@ -770,14 +770,30 @@ How each slice is checked against what Brian saw:
      `supervised` is Home's for every Tendy on its list. A linked
      daemon asked on its own socket still answers from its own picks.
   5. A far Tendy starts one under itself, on its own machine, and ends
-     one from a tool.
+     one from a tool. **Landed 16 November**: Home runs the start and
+     sends it to the machine the starter runs on, with the starter's
+     hand in the call (`startAway`, `endAway`, `tendies.endFromHome`);
+     a supervisor's helper starts at Home also under a far Tendy, and
+     Home ends it when that Tendy ends. Limits: a keyed start resent
+     after the link was cut is tested on the person's path only; a
+     refusal naming a far garden may call it Home; helpers left from
+     before a restart are not swept.
   6. Home's own note of what it placed (role, garden, supervisors), so
      it judges a far call by what it wrote and not by the far
      listing. Leaned over moving the whole record to Home, which is
      six to eight slices in `tendies`; Brian's to rule.
-  7. Listeners for a far Tendy.
+  7. Listeners for a far Tendy. **Landed 16 November**: the machine
+     filter is gone from `listeners`; Home runs them. Limits: a look
+     that fails while the link is down is reported once and not told
+     later; an ended far Tendy keeps being looked at until the link
+     carries its end.
   8. The archive across machines (restore and forget are not routed).
   9. The far daemon stops composing the stores nothing reads.
+  Found on the way, 16 November, by 20 loaded runs of
+  `compose.test.ts`: a relaunch read a Tendy's record before the
+  conversation its program named had been written to it, and launched
+  with nothing to continue. Fixed in `tendies` (a relaunch waits for
+  the record writes in flight), pinned by a test that holds the write.
   Not sized: a request Home sends a linked daemon may run twice after
   a redial; two machines mint plant names apart, so two Tendies on
   Home's list can share one; `tunnels` opens at Home.

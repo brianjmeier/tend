@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 08:13. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 08:51. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,9 +13,9 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,771 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,792 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
-  pass, three runs in a row.
+  pass.
 - **Landed since the last update:**
   - A page's words are no longer sent in every update. The update
     names the page; the app reads its words when the board is open and
@@ -104,14 +104,27 @@ built, and most of boot.
   Mac, a Builder on the second one put a page on its board with its
   own credential, and Home's app showed the page beside its
   conversation. Only Home's daemon kept anything for the board.
-- **Running now**, two builders on separate parts of the daemon:
-  - A Tendy under one on another machine: a far Builder starts a
-    helper of its own there and ends it, and Safety picked on a far
-    Builder itself gets its reviewer, which runs at Home (decisions 8
-    and 9).
-  - Listeners for a Tendy on another machine, run by Home.
-- **Next, in this order:** Home's note of what it placed (decision
-  12), the archive across machines, and the far daemon's leftovers.
+- **A Tendy on another machine can split its work.** A far Builder
+  starts a Tendy under itself, on its own machine, and ends it, from
+  its tools (decision 8). Safety picked on a far Builder itself, by
+  you or by its role's code, now gets its reviewer, which runs at Home
+  (decision 9); when the Builder ends, Home ends that reviewer.
+- **Home runs the listeners of a Tendy on another machine**, as it
+  runs its tool calls. The listeners module no longer knows machines.
+- **A real bug found by running the daemon's main test file 20 times
+  under load, and fixed:** a Tendy whose program had just named its
+  conversation and then ended could be launched again with a fresh
+  conversation, losing its context, if words reached it before the
+  daemon had written that name to its record. It showed once in 20
+  runs. Reproduced exactly in a test that holds the write, then fixed:
+  a relaunch waits for the record. The two new slices never failed in
+  those 20 runs.
+- **Running now**, one builder: Home's own note of what it placed on
+  another machine (decision 12, the middle way), so a machine that
+  lied about a Tendy's role, garden or supervisors is still judged as
+  Home placed it.
+- **Next, in this order:** the archive across machines (it reads that
+  note), then the far daemon's leftovers.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -305,8 +318,6 @@ None stops the work in progress. Each has a lean I am building on.
   gets the work.
 - Dropping a proposed region also drops the later proposals that move or
   remove it (they had no row left to drop them from).
-- A Tendy on another machine has no listeners yet, and until its calls
-  go through Home it uses that machine's copy of a tool's store.
 - A Tendy's brief is sent as its first words when it starts.
 - The palette's Recent list lasts only while the page is open.
 - Diagnostics: the part that names the hottest code during a freeze
@@ -336,6 +347,13 @@ None stops the work in progress. Each has a lean I am building on.
 - When a Tendy on another machine ends or is deleted there, Home
   keeps its board, pages and comments. Nothing clears them until
   delete works across machines.
+- A listener's look at a Tendy on another machine that fails while
+  the link is down is reported once, by the Tendy's name, and is not
+  told again later: there is no queue of missed looks.
+- A supervisor's helper left at Home from before a restart, whose far
+  Tendy ended meanwhile, may not be ended by itself.
+- A refusal that names the garden of a Tendy on another machine may
+  call that garden "Home".
 - Comments: a letter of comments reaches the Tendy as mail from Tend
   that says "The person left…", not as words in your own hand.
 - Comments: a comment is on a whole block (a paragraph, a heading, a
@@ -485,11 +503,10 @@ part built, `[ ]` is not started.
 - [x] A garden's supervisor picks read at Home, never copied onto a
       far Tendy
 - [x] A far Tendy's board, pages and comments kept at Home
-- [ ] A far Tendy starting one under itself, and ending it from a tool
-      (running)
+- [x] A far Tendy starting one under itself, and ending it from a tool
 - [ ] Home's own note of what it placed on another machine
-      (decision 12)
-- [ ] Listeners for a far Tendy (running)
+      (decision 12, running)
+- [x] Listeners for a far Tendy
 - [ ] The archive across machines: restore and forget a far Tendy
 - [ ] The far daemon's leftover stores and Gardener
 - [ ] The phone gateway (on the module map; the plan names no step for it)
