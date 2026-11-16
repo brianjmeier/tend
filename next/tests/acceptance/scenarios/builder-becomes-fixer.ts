@@ -8,7 +8,7 @@ import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, mailFrom, r
 
 export const builderBecomesFixer: Scenario = {
   name: "builder-becomes-fixer",
-  proves: "A Builder becomes a Fixer. It keeps its conversation, its garden and the Tendies it started, and takes the Fixer's tools and listeners.",
+  proves: "A Builder becomes a Fixer by its own call. It keeps its conversation, its garden and the Tendies it started, and takes the Fixer's tools and listeners.",
   needs: [
     "state/state",
     "state/boot",
@@ -43,7 +43,7 @@ export const builderBecomesFixer: Scenario = {
     const reviewer = started.tendies.find((tendy) => tendy.parent === builder)?.id ?? null
     expect(reviewer).not.toBeNull()
 
-    expect(await home.call("tendies.takeRole", { tendy: builder, role: role("fixer") }, PERSON)).toMatchObject({ kind: "done" })
+    expect(doneWith(await callAs(home, builder, "crew.takeRole", { role: "fixer" }), "role")).toBe("fixer")
     const fixer = await eventually(daemons, () => tendyOf(home, builder), (tendy) => tendy?.role === "fixer")
     expect(fixer?.role).toBe(role("fixer"))
     expect(fixer?.parent).toBe(parent)
@@ -56,6 +56,7 @@ export const builderBecomesFixer: Scenario = {
     const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "Fixing what the review found."))
     expect(doneWith(await callAs(home, builder, "shelf.count", {}), "count")).toBe(0)
     expect((await callAs(home, builder, "shelf.put", { item: "jam" })).kind).toBe("refused")
+    expect(rows.filter((row) => row.kind === "mail" && row.words.includes("changed your role")).map((row) => (row.kind === "mail" ? row.words : ""))).toEqual(["You changed your role from builder to fixer. Your tools and skills are now the fixer's."])
     expect(agentSaid(rows, "Built the faster checkout.")).toBe(true)
     expect(agentSaid(rows, "Fixing what the review found.")).toBe(true)
     const relaunched = program.launches().slice(2)

@@ -14,6 +14,12 @@ export default defineTool({
         return place === null ? refused("invalid", placeWords(input.place)) : tend.start(input.role, input.brief, place)
       },
     },
+    takeRole: {
+      says: "Changes the caller's own role to the one named.",
+      input: { role: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.takeRole(input.role),
+    },
     mail: {
       says: "Mails a Tendy the caller can see, named by its id or name.",
       input: { to: "string", body: "string" },
