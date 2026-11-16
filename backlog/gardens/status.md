@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 08:09. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 08:13. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -104,11 +104,14 @@ built, and most of boot.
   Mac, a Builder on the second one put a page on its board with its
   own credential, and Home's app showed the page beside its
   conversation. Only Home's daemon kept anything for the board.
-- **Running now:** nothing. Next is a far Tendy starting one under
-  itself.
-- **Next, in this order:** a far Tendy starting one under itself,
-  Home's note of what it placed, listeners, the archive across machines, and the far daemon's
-  leftovers.
+- **Running now**, two builders on separate parts of the daemon:
+  - A Tendy under one on another machine: a far Builder starts a
+    helper of its own there and ends it, and Safety picked on a far
+    Builder itself gets its reviewer, which runs at Home (decisions 8
+    and 9).
+  - Listeners for a Tendy on another machine, run by Home.
+- **Next, in this order:** Home's note of what it placed (decision
+  12), the archive across machines, and the far daemon's leftovers.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -483,9 +486,10 @@ part built, `[ ]` is not started.
       far Tendy
 - [x] A far Tendy's board, pages and comments kept at Home
 - [ ] A far Tendy starting one under itself, and ending it from a tool
+      (running)
 - [ ] Home's own note of what it placed on another machine
       (decision 12)
-- [ ] Listeners for a far Tendy
+- [ ] Listeners for a far Tendy (running)
 - [ ] The archive across machines: restore and forget a far Tendy
 - [ ] The far daemon's leftover stores and Gardener
 - [ ] The phone gateway (on the module map; the plan names no step for it)
