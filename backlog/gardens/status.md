@@ -1,79 +1,43 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 03:48. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 04:36. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
 ## Where it stands
 
 Steps 0, 1 and 2 are built except the parts listed under "Waiting on
-you". Step 3 is more than half built. Step 4 has begun: comments are built.
+you". Step 3 is more than half built. Step 4 has begun: comments are
+built, and the first two parts of boot.
 
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,615 pass outside the app, three runs in a row; 0 fail;
-  the four checks are clean. The app, the view and the client: 502
+- **Tests:** 2,663 pass outside the app, three runs in a row; 0 fail;
+  the four checks are clean. The app, the view and the client: 530
   pass, three runs in a row.
-- **Landed since the last update:** Home runs the tool calls of a Tendy
-  on another machine. That machine's daemon checks the Tendy's
-  credential and passes its tool calls, its tool list and the checks of
-  its program's own commands to Home, and runs none itself. Home runs
-  them only for a Tendy it lists on that machine, under Home's
-  supervisors, settings and the one copy of each tool's store. With the
-  link down, a call says Home is unreachable and when Home tries again;
-  a call Home had already been sent says it may have run.
-  And a Tendy proposes a change to its own board (add, move or remove
-  a region); the page shows "Proposed by" its name and you keep, drop
-  or lock it. Walked on a real page against a throwaway daemon.
-  And a Tendy hands work to a role: the Tendy wearing it in that garden
-  gets one letter, and work handed before anyone wears the role waits
-  and is delivered when one does, across a restart and across machines.
-  No role uses it yet.
-  And the Fixer role exists (its tools and its fixing skill from the
-  old fix brief, no listener), with a tool action that lets an agent
-  hand work to a role. Nothing starts a Fixer or uses the action yet.
-  And the daemon is now held to the SDK's contract: one bench runs
-  eight of its suites on the real daemon, where four ran before. It
-  found three broken promises, all fixed: a start whose brief names a
-  call its role does not pick is refused; a Tendy never hears from its
-  supervisor; and a Tendy's roster no longer shows supervisors' helpers.
-  And the page comes back by itself after the daemon restarts: the
-  board stays on screen with one line saying Tend is not reachable, and
-  it dials again with no press. A page's headings now read as headings
-  (three sizes). Walked on a real page against a throwaway daemon.
-  And a supervisor's own listeners run: a role you pick as a supervisor
-  can look on a schedule at the Tendies it covers. That was the last
-  contract case the daemon left out; it now keeps every suite but the
-  one that waits on listeners a Tendy writes itself.
-  And comments on a board's pages, both sides. On a page a Tendy drew
-  you turn on Comment, press a paragraph, a heading or a list (or "The
-  page as a whole"), write, and the comment waits as "Not sent" until
-  one Send puts them all in one letter to that page's Tendy. The Tendy
-  reads, replies, resolves and reopens with its board tool; you read
-  its reply under the block, reply, resolve and reopen there. When the
-  Tendy redraws the page a thread follows its words, and says so when
-  the words are gone. Walked on a real page against a throwaway daemon.
-  Built on the leans in decisions 16 to 20.
-  And the foot of a long page now scrolls clear of the Tendy resting
-  over it, so it no longer covers a thread's Reply and Resolve there.
-  Measured on a real page.
-- **Boot, handover and diagnostics are mapped** (read, not built). Two
-  things it found that matter now:
-  - A Tendy cut off in the middle of a turn by a daemon restart is not
-    told to carry on. It keeps its conversation and wakes when you or
-    mail reach it, but a Builder halfway through its work stays silent.
-    This is built next.
-  - The guard that keeps a test daemon out of the installed app's
-    folder names the wrong folder, so it would not refuse it. Every
-    run so far used a fresh temporary folder, and nothing touched the
-    installed app. Fixed next, before any real run, with a rule that
-    needs no app name: a folder this daemon did not make is refused.
-- **Running now:** two builders on separate paths. One takes a page's
-  words out of the data frame, so the page fetches them when its board
-  is open. One builds diagnostics on fakes: readings that never take
-  the daemon down, grouped logs, and a watch that says when the main
-  thread was blocked. It is not wired in yet.
+- **Landed since the last update:**
+  - A page's words are no longer sent in every update. The update
+    names the page; the app reads its words when the board is open and
+    again when the Tendy redraws it. An update naming a
+    108,000-character page is about 2,200 bytes. While a page is on its
+    way the region says so by name; if nothing answers it says that,
+    and comes back by itself. Walked on a real page against a throwaway
+    daemon.
+  - The guard that keeps a test daemon out of other folders is fixed.
+    It named the wrong folder for the installed app. Now the daemon
+    marks the folder it is given and refuses any folder that holds
+    files and no mark, writing nothing into it. Nothing ever touched
+    the installed app: every run used a fresh temporary folder.
+  - Diagnostics is built on fakes and not wired in yet: readings of
+    memory and CPU that cannot take the daemon down, repeated log lines
+    grouped, and a watch that says when the main thread was blocked and
+    by what.
+- **Running now:** one builder, on a Tendy cut off in the middle of a
+  turn by a daemon restart. Today it keeps its conversation but stays
+  silent until you or mail reach it. The slice records that a turn was
+  running and, once the daemon is back, tells that Tendy once to carry
+  on (decision 21).
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -235,6 +199,13 @@ None stops the work in progress. Each has a lean I am building on.
   (the sampler) is not carried over yet. A blocked main thread names
   the work in flight, not the code. I carry the sampler when a freeze
   in the new daemon has no name.
+- A page that could not be read because nothing answered is read again
+  by itself; any other refusal waits for your "Try again".
+- A page's words are not kept across a reload of the app: every open
+  page is read again.
+- An empty folder that other users of the machine can open is made
+  yours only when a daemon is started on it, where before it was
+  refused.
 - Comments: a letter of comments reaches the Tendy as mail from Tend
   that says "The person left…", not as words in your own hand.
 - Comments: a comment is on a whole block (a paragraph, a heading, a
@@ -333,9 +304,9 @@ part built, `[ ]` is not started.
 - [x] A tool's listeners on their schedule, and its published values
 - [x] What a Tendy puts on its board: a page on its canvas, markdown or
       html in a locked frame, kept across a restart
-- [~] The canvas page's rough edges: headings now read by level, and
-      the foot of a page scrolls clear of the Tendy resting over it;
-      still open are page bodies sent in every data frame
+- [x] The canvas page's rough edges: headings read by level, the foot
+      of a page scrolls clear of the Tendy resting over it, and a
+      page's words are fetched when its board is open
 - [ ] A renderer for structured views and their presses (nothing draws
       one yet)
 - [x] Role listeners, once per Tendy wearing the role
@@ -366,10 +337,11 @@ part built, `[ ]` is not started.
 - [ ] Comments, what is left: marks on a page, comments on a far
       Tendy's page, a proof in WebKit that a composer never scrolls the
       page, and what decisions 18 and 19 rule
-- [~] Boot, handover and diagnostics: mapped; diagnostics is being
-      built on fakes
-- [ ] A Tendy cut off by a restart carries on when the daemon is back
-- [ ] The guard that keeps a test daemon out of a folder it did not make
+- [x] Boot, handover and diagnostics mapped
+- [~] Diagnostics: built on fakes, not wired into the daemon
+- [~] A Tendy cut off by a restart carries on when the daemon is back
+      (being built)
+- [x] The guard that keeps a test daemon out of a folder it did not make
 - [ ] Boot in named phases with a stop that ends cleanly during start,
       the build named on health, and diagnostics wired in
 - [ ] A new Home daemon taking over from a running one (after the
