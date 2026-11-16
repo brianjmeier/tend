@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 07:00. Branch `t3/gardens-next`, draft
+Updated 15 November 2026, 23:47. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -11,7 +11,7 @@ you". Step 3 is about half built. Step 4 has not started.
 
 - **Acceptance run: 7 of 8 scenarios pass** on the real daemon over a
   fake world. Scenario 3 waits on Home running a far Tendy's tool
-  calls, which you ruled on 16 November and is being built.
+  calls, which you ruled on 15 November and is being built.
 - **Tests:** 2,423 pass outside the app, 421 in the app and the view, 0
   fail; the four checks are clean.
 - **Landed since the last update:** a Tendy writes a page onto its
@@ -30,7 +30,8 @@ you". Step 3 is about half built. Step 4 has not started.
   compiles, and a reviewer that never answers refuses the call after
   40 s in its own words, before the gate stops waiting at 45 s.
 - **Running now:** one builder on the far daemon passing a Tendy's
-  calls to Home, which arms scenario 3 (eight of eight). Next in line,
+  calls to Home, which arms scenario 3 (eight of eight). Its work is
+  in the tree, not handed back, not reviewed and not committed. Next in line,
   briefed: a Tendy proposing a change to its own board.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
@@ -40,7 +41,7 @@ you". Step 3 is about half built. Step 4 has not started.
 
 None stops the work in progress. Each has a lean I am building on.
 
-1. *(Ruled 16 November: Home runs it. See "Ruled, to build".)*
+1. *(Ruled 15 November: Home runs it. See "Ruled, to build".)*
 2. **Who starts a Reviewer and a Fixer for a pull request, and where.**
    Lean: a listener on the Builder role, in the Builder's own garden.
    Blocks the PR roles' listeners.
@@ -80,13 +81,13 @@ None stops the work in progress. Each has a lean I am building on.
   ask is out of the SDK and the daemon.
 - **A listener's calls are judged by the supervisors over the Tendy that
   set it, and that Tendy is told when it fails.** You corrected my
-  reading on 16 November: no listener goes to Home, each Tendy handles
+  reading on 15 November: no listener goes to Home, each Tendy handles
   its own. So a tool's listener belongs to each Tendy whose role picks
   the tool. A listener works like a monitor: one Tendy's own, and a
   tool five Builders pick runs five times, each result to its own
   Builder. Built.
 - **Home runs every Tendy's tool calls, wherever the Tendy runs** (you
-  chose B on 16 November), and Home may be the daemon on the devbox.
+  chose B on 15 November), and Home may be the daemon on the devbox.
   Two of three pieces are in (the link carries calls both ways; the
   test harness has a second daemon). The third, the far daemon passing
   a Tendy's calls to Home, is being built and arms scenario 3 on fakes. A
