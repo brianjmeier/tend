@@ -35,4 +35,18 @@ describe("the fake client's own edge", () => {
     client.reaches(true)
     expect(await client.call("tendies.archived", {})).toMatchObject({ kind: "unknown" })
   })
+
+  test("holds every call answered until it is let go, then answers each as scripted", async () => {
+    const client = fakeClient({ reachable: true, script: {}, stream: [] })
+    const letGo = client.holds()
+    const answers: unknown[] = []
+    const first = client.call("tendies.archived", {}).then((answer) => answers.push(answer))
+    await Promise.resolve()
+    expect(client.calls).toHaveLength(1)
+    expect(answers).toEqual([])
+    letGo()
+    await first
+    expect(answers).toEqual([expect.objectContaining({ kind: "unknown" })])
+    expect(await client.call("tendies.archived", {})).toMatchObject({ kind: "unknown" })
+  })
 })

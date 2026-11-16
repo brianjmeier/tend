@@ -17,6 +17,7 @@ export type FakeClient = Client & {
   readonly show: (data: Data) => void
   readonly breaks: (why: string) => void
   readonly ends: () => void
+  readonly holds: () => () => void
 }
 
 export const answered = (body: unknown): Frame => ({ kind: "answer", body })
@@ -35,6 +36,7 @@ export const fakeClient = (scene: Scene): FakeClient => {
   const lines: Data[] = [...scene.stream]
   let reachable = scene.reachable
   let dials = 0
+  let held: Promise<void> = Promise.resolve()
   return {
     calls,
     dials: () => dials,
@@ -43,6 +45,7 @@ export const fakeClient = (scene: Scene): FakeClient => {
     },
     call: async (name, input) => {
       calls.push({ name, input })
+      await held
       if (!reachable) return refusal("unreachable", UNREACHABLE)
       const scripted = scene.script[name] as ((input: unknown) => Frame) | undefined
       if (scripted === undefined) return answerOf(name, 404, { error: { kind: "unknown", why: `no procedure ${name}` } })
@@ -81,5 +84,13 @@ export const fakeClient = (scene: Scene): FakeClient => {
     },
     breaks: (why) => [...watchers].forEach((watcher) => watcher.broke(why)),
     ends: () => [...watchers].forEach((watcher) => watcher.ended()),
+    holds: () => {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      held = promise
+      return () => {
+        held = Promise.resolve()
+        resolve()
+      }
+    },
   }
 }
