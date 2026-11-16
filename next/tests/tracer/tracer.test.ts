@@ -55,7 +55,7 @@ const traced = async (root: string): Promise<Seen> => {
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const told = lines(daemon.stdout)
     const first = await told.next()

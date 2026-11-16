@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
-import { startedBy, TendyId, type Answer, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender } from "./daemon"
 
 const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
@@ -49,7 +49,7 @@ const homeUnder = (): string => `${root}/home`
 const farUnder = (): string => `${root}/far`
 
 const startHome = async (): Promise<Home> => {
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", homeUnder(), "--code", CODE, "--program", `${root}/program`, "--far", `${root}/far.json`], {
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", homeUnder(), "--code", CODE, "--program", `${root}/program`, "--build", "home-build", "--far", `${root}/far.json`], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "inherit",
@@ -113,7 +113,7 @@ beforeAll(async () => {
   await chmod(`${root}/program`, 0o755)
   await writeFile(`${root}/far.json`, JSON.stringify({
     helper: [process.execPath, HELPER],
-    daemon: [process.execPath, MAIN, "--under", farUnder(), "--code", CODE, "--program", `${root}/program`],
+    daemon: [process.execPath, MAIN, "--under", farUnder(), "--code", CODE, "--program", `${root}/program`, "--build", "devbox-build"],
     log: `${root}/far.log`,
     socket: `${farUnder()}/link.sock`,
   }))
@@ -146,6 +146,13 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     expect(daemons[0]?.pgid).toBe(daemons[0]?.pid ?? -1)
     expect(ours().filter((one) => /\b[0-9a-f]{64}\b/.test(one.command))).toEqual([])
     first = daemons[0]?.pid ?? 0
+  }, 60_000)
+
+  test("Home's machines.links names the build devbox's daemon was given, which is not Home's, and Home's report logs the difference once", async () => {
+    const seen = await until(links, (all) => all.some((one) => one.build !== null), START_WAIT_MS)
+    const report = (await running().send("daemon.report", {})) as DaemonReport
+    expect(seen.map((one) => [one.machine, one.link.kind, one.build])).toEqual([["devbox", "connected", "devbox-build"]])
+    expect([report.build as string, report.groups.filter((group) => group.kind === "link").map((group) => [group.words, group.count])]).toEqual(["home-build", [["devbox runs build devbox-build, and Home runs home-build", 1]]])
   }, 60_000)
 
   test("a Builder started on devbox through Home is listed by Home on devbox under Home's Tendy, and its program runs in the far folder alone", async () => {
@@ -238,8 +245,8 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   }, 30_000)
 
   test("a daemon given --machine without --link-credential-on-input, or handed a line that is no credential, ends saying so", async () => {
-    const lone = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--program", `${root}/program`, "--machine", "devbox"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-    const handed = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--program", `${root}/program`, "--machine", "devbox", "--link-credential-on-input"], { stdin: new TextEncoder().encode("not a credential\n"), stdout: "pipe", stderr: "pipe" })
+    const lone = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--program", `${root}/program`, "--build", "tracer", "--machine", "devbox"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const handed = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--program", `${root}/program`, "--build", "tracer", "--machine", "devbox", "--link-credential-on-input"], { stdin: new TextEncoder().encode("not a credential\n"), stdout: "pipe", stderr: "pipe" })
     const said = await Promise.all([lone, handed].map(async (one) => [await one.exited, await new Response(one.stderr).text(), await new Response(one.stdout).text()] as const))
     expect(said.map(([exit]) => exit)).toEqual([2, 2])
     expect(said[0]?.[1]).toContain("--machine and --link-credential-on-input are given together or not at all")

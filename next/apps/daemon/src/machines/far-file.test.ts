@@ -4,7 +4,7 @@ import { readFarFile } from "./far-file"
 
 const bytes = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
 
-const FAR = { helper: ["/opt/bun", "/tend/helper/main.ts"], daemon: ["/opt/bun", "/tend/daemon/main.ts", "--under", "/far"], log: "/far/daemon.log", socket: "/far/link.sock" }
+const FAR = { helper: ["/opt/bun", "/tend/helper/main.ts"], daemon: ["/opt/bun", "/tend/daemon/main.ts", "--under", "/far", "--build", "far-1"], log: "/far/daemon.log", socket: "/far/link.sock" }
 
 describe("the --far file Home is started with", () => {
   test("names the helper's command, the daemon's command, the log and the link socket of a linked machine", () => {

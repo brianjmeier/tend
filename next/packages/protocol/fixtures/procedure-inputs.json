@@ -303,5 +303,6 @@
     "subject": "bun test",
     "cwd": "/Users/person/work/t-juniper"
   },
-  "tools.published": {}
+  "tools.published": {},
+  "daemon.report": {}
 }

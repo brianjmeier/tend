@@ -6,6 +6,7 @@ import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
 import type { BoardEdit, Template } from "./garden-template"
 import { ActionId, AskId, CheckId, PageId, RegionId, RoleId, ThreadId, TendyId } from "./ids"
+import { daemonReport } from "./health"
 import { landing } from "./landing"
 import { machineLink, machinePress, machineReports, memoryFloor, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice } from "./settings"
@@ -232,6 +233,7 @@ export const PROCEDURES = {
   "tools.call": procedure(toolCall, answer),
   "gate.judge": procedure(programCall, gateAnswer),
   "tools.published": procedure(noInput, list(published)),
+  "daemon.report": procedure(noInput, daemonReport),
 } as const
 
 export type ProcedureName = keyof typeof PROCEDURES

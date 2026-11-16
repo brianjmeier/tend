@@ -1,9 +1,10 @@
 import { at, list, nullable, struct, text, union, whole, words, type At } from "./decode"
+import { BuildId } from "./health"
 import { linkState, type LinkState } from "./state"
 
-export type MachineLink = { readonly machine: string; readonly link: LinkState; readonly seen: At | null }
+export type MachineLink = { readonly machine: string; readonly link: LinkState; readonly seen: At | null; readonly build: BuildId | null }
 
-export const machineLink = struct<MachineLink>({ machine: text, link: linkState, seen: nullable(at) })
+export const machineLink = struct<MachineLink>({ machine: text, link: linkState, seen: nullable(at), build: nullable(BuildId) })
 
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 

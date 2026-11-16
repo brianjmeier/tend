@@ -8,6 +8,8 @@ import { RUNS_HERE, standInSsh } from "../../../../packages/pipe/src/stand-in-ss
 import { within, type MachineId } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { link, mintLinkCredential, type Link } from "../link/index"
+import { BuildId } from "../../../../packages/protocol/src/index"
+import type { Entry } from "../diagnostics/index"
 import { linking, type Linking } from "./linking"
 
 const HELPER = resolve(import.meta.dir, "../../../helper/src/main.ts")
@@ -31,7 +33,7 @@ while (!said.includes("\\n")) {
   said += new TextDecoder().decode(chunk.value)
 }
 const credential = handedLinkCredential(said.split("\\n")[0] ?? "")
-const served = farServed({ echo: async (by, input) => ({ kind: "answered", value: { by, input, machine } }) }, async function* () {})
+const served = farServed({ echo: async (by, input) => ({ kind: "answered", value: { by, input, machine } }), "daemon.build": async () => ({ kind: "answered", value: "far-build" }) }, async function* () {})
 const serving = await serveFar({ machine, credential, socket, served }, realWorld(), (what, error) => console.error(what, error), new AbortController().signal)
 process.stdout.write(\`\${serving.kind === "serving" ? LISTENING : serving.why}\\n\`)
 `
@@ -41,6 +43,7 @@ const credential = mintLinkCredential(world)
 const life = new AbortController()
 let folder = ""
 let machines: Linking | null = null
+const logged: Entry[] = []
 
 const processes = (): { readonly pid: number; readonly pgid: number; readonly command: string }[] =>
   Bun.spawnSync(["/bin/ps", "-ax", "-o", "pid=,pgid=,command="]).stdout.toString().split("\n").flatMap((line) => {
@@ -73,6 +76,8 @@ beforeAll(async () => {
     report: (what, error) => { throw new Error(`${what}: ${String(error)}`) },
     life: life.signal,
     listings: { follow: () => {}, keepOnly: async () => {} },
+    build: BuildId.spelled("home-build"),
+    log: (entry) => { logged.push(entry) },
   })
 })
 
@@ -107,6 +112,7 @@ describe("Home links a machine over the real ssh pipe and starts its daemon ther
     expect(ours().filter((one) => one.command.includes("/bin/sh -s") || one.command.includes(" start --log "))).toEqual([])
 
     expect(await near.request({ kind: "person" }, "echo", "hello", null)).toEqual({ kind: "answered", value: { by: { kind: "person" }, input: "hello", machine: "devbox" } })
+    expect([machines.links().map((one) => one.build), logged.map((one) => one.words)]).toEqual([["far-build"], ["devbox runs build far-build, and Home runs home-build"]])
   }, 30_000)
 
   test("a link holding another credential is refused by the far daemon and never connects", async () => {

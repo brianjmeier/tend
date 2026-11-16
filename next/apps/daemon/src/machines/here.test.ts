@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { BuildId } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
@@ -31,7 +32,7 @@ const bench = (here: (reach: (alias: string) => Pipe) => ThisMachine): Bench => 
   const machines = machinesHere(here((alias) => {
     reached.push(alias)
     return pipe
-  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n) }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: {} })
+  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n) }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: {}, build: BuildId.spelled("home-1"), log: () => {} })
   return { machines, reported, reached, scripts, life }
 }
 

@@ -1,4 +1,4 @@
-import { decodeWith, PROCEDURES, type AnswerOf, type InputOf, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, type AnswerOf, type Health, type InputOf, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -29,7 +29,7 @@ export const procedure = <N extends ProcedureName>(name: N, opens: Opens, run: (
   reading(name, opens, async (input, as, signal) => ({ kind: "read", answer: await run(input, as, signal) }))
 
 export type ServeOptions = {
-  readonly instance: string
+  readonly health: Health
   readonly app: string
   readonly holder: (credential: string) => TendyId | null
   readonly procedures: readonly Handler[]
@@ -65,7 +65,7 @@ const isProcedure = (name: string): name is ProcedureName => Object.hasOwn(PROCE
 const RPC = "/v1/rpc/"
 
 export const serve = (options: ServeOptions): Serve => {
-  const { instance, app, holder, pulse, closing } = options
+  const { health, app, holder, pulse, closing } = options
   const handlers = new Map(options.procedures.map((handler) => [handler.name, handler]))
 
   const callerOf = (arrived: Arrived): Caller | null => {
@@ -125,7 +125,7 @@ export const serve = (options: ServeOptions): Serve => {
 
   return async (arrived) => {
     const { method, path } = arrived
-    if (method === "GET" && path === "/v1/health") return whole(200, { status: "ready", instance })
+    if (method === "GET" && path === "/v1/health") return whole(200, health)
     if (method === "POST" && path.startsWith(RPC)) return rpc(arrived, path.slice(RPC.length))
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived)
     if (method === "POST" && path === "/v1/mcp") return mcp(arrived)

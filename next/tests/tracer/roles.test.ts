@@ -90,7 +90,7 @@ const ran = async (root: string): Promise<Seen> => {
   const rules = `${root}/rules.json`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)

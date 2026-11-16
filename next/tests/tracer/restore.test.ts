@@ -58,7 +58,7 @@ type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; r
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = `${under}/tend.sock`
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) {
     daemon.kill("SIGKILL")

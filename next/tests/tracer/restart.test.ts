@@ -31,7 +31,7 @@ type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "pipe">; read
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = `${under}/tend.sock`
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
   return { daemon, send: sender(socket), app: await readFile(`${under}/credentials/app`, "utf8") }
@@ -68,7 +68,7 @@ const restarted = async (root: string): Promise<Seen> => {
       before = await rowsOf(first, builder.id)
     }
 
-    const intruder = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const intruder = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
     kept.push(intruder)
     const exit = await intruder.exited
     const said = await new Response(intruder.stderr).text()

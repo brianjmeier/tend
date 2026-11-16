@@ -1,4 +1,4 @@
-import { closest, CORE_SOURCES, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -13,7 +13,7 @@ import { openAsks, type Asks } from "./asks/index"
 import { reviveCut } from "./boot/revive"
 import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
 import { comments } from "./comments/index"
-import type { Diagnostics } from "./diagnostics/index"
+import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { draws } from "./draws/index"
 import { handoffs, type Handoffs } from "./handoffs/index"
 import { listeners, type Listeners } from "./listeners/index"
@@ -25,6 +25,7 @@ import { joined } from "./machines/joined"
 import { FAR_LISTED, listings } from "./machines/listings"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
+import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
 import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
@@ -63,7 +64,8 @@ export type Composition = {
   readonly system: System
   readonly models: ModelSettings
   readonly secrets: SecretStore
-  readonly diagnostics: Pick<Diagnostics, "phase" | "held" | "stamps" | "log">
+  readonly buildId: BuildId
+  readonly diagnostics: Pick<Diagnostics, "phase" | "held" | "stamps" | "log" | "groups">
 }
 
 export type ModelSettings = Pick<ModelsOptions, "ladders" | "fenceOf" | "credentials">
@@ -218,21 +220,31 @@ const stepsOf = (phase: Diagnostics["phase"]): Steps => {
 
 const isStartPhase = (name: string): name is StartPhase => (START_PHASES as readonly string[]).includes(name)
 
+const stampAt = (ms: number): At => new Date(ms).toISOString()
+
+const reportOf = (buildId: BuildId, startedAt: At, phases: readonly Stamp[], diagnostics: Pick<Diagnostics, "groups">): DaemonReport => ({
+  build: buildId,
+  startedAt,
+  phases: phases.map((stamp) => ({ name: stamp.name, ms: Math.round(stamp.ms) })),
+  groups: diagnostics.groups().map((group) => ({ kind: group.kind, reason: group.reason, subject: group.subject, words: group.words, count: group.count, firstSeen: stampAt(group.firstSeen), lastSeen: stampAt(group.lastSeen) })),
+})
+
 export const compose = async (composition: Composition): Promise<Composed> => {
   const { diagnostics, world } = composition
   const startedAt = world.clock.monotonic()
   const before = diagnostics.stamps().length
   const steps = stepsOf(diagnostics.phase)
-  const composed = await composeIn(composition, steps).finally(() => steps.end())
+  const phases = (): readonly Stamp[] => diagnostics.stamps().slice(before).filter((stamp) => isStartPhase(stamp.name))
+  const composed = await composeIn(composition, steps, phases).finally(() => steps.end())
   if (composed.kind === "refused") return composed
-  const stamped = diagnostics.stamps().slice(before).filter((stamp) => isStartPhase(stamp.name))
+  const stamped = phases()
   const words = `started in ${Math.round(world.clock.monotonic() - startedAt)} ms: ${stamped.map((stamp) => `${stamp.name} ${Math.round(stamp.ms)} ms`).join(", ")}`
   diagnostics.log({ kind: "start", reason: "started", subject: "the daemon", words })
   return composed
 }
 
-const composeIn = async (composition: Composition, steps: Steps): Promise<Composed> => {
-  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, system, models: modelSettings, secrets, diagnostics } = composition
+const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
+  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, system, models: modelSettings, secrets, buildId, diagnostics } = composition
   const machine = machineOf(here)
   await steps.next("the folder")
   const refusal = await refusedUnder(world, under, home, system)
@@ -302,7 +314,7 @@ const composeIn = async (composition: Composition, steps: Steps): Promise<Compos
       return entry === null ? [] : registry().listing(entry.role)
     },
   }
-  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: homeServes(() => joinedRoster(), local) })
+  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: homeServes(() => joinedRoster(), local), build: buildId, log: diagnostics.log })
   const choices = models({ world, writer, ...modelSettings })
   const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
@@ -538,6 +550,7 @@ const composeIn = async (composition: Composition, steps: Steps): Promise<Compos
         [MAIL_DELIVER]: async (by, input) => ({ kind: "answered", value: await letters.deliver(by, input) }),
         [MAIL_COLLECT]: async (by, input) => ({ kind: "answered", value: await letters.collect(by, input) }),
         [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies as unknown as Json }),
+        [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
         ...overLink(verbs, roster.startFromHome),
       }, ticksOf(changes)),
     },
@@ -550,9 +563,11 @@ const composeIn = async (composition: Composition, steps: Steps): Promise<Compos
   const calling: TendyCalls = far.kind === "serving" && here.kind === "linked" ? toHome(far.home) : local
   await machines.start(valueOf(settings.read(roster.home, MACHINES_LINKED)))
 
+  await steps.next("the socket")
+  const startedAt = stampAt(world.clock.now())
   const closing = new AbortController()
   const door = serve({
-    instance: world.ids.mint(),
+    health: { status: "ready", instance: world.ids.mint(), build: buildId, startedAt },
     app: hex(app),
     holder: ran.holder,
     procedures: [
@@ -565,6 +580,7 @@ const composeIn = async (composition: Composition, steps: Steps): Promise<Compos
       procedure("settings.list", "app", async () => settings.listed(roster.home)),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
       procedure("machines.links", "app", async () => machines.links()),
+      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), diagnostics)),
       procedure("machines.press", "app", (input) => machines.press(input)),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
@@ -606,7 +622,6 @@ const composeIn = async (composition: Composition, steps: Steps): Promise<Compos
     closing: closing.signal,
     held: diagnostics.held,
   })
-  await steps.next("the socket")
   const listening = await world.sockets.listen(socket, door)
   if (listening.kind === "refused") return { kind: "refused", why: listening.why }
   runtime.scope("serve").own(async () => {

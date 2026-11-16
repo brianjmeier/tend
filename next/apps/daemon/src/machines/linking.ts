@@ -1,7 +1,8 @@
-import { closest, type Answer, type At, type Json, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
+import { BuildId, closest, decodeWith, type Answer, type At, type Hand, type Json, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
+import type { Entry } from "../diagnostics/index"
 import type { HomeServes, Link, LinkCredential, LinkState } from "../link/index"
 import type { Report } from "../scope/task"
 import { linksServing } from "./index"
@@ -19,7 +20,11 @@ export type LinkingOptions = {
   readonly report: Report
   readonly life: AbortSignal
   readonly listings: Pick<Listings, "follow" | "keepOnly">
+  readonly build: BuildId
+  readonly log: (entry: Entry) => void
 }
+
+export const FAR_BUILD = "daemon.build"
 
 export type Linking = {
   follow(value: Json): Promise<Answer>
@@ -35,10 +40,13 @@ type Kept = {
   start(signal: AbortSignal): Promise<Answer>
   starting: boolean
   seen: At | null
+  build: BuildId | null
 }
 
+const TEND: Hand = { kind: "tend" }
+
 export const linking = (options: LinkingOptions): Linking => {
-  const { credential, serves, reach, far, world, report, life, listings } = options
+  const { credential, serves, reach, far, world, report, life, listings, build, log } = options
   const links = linksServing(credential, serves, world, report, life)
   const kept = new Map<MachineId, Kept>()
   let following: Promise<unknown> = Promise.resolve()
@@ -60,6 +68,7 @@ export const linking = (options: LinkingOptions): Linking => {
       keeping,
       starting: false,
       seen: null,
+      build: null,
       start: async (by) => {
         one.starting = true
         try {
@@ -70,8 +79,25 @@ export const linking = (options: LinkingOptions): Linking => {
       },
     }
     let was: LinkState = added.state()
+    let connection = 0
+    const hear = async (heard: number): Promise<void> => {
+      const asked = await added.request(TEND, FAR_BUILD, {}, signal)
+      if (heard !== connection || signal.aborted) return
+      const read = asked.kind === "fault" ? ({ kind: "refused", why: asked.fault.reason } as const) : decodeWith(BuildId, asked.value)
+      if (read.kind === "refused") {
+        report(`${machine} did not say which build it runs`, new Error(read.why))
+        return
+      }
+      one.build = read.value
+      if (read.value !== build) log({ kind: "link", reason: "another build", subject: machine, words: `${machine} runs build ${read.value}, and Home runs ${build}` })
+    }
     added.watch((next) => {
       if (next.kind === "connected" || was.kind === "connected") one.seen = next.since
+      if (next.kind === "connected" && was.kind !== "connected") {
+        connection += 1
+        void hear(connection).catch((error: unknown) => report(`hearing which build ${machine} runs failed`, error))
+      }
+      if (next.kind !== "connected") one.build = null
       was = next
     }, signal)
     kept.set(machine, one)
@@ -99,7 +125,7 @@ export const linking = (options: LinkingOptions): Linking => {
       return next
     },
     link: (machine) => links.get(machine),
-    links: () => [...kept].map(([machine, one]) => ({ machine, link: wireLink(one.link.state()), seen: one.seen })),
+    links: () => [...kept].map(([machine, one]) => ({ machine, link: wireLink(one.link.state()), seen: one.seen, build: one.build })),
     press: async (pressed) => {
       const machine = pressed.machine as MachineId
       const one = kept.get(machine)

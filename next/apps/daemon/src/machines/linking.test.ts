@@ -2,11 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
+import { BuildId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import { mintLinkCredential, serveLink, type LinkCredential, type Served } from "../link/index"
-import { linking, type Linking } from "./linking"
+import type { Entry } from "../diagnostics/index"
+import { FAR_BUILD, linking, type Linking } from "./linking"
 import { START_PATIENCE_MS, type FarCommand } from "./start"
 
 const devbox = "devbox" as MachineId
@@ -24,10 +26,12 @@ const FAR: FarCommand = { helper: ["/opt/bun", "/tend/helper.ts"], daemon: ["/op
 
 const OK: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
 
-const answering: Served = {
-  call: async (_by, _procedure, input) => ({ kind: "answered", value: input }),
+const HOME_BUILD = BuildId.spelled("home-1")
+
+const answering = (build: () => string): Served => ({
+  call: async (_by, procedure, input) => ({ kind: "answered", value: procedure === FAR_BUILD ? build() : input }),
   frames: async function* () {},
-}
+})
 
 const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
@@ -45,7 +49,7 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
 
 type Host = { readonly pipe: FakePipe; readonly scripts: string[]; opens: number; serving: boolean; held: (() => void) | null; holds: boolean }
 
-type Bench = { readonly followed: string[]; readonly kept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[] }
+type Bench = { readonly followed: string[]; readonly kept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
 
 const bench = (): Bench => {
   const clock = manualClock(FAKE_START)
@@ -53,6 +57,8 @@ const bench = (): Bench => {
   const life = new AbortController()
   const hosts = new Map<string, Host>()
   const reached: string[] = []
+  const logged: Entry[] = []
+  const said = { farBuild: "far-1" }
   const host = (alias: string): Host => {
     const found = hosts.get(alias)
     if (found !== undefined) return found
@@ -64,7 +70,7 @@ const bench = (): Bench => {
       if (made.serving) {
         daemon.abort()
         daemon = new AbortController()
-        void serveLink(pipe.serve(devbox), home, credential, answering, { clock }, report, AbortSignal.any([life.signal, daemon.signal]))
+        void serveLink(pipe.serve(devbox), home, credential, answering(() => said.farBuild), { clock }, report, AbortSignal.any([life.signal, daemon.signal]))
       }
       return OK
     })
@@ -88,8 +94,12 @@ const bench = (): Bench => {
   const followed: string[] = []
   const kept: (readonly string[])[] = []
   const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
-  const machines = linking({ credential, serves: {}, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings })
-  return { followed, kept, clock, credential, machines, life, host, reached }
+  const machines = linking({ credential, serves: {}, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) } })
+  return {
+    followed, kept, clock, credential, machines, life, host, reached, logged,
+    get farBuild() { return said.farBuild },
+    set farBuild(build: string) { said.farBuild = build },
+  }
 }
 
 describe("linking follows Home's machines.linked", () => {
@@ -112,7 +122,7 @@ describe("linking follows Home's machines.linked", () => {
     expect(host("tend-devbox").scripts[0]?.split("\n")[0]).not.toContain(credential.line())
     await pass(clock, 2_000)
     expect(machines.link(devbox)?.state().kind).toBe("connected")
-    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString() }])
+    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1") }])
     life.abort()
   })
 
@@ -172,7 +182,7 @@ describe("what machines.links answers for a link", () => {
     const { machines, host, life } = bench()
     host("tend-devbox").serving = false
     await machines.follow({ devbox: "tend-devbox" })
-    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null }])
+    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null }])
     await settle()
     expect(machines.links()[0]?.link.kind).toBe("down")
     life.abort()
@@ -201,6 +211,51 @@ describe("what machines.links answers for a link", () => {
     expect(one?.link.kind).toBe("down")
     expect(one?.seen).toBe(new Date(FAKE_START + 2_000).toISOString())
     life.abort()
+  })
+})
+
+describe("the build a linked daemon runs", () => {
+  const mismatch = (far: string): Entry => ({ kind: "link", reason: "another build", subject: "devbox", words: `devbox runs build ${far}, and Home runs home-1` })
+
+  test("the far daemon says its build when the link connects, and a link no longer connected names none", async () => {
+    const b = bench()
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 2_000)
+    expect(b.machines.links().map((one): readonly (string | null)[] => [one.link.kind, one.build])).toEqual([["connected", "far-1"]])
+    b.host("tend-devbox").serving = false
+    b.host("tend-devbox").pipe.refuse(devbox, { kind: "unreachable" })
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    await pass(b.clock, 1_000)
+    expect(b.machines.links().map((one): readonly (string | null)[] => [one.link.kind, one.build])).toEqual([["down", null]])
+    b.life.abort()
+  })
+
+  test("the far build is heard again after a redial, and a build that differs from Home's is logged once per connection", async () => {
+    const b = bench()
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 2_000)
+    expect(b.logged).toEqual([mismatch("far-1")])
+    b.farBuild = "far-2"
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    await pass(b.clock, 2_000)
+    expect(b.machines.links().map((one): readonly (string | null)[] => [one.link.kind, one.build])).toEqual([["connected", "far-2"]])
+    await pass(b.clock, 40_000)
+    expect(b.logged).toEqual([mismatch("far-1"), mismatch("far-2")])
+    b.life.abort()
+  })
+
+  test("a far daemon that runs Home's build is not logged", async () => {
+    const b = bench()
+    b.farBuild = "home-1"
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 2_000)
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    await pass(b.clock, 2_000)
+    expect([b.machines.links().map((one): string | null => one.build), b.logged]).toEqual([["home-1"], []])
+    b.life.abort()
   })
 })
 

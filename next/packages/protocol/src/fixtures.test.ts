@@ -6,6 +6,7 @@ import { letter, thread } from "./comments"
 import { decodeWith, isRecord, list, type Decoder } from "./decode"
 import { boardFilter, filter } from "./filters"
 import { archivedLine, roleInfo, skill, tendyLine } from "./tendies"
+import { daemonReport, health } from "./health"
 import { landing, usageLimitNote } from "./landing"
 import { machineLink, machineReports, memoryFloor, storageLine } from "./machines"
 import { PROCEDURES, type ProcedureName } from "./procedures"
@@ -39,6 +40,8 @@ const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["tendy-line", tendyLine],
   ["archived-line", archivedLine],
   ["machine-link", machineLink],
+  ["health", health],
+  ["daemon-report", daemonReport],
   ["storage-line", storageLine],
   ["machine-reports", machineReports],
   ["memory-floor", memoryFloor],

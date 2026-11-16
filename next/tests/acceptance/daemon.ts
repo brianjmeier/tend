@@ -6,7 +6,7 @@ import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
 import { fakeSecretStore } from "../../apps/daemon/src/settings/fake"
 import type { FarEnd, FarEnds } from "../../packages/pipe/src/index"
-import { HOME_MACHINE, SettingId, type Hand, type TendyId } from "../../packages/protocol/src/index"
+import { BuildId, HOME_MACHINE, SettingId, type Hand, type TendyId } from "../../packages/protocol/src/index"
 import type { FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
@@ -72,6 +72,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     system: "macos",
     models: NO_MODEL_SETTINGS,
     secrets: fakeSecretStore(),
+    buildId: BuildId.spelled("acceptance"),
     diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }),
   })
   if (composed.kind === "refused") {

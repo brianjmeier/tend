@@ -38,7 +38,8 @@
       "link": {
         "kind": "slow"
       },
-      "seen": null
+      "seen": null,
+      "build": null
     }
   ],
   "machines.press": {
@@ -489,5 +490,16 @@
       },
       "at": "2026-10-28T10:00:00Z"
     }
-  ]
+  ],
+  "daemon.report": {
+    "build": "home",
+    "startedAt": "2026-11-16T09:00:00.000Z",
+    "phases": [
+      {
+        "name": "the socket",
+        "ms": 1
+      }
+    ],
+    "groups": []
+  }
 }
