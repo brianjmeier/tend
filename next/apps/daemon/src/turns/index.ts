@@ -220,7 +220,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     stalled = false
     if (live !== null) ungrace(live)
     await write([...left, ...(live?.aborted === true ? [STOPPED_NOTE] : [])])
-    if (live !== null) tell(tendy, { kind: "ended" })
+    if (live !== null && !life.aborted) tell(tendy, { kind: "ended" })
     await dispatch()
   }
 

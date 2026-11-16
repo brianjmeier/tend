@@ -509,6 +509,29 @@ describe("turn events", () => {
     ])
     expect(b.told).toContainEqual({ kind: "stopped", by: TEND })
   })
+
+  test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
+    const w = fakeWorld(FAKE_START)
+    const life = new AbortController()
+    const kept = conversations(w.world, UNDER, callOf, life.signal, () => {}, async () => "no launcher in this test")
+    const told: string[] = []
+    const watching = new AbortController()
+    const heard = (async () => {
+      for await (const { event } of kept.events.subscribe(watching.signal)) told.push(event.kind)
+    })()
+    const program = fakeProgram(ProgramName.spelled("fake"), NONE, w.world)
+    const run = await launched(program)
+    const conversation = kept.open(BUILDER, run.running, program.can())
+    program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await conversation.deliver(person("build it"))
+    await settle()
+    life.abort()
+    run.end.abort()
+    for (let tries = 0; tries < 20; tries += 1) await settle()
+    watching.abort()
+    await heard
+    expect(told.filter((kind) => kind !== "resumable")).toEqual(["person-said", "started"])
+  })
 })
 
 describe("a switch moves the conversation to another route between turns", () => {
