@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 16:17. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 17:25. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,26 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 2,917 pass outside the app,
+- **Tests:** run on what is committed: 2,946 pass outside the app,
   three full runs in a row; 530 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - A Tendy changes its own role, by a call or by a listener it wrote,
+    judged like any of its calls. The call names no Tendy, so it can
+    change no other. Everything your change checks holds for its own.
+    Changed in the middle of a turn, it finishes that turn with the
+    tools it had and starts the next with the new role's; the old
+    role's listeners stop, the new role's start, and the ones it wrote
+    stay. It is told who changed it: you, itself, or which listener.
+    The Builder can do it, and the sixth acceptance scenario now
+    becomes a Fixer by the Builder's own call.
+  - A hole in Safety, found by the security review of the listener
+    commit and closed. Safety let a call through without its reviewer
+    when a listener made it, which was meant for listeners a role or a
+    tool ships. A listener an agent wrote got the same pass, so writing
+    one skipped the review. Now a call says whether a shipped or a
+    written listener made it, and a written one is reviewed like the
+    Tendy's own call. A test failed before the fix and passes after.
   - A Tendy starts another beside itself. A start now says where:
     inside the starter's own garden, or beside it, on its level, in
     the garden it stands in. Code places it at once and nobody is
@@ -205,9 +221,9 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** a builder on a Tendy changing its own role, by a
-  call or by a listener it wrote, judged like any of its calls. It
-  needs none of the open answers.
+- **Running now:** a builder on a result a Tendy leaves and a
+  listener reads, which also removes "done, handed to" from the wire.
+  It needs none of the open answers.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -408,8 +424,7 @@ Also decided that day:
 
 Not built yet, from both sets of decisions:
 
-- A listener or a Tendy changing that Tendy's own role.
-- A result a Tendy leaves and a listener reads.
+- A result a Tendy leaves and a listener reads (being built).
 - The review loop built from these, with a Reviewer role.
 - You naming a garden when you start it, and a Tendy proposing a name.
 
@@ -457,6 +472,15 @@ Not built yet, from both sets of decisions:
   Safety. No way out is known. The option: a deny-everything sandbox
   around the child (no network, no file writes), which fits without
   changing anything else. Say if you want it built now.
+- A Builder on another machine that changes its own role is refused
+  ("no Tendy … is on the roster"); your change through Home works. I
+  left it for the second-machine rebuild.
+- A tool's own code can change its caller's role, or start a Tendy,
+  without that step being judged: only the tool action the agent
+  called is judged. So a role should pick only tools it trusts with
+  that.
+- A written listener whose call needs Safety's reviewer starts a
+  review on every look that makes the call.
 - Each look of a listener starts one short child process. Sixteen
   listeners a second apart would start sixteen a second for one Tendy.
 - What a role's listener remembered before today is not carried over
@@ -625,7 +649,7 @@ part built, `[ ]` is not started.
       starts it); the Reviewer is not built
 - [x] A Tendy starts another beside itself, in the garden it stands in
 - [x] A Tendy writes a listener for itself while it runs
-- [ ] A listener or a Tendy changes that Tendy's own role
+- [x] A listener or a Tendy changes that Tendy's own role
 - [ ] A result a Tendy leaves and a listener reads
 - [x] A listener keeps what it knows per Tendy
 - [x] Handing work to a role and its waiting queue are out of core

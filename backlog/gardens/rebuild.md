@@ -414,7 +414,12 @@ To build from both:
    own Tendy and its store. The isolate is a realm in a child process,
    not an OS sandbox.
 3. A listener, and a Tendy by a tool call, change that Tendy's own
-   role. Today only the person may.
+   role. **Landed 16 November**: `tend.takeRole(role)` and
+   `tendy.takeRole` take no Tendy and change the caller's own role
+   under the same checks as the person's change. `MadeBy` gained the
+   kind `written`, so Safety reviews a call a written listener makes
+   as it reviews the Tendy's own. Not working: a Tendy on another
+   machine taking a role itself.
 4. A Tendy leaves a result that a listener can read.
 5. A listener keeps what it knows per Tendy. **Landed 16 November**: a
    role's declared listener and a written one are handed their Tendy's
