@@ -3,21 +3,18 @@
     "id": "builder",
     "name": "Builder",
     "slot": 1,
-    "base": true,
     "pickable": true
   },
   {
     "id": "home",
     "name": "Home",
     "slot": 0,
-    "base": true,
     "pickable": false
   },
   {
     "id": "refund-checker",
     "name": "Refund checker",
     "slot": 5,
-    "base": false,
     "pickable": true
   }
 ]

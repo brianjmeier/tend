@@ -9,11 +9,10 @@ export type RoleInfo = {
   readonly id: RoleId
   readonly name: string
   readonly slot: number
-  readonly base: boolean
   readonly pickable: boolean
 }
 
-export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, slot: whole, base: flag, pickable: flag })
+export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, slot: whole, pickable: flag })
 
 export type Skill = { readonly name: SkillName; readonly body: string }
 

@@ -78,8 +78,8 @@ const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slic
 const roleInfos = (roles: ReadonlyMap<string, Role>): readonly RoleInfo[] => {
   const others = [...roles.values()].filter((role) => role.id !== GARDENER).sort((a, b) => a.id.localeCompare(b.id))
   const wearable = (role: Role): boolean => role.supervises.length === 0 && startersOf(roles.values(), role.id).length === 0
-  const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, base: false, pickable: false }
-  return [gardener, ...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, base: true, pickable: wearable(role) }))]
+  const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, pickable: false }
+  return [gardener, ...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, pickable: wearable(role) }))]
 }
 
 export const doesSomething = (role: Role): boolean => role.supervises.length > 0 || role.listens.length > 0

@@ -131,7 +131,6 @@
       "id": "builder",
       "name": "Builder",
       "slot": 1,
-      "base": true,
       "pickable": true
     }
   ],

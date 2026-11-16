@@ -46,8 +46,8 @@ const archivedLine = (id: string, name: string, why: string | null, kept: boolea
 const world = (history: PaletteHistory = NO_PALETTE_HISTORY): PaletteWorld => ({
   data: {
     roles: [
-      { id: GARDENER, name: "Gardener", slot: 0, base: false, pickable: false },
-      { id: WORKERS, name: "Workers", slot: 1, base: true, pickable: true },
+      { id: GARDENER, name: "Gardener", slot: 0, pickable: false },
+      { id: WORKERS, name: "Workers", slot: 1, pickable: true },
     ],
     tendies: [home, worker("t-rewrite", "Billing rewrite"), worker("t-retries", "Billing retries"), worker("t-pairing", "Phone pairing")],
   },

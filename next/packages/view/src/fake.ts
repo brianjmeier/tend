@@ -85,10 +85,10 @@ const PREVIEW_HTML = [
   "</body></html>",
 ].join("")
 
-const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean): RoleInfo => ({ id, name, slot, base: true, pickable })
+const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean): RoleInfo => ({ id, name, slot, pickable })
 
 const ROLES: readonly RoleInfo[] = [
-  { id: GARDENER, name: "Gardener", slot: 0, base: false, pickable: false },
+  { id: GARDENER, name: "Gardener", slot: 0, pickable: false },
   roleOf(BUILDER, "Builder", 1, true),
   roleOf(FIXER, "Fixer", 2, true),
   roleOf(PLAN, "Plan", 3, true),
