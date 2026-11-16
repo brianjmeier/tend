@@ -30,7 +30,7 @@ Later, after the inversion: bring over the Rust port's module structure.
 
 | Word | Meaning |
 |---|---|
-| Garden | Where work happens. Wider than a project: a reviewers garden and a scratch garden are gardens too. |
+| Garden | A project, large or small: "Billing rewrite", a follow-ups garden, one Builder on a small task. Every Tendy is also a garden. Never the place of one kind of work. |
 | Tendy | The creature. Every agent is one, and it clones itself to do work. |
 | Role | What a Tendy is doing. The word the app uses. |
 | Scarf | How a role looks on a Tendy. Never a word the person has to learn. |
@@ -210,16 +210,19 @@ and the new one does not keep it in step.
 
 ## Rulings on what a Tendy is, 2026-11-11
 
-- The Tendy is the unit. A person or a Tendy starts more Tendies; nobody
-  creates a garden.
+- The Tendy is the unit. A person or a Tendy starts more Tendies. A
+  garden is created by starting its Tendy (reworded 16 November: this
+  read "nobody creates a garden", which hid that a garden is a project
+  the person names).
 - A Tendy is persistent and is more than its agent session. It is the name,
   the role, the parent and the board. Restarting the session, changing
   program and changing role all happen inside one Tendy's life.
 - A garden is what a Tendy has: its board and the Tendies started from it. A
   garden never exists without its Tendy.
-- The role decides what the garden is for. A Reviewers Tendy holds more
-  Tendies; "Add missing test on products endpoint" stands alone, close to
-  today's worker.
+- ~~The role decides what the garden is for. A Reviewers Tendy holds
+  more Tendies.~~ Withdrawn 16 November: that is a station again. See
+  "Rulings on what a garden is" below. "Add missing test on products
+  endpoint" standing alone, close to today's worker, still holds.
 - The tree of gardens is the tree of Tendies. Home is the Tendy with no
   parent.
 - A Tendy is on the machine it runs on, whatever machine its parent is on.
@@ -230,6 +233,32 @@ and the new one does not keep it in step.
 
 The daemon is built to this shape: the session record is the Tendy, its
 `parentId` is the tree and its `board` is its garden's board.
+
+## Rulings on what a garden is, 2026-11-16
+
+Brian's, in his words where quoted, after the rebuild's plan drifted to
+"a Builder's garden holds its Reviewer and Fixer".
+
+- A garden is a project: "Billing rewrite", a follow-ups garden, or one
+  Builder alone on a small task. All are the same primitive: a Tendy,
+  its context, and the Tendies running in it. "The agents are aware of
+  the context but the primitives are the same."
+- There is no "Builder's garden" as a place for a kind of work: "that is
+  creating stations all over again." A garden is defined by the roles of
+  the Tendies running in it now, and by nothing fixed.
+- A garden has no set of roles as a limit: "it can spawn any agent with
+  any role." Later a garden may also create roles of its own.
+- A project garden will usually be led by a role like Home's, only
+  smaller, with Builders and Reviewers inside. A special role may lead
+  another kind (one that judges quick wins and squashes them into one
+  pull request). These are examples of what must be possible, not roles
+  asked for.
+- The person names a garden. Its Tendy may propose a name.
+- A Tendy that needs another has two choices: start it in its own
+  garden, or have it started beside itself, on the same level, in the
+  garden it stands in. The second is done by code at once, as the
+  frontline worker's delegate tool does today; the parent's Tendy is
+  not asked.
 
 ## Rulings on the look, 2026-11-11
 

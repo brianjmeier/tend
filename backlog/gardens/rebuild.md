@@ -396,6 +396,59 @@ said to fix them. Each has one spelling now:
 | Turn events were keyed by Tendy | Each event names its run, so a replaced run's late events close only what that run left open |
 | A roster entry said `host` | It says `machine`, as the wire does |
 
+## Ruled on 2026-11-16: what a garden is
+
+The plan had drifted: it planned the pull-request flow as "a Builder's
+garden holds its Reviewer and Fixer" and read hand-offs through that
+one arrangement. Brian's correction, in his words where quoted
+(`README.md`, "Rulings on what a garden is", holds the same list):
+
+- A garden is a project: "Billing rewrite", a follow-ups garden, or one
+  Builder alone on a small task. All are the same primitive: a Tendy,
+  its context, and the Tendies running in it. "The agents are aware of
+  the context but the primitives are the same."
+- There is no "Builder's garden" as a place for a kind of work: "that is
+  creating stations all over again." A garden is defined by the roles of
+  the Tendies running in it now, and by nothing fixed.
+- A garden has no set of roles as a limit: "it can spawn any agent with
+  any role." Later a garden may also create roles of its own.
+- A project garden will usually be led by a role like Home's, only
+  smaller, with Builders and Reviewers inside. A special role may lead
+  another kind (one that judges quick wins and squashes them into one
+  pull request). These are examples of what must be possible, not roles
+  asked for.
+- The person names a garden. Its Tendy may propose a name.
+- A Tendy that needs another has two choices: start it in its own
+  garden, or have it started beside itself, on the same level, in the
+  garden it stands in. The second is done by code at once, as the
+  frontline worker's delegate tool does today; the parent's Tendy is
+  not asked.
+
+Also ruled that day: a Builder's own listener starts its Reviewer and
+Fixer; the Fixer is a role the Builder takes; a self-review never posts
+to GitHub, and a review of someone else's pull request posts only under
+a setting.
+
+What it changes in the build (none built yet):
+
+1. The `tendy` tool's start says where: in the caller's own garden, or
+   beside it in the garden it stands in. Code places it; nobody is
+   asked. Home's Tendy has nothing to stand beside.
+2. A hand-off works in both arrangements: it looks among the Tendies
+   in the caller's own garden, then in the garden the caller stands in
+   (that garden's Tendy and the Tendies on the caller's level).
+3. The person names a garden when starting it; with no name Tend picks
+   a plant name as today. A Tendy proposes a name for its own garden
+   and the person keeps it or not.
+4. The real roles may hand off, and a Reviewer role exists.
+5. Wording: scenario 2 and the test tool `crew.start` say "the same
+   garden" for a Tendy started inside the caller's own.
+6. `RoleInfo.base` is read by nothing and no role is tied to a garden:
+   it goes.
+
+Not asked for: a lead role for project gardens, a follow-ups role,
+roles a garden creates.
+
 ## Ruled on 2026-11-15
 
 Brian's answers to what "Open" held, in his words where quoted.
@@ -847,10 +900,10 @@ How each slice is checked against what Brian saw:
 - **The PR roles' flow.** The Fixer and the Reviewer replace the old PR
   station's two sides, and three things about them are workflow rulings
   nobody has made for gardens. Leaned and not yet put to Brian:
-  - *Who starts a Reviewer and a Fixer for a pull request, and where.* A
-    listener on the Builder role, in the Builder's own garden, judged by
-    its supervisors. A listener on the `pr` tool stands in Home and could
-    only hand work to Home's garden.
+  - *Who starts a Reviewer and a Fixer for a pull request, and where.*
+    Ruled 16 November: the Builder's own listener, judged by its
+    supervisors. Where they stand is the role's choice between the two
+    arrangements ("Ruled on 2026-11-16"), not a fixed place.
   - *Whether a Reviewer posts to GitHub by itself.* A self-review never
     posts: its findings go to the Builder. Reviewing someone else's pull
     request posts only under a setting the person turns on.
@@ -859,18 +912,18 @@ How each slice is checked against what Brian saw:
     branch, so it cannot push to the pull request. A Builder that becomes
     a Fixer keeps its worktree and is already on the branch. So the Fixer
     is a role the Builder takes, not a second Tendy.
-  Not waiting on him: a role's listeners running once per Tendy that
-  wears it, and `tend.handOff`, which the SDK's contract already fixes.
+  All three ruled on 16 November as leaned. Not waiting on him: a
+  role's listeners running once per Tendy that wears it, and
+  `tend.handOff`, which the SDK's contract already fixes.
 - **Who a hand-off reaches.** Built as fixed on 13 November: the Tendy
   wearing the role in the caller's garden, and a Tendy stands in the
   garden of the Tendy that started it. So a hand-off looks among the
   caller's siblings. A Reviewer the Builder started that hands findings
   to "builder" never reaches that Builder, and the Builder handing to
-  "reviewer" does not reach the Reviewer it started. Leaned, put to
-  Brian on 16 November: nearest first (the Tendies the caller started,
-  then the Tendy that started it, then its siblings). The Reviewer role
-  and the PR roles' listeners wait on this and on the three questions
-  above it.
+  "reviewer" does not reach the Reviewer it started. Put to Brian on
+  16 November in those words, which he rejected as a structure he never
+  decided; his model is under "Ruled on 2026-11-16". To build from it:
+  item 2 there.
 - **Boot, handover and diagnostics.** Mapped on 16 November
   (`.cache/step4-boot-map.md`, not committed). Built that day: the
   guard on `--under` (a folder no daemon made is refused), gauges and
