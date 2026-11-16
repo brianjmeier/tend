@@ -19,6 +19,7 @@ const fake: MakeBench = (tools, roles): Bench => {
 contract.calls(fake)
 contract.stores(fake)
 contract.listeners(fake)
+contract.taughtListeners(fake)
 contract.published(fake)
 contract.supervisors(fake)
 contract.handOffs(fake)

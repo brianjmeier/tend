@@ -22,14 +22,14 @@ test("a builder leases a database and gets the same one back until it gives it b
   expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })
 
-test("the databases tool takes back a lease left idle past its limit, in Tend's hand with no Tendy", async () => {
+test("the databases tool takes back a lease left idle past its limit, looking as the Builder that picks it", async () => {
   const g = planted()
   const builder = g.wear("builder")
   await builder.call("databases.lease", {})
   await g.advance(DAY)
   expect(await builder.call("databases.held", {})).toEqual(done("database", "db-1"))
   const looked = await g.advance(HOUR)
-  expect(looked).toContainEqual({ listener: "take-back-idle" as never, for: { kind: "tend" }, seen: "acting" })
+  expect(looked).toContainEqual({ listener: "take-back-idle" as never, for: builder.caller.who, seen: "acting" })
   await g.acted()
   expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })

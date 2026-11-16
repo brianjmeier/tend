@@ -2182,7 +2182,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     expect(launches).toBe(0)
   })
 
-  test("a daemon on a linked machine runs no tool's schedule: a tool's listeners run once, in Home", async () => {
+  test("a daemon on a linked machine runs no tool's schedule and publishes nothing", async () => {
     const under = await scratch()
     const daemon = await daemonOf(await composedAs(linkedAs(mintLinkCredential(realWorld()), () => {}), under, []), under)
     const waited = { tries: 0, published: await publishedOn(daemon) }
@@ -2431,6 +2431,119 @@ export default defineRole({
     expect(one.map((mark) => [mark.who, mark.role])).toEqual([[watcher, "watcher"]])
     expect([within(one[0]!.at, started + MINUTE_MS), within(two[1]!.at, started + 2 * MINUTE_MS)]).toEqual([true, true])
     expect(after.filter((mark) => mark.at > changedAt)).toEqual([])
+    expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
+  }, 30_000)
+})
+
+describe("the composed daemon runs a tool's listeners once for each Tendy whose role picks the tool", () => {
+  type Beat = { readonly who: string; readonly at: number }
+
+  const MINUTE_MS = 60_000
+  const STEP_MS = 1000
+
+  const BEAT_TOOL = `import { defineTool, done, type Json } from "tend"
+
+export default defineTool({
+  id: "beat",
+  settings: [],
+  secrets: [],
+  actions: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
+  listens: [
+    {
+      id: "beat",
+      every: 60000,
+      when: async () => true,
+      then: async (tend) => {
+        const who = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind
+        const at = tend.world.clock.now()
+        await tend.store.update("beats", (kept) => [...((kept ?? []) as Json[]), { who, at }])
+        return { kind: "settled" }
+      },
+    },
+  ],
+  publishes: { beats: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("beats")) ?? [] } },
+  ended: async () => {},
+})
+`
+
+  const DRUMMER = `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "drummer",
+  tools: ["beat.count"],
+  listens: [],
+  supervises: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "garden",
+  helpers: [],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+`
+
+  const beatCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/tools/beat.ts`, BEAT_TOOL)
+    await writeFile(`${code}/roles/drummer.ts`, DRUMMER)
+    const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8")
+    await writeFile(`${code}/roles/gardener.ts`, gardener.replace(`"pantry.take"]`, `"pantry.take", "beat.count"]`))
+    return code
+  }
+
+  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const beatsOn = async (daemon: Daemon): Promise<readonly Beat[]> => {
+    const published = (await rpc(daemon, "tools.published", daemon.app, {})).body as unknown as readonly { readonly name: string; readonly value: readonly Beat[] }[]
+    return published.find((one) => one.name === "beat.beats")?.value ?? []
+  }
+
+  const stepped = async (daemon: Daemon, clock: ManualClock, holds: (beats: readonly Beat[]) => boolean, steps: number): Promise<readonly Beat[]> => {
+    let beats = await beatsOn(daemon)
+    for (let step = 0; step < steps && !holds(beats); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(5)
+      beats = await beatsOn(daemon)
+    }
+    return beats
+  }
+
+  const within = (at: number, due: number): boolean => at >= due && at < due + 2 * STEP_MS
+
+  const atsOf = (beats: readonly Beat[], who: string): readonly number[] => beats.filter((beat) => beat.who === who).map((beat) => beat.at)
+
+  test("Home's Tendy looks as itself with no Tendy started; a Drummer picking the tool gets its own looks on its own timing over the one store; both timings stand across a stop and a start", async () => {
+    const code = await beatCode()
+    const under = await scratch()
+    const clock = manualClock(FAKE_START)
+    const first = await openedOn(code, under, clock)
+    const home = await homeOf(first)
+    const opened = clock.now()
+    const alone = await stepped(first, clock, (beats) => beats.length >= 1, 120)
+    const launched = first.program.launches().length
+    const drummer = await startUnder(first, "drummer", home)
+    const started = clock.now()
+    const both = await stepped(first, clock, (beats) => atsOf(beats, drummer).length >= 1, 120)
+    clock.advance(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
+    await first.stop()
+    const second = await openedOn(code, under, clock)
+    const again = await stepped(second, clock, (beats) => atsOf(beats, drummer).length >= 2, 120)
+    const rows = await rowsOf(second, drummer)
+    await second.stop()
+    expect([alone.map((beat) => beat.who), launched]).toEqual([[home], 0])
+    expect(within(alone[0]!.at, opened + MINUTE_MS)).toBe(true)
+    expect(new Set(again.map((beat) => beat.who))).toEqual(new Set([home, drummer]))
+    expect([within(atsOf(both, drummer)[0]!, started + MINUTE_MS), within(atsOf(again, drummer)[1]!, started + 2 * MINUTE_MS)]).toEqual([true, true])
+    expect(atsOf(again, home).every((at, n) => within(at, opened + (n + 1) * MINUTE_MS))).toBe(true)
     expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
   }, 30_000)
 })

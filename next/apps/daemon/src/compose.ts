@@ -338,7 +338,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   })
   calls = running
   if (here.kind === "home") {
-    const looking = listeners({ world, home: roster.home, machine, registry, lookup, hands: { tool: running.toolHand, wearer: running.wearerHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch })
+    const looking = listeners({ world, home: roster.home, machine, registry, lookup, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch })
     schedule = looking
     loaded.code.watch(() => looking.reload(), loading.signal)
   }

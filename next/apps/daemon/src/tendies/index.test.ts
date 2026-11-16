@@ -2081,17 +2081,18 @@ describe("the person forgets an ended Tendy", () => {
     await again.stop()
   })
 
-  test("a listener's last look left under an ended Tendy goes in the forget's one write, and another Tendy's stays", async () => {
+  test("the last looks of its role's and its tools' listeners left under an ended Tendy go in the forget's one write, and another Tendy's stay", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
     const other = await builderUnder(b, b.roster.home)
     await endedNow(b, tendy)
     const left = partKey(["listeners", "roles", tendy, "builder", "watch"])
+    const leftTool = partKey(["listeners", "tools", tendy, "shelf", "watch"])
     const kept = partKey(["listeners", "roles", other, "builder", "watch"])
-    await b.writer.commit(() => new Map([[left, FAKE_START], [kept, FAKE_START]]))
+    await b.writer.commit(() => new Map([[left, FAKE_START], [leftTool, FAKE_START], [kept, FAKE_START]]))
     const before = b.writer.doc().revision
     expect(kindOf(await b.roster.forget(tendy, PERSON))).toBe("done")
-    expect([b.writer.doc().revision - before, b.writer.doc().part(left), b.writer.doc().part(kept)]).toEqual([1, null, FAKE_START])
+    expect([b.writer.doc().revision - before, b.writer.doc().part(left), b.writer.doc().part(leftTool), b.writer.doc().part(kept)]).toEqual([1, null, null, FAKE_START])
     await b.stop()
   })
 

@@ -1,17 +1,18 @@
 import type { Answer, Json, Published as PublishedLine, TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener, Published } from "../../../../packages/tend/src/declare"
-import { sourceName, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
+import { sourceName, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
 import type { MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening } from "../../../../packages/tend/src/tend"
 import { within, type MachineId, type World } from "../../../../packages/world/src/index"
 import { toolsPicked, type Registry } from "../registry/index"
+import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
 
 export type Hands = {
   readonly tool: (garden: TendyId, tool: ToolId, madeBy: MadeBy) => Opening
-  readonly wearer: (entry: RosterEntry, madeBy: MadeBy) => Opening
+  readonly tendy: (entry: RosterEntry, from: From, madeBy: MadeBy) => Opening
 }
 
 export type ListenersOptions = {
@@ -33,9 +34,7 @@ export type Listeners = {
   stop(): void
 }
 
-type Whose = { readonly kind: "tool"; readonly tool: ToolId } | { readonly kind: "wearer"; readonly entry: RosterEntry }
-
-type Listening = { readonly kind: "listener"; readonly key: string; readonly named: string; readonly whose: Whose; readonly every: number; readonly listener: Listener; readonly part: PartKey }
+type Listening = { readonly kind: "listener"; readonly key: string; readonly named: string; readonly entry: RosterEntry; readonly from: From; readonly every: number; readonly listener: Listener; readonly part: PartKey; readonly retired: PartKey | null }
 
 type Publishing = { readonly kind: "publish"; readonly key: string; readonly tool: ToolId; readonly named: string; readonly every: number; readonly published: Published }
 
@@ -49,46 +48,51 @@ type Read = { readonly kind: "read"; readonly value: Json } | { readonly kind: "
 
 type Refused = { readonly call: CallName; readonly why: string }
 
-const WORN = ["listeners", "roles"]
+const KINDS = ["roles", "tools"]
 
-const wornPart = (tendy: TendyId, role: string, listener: string): PartKey => partKey([...WORN, tendy, role, listener])
+const idOf = (from: From): string => (from.kind === "role" ? from.role : from.tool)
 
-export const wornParts = (doc: Doc, tendy: TendyId): readonly PartKey[] => {
-  const prefix = `${partKey([...WORN, tendy])}/`
-  return doc.keys().filter((part) => part.startsWith(prefix))
+export const listenerParts = (doc: Doc, tendy: TendyId): readonly PartKey[] => {
+  const prefixes = KINDS.map((kind) => `${partKey(["listeners", kind, tendy])}/`)
+  return doc.keys().filter((part) => prefixes.some((prefix) => part.startsWith(prefix)))
 }
 
-const toolUnits = (code: Registry): readonly Unit[] =>
-  toolsPicked(code).flatMap((id) => {
-    const tool = code.tool(id)
-    if (tool === null) return []
-    const whose: Whose = { kind: "tool", tool: id }
-    const listening = tool.listens.map((listener): Unit => ({ kind: "listener", key: `listen:${id}:${listener.id}`, named: `${id}.${listener.id}`, whose, every: listener.every, listener, part: partKey(["listeners", id, listener.id]) }))
-    const publishing = tool.publishes.map((published): Unit => ({ kind: "publish", key: `publish:${id}:${published.name}`, tool: id, named: sourceName(id, published.name), every: published.every, published }))
-    return [...listening, ...publishing]
-  })
+const listening = (entry: RosterEntry, from: From, listener: Listener): Listening => ({
+  kind: "listener",
+  key: `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`,
+  named: `${idOf(from)}.${listener.id}`,
+  entry,
+  from,
+  every: listener.every,
+  listener,
+  part: partKey(["listeners", `${from.kind}s`, entry.id, idOf(from), listener.id]),
+  retired: from.kind === "tool" ? partKey(["listeners", from.tool, listener.id]) : null,
+})
 
-const wornUnits = (code: Registry, entries: readonly RosterEntry[], machine: MachineId): readonly Listening[] =>
+const retiring = (units: readonly Listening[]): readonly (readonly [PartKey, null])[] => units.flatMap((unit) => (unit.retired === null ? [] : [[unit.retired, null] as const]))
+
+const publishUnits = (code: Registry): readonly Publishing[] =>
+  toolsPicked(code).flatMap((id) =>
+    (code.tool(id)?.publishes ?? []).map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, tool: id, named: sourceName(id, published.name), every: published.every, published })),
+  )
+
+const listeningUnits = (code: Registry, entries: readonly RosterEntry[], machine: MachineId): readonly Listening[] =>
   entries
     .filter((entry) => entry.machine === machine)
-    .flatMap((entry) =>
-      (code.role(entry.role)?.listens ?? []).map((listener): Listening => ({
-        kind: "listener",
-        key: `listen:role:${entry.id}:${entry.role}:${listener.id}`,
-        named: `${entry.role}.${listener.id}`,
-        whose: { kind: "wearer", entry },
-        every: listener.every,
-        listener,
-        part: wornPart(entry.id, entry.role, listener.id),
-      })),
-    )
+    .flatMap((entry) => {
+      const role = code.role(entry.role)
+      if (role === null) return []
+      const own = role.listens.map((listener) => listening(entry, { kind: "role", role: entry.role }, listener))
+      const picked = [...new Set(role.tools.map(toolOf))].flatMap((tool) => (code.tool(tool)?.listens ?? []).map((listener) => listening(entry, { kind: "tool", tool }, listener)))
+      return [...own, ...picked]
+    })
 
 const lateWords = (named: string): Error => new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`)
 
-const titleOf = (unit: Listening): string => (unit.whose.kind === "tool" ? unit.named : `${unit.named} looking as ${unit.whose.entry.name}`)
+const titleOf = (unit: Listening): string => `${unit.named} looking as ${unit.entry.name}`
 
 const toldWords = (unit: Listening, what: string, error: unknown): string =>
-  unit.whose.kind === "tool" ? `The listener ${unit.named}, which runs in Home, ${what}: ${wordsOf(error)}` : `Your role's listener ${unit.named} ${what}: ${wordsOf(error)}`
+  unit.from.kind === "tool" ? `The listener ${unit.named} of the tool ${unit.from.tool}, which your role picks, ${what}: ${wordsOf(error)}` : `Your role's listener ${unit.named} ${what}: ${wordsOf(error)}`
 
 const watched = (on: Opening, refusals: Refused[]): Opening => ({
   ...on,
@@ -118,8 +122,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     report(`the listener ${titleOf(unit)} ${what}`, error)
     if (!units.has(unit.key) || failing.has(unit.key)) return
     failing.add(unit.key)
-    const tendy = unit.whose.kind === "tool" ? home : unit.whose.entry.id
-    void tell(tendy, toldWords(unit, what, error))
+    void tell(unit.entry.id, toldWords(unit, what, error))
       .then((answer) => {
         if (answer.kind === "refused") report(`the listener ${titleOf(unit)} failed and its Tendy was not told`, new Error(answer.refusal.why))
       })
@@ -130,15 +133,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
     failing.delete(unit.key)
   }
 
-  const openingOf = (unit: Listening): Opening => {
-    const madeBy: MadeBy = { kind: "listener", listener: unit.listener.id }
-    return unit.whose.kind === "tool" ? hands.tool(home, unit.whose.tool, madeBy) : hands.wearer(unit.whose.entry, madeBy)
-  }
+  const openingOf = (unit: Listening): Opening => hands.tendy(unit.entry, unit.from, { kind: "listener", listener: unit.listener.id })
 
   const firstSeen = (unit: Listening): number => {
     const now = clock.now()
     since.set(unit.key, now)
-    void writer.commit(() => new Map([[unit.part, now]])).catch((error: unknown) => report(`the listener ${titleOf(unit)} could not keep when it was first seen`, error))
+    void writer.commit(() => new Map<PartKey, Json | null>([[unit.part, now], ...retiring([unit])])).catch((error: unknown) => report(`the listener ${titleOf(unit)} could not keep when it was first seen`, error))
     return now
   }
 
@@ -244,9 +244,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   const follow = (): void => {
     if (stopped) return
-    const next = wornUnits(registry(), lookup.now().entries, machine)
+    const next = listeningUnits(registry(), lookup.now().entries, machine)
     const keys = new Set(next.map((unit) => unit.key))
-    const gone = [...units.values()].filter((unit) => unit.kind === "listener" && unit.whose.kind === "wearer" && !keys.has(unit.key)) as Listening[]
+    const gone = [...units.values()].filter((unit): unit is Listening => unit.kind === "listener" && !keys.has(unit.key))
     const fresh = next.filter((unit) => !units.has(unit.key))
     gone.forEach((unit) => drop(unit.key))
     next.forEach((unit) => units.set(unit.key, unit))
@@ -254,16 +254,16 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const doc = writer.doc()
     const firsts = fresh.filter((unit) => typeof doc.part(unit.part) !== "number")
     firsts.forEach((unit) => since.set(unit.key, now))
-    const change = new Map<PartKey, Json | null>([...gone.map((unit) => [unit.part, null] as const), ...firsts.map((unit) => [unit.part, now] as const)])
-    if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies wearing roles could not keep when they started or stopped looking", error))
+    const change = new Map<PartKey, Json | null>([...gone.map((unit) => [unit.part, null] as const), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
+    if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies here could not keep when they started or stopped looking", error))
     fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)))
   }
 
   const rebuild = (): void => {
     if (stopped) return
-    const tools = [...units.values()].filter((unit) => unit.kind === "publish" || unit.whose.kind === "tool")
-    tools.forEach((unit) => drop(unit.key))
-    const built = toolUnits(registry())
+    const publishing = [...units.values()].filter((unit) => unit.kind === "publish")
+    publishing.forEach((unit) => drop(unit.key))
+    const built = publishUnits(registry())
     built.forEach((unit) => units.set(unit.key, unit))
     const names = new Set(built.map((unit) => unit.named))
     const dropped = [...values.keys()].filter((name) => !names.has(name))
@@ -271,11 +271,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (dropped.length > 0) touched()
     const now = clock.now()
     built.forEach((unit) => {
-      if (unit.kind === "publish") {
-        void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
-        return
-      }
-      arm(unit.key, lastLookOf(unit))
+      void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
     })
     follow()
   }

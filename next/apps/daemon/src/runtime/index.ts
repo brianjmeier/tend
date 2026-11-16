@@ -59,6 +59,8 @@ export type RuntimeOptions = {
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
 }
 
+export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId }
+
 export type LiveCall = { readonly check: CheckId; readonly caller: Caller; readonly call: string; readonly since: At }
 
 export type Runtime = {
@@ -71,7 +73,7 @@ export type Runtime = {
   allowOnce(check: CheckId, by: Hand): Answer
   dismiss(check: CheckId, by: Hand): Answer
   toolHand(garden: TendyId, tool: ToolId, madeBy: MadeBy): Opening
-  wearerHand(entry: RosterEntry, madeBy: MadeBy): Opening
+  tendyHand(entry: RosterEntry, from: From, madeBy: MadeBy): Opening
   stop(): Promise<void>
 }
 
@@ -125,9 +127,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const checker: Checker = {
     check: async (gated) => {
       const who = gated.caller.who
-      const listening = gated.caller.kind === "tool" && gated.madeBy.kind === "listener"
-      if (who.kind !== "tendy" && !listening) return { kind: "allowed", allowed: [] }
-      const subject = who.kind === "tendy" ? who.tendy : gated.caller.garden
+      if (who.kind !== "tendy") return { kind: "allowed", allowed: [] }
+      const subject = who.tendy
       const code = registry()
       const over = supervisorsOver(lookup.now(), picks(), subject)
       const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.by, picked.role), []))
@@ -380,7 +381,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     allowOnce: (check, by) => judged.allowOnce(check, by),
     dismiss: (check, by) => judged.dismiss(check, by),
     toolHand: (garden, tool, madeBy) => opening(toolCaller(garden), madeBy, toolStore(tool), []),
-    wearerHand: (entry, madeBy) => opening(tendyCaller(entry), madeBy, roleStore(standsIn(entry), entry.role), []),
+    tendyHand: (entry, from, madeBy) => opening(tendyCaller(entry), madeBy, from.kind === "role" ? roleStore(standsIn(entry), from.role) : toolStore(from.tool), []),
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))
       await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])

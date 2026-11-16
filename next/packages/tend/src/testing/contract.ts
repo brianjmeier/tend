@@ -179,28 +179,33 @@ export const stores = (make: MakeBench): void => {
 
 export const listeners = (make: MakeBench): void => {
   describe("listeners", () => {
-    test("a tool's listener runs on its schedule with no Tendy and no agent: in Tend's hand, over the tool's store", async () => {
-      const callers: unknown[] = []
+    test("a tool's listener runs once for each Tendy whose role picks the tool, as that Tendy, over the tool's one store, and for no Tendy whose role does not", async () => {
+      const callers: Hand[] = []
       const tick = tool("clock", { now: { says: "The ticks so far.", input: {}, onlyReads: true, call: async (tend) => done("ticks", await tend.store.get("ticks")) } }, [
         {
           id: "tick",
           every: MINUTE,
           when: async (tend: Tend) => tend.world.clock.now(),
           then: async (tend: Tend) => {
-            callers.push(tend.caller)
+            callers.push(tend.caller.who)
             await tend.store.update("ticks", bump)
             return settled
           },
         },
       ])
-      const b = make([tick], [plain("reader", ["clock.now"])])
+      const b = make([tick], [plain("reader", ["clock.now"]), plain("idler", [])])
+      const first = b.wear("reader")
+      const second = b.wear("reader")
+      b.wear("idler")
       expect(await b.advance(MINUTE - 1)).toEqual([])
-      expect(await b.advance(1)).toEqual([{ listener: "tick" as ListenerId, for: { kind: "tend" }, seen: "acting" }])
-      await b.advance(2 * MINUTE)
-      expect((await b.acted()).map((act) => act.outcome)).toEqual([settled, settled, settled])
-      expect(callers.every((caller) => JSON.stringify(caller) === JSON.stringify(callers[0]))).toBe(true)
-      expect(callers[0]).toMatchObject({ kind: "tool", who: { kind: "tend" }, role: null })
-      expect(await b.wear("reader").call("clock.now", {})).toEqual(done("ticks", 3))
+      const looks = await b.advance(1)
+      expect(looks.map((look) => look.seen)).toEqual(["acting", "acting"])
+      expect(looks.map((look) => look.for)).toEqual(expect.arrayContaining([first.caller.who, second.caller.who]))
+      await b.advance(MINUTE)
+      expect((await b.acted()).map((act) => act.outcome)).toEqual([settled, settled, settled, settled])
+      expect(callers).toEqual(expect.arrayContaining([first.caller.who, second.caller.who]))
+      expect(callers).toHaveLength(4)
+      expect(await first.call("clock.now", {})).toEqual(done("ticks", 4))
     })
 
     test("then runs on every look while when answers something, is handed that answer, and nothing runs on a look that answers null or false", async () => {
@@ -293,6 +298,11 @@ export const listeners = (make: MakeBench): void => {
       expect(acts[0]?.outcome.kind === "crashed" && acts[0].outcome.words).toContain("the plan file is missing")
     })
 
+  })
+}
+
+export const taughtListeners = (make: MakeBench): void => {
+  describe("listeners a Tendy teaches", () => {
     test("a Tendy adds a listener as source text, lists it, and removes it; its then can wake the Tendy with words", async () => {
       const b = make([], [plain("builder", [])])
       const builder = b.wear("builder")

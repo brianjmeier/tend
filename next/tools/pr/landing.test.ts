@@ -47,18 +47,17 @@ const lander = (heard: Heard) =>
     settings: [],
     secrets: [],
     actions: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
-    listens: [
-      {
-        id: "keep",
+    listens: [],
+    publishes: {
+      kept: {
+        shape: "list",
         every: 60_000,
-        when: async (tend: Tend) => {
+        read: async (tend: Tend) => {
           heard.answers.push(await tend.call("pr.keepRules", heard.input))
-          return null
+          return []
         },
-        then: async () => ({ kind: "settled" as const }),
       },
-    ],
-    publishes: {},
+    },
     ended: async () => {},
   })
 

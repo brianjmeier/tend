@@ -26,7 +26,7 @@ const jars = (value: Json | undefined): number => {
 
 export const homeToolOnASchedule: Scenario = {
   name: "home-tool-on-a-schedule",
-  proves: "A tool Home holds (the pantry) runs its listener on its schedule and feeds a region of Home's board by name, with no Tendy and no agent in the middle.",
+  proves: "A tool the Gardener picks (the pantry) runs its listener on its schedule as Home's Tendy and feeds a region of Home's board by name, with no Tendy started and no agent turn taken.",
   needs: [
     "state/state",
     "state/boot",
