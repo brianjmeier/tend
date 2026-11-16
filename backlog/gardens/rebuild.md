@@ -374,9 +374,6 @@ rewritten to match, and its three examples show each shape in use:
 - **The Tendy is the unit on the wire.** Ids are a Tendy's and the
   procedures are `tendies.*`. A garden is what a Tendy has, and starting
   its Tendy creates it (`README.md`, "What a garden is").
-- **A hand-off goes to a role.** There are no lists of gardens or names to
-  hand to. `tend.handOff(role, work)` reaches a Tendy wearing that role near
-  the caller, and waits when nobody there wears it yet.
 - **Stricter type checking in `next/` is right.**
 - **The name `Cx` said nothing.** What a call or a listener is handed is
   named `tend`.
@@ -404,18 +401,31 @@ The decisions are in `README.md`, "What a garden is". With them:
 - A self-review never posts to GitHub. A review of someone else's pull
   request posts only under a setting the person turns on.
 
-To build from them:
+Also decided that day, in `README.md`, "How work moves between Tendies":
+workflows are made of messages, listeners, roles and results, and
+nothing in core decides who receives work.
+
+To build from both:
 
 1. A Tendy's start says where: in its own garden, or beside it in the
    garden it stands in. Code places it; nobody is asked. Home's Tendy
    has nothing to stand beside.
-2. A hand-off works in both arrangements.
-3. The person names a garden when starting it. A Tendy proposes a name
+2. A Tendy writes a listener for itself while it runs (`tend.listen`,
+   which answers "not wired" today).
+3. A listener, and a Tendy by a tool call, change that Tendy's own
+   role. Today only the person may.
+4. A Tendy leaves a result that a listener can read.
+5. A listener keeps what it knows per Tendy. Today a role's listeners
+   share one store per garden and role.
+6. `tend.handOff`, its waiting queue and the refusal that sends mail
+   for a role to it leave core.
+7. The review loop as the first workflow built from these: a Reviewer
+   role, the Builder's listeners, the Fixer taken as a role, a listener
+   on GitHub's checks.
+8. The person names a garden when starting it. A Tendy proposes a name
    for its own garden and the person keeps it or not.
-4. The real roles may hand off, and a Reviewer role exists.
-5. Scenario 2 starts the Reviewer beside the Builder, and the two
-   reach each other by role.
-6. `RoleInfo.base`, which nothing reads, goes.
+9. Scenario 2 starts the Reviewer beside the Builder.
+10. `RoleInfo.base`, which nothing reads, goes.
 
 ## Ruled on 2026-11-15
 
@@ -869,10 +879,6 @@ How each slice is checked against what Brian saw:
   Not built: the Reviewer role, the Builder's listener that starts a
   Reviewer and takes the Fixer role, and the setting under which a
   review of someone else's pull request posts.
-- **Who a hand-off reaches.** Built: only a Tendy standing in the same
-  garden as the caller. To build: the caller's own garden first, then
-  the garden it stands in (that garden's Tendy, then the Tendies on the
-  caller's level), which is a lean put to Brian in `status.md`.
 - **Boot, handover and diagnostics.** Mapped on 16 November
   (`.cache/step4-boot-map.md`, not committed). Built that day: the
   guard on `--under` (a folder no daemon made is refused), gauges and

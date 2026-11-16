@@ -253,6 +253,34 @@ Brian's, in his words where quoted.
    Reviewers inside; a follow-ups garden whose role judges quick wins
    and squashes them into one pull request; a Builder alone.
 
+## How work moves between Tendies, decided 2026-11-16
+
+"Simple primitives that let us do complex stuff, and not complex code
+that gets all cases covered."
+
+1. The primitives are: a message from one Tendy to another; a
+   listener, which is a condition and an action belonging to one
+   Tendy; a role, which a Tendy can change; a result a Tendy leaves;
+   and a template or a skill for an arrangement that repeats.
+2. A workflow is the listeners that exist now, between Tendies and the
+   world, and the roles the Tendies hold. A listener is an edge: the
+   Builder's listener waits for the Reviewer's result and tells whoever
+   needs it; another turns the approved Builder into the Fixer; another
+   watches GitHub's checks and wakes the Fixer.
+3. Nothing in core decides who receives work. No rule of the kind "it
+   goes back where it came from" or "the nearest Tendy in that role".
+4. A listener, or the Tendy itself, may change that Tendy's own role,
+   judged by its supervisors. Never another Tendy's. The person may
+   change any.
+5. A Tendy leaves a result, and a listener reads it. When a turn ends
+   with no result, the listener tells the Tendy to leave one, so code
+   catches what an agent forgets.
+6. Any Tendy may write a listener for itself while it runs. What
+   repeats, like the review loop, ships as a role's code or a template,
+   so nobody builds it twice. Every listener's calls are judged.
+7. Handing work to a role is not a primitive: the call and its waiting
+   queue leave core.
+
 ## Rulings on the look, 2026-11-11
 
 - Keep the crispness of the TypeScript app: one paper, hairlines, dense rows,

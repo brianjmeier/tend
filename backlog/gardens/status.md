@@ -182,10 +182,11 @@ built, and most of boot.
   builder's first step is the test that shows what it reads today.
 - **Next:** that daemon opens without a root Tendy and without its
   own settings.
-- **What a garden is, is decided** ("Decided on 16 November"). The
-  base fits it. To build from it, after the builder now running hands
-  back: a start beside oneself, hand-offs in both arrangements, naming
-  a garden, the Reviewer role.
+- **What a garden is and how work moves between Tendies are decided**
+  (the two "Decided on 16 November" sections). The base fits. To build
+  from them, after the builder now running hands back: a start beside
+  oneself, listeners a Tendy writes, a role change by a listener, a
+  result a Tendy leaves, hand-off out of core, then the review loop.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -194,17 +195,8 @@ built, and most of boot.
 
 None stops the work in progress. Each has a lean I am building on.
 
-5. **What a Tendy is told after repeated refusals.** After three and
-   five refusals the gate tells it to "ask the person how to proceed",
-   which makes you the blocker. Lean: it says to stop and say why in its
-   answer.
-6. **May a refusal name Safety?** A refused call answers "safety refused
-   shelf.put: reason". Lean: yes; "the Tendy never hears from Safety"
-   means it gets no mail from it.
 7. **Where a far Tendy's board and pages are kept.** Built on the
    lean: at Home, with every other board.
-8. **Which machine a Tendy started by a far Tendy runs on.** Lean: its
-   starter's machine, unless the start names another.
 9. **Where Safety's reviewer runs when it checks a far Tendy's call.**
    Lean: on Home's machine; it reads only Home's state.
 10. **Which machine `tunnels` opens its tunnels on.** Today the machine
@@ -243,10 +235,6 @@ None stops the work in progress. Each has a lean I am building on.
     Lean: the lock names the proposals you saw and is refused if more
     arrived. It changes the wire between the page and the daemon, so I
     have not made it.
-15. **Who a hand-off reaches.** Both arrangements of a start must
-    work. Lean I build on: first the Tendies in the caller's own
-    garden, then the garden the caller stands in (that garden's Tendy
-    and the Tendies on the caller's level). Nothing further out.
 16. **Comments on an html page: on its elements, or only on the page as
     a whole?** The new page shows a Tendy's html in a frame that runs no
     script, so the page cannot tell which element you pressed. The old
@@ -359,13 +347,52 @@ Built and fitting: every Tendy is a garden, a Tendy starts another in
 its own garden, any role stands in any garden, settings and listeners
 follow the tree.
 
-Not built yet:
+## Decided on 16 November: how work moves between Tendies
+
+"Simple primitives that let us do complex stuff, and not complex code
+that gets all cases covered."
+
+1. The primitives are: a message from one Tendy to another; a
+   listener, which is a condition and an action belonging to one
+   Tendy; a role, which a Tendy can change; a result a Tendy leaves;
+   and a template or a skill for an arrangement that repeats.
+2. A workflow is the listeners that exist now, between Tendies and the
+   world, and the roles the Tendies hold. A listener is an edge: the
+   Builder's listener waits for the Reviewer's result and tells whoever
+   needs it; another turns the approved Builder into the Fixer; another
+   watches GitHub's checks and wakes the Fixer.
+3. Nothing in core decides who receives work. No rule of the kind "it
+   goes back where it came from" or "the nearest Tendy in that role".
+4. A listener, or the Tendy itself, may change that Tendy's own role,
+   judged by its supervisors. Never another Tendy's. The person may
+   change any.
+5. A Tendy leaves a result, and a listener reads it. When a turn ends
+   with no result, the listener tells the Tendy to leave one, so code
+   catches what an agent forgets.
+6. Any Tendy may write a listener for itself while it runs. What
+   repeats, like the review loop, ships as a role's code or a template,
+   so nobody builds it twice. Every listener's calls are judged.
+7. Handing work to a role is not a primitive: the call and its waiting
+   queue leave core.
+
+Also decided that day:
+
+- After repeated refusals a Tendy is told to stop and say why in its
+  answer, never to ask you. (Built as "ask the person"; to change.)
+- A refusal may name Safety. As built.
+- A Tendy started by a Tendy on another machine runs on its starter's
+  machine. As built.
+
+Not built yet, from both sets of decisions:
 
 - A Tendy starting another beside itself.
-- A hand-off that works in both arrangements (decision 15). Today it
-  only reaches Tendies on the caller's level.
+- A Tendy writing a listener for itself while it runs.
+- A listener or a Tendy changing that Tendy's own role.
+- A result a Tendy leaves and a listener reads.
+- A listener keeping what it knows per Tendy.
+- Handing work to a role taken out of core.
+- The review loop built from these, with a Reviewer role.
 - You naming a garden when you start it, and a Tendy proposing a name.
-- The real roles handing off, and a Reviewer role.
 - The second acceptance scenario starting its Reviewer beside the
   Builder; today it starts it inside the Builder's own garden.
 
@@ -573,8 +600,12 @@ part built, `[ ]` is not started.
 - [~] The PR roles: the Fixer role is built (no listener, nothing
       starts it); the Reviewer is not built
 - [ ] A Tendy starts another beside itself, in the garden it stands in
-- [ ] A hand-off reaches the caller's own garden and the garden it
-      stands in (decision 15)
+- [ ] A Tendy writes a listener for itself while it runs
+- [ ] A listener or a Tendy changes that Tendy's own role
+- [ ] A result a Tendy leaves and a listener reads
+- [ ] A listener keeps what it knows per Tendy
+- [ ] `tend.handOff` and its waiting queue leave core
+- [ ] The review loop built from messages, listeners, roles and results
 - [ ] You name a garden when you start it; a Tendy proposes a name
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
