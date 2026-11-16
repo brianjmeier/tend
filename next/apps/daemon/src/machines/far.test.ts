@@ -69,7 +69,7 @@ describe("who serves far ends", () => {
     const life = new AbortController()
     const credential = handedLinkCredential("cd".repeat(32))
     if (credential === null) throw new Error("not a credential")
-    expect(await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, noFrames) }, world, report, life.signal)).toEqual({ kind: "serving" })
+    expect((await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, noFrames) }, world, report, life.signal)).kind).toBe("serving")
     const dialed = await sockets.dial(SOCKET)
     if (dialed.kind !== "dialed") throw new Error(dialed.why)
     const call = JSON.stringify({ kind: "call", id: "c-1", procedure: "tendies.list", input: null, person: false })
@@ -81,6 +81,27 @@ describe("who serves far ends", () => {
     life.abort()
     await Promise.resolve()
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
+  })
+})
+
+describe("a daemon that is not Home calls Home", () => {
+  test("on the lane Home dialled, and is answered there", async () => {
+    const { world, sockets } = fakeWorld(FAKE_START)
+    const life = new AbortController()
+    const credential = handedLinkCredential("ef".repeat(32))
+    if (credential === null) throw new Error("not a credential")
+    const serving = await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, noFrames) }, world, report, life.signal)
+    if (serving.kind !== "serving") throw new Error("not serving")
+    const dialed = await sockets.dial(SOCKET)
+    if (dialed.kind !== "dialed") throw new Error(dialed.why)
+    await dialed.wire.write(encoder.encode(`control\n${credential.line()}\n`))
+    const reader = dialed.wire.incoming.getReader()
+    const asked = serving.home.request("tools.call", { tool: "shelf" }, null)
+    const call = JSON.parse(decoder.decode((await reader.read()).value)) as { readonly kind: string; readonly id: string; readonly procedure: string; readonly input: Json }
+    expect(call).toEqual({ kind: "call", id: call.id, procedure: "tools.call", input: { tool: "shelf" } })
+    await dialed.wire.write(encoder.encode(`${JSON.stringify({ kind: "answer", id: call.id, value: "done" })}\n`))
+    expect(await asked).toEqual({ kind: "answered", value: "done" })
+    life.abort()
   })
 })
 

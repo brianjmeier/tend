@@ -27,10 +27,20 @@ export type Link = {
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
 }
 
+export type Answer = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }
+
 export type Served = {
-  call(by: Hand, procedure: string, input: Json, signal: AbortSignal): Promise<{ readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }>
+  call(by: Hand, procedure: string, input: Json, signal: AbortSignal): Promise<Answer>
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
 }
+
+export type HomeProcedure = (from: MachineId, input: Json, signal: AbortSignal) => Promise<Answer>
+
+export type HomeServes = Readonly<Record<string, HomeProcedure>>
+
+export type ToHome = { request(procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> }
+
+export type FarLink = ToHome & { readonly served: Promise<void> }
 
 export type LinkCredential = { line(): string; proves(said: Uint8Array): boolean }
 
@@ -49,18 +59,29 @@ type ToFar =
   | { readonly kind: "cancel"; readonly id: string }
   | { readonly kind: "ping" }
   | { readonly kind: "from"; readonly revision: number }
+  | { readonly kind: "answer"; readonly id: string; readonly value: Json }
+  | { readonly kind: "failed"; readonly id: string; readonly why: string }
+  | { readonly kind: "take"; readonly id: string }
 
 type FromFar =
   | { readonly kind: "answer"; readonly id: string; readonly value: Json }
   | { readonly kind: "failed"; readonly id: string; readonly why: string }
   | { readonly kind: "pong" }
   | { readonly kind: "frame"; readonly revision: number; readonly body: Json }
+  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json }
+  | { readonly kind: "cancel"; readonly id: string }
+  | { readonly kind: "bulk"; readonly id: string }
+
+type FarCall = Extract<FromFar, { kind: "call" }>
 
 const toFar = union<ToFar>({
   call: { id: text, procedure: text, input: json, person: flag },
   cancel: { id: text },
   ping: {},
   from: { revision: whole },
+  answer: { id: text, value: json },
+  failed: { id: text, why: text },
+  take: { id: text },
 })
 
 const fromFar = union<FromFar>({
@@ -68,11 +89,18 @@ const fromFar = union<FromFar>({
   failed: { id: text, why: text },
   pong: {},
   frame: { revision: whole, body: json },
+  call: { id: text, procedure: text, input: json },
+  cancel: { id: text },
+  bulk: { id: text },
 })
 
 const encoder = new TextEncoder()
 
 const encoded = (message: ToFar | FromFar): Uint8Array => encoder.encode(`${JSON.stringify(message)}\n`)
+
+const answerLine = (id: string, answer: Answer): Uint8Array => encoded(answer.kind === "answered" ? { kind: "answer", id, value: answer.value } : { kind: "failed", id, why: answer.why })
+
+const whyThrown = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const PING = encoded({ kind: "ping" })
 const PONG = encoded({ kind: "pong" })
@@ -154,9 +182,61 @@ export const handedLinkCredential = (line: string): LinkCredential | null => (CR
 
 type Pending = { readonly procedure: string; readonly line: Uint8Array; readonly settle: (answer: Forwarded) => void }
 
+type Kept =
+  | { readonly kind: "running"; readonly stop: AbortController }
+  | { readonly kind: "done"; readonly line: Uint8Array }
+
+type Answers = { start(id: string, run: (signal: AbortSignal) => Promise<Answer>, reply: (line: Uint8Array) => void): void; done(id: string): Uint8Array | null; known(id: string): boolean; cancel(id: string): void; stop(): void }
+
+const answers = (): Answers => {
+  const calls = new Map<string, Kept>()
+  const done: string[] = []
+  const finish = (id: string, stop: AbortController, answer: Answer, reply: (line: Uint8Array) => void): void => {
+    const kept = calls.get(id)
+    if (stop.signal.aborted || kept === undefined || kept.kind !== "running") return
+    const line = answerLine(id, answer)
+    calls.set(id, { kind: "done", line })
+    done.push(id)
+    for (const old of done.splice(0, Math.max(0, done.length - KEPT))) calls.delete(old)
+    reply(line)
+  }
+  return {
+    start: (id, run, reply) => {
+      const stop = new AbortController()
+      calls.set(id, { kind: "running", stop })
+      run(stop.signal).then(
+        (answer) => finish(id, stop, answer, reply),
+        (error: unknown) => finish(id, stop, { kind: "failed", why: whyThrown(error) }, reply),
+      )
+    },
+    done: (id) => {
+      const kept = calls.get(id)
+      return kept?.kind === "done" ? kept.line : null
+    },
+    known: (id) => calls.has(id),
+    cancel: (id) => {
+      const kept = calls.get(id)
+      if (kept?.kind !== "running") return
+      calls.delete(id)
+      kept.stop.abort()
+    },
+    stop: () => {
+      for (const kept of calls.values()) {
+        if (kept.kind === "running") kept.stop.abort()
+      }
+      calls.clear()
+    },
+  }
+}
+
+const isCall = (id: string) => (message: FromFar | null): message is FarCall => message?.kind === "call" && message.id === id
+
 type Wire = { readonly channel: Channel; readonly reader: ReadableStreamDefaultReader<Uint8Array>; readonly said: Lines; spoke: boolean }
 
-export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Link => {
+export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Link =>
+  linkServing(machine, pipe, credential, {}, world, report, life)
+
+export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCredential, serves: HomeServes, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Link => {
   const { clock, ids } = world
   const proof = encoder.encode(`${credential.line()}\n`)
   const stoppedWhy = `the link to ${machine} was stopped`
@@ -298,6 +378,76 @@ export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential,
     for (const call of pending.values()) sendOn(on, call.line)
   }
 
+  const farCalls = answers()
+  const servedNames = Object.keys(serves)
+  const notServed = (procedure: string): string => `Home serves no ${procedure} over its link to ${machine}: it serves ${servedNames.length === 0 ? "nothing" : servedNames.join(", ")}`
+
+  const answerOverBulk = async (line: Uint8Array): Promise<void> => {
+    const opened = await pipe.open(machine, "bulk", life).catch(() => null)
+    if (opened === null || opened.kind !== "opened") return
+    const reader = opened.channel.incoming.getReader()
+    await opened.channel.outgoing.send(proof)
+    await opened.channel.outgoing.send(line)
+    letGo(opened.channel, reader, report, `a bulk lane to ${machine}`)
+  }
+
+  const reply = (line: Uint8Array): void => {
+    if (line.length >= BULK_AT) void answerOverBulk(line).catch(owned(report, `a large answer to ${machine} could not be sent`))
+    else if (wire !== null && wire.spoke) sendOn(wire, line)
+  }
+
+  const farCallIn = (message: FarCall): void => {
+    const kept = farCalls.done(message.id)
+    if (kept !== null) {
+      reply(kept)
+      return
+    }
+    if (farCalls.known(message.id)) return
+    const procedure = Object.hasOwn(serves, message.procedure) ? serves[message.procedure] : undefined
+    farCalls.start(message.id, (signal) => (procedure === undefined ? Promise.resolve({ kind: "failed", why: notServed(message.procedure) } as const) : procedure(machine, message.input, signal)), reply)
+  }
+
+  const pull = async (id: string): Promise<void> => {
+    const opened = await pipe.open(machine, "bulk", life).catch(() => null)
+    if (opened === null || opened.kind !== "opened") return
+    const { channel } = opened
+    const reader = channel.incoming.getReader()
+    const onAbort = (): void => letGo(channel, reader, report, `a bulk lane to ${machine}`)
+    life.addEventListener("abort", onAbort, { once: true })
+    const said = lines()
+    let call: FarCall | null = null
+    try {
+      await channel.outgoing.send(proof)
+      await channel.outgoing.send(encoded({ kind: "take", id }))
+      let bytes = await readOr(reader)
+      while (bytes !== null && call === null) {
+        call = said.push(bytes).map((each) => parsed(fromFar, each)).find(isCall(id)) ?? null
+        bytes = call === null ? await readOr(reader) : null
+      }
+    } finally {
+      life.removeEventListener("abort", onAbort)
+    }
+    letGo(channel, reader, report, `a bulk lane to ${machine}`)
+    if (call !== null && !life.aborted) farCallIn(call)
+  }
+
+  const farBulkIn = (id: string): void => {
+    const kept = farCalls.done(id)
+    if (kept !== null) reply(kept)
+    else if (!farCalls.known(id)) void pull(id).catch(owned(report, `a large call from ${machine} could not be taken`))
+  }
+
+  const heardOne = (message: FromFar): void => {
+    if (message.kind === "answer" || message.kind === "failed") {
+      const call = pending.get(message.id)
+      pending.delete(message.id)
+      if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value } : fault(call.procedure, message.why, null))
+    }
+    if (message.kind === "call") farCallIn(message)
+    if (message.kind === "cancel") farCalls.cancel(message.id)
+    if (message.kind === "bulk") farBulkIn(message.id)
+  }
+
   const heard = (on: Wire, bytes: Uint8Array): void => {
     if (on !== wire) return
     heardAt = clock.now()
@@ -305,11 +455,7 @@ export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential,
     if (!on.spoke) connected(on)
     for (const line of on.said.push(bytes)) {
       const message = parsed(fromFar, line)
-      if (message !== null && (message.kind === "answer" || message.kind === "failed")) {
-        const call = pending.get(message.id)
-        pending.delete(message.id)
-        if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value } : fault(call.procedure, message.why, null))
-      }
+      if (message !== null) heardOne(message)
     }
     schedule()
   }
@@ -470,6 +616,7 @@ export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential,
     wire = null
     if (was !== null) letGo(was.channel, was.reader, report, lane)
     faultAll(stoppedWhy, null)
+    farCalls.stop()
     watchers.clear()
     awayWatchers.clear()
   }
@@ -500,21 +647,124 @@ export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential,
   }
 }
 
-type Kept =
+type Running =
   | { readonly kind: "running"; readonly waiting: Set<Outgoing>; readonly stop: AbortController }
   | { readonly kind: "done"; readonly line: Uint8Array }
 
-export const serveLink = async (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock">, report: Report, life: AbortSignal): Promise<void> => {
-  const { clock } = world
-  const calls = new Map<string, Kept>()
+type Upward = { readonly procedure: string; readonly line: Uint8Array; readonly large: boolean; readonly settle: (answer: Forwarded) => void }
+
+type Answering = { readonly served: Promise<void>; request(id: string, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> }
+
+const nextTryAfter = (lostAt: number, now: number): number => {
+  let at = lostAt
+  let tries = 0
+  while (at <= now) {
+    at += redialAfter(tries)
+    tries += 1
+  }
+  return at
+}
+
+const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, clock: World["clock"], report: Report, life: AbortSignal): Answering => {
+  const calls = new Map<string, Running>()
   const done: string[] = []
   const lanes = new Set<Promise<void>>()
   const machineHand: Hand = { kind: "machine", machine: from }
+  const upward = new Map<string, Upward>()
+  const unsentCancels: string[] = []
+  const stoppedWhy = "the link from Home was stopped"
+  let control: Outgoing | null = null
+  let lostAt = clock.now()
+  let gone: unknown = null
 
-  const finish = (id: string, stop: AbortController, answered: { readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }): void => {
+  const upFault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine: from, procedure, reason, waitMs } })
+
+  const unreachable = (procedure: string): Forwarded => upFault(procedure, `Home is unreachable: it has not reached this machine since ${stamp(lostAt)}`, nextTryAfter(lostAt, clock.now()) - clock.now())
+
+  const faultUpward = (answer: (procedure: string) => Forwarded): void => {
+    const waiting = [...upward.values()]
+    upward.clear()
+    for (const call of waiting) call.settle(answer(call.procedure))
+  }
+
+  const sendUp = (bytes: Uint8Array): void => {
+    if (control !== null) void control.send(bytes).catch(owned(report, `a call to Home could not be sent`))
+  }
+
+  const announce = (id: string, call: Upward): void => sendUp(call.large ? encoded({ kind: "bulk", id }) : call.line)
+
+  const disarmGone = (): void => {
+    if (gone !== null) clock.clearTimeout(gone)
+    gone = null
+  }
+
+  const armGone = (): void => {
+    if (gone !== null) return
+    gone = clock.setTimeout(() => {
+      gone = null
+      if (control === null) faultUpward(unreachable)
+    }, lostAt + PING_WAIT_MS - clock.now())
+  }
+
+  const homeReached = (near: Outgoing): void => {
+    control = near
+    disarmGone()
+    for (const id of unsentCancels.splice(0)) sendUp(encoded({ kind: "cancel", id }))
+    for (const [id, call] of upward) announce(id, call)
+  }
+
+  const homeLost = (near: Outgoing): void => {
+    if (control !== near) return
+    control = null
+    lostAt = clock.now()
+    if (upward.size > 0) armGone()
+  }
+
+  const answeredUp = (message: Extract<ToFar, { kind: "answer" | "failed" }>): void => {
+    const call = upward.get(message.id)
+    upward.delete(message.id)
+    if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value } : upFault(call.procedure, message.why, null))
+  }
+
+  const taken = (id: string, near: Outgoing): boolean => {
+    const call = upward.get(id)
+    if (call === undefined) return false
+    void near.send(call.line).catch(owned(report, `a large call to Home could not be sent`))
+    return true
+  }
+
+  const request = (id: string, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> => {
+    if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
+    if (life.aborted) return Promise.resolve(upFault(procedure, stoppedWhy, null))
+    if (control === null && clock.now() >= lostAt + PING_WAIT_MS) return Promise.resolve(unreachable(procedure))
+    const line = encoded({ kind: "call", id, procedure, input })
+    return new Promise<Forwarded>((resolve, reject) => {
+      const onAbort = (): void => {
+        if (!upward.delete(id)) return
+        if (control !== null) sendUp(encoded({ kind: "cancel", id }))
+        else unsentCancels.push(id)
+        reject(signal?.reason)
+      }
+      const call: Upward = {
+        procedure,
+        line,
+        large: line.length >= BULK_AT,
+        settle: (answer) => {
+          signal?.removeEventListener("abort", onAbort)
+          resolve(answer)
+        },
+      }
+      upward.set(id, call)
+      signal?.addEventListener("abort", onAbort, { once: true })
+      if (control !== null) announce(id, call)
+      else armGone()
+    })
+  }
+
+  const finish = (id: string, stop: AbortController, answered: Answer): void => {
     const kept = calls.get(id)
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running") return
-    const line = encoded(answered.kind === "answered" ? { kind: "answer", id, value: answered.value } : { kind: "failed", id, why: answered.why })
+    const line = answerLine(id, answered)
     calls.set(id, { kind: "done", line })
     done.push(id)
     for (const old of done.splice(0, Math.max(0, done.length - KEPT))) calls.delete(old)
@@ -536,7 +786,7 @@ export const serveLink = async (ends: FarEnds, from: MachineId, credential: Link
     const by = message.person ? ({ kind: "person" } as const) : machineHand
     served.call(by, message.procedure, message.input, stop.signal).then(
       (answered) => finish(message.id, stop, answered),
-      (error: unknown) => finish(message.id, stop, { kind: "failed", why: error instanceof Error ? error.message : String(error) }),
+      (error: unknown) => finish(message.id, stop, { kind: "failed", why: whyThrown(error) }),
     )
   }
 
@@ -568,6 +818,7 @@ export const serveLink = async (ends: FarEnds, from: MachineId, credential: Link
         proved = credential.proves(encoder.encode(line))
         clock.clearTimeout(proving)
         proving = null
+        if (proved && lane === "control") homeReached(channel.outgoing)
         return proved
       }
       const message = parsed(toFar, line)
@@ -582,6 +833,8 @@ export const serveLink = async (ends: FarEnds, from: MachineId, credential: Link
       if (message.kind === "ping") void channel.outgoing.send(PONG).catch(owned(report, `a pong to ${from} could not be sent`))
       if (message.kind === "call") callIn(message, channel.outgoing)
       if (message.kind === "cancel") cancelIn(message.id)
+      if (message.kind === "answer" || message.kind === "failed") answeredUp(message)
+      if (message.kind === "take") return taken(message.id, channel.outgoing)
       return true
     }
     let bytes = await readOr(reader)
@@ -593,29 +846,45 @@ export const serveLink = async (ends: FarEnds, from: MachineId, credential: Link
     if (proving !== null) clock.clearTimeout(proving)
     life.removeEventListener("abort", end)
     streaming.abort()
+    homeLost(channel.outgoing)
     for (const kept of calls.values()) {
       if (kept.kind === "running") kept.waiting.delete(channel.outgoing)
     }
     letGo(channel, reader, report, `a ${lane} lane from ${from}`)
   }
 
-  const reader = ends.getReader()
-  const stopAll = (): void => {
-    void reader.cancel().catch(owned(report, `the lanes from ${from} would not stop`))
-    for (const kept of calls.values()) {
-      if (kept.kind === "running") kept.stop.abort()
+  const serving = async (): Promise<void> => {
+    const reader = ends.getReader()
+    const stopAll = (): void => {
+      void reader.cancel().catch(owned(report, `the lanes from ${from} would not stop`))
+      for (const kept of calls.values()) {
+        if (kept.kind === "running") kept.stop.abort()
+      }
+      calls.clear()
+      disarmGone()
+      control = null
+      faultUpward((procedure) => upFault(procedure, stoppedWhy, null))
     }
-    calls.clear()
+    life.addEventListener("abort", stopAll, { once: true })
+    if (life.aborted) stopAll()
+    let next = await reader.read().catch(() => ({ done: true, value: undefined }) as const)
+    while (!next.done) {
+      const answered = answerLane(next.value)
+      lanes.add(answered)
+      void answered.finally(() => lanes.delete(answered)).catch(owned(report, `a lane from ${from} failed`))
+      next = await reader.read().catch(() => ({ done: true, value: undefined }) as const)
+    }
+    await Promise.all([...lanes])
+    life.removeEventListener("abort", stopAll)
   }
-  life.addEventListener("abort", stopAll, { once: true })
-  if (life.aborted) stopAll()
-  let next = await reader.read().catch(() => ({ done: true, value: undefined }) as const)
-  while (!next.done) {
-    const answered = answerLane(next.value)
-    lanes.add(answered)
-    void answered.finally(() => lanes.delete(answered)).catch(owned(report, `a lane from ${from} failed`))
-    next = await reader.read().catch(() => ({ done: true, value: undefined }) as const)
-  }
-  await Promise.all([...lanes])
-  life.removeEventListener("abort", stopAll)
+
+  return { served: serving(), request }
+}
+
+export const serveLink = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock">, report: Report, life: AbortSignal): Promise<void> =>
+  answering(ends, from, credential, served, world.clock, report, life).served
+
+export const farLink = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): FarLink => {
+  const answered = answering(ends, from, credential, served, world.clock, report, life)
+  return { served: answered.served, request: (procedure, input, signal) => answered.request(world.ids.mint(), procedure, input, signal) }
 }

@@ -4,7 +4,7 @@ import type { Hand } from "../../../../packages/protocol/src/answer"
 import type { Json } from "../../../../packages/protocol/src/decode"
 import { TendyId } from "../../../../packages/protocol/src/ids"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
-import type { Lane, Pipe } from "../../../../packages/pipe/src/index"
+import type { Lane, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import {
@@ -15,17 +15,23 @@ import {
   PROOF_LINE_MAX,
   PROVE_WAIT_MS,
   REDIAL_MS,
+  farLink,
   handedLinkCredential,
   link,
+  linkServing,
   mintLinkCredential,
   serveLink,
+  type Answer,
   type Away,
   type Forwarded,
   type Frame,
+  type HomeProcedure,
+  type HomeServes,
   type Link,
   type LinkCredential,
   type LinkState,
   type Served,
+  type ToHome,
 } from "./index"
 
 const devbox = parseMachineId("devbox") as MachineId
@@ -570,5 +576,305 @@ describe("stopping", () => {
     life.abort()
     const answer = await large
     expect(answer.kind).toBe("fault")
+  })
+})
+
+type HomeHeard = { readonly from: MachineId; readonly procedure: string; readonly input: Json }
+
+type HomeEnd = {
+  readonly serves: HomeServes
+  readonly heard: HomeHeard[]
+  readonly aborted: string[]
+  readonly written: Json[]
+  release(procedure: string, value: Json): void
+}
+
+const homeEnd = (): HomeEnd => {
+  const heard: HomeHeard[] = []
+  const aborted: string[] = []
+  const written: Json[] = []
+  const held = new Map<string, (value: Json) => void>()
+  const hold = (procedure: string): Promise<Json> => new Promise<Json>((resolve) => held.set(procedure, resolve))
+  const heardAs = (procedure: string, answer: (input: Json) => Promise<Answer>): HomeProcedure => async (from, input, signal) => {
+    heard.push({ from, procedure, input })
+    signal.addEventListener("abort", () => aborted.push(procedure), { once: true })
+    return answer(input)
+  }
+  return {
+    serves: {
+      echo: heardAs("echo", async (input) => ({ kind: "answered", value: input })),
+      fail: heardAs("fail", async () => ({ kind: "failed", why: "the shelf is full" })),
+      slow: heardAs("slow", async () => ({ kind: "answered", value: await hold("slow") })),
+      big: heardAs("big", async () => ({ kind: "answered", value: "y".repeat(BULK_AT) })),
+      write: heardAs("write", async (input) => {
+        await hold("write")
+        written.push(input)
+        return { kind: "answered", value: written.length }
+      }),
+    },
+    heard,
+    aborted,
+    written,
+    release: (procedure, value) => {
+      held.get(procedure)?.(value)
+      held.delete(procedure)
+    },
+  }
+}
+
+type UpBench = {
+  readonly clock: ManualClock
+  readonly fake: FakePipe
+  readonly pipe: Counted
+  readonly home: HomeEnd
+  readonly near: Link
+  readonly toHome: ToHome
+  readonly life: AbortController
+}
+
+const upBench = async (setUp: (fake: FakePipe) => void): Promise<UpBench> => {
+  const clock = manualClock(FAKE_START)
+  const fake = fakePipe()
+  const pipe = counted(fake)
+  const credential = mintLinkCredential({ random: seededRandom(13n) })
+  const home = homeEnd()
+  const life = new AbortController()
+  const toHome = farLink(fake.serve(devbox), laptop, credential, far().served, { clock, ids: seqIds() }, report, life.signal)
+  setUp(fake)
+  const near = linkServing(devbox, pipe, credential, home.serves, { clock, ids: seqIds() }, report, life.signal)
+  await settle()
+  return { clock, fake, pipe, home, near, toHome, life }
+}
+
+const upAnd = (): Promise<UpBench> => upBench(() => undefined)
+
+const homeFault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine: laptop, procedure, reason, waitMs } })
+
+const unreachableSince = (at: number): string => `Home is unreachable: it has not reached this machine since ${new Date(at).toISOString()}`
+
+describe("a call from the far side to Home", () => {
+  test("is answered by the procedure Home serves under that name, which is given the link's machine", async () => {
+    const { home, toHome } = await upAnd()
+    expect(await toHome.request("echo", "hello", null)).toEqual(answered("hello"))
+    expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: "hello" }])
+  })
+
+  test("a refusal crosses naming Home, the procedure and the reason, with no wait", async () => {
+    const { toHome } = await upAnd()
+    expect(await toHome.request("fail", null, null)).toEqual(homeFault("fail", "the shelf is full", null))
+  })
+
+  test("a name Home does not serve is refused in words, naming what it serves", async () => {
+    const { home, toHome } = await upAnd()
+    expect(await toHome.request("tools.burn", null, null)).toEqual(homeFault("tools.burn", "Home serves no tools.burn over its link to devbox: it serves echo, fail, slow, big, write", null))
+    expect(home.heard).toEqual([])
+  })
+
+  test("a link made with nothing to serve refuses every name in words", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(14n) })
+    const life = new AbortController()
+    const toHome = farLink(fake.serve(devbox), laptop, credential, far().served, { clock, ids: seqIds() }, report, life.signal)
+    link(devbox, fake, credential, { clock, ids: seqIds() }, report, life.signal)
+    await settle()
+    expect(await toHome.request("tools.call", null, null)).toEqual(homeFault("tools.call", "Home serves no tools.call over its link to devbox: it serves nothing", null))
+    life.abort()
+  })
+
+  test("a cancel its caller sends reaches the running procedure, and the link stays up", async () => {
+    const { clock, near, home, toHome } = await upAnd()
+    const caller = new AbortController()
+    const asked = toHome.request("slow", null, caller.signal)
+    await settle()
+    caller.abort()
+    expect(await settled(asked)).toEqual({ kind: "rejected" })
+    await settle()
+    expect(home.aborted).toEqual(["slow"])
+    await pass(clock, 2 * PING_LIMIT_MS)
+    expect(near.state().kind).toBe("connected")
+    expect(await toHome.request("echo", "still", null)).toEqual(answered("still"))
+  })
+
+  test("a large input travels on the bulk lane, and a small call is answered meanwhile", async () => {
+    const { pipe, home, toHome } = await upAnd()
+    const large = toHome.request("slow", "x".repeat(BULK_AT), null)
+    await settle()
+    expect(pipe.opens("bulk")).toBe(1)
+    expect(home.heard.map((each) => each.input)).toEqual(["x".repeat(BULK_AT)])
+    expect(await toHome.request("echo", "small", null)).toEqual(answered("small"))
+    expect((await settled(large)).kind).toBe("waiting")
+    home.release("slow", "large done")
+    expect(await large).toEqual(answered("large done"))
+  })
+
+  test("a large answer travels on the bulk lane", async () => {
+    const { pipe, toHome } = await upAnd()
+    expect(await toHome.request("big", null, null)).toEqual(answered("y".repeat(BULK_AT)))
+    expect(pipe.opens("bulk")).toBe(1)
+  })
+
+  test("a large call its caller drops is cancelled at Home", async () => {
+    const { home, toHome } = await upAnd()
+    const caller = new AbortController()
+    const large = toHome.request("slow", "x".repeat(BULK_AT), caller.signal)
+    await settle()
+    caller.abort()
+    expect(await settled(large)).toEqual({ kind: "rejected" })
+    await settle()
+    expect(home.aborted).toEqual(["slow"])
+  })
+
+  test("a call made while the link is down is sent once Home dials back, and answered", async () => {
+    const { clock, fake, home, toHome } = await upAnd()
+    fake.refuse(devbox, { kind: "unreachable" })
+    fake.cut(devbox)
+    await settle()
+    const asked = toHome.request("echo", "later", null)
+    await settle()
+    expect((await settled(asked)).kind).toBe("waiting")
+    fake.admit(devbox)
+    await pass(clock, REDIAL_MS[0] ?? 0)
+    expect(await asked).toEqual(answered("later"))
+    expect(home.heard).toHaveLength(1)
+  })
+
+  test("once Home has been gone a ping's wait, a waiting call and every new one is answered naming Home unreachable and when it tries again", async () => {
+    const { clock, fake, home, toHome } = await upAnd()
+    fake.refuse(devbox, { kind: "unreachable" })
+    const lost = clock.now()
+    fake.cut(devbox)
+    await settle()
+    const waiting = toHome.request("echo", "waits", null)
+    await pass(clock, PING_WAIT_MS - 1_000)
+    expect((await settled(waiting)).kind).toBe("waiting")
+    await pass(clock, 1_000)
+    expect(await waiting).toEqual(homeFault("echo", unreachableSince(lost), 16_000))
+    expect(await toHome.request("fail", null, null)).toEqual(homeFault("fail", unreachableSince(lost), 16_000))
+    await pass(clock, 3_000)
+    expect(await toHome.request("echo", null, null)).toEqual(homeFault("echo", unreachableSince(lost), 13_000))
+    expect(home.heard).toEqual([])
+  })
+
+  test("a call resent after a redial runs once at Home", async () => {
+    const { fake, pipe, home, toHome } = await upAnd()
+    const asked = toHome.request("slow", "once", null)
+    await settle()
+    fake.cut(devbox)
+    await settle()
+    expect(pipe.opens("control")).toBe(2)
+    home.release("slow", "ran")
+    expect(await asked).toEqual(answered("ran"))
+    expect(home.heard.map((each) => each.procedure)).toEqual(["slow"])
+  })
+
+  test("a write Home finished while its answer was lost is answered from what Home kept, and lands once", async () => {
+    const { fake, home, toHome } = await upAnd()
+    const asked = toHome.request("write", "the shelf item", null)
+    await settle()
+    fake.stall(devbox)
+    home.release("write", null)
+    await settle()
+    fake.cut(devbox)
+    await settle()
+    fake.flow(devbox)
+    await settle()
+    expect(await asked).toEqual(answered(1))
+    expect(home.written).toEqual(["the shelf item"])
+    expect(home.heard).toHaveLength(1)
+  })
+
+  test("stopping answers every waiting call and leaves no timer armed", async () => {
+    const { clock, fake, home, toHome, life } = await upAnd()
+    const running = toHome.request("slow", null, null)
+    await settle()
+    fake.refuse(devbox, { kind: "unreachable" })
+    fake.cut(devbox)
+    await settle()
+    const waiting = toHome.request("echo", null, null)
+    await settle()
+    life.abort()
+    await settle()
+    expect(await running).toEqual(homeFault("slow", "the link from Home was stopped", null))
+    expect(await waiting).toEqual(homeFault("echo", "the link from Home was stopped", null))
+    expect(await toHome.request("echo", null, null)).toEqual(homeFault("echo", "the link from Home was stopped", null))
+    expect(home.aborted).toEqual(["slow"])
+    expect(clock.pending()).toEqual([])
+  })
+})
+
+type RawFar = { send(message: Json): Promise<void>; readonly heard: Json[] }
+
+const rawFar = (fake: FakePipe): RawFar => {
+  const heard: Json[] = []
+  let control: Outgoing | null = null
+  const ready = Promise.withResolvers<void>()
+  void (async () => {
+    const lanes = fake.serve(devbox).getReader()
+    const first = await lanes.read()
+    if (first.done) return
+    control = first.value.channel.outgoing
+    ready.resolve()
+    const reader = first.value.channel.incoming.getReader()
+    const decoder = new TextDecoder()
+    let held = ""
+    let proofSkipped = false
+    let bytes = await reader.read()
+    while (!bytes.done) {
+      held += decoder.decode(bytes.value, { stream: true })
+      const whole = held.split("\n")
+      held = whole.pop() ?? ""
+      for (const line of whole.slice(proofSkipped ? 0 : 1)) heard.push(JSON.parse(line) as Json)
+      proofSkipped ||= whole.length > 0
+      bytes = await reader.read()
+    }
+  })()
+  return {
+    send: async (message) => {
+      await ready.promise
+      await control?.send(encoder.encode(`${JSON.stringify(message)}\n`))
+    },
+    heard,
+  }
+}
+
+describe("who Home hears a far call from", () => {
+  test("a frame cannot name another machine: Home gives the procedure the link's machine, and a frame with a field of its own is not run", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(15n) })
+    const home = homeEnd()
+    const life = new AbortController()
+    const stub = rawFar(fake)
+    linkServing(devbox, fake, credential, home.serves, { clock, ids: seqIds() }, report, life.signal)
+    await stub.send({ kind: "pong" })
+    const claims = { machine: "vm", by: { kind: "machine", machine: "vm" } }
+    await stub.send({ kind: "call", id: "c-1", procedure: "echo", input: claims })
+    await stub.send({ kind: "call", id: "c-2", procedure: "echo", input: null, machine: "vm" })
+    await settle()
+    expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: claims }])
+    expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([{ kind: "answer", id: "c-1", value: claims }])
+    life.abort()
+  })
+
+  test("Home answers a call it already ran from what it kept, for the last 4096 far calls and no more", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(16n) })
+    const home = homeEnd()
+    const life = new AbortController()
+    const stub = rawFar(fake)
+    linkServing(devbox, fake, credential, home.serves, { clock, ids: seqIds() }, report, life.signal)
+    await stub.send({ kind: "pong" })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first" })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first" })
+    await settle()
+    expect(home.heard).toHaveLength(1)
+    for (let at = 0; at < 4096; at += 1) await stub.send({ kind: "call", id: `c-${at}`, procedure: "echo", input: at })
+    await settle()
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first" })
+    await settle()
+    expect(home.heard.filter((each) => each.input === "first")).toHaveLength(2)
+    life.abort()
   })
 })

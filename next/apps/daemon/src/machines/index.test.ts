@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { mintLinkCredential, serveLink, type Served } from "../link/index"
-import { linksOn } from "./index"
+import { farLink, mintLinkCredential, serveLink, type Served } from "../link/index"
+import { linksOn, linksServing } from "./index"
 
 const devbox = "devbox" as MachineId
 const vm = "vm" as MachineId
@@ -81,6 +81,24 @@ describe("the links this daemon holds, one per machine", () => {
     expect(links.get(devbox)).toBeNull()
     links.remove(devbox)
     expect(links.linked()).toEqual([])
+    life.abort()
+  })
+})
+
+describe("what Home serves to the machines it links", () => {
+  test("every link serves the one named set, and a call from a machine's far side is given that machine", async () => {
+    const clock = manualClock(FAKE_START)
+    const pipe = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(6n) })
+    const life = new AbortController()
+    const links = linksServing(credential, { "machines.who": async (from) => ({ kind: "answered", value: from }) }, { clock, ids: seqIds() }, report, life.signal)
+    const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal)
+    const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal)
+    links.add(devbox, pipe)
+    links.add(vm, pipe)
+    await settle()
+    expect(await fromDevbox.request("machines.who", null, null)).toEqual({ kind: "answered", value: devbox })
+    expect(await fromVm.request("machines.who", { machine: devbox }, null)).toEqual({ kind: "answered", value: vm })
     life.abort()
   })
 })

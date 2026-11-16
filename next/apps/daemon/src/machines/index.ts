@@ -1,6 +1,6 @@
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import type { MachineId, World } from "../../../../packages/world/src/index"
-import { link, type Link, type LinkCredential } from "../link/index"
+import { linkServing, type HomeServes, type Link, type LinkCredential } from "../link/index"
 import type { Report } from "../scope/task"
 
 export type Links = {
@@ -12,14 +12,16 @@ export type Links = {
 
 type Held = { readonly link: Link; readonly stop: AbortController }
 
-export const linksOn = (credential: LinkCredential, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Links => {
+export const linksOn = (credential: LinkCredential, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Links => linksServing(credential, {}, world, report, life)
+
+export const linksServing = (credential: LinkCredential, serves: HomeServes, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Links => {
   const held = new Map<MachineId, Held>()
   return {
     add: (machine, pipe) => {
       const found = held.get(machine)
       if (found !== undefined) return found.link
       const stop = new AbortController()
-      const added = link(machine, pipe, credential, world, report, AbortSignal.any([life, stop.signal]))
+      const added = linkServing(machine, pipe, credential, serves, world, report, AbortSignal.any([life, stop.signal]))
       held.set(machine, { link: added, stop })
       return added
     },
