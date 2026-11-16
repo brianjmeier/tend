@@ -53,11 +53,11 @@ modules it needs land.
    no code changes.
 
 As it stands: the harness composes the real daemon on the fake world, and
-1, 2, 5 and 6 are armed and pass. 3 waits on a far Tendy's call reaching
-it through Home and on a second daemon in the harness. 4 waits on the
-ruling on whether a supervisor asks the person (Open, below). 7 and 8 wait
-on listeners and kept boards (step 3). The run against two real daemons is
-step 4.
+1, 2, 5, 6 and 8 are armed and pass. 3 waits on a far Tendy's call
+reaching it through Home and on a second daemon in the harness. 4 waits on
+the ruling on whether a supervisor asks the person (Open, below). 7 waits
+on listeners and published values (step 3). The run against two real
+daemons is step 4.
 
 ## How it differs from the Rust map
 
@@ -493,6 +493,19 @@ mail and machines are composed into the daemon.
 | The ssh pipe | Never run against a real machine or gcloud: the sign-in phrases are the Rust adapter's list, matched on text gcloud prints. Who is on the other end of the lane socket is not checked, because Bun cannot read it: the owner-only folder and socket keep others out. The contract's quiet spell is lived through only by the fake. A gcloud still writing after ssh exits could lose its last words, and a sign-in fault would read as unreachable. The link sends its credential and the far daemon checks it, so the pipe carries none. |
 | `settings` | Any tool's action may read any declared secret: the pull request tool reads the token the GitHub tool declares. Given secrets are read from the store when the daemon opens and held in memory, so a file changed behind the daemon is not seen until it restarts, and a given secret that cannot be read stops the daemon at start, saying which. A Tendy on a linked machine reads that machine's own store, which nothing fills from the app, so its GitHub and Linear calls say the token is not given even when Home has it. The store on disk is a file per secret that only its owner reads, not the keychain. Which settings are Home-alone or garden-alone is passed in as two lists, because a declaration has no field for it yet. A tool no role picks has its settings unseen, because the registry lists roles, not tools. A secret is kept in the store before Tend records that it was given, so a failed record leaves a secret that works and shows as not given until it is kept again. A listed setting says where its value comes from (`from`), where it would come from without the garden's own choice (`above`), and its declared default; a setting only Home may hold, secrets among them, is listed at Home alone. A secret is given through `settings.secret`, the person's own; its words are in no answer, report or state file, only in the store. A reload whose settings are refused keeps the ones before it and reports the refusal. |
 
+## Step 3 as it stands
+
+| Landed | What it is | Proof |
+|---|---|---|
+| Kept boards (`next/apps/daemon/src/boards`) | The daemon keeps one board per Tendy, a part of the state document of its own (`boards/<tendy>`), and serves `boards.propose`, `boards.drop`, `boards.discard` and `boards.lock` to the app. Until a board is first written it is its role's starter; once written it is what the data carries, whatever the starter becomes. Home's board is Home's Tendy's board. A region may bind to a core `garden.*` source or to what a tool some loaded role picks publishes. One write per change, and the data stream brings it to the page. A board outlives a change of role and an end, comes back with a restore, and goes with a forget. On the wire `boards.keep` is gone: Keep is a mark on the page only, as the approved shell rules | The module's tests on the fakes, the daemon's tests through its socket (a data frame follows a lock with no new request; the board stands after a stop and a start), and `board-changed-by-proposal` armed |
+| The page's layout presses (`next/apps/app/src/board`, from `packages/gardens/src/board.tsx`) | A region with waiting proposals shows one row each (who proposed it, what it changes, Keep and Drop); a board with changes shows a strip counting them beside Discard and Lock layout. A refused change shows the daemon's reasons in the page's strip | The board's and the app's tests; walked on a real page against a throwaway daemon: a proposed region drawn in place, Keep, Drop, Discard, Lock layout, and the board unchanged after a daemon restart |
+| Dropping an added region (`next/packages/protocol/src/garden-board.ts`) | Found on the real page: dropping the proposal that adds a region left a later move of it waiting with no row to drop it from, and Lock layout refused naming a proposal id. Dropping a proposal now drops the later ones that move or remove a region nothing shows any more, and a refusal names a proposal by what it does ("The proposal that moves "extra" no longer applies") | The rule's tests, and the same walk again on the fixed code |
+
+| Module | Limit |
+|---|---|
+| Kept boards | Only the person changes a board, and only over the wire: the page has no way to make a proposal, and a Tendy or a role cannot propose yet. A board on another machine is refused, naming the machine. A board kept in a shape this version cannot read shows its role's starter, every change to it is refused in words, and nothing reports it. A lock is still refused while a proposal on a shown region no longer applies (the person drops it by its row). A garden cannot name a kept template as its board |
+| The page's layout presses | Keep marks are the page's own and are gone when the board is drawn afresh. Every act the view names now has a call; a new act added later falls through to the lock call until the chain names it |
+
 ## The app, slice by slice
 
 The page in `next/apps/app` today (`page.tsx`, `talk.tsx`, `tendies.tsx`) is
@@ -565,6 +578,12 @@ How each slice is checked against what Brian saw:
   the daemon keeps the whole record, the Archive tab lists it, and Restore
   and Delete work. A window or a sweep would be added on top if Brian
   rules for one.
+- **Who proposes a board change.** The gardens goals say "Tendy or the
+  person proposes a change"; the old tree let a Tendy propose for its own
+  garden and those inside it, and a role for the Tendies it holds. Built
+  so far: the person only, over the wire. Leaned and not yet put to
+  Brian: a Tendy proposes for its own board through a tool action, and
+  the person locks.
 - **Whose listeners run.** In the SDK's bench every loaded tool's listeners
   and published values run, whether or not a Tendy picked the tool. The
   runtime module decides whether a tool nobody holds stays quiet.
