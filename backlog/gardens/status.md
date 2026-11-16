@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 05:38. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 05:43. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -46,8 +46,16 @@ built, and most of boot.
     resting Tendy is left resting. Checked on a throwaway daemon, with
     a clean stop and with the daemon killed outright: each Builder that
     was mid-turn was told once, in the order their turns started.
-- **Running now:** nothing. Next is the build named on the daemon's
-  health and the grouped log readable from the app.
+  - Two real daemons on this Mac now prove the ruling "Home runs every
+    Tendy's tool calls" with real processes: a Builder on the second
+    daemon shelves an item through its program, Home runs the call, a
+    Builder on Home reads it, and only Home keeps the shelf. Before it
+    was proven over a fake pipe only.
+- **Running now:** one builder. Each daemon will say which build it
+  runs, Home will name a linked machine's build and log it when the
+  two differ, and one call will read a daemon's start phases and
+  grouped log. This is so a devbox run cannot fail on two checkouts
+  nobody can tell apart.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -372,7 +380,8 @@ part built, `[ ]` is not started.
 - [x] A Tendy cut off by a restart carries on when the daemon is back
 - [x] The guard that keeps a test daemon out of a folder it did not make
 - [x] The start in named phases and a stop that ends by a deadline
-- [ ] The build named on health, and the grouped log on the wire
+- [~] The build named on health, and the grouped log on the wire
+      (being built)
 - [ ] A new Home daemon taking over from a running one (after the
       acceptance run)
 - [x] A far Tendy's call through Home, and two daemons in the harness
