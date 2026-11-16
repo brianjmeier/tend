@@ -31,7 +31,7 @@ const callOf = (call: string): CallName => {
 describe("the Builder, the role a started Tendy wears to do a piece of work", () => {
   test("it loads with every tool of next/ through the real registry, as a role a started Tendy can wear", async () => {
     const code = await registry()
-    expect(code.roles().find((info) => info.id === BUILDER)).toMatchObject({ name: "Builder", base: true, pickable: true })
+    expect(code.roles().find((info) => info.id === BUILDER)).toMatchObject({ name: "Builder", pickable: true })
   })
 
   test("every call it picks is an action of a real tool", async () => {
@@ -68,10 +68,17 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(builder.worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
   })
 
+test("its delegating skill says what each place is for, and writes no flow into them", () => {
+    const words = (builder.skills.find((skill) => skill.name === "delegating")?.body ?? "").replace(/\s+/g, " ")
+    expect(words).toContain("Say where it starts. `inside` starts it in your own garden, for work it does for you alone. `beside` starts it next to you, in the garden you stand in, as a peer on the same project.")
+    const lower = words.toLowerCase()
+    expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
+  })
+
   test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {
     const g = garden({ tools: [tendyTool, messagesTool], roles: [gardener, builder] })
     const tend = g.wear("builder")
-    const started = await tend.call("tendy.start", { role: "builder", brief: "write the missing test" })
+    const started = await tend.call("tendy.start", { role: "builder", brief: "write the missing test", place: "inside" })
     const helper = g.record().starts.at(-1)!
     const name = g.roster.roster().entries.find((entry) => entry.id === helper.tendy)!.name
     const mailed = await tend.call("messages.mail", { to: name, body: "the test is in the shelf module" })

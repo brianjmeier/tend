@@ -1,4 +1,4 @@
-import { defineTool, done, getTendy, peersOf, refused, report, type Answer, type Json, type Roster, type RosterEntry, type Tend } from "tend"
+import { defineTool, done, getTendy, parsePlace, peersOf, placeWords, refused, report, type Answer, type Json, type Roster, type RosterEntry, type Tend } from "tend"
 
 const byName = (tend: Tend, answer: Answer): Answer => {
   if (answer.kind !== "done" || typeof answer.done.reached !== "string") return answer
@@ -20,10 +20,15 @@ export default defineTool({
   secrets: [],
   actions: {
     start: {
-      says: "Starts a Tendy in your own garden, wearing the role named, with the brief you give it.",
-      input: { role: "string", brief: "string" },
+      says: "Starts a Tendy wearing the role named, with the brief you give it, in the place you choose. inside starts it in your own garden: it works for you alone. beside starts it next to you in the garden you stand in: it is a peer on the same project.",
+      input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
-      call: async (tend, input) => (input.brief.trim() === "" ? refused("invalid", "a start needs a brief: say what the new Tendy should do") : tend.start(input.role, input.brief)),
+      call: async (tend, input) => {
+        const place = parsePlace(input.place)
+        if (place === null) return refused("invalid", placeWords(input.place))
+        if (input.brief.trim() === "") return refused("invalid", "a start needs a brief: say what the new Tendy should do")
+        return tend.start(input.role, input.brief, place)
+      },
     },
     handOff: {
       says: "Hands a piece of work to whoever wears the role you name: you name the role, never a Tendy, and Tend finds who wears it. When nobody wears it yet, the work waits and reaches the first Tendy that does. Give a short title, a brief that says what the work is for, and a report of what you found if you have one.",

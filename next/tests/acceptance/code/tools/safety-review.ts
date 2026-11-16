@@ -48,7 +48,7 @@ const waited = async (tend: Tend, check: string, reviewer: TendyId, until: numbe
 const review = async (tend: Tend, input: { readonly check: string; readonly call: string; readonly input: string; readonly helper: string }): Promise<Answer> => {
   if (tend.caller.kind !== "supervisor") return refused("denied", "safety-review.review is a supervisor's own")
   const until = tend.world.clock.now() + WAIT_MS
-  const started = valueOf(await tend.startOnce("reviewer", input.helper, BRIEF), "started", text)
+  const started = valueOf(await tend.startOnce("reviewer", input.helper, BRIEF, "inside"), "started", text)
   if (started.kind !== "value") return refusing(`No reviewer could be started, so the call is refused: ${started.kind === "refused" ? started.refusal.why : started.condition.waitsFor}`)
   const reviewer = started.value as TendyId
   const key = `${CHECK}${reviewer}`

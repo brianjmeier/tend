@@ -5,7 +5,7 @@ import { PERSON, agentSaid, callAs, eventually, homeTendy, mailFrom, role, start
 
 export const reviewerBesideIt: Scenario = {
   name: "reviewer-beside-it",
-  proves: "The Builder starts a Reviewer in its garden. They mail each other, and Home's list shows the Builder in its own words.",
+  proves: "The Builder starts a Reviewer beside itself. Home's list shows the two on one level, in the garden the Builder stands in; they mail each other, and the list shows the Builder in its own words.",
   needs: [
     "state/state",
     "state/boot",
@@ -32,13 +32,15 @@ export const reviewerBesideIt: Scenario = {
     program.play([{ kind: "say", text: "The change reads well." }])
     program.play([{ kind: "say", text: "Reviewed and ready to land." }])
 
-    const builder = await start(home, await homeTendy(home), "builder", "Make the checkout page load faster.", daemons.machine(0), PERSON)
+    const garden = await homeTendy(home)
+    const builder = await start(home, garden, "builder", "Make the checkout page load faster.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Built the faster checkout."))
 
-    expect(await callAs(home, builder, "crew.start", { role: "reviewer", brief: "Review the faster checkout." })).toMatchObject({ kind: "done" })
-    const started = await eventually(daemons, () => home.data(), (data) => data.tendies.some((tendy) => tendy.parent === builder))
-    const reviewer = started.tendies.find((tendy) => tendy.parent === builder)
-    expect(reviewer?.role).toBe(role("reviewer"))
+    expect(await callAs(home, builder, "crew.start", { role: "reviewer", brief: "Review the faster checkout.", place: "beside" })).toMatchObject({ kind: "done" })
+    const started = await eventually(daemons, () => home.data(), (data) => data.tendies.some((tendy) => tendy.role === role("reviewer")))
+    const reviewer = started.tendies.find((tendy) => tendy.role === role("reviewer"))
+    expect([reviewer?.parent, started.tendies.find((tendy) => tendy.id === builder)?.parent]).toEqual([garden, garden])
+    expect(started.tendies.some((tendy) => tendy.parent === builder)).toBe(false)
     if (reviewer === undefined) return
     await eventually(daemons, () => transcript(home, reviewer.id), (rows) => agentSaid(rows, "Reading the change."))
 

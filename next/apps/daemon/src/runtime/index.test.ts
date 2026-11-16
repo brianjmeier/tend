@@ -111,7 +111,7 @@ describe("the runtime's one call", () => {
 
   test("an action's own start reaches the roster as the calling Tendy's, and its mail goes out in that Tendy's hand", async () => {
     const { calls, starts } = await composed(new Map(), [])
-    const started = await calls.call(BUILDER, "crew.start", { role: "reviewer", brief: "look it over" })
+    const started = await calls.call(BUILDER, "crew.start", { role: "reviewer", brief: "look it over", place: "inside" })
     const mailed = await calls.call(BUILDER, "crew.mail", { to: "t-home", body: "hello" })
     expect([kindOf(started), starts, kindOf(mailed)]).toEqual(["done", [`${BUILDER} started reviewer under ${BUILDER}: look it over`], "done"])
     expect(valueOf(mailed)).toEqual({ mailed: { from: "tendy", to: "t-home" } })

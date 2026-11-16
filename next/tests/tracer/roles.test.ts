@@ -117,7 +117,7 @@ const ran = async (root: string): Promise<Seen> => {
     const unmatchedSaid = await turn("run `touch unmatched`")
     const asked = await turn('ask the person "Shall I go on?"')
     const token = await readFile(`${work}/token`, "utf8")
-    const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety", brief: "judge the garden" } })
+    const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety", brief: "judge the garden", place: "inside" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
     const builderStart = { role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local" }

@@ -27,6 +27,7 @@ On a pull request with the adr label, every push waits for the person: commit lo
 
 const DELEGATING = `Start a Tendy with \`tendy.start\` for each piece of work that should be seen as its own, naming the role that does it and a brief that says what the work is for. Do not use your program's own subagents for that work: their work runs where nobody sees or judges it.
 
+- Say where it starts. \`inside\` starts it in your own garden, for work it does for you alone. \`beside\` starts it next to you, in the garden you stand in, as a peer on the same project.
 - Name each Tendy by its name, as \`tendy.peers\` lists it, and write to it with \`messages.mail\`.
 - When you brief a Tendy whose work ends in a pull request, do not restate what happens to a pull request after it opens; write "open it as a draft".
 - When a brief passes on words the person typed to you, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.`

@@ -47,7 +47,7 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, base: true, pickable: role.supervises.length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.supervises.length === 0 })),
     tool: (id) => byTool.get(id) ?? null,
     action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
     listing: () => [],

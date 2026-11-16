@@ -38,7 +38,7 @@ export const builderBecomesFixer: Scenario = {
     const parent = await homeTendy(home)
     const builder = await start(home, parent, "builder", "Make the checkout page load faster.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Built the faster checkout."))
-    expect(await callAs(home, builder, "crew.start", { role: "reviewer", brief: "Review the faster checkout." })).toMatchObject({ kind: "done" })
+    expect(await callAs(home, builder, "crew.start", { role: "reviewer", brief: "Review the faster checkout.", place: "inside" })).toMatchObject({ kind: "done" })
     const started = await eventually(daemons, () => home.data(), (data) => data.tendies.some((tendy) => tendy.parent === builder))
     const reviewer = started.tendies.find((tendy) => tendy.parent === builder)?.id ?? null
     expect(reviewer).not.toBeNull()

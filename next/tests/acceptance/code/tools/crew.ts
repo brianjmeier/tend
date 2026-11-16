@@ -1,4 +1,4 @@
-import { defineTool, findTendy, refused } from "tend"
+import { defineTool, findTendy, parsePlace, placeWords, refused } from "tend"
 
 export default defineTool({
   id: "crew",
@@ -6,13 +6,16 @@ export default defineTool({
   secrets: [],
   actions: {
     start: {
-      says: "Starts a Tendy wearing a role in the caller's garden, with a brief.",
-      input: { role: "string", brief: "string" },
+      says: "Starts a Tendy wearing a role, with a brief: inside the caller's own garden, or beside the caller in the garden it stands in.",
+      input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.start(input.role, input.brief),
+      call: async (tend, input) => {
+        const place = parsePlace(input.place)
+        return place === null ? refused("invalid", placeWords(input.place)) : tend.start(input.role, input.brief, place)
+      },
     },
     mail: {
-      says: "Mails a Tendy in the caller's garden, named by its id or name.",
+      says: "Mails a Tendy the caller can see, named by its id or name.",
       input: { to: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => {

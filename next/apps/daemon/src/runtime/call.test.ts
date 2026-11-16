@@ -122,7 +122,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       },
       who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
       relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
-      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief) },
+      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief, "inside") },
       end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
       setting: {
         says: "Reads a setting.",
@@ -187,7 +187,7 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, base: true, pickable: role.supervises.length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.supervises.length === 0 })),
     tool: (id) => byTool.get(id) ?? null,
     action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
     listing: () => [],
@@ -479,7 +479,7 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor starts a helper its role lists, in the picker's garden and in Tend's hand, helping its role", async () => {
     const b = await bench(asIs)
-    const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees"))
+    const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees", "inside"))
     expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${HOME}, helping watch: fix what the watch sees`]])
   })
 
@@ -491,14 +491,14 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor's start of a role its role does not list is refused naming the list, and nothing starts", async () => {
     const b = await bench(asIs)
-    const answer = (await asSupervisor(b, (tend) => tend.start("builder", "build"))) as Answer
+    const answer = (await asSupervisor(b, (tend) => tend.start("builder", "build", "inside"))) as Answer
     expect([kindOf(answer), whyOf(answer), b.starts]).toEqual(["denied", "watch starts only the helpers its role lists, and builder is not one: it lists fixer", []])
   })
 
   test("a supervisor's start kept under a key starts once for that garden and that supervisor", async () => {
     const b = await bench(asIs)
-    const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it"))
-    const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it"))
+    const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
+    const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
     expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${HOME}/watch/for-the-builder`]])
   })
 
@@ -757,7 +757,7 @@ describe("startOnce", () => {
     const again = await call(after, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
     const other = await call(after, "probe.start", { key: "review-1", role: "watch", brief: "fix it" })
     expect([first, again, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), [`${BUILDER} started fixer under ${BUILDER}: fix it`]])
-    expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "review-1 already started t-started-1 wearing fixer; another role or brief takes another key"])
+    expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "review-1 already started t-started-1 wearing fixer inside; another role, brief or place takes another key"])
   })
 
   test("two starts under one key at once start one Tendy", async () => {

@@ -5,6 +5,7 @@ import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/inde
 import { RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
+import builder from "../builder/index"
 import fixer from "./index"
 
 const NEXT = resolve(import.meta.dir, "../..")
@@ -29,6 +30,7 @@ const PICKS = [
   "messages.mail",
   "messages.ask",
   "messages.withdraw",
+  "tendy.start",
   "tendy.peers",
 ]
 
@@ -49,7 +51,6 @@ const NOT_PICKED = [
   "board.add",
   "board.move",
   "board.remove",
-  "tendy.start",
   "tendy.handOff",
 ]
 
@@ -72,7 +73,7 @@ const said = (): string => fixing().replace(/\s+/g, " ")
 describe("the Fixer, the role a Tendy wears for one fix round on a pull request it is handed", () => {
   test("it loads with every tool of next/ through the real registry, as a role a started Tendy can wear", async () => {
     const code = await registry()
-    expect(code.roles().find((info) => info.id === FIXER)).toMatchObject({ name: "Fixer", base: true, pickable: true })
+    expect(code.roles().find((info) => info.id === FIXER)).toMatchObject({ name: "Fixer", pickable: true })
   })
 
   test("every call it picks is an action of a real tool", async () => {
@@ -84,7 +85,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect([...fixer.tools].map(String).sort()).toEqual([...PICKS].sort())
   })
 
-  test("it picks no merge rule, gate, review, merge, ready, draft, claim, board proposal, start or hand-off", () => {
+  test("it picks no merge rule, gate, review, merge, ready, draft, claim, board proposal or hand-off", () => {
     const picked: readonly string[] = fixer.tools
     expect(NOT_PICKED.filter((call) => picked.includes(call))).toEqual([])
   })
@@ -101,11 +102,24 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     ] as never)
   })
 
-  test("it has one skill, fixing, and the skill names only calls the role picks", () => {
+  test("it has two skills, fixing and delegating, and each names only calls the role picks", () => {
     const picked: readonly string[] = fixer.tools
-    expect(fixer.skills.map((skill) => String(skill.name))).toEqual(["fixing"])
-    expect([...fixing().matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))).toEqual([])
+    const unpicked = fixer.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
+    expect(unpicked).toEqual([["fixing", []], ["delegating", []]])
   })
+
+  test("it starts a Tendy with the Builder's own words about delegating", () => {
+    const delegating = (role: typeof fixer): string => role.skills.find((skill) => skill.name === "delegating")?.body ?? ""
+    expect(delegating(fixer)).toBe(delegating(builder))
+  })
+
+  test("its delegating skill says what each place is for, and writes no flow into them", () => {
+    const words = (fixer.skills.find((skill) => skill.name === "delegating")?.body ?? "").replace(/\s+/g, " ")
+    expect(words).toContain("Say where it starts. `inside` starts it in your own garden, for work it does for you alone. `beside` starts it next to you, in the garden you stand in, as a peer on the same project.")
+    const lower = words.toLowerCase()
+    expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
+  })
+
 })
 
 describe("the fixing skill's words", () => {

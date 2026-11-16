@@ -206,7 +206,7 @@ describe("the words of a check", () => {
 
   test("what each Tendy above the checked one was told comes under its own id, with its brief", async () => {
     const { g, planner } = bench()
-    await planner.start("planner", "Stack the plates.")
+    await planner.start("planner", "Stack the plates.", "inside")
     const child = g.tendOf(g.record().starts.at(-1)!.tendy)
     const { body } = await checking(g, child, "plate")
     expect(body).toContain("Stack the plates.")

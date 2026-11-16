@@ -60,7 +60,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
+import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource, type Work } from "../work"
 import type { Acted, HandedOff, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -69,7 +69,7 @@ import { helperStartWords, notAHelperWords, startersOf } from "../helpers"
 export type Drawn = { readonly by: Hand; readonly region: RegionId; readonly view: View }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
-export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly once: string | null }
+export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
 export type Closed = { readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
 export type Pushed = { readonly by: Hand; readonly push: Push }
@@ -290,13 +290,13 @@ export const garden = (planted: Planted): Garden => {
     return starters.length === 0 ? null : refused("denied", helperStartWords(role, starters))
   }
 
-  const startNow = (tend: Tend, role: RoleId, brief: string, once: string | null): Answer => {
+  const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Answer => {
     const by = tend.caller.who
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
     const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined) {
-      if (first.role === role && first.brief === brief) return done("started", first.tendy)
-      return refused("invalid", `${once} already started ${first.tendy} wearing ${first.role}; another role or brief takes another key`)
+      if (first.role === role && first.brief === brief && first.place === place) return done("started", first.tendy)
+      return refused("invalid", `${once} already started ${first.tendy} wearing ${first.role} ${first.place}; another role, brief or place takes another key`)
     }
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
     if (role === GARDENER) return refused("denied", "exactly one Tendy is the Gardener: the one with no parent")
@@ -304,11 +304,11 @@ export const garden = (planted: Planted): Garden => {
     if (helper !== null) return helper
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
-    const parent = askerOf(by) ?? tend.caller.garden
+    const parent = place === "beside" ? tend.caller.garden : (askerOf(by) ?? tend.caller.garden)
     const helping = tend.caller.kind === "supervisor" ? tend.caller.role : null
     const tendy = plant(role, parent, helping)
     words.brief(tendy, brief)
-    const started: Started = { by, tendy, role, brief, once }
+    const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
     if (key !== null) keyed.set(key, started)
     return done("started", tendy)
@@ -395,7 +395,7 @@ export const garden = (planted: Planted): Garden => {
       kept.handOffs.push({ by: tend.caller.who, to, reached: holder.id, work })
       return doneAll({ handedTo: to, reached: holder.id })
     },
-    start: async (tend, role, brief, once) => startNow(tend, role, brief, once),
+    start: async (tend, role, brief, place, once) => startNow(tend, role, brief, place, once),
     end: async (tend, tendy, why) => {
       if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} is its starter's to end`)
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)

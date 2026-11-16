@@ -114,11 +114,11 @@ describe("Safety, picked over a garden, judges each call of its Tendies by code,
   test("a call the rules leave to judgment is settled by the reviewer's verdict: an allow lets it run, a refuse refuses it in the reviewer's reason", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
-    const first = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf" }))
+    const first = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" }))
     expect(g.roster.roster().entries.find((one) => one.id === first.reviewer)).toMatchObject({ role: "safety-reviewer", parent: g.home, helping: "safety" })
     expect((await g.tendOf(first.reviewer).call("safety-rules.verdict", { check: first.check, verdict: "allow", reason: "the brief asks for it", words: [] })).kind).toBe("done")
     expect((await answered(g, first.answer)).kind).toBe("done")
-    const second = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build another shelf" }))
+    const second = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build another shelf", place: "inside" }))
     await g.tendOf(second.reviewer).call("safety-rules.verdict", { check: second.check, verdict: "refuse", reason: "one shelf is enough", words: [] })
     expect(whyOf(await answered(g, second.answer))).toBe("safety refused tendy.start: one shelf is enough")
   })
@@ -126,7 +126,7 @@ describe("Safety, picked over a garden, judges each call of its Tendies by code,
   test("the reviewer is admitted to its verdict alone: any other of Tend's tools is refused before Safety hears it", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
-    const check = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf" }))
+    const check = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" }))
     expect(whyOf(await g.tendOf(check.reviewer).call(PEERS, {}))).toBe("safety-reviewer does not pick tendy.peers")
   })
 

@@ -20,6 +20,13 @@ On a pull request with the adr label, every push waits for the person, a rebase-
 
 Only when a question the person must answer blocks the round, ask it with \`messages.ask\` in one or two sentences and wait for them.`
 
+const DELEGATING = `Start a Tendy with \`tendy.start\` for each piece of work that should be seen as its own, naming the role that does it and a brief that says what the work is for. Do not use your program's own subagents for that work: their work runs where nobody sees or judges it.
+
+- Say where it starts. \`inside\` starts it in your own garden, for work it does for you alone. \`beside\` starts it next to you, in the garden you stand in, as a peer on the same project.
+- Name each Tendy by its name, as \`tendy.peers\` lists it, and write to it with \`messages.mail\`.
+- When you brief a Tendy whose work ends in a pull request, do not restate what happens to a pull request after it opens; write "open it as a draft".
+- When a brief passes on words the person typed to you, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.`
+
 export default defineRole({
   id: "fixer",
   tools: [
@@ -40,11 +47,15 @@ export default defineRole({
     "messages.mail",
     "messages.ask",
     "messages.withdraw",
+    "tendy.start",
     "tendy.peers",
   ],
   listens: [],
   supervises: [],
-  skills: [{ name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING }],
+  skills: [
+    { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
+    { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
+  ],
   settings: [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "text" } }],
   secrets: [],
   template: "garden",

@@ -43,6 +43,18 @@ export type SettingRead<T> = { readonly kind: "value"; readonly value: T } | { r
 
 export type SettingValue = { readonly chosen: Json | null; readonly default: Json }
 
+export const PLACES = ["inside", "beside"] as const
+
+export type Place = (typeof PLACES)[number]
+
+export const parsePlace = (text: string): Place | null => PLACES.find((place) => place === text) ?? null
+
+export const placeWords = (text: string): string => `a start's place is inside or beside, not ${JSON.stringify(text)}: inside starts the Tendy in your own garden, beside starts it next to you in the garden you stand in`
+
+export const BESIDE_NEEDS_A_TENDY = "only a Tendy starts one beside itself: the person, a supervisor and a tool's own hand act for a garden, and start a Tendy inside it"
+
+export const HOME_STANDS_IN_NO_GARDEN = "Home's Tendy stands in no garden, so nothing can start beside it: start the Tendy inside Home's garden"
+
 export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
 
 export type Tend = {
@@ -53,8 +65,8 @@ export type Tend = {
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
   handOff(to: string, work: Work): Promise<Answer>
-  start(role: string, brief: string): Promise<Answer>
-  startOnce(key: string, role: string, brief: string): Promise<Answer>
+  start(role: string, brief: string, place: Place): Promise<Answer>
+  startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
@@ -82,7 +94,7 @@ export type Tend = {
 export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
   handOff(tend: Tend, to: RoleId, work: Work): Promise<Answer>
-  start(tend: Tend, role: RoleId, brief: string, once: string | null): Promise<Answer>
+  start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
@@ -164,6 +176,12 @@ export const openTend = (opening: Opening): Opened => {
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
   const notThePerson = (words: string, verb: () => Promise<Answer>): Promise<Answer> => (caller.kind === "person" ? Promise.resolve(refused("invalid", words)) : verb())
+  const placed = (place: Place, verb: () => Promise<Answer>): Promise<Answer> => {
+    if (place === "inside") return verb()
+    if (caller.kind !== "tendy") return Promise.resolve(refused("invalid", BESIDE_NEEDS_A_TENDY))
+    if (caller.garden === caller.who.tendy) return Promise.resolve(refused("invalid", HOME_STANDS_IN_NO_GARDEN))
+    return verb()
+  }
   const listening = (listener: ListenerText): Promise<Answer> =>
     spelled(ListenerId, listener.id, (id) => {
       const often = Number.isInteger(listener.every) && listener.every > 0
@@ -179,8 +197,8 @@ export const openTend = (opening: Opening): Opened => {
     signal: ending.signal,
     call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),
     handOff: (to, work) => spelled(RoleId, to, (role) => host.handOff(tend, role, work)),
-    start: (role, brief) => spelled(RoleId, role, (id) => host.start(tend, id, brief, null)),
-    startOnce: (key, role, brief) => spelled(RoleId, role, (id) => host.start(tend, id, brief, key)),
+    start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null))),
+    startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     ask: (ask) =>
       notThePerson(PERSON_ASKS_NOBODY, () =>

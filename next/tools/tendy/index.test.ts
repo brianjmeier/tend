@@ -23,27 +23,53 @@ const tendyOf = (tend: Tend): TendyId => {
 const LISTENER = { id: "pr-green", every: 1000, when: "async (tend) => 'green'", then: "async (tend, seen) => tend.mail('t-home', seen)" }
 
 describe("tendy.start", () => {
-  test("starts a Tendy as the caller, in the caller's own garden", async () => {
+  const parentOf = (g: ReturnType<typeof planted>, tendy: TendyId): TendyId | null => g.roster.roster().entries.find((entry) => entry.id === tendy)?.parent ?? null
+
+  test("inside starts a Tendy as the caller, in the caller's own garden", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const answer = await builder.call("tendy.start", { role: "helper", brief: "read the failing test" })
+    const answer = await builder.call("tendy.start", { role: "helper", brief: "read the failing test", place: "inside" })
     expect(answer.kind).toBe("done")
     const started = g.record().starts
-    expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "read the failing test", once: null }])
+    expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "read the failing test", place: "inside", once: null }])
     expect(answer).toEqual(done("started", started[0]!.tendy))
-    expect(g.roster.roster().entries.find((entry) => entry.id === started[0]!.tendy)?.parent).toBe(tendyOf(builder))
+    expect(parentOf(g, started[0]!.tendy)).toBe(tendyOf(builder))
+  })
+
+  test("beside starts a Tendy as the caller, next to it in the garden it stands in", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const answer = await builder.call("tendy.start", { role: "helper", brief: "review the change", place: "beside" })
+    const started = g.record().starts
+    expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "review the change", place: "beside", once: null }])
+    expect(answer).toEqual(done("started", started[0]!.tendy))
+    expect([parentOf(g, started[0]!.tendy), parentOf(g, tendyOf(builder))]).toEqual([g.home, g.home])
+  })
+
+  test("a place that is neither inside nor beside is refused as invalid, naming both, and nothing starts", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const answer = await builder.call("tendy.start", { role: "helper", brief: "read it", place: "below" })
+    expect(answer).toEqual(refused("invalid", "a start's place is inside or beside, not \"below\": inside starts the Tendy in your own garden, beside starts it next to you in the garden you stand in"))
+    expect(kindOf(await builder.call("tendy.start", { role: "helper", brief: "read it" }))).toBe("invalid")
+    expect(g.record().starts).toEqual([])
+  })
+
+  test("its words name both places and what each is for", () => {
+    const says = tendy.actions.start.says
+    expect(["inside", "your own garden", "works for you alone", "beside", "the garden you stand in", "a peer on the same project"].filter((words) => !says.includes(words))).toEqual([])
   })
 
   test("an empty brief is refused and nothing starts", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    for (const brief of ["", " \n"]) expect(kindOf(await builder.call("tendy.start", { role: "helper", brief }))).toBe("invalid")
+    for (const brief of ["", " \n"]) expect(kindOf(await builder.call("tendy.start", { role: "helper", brief, place: "inside" }))).toBe("invalid")
     expect(g.record().starts).toEqual([])
   })
 
   test("a role the garden does not hold is refused by the owner, naming the closest", async () => {
     const g = planted()
-    const answer = await g.wear("builder").call("tendy.start", { role: "helpr", brief: "read it" })
+    const answer = await g.wear("builder").call("tendy.start", { role: "helpr", brief: "read it", place: "inside" })
     expect(answer.kind === "refused" ? answer.refusal.kind : null).toEqual({ kind: "unknown", closest: expect.arrayContaining(["helper"]) })
     expect(g.record().starts).toEqual([])
   })
@@ -180,7 +206,7 @@ describe("admission", () => {
     const g = planted()
     const bare = g.wear("bare")
     const inputs: readonly [string, Json][] = [
-      ["tendy.start", { role: "helper", brief: "go" }],
+      ["tendy.start", { role: "helper", brief: "go", place: "inside" }],
       ["tendy.handOff", { role: "helper", title: "go", brief: "go" }],
       ["tendy.listen", LISTENER],
       ["tendy.unlisten", { id: "pr-green" }],

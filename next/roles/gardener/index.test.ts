@@ -31,7 +31,7 @@ describe("the Gardener, the role Home's Tendy wears", () => {
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {
     const g = garden({ tools: [tendyTool, messagesTool, safetyRulesTool], roles: [gardener, safety, builder] })
     const home = g.tendOf(g.home)
-    const started = await home.call("tendy.start", { role: "builder", brief: "build the shelf" })
+    const started = await home.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" })
     const peers = await home.call("tendy.peers", {})
     const first = g.record().starts[0]!
     expect([started.kind, first.role, first.brief, g.roster.roster().entries.find((entry) => entry.id === first.tendy)?.parent]).toEqual(["done", "builder", "build the shelf", g.home] as never)
