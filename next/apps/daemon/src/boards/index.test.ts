@@ -1,0 +1,285 @@
+import { describe, expect, test } from "bun:test"
+
+import { CORE_SOURCES, GARDENER, shownRegions, starterBoard, TendyId, type GardenBoard, type Json, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { defineRole, defineTool } from "../../../../packages/tend/src/index"
+import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
+import { loadRegistry, type Registry } from "../registry/index"
+import { openWriter, type Writer } from "../state/index"
+import { boardKey, boards, catalogueOf, shownBoard, type Boards, type Place } from "./index"
+
+const DIR = "/home/someone/tend/state"
+const HOME = TendyId.spelled("t-home")
+const FERN = TendyId.spelled("t-fern")
+const MOSS = TendyId.spelled("t-moss")
+const REED = TendyId.spelled("t-reed")
+const GONE = TendyId.spelled("t-gone")
+const HOME_BOARD: Subject = { kind: "home" }
+const FERN_BOARD: Subject = { kind: "tendy", tendy: FERN }
+
+const STOCKED: SourceCatalogue = { ...CORE_SOURCES, "pantry.stocked": { shape: "list", params: [] } }
+
+const running: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
+const pantry: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pantry.stocked", params: {} } }
+const overlapping: Region = { ...running, id: "over", area: { column: 1, row: 1, columns: 2, rows: 1 } }
+
+type Bench = {
+  readonly fake: FakeWorld
+  readonly writer: Writer
+  readonly boards: Boards
+  readonly places: Map<TendyId, Place>
+  readonly touches: () => number
+  catalogue: SourceCatalogue
+  board(tendy: TendyId): GardenBoard
+}
+
+const PLACES = (): Map<TendyId, Place> =>
+  new Map<TendyId, Place>([
+    [HOME, { kind: "here", name: "home", starter: starterBoard("home") }],
+    [FERN, { kind: "here", name: "fern", starter: starterBoard("garden") }],
+    [MOSS, { kind: "away", name: "moss", machine: "devbox" }],
+    [REED, { kind: "ended", name: "reed" }],
+  ])
+
+const opened = async (fake: FakeWorld, places: Map<TendyId, Place>): Promise<Bench> => {
+  const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "boards test", [])
+  if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
+  let touched = 0
+  const bench: Bench = {
+    fake,
+    writer: answer.writer,
+    places,
+    touches: () => touched,
+    catalogue: STOCKED,
+    boards: boards({
+      writer: answer.writer,
+      world: fake.world,
+      home: HOME,
+      place: (tendy) => places.get(tendy) ?? { kind: "unknown" },
+      catalogue: () => bench.catalogue,
+      touched: () => {
+        touched += 1
+      },
+    }),
+    board: (tendy) => {
+      const placed = places.get(tendy)
+      if (placed?.kind !== "here") throw new Error(`${tendy} is not here`)
+      return shownBoard(answer.writer.doc(), tendy, placed.starter)
+    },
+  }
+  return bench
+}
+
+const bench = (): Promise<Bench> => opened(fakeWorld(FAKE_START), PLACES())
+
+const reopened = async (old: Bench): Promise<Bench> => {
+  await old.writer.close()
+  return opened(old.fake, old.places)
+}
+
+const proposalOf = async (on: Bench, board: Subject, region: Region): Promise<string> => {
+  const answer = await on.boards.propose(board, { kind: "add", region })
+  if (answer.kind !== "proposed") throw new Error(answer.reasons.join(" "))
+  return answer.proposal
+}
+
+const ids = (regions: readonly Region[]): readonly string[] => regions.map((region) => region.id)
+
+const boardParts = (writer: Writer): readonly string[] => writer.doc().keys().filter((key) => key.startsWith("boards/"))
+
+describe("a kept board", () => {
+  test("a proposal waits on the board by the person, stamped from the world's clock with an id minted from its ids, and the template is left as it was", async () => {
+    const on = await bench()
+    const id = await proposalOf(on, HOME_BOARD, running)
+    const board = on.board(HOME)
+    expect(ids(board.template.regions)).toEqual(["gardens", "asks"])
+    expect(board.proposals).toEqual([{ id, edit: { kind: "add", region: running }, by: { kind: "person" }, at: new Date(FAKE_START).toISOString() }])
+    expect(id).toStartWith("proposal-")
+    expect(ids(shownRegions(board))).toContain("running")
+    expect(on.touches()).toBe(1)
+  })
+
+  test("two proposals get two ids", async () => {
+    const on = await bench()
+    const first = await proposalOf(on, HOME_BOARD, running)
+    const second = await proposalOf(on, HOME_BOARD, pantry)
+    expect(first).not.toBe(second)
+  })
+
+  test("Home's subject and the tendy subject naming Home's Tendy change the same board", async () => {
+    const on = await bench()
+    const first = await proposalOf(on, HOME_BOARD, running)
+    const second = await proposalOf(on, { kind: "tendy", tendy: HOME }, pantry)
+    expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([first, second])
+    expect(await on.boards.lock({ kind: "tendy", tendy: HOME })).toEqual({ kind: "changed" })
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running", "pantry"])
+  })
+
+  test("lock applies every waiting proposal to the template and leaves none", async () => {
+    const on = await bench()
+    await proposalOf(on, HOME_BOARD, running)
+    await proposalOf(on, HOME_BOARD, pantry)
+    expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
+    const board = on.board(HOME)
+    expect(board.template.regions).toContainEqual(running)
+    expect(board.template.regions).toContainEqual(pantry)
+    expect(board.proposals).toEqual([])
+  })
+
+  test("lock is refused while a proposal no longer applies, in the helper's words, and the board is left as it was", async () => {
+    const on = await bench()
+    const id = await proposalOf(on, HOME_BOARD, pantry)
+    on.catalogue = CORE_SOURCES
+    const answer = await on.boards.lock(HOME_BOARD)
+    expect(answer.kind).toBe("refused")
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith(`The proposal "${id}" no longer applies: Region "pantry": "pantry.stocked" is not a source.`)
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toEndWith("Drop it, then lock.")
+    expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([id])
+  })
+
+  test("a locked region whose tool is later dropped still loads", async () => {
+    const on = await bench()
+    await proposalOf(on, HOME_BOARD, pantry)
+    await on.boards.lock(HOME_BOARD)
+    on.catalogue = CORE_SOURCES
+    const again = await reopened(on)
+    expect(again.board(HOME).template.regions).toContainEqual(pantry)
+  })
+
+  test("a proposal that does not apply is refused in the helper's words and nothing is written", async () => {
+    const on = await bench()
+    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: overlapping })
+    expect(answer).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Regions "gardens" and "over" overlap.'] })
+    expect(boardParts(on.writer)).toEqual([])
+    expect(on.touches()).toBe(0)
+  })
+
+  test("drop removes one proposal by its id; a gone one is refused in the helper's words", async () => {
+    const on = await bench()
+    const first = await proposalOf(on, HOME_BOARD, running)
+    const second = await proposalOf(on, HOME_BOARD, pantry)
+    expect(await on.boards.drop(HOME_BOARD, first)).toEqual({ kind: "changed" })
+    expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([second])
+    expect(await on.boards.drop(HOME_BOARD, first)).toEqual({ kind: "refused", reasons: [`There is no proposal "${first}". The proposals are: ${second}.`] })
+    await on.boards.drop(HOME_BOARD, second)
+    expect(await on.boards.drop(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: [`There is no proposal "${second}". The board holds no proposals.`] })
+  })
+
+  test("discard removes every proposal and leaves the template", async () => {
+    const on = await bench()
+    await proposalOf(on, HOME_BOARD, running)
+    await on.boards.lock(HOME_BOARD)
+    await proposalOf(on, HOME_BOARD, pantry)
+    expect(await on.boards.discard(HOME_BOARD)).toEqual({ kind: "changed" })
+    const board = on.board(HOME)
+    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "running"])
+    expect(board.proposals).toEqual([])
+  })
+
+  test("a Tendy's own board changes the same way, apart from Home's", async () => {
+    const on = await bench()
+    await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } })
+    await on.boards.lock(FERN_BOARD)
+    expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "asks", "conversation", "running"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
+  })
+
+  test("the settings and archive pages, an unknown Tendy, an ended one and one on another machine are refused in words, naming the Tendy and the machine", async () => {
+    const on = await bench()
+    const edit = { kind: "add", region: running } as const
+    expect(await on.boards.propose({ kind: "settings" }, edit)).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
+    expect(await on.boards.lock({ kind: "archive" })).toEqual({ kind: "refused", reasons: ["The archive has no board to change: a board is Home's or a Tendy's."] })
+    expect(await on.boards.discard({ kind: "tendy", tendy: GONE })).toEqual({ kind: "refused", reasons: ["No Tendy t-gone is kept here, so it has no board to change."] })
+    expect(await on.boards.drop({ kind: "tendy", tendy: REED }, "proposal-1")).toEqual({ kind: "refused", reasons: ["reed has ended, so its board is not changed: restore reed first."] })
+    expect(await on.boards.propose({ kind: "tendy", tendy: MOSS }, edit)).toEqual({ kind: "refused", reasons: ["moss runs on devbox, which keeps its board: change it there."] })
+    expect(boardParts(on.writer)).toEqual([])
+  })
+
+  test("a board kept before the daemon stops reads the same after it opens again", async () => {
+    const on = await bench()
+    await proposalOf(on, HOME_BOARD, running)
+    await on.boards.lock(HOME_BOARD)
+    const waiting = await proposalOf(on, HOME_BOARD, pantry)
+    const before = on.board(HOME)
+    const again = await reopened(on)
+    expect(again.board(HOME)).toEqual(before)
+    expect(again.board(HOME).proposals.map((one) => one.id)).toEqual([waiting])
+  })
+
+  test("a read never writes a starter board: until a change, the board is the role's starter as it stands; once written, the kept board stays whatever the starter becomes", async () => {
+    const on = await bench()
+    on.board(HOME)
+    on.board(FERN)
+    expect(boardParts(on.writer)).toEqual([])
+    on.places.set(FERN, { kind: "here", name: "fern", starter: starterBoard("blank") })
+    expect(on.board(FERN).template.id).toBe("blank")
+    await proposalOf(on, FERN_BOARD, running)
+    await on.boards.lock(FERN_BOARD)
+    on.places.set(FERN, { kind: "here", name: "fern", starter: starterBoard("home") })
+    expect(ids(on.board(FERN).template.regions)).toEqual(["running"])
+    expect(boardParts(on.writer)).toEqual([boardKey(FERN)])
+  })
+
+  test("a change that leaves the board as it was writes nothing, so the board stays the role's starter", async () => {
+    const on = await bench()
+    expect(await on.boards.discard(HOME_BOARD)).toEqual({ kind: "changed" })
+    expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
+    expect(boardParts(on.writer)).toEqual([])
+    expect(on.touches()).toBe(0)
+  })
+
+  test("a board kept in a shape this version cannot read shows the role's starter, and a change to it is refused in words", async () => {
+    const on = await bench()
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), { template: "torn" }]]))
+    expect(on.board(HOME)).toEqual(starterBoard("home"))
+    expect(await on.boards.propose(HOME_BOARD, { kind: "add", region: running })).toEqual({ kind: "refused", reasons: ["home's board is kept in a shape this version cannot read, so it is left as it is."] })
+  })
+
+  test("a board the state document cannot take is refused in words", async () => {
+    const on = await bench()
+    await on.writer.close()
+    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: running })
+    expect(answer.kind).toBe("refused")
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith("home's board could not be written: ")
+    expect(on.touches()).toBe(0)
+  })
+})
+
+const noop = async () => ({ kind: "refused" as const, refusal: { kind: { kind: "invalid" as const }, why: "unused" } })
+
+const toolWith = (id: string, publishes: Readonly<Record<string, string>>) =>
+  defineTool({
+    id,
+    settings: [],
+    secrets: [],
+    actions: { look: { says: "Looks.", input: {}, onlyReads: true, call: noop } },
+    listens: [],
+    publishes: Object.fromEntries(Object.entries(publishes).map(([name, shape]) => [name, { shape, every: 60_000, read: async () => null }])),
+    ended: async () => {},
+  })
+
+const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+
+const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<Registry> => {
+  const files = memFiles()
+  await files.createDirAll("/code/tools")
+  await files.createDirAll("/code/roles")
+  for (const path of Object.keys(modules)) await files.writeAtomic(path, new Uint8Array())
+  const loaded = await loadRegistry(files, async (path) => modules[path], "/code")
+  if (loaded.kind === "refused") throw new Error(loaded.why)
+  return loaded.registry
+}
+
+describe("the catalogue a region may bind to", () => {
+  test("holds the core garden sources and what the tools some loaded role picks publish, not a tool no role picks; a tool's source never stands over a core one", async () => {
+    const registry = await registryOf({
+      "/code/tools/pantry.ts": { default: toolWith("pantry", { stocked: "list" }) },
+      "/code/tools/attic.ts": { default: toolWith("attic", { boxes: "list" }) },
+      "/code/tools/garden.ts": { default: toolWith("garden", { tendy: "list", beds: "list" }) },
+      "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look", "garden.look"]) },
+    })
+    const catalogue = catalogueOf(registry)
+    expect(Object.keys(catalogue).sort()).toEqual([...Object.keys(CORE_SOURCES), "garden.beds", "pantry.stocked"].sort())
+    expect(catalogue["pantry.stocked"]).toEqual({ shape: "list", params: [] })
+    expect(catalogue["garden.tendy"]).toEqual(CORE_SOURCES["garden.tendy"]!)
+  })
+})

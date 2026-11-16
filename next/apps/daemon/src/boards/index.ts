@@ -1,0 +1,136 @@
+import {
+  CORE_SOURCES,
+  decodeGardenBoard,
+  decodeWith,
+  discarded,
+  locked,
+  starterBoard,
+  withoutProposal,
+  withProposal,
+  type BoardChanged,
+  type BoardEdit,
+  type Changed,
+  type Decoder,
+  type GardenBoard,
+  type Json,
+  type Proposed,
+  type SourceCatalogue,
+  type Subject,
+  type TendyId,
+} from "../../../../packages/protocol/src/index"
+import type { Role } from "../../../../packages/tend/src/declare"
+import { sourceName, toolOf, type ToolId } from "../../../../packages/tend/src/ids"
+import type { World } from "../../../../packages/world/src/index"
+import type { Registry } from "../registry/index"
+import { partKey } from "../runtime/stores"
+import type { Doc, PartKey, Writer } from "../state/index"
+
+export type Place =
+  | { readonly kind: "here"; readonly name: string; readonly starter: GardenBoard }
+  | { readonly kind: "away"; readonly name: string; readonly machine: string }
+  | { readonly kind: "ended"; readonly name: string }
+  | { readonly kind: "unknown" }
+
+export type BoardsOptions = {
+  readonly writer: Writer
+  readonly world: Pick<World, "clock" | "ids">
+  readonly home: TendyId
+  readonly place: (tendy: TendyId) => Place
+  readonly catalogue: () => SourceCatalogue
+  readonly touched: () => void
+}
+
+export type Boards = {
+  propose(board: Subject, edit: BoardEdit): Promise<Proposed>
+  drop(board: Subject, proposal: string): Promise<BoardChanged>
+  discard(board: Subject): Promise<BoardChanged>
+  lock(board: Subject): Promise<BoardChanged>
+}
+
+export const boardKey = (tendy: TendyId): PartKey => partKey(["boards", tendy])
+
+const boardCodec: Decoder<GardenBoard> = { decode: decodeGardenBoard }
+
+type Held = { readonly kind: "none" } | { readonly kind: "kept"; readonly board: GardenBoard } | { readonly kind: "unread" }
+
+const heldAt = (doc: Doc, tendy: TendyId): Held => {
+  const part = doc.part(boardKey(tendy))
+  if (part === null) return { kind: "none" }
+  const read = decodeWith(boardCodec, part)
+  return read.kind === "decoded" ? { kind: "kept", board: read.value } : { kind: "unread" }
+}
+
+export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): GardenBoard => {
+  const held = heldAt(doc, tendy)
+  return held.kind === "kept" ? held.board : starter
+}
+
+export const starterOf = (role: Role | null): GardenBoard => starterBoard(role?.template ?? "blank")
+
+const toolsPicked = (registry: Registry): readonly ToolId[] => [...new Set(registry.roles().flatMap((info) => (registry.role(info.id)?.tools ?? []).map(toolOf)))]
+
+export const catalogueOf = (registry: Registry): SourceCatalogue => ({
+  ...Object.fromEntries(toolsPicked(registry).flatMap((id) => (registry.tool(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),
+  ...CORE_SOURCES,
+})
+
+type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name: string; readonly starter: GardenBoard } | { readonly kind: "refused"; readonly why: string }
+
+const NO_BOARD = "a board is Home's or a Tendy's."
+
+const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+export const boards = ({ writer, world, home, place, catalogue, touched }: BoardsOptions): Boards => {
+  const targetOf = (board: Subject): Target => {
+    if (board.kind === "settings") return { kind: "refused", why: `The settings page has no board to change: ${NO_BOARD}` }
+    if (board.kind === "archive") return { kind: "refused", why: `The archive has no board to change: ${NO_BOARD}` }
+    const tendy = board.kind === "home" ? home : board.tendy
+    const placed = place(tendy)
+    if (placed.kind === "here") return { kind: "target", tendy, name: placed.name, starter: placed.starter }
+    if (placed.kind === "away") return { kind: "refused", why: `${placed.name} runs on ${placed.machine}, which keeps its board: change it there.` }
+    if (placed.kind === "ended") return { kind: "refused", why: `${placed.name} has ended, so its board is not changed: restore ${placed.name} first.` }
+    return { kind: "refused", why: `No Tendy ${tendy} is kept here, so it has no board to change.` }
+  }
+
+  const changing = async (board: Subject, change: (held: GardenBoard) => Changed): Promise<readonly string[] | null> => {
+    const target = targetOf(board)
+    if (target.kind === "refused") return [target.why]
+    const key = boardKey(target.tendy)
+    const outcome: { reasons: readonly string[] | null; wrote: boolean } = { reasons: null, wrote: false }
+    try {
+      await writer.commit((doc) => {
+        const held = heldAt(doc, target.tendy)
+        if (held.kind === "unread") {
+          outcome.reasons = [`${target.name}'s board is kept in a shape this version cannot read, so it is left as it is.`]
+          return new Map()
+        }
+        const before = held.kind === "kept" ? held.board : target.starter
+        const changed = change(before)
+        if (changed.kind === "refused") {
+          outcome.reasons = changed.reasons
+          return new Map()
+        }
+        outcome.reasons = null
+        outcome.wrote = JSON.stringify(changed.board) !== JSON.stringify(before)
+        return outcome.wrote ? new Map([[key, changed.board as unknown as Json]]) : new Map()
+      })
+    } catch (error) {
+      return [`${target.name}'s board could not be written: ${whyOf(error)}`]
+    }
+    if (outcome.wrote) touched()
+    return outcome.reasons
+  }
+
+  const answered = (reasons: readonly string[] | null): BoardChanged => (reasons === null ? { kind: "changed" } : { kind: "refused", reasons })
+
+  return {
+    propose: async (board, edit) => {
+      const made = { id: `proposal-${world.ids.mint()}`, by: { kind: "person" } as const, at: new Date(world.clock.now()).toISOString() }
+      const reasons = await changing(board, (held) => withProposal(held, edit, made, catalogue()))
+      return reasons === null ? { kind: "proposed", proposal: made.id } : { kind: "refused", reasons }
+    },
+    drop: async (board, proposal) => answered(await changing(board, (held) => withoutProposal(held, proposal, { kind: "person" }))),
+    discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
+    lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),
+  }
+}
