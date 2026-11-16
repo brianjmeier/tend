@@ -40,6 +40,12 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(["tendy.listen", "tendy.unlisten", "tendy.listeners"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
   })
 
+  test("it picks tendy.takeRole and its skills say nothing of when to take a role; the Fixer does not pick it", async () => {
+    const fixer = (await registry()).role(RoleId.spelled("fixer"))
+    const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
+    expect([builder.tools.includes("tendy.takeRole" as never), fixer?.tools.includes(callOf("tendy.takeRole")), ["takerole", "take a role", "your role", "fixer"].filter((word) => words.includes(word))]).toEqual([true, false, []])
+  })
+
   test("it is judged by what its garden picks, starts Builders as helpers, and draws a garden's board", () => {
     expect([builder.template, builder.listens, builder.supervises, builder.supervisedBy, builder.helpers]).toEqual(["garden", [], [], [], ["builder"]] as never)
   })

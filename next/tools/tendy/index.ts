@@ -23,6 +23,12 @@ export default defineTool({
         return tend.start(input.role, input.brief, place)
       },
     },
+    takeRole: {
+      says: "Changes your own role to the one named, never another Tendy's. You finish this turn with the tools you have now; your next turn starts with the new role's tools, skills and listeners, in the same conversation and garden, and the Tendies you started stay yours.",
+      input: { role: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.takeRole(input.role),
+    },
     listen: {
       says: "Adds a listener as you, so something outside your conversation wakes you instead of you waiting in a turn. Every `every` milliseconds (1000 at least) it runs `when`, the source of a function `async (tend) => …`; while that answers anything but null or false it runs `then`, `async (tend, seen) => …`, with what it answered. Inside both, tend holds caller, call(name, input) for any call your role picks, mail(caller.who.tendy, body) to wake yourself, and store.get, put, remove and keys over a store of your own. It is yours alone, lasts until you remove it, replaces the one with the same id, and you hold 16 at most.",
       input: { id: "string", every: "number", when: "string", then: "string" },

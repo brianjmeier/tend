@@ -142,8 +142,8 @@ describe("tendy.peers", () => {
 })
 
 describe("its actions", () => {
-  test("are start, listen, unlisten, listeners and peers, and a hand-off is answered as any action the tool lacks", async () => {
-    expect(Object.keys(tendy.actions).sort()).toEqual(["listen", "listeners", "peers", "start", "unlisten"])
+  test("are start, takeRole, listen, unlisten, listeners and peers, and a hand-off is answered as any action the tool lacks", async () => {
+    expect(Object.keys(tendy.actions).sort()).toEqual(["listen", "listeners", "peers", "start", "takeRole", "unlisten"])
     const builder = planted().wear("builder")
     const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
     expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))
@@ -179,5 +179,31 @@ describe("admission", () => {
     }
     expect(g.record().starts).toEqual([])
     expect(bare.listeners()).toEqual([])
+  })
+})
+
+describe("tendy.takeRole", () => {
+  const takers = () => garden({ tools: [tendy], roles: [role("builder", [...ALL, "tendy.takeRole"]), role("fixer", ["tendy.peers"]), role("bare", [])] })
+
+  test("changes the caller's own role, so its next call is admitted by the new role's picks", async () => {
+    const g = takers()
+    const builder = g.wear("builder")
+    expect(await builder.call("tendy.takeRole", { role: "fixer" })).toEqual(done("role", "fixer"))
+    expect(g.roster.roster().entries.find((entry) => entry.id === tendyOf(builder))?.role).toBe("fixer" as RoleId)
+    expect([(await builder.call("tendy.peers", {})).kind, kindOf(await builder.call("tendy.takeRole", { role: "builder" }))]).toEqual(["done", "denied"])
+  })
+
+  test("takes one input, the role, and names no Tendy: another Tendy's role cannot be asked for", async () => {
+    const g = takers()
+    const builder = g.wear("builder")
+    const other = g.wear("bare")
+    expect(Object.keys(tendy.actions.takeRole.input)).toEqual(["role"])
+    expect(kindOf(await builder.call("tendy.takeRole", { role: "fixer", tendy: tendyOf(other) }))).toBe("invalid")
+    expect(g.roster.roster().entries.find((entry) => entry.id === tendyOf(other))?.role).toBe("bare" as RoleId)
+  })
+
+  test("its words say the turn it is called in ends with the tools it has, and the next turn has the new role's", () => {
+    const says = tendy.actions.takeRole.says
+    expect(["your own role", "this turn", "the tools you have now", "next turn", "new role's"].filter((words) => !says.includes(words))).toEqual([])
   })
 })

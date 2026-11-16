@@ -44,7 +44,7 @@ const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.t
 const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "main.ts"), ISOLATE_FLAG] }
-const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" } }
+const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" } }
 const folders: string[] = []
 const HOLDER = { pid: 1, words: "the compose test" }
 const UNTOLD: ThisMachine = { kind: "home", far: { kind: "not-told" } }
@@ -310,7 +310,7 @@ describe("the composed daemon, over its socket", () => {
     await startBuilder(daemon)
     const listed = await send(daemon, "POST", "/v1/mcp", tendyToken(daemon, 0), { jsonrpc: "2.0", id: 1, method: "tools/list" })
     await daemon.stop()
-    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "shelf_peek", "shelf_put"])
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put"])
   })
 
   test("stopping the daemon stops the run, so its credential opens nothing, and removes the socket", async () => {
@@ -405,7 +405,7 @@ describe("roles.words", () => {
     const unknown = await rpc(daemon, "roles.words", daemon.app, { role: "buildr" })
     const asTendy = await rpc(daemon, "roles.words", tendyToken(daemon, 0), { role: "builder" })
     await daemon.stop()
-    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "shelf.peek", "shelf.put"], listens: [], supervises: [] } })
+    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "shelf.peek", "shelf.put"], listens: [], supervises: [] } })
     expect([safety.status, (safety.body as { supervises: readonly string[] }).supervises.length > 0]).toEqual([200, true])
     expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds gardener, builder, fixer, reviewer, safety, safety-reviewer" } }])
     expect(asTendy.status).toBe(401)
@@ -431,8 +431,8 @@ describe("the composed daemon, while its code changes", () => {
     const counted = await count()
     const listed = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
     await daemon.stop()
-    expect(before).toEqual([["crew_start", "crew_mail", "shelf_peek", "shelf_put"], expect.objectContaining({ kind: "refused" })])
-    expect([after, counted]).toEqual([["crew_start", "crew_mail", "shelf_peek", "shelf_put", "shelf_count"], { kind: "done", done: { count: 0 } }])
+    expect(before).toEqual([["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put"], expect.objectContaining({ kind: "refused" })])
+    expect([after, counted]).toEqual([["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put", "shelf_count"], { kind: "done", done: { count: 0 } }])
     expect(listed.filter((one) => one.id === tendy).map((one): string => one.role)).toEqual(["builder"])
   })
   test("roles.words reads the registry as it stands, so a reload shows in it", async () => {
@@ -448,8 +448,8 @@ describe("the composed daemon, while its code changes", () => {
     const after = await until(words, (seen) => (seen as { tools: readonly string[] }).tools.includes("shelf.count"))
     await daemon.stop()
     expect([before, after]).toEqual([
-      { tools: ["crew.start", "crew.mail", "shelf.peek", "shelf.put"], listens: [], supervises: [] },
-      { tools: ["crew.start", "crew.mail", "shelf.peek", "shelf.put", "shelf.count"], listens: [], supervises: [] },
+      { tools: ["crew.start", "crew.mail", "crew.takeRole", "shelf.peek", "shelf.put"], listens: [], supervises: [] },
+      { tools: ["crew.start", "crew.mail", "crew.takeRole", "shelf.peek", "shelf.put", "shelf.count"], listens: [], supervises: [] },
     ])
   })
 })
@@ -1804,7 +1804,7 @@ describe("a far Tendy's calls run at Home", () => {
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect([put.body, peeked.body]).toEqual([{ kind: "done", done: { items: ["jam"] } }, { kind: "done", done: { items: ["jam"] } }])
-    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "shelf_peek", "shelf_put"])
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put"])
     expect((mcp.body as { result: { structuredContent: Json } }).result.structuredContent).toEqual({ kind: "done", done: { items: ["jam"] } })
     expect([parts[0]!.includes(partKey(["tools", "shelf", "items"])), parts[1]!.some((part) => part.startsWith(partKey(["tools", "shelf"])))]).toEqual([true, false])
     expect(pair.reports).toEqual([])
@@ -3760,6 +3760,24 @@ export default defineRole({
     expect(after.filter((mark) => mark.at > changedAt)).toEqual([])
     expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
   }, 30_000)
+
+  test("a Tendy that takes another role by its own call stops looking as the old role's listener, every 60 s, and looks as the new role's alone, every 45 s", async () => {
+    const code = await watchCode()
+    await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
+    const taking = (id: string, listens: string): string => roleOf(id, listens).replace(`tools: ["seen.mark"]`, `tools: ["seen.mark", "tendy.takeRole"]`)
+    await writeFile(`${code}/roles/watcher.ts`, taking("watcher", WATCH))
+    await writeFile(`${code}/roles/minder.ts`, taking("minder", WATCH.replace(`id: "watch", every: 60000`, `id: "mind", every: 45000`)))
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(code, await scratch(), clock)
+    const watcher = await startUnder(daemon, "watcher", await homeOf(daemon))
+    const before = await stepped(daemon, clock, (marks) => marks.length >= 1, 120)
+    const taken = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.takeRole", input: { role: "minder" } })).body
+    const changedAt = clock.now()
+    const after = (await stepped(daemon, clock, (marks) => marks.filter((mark) => mark.at > changedAt).length >= 4, 240)).filter((mark) => mark.at > changedAt)
+    await daemon.stop()
+    expect([taken, before.map((mark) => [mark.who, mark.role])]).toEqual([done("role", "minder") as unknown as Json, [[watcher, "watcher"]]])
+    expect([after.map((mark) => [mark.who, mark.role]), after.map((mark) => Math.round((mark.at - after[0]!.at) / 45_000))]).toEqual([[[watcher, "minder"], [watcher, "minder"], [watcher, "minder"], [watcher, "minder"]], [0, 1, 2, 3]])
+  }, 30_000)
 })
 
 describe("the composed daemon runs a tool's listeners once for each Tendy whose role picks the tool", () => {
@@ -4255,6 +4273,150 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const shelved = await steppedUntil(clock, () => lettersTo(daemon, builder, "Shelved: "), (seen) => seen.length >= 1, 3 * 60)
     await daemon.stop()
     expect(shelved[0]?.slice(shelved[0].indexOf("Shelved: "))).toBe("Shelved: safety refused shelf.put: Safety keeps poison off the shelf. / done")
+  }, 60_000)
+})
+
+describe("a Builder changes its own role, through the daemon's socket", () => {
+  const STEP_MS = 1_000
+  const MINUTE_MS = 60_000
+  const OWN = "You changed your role from builder to fixer. Your tools and skills are now the fixer's."
+  const CHECK = /The check's id: (\S+)/
+
+  const takingCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "tendy.takeRole", "tendy.listen"]`))
+    return code
+  }
+
+  const openedOn = async (code: string, world: World): Promise<Daemon> => {
+    const under = await scratch()
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const opened = async (): Promise<Daemon> => openedOn(await takingCode(), helperStandIn(realWorld()))
+
+  const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call, input })).body as unknown as Answer
+
+  const agentSaid = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "agent" && row.words === words)
+
+  const roleOn = async (daemon: Daemon, tendy: TendyId): Promise<string | undefined> => (await linesOf(daemon)).find((one) => one.id === tendy)?.role
+
+  const lastToken = (daemon: Daemon): string => tendyToken(daemon, daemon.program.launches().length - 1)
+
+  const told = (daemon: Daemon): readonly string[] => daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("changed your role"))
+
+  test("a Builder takes the Fixer's role by tendy.takeRole: Home's list wears fixer, it keeps its conversation, its garden and a Tendy it started, it is told it changed its own role, and it calls what only the Fixer picks and not what only the Builder picks", async () => {
+    const daemon = await opened()
+    const home = await homeOf(daemon)
+    const tendy = await startUnder(daemon, "builder", home)
+    daemon.program.play([{ kind: "say", text: "built" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it" })
+    await until(() => rowsOf(daemon, tendy), agentSaid("built"))
+    const builderToken = tendyToken(daemon, 0)
+    const child = startedBy(await tool(daemon, builderToken, "crew.start", { role: "reviewer", brief: "Review the shelf.", place: "inside" }))!
+    const taken = await tool(daemon, builderToken, "tendy.takeRole", { role: "fixer" })
+    const listed = await roleOn(daemon, tendy)
+    daemon.program.play([{ kind: "say", text: "fixing" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "fix it" })
+    const rows = await until(() => rowsOf(daemon, tendy), agentSaid("fixing"))
+    const plan = daemon.program.launches().at(-1)!
+    const fixerToken = lastToken(daemon)
+    const count = await tool(daemon, fixerToken, "shelf.count", {})
+    const put = await tool(daemon, fixerToken, "shelf.put", { item: "jam" })
+    const lines = await linesOf(daemon)
+    const toldWords = told(daemon)
+    await daemon.stop()
+    expect([taken, listed, lines.find((one) => one.id === tendy)?.parent, lines.filter((one) => one.parent === tendy).map((one) => one.id)]).toEqual([done("role", "fixer"), "fixer", home, [child]])
+    expect([agentSaid("built")(rows), plan.skills.map((skill) => String(skill.name)), plan.resume?.kind as string | undefined, toldWords]).toEqual([true, ["fixing"], "continue", [`${OWN}\n\nfix it`]])
+    expect([count, put]).toEqual([done("count", 0), refused("denied", "fixer does not pick shelf.put")])
+  }, 30_000)
+
+  test("changed by its own call in the middle of a turn, the turn ends on the Builder's program and the next starts on the Fixer's, told first", async () => {
+    const daemon = await opened()
+    const tendy = await startUnder(daemon, "builder", await homeOf(daemon))
+    const builderToken = tendyToken(daemon, 0)
+    daemon.program.play([{ kind: "call", tool: "tendy_takeRole" }, { kind: "say", text: "took the fixer's role" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "take the fixer's role" })
+    const turn = await until(() => rowsOf(daemon, tendy), agentSaid("took the fixer's role"))
+    const afterTurn = { launches: daemon.program.launches().length, role: await roleOn(daemon, tendy) }
+    const ended = await until(async () => (await rpc(daemon, "tools.call", builderToken, { call: "shelf.peek", input: {} })).status, (status) => status === 401)
+    daemon.program.play([{ kind: "say", text: "fixing" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "fix it" })
+    await until(() => rowsOf(daemon, tendy), agentSaid("fixing"))
+    const plans = daemon.program.launches()
+    const delivered = daemon.program.deliveries().map((one) => one.text)
+    await daemon.stop()
+    expect(turn.filter((row) => row.kind === "tool")).toEqual([{ kind: "tool", tool: "tendy.takeRole", outcome: "done" }])
+    expect([afterTurn, ended]).toEqual([{ launches: 1, role: "fixer" }, 401])
+    expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building"], ["fixing"], "continue"])
+    expect(delivered).toEqual(["take the fixer's role", `${OWN}\n\nfix it`])
+  }, 30_000)
+
+  test("a listener the Builder wrote changes its role: it is told which listener did, and the listener runs on, its calls admitted by the Fixer's picks", async () => {
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(await takingCode(), { ...helperStandIn(realWorld()), clock })
+    const tendy = await startUnder(daemon, "builder", await homeOf(daemon))
+    const then = `async (tend, looks) => {
+      if (looks === 1) return tend.call("tendy.takeRole", { role: "fixer" })
+      const counted = await tend.call("shelf.count", {})
+      return tend.mail(tend.caller.who.tendy, "Look " + looks + " counted: " + counted.kind)
+    }`
+    const turning = { id: "turn-fixer", every: MINUTE_MS, when: `async (tend) => { const looks = ((await tend.store.get("looks")) ?? 0) + 1; await tend.store.put("looks", looks); return looks }`, then }
+    const added = await tool(daemon, tendyToken(daemon, 0), "tendy.listen", turning)
+    let letters: readonly string[] = []
+    for (let step = 0; step < 4 * 60 && !letters.some((words) => words.includes("Look 2 counted")); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(10)
+      letters = (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" ? [row.words] : []))
+    }
+    const role = await roleOn(daemon, tendy)
+    await daemon.stop()
+    expect([added.kind, role]).toEqual(["done", "fixer"])
+    expect(letters.filter((words) => words.includes("changed your role"))).toEqual(["Your listener turn-fixer changed your role from builder to fixer. Your tools and skills are now the fixer's."])
+    expect(letters.filter((words) => words.includes("Look 2 counted")).map((words) => words.slice(words.indexOf("Look 2")))).toEqual(["Look 2 counted: done"])
+  }, 60_000)
+
+  test("with Safety picked over Home's garden, a change Safety's review refuses is refused in its words, and the role stays", async () => {
+    const daemon = await opened()
+    const home = await homeOf(daemon)
+    const tendy = await startUnder(daemon, "builder", home)
+    expect(kindOfBody((await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["safety"] })).body)).toBe("done")
+    const taking = tool(daemon, tendyToken(daemon, 0), "tendy.takeRole", { role: "fixer" })
+    const asked = await until(async () => daemon.program.deliveries().map((one) => one.text).filter((text) => CHECK.test(text)), (seen) => seen.length > 0)
+    const check = CHECK.exec(asked[0] ?? "")?.[1] ?? ""
+    const verdict = await tool(daemon, lastToken(daemon), "safety-review.verdict", { check, verdict: "refuse", reason: "A Builder stays a Builder today." })
+    const answer = await taking
+    const role = await roleOn(daemon, tendy)
+    const toldWords = told(daemon)
+    await daemon.stop()
+    expect([asked[0]?.includes("The call: tendy.takeRole"), verdict.kind]).toEqual([true, "done"])
+    expect([answer.kind === "refused" && answer.refusal.kind.kind, answer.kind === "refused" && answer.refusal.why.split("\n\n")[0], role, toldWords]).toEqual(["denied", "safety refused tendy.takeRole: A Builder stays a Builder today.", "builder", []])
+  }, 60_000)
+
+  test("a Builder on devbox asking for the Fixer's role by its own call is refused: its tool runs at Home, whose roster does not hold it, and the role stays on both machines", async () => {
+    const pair = await linkedPair()
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox")
+    await listedOn(pair.home, far)
+    const taken = await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "crew.takeRole", input: { role: "fixer" } })
+    const there = await roleOn(pair.far(), far)
+    const atHome = await roleOn(pair.home, far)
+    pair.far().program.play([{ kind: "say", text: "fixing on devbox" }])
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "fix it" })
+    await until(() => rowsOf(pair.home, far), agentSaid("fixing on devbox"))
+    const count = await rpc(pair.far(), "tools.call", lastToken(pair.far()), { call: "shelf.count", input: {} })
+    const toldWords = told(pair.far())
+    const reports = [...pair.reports]
+    await pair.stop()
+    expect(taken.body).toEqual(refused({ kind: "unknown", closest: [home] }, `no Tendy ${far} is on the roster`) as unknown as Json)
+    expect([there, atHome, kindOfBody(said.body), count.body, toldWords, reports]).toEqual(["builder", "builder", "done", refused("denied", "builder does not pick shelf.count") as unknown as Json, [], []])
   }, 60_000)
 })
 
