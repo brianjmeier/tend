@@ -23,13 +23,15 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { refusal, refused, valueOf } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
+import type { Place as GardenPlace } from "../boards/index"
 import type { Link } from "../link/index"
+import { keptFor } from "../tendies/index"
 import { place, type Place } from "../tendies/place"
 import type { Report } from "../scope/task"
-import { reading, type Handler, type Read, type ReadError } from "../serve/index"
+import { procedure, reading, type Handler, type Read, type ReadError } from "../serve/index"
 import type { Procedure } from "./far"
 import { endedRefusal, forwarded as sendOver, type Sent } from "./forwarded"
-import type { Placed, PlacedChange } from "./placed"
+import type { Placed, PlacedChange, PlacedTendy } from "./placed"
 
 export const TENDY_VERBS = [
   "tendies.say",
@@ -68,9 +70,28 @@ export type FarEnd = { readonly tendy: TendyId; readonly why: string; readonly b
 
 const farEnd = struct<FarEnd>({ tendy: TendyId, why: text, by: hand })
 
+export const FAR_RESTORE = "tendies.restoreFromHome"
+
+export type FarRestore = { readonly tendy: TendyId; readonly place: Place; readonly by: Hand }
+
+const farRestore = struct<FarRestore>({ tendy: TendyId, place, by: hand })
+
+export const FAR_FORGET = "tendies.forgetFromHome"
+
+export type FarForget = { readonly tendy: TendyId; readonly by: Hand }
+
+const farForget = struct<FarForget>({ tendy: TendyId, by: hand })
+
 export type FromHome = {
   startFromHome(start: TendyStart, by: Hand, place: Place): Promise<Answer>
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
+  restoreFromHome(tendy: TendyId, by: Hand, place: Place): Promise<Answer>
+  forget(tendy: TendyId, by: Hand): Promise<Answer>
+}
+
+export type Archive = {
+  restore(tendy: TendyId, by: Hand): Promise<Answer>
+  forget(tendy: TendyId, by: Hand): Promise<Answer>
 }
 
 export type Host = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "ended"; readonly machine: MachineId; readonly name: string }
@@ -87,6 +108,7 @@ export type RouterOptions = {
   readonly placed: Placed
   readonly own: (tendy: TendyId) => string | null
   readonly supervisedBy: (role: RoleId) => readonly RoleId[]
+  readonly garden: (tendy: TendyId) => GardenPlace
   readonly report: Report
 }
 
@@ -95,6 +117,7 @@ export type Router = {
   startAway(to: MachineId, start: TendyStart, by: Hand, signal: AbortSignal): Promise<Answer>
   endAway(to: MachineId, tendy: TendyId, by: Hand, why: string, signal: AbortSignal): Promise<Answer>
   verbs(verbs: Verbs): readonly Handler[]
+  archive(here: Archive): readonly Handler[]
   settling(machine: MachineId, tendy: TendyId): boolean
 }
 
@@ -137,7 +160,7 @@ export const refusedAs = <N extends TendyVerb>(name: N, refusing: Refusal): Read
 const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine", "invalid"]), why: text } })
 
 export const byHost = (options: RouterOptions): Router => {
-  const { machine, host, link, linked, prepare, clock, placed, own, supervisedBy, report } = options
+  const { machine, host, link, linked, prepare, clock, placed, own, supervisedBy, garden, report } = options
   const starting = new Map<MachineId, number>()
   const letGo = new Set<TendyId>()
 
@@ -165,7 +188,7 @@ export const byHost = (options: RouterOptions): Router => {
     }
   }
 
-  const answered = async (to: MachineId, name: string, input: FarStart | FarEnd, by: Hand, signal: AbortSignal): Promise<Answer> => {
+  const answered = async (to: MachineId, name: string, input: FarStart | FarEnd | FarRestore | FarForget, by: Hand, signal: AbortSignal): Promise<Answer> => {
     const sent = await forwarded(to, name, input as unknown as Json, by, signal, answerCodec)
     return sent.kind === "answered" ? sent.value : { kind: "refused", refusal: sent.refusal }
   }
@@ -220,6 +243,40 @@ export const byHost = (options: RouterOptions): Router => {
     }
   }
 
+  type Away = { readonly to: MachineId; readonly name: string; readonly noted: PlacedTendy }
+
+  const restoreAway = async ({ to, name, noted }: Away, signal: AbortSignal): Promise<Answer> => {
+    const grown = garden(noted.parent)
+    if (grown.kind === "ended") return refused("invalid", `${name} grew in ${grown.name}, which has ended: restore ${grown.name} first`)
+    if (grown.kind === "unknown") return refused("invalid", `${name} grew in a garden Home no longer keeps, so it is not restored`)
+    const ready = prepare({ role: noted.role, parent: noted.parent, brief: "", machine: to })
+    if (ready.kind === "refused") return { kind: "refused", refusal: ready.refusal }
+    return answered(to, FAR_RESTORE, { tendy: noted.tendy, place: ready.place, by: PERSON }, PERSON, signal)
+  }
+
+  const forgetAway = async ({ to, name, noted }: Away, signal: AbortSignal): Promise<Answer> => {
+    const answer = await answered(to, FAR_FORGET, { tendy: noted.tendy, by: PERSON }, PERSON, signal)
+    if (answer.kind !== "done") return answer
+    try {
+      await placed.drop(noted.tendy, (doc) => keptFor(doc, noted.tendy))
+      return answer
+    } catch (error) {
+      const words = `${name} is forgotten on ${to}, and Home still keeps its note, board, pages and comments`
+      report(words, error)
+      return refused("unreachable", `${words}: they could not be removed (${whyOf(error)})`)
+    }
+  }
+
+  const archived = (name: "tendies.restore" | "tendies.forget", done: string, here: (tendy: TendyId, by: Hand) => Promise<Answer>, away: (at: Away, signal: AbortSignal) => Promise<Answer>): Handler =>
+    procedure(name, "app", async (input, _as, signal) => {
+      const at = host(input.tendy)
+      if (at.kind === "here") return here(input.tendy, PERSON)
+      const named = at.kind === "ended" ? at.name : "it"
+      const noted = placed.of(input.tendy)
+      if (noted === null || noted.machine !== at.machine) return refused("invalid", `Home never placed ${named} on ${at.machine}, so it is not ${done} from Home`)
+      return away({ to: at.machine, name: named, noted }, signal)
+    })
+
   return {
     start: (here) =>
       reading("tendies.start", "app", async (input, _as, signal) => {
@@ -233,6 +290,7 @@ export const byHost = (options: RouterOptions): Router => {
     startAway,
     endAway: (to, tendy, by, why, signal) => answered(to, FAR_END, { tendy, why, by }, by, signal),
     verbs: (verbs) => TENDY_VERBS.map((name) => routed(name, verbs[name] as Verb<typeof name>)),
+    archive: (here) => [archived("tendies.restore", "restored", here.restore, restoreAway), archived("tendies.forget", "forgotten", here.forget, forgetAway)],
     settling: (to, tendy) => (starting.get(to) ?? 0) > 0 || letGo.has(tendy),
   }
 }
@@ -255,4 +313,6 @@ export const overLink = (verbs: Verbs, fromHome: FromHome): Readonly<Record<stri
   ...Object.fromEntries(TENDY_VERBS.map((name) => [name, (by: Hand, input: Json, signal: AbortSignal) => served(name, verbs[name] as Verb<typeof name>, by, input, signal)])),
   [FAR_START]: fromHomeAs(FAR_START, farStart, (call) => fromHome.startFromHome(call.start, call.by, call.place)),
   [FAR_END]: fromHomeAs(FAR_END, farEnd, (call) => fromHome.end(call.tendy, call.by, call.why)),
+  [FAR_RESTORE]: fromHomeAs(FAR_RESTORE, farRestore, (call) => fromHome.restoreFromHome(call.tendy, call.by, call.place)),
+  [FAR_FORGET]: fromHomeAs(FAR_FORGET, farForget, (call) => fromHome.forget(call.tendy, call.by)),
 })

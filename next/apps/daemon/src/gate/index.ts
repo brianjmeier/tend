@@ -17,6 +17,8 @@ const TEND: Hand = { kind: "tend" }
 
 export type Safety = "reviewing" | "yolo"
 
+export type GateTurns = Pick<TurnEvents, "subscribe" | "stop">
+
 export type Judgment =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
   | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
@@ -130,7 +132,7 @@ const judgmentOf = (check: CheckId, decided: Decided): Judgment => {
   return { kind: "allowed", allowed: [] }
 }
 
-export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: TurnEvents, world: Pick<World, "clock">, life: AbortSignal): Gate => {
+export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal): Gate => {
   const { clock } = world
   const held = new Map<TendyId, Held>()
   const journal = memJournal()
@@ -211,6 +213,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     const first = !h.stopped
     h.stopped = true
     const failed = first ? await turns.stop(tendy, TEND).catch((error: unknown): Refusal => ({ kind: { kind: "unreachable" }, why: wordsOf(error) })) : null
+    if (failed !== null) h.stopped = false
     const calls = h.refused.map(({ label }) => `- ${label}`).join("\n")
     const after = failed === null ? "This turn is stopped." : `Tend could not stop this turn (${failed.why}): stop now and ask the person how to proceed.`
     return `${reason}\n\n${count} refusals since the person last spoke (limit ${STOP_AFTER}). Refused calls:\n${calls}\n\n${after}`

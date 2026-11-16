@@ -2,7 +2,7 @@ import { decodeWith, list, RoleId, struct, TendyId, text, type Json } from "../.
 import type { MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
-import type { PartKey, Writer } from "../state/index"
+import type { Doc, PartKey, Writer } from "../state/index"
 
 export type PlacedTendy = {
   readonly tendy: TendyId
@@ -21,6 +21,7 @@ export type Placed = {
   of(tendy: TendyId): PlacedTendy | null
   note(placed: PlacedTendy): Promise<void>
   change(tendy: TendyId, change: PlacedChange): Promise<PlacedTendy | null>
+  drop(tendy: TendyId, beside: (doc: Doc) => readonly PartKey[]): Promise<void>
 }
 
 export type PlacedOptions = {
@@ -73,6 +74,11 @@ export const placedOn = (options: PlacedOptions): Placed => {
       const next = changed(was, change)
       await note(next)
       return next
+    },
+    drop: async (tendy, beside) => {
+      await writer.commit((doc) => new Map<PartKey, Json | null>([keyOf(tendy), ...beside(doc)].map((key) => [key, null])))
+      held.delete(tendy)
+      touched()
     },
   }
 }

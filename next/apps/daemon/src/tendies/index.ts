@@ -56,7 +56,7 @@ import { doesSomething, type Registry } from "../registry/index"
 import type { Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
-import type { PartKey, Writer } from "../state/index"
+import type { Doc, PartKey, Writer } from "../state/index"
 import type { Conversation, Conversations, Delivered } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -89,6 +89,7 @@ export type Tendies = {
   ended(ref: string): boolean
   known(tendy: TendyId): boolean
   restore(tendy: TendyId, by: Hand): Promise<Answer>
+  restoreFromHome(tendy: TendyId, by: Hand, place: Place): Promise<Answer>
   forget(tendy: TendyId, by: Hand): Promise<Answer>
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
   rename(renaming: Renaming, by: Hand): Promise<Answer>
@@ -179,6 +180,8 @@ type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
 type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly place: Place }
 
+type Restoring = { readonly kind: "here" } | { readonly kind: "home"; readonly place: Place }
+
 type Index = { readonly ids: readonly TendyId[] }
 
 const credential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
@@ -251,6 +254,8 @@ const ROSTER = "roster"
 const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
+
+export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), ...listenerParts(doc, tendy), ...handoffParts(doc, tendy)]
 
 const NAME_AT_MOST = 64
 
@@ -718,15 +723,21 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return `${record.name} was not restored: its worktree of ${remote} could not be checked out (${why})`
   }
 
-  const restoreNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+  const restoredWhere = (record: Ended, asked: Restoring): Placed => {
+    if (asked.kind === "home" && record.parent !== null) return { kind: "placed", parent: record.parent }
+    return placedUnder(record)
+  }
+
+  const restoreNow = async (tendy: TendyId, by: Hand, asked: Restoring): Promise<Answer> => {
     const found = restorable(tendy, by)
     if (found.kind === "refused") return found
     const { record, life } = found
     const wearing = wearRefusal(record)
     if (wearing !== null) return wearing
-    const placed = placedUnder(record)
+    const placed = restoredWhere(record, asked)
     if (placed.kind === "refused") return placed
-    const place = placeIn(registry().role(record.role)!, placed.parent)
+    const role = registry().role(record.role)!
+    const place = asked.kind === "home" ? sentPlace(role, asked.place) : placeIn(role, placed.parent)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(record.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -743,7 +754,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("restored", record.id)
   }
 
-  const restore = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => restoreNow(tendy, by))
+  const restore = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => restoreNow(tendy, by, { kind: "here" }))
+
+  const restoreFromHome = (tendy: TendyId, by: Hand, place: Place): Promise<Answer> => oneAtATime(tendy, () => restoreNow(tendy, by, { kind: "home", place }))
 
   const leftBehind = async (record: Ended): Promise<void> => {
     const given = record.worktree
@@ -760,7 +773,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (record.kind === "live") return refused("invalid", `${record.name} has not ended: end it first, then forget it`)
     try {
       await inTurn(async () => {
-        await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], [boardKey(tendy), null], [drawsKey(tendy), null], [commentsKey(tendy), null], ...listenerParts(doc, tendy).map((part) => [part, null] as const), ...handoffParts(doc, tendy).map((part) => [part, null] as const)]))
+        await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], ...keptFor(doc, tendy).map((part) => [part, null] as const)]))
         records.delete(tendy)
         order.splice(order.indexOf(tendy), 1)
         touched()
@@ -1068,6 +1081,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,
     known: (tendy) => find(tendy) !== null,
     restore,
+    restoreFromHome,
     forget: forgetEnded,
     end,
     rename,

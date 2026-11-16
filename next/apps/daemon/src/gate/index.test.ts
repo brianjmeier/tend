@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { CheckId, RoleId, TendyId, type Hand } from "../../../../packages/protocol/src/index"
+import { CheckId, RoleId, TendyId, type Hand, type Refusal } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents, type FakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { CallName, ListenerId } from "../../../../packages/tend/src/ids"
 import { tendyCaller, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
@@ -202,6 +202,22 @@ describe("gate", () => {
     for (let n = 1; n < STOP_AFTER; n += 1) await kept.judge(by(BUILDER, command(`rm again ${n}`)), null)
     await flush()
     expect(stops()).toBe(1)
+  })
+
+  test("a stop that fails at the limit is said so and tried again at the next refusal, which says the turn is stopped only once it is", async () => {
+    const clock = manualClock(FAKE_START)
+    const turns = fakeTurnEvents()
+    const tried: (Refusal | null)[] = [{ kind: { kind: "unreachable" }, why: "the link to devbox is down" }, null]
+    let stops = 0
+    const failingOnce = { subscribe: turns.subscribe, stop: async (): Promise<Refusal | null> => tried[stops++] ?? null }
+    const kept = gate(refusingRm, () => "reviewing", fakeLookup(fakeRoster(ENTRIES)), failingOnce, { clock }, new AbortController().signal)
+    for (let n = 1; n < STOP_AFTER; n += 1) await kept.judge(by(BUILDER, command(`rm ${n}`)), null)
+    const tails: string[] = []
+    for (const words of ["rm last", "rm after", "rm later"]) {
+      const judged = await kept.judge(by(BUILDER, command(words)), null)
+      tails.push(judged.kind === "refused" ? judged.reason.split("\n\n").at(-1)! : judged.kind)
+    }
+    expect([tails, stops]).toEqual([["Tend could not stop this turn (the link to devbox is down): stop now and ask the person how to proceed.", "This turn is stopped.", "This turn is stopped."], 2])
   })
 
   test("the person's allow once lets that call through once in this stretch, and only the person gives it", async () => {

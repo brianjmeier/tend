@@ -20,7 +20,7 @@ import { conversations, type Conversations } from "../turns/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import type { Role } from "../../../../packages/tend/src/declare"
 import { nameKey, tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { openTendies, type OpenedTendies, type Tendies } from "./index"
+import { keptFor, openTendies, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { ListenerId } from "../../../../packages/tend/src/ids"
 
@@ -2142,6 +2142,60 @@ describe("a restore brings its worktree back by what its end left", () => {
       ["unreachable", `${nameIn(b, removed)} was not restored: its worktree of ${REMOTE} could not be checked out (${REMOTE} cannot be reached)`],
     ])
     expect([b.writer.doc().revision, b.roster.ended(archived), b.roster.ended(removed)]).toEqual([before, true, true])
+    await b.stop()
+  })
+})
+
+describe("a restore and a forget Home asks of a Tendy it placed here", () => {
+  const ON_HOME = TendyId.spelled("t-on-home")
+  const devbox = "devbox" as MachineId
+
+  const placedFromHome = async (b: Bench): Promise<TendyId> => {
+    const tendy = startedTendy(await b.roster.startFromHome({ role: BUILDER, parent: ON_HOME, brief: "", machine: devbox }, PERSON, { kind: "worktree", remote: REMOTE }))
+    expect(kindOf(await b.roster.end(tendy, PERSON, "done with it"))).toBe("done")
+    return tendy
+  }
+
+  test("a restore Home asks uses the place it was sent, reads no setting here, and keeps the parent its record has, not this machine's Home", async () => {
+    const setup = { ...worktreeSetup(), machine: devbox }
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    const tendy = await placedFromHome(b)
+    const answer = await b.roster.restoreFromHome(tendy, PERSON, { kind: "worktree", remote: REMOTE })
+    const at = `${TREES}/${tendy}`
+    expect([answer, recordOf(b, tendy).parent, recordOf(b, tendy).worktree, b.asked, b.roster.archived()]).toEqual([{ kind: "done", done: { restored: tendy } as never }, ON_HOME, at, [], []])
+    await b.stop()
+  })
+
+  test("a place Home sends that is not the kind this daemon's code gives the role is refused in a start's words, and nothing is written", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...worktreeSetup(), machine: devbox })
+    const tendy = await placedFromHome(b)
+    const before = b.writer.doc().revision
+    const answer = await b.roster.restoreFromHome(tendy, PERSON, { kind: "folder" })
+    expect([refusalOf(answer), b.writer.doc().revision, b.roster.ended(nameIn(b, tendy))]).toEqual([["invalid", "Home starts a builder in its own folder, but on devbox a builder works in a worktree: the two machines run different code, so nothing was started"], before, true])
+    await b.stop()
+  })
+
+  test("only the person restores, and a Tendy that has not ended is refused, in the words a restore here gives", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...worktreeSetup(), machine: devbox })
+    const tendy = await placedFromHome(b)
+    const live = startedTendy(await b.roster.startFromHome({ role: BUILDER, parent: ON_HOME, brief: "", machine: devbox }, PERSON, { kind: "worktree", remote: REMOTE }))
+    const answers = [await b.roster.restoreFromHome(tendy, { kind: "tend" }, { kind: "worktree", remote: REMOTE }), await b.roster.restoreFromHome(live, PERSON, { kind: "worktree", remote: REMOTE })]
+    expect(answers.map(refusalOf)).toEqual([["denied", `${nameIn(b, tendy)} is restored by the person alone`], ["invalid", `${nameIn(b, live)} has not ended, so there is nothing to restore`]])
+    await b.stop()
+  })
+
+  test("a forget Home asks of a Tendy it placed here drops it as a forget here does", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...worktreeSetup(), machine: devbox })
+    const tendy = await placedFromHome(b)
+    const answer = await b.roster.forget(tendy, PERSON)
+    expect([answer, b.roster.known(tendy), b.roster.archived()]).toEqual([{ kind: "done", done: { forgotten: tendy } as never }, false, []])
+    await b.stop()
+  })
+
+  test("the parts a forget drops beside a Tendy's record are its board, draws and comments, and the listeners and hand-offs kept for it", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.home)
+    expect(keptFor(b.writer.doc(), tendy)).toEqual([partKey(["boards", tendy]), partKey(["draws", tendy]), partKey(["comments", tendy])])
     await b.stop()
   })
 })

@@ -10,7 +10,9 @@ import { link, mintLinkCredential, serveLink, type Link } from "../link/index"
 import type { Handler } from "../serve/index"
 import { openWriter, type Writer } from "../state/index"
 import { farServed } from "./far"
-import { byHost, FAR_END, FAR_START, overLink, TENDY_VERBS, type FromHome, type Host, type Prepared, type Router, type Verbs } from "./forward"
+import type { Place as GardenPlace } from "../boards/index"
+import { partKey } from "../runtime/stores"
+import { byHost, FAR_END, FAR_FORGET, FAR_RESTORE, FAR_START, overLink, TENDY_VERBS, type Archive, type FromHome, type Host, type Prepared, type Router, type Verbs } from "./forward"
 import { placedOn, type Placed, type PlacedTendy } from "./placed"
 
 const devbox = "devbox" as MachineId
@@ -50,7 +52,7 @@ const verbsHeard = (on: string, heard: Heard[], refusing: readonly string[]): Ve
 
 type Kept = { readonly verb: string; readonly by: Hand }
 
-type Bench = { readonly heard: Heard[]; readonly kept: Kept[]; readonly router: Router; readonly handlers: ReadonlyMap<ProcedureName, Handler>; readonly link: Link; readonly pipe: ReturnType<typeof fakePipe>; readonly life: AbortController; readonly placed: Placed; failNoting(): void }
+type Bench = { readonly heard: Heard[]; readonly kept: Kept[]; readonly prepared: TendyStart[]; readonly router: Router; readonly handlers: ReadonlyMap<ProcedureName, Handler>; readonly link: Link; readonly pipe: ReturnType<typeof fakePipe>; readonly life: AbortController; readonly placed: Placed; readonly writer: Writer; failNoting(): void }
 
 const START: TendyStart = { role: RoleId.spelled("builder"), parent: NEAR, brief: "", machine: devbox }
 
@@ -60,9 +62,9 @@ const STARTER: Hand = { kind: "tendy", tendy: FAR }
 
 const SHELF = parseRemote("ssh://git.example/shelf.git") as Remote
 
-type Setup = { readonly prepared: Prepared; readonly before: (pipe: ReturnType<typeof fakePipe>) => void; readonly unreadable: boolean; readonly refusing: readonly string[]; readonly starting: Promise<void>; readonly startedAs: (tendy: TendyId) => Answer; readonly own: (tendy: TendyId) => string | null }
+type Setup = { readonly garden: (tendy: TendyId) => GardenPlace; readonly prepared: Prepared; readonly before: (pipe: ReturnType<typeof fakePipe>) => void; readonly unreadable: boolean; readonly refusing: readonly string[]; readonly starting: Promise<void>; readonly startedAs: (tendy: TendyId) => Answer; readonly own: (tendy: TendyId) => string | null }
 
-const AS_IS: Setup = { prepared: { kind: "ready", place: { kind: "folder" } }, before: () => {}, unreadable: false, refusing: [], starting: Promise.resolve(), startedAs: (tendy) => done("started", tendy), own: () => null }
+const AS_IS: Setup = { garden: () => ({ kind: "here", name: "Lead", starter: { regions: [] } as never }), prepared: { kind: "ready", place: { kind: "folder" } }, before: () => {}, unreadable: false, refusing: [], starting: Promise.resolve(), startedAs: (tendy) => done("started", tendy), own: () => null }
 
 const SAFETY = RoleId.spelled("safety")
 const WATCH = RoleId.spelled("watch")
@@ -88,6 +90,8 @@ const failingWriter = async (): Promise<{ readonly writer: Writer; fail(): void 
 
 const UNREAD: Json = { kind: "started" }
 
+const FROM_HOME: readonly string[] = [FAR_START, FAR_END, FAR_RESTORE, FAR_FORGET]
+
 const bench = async (setup: Setup = AS_IS): Promise<Bench> => {
   const clock = manualClock(FAKE_START)
   const credential = mintLinkCredential({ random: seededRandom(9n) })
@@ -106,13 +110,21 @@ const bench = async (setup: Setup = AS_IS): Promise<Bench> => {
       kept.push({ verb: FAR_END, by })
       return setup.refusing.includes(FAR_END) ? refused("unreachable", "devbox could not end it") : done("ended", `${tendy}: ${why}`)
     },
+    restoreFromHome: async (tendy, by) => {
+      kept.push({ verb: FAR_RESTORE, by })
+      return setup.refusing.includes(FAR_RESTORE) ? refused("invalid", "devbox refuses the restore") : done("restored", tendy)
+    },
+    forget: async (tendy, by) => {
+      kept.push({ verb: FAR_FORGET, by })
+      return setup.refusing.includes(FAR_FORGET) ? refused("invalid", "devbox refuses the forget") : done("forgotten", tendy)
+    },
   }
   const served = farServed(overLink(verbsHeard(devbox, heard, setup.refusing), fromHome), async function* () {})
   const overheard: typeof served = {
     ...served,
     call: async (by, name, input, signal) => {
-      if (name === FAR_START || name === FAR_END) heard.push({ on: devbox, verb: name, by, sent: input })
-      if (setup.unreadable && (name === FAR_START || name === FAR_END)) return { kind: "answered", value: UNREAD }
+      if (FROM_HOME.includes(name)) heard.push({ on: devbox, verb: name, by, sent: input })
+      if (setup.unreadable && FROM_HOME.includes(name)) return { kind: "answered", value: UNREAD }
       return served.call(by, name, input, signal)
     },
   }
@@ -121,13 +133,24 @@ const bench = async (setup: Setup = AS_IS): Promise<Bench> => {
   const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
   const noting = await failingWriter()
   const placed = placedOn({ writer: noting.writer, report, touched: () => {} })
-  const router = byHost({ machine: home, host: (tendy) => hosts[tendy] ?? { kind: "here" }, link: (machine) => (machine === devbox ? near : null), linked: () => [devbox], prepare: () => setup.prepared, clock, placed, own: setup.own, supervisedBy, report })
+  const prepared: TendyStart[] = []
+  const router = byHost({ machine: home, host: (tendy) => hosts[tendy] ?? { kind: "here" }, link: (machine) => (machine === devbox ? near : null), linked: () => [devbox], prepare: (start) => { prepared.push(start); return setup.prepared }, clock, placed, own: setup.own, supervisedBy, garden: setup.garden, report })
   const local = verbsHeard(home, heard, [])
-  const handlers = new Map<ProcedureName, Handler>([...router.verbs(local), router.start(async (start, by) => {
+  const archive: Archive = {
+    restore: async (tendy, by) => {
+      heard.push({ on: home, verb: "tendies.restore", by, sent: null })
+      return done("restored", tendy)
+    },
+    forget: async (tendy, by) => {
+      heard.push({ on: home, verb: "tendies.forget", by, sent: null })
+      return done("forgotten", tendy)
+    },
+  }
+  const handlers = new Map<ProcedureName, Handler>([...router.verbs(local), ...router.archive(archive), router.start(async (start, by) => {
     heard.push({ on: home, verb: "tendies.start", by, sent: null })
     return done("started", start.machine)
   })].map((handler) => [handler.name, handler]))
-  return { heard, kept, handlers, router, link: near, pipe, life, placed, failNoting: noting.fail }
+  return { heard, kept, prepared, handlers, router, link: near, pipe, life, placed, writer: noting.writer, failNoting: noting.fail }
 }
 
 const run = (b: Bench, name: ProcedureName, input: unknown) => b.handlers.get(name)!.run(input, { kind: "app" }, new AbortController().signal)
@@ -290,6 +313,8 @@ describe("what a machine serves of its Tendies over its link", () => {
         return done("started", devbox)
       },
       end: async () => done("ended", devbox),
+      restoreFromHome: async () => done("restored", devbox),
+      forget: async () => done("forgotten", devbox),
     }), async function* () {})
     const sent = [{ start: START, by: PERSON }, { start: START, place: { kind: "worktree", remote: "" }, by: PERSON }, { start: START, place: { kind: "elsewhere" }, by: PERSON }, { start: START, place: { kind: "folder" } }, { start: START, place: { kind: "folder" }, by: { kind: "role" } }]
     const answers = await Promise.all(sent.map((input) => served.call({ kind: "person" }, FAR_START, input as unknown as Json, new AbortController().signal)))
@@ -297,7 +322,7 @@ describe("what a machine serves of its Tendies over its link", () => {
   })
 
   test("an input a verb does not read is refused naming the verb", async () => {
-    const served = farServed(overLink(verbsHeard(devbox, [], []), { startFromHome: async () => done("started", devbox), end: async () => done("ended", devbox) }), async function* () {})
+    const served = farServed(overLink(verbsHeard(devbox, [], []), { startFromHome: async () => done("started", devbox), end: async () => done("ended", devbox), restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), async function* () {})
     const answer = await served.call({ kind: "person" }, "tendies.say", { tendy: 3 }, new AbortController().signal)
     expect(answer.kind === "failed" ? answer.why.startsWith("tendies.say was sent something it does not read") : answer).toBe(true)
   })
@@ -377,7 +402,7 @@ describe("a Tendy's own start and end, for a Tendy on another machine", () => {
 
   test("an end sent with no hand, no why or a hand that is not one is refused, and nothing ends", async () => {
     const ended: Hand[] = []
-    const served = farServed(overLink(verbsHeard(devbox, [], []), { startFromHome: async () => done("started", devbox), end: async (_tendy, by) => { ended.push(by); return done("ended", devbox) } }), async function* () {})
+    const served = farServed(overLink(verbsHeard(devbox, [], []), { startFromHome: async () => done("started", devbox), end: async (_tendy, by) => { ended.push(by); return done("ended", devbox) }, restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), async function* () {})
     const sent = [{ tendy: NEAR, why: "done" }, { tendy: NEAR, by: STARTER }, { tendy: NEAR, why: "done", by: { kind: "role", role: "reviewer" } }]
     const answers = await Promise.all(sent.map((input) => served.call(PERSON, FAR_END, input as unknown as Json, signal())))
     expect([answers.map((answer) => answer.kind === "failed" && answer.why.startsWith(`${FAR_END} was sent something it does not read`)), ended]).toEqual([[true, true, true], []])
@@ -563,5 +588,161 @@ describe("a start devbox answers done without naming what it started", () => {
       ["devbox answered the start of a builder without naming the Tendy it started, so Home keeps no note of it and refuses its calls: the answer did not say started: it said begun"],
     ])
     b.life.abort()
+  })
+})
+
+describe("the archive of a Tendy on another machine, through Home", () => {
+  const PLACED_GONE: PlacedTendy = { tendy: GONE, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR, supervisors: [SAFETY] }
+  const KEPT_AT_HOME = [partKey(["boards", GONE]), partKey(["draws", GONE]), partKey(["comments", GONE])]
+
+  const noted = async (b: Bench): Promise<void> => {
+    await b.placed.note(PLACED_GONE)
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>(KEPT_AT_HOME.map((key) => [key, { kept: true }])))
+  }
+
+  const keptAtHome = (b: Bench): readonly boolean[] => KEPT_AT_HOME.map((key) => b.writer.doc().part(key) !== null)
+
+  const answerOf = async (b: Bench, name: ProcedureName, tendy: TendyId): Promise<Answer> => {
+    const read = await run(b, name, { tendy })
+    if (read.kind !== "read") throw new Error(read.why)
+    return read.answer as Answer
+  }
+
+  test("a restore of a Tendy that ended on devbox goes there as the Tendy, the place Home prepared for the role and garden of its note, and the person's hand; devbox restores it in that hand", async () => {
+    const b = await bench({ ...AS_IS, prepared: { kind: "ready", place: { kind: "worktree", remote: SHELF } } })
+    await noted(b)
+    await settle()
+    const answer = await answerOf(b, "tendies.restore", GONE)
+    expect([answer, b.prepared, b.heard.map((one) => [one.on, one.verb, one.by.kind, one.sent]), b.kept]).toEqual([
+      done("restored", GONE),
+      [{ role: RoleId.spelled("builder"), parent: NEAR, brief: "", machine: devbox }],
+      [[devbox, FAR_RESTORE, "person", { tendy: GONE, place: { kind: "worktree", remote: String(SHELF) }, by: PERSON }]],
+      [{ verb: FAR_RESTORE, by: PERSON }],
+    ])
+    expect(b.placed.of(GONE)).toEqual(PLACED_GONE)
+    b.life.abort()
+  })
+
+  test("a restore whose noted garden has ended is refused in today's words and nothing is sent; one whose garden Home no longer keeps is refused naming it", async () => {
+    const ended = await bench({ ...AS_IS, garden: () => ({ kind: "ended", name: "Lead" }) })
+    await noted(ended)
+    await settle()
+    const gone = await bench({ ...AS_IS, garden: () => ({ kind: "unknown" }) })
+    await noted(gone)
+    await settle()
+    const answers = [await answerOf(ended, "tendies.restore", GONE), await answerOf(gone, "tendies.restore", GONE)]
+    expect([answers.map((answer) => [answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, whyOf(answer)]), ended.heard, ended.kept, gone.heard, gone.kept]).toEqual([
+      [["invalid", "builder 4 grew in Lead, which has ended: restore Lead first"], ["invalid", "builder 4 grew in a garden Home no longer keeps, so it is not restored"]],
+      [], [], [], [],
+    ])
+    ended.life.abort()
+    gone.life.abort()
+  })
+
+  test("a restore Home cannot prepare is refused in the words of the start it would have been, and nothing is sent", async () => {
+    const b = await bench({ ...AS_IS, prepared: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is not chosen" } } })
+    await noted(b)
+    await settle()
+    const answer = await answerOf(b, "tendies.restore", GONE)
+    expect([whyOf(answer), b.heard, b.kept]).toEqual(["keeper.repository is not chosen", [], []])
+    b.life.abort()
+  })
+
+  test("a forget of a Tendy that ended on devbox goes there as the Tendy and the person's hand; answered done, Home drops its note and the board, draws and comments it keeps for it in one commit", async () => {
+    const b = await bench()
+    await noted(b)
+    await settle()
+    const [before, revision] = [keptAtHome(b), b.writer.doc().revision]
+    const answer = await answerOf(b, "tendies.forget", GONE)
+    expect([answer, b.heard.map((one) => [one.verb, one.sent]), b.kept, before, keptAtHome(b), b.placed.of(GONE), b.writer.doc().revision - revision]).toEqual([
+      done("forgotten", GONE),
+      [[FAR_FORGET, { tendy: GONE, by: PERSON }]],
+      [{ verb: FAR_FORGET, by: PERSON }],
+      [true, true, true],
+      [false, false, false],
+      null,
+      1,
+    ])
+    b.life.abort()
+  })
+
+  test("a restore or a forget devbox refuses comes back unchanged, and Home keeps its note and what it keeps for the Tendy", async () => {
+    const b = await bench({ ...AS_IS, refusing: [FAR_RESTORE, FAR_FORGET] })
+    await noted(b)
+    await settle()
+    const answers = [await answerOf(b, "tendies.restore", GONE), await answerOf(b, "tendies.forget", GONE)]
+    expect([answers, keptAtHome(b), b.placed.of(GONE)]).toEqual([[refused("invalid", "devbox refuses the restore"), refused("invalid", "devbox refuses the forget")], [true, true, true], PLACED_GONE])
+    b.life.abort()
+  })
+
+  test("with the link down, devbox signed out, or an answer Home cannot read, a restore and a forget are refused in the words a forwarded call gives, and Home keeps what it keeps", async () => {
+    const down = await bench()
+    down.pipe.cut(devbox)
+    down.pipe.refuse(devbox, { kind: "unreachable" })
+    const out = await bench({ ...AS_IS, before: (pipe) => pipe.refuse(devbox, { kind: "signed-out" }) })
+    const unread = await bench({ ...AS_IS, unreadable: true })
+    const benches = [down, out, unread]
+    for (const one of benches) await noted(one)
+    await settle()
+    const answers: Answer[] = []
+    for (const one of benches) answers.push(await answerOf(one, "tendies.restore", GONE), await answerOf(one, "tendies.forget", GONE))
+    expect(answers.map((answer) => whyOf(answer).split(":")[0])).toEqual([
+      `the link to devbox is down, so ${FAR_RESTORE} got no answer`,
+      `the link to devbox is down, so ${FAR_FORGET} got no answer`,
+      `devbox is signed out, so ${FAR_RESTORE} did not reach it; sign in to devbox again`,
+      `devbox is signed out, so ${FAR_FORGET} did not reach it; sign in to devbox again`,
+      `devbox answered ${FAR_RESTORE} with something Home does not read`,
+      `devbox answered ${FAR_FORGET} with something Home does not read`,
+    ])
+    expect(benches.map((one) => [keptAtHome(one), one.placed.of(GONE) !== null])).toEqual(benches.map(() => [[true, true, true], true]))
+    benches.forEach((one) => one.life.abort())
+  })
+
+  test("a forget devbox answered done that Home cannot commit is answered as forgotten on devbox with what Home still keeps, and reported", async () => {
+    const b = await bench()
+    await noted(b)
+    await settle()
+    b.failNoting()
+    const answer = await answerOf(b, "tendies.forget", GONE)
+    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, whyOf(answer), keptAtHome(b), b.placed.of(GONE), reported.splice(0)]).toEqual([
+      "unreachable",
+      "builder 4 is forgotten on devbox, and Home still keeps its note, board, pages and comments: they could not be removed (the disk is full)",
+      [true, true, true],
+      PLACED_GONE,
+      ["builder 4 is forgotten on devbox, and Home still keeps its note, board, pages and comments: the disk is full"],
+    ])
+    b.life.abort()
+  })
+
+  test("a Tendy that ended on devbox that Home never placed there is refused naming it, and nothing is sent", async () => {
+    const b = await bench()
+    await b.placed.note({ ...PLACED_GONE, machine: "vm" as MachineId })
+    await settle()
+    const answers = [await answerOf(b, "tendies.restore", GONE), await answerOf(b, "tendies.forget", GONE)]
+    expect([answers.map(whyOf), b.heard, b.kept]).toEqual([["Home never placed builder 4 on devbox, so it is not restored from Home", "Home never placed builder 4 on devbox, so it is not forgotten from Home"], [], []])
+    b.life.abort()
+  })
+
+  test("a restore and a forget of a Tendy here run here in the person's hand, and never touch the link", async () => {
+    const b = await bench()
+    b.pipe.cut(devbox)
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    await settle()
+    const answers = [await answerOf(b, "tendies.restore", NEAR), await answerOf(b, "tendies.forget", NEAR)]
+    expect([answers, b.heard.map((one) => [one.on, one.verb, one.by]), b.kept, b.prepared]).toEqual([[done("restored", NEAR), done("forgotten", NEAR)], [[home, "tendies.restore", PERSON], [home, "tendies.forget", PERSON]], [], []])
+    b.life.abort()
+  })
+
+  test("what devbox serves: a restore sent with no place, or a forget with no hand, is refused and nothing is restored or forgotten; one that reads is kept with the place and hand it was sent", async () => {
+    const kept: (readonly [string, Json])[] = []
+    const served = farServed(overLink(verbsHeard(devbox, [], []), {
+      startFromHome: async () => done("started", devbox),
+      end: async () => done("ended", devbox),
+      restoreFromHome: async (tendy, by, place) => { kept.push([FAR_RESTORE, { tendy, by, place } as unknown as Json]); return done("restored", tendy) },
+      forget: async (tendy, by) => { kept.push([FAR_FORGET, { tendy, by } as unknown as Json]); return done("forgotten", tendy) },
+    }), async function* () {})
+    const bad = await Promise.all([served.call(PERSON, FAR_RESTORE, { tendy: GONE, by: PERSON } as unknown as Json, signal()), served.call(PERSON, FAR_FORGET, { tendy: GONE } as unknown as Json, signal())])
+    const good = await Promise.all([served.call(PERSON, FAR_RESTORE, { tendy: GONE, by: PERSON, place: { kind: "folder" } } as unknown as Json, signal()), served.call(PERSON, FAR_FORGET, { tendy: GONE, by: PERSON } as unknown as Json, signal())])
+    expect([bad.map((answer) => answer.kind === "failed" && answer.why.includes("was sent something it does not read")), good.map((answer) => answer.kind), kept]).toEqual([[true, true], ["answered", "answered"], [[FAR_RESTORE, { tendy: GONE, by: PERSON, place: { kind: "folder" } }], [FAR_FORGET, { tendy: GONE, by: PERSON }]]])
   })
 })

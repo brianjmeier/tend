@@ -1,4 +1,4 @@
-import { at, decodeWith, list, struct, TendyId, text, workState, type Decoder, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, flag, hand, list, nullable, struct, TendyId, text, workState, type ArchivedLine, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -13,10 +13,17 @@ export const READ_AGAIN_MS = 5_000
 
 export type FarTendy = Omit<Tendy, "board" | "role" | "parent" | "supervisors" | "helping">
 
+export type FarArchived = Omit<ArchivedLine, "role" | "parent">
+
+export type FarListing = { readonly live: readonly FarTendy[]; readonly archived: readonly FarArchived[] }
+
+export type FarArchivedOn = FarArchived & { readonly machine: MachineId }
+
 export type FarEnded = { readonly machine: MachineId; readonly name: string }
 
 export type Listed = {
   tendies(): readonly FarTendy[]
+  archived(): readonly FarArchivedOn[]
   ended(tendy: TendyId): FarEnded | null
   endedNamed(ref: string): boolean
 }
@@ -34,7 +41,7 @@ export type ListingsOptions = {
   readonly stopping: AbortSignal
 }
 
-type Kept = { readonly machine: string; readonly tendies: readonly FarTendy[] }
+type Kept = FarListing & { readonly machine: string }
 
 export const farTendy = struct<FarTendy>({
   id: TendyId,
@@ -46,7 +53,19 @@ export const farTendy = struct<FarTendy>({
   activeAt: at,
 })
 
-const keptCodec = struct<Kept>({ machine: text, tendies: list(farTendy) })
+export const farArchived = struct<FarArchived>({
+  id: TendyId,
+  name: text,
+  startedAt: at,
+  endedAt: at,
+  endedBy: hand,
+  why: nullable(text),
+  kept: flag,
+})
+
+export const farListing = struct<FarListing>({ live: list(farTendy), archived: list(farArchived) })
+
+const keptCodec = struct<Kept>({ machine: text, live: list(farTendy), archived: list(farArchived) })
 
 const LISTED = ["machines", "listed"]
 
@@ -58,34 +77,31 @@ const HOME_READS: Hand = { kind: "tend" }
 
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, report, touched, stopping } = options
-  const held = new Map<MachineId, readonly FarTendy[]>()
-  const ended = new Map<TendyId, FarEnded>()
+  const held = new Map<MachineId, FarListing>()
 
   const doc = writer.doc()
   doc.keys().filter((key) => key.startsWith(PREFIX)).forEach((key) => {
     const read = decodeWith(keptCodec, doc.part(key))
-    if (read.kind === "decoded") held.set(read.value.machine as MachineId, read.value.tendies)
+    if (read.kind === "decoded") held.set(read.value.machine as MachineId, { live: read.value.live, archived: read.value.archived })
     else report(`the last listing kept at ${key} does not read, so it is not shown`, new Error(read.why))
   })
 
-  const keep = async (machine: MachineId, tendies: readonly FarTendy[]): Promise<void> => {
-    const was = held.get(machine) ?? []
-    if (JSON.stringify(was) === JSON.stringify(tendies)) return
-    await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(machine), { machine, tendies } as unknown as Json]]))
-    held.set(machine, tendies)
-    was.filter((one) => !tendies.some((now) => now.id === one.id)).forEach((one) => ended.set(one.id, { machine, name: one.name }))
+  const keep = async (machine: MachineId, listing: FarListing): Promise<void> => {
+    if (JSON.stringify(held.get(machine) ?? null) === JSON.stringify(listing)) return
+    await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(machine), { machine, ...listing } as unknown as Json]]))
+    held.set(machine, listing)
     touched()
   }
 
   const readOnce = async (machine: MachineId, link: Link, signal: AbortSignal): Promise<boolean> => {
     const forwarded = await link.request(HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
-    const read = decodeWith(list(farTendy), forwarded.value)
+    const read = decodeWith(farListing, forwarded.value)
     if (read.kind === "refused") {
       report(`${machine} listed its Tendies in a shape Home does not read`, new Error(read.why))
       return false
     }
-    await keep(machine, read.value.filter((one) => one.machine === machine))
+    await keep(machine, { live: read.value.live.filter((one) => one.machine === machine), archived: read.value.archived })
     return true
   }
 
@@ -144,14 +160,20 @@ export const listings = (options: ListingsOptions): Listings => {
     if (dropped.length === 0) return
     await writer.commit(() => new Map<PartKey, Json | null>(dropped.map((machine) => [keyOf(machine), null])))
     dropped.forEach((machine) => held.delete(machine))
-    for (const [id, one] of [...ended]) if (dropped.includes(one.machine)) ended.delete(id)
     touched()
   }
 
+  const archived = (): readonly FarArchivedOn[] =>
+    [...held].flatMap(([machine, listing]) => listing.archived.map((one) => ({ ...one, machine }))).sort((one, other) => other.endedAt.localeCompare(one.endedAt))
+
   return {
-    tendies: () => [...held.values()].flat(),
-    ended: (tendy) => ended.get(tendy) ?? null,
-    endedNamed: (ref) => tendiesNamed(ref, [...ended].map(([id, one]) => ({ id, name: one.name }))).length > 0,
+    tendies: () => [...held.values()].flatMap((listing) => listing.live),
+    archived,
+    ended: (tendy) => {
+      const found = archived().find((one) => one.id === tendy)
+      return found === undefined ? null : { machine: found.machine, name: found.name }
+    },
+    endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
     follow,
     keepOnly,
   }

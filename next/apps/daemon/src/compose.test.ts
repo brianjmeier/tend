@@ -10,7 +10,7 @@ import { done, doneAll } from "../../../packages/tend/src/answers"
 import type { Told } from "../../../packages/tend/src/ports"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
-import type { Pipe } from "../../../packages/pipe/src/index"
+import type { Channel, Lane, Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo } from "../../../packages/repo/src/index"
 import { gitRepo } from "../../../packages/repo/src/real"
@@ -1165,7 +1165,7 @@ const farStandIn = (): Reached => {
   const pipe = fakePipe()
   pipe.shell(DEVBOX, (script) => {
     const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
-    if (handed !== null) void serveLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? [] : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
+    if (handed !== null) void serveLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? { live: [], archived: [] } : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
     return DONE_OUTPUT
   })
   return { aliases, life, reach: (alias) => { aliases.push(alias); return pipe } }
@@ -1297,14 +1297,18 @@ type Pair = {
 
 const linkedPair = (): Promise<Pair> => linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO)
 
-const linkedPairOn = async (code: string, build: (under: string) => Build, repoOf: RepoOf): Promise<Pair> => {
+type Tap = (open: Pipe["open"]) => Pipe["open"]
+
+const linkedPairOn = (code: string, build: (under: string) => Build, repoOf: RepoOf): Promise<Pair> => linkedPairThrough(code, build, repoOf, (open) => open)
+
+const linkedPairThrough = async (code: string, build: (under: string) => Build, repoOf: RepoOf, tap: Tap): Promise<Pair> => {
   const homeUnder = await scratch()
   const farUnder = await scratch()
   const reports: string[] = []
   let handedLast: string | null = null
   let farDaemon: Daemon | null = null
   const pipe: Pipe = {
-    open: (machine, lane, signal) => socketPipe(`${farUnder}/link.sock`).open(machine, lane, signal),
+    open: tap((machine, lane, signal) => socketPipe(`${farUnder}/link.sock`).open(machine, lane, signal)),
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
       const handed = handedLinkCredential(said)
@@ -1571,6 +1575,96 @@ const judgedTwice = async (pair: Pair, reviewerAt: number): Promise<Judged> => {
   const refusedOne = (await pickles).body
   return { reviewer, briefed: [first, second].map((check) => check.text.includes("Its brief: Stock the devbox shelf.")), heard: [allowed as Json, whyOfBody(refusedOne).split("\n")[0]!] }
 }
+
+describe("Home's gate hears the person speak to a Builder on devbox, and stops its turn there", () => {
+  const cutAtStop = (): Tap => {
+    let state: "whole" | "cutting" | "healed" = "whole"
+    const tapped = (channel: Channel): Channel => ({
+      incoming: channel.incoming,
+      outgoing: {
+        send: (bytes) => {
+          if (state !== "whole" || !new TextDecoder().decode(bytes).includes('"procedure":"turns.stop"')) return channel.outgoing.send(bytes)
+          state = "cutting"
+          return Promise.resolve({ kind: "unreachable" })
+        },
+        close: () => channel.outgoing.close(),
+      },
+    })
+    return (open) => async (machine, lane: Lane, signal) => {
+      if (lane !== "control") return open(machine, lane, signal)
+      if (state === "cutting") {
+        state = "healed"
+        return { kind: "unreachable" }
+      }
+      const opened = await open(machine, lane, signal)
+      return opened.kind === "opened" ? { kind: "opened", channel: tapped(opened.channel) } : opened
+    }
+  }
+
+  const refusing = async (pair: Pair, brief: string) => {
+    const far = await briefedOn(pair, await homeOf(pair.home), brief)
+    const token = tendyToken(pair.far(), 0)
+    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: far, supervisors: ["safety"] })
+    await until(async () => (await linesOf(pair.home)).find((one) => one.id === far)?.supervisors.map(String) ?? [], (seen) => seen.includes("safety"))
+    const poison = async (): Promise<string> => whyOfBody((await rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "poison" } })).body)
+    const working = async (): Promise<void> => {
+      pair.far().program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "stock the shelf" })
+      await until(() => rowsOf(pair.far(), far), (rows) => rows.some((row) => row.kind === "agent"))
+    }
+    return { far, poison, working }
+  }
+
+  const SAFETY_SAYS = "safety refused shelf.put: Safety keeps poison off the shelf."
+
+  const STOPPED: TranscriptRow = { kind: "note", words: "Stopped.", detail: null }
+
+  const isStopped = (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "note" && row.words === STOPPED.words)
+
+  const stoppedOn = async (pair: Pair, tendy: TendyId): Promise<readonly TranscriptRow[]> => {
+    const rows = await until(() => rowsOf(pair.far(), tendy), isStopped)
+    return isStopped(rows) ? rows : stoppedOn(pair, tendy)
+  }
+
+  test("a Builder launched on devbox with the person's brief has a call refused, and again as already refused; after the person says something to it through Home, the same call is judged afresh and its refusal counts as the first", async () => {
+    const pair = await linkedPair()
+    const { far, poison } = await refusing(pair, "Stock the devbox shelf.")
+    const first = await poison()
+    const again = await poison()
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "go ahead and try once more" })
+    const afresh = await poison()
+    await pair.stop()
+    const heads = [first, again, afresh].map((why) => why.split("\n\n")[0])
+    const notes = [first, again, afresh].map((why) => /Note: refusal (\d+) since the person last spoke\./.exec(why)?.[1] ?? why)
+    expect(heads).toEqual([SAFETY_SAYS, "shelf.put was refused: This exact call was already refused since the person last spoke.", SAFETY_SAYS])
+    expect(notes).toEqual(["1", "2", "1"])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("refusals up to the limit stop the Builder's turn on devbox, and it is told the turn is stopped", async () => {
+    const pair = await linkedPair()
+    const { far, poison, working } = await refusing(pair, "")
+    await working()
+    const refusals = [await poison(), await poison(), await poison(), await poison(), await poison()]
+    const rows = await stoppedOn(pair, far)
+    await pair.stop()
+    const last = refusals.at(-1) ?? ""
+    expect([last.includes("5 refusals since the person last spoke (limit 5)"), last.endsWith("This turn is stopped."), last.includes("could not stop")]).toEqual([true, true, false])
+    expect(rows.filter((row) => row.kind === "note")).toEqual([STOPPED])
+    expect(pair.reports).toEqual([])
+  }, 30_000)
+
+  test("with Home's stop to devbox cut on the wire, the limit answers that Tend could not stop the turn, and why", async () => {
+    const pair = await linkedPairThrough(ACCEPTANCE, () => imported, FAKE_REPO, cutAtStop())
+    const { poison, working } = await refusing(pair, "")
+    await working()
+    const refusals = [await poison(), await poison(), await poison(), await poison(), await poison()]
+    await pair.stop()
+    const last = refusals.at(-1) ?? ""
+    expect(last.split("\n\n").at(-1)).toBe("Tend could not stop this turn (the link to devbox is down, so turns.stop got no answer): stop now and ask the person how to proceed.")
+    expect(pair.reports).toEqual([])
+  }, 30_000)
+})
 
 describe("a far Tendy's calls run at Home", () => {
   test("a Builder on devbox puts jam through devbox's daemon into Home's shelf: a Builder at Home sees it, devbox keeps no shelf, and devbox lists the tools Home's code gives the Builder", async () => {
@@ -2278,6 +2372,158 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     expect([pushed.body, landed]).toEqual([{ kind: "done", done: { pushed: `refs/heads/${tendy}` } }, first])
     expect(other.body).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `this worktree may push only refs/heads/${tendy}, the branch it holds, not refs/heads/main` } })
     expect([squashed.body, after !== first, commits, clones]).toEqual([{ kind: "done", done: { squashed: after } }, true, "1", [0, 1]])
+  })
+})
+
+describe("the archive across machines: a keeper that worked in a worktree on devbox, ended, restored and forgotten through Home", () => {
+  const PAGED = "# Plan\n\nShip on Friday."
+  const PLAN = PageId.spelled("plan")
+  const PAGE_READ = { revision: 1, body: { kind: "markdown", markdown: PAGED } }
+
+  const archiveCode = async (): Promise<string> => {
+    const code = await keeperCode()
+    await cp(resolve(import.meta.dir, "../../../tools/board/index.ts"), `${code}/tools/board.ts`)
+    await writeFile(`${code}/tools/reach.ts`, REACH_TOOL)
+    await writeFile(`${code}/roles/keeper.ts`, KEEPER.replace(`tools: ["push.push", "push.squash"]`, `tools: ["push.push", "push.squash", "board.page", "reach.propose"]`))
+    return code
+  }
+
+  type Kept = { readonly pair: Pair; readonly code: string; readonly home: TendyId; readonly keeper: TendyId; readonly name: string }
+
+  const archivedOn = async (daemon: Daemon): Promise<readonly ArchivedLine[]> => (await rpc(daemon, "tendies.archived", daemon.app, {})).body as unknown as readonly ArchivedLine[]
+
+  const keptOn = async (parentOf: (pair: Pair, home: TendyId) => Promise<TendyId>): Promise<Kept> => {
+    const code = await archiveCode()
+    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS)
+    const home = await homeOf(pair.home)
+    const bare = await bareRemote(await scratch())
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "keeper.repository", path: [], value: `file://${bare}` })
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
+    const keeper = startedBy(await startKeeper(pair, await parentOf(pair, home)))!
+    await listedOn(pair.home, keeper)
+    const paged = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "board.page", input: { region: "canvas", page: PLAN, markdown: PAGED } })).body as unknown as Answer
+    const proposed = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "reach.propose", input: {} })).body as unknown as Answer
+    const locked = await rpc(pair.home, "boards.lock", pair.home.app, { board: { kind: "tendy", tendy: keeper } })
+    expect([paged.kind, proposed.kind, locked.body]).toEqual(["done", "done", { kind: "changed" }])
+    return { pair, code, home, keeper, name: await nameOn(pair.home, keeper) }
+  }
+
+  const endedThroughHome = async (kept: Kept): Promise<readonly ArchivedLine[]> => {
+    const ended = await rpc(kept.pair.home, "tendies.end", kept.pair.home.app, { tendy: kept.keeper, why: "the shelf is stocked" })
+    expect(kindOfBody(ended.body)).toBe("done")
+    return until(() => archivedOn(kept.pair.home), (lines) => lines.some((one) => one.id === kept.keeper))
+  }
+
+  const lineOf = (lines: readonly ArchivedLine[], tendy: TendyId) => {
+    const line = lines.find((one) => one.id === tendy)
+    return line === undefined ? null : [line.name, String(line.role), line.parent, line.why, line.endedBy.kind, line.kept]
+  }
+
+  const reopenedHome = async (kept: Kept): Promise<Daemon> => {
+    await kept.pair.home.stop()
+    const nowhere: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${kept.pair.home.under}/nowhere.sock`) } }
+    return daemonOf(await composedWith(kept.code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, nowhere, kept.pair.home.under, kept.pair.reports), kept.pair.home.under)
+  }
+
+  test("ended through Home, it is in Home's archive with its role and the garden Home placed it in, also with the link cut and after Home is reopened on the same folder, where it still reads as ended", async () => {
+    const kept = await keptOn(async (_pair, home) => home)
+    const { pair, keeper, home, name } = kept
+    const archived = lineOf(await endedThroughHome(kept), keeper)
+    await pair.stopFar()
+    await until(async () => (await rpc(pair.home, "machines.links", pair.home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
+    const cut = lineOf(await archivedOn(pair.home), keeper)
+    const reopened = await reopenedHome(kept)
+    const again = lineOf(await archivedOn(reopened), keeper)
+    const said = await rpc(reopened, "tendies.say", reopened.app, { tendy: keeper, words: "still there?" })
+    const page = (await rpc(reopened, "boards.page", reopened.app, { tendy: keeper, page: PLAN })).body
+    await reopened.stop()
+    const line = [name, "keeper", home, "the shelf is stocked", "person", true]
+    expect([archived, cut, again]).toEqual([line, line, line])
+    expect([kindOfBody(said.body), whyOfBody(said.body), page]).toEqual(["refused gone", `${name} has ended on devbox`, { error: { kind: "gone", why: `${name} has ended, so it shows no page "plan"` } }])
+  })
+
+  test("restored through Home it runs on devbox again in its worktree, in the garden it had, with its board and page at Home as they were", async () => {
+    const kept = await keptOn(async (_pair, home) => home)
+    const { pair, keeper, home } = kept
+    const boardBefore = (await firstData(pair.home)).data.tendies.find((one) => one.id === keeper)?.board
+    await endedThroughHome(kept)
+    const launches = pair.far().program.launches().length
+    const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: keeper })
+    const lines = await until(() => linesOf(pair.home), (seen) => seen.some((one) => one.id === keeper))
+    pair.far().program.play([{ kind: "say", text: "back on the shelf" }])
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: keeper, words: "back?" })
+    const relaunched = pair.far().program.launches().slice(launches)
+    const data = (await firstData(pair.home)).data
+    const page = (await rpc(pair.home, "boards.page", pair.home.app, { tendy: keeper, page: PLAN })).body
+    const archives = [(await archivedOn(pair.home)).map((one) => one.id), (await archivedOn(pair.far())).map((one) => one.id)]
+    const homeLaunches = pair.home.program.launches().length
+    await pair.stop()
+    const line = lines.find((one) => one.id === keeper)!
+    expect([restored.body, [line.parent, line.machine, String(line.role)], kindOfBody(said.body)]).toEqual([{ kind: "done", done: { restored: keeper } }, [home, "devbox", "keeper"], "done"])
+    expect([relaunched.map((plan) => plan.cwd), homeLaunches, archives]).toEqual([[`${pair.far().under}/worktrees/${keeper}`], 0, [[], []]])
+    expect(boardBefore?.template.regions.map((one) => one.id)).toEqual(["canvas", "conversation"])
+    expect([data.tendies.find((one) => one.id === keeper)?.board, data.pages.map((one) => [one.tendy, one.page]), page]).toEqual([boardBefore, [[keeper, PLAN]], PAGE_READ])
+  })
+
+  test("with the garden it grew in ended, its restore through Home is refused in today's words and nothing changes on devbox", async () => {
+    const kept = await keptOn((pair, home) => startOn(pair.home, home, "local"))
+    const { pair, keeper, name } = kept
+    const lead = (await linesOf(pair.home)).find((one) => one.id === keeper)!.parent!
+    const leadName = await nameOn(pair.home, lead)
+    await endedThroughHome(kept)
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: lead, why: "done" })
+    const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: keeper })
+    const farArchive = (await archivedOn(pair.far())).map((one) => one.id)
+    await pair.stop()
+    expect([kindOfBody(restored.body), whyOfBody(restored.body), farArchive]).toEqual(["refused invalid", `${name} grew in ${leadName}, which has ended: restore ${leadName} first`, [keeper]])
+  })
+
+  test("forgotten through Home, it leaves both archives, and Home's state document holds no note, board, draws or comments part for it", async () => {
+    const kept = await keptOn(async (_pair, home) => home)
+    const { pair, keeper } = kept
+    const comment: NewComment = { page: PLAN, on: { kind: "page" }, body: "Which Friday?", mark: null }
+    await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: keeper, comments: [comment] }, key: "draft-1" } as unknown as Json)
+    await endedThroughHome(kept)
+    const KEYS = [partKey(["machines", "placed", keeper]), partKey(["boards", keeper]), partKey(["draws", keeper]), partKey(["comments", keeper])]
+    const before = await partsOf(pair.home)
+    const forgotten = await rpc(pair.home, "tendies.forget", pair.home.app, { tendy: keeper })
+    const homeArchive = (await archivedOn(pair.home)).map((one) => one.id)
+    const farArchive = await until(async () => (await archivedOn(pair.far())).map((one) => one.id), (ids) => !ids.includes(keeper))
+    const after = await partsOf(pair.home)
+    const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: keeper })
+    await pair.stop()
+    expect([forgotten.body, homeArchive, farArchive]).toEqual([{ kind: "done", done: { forgotten: keeper } }, [], []])
+    expect([KEYS.map((key) => before.includes(key)), KEYS.map((key) => after.includes(key))]).toEqual([[true, true, true, true], [false, false, false, false]])
+    expect(kindOfBody(restored.body)).toBe("refused unknown")
+  })
+
+  test("a Tendy devbox started and ended on its own is in devbox's archive and not in Home's, and Home shows no board of it as ended", async () => {
+    const pair = await linkedPair()
+    const { far } = await farBuilder(pair)
+    const stray = await startOn(pair.far(), await homeOf(pair.far()), "devbox")
+    await until(async () => pair.reports.length, (seen) => seen > 0)
+    await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: stray, why: "done" })
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
+    const homeArchive = (await until(() => archivedOn(pair.home), (lines) => lines.some((one) => one.id === far))).map((one) => one.id)
+    const farArchive = (await archivedOn(pair.far())).map((one) => one.id).sort()
+    const page = (await rpc(pair.home, "boards.page", pair.home.app, { tendy: stray, page: PLAN })).body as { readonly error: { readonly kind: string } }
+    await pair.stop()
+    expect([homeArchive, farArchive, page.error.kind]).toEqual([[far], [far, stray].sort(), "unknown"])
+  })
+
+  test("a Tendy at Home, beside a keeper on devbox, is archived, restored and forgotten at Home as before, and devbox is never asked", async () => {
+    const kept = await keptOn(async (_pair, home) => home)
+    const { pair, home } = kept
+    const local = await startOn(pair.home, home, "local")
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: local, why: "done" })
+    const listed = (await archivedOn(pair.home)).map((one) => [one.id, String(one.role), one.parent])
+    await pair.stopFar()
+    const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: local })
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: local, why: "done again" })
+    const forgotten = await rpc(pair.home, "tendies.forget", pair.home.app, { tendy: local })
+    const after = (await archivedOn(pair.home)).map((one) => one.id)
+    await pair.home.stop()
+    expect([listed, restored.body, forgotten.body, after]).toEqual([[[local, "builder", home]], { kind: "done", done: { restored: local } }, { kind: "done", done: { forgotten: local } }, []])
   })
 })
 

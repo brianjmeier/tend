@@ -1,4 +1,4 @@
-import { closest, CORE_SOURCES, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type TendyId, type TendyHosting, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, type ArchivedLine, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type TendyId, type TendyHosting, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -23,13 +23,14 @@ import { farServed, serveFar, ticksOf } from "./machines/far"
 import { byHost, overLink, type Host, type Prepared, type Verbs } from "./machines/forward"
 import { endedRefusal } from "./machines/forwarded"
 import { joined } from "./machines/joined"
-import { FAR_LISTED, listings, type FarTendy } from "./machines/listings"
+import { FAR_LISTED, listings, type FarArchived, type FarArchivedOn, type FarListing, type FarTendy } from "./machines/listings"
 import { placedOn, type PlacedTendy } from "./machines/placed"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
 import { toldCalls, toldOverLink } from "./machines/told"
+import { homeTurns, spokenHere, turnsOverLink } from "./machines/turns"
 import { worktreeCalls, worktreesOverLink } from "./machines/worktree-calls"
 import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
@@ -195,6 +196,10 @@ const entryOf = ({ listed, placed }: FarPlaced): RosterEntry => ({ id: listed.id
 
 const listedOf = ({ board: _board, role: _role, parent: _parent, supervisors: _supervisors, helping: _helping, ...listed }: Tendy): FarTendy => listed
 
+const farArchivedOf = ({ role: _role, parent: _parent, ...line }: ArchivedLine): FarArchived => line
+
+const archivedOf = ({ machine: _machine, ...line }: FarArchivedOn, placed: PlacedTendy): ArchivedLine => ({ ...line, role: placed.role, parent: placed.parent })
+
 const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, supervisors: placed.supervisors, helping: null, state: listed.state })
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
@@ -333,6 +338,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const farPlaced = (): readonly FarPlaced[] => farPaired().flatMap((one) => (one.kind === "placed" ? [one] : []))
   const farStrays = (): readonly Stray[] => farPaired().flatMap((one) => (one.kind === "stray" ? [one] : []))
   const farEntries = (): readonly RosterEntry[] => farPlaced().map(entryOf)
+  const notedOn = (tendy: TendyId, machine: MachineId): PlacedTendy | null => {
+    const placed = notes.of(tendy)
+    return placed !== null && placed.machine === machine ? placed : null
+  }
+  const farArchive = (): readonly ArchivedLine[] =>
+    farListings.archived().flatMap((one) => {
+      const placed = notedOn(one.id, one.machine)
+      return placed === null ? [] : [archivedOf(one, placed)]
+    })
   const strayName = (tendy: TendyId): string | null => farStrays().find((one) => one.listed.id === tendy)?.listed.name ?? null
   const local: TendyCalls = {
     call: (tendy, call, signal) => running.call(tendy, call.call, call.input, signal),
@@ -345,12 +359,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return entry === null ? [] : registry().listing(entry.role)
     },
   }
-  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: homeServes(() => joinedRoster(), local, strayName), build: buildId, log: diagnostics.log })
+  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: homeServes(() => joinedRoster(), local, strayName, (tendy, count) => heardTurns.spoken(tendy, count)), build: buildId, log: diagnostics.log })
   const choices = models({ world, writer, ...modelSettings })
   const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
+  const spokenTo = spokenHere(talks.events, report, life.signal)
+  const heardTurns = homeTurns({ own: talks.events, host: (tendy) => hostOf(tendy), link: (to) => machines.link(to), clock: world.clock, signal: unrouting.signal })
   const ran = runs({
     world,
     program,
@@ -397,7 +413,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const far = getTendy(joinedRoster(), tendy)
     if (far !== null) return { kind: "here", name: far.name, starter: starterOf(registry().role(far.role)) }
     const ended = farListings.ended(tendy)
-    return ended === null ? own : { kind: "ended", name: ended.name }
+    return ended === null || notedOn(tendy, ended.machine) === null ? own : { kind: "ended", name: ended.name }
   }
   const drawing = draws({ writer, place: placeOf, live: () => joinedRoster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const farShown = (): readonly Tendy[] => farPlaced().map((one) => ({ ...one.listed, ...lineOf(one), board: shownBoard(writer.doc(), one.listed.id, starterOf(registry().role(one.placed.role))) }))
@@ -484,7 +500,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     lookup,
     picks: joinedPicks,
     admit: admission(joinedRoster, () => roleBookOf(registry())),
-    turns: talks.events,
+    turns: heardTurns,
     safety: (garden) => safetyOf(settings.read(garden, GATE_SAFETY)),
     writer,
     worktree: worktreeCalls({ host: (tendy) => hostOf(tendy), here: acts, link: (to) => machines.link(to), clock: world.clock }),
@@ -579,7 +595,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return { kind: "ready", place }
   }
 
-  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: (role) => registry().role(role)?.supervisedBy ?? [], report })
+  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: (role) => registry().role(role)?.supervisedBy ?? [], garden: placeOf, report })
   const told = new Set<TendyId>()
   const straysTold = async (): Promise<void> => {
     const strays = farStrays()
@@ -611,11 +627,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       served: farServed({
         [MAIL_DELIVER]: async (by, input) => ({ kind: "answered", value: await letters.deliver(by, input) }),
         [MAIL_COLLECT]: async (by, input) => ({ kind: "answered", value: await letters.collect(by, input) }),
-        [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies.filter((one) => one.parent !== null).map(listedOf) as unknown as Json }),
+        [FAR_LISTED]: async () => ({ kind: "answered", value: { live: roster.data().tendies.filter((one) => one.parent !== null).map(listedOf), archived: roster.archived().map(farArchivedOf) } satisfies FarListing as unknown as Json }),
         [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
         ...overLink(verbs, roster),
         ...worktreesOverLink(acts),
         ...toldOverLink(roster),
+        ...turnsOverLink(talks.events),
       }, ticksOf(changes)),
     },
     world,
@@ -624,7 +641,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   )
   if (far.kind === "refused") return { kind: "refused", why: `the link socket ${under}/link.sock: ${far.why}` }
   if (here.kind === "linked" && far.kind !== "serving") return { kind: "refused", why: `${machine} serves no link to Home, so its Tendies' calls reach nothing: ${far.why}` }
-  const calling: TendyCalls = far.kind === "serving" && here.kind === "linked" ? toHome(far.home) : local
+  const calling: TendyCalls = far.kind === "serving" && here.kind === "linked" ? toHome(far.home, spokenTo) : local
   await machines.start(valueOf(settings.read(roster.home, MACHINES_LINKED)))
 
   await steps.next("the socket")
@@ -657,9 +674,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return held.kind === "held" ? answered(held.read) : unread(held.refusal)
       }),
       procedure("tendies.list", "app", async () => joinedLines()),
-      procedure("tendies.archived", "app", async () => roster.archived()),
-      procedure("tendies.restore", "app", (input) => roster.restore(input.tendy, PERSON)),
-      procedure("tendies.forget", "app", (input) => roster.forget(input.tendy, PERSON)),
+      procedure("tendies.archived", "app", async () => [...roster.archived(), ...farArchive()].sort((one, other) => other.endedAt.localeCompare(one.endedAt))),
+      ...router.archive(roster),
       procedure("asks.list", "app", async () => asks.open()),
       reading("asks.answer", "app", async (input) => {
         const read = await asks.answer(input)

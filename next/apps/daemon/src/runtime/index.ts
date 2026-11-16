@@ -1,5 +1,4 @@
 import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
-import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
 import { done, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Action } from "../../../../packages/tend/src/declare"
@@ -34,7 +33,7 @@ import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, TOOL_DEADLINE_MS, wit
 import { sleep, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { gate, type Check, type Safety } from "../gate/index"
+import { gate, type Check, type GateTurns, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Writer } from "../state/index"
@@ -49,7 +48,7 @@ export type RuntimeOptions = {
   readonly lookup: TendyLookup
   readonly picks: () => Picks
   readonly admit: Admit
-  readonly turns: TurnEvents
+  readonly turns: GateTurns
   readonly safety: (garden: TendyId) => Safety
   readonly writer: Writer
   readonly worktree: WorktreeActs
