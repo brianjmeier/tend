@@ -2,7 +2,7 @@ import { closest, HOME_MACHINE, type Answer, type Json, type MachineLink, type M
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
-import { mintLinkCredential, type Link, type LinkCredential } from "../link/index"
+import { mintLinkCredential, type HomeServes, type Link, type LinkCredential } from "../link/index"
 import type { Report } from "../scope/task"
 import { MACHINES_LINKED, readLinked } from "./linked"
 import { linking } from "./linking"
@@ -31,6 +31,7 @@ export type MachinesOptions = {
   readonly report: Report
   readonly life: AbortSignal
   readonly listings: Pick<Listings, "follow" | "keepOnly">
+  readonly serves: HomeServes
 }
 
 const UNTOLD = "this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"
@@ -43,8 +44,8 @@ const shapeRefusal = (value: Json): string | null => {
 }
 
 const told = (far: Extract<Told, { readonly kind: "told" }>, options: MachinesOptions): Machines => {
-  const { world, report, life, listings } = options
-  const linked = linking({ credential: mintLinkCredential(world), reach: far.reach, far: far.far, world, report, life, listings })
+  const { world, report, life, listings, serves } = options
+  const linked = linking({ credential: mintLinkCredential(world), serves, reach: far.reach, far: far.far, world, report, life, listings })
   return {
     link: linked.link,
     refusal: shapeRefusal,

@@ -88,7 +88,7 @@ const bench = (): Bench => {
   const followed: string[] = []
   const kept: (readonly string[])[] = []
   const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
-  const machines = linking({ credential, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings })
+  const machines = linking({ credential, serves: {}, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings })
   return { followed, kept, clock, credential, machines, life, host, reached }
 }
 

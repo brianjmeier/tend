@@ -66,6 +66,7 @@ beforeAll(async () => {
   const socket = join(folder, "far", "link.sock")
   machines = linking({
     credential,
+    serves: {},
     reach: reach(socket),
     far: { helper: [process.execPath, HELPER], daemon: [process.execPath, join(folder, "daemon.ts"), socket], log: join(folder, "daemon.log") },
     world,

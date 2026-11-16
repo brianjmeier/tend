@@ -736,7 +736,7 @@ describe("push and squash", () => {
       "invalid",
       `${BUILDER} has no worktree`,
       "unreachable",
-      `${BUILDER} stands on studio; reaching a worktree on another machine is not wired yet`,
+      `pushing and squashing from a worktree is not built for a Tendy on another machine: ${BUILDER} runs on studio`,
     ])
   })
 })

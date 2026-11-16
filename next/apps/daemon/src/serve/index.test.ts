@@ -39,7 +39,7 @@ const made = () => {
       }),
     ],
     mcp: {
-      list: () => [{ call: CallName.spelled("shelf.put"), mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } as never }],
+      list: async () => [{ call: CallName.spelled("shelf.put"), mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } as never }],
       call: async (tendy, call, input, signal) => {
         signals.push(signal)
         calls.push(`${tendy} ${call} ${JSON.stringify(input)}`)

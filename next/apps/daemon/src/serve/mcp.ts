@@ -3,7 +3,7 @@ import type { CallName } from "../../../../packages/tend/src/ids"
 import type { Listed } from "../registry/index"
 
 export type McpDoor = {
-  list(tendy: TendyId): readonly Listed[]
+  list(tendy: TendyId): Promise<readonly Listed[]>
   call(tendy: TendyId, call: CallName, input: Json, signal: AbortSignal): Promise<Answer>
 }
 
@@ -32,7 +32,7 @@ const listed = (tools: readonly Listed[]): Json => ({ tools: tools.map((one) => 
 const called = async (door: McpDoor, tendy: TendyId, id: Json, params: unknown, signal: AbortSignal): Promise<McpReply> => {
   if (!isRecord(params) || typeof params.name !== "string") return failed(id, INVALID_PARAMS, "tools/call takes { name, arguments }")
   const input = params.arguments === undefined ? {} : (params.arguments as Json)
-  const tools = door.list(tendy)
+  const tools = await door.list(tendy)
   const found = tools.find((one) => one.mcp === params.name)
   if (found === undefined) {
     const answer: Answer = { kind: "refused", refusal: { kind: { kind: "unknown", closest: tools.map((one) => one.mcp) }, why: `${params.name} is not one of your tools` } }
@@ -56,7 +56,7 @@ export const mcpMessage = async (door: McpDoor, tendy: TendyId, body: string, si
   const id = message.id as Json
   if (message.method === "initialize") return answered(id, initialized(message.params))
   if (message.method === "ping") return answered(id, {})
-  if (message.method === "tools/list") return answered(id, listed(door.list(tendy)))
+  if (message.method === "tools/list") return answered(id, listed(await door.list(tendy)))
   if (message.method === "tools/call") return called(door, tendy, id, message.params, signal)
   return failed(id, NO_METHOD, `Tend serves no ${message.method}`)
 }

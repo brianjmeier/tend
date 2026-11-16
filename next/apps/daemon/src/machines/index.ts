@@ -12,8 +12,6 @@ export type Links = {
 
 type Held = { readonly link: Link; readonly stop: AbortController }
 
-export const linksOn = (credential: LinkCredential, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Links => linksServing(credential, {}, world, report, life)
-
 export const linksServing = (credential: LinkCredential, serves: HomeServes, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Links => {
   const held = new Map<MachineId, Held>()
   return {

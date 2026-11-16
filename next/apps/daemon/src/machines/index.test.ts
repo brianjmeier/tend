@@ -4,7 +4,7 @@ import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { farLink, mintLinkCredential, serveLink, type Served } from "../link/index"
-import { linksOn, linksServing } from "./index"
+import { linksServing } from "./index"
 
 const devbox = "devbox" as MachineId
 const vm = "vm" as MachineId
@@ -31,7 +31,7 @@ const bench = () => {
   const pipe = fakePipe()
   const credential = mintLinkCredential({ random: seededRandom(5n) })
   const life = new AbortController()
-  const links = linksOn(credential, { clock, ids: seqIds() }, report, life.signal)
+  const links = linksServing(credential, {}, { clock, ids: seqIds() }, report, life.signal)
   const serve = (machine: MachineId): void => { void serveLink(pipe.serve(machine), home, credential, echoing, { clock }, report, life.signal) }
   return { clock, pipe, links, life, serve }
 }

@@ -221,7 +221,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (caller.who.kind !== "tendy") return no(refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`))
     const entry = getTendy(lookup.now(), caller.who.tendy)
     if (entry === null) return no(refused({ kind: "unknown", closest: [] }, `no Tendy ${caller.who.tendy} is on the roster`))
-    if (entry.machine !== machine) return no(refused("unreachable", `${entry.name} stands on ${entry.machine}; reaching a worktree on another machine is not wired yet`))
+    if (entry.machine !== machine) return no(refused("unreachable", `pushing and squashing from a worktree is not built for a Tendy on another machine: ${entry.name} runs on ${entry.machine}`))
     if (entry.worktree === null) return no(refused("invalid", `${entry.name} has no worktree`))
     const clones = await repo.clones()
     if (clones.kind !== "clones") return no(faulted(clones))

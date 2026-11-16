@@ -2,9 +2,9 @@ import { closest, type Answer, type At, type Json, type MachineLink, type Machin
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
-import type { Link, LinkCredential, LinkState } from "../link/index"
+import type { HomeServes, Link, LinkCredential, LinkState } from "../link/index"
 import type { Report } from "../scope/task"
-import { linksOn } from "./index"
+import { linksServing } from "./index"
 import type { Listings } from "./listings"
 import { readLinked } from "./linked"
 import { press, wireLink } from "./press"
@@ -12,6 +12,7 @@ import { keepStarted, startFar, type FarCommand } from "./start"
 
 export type LinkingOptions = {
   readonly credential: LinkCredential
+  readonly serves: HomeServes
   readonly reach: (alias: string) => Pipe
   readonly far: FarCommand
   readonly world: Pick<World, "clock" | "ids">
@@ -37,8 +38,8 @@ type Kept = {
 }
 
 export const linking = (options: LinkingOptions): Linking => {
-  const { credential, reach, far, world, report, life, listings } = options
-  const links = linksOn(credential, world, report, life)
+  const { credential, serves, reach, far, world, report, life, listings } = options
+  const links = linksServing(credential, serves, world, report, life)
   const kept = new Map<MachineId, Kept>()
   let following: Promise<unknown> = Promise.resolve()
 
