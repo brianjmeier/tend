@@ -197,7 +197,12 @@ type GcloudHost = { manage<T>(start: () => { result: Promise<T>; teardown(): voi
 
 const pump = async (stream: ReadableStream<Uint8Array>, listener: (text: string) => void): Promise<void> => {
 	const decoder = new TextDecoder();
-	for await (const chunk of stream) listener(decoder.decode(chunk, { stream: true }));
+	const reader = stream.getReader();
+	for (;;) {
+		const read = await reader.read();
+		if (read.done) return;
+		listener(decoder.decode(read.value, { stream: true }));
+	}
 };
 
 /** gcloud started on this machine with the station's environment, held by the
