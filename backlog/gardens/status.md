@@ -194,16 +194,12 @@ built, and most of boot.
 None stops the work in progress. Each has a lean I am building on.
 
 1. *(Ruled 15 November: Home runs it. See "Ruled, to build".)*
-2. **Who starts a Reviewer and a Fixer for a pull request, and where.**
-   Lean: a listener on the Builder role, in the Builder's own garden.
-   Blocks the PR roles' listeners.
-3. **Does a Reviewer post to GitHub by itself?** Lean: a self-review never
-   posts (its findings go to the Builder); reviewing someone else's pull
-   request posts only under a setting you turn on.
-4. **Is the Fixer a second Tendy or a role the Builder takes?** A Tendy
-   started as a Fixer gets its own branch and cannot push to the pull
-   request; a Builder that becomes a Fixer is already on the branch.
-   Lean: a role the Builder takes.
+2. *(Ruled 16 November: the Builder's own listener starts them. Where
+   they stand follows your garden model, not a fixed place. See "Ruled
+   on 16 November".)*
+3. *(Ruled 16 November: a self-review never posts; reviewing someone
+   else's pull request posts only under a setting you turn on.)*
+4. *(Ruled 16 November: the Fixer is a role the Builder takes.)*
 5. **What a Tendy is told after repeated refusals.** After three and
    five refusals the gate tells it to "ask the person how to proceed",
    which makes you the blocker. Lean: it says to stop and say why in its
@@ -253,17 +249,12 @@ None stops the work in progress. Each has a lean I am building on.
     Lean: the lock names the proposals you saw and is refused if more
     arrived. It changes the wire between the page and the daemon, so I
     have not made it.
-15. **Who a hand-off reaches.** The rule built is "the Tendy wearing the
-    role in the caller's garden", and a Tendy stands in the garden of
-    whoever started it. Worked through: Home starts a Builder, the
-    Builder starts a Reviewer. The Reviewer hands findings to "builder":
-    today that looks among the Reviewer's siblings (other Tendies the
-    Builder started) and never reaches the Builder itself, so it waits
-    forever. The Builder handing to "reviewer" looks among its own
-    siblings under Home, not at the Reviewer it started. Lean: nearest
-    first, so the Tendies the caller started, then the Tendy that
-    started it, then its siblings. Blocks the Reviewer's findings going
-    back to the Builder.
+15. **Who a hand-off reaches.** My question was framed wrongly (a
+    "Builder's garden" holding its Reviewer), and you corrected the
+    model on 16 November. What is built reaches only the Tendies
+    standing beside the caller in the same garden. Under your model it
+    must also work when a Tendy started the other inside its own
+    garden. Open, with the questions under "Ruled on 16 November".
 16. **Comments on an html page: on its elements, or only on the page as
     a whole?** The new page shows a Tendy's html in a frame that runs no
     script, so the page cannot tell which element you pressed. The old
@@ -343,6 +334,57 @@ None stops the work in progress. Each has a lean I am building on.
     archive and start, its roles and its start report, and stops
     serving settings, machines, templates, boards, asks, comments and
     published tools, which are Home's. Blocks nothing.
+
+## Ruled on 16 November, and what the rebuild got wrong
+
+Your words: "there's no such thing as 'builder's garden', that is
+creating stations all over again. Gardens are more flexible. Gardens
+are projects, like Billing rewrite. When you create a garden you choose
+what roles you need. We can have, to simplify, a base set of roles that
+are always there, on any garden. Builder and Reviewer are, for sure,
+among those. So if a Reviewer needs to start a Builder it has two
+choices. To start it on its own garden, because each Tendy is also a
+Garden. Or to tell its parent to start it as a sibling on its Garden;
+then the Reviewer and the Builder are both on the same level in the
+Billing rewrite garden."
+
+An independent review of the rebuild against that, checked by me on
+the lines it cites. Nothing here is fixed yet.
+
+- **Fits:** every Tendy is a garden; a Tendy starts another inside its
+  own garden; any role can stand in any garden; settings and listeners
+  follow the tree.
+- **Missing: creating a garden as a project.** The app can only start
+  a Tendy in one role with a plant name Tend picks. "Billing rewrite"
+  today could only be a Builder with its own worktree, renamed by
+  hand. The plan even records "nobody creates a garden" and "the role
+  decides what the garden is for" as rulings of 11 November; the
+  second is the station idea.
+- **Missing: a garden choosing its roles, and a base set.** Roles are
+  one list for the whole daemon. No Reviewer role exists outside the
+  tests.
+- **Missing: the second choice.** A Tendy cannot ask the garden it
+  stands in to start one beside it. It can only start inside its own.
+- **Wrong reach of a hand-off.** It reaches only Tendies beside the
+  caller. A Builder started inside a Reviewer's garden can never hand
+  back to that Reviewer, and the Reviewer's hand-off can land on a
+  different Builder. No real role may hand off at all yet.
+- **My wording.** I planned and asked about the pull-request flow as
+  "a Builder's garden holds its Reviewer and Fixer". That is one of
+  two arrangements you allow, not the design.
+
+Questions this leaves, asked in the thread:
+
+a. Is a project garden the same thing as the garden every Tendy has,
+   with a name and a set of roles, or a different thing?
+b. Which role does a project garden's own Tendy wear, and who names
+   the garden?
+c. What is the base set besides Builder and Reviewer, and may a
+   garden add roles of its own?
+d. Is a garden's set of roles enforced when a Tendy is started there,
+   or only what the menu offers?
+e. "Tell its parent to start it": does code do that at once, or does
+   the parent's Tendy decide?
 
 ## Ruled on 15 November, to build
 
