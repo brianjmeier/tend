@@ -74,7 +74,12 @@ type Begin = (send: (line: string) => void, start: string) => Settle
 
 export const runIsolateChild = async (input: ReadableStream<Uint8Array>, write: (line: string) => void): Promise<void> => {
   const send = (line: string): void => {
-    if (typeof line === "string") write(`${line}\n`)
+    if (typeof line !== "string") return
+    try {
+      write(`${line}\n`)
+    } catch {
+      return
+    }
   }
   let settle: Settle | null = null
   for await (const line of linesOf(input, Number.POSITIVE_INFINITY)) {
