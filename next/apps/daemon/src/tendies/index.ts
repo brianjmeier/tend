@@ -11,7 +11,6 @@ import {
   nullable,
   ProgramName,
   RoleId,
-  starterBoard,
   struct,
   TendyId,
   text,
@@ -45,6 +44,7 @@ import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntr
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote, type Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
+import { boardKey, shownBoard, starterOf, type Place as BoardPlace } from "../boards/index"
 import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
 import type { Registry } from "../registry/index"
@@ -94,6 +94,7 @@ export type Tendies = {
   pin(pinning: Pinning, by: Hand): Promise<Answer>
   unpin(tendy: TendyId, by: Hand): Promise<Answer>
   hosting(tendy: TendyId): Hosted
+  boardPlace(tendy: TendyId): BoardPlace
   stop(tendy: TendyId, by: Hand): Promise<Stopping>
   resume(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
@@ -714,7 +715,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (record.kind === "live") return refused("invalid", `${record.name} has not ended: end it first, then forget it`)
     try {
       await inTurn(async () => {
-        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null]]))
+        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], [boardKey(tendy), null]]))
         records.delete(tendy)
         order.splice(order.indexOf(tendy), 1)
         touched()
@@ -989,8 +990,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     line: conversations.said(entry.id),
     startedAt: entry.startedAt,
     activeAt: entry.startedAt,
-    board: starterBoard(registry().role(entry.role)?.template ?? "blank"),
+    board: shownBoard(writer.doc(), entry.id, starterOf(registry().role(entry.role))),
   })
+
+  const boardPlace = (tendy: TendyId): BoardPlace => {
+    const record = find(tendy)
+    if (record === null) return { kind: "unknown" }
+    if (record.kind === "ended") return { kind: "ended", name: record.name }
+    return { kind: "here", name: record.name, starter: starterOf(registry().role(record.role)) }
+  }
 
   return {
     home,
@@ -1012,6 +1020,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     pin,
     unpin,
     hosting,
+    boardPlace,
     stop,
     resume,
     state,
