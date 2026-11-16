@@ -2022,7 +2022,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const discarded = await rpc(daemon, "boards.discard", daemon.app, { board: HOME_BOARD })
     const board = boardOn((await firstData(daemon)).data, home)
     await daemon.stop()
-    expect(gone.body).toEqual({ kind: "refused", reasons: [`There is no proposal "${first}". The board holds no proposals.`] })
+    expect(gone.body).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     expect(discarded.body).toEqual({ kind: "changed" })
     expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "pantry"], []])
   })

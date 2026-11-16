@@ -20,11 +20,30 @@ type Pending = { readonly template: Template; readonly stale: readonly string[] 
 
 const refused = (reason: string): Refused => ({ kind: "refused", reasons: [reason] })
 
+const DOES: Readonly<Record<BoardEdit["kind"], string>> = { add: "adds", move: "moves", remove: "removes" }
+
+export const regionOf = (edit: BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
+
+const drawn = (regions: readonly Region[], edit: BoardEdit): readonly Region[] => {
+  if (edit.kind === "add") return [...regions.filter((region) => region.id !== edit.region.id), edit.region]
+  if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
+  return regions
+}
+
+export const shownRegions = (board: GardenBoard): readonly Region[] =>
+  board.proposals.reduce((regions, proposal) => drawn(regions, proposal.edit), board.template.regions)
+
+const onShownRegions = (board: GardenBoard, proposals: readonly Proposal[]): readonly Proposal[] =>
+  proposals.reduce<readonly Proposal[]>((kept, proposal) => {
+    const shown = proposal.edit.kind === "add" || shownRegions({ ...board, proposals: kept }).some((region) => region.id === regionOf(proposal.edit))
+    return shown ? [...kept, proposal] : kept
+  }, [])
+
 const pendingOf = (board: GardenBoard, catalogue: SourceCatalogue): Pending =>
   board.proposals.reduce<Pending>((pending, proposal) => {
     const outcome = editTemplate(pending.template, proposal.edit, catalogue)
     if (outcome.kind === "edited") return { ...pending, template: outcome.template }
-    return { ...pending, stale: [...pending.stale, `The proposal "${proposal.id}" no longer applies: ${outcome.reasons.join(" ")}`] }
+    return { ...pending, stale: [...pending.stale, `The proposal that ${DOES[proposal.edit.kind]} "${regionOf(proposal.edit)}" no longer applies: ${outcome.reasons.join(" ")}`] }
   }, { template: board.template, stale: [] })
 
 export const withProposal = (
@@ -47,26 +66,12 @@ const sameProposer = (left: Proposer, right: Proposer): boolean => {
 
 export const withoutProposal = (board: GardenBoard, id: string, by: Proposer): Changed => {
   const proposal = board.proposals.find((candidate) => candidate.id === id)
-  if (proposal === undefined) {
-    const known = board.proposals.length === 0 ? "The board holds no proposals." : `The proposals are: ${board.proposals.map((each) => each.id).join(", ")}.`
-    return refused(`There is no proposal "${id}". ${known}`)
-  }
+  if (proposal === undefined) return refused("That proposal is no longer waiting on this board.")
   if (by.kind !== "person" && !sameProposer(by, proposal.by)) return refused("A proposal is dropped by the person or whoever made it.")
-  return { kind: "board", board: { ...board, proposals: board.proposals.filter((candidate) => candidate.id !== id) } }
+  return { kind: "board", board: { ...board, proposals: onShownRegions(board, board.proposals.filter((candidate) => candidate.id !== id)) } }
 }
 
-export const regionOf = (edit: BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
-
-const drawn = (regions: readonly Region[], edit: BoardEdit): readonly Region[] => {
-  if (edit.kind === "add") return [...regions.filter((region) => region.id !== edit.region.id), edit.region]
-  if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
-  return regions
-}
-
-export const shownRegions = (board: GardenBoard): readonly Region[] =>
-  board.proposals.reduce((regions, proposal) => drawn(regions, proposal.edit), board.template.regions)
-
-export const discarded =(board: GardenBoard): GardenBoard => lockedBoard(board.template)
+export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
 
 export const locked = (board: GardenBoard, catalogue: SourceCatalogue): Changed => {
   const pending = pendingOf(board, catalogue)

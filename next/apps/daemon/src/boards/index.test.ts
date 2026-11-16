@@ -131,7 +131,7 @@ describe("a kept board", () => {
     on.catalogue = CORE_SOURCES
     const answer = await on.boards.lock(HOME_BOARD)
     expect(answer.kind).toBe("refused")
-    expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith(`The proposal "${id}" no longer applies: Region "pantry": "pantry.stocked" is not a source.`)
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith('The proposal that adds "pantry" no longer applies: Region "pantry": "pantry.stocked" is not a source.')
     expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toEndWith("Drop it, then lock.")
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([id])
   })
@@ -159,9 +159,9 @@ describe("a kept board", () => {
     const second = await proposalOf(on, HOME_BOARD, pantry)
     expect(await on.boards.drop(HOME_BOARD, first)).toEqual({ kind: "changed" })
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([second])
-    expect(await on.boards.drop(HOME_BOARD, first)).toEqual({ kind: "refused", reasons: [`There is no proposal "${first}". The proposals are: ${second}.`] })
+    expect(await on.boards.drop(HOME_BOARD, first)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     await on.boards.drop(HOME_BOARD, second)
-    expect(await on.boards.drop(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: [`There is no proposal "${second}". The board holds no proposals.`] })
+    expect(await on.boards.drop(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
   })
 
   test("discard removes every proposal and leaves the template", async () => {

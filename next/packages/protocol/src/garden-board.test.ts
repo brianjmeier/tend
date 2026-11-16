@@ -60,6 +60,20 @@ describe("proposing", () => {
 describe("dropping", () => {
   const board = () => proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, BUILDER]])
 
+  test("dropping the proposal that adds a region drops with it the later ones that move or remove that region, since nothing shows them any more", () => {
+    const from = proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), LEAD], ["p3", REMOVE_CONVERSATION, PERSON], ["p4", { kind: "remove", region: "widget" }, BUILDER]])
+    const left = boardOf(withoutProposal(from, "p1", PERSON))
+    expect(left.proposals.map((each) => each.id)).toEqual(["p3"])
+    expect(shownRegions(left).map((region) => region.id)).not.toContain("widget")
+    expect(boardOf(locked(left, CORE_SOURCES)).proposals).toEqual([])
+  })
+
+  test("a proposal on a region the board still shows stays when another on it is dropped", () => {
+    const again: BoardEdit = { kind: "add", region: { ...widget, id: "conversation", area: { column: 1, row: 3, columns: 12, rows: 1 } } }
+    const from = proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", again, PERSON], ["p3", { kind: "move", region: "conversation", area: { column: 1, row: 3, columns: 6, rows: 1 } }, PERSON]])
+    expect(boardOf(withoutProposal(from, "p2", PERSON)).proposals.map((each) => each.id)).toEqual(["p1", "p3"])
+  })
+
   test.each([
     ["the Tendy that made it", "mine", LEAD, ["theirs"]],
     ["the role that made it", "theirs", BUILDER, ["mine"]],
@@ -77,10 +91,10 @@ describe("dropping", () => {
   })
 
   test.each([
-    ["the board holds none", GARDEN, 'There is no proposal "gone". The board holds no proposals.'],
-    ["the board holds some", proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, BUILDER]]), 'There is no proposal "gone". The proposals are: mine, theirs.'],
-  ] as const)("an unknown proposal is refused when %s, before who may drop it", (_name, from, refusal) => {
-    expect(refusalOf(withoutProposal(from, "gone", LEAD))).toBe(refusal)
+    ["the board holds none", GARDEN],
+    ["the board holds some", proposedAll([["mine", ADD, LEAD], ["theirs", REMOVE_CONVERSATION, BUILDER]])],
+  ] as const)("a proposal that is not waiting is refused when %s, before who may drop it", (_name, from) => {
+    expect(refusalOf(withoutProposal(from, "gone", LEAD))).toBe("That proposal is no longer waiting on this board.")
   })
 })
 
@@ -90,14 +104,14 @@ describe("what is waiting", () => {
     expect(folded.template.regions.find((region) => region.id === "widget")?.area.column).toBe(7)
   })
 
-  test("a proposal left stale by a dropped one is named, and the rest still fold", () => {
-    const board = boardOf(withoutProposal(proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), PERSON], ["p3", REMOVE_CONVERSATION, PERSON]]), "p1", PERSON))
+  test("a proposal left stale by a dropped one is named by what it does, and the rest still fold", () => {
     const inConversationsPlace: BoardEdit = { kind: "add", region: { ...widget, area: { column: 1, row: 3, columns: 12, rows: 1 } } }
+    const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", inConversationsPlace, PERSON], ["p3", { kind: "remove", region: "asks" }, PERSON]]), "p1", PERSON))
+    expect(board.proposals.map((each) => each.id)).toEqual(["p2", "p3"])
     expect(refusalOf(locked(board, CORE_SOURCES)))
-      .toBe('The proposal "p2" no longer applies: There is no region "widget". The regions are: tendy, asks, tendies, conversation. Drop it, then lock.')
-    expect(refusalOf(withProposal(GARDEN, inConversationsPlace, { id: "p4", by: PERSON, at: AT }, CORE_SOURCES)))
-      .toBe('The proposal does not apply: Regions "conversation" and "widget" overlap.')
-    expect(boardOf(withProposal(board, inConversationsPlace, { id: "p4", by: PERSON, at: AT }, CORE_SOURCES)).proposals.map((each) => each.id)).toEqual(["p2", "p3", "p4"])
+      .toBe('The proposal that adds "widget" no longer applies: Regions "conversation" and "widget" overlap. Drop it, then lock.')
+    const beside: BoardEdit = { kind: "add", region: { ...widget, id: "beside", area: { column: 1, row: 2, columns: 4, rows: 1 } } }
+    expect(boardOf(withProposal(board, beside, { id: "p4", by: PERSON, at: AT }, CORE_SOURCES)).proposals.map((each) => each.id)).toEqual(["p2", "p3", "p4"])
   })
 })
 
@@ -128,10 +142,12 @@ describe("locking and discarding", () => {
     expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([["tendy", 1], ["asks", 1], ["tendies", 5], ["widget", 7]])
   })
 
-  test("locking is refused while a proposal is stale, naming it", () => {
-    const board = boardOf(withoutProposal(proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), PERSON]]), "p1", PERSON))
+  test("locking is refused while a proposal is stale, naming it by what it does", () => {
+    const again: BoardEdit = { kind: "add", region: { ...widget, id: "conversation", area: { column: 1, row: 3, columns: 12, rows: 1 } } }
+    const moved: BoardEdit = { kind: "move", region: "conversation", area: { column: 1, row: 3, columns: 6, rows: 1 } }
+    const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", again, PERSON], ["p3", moved, PERSON]]), "p2", PERSON))
     expect(refusalOf(locked(board, CORE_SOURCES)))
-      .toBe('The proposal "p2" no longer applies: There is no region "widget". The regions are: tendy, asks, tendies, conversation. Drop it, then lock.')
+      .toBe('The proposal that moves "conversation" no longer applies: There is no region "conversation". The regions are: tendy, asks, tendies. Drop it, then lock.')
   })
 
   test("discarding drops every proposal and keeps the template", () => {
