@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { bearerOf, daemonOf, endsWith, fromThePage, type Asked } from "./proxy"
+import { answerOf, isRefused } from "../../packages/client/src/index"
+import { bearerOf, daemonOf, endsWith, fromThePage, unreached, type Asked } from "./proxy"
 
 describe("where the page's /v1 goes", () => {
   test("both the socket and the credential file are named, as absolute paths", () => {
@@ -90,5 +91,37 @@ describe("when the daemon's side of a proxied answer closes", () => {
     const { answer, close } = scene(true)
     close()
     expect(answer.destroyed).toBe(0)
+  })
+})
+
+describe("when nothing answers at the daemon's socket", () => {
+  const scene = (headersSent: boolean) => {
+    const answer = {
+      headersSent,
+      status: null as number | null,
+      headers: null as Readonly<Record<string, string>> | null,
+      body: null as string | null,
+      destroyed: 0,
+      writeHead: (status: number, headers: Readonly<Record<string, string>>) => {
+        answer.status = status
+        answer.headers = headers
+      },
+      end: (body: string) => { answer.body = body },
+      destroy: () => { answer.destroyed += 1 },
+    }
+    unreached(answer)
+    return answer
+  }
+
+  test("a call is answered with a refusal the page reads as Tend not being reachable, in words a person can read", () => {
+    const answer = scene(false)
+    const read = answerOf("boards.page", answer.status!, JSON.parse(answer.body!))
+    expect([answer.status, answer.headers, answer.destroyed]).toEqual([503, { "content-type": "application/json" }, 0])
+    expect(isRefused(read) ? [read.kind, read.why] : read).toEqual(["unreachable", "nothing answers at the daemon's address"])
+  })
+
+  test("an answer already begun is cut and nothing more is written to it", () => {
+    const answer = scene(true)
+    expect([answer.status, answer.body, answer.destroyed]).toEqual([null, null, 1])
   })
 })

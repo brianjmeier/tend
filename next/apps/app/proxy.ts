@@ -52,3 +52,21 @@ export const endsWith = (upstream: Closing, answer: Answering): void => {
     if (!answer.writableEnded) answer.destroy()
   })
 }
+
+export const UNREACHED = { error: { kind: "unreachable", why: "nothing answers at the daemon's address" } }
+
+export type Unanswered = {
+  readonly headersSent: boolean
+  writeHead(status: number, headers: Readonly<Record<string, string>>): void
+  end(body: string): void
+  destroy(): void
+}
+
+export const unreached = (answer: Unanswered): void => {
+  if (answer.headersSent) {
+    answer.destroy()
+    return
+  }
+  answer.writeHead(503, { "content-type": "application/json" })
+  answer.end(JSON.stringify(UNREACHED))
+}
