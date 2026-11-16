@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 17:25. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 17:59. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,25 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 2,946 pass outside the app,
-  three full runs in a row; 530 in the app, the view and the client;
+- **Tests:** run on what is committed: 2,974 pass outside the app,
+  three full runs in a row; 528 in the app, the view and the client
+  (two tests went with the "done" state);
   the four checks clean.
 - **Landed since the last update:**
+  - A Tendy leaves a result: a short label that code can branch on
+    ("approved", "changes wanted"), its words, and when. A new one
+    replaces the one before and nothing clears it. It is kept with the
+    Tendy through a restart, an end and a restore. Leaving one tells
+    nobody: a Tendy reads its own and those of the Tendies it can
+    list, and the list shows each one's label and when. The Builder
+    and the Fixer can leave and read one.
+  - The first edge written from these pieces, proven through the
+    daemon's socket: a Builder writes one listener that waits for a
+    Tendy beside it to rest. That Tendy leaves a result and tells
+    nobody; the listener wakes the Builder with it once. When the
+    Tendy rests with no result, the listener mails it to leave one.
+  - "Done, handed to" is gone from the wire and the app. Nothing
+    wrote it.
   - A Tendy changes its own role, by a call or by a listener it wrote,
     judged like any of its calls. The call names no Tendy, so it can
     change no other. Everything your change checks holds for its own.
@@ -221,9 +236,12 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** a builder on a result a Tendy leaves and a
-  listener reads, which also removes "done, handed to" from the wire.
-  It needs none of the open answers.
+- **Running now:** a builder on the review loop inside Tend, written
+  as the Builder role's own two listeners with a new Reviewer role,
+  and nothing changed outside the roles. A Builder that leaves "ready
+  for review" gets a Reviewer started beside it, is sent the findings,
+  is reviewed again by the same Reviewer, and on approval becomes a
+  Fixer. It builds on the lean of question 1 below.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -424,8 +442,9 @@ Also decided that day:
 
 Not built yet, from both sets of decisions:
 
-- A result a Tendy leaves and a listener reads (being built).
-- The review loop built from these, with a Reviewer role.
+- The review loop built from these, with a Reviewer role (being
+  built). After it: the Fixer's listener on GitHub's checks, comments
+  and conflicts, and a review of someone else's pull request.
 - You naming a garden when you start it, and a Tendy proposing a name.
 
 ## Ruled on 15 November, to build
@@ -461,9 +480,18 @@ Not built yet, from both sets of decisions:
   Tendy it starts beside itself, which stands outside that garden.
   Home's Safety still covers it and the start itself is judged. I
   added nothing for it: Safety in every role removes picks on gardens.
-- A Tendy's state can still read "done, handed to" on the wire and in
-  the app, though nothing writes it. I left it until a Tendy can leave
-  a result, which decides what "done" means.
+- A result is not shown in the app yet, and is not read or left
+  across machines: a Builder on another machine is refused, and a
+  Tendy at Home reading its result is told it is not read across
+  machines yet.
+- You, a supervisor and a tool read any Tendy's result; only a Tendy
+  leaves one.
+- The review loop being built, where I chose: the Builder asks for a
+  review by leaving the result "ready for review", not by Tend
+  watching GitHub; one Reviewer per Builder, kept across rounds;
+  after three rounds no more start by themselves and the Builder is
+  told; nobody is ended, the Reviewer rests until you end it; the
+  Reviewer has no call that writes to GitHub.
 - The code of a listener a Tendy writes reaches only `call`, mail to
   its own Tendy (to wake it) and its own store. Anything more it does
   through a tool its role picks, so it is judged.
@@ -650,7 +678,7 @@ part built, `[ ]` is not started.
 - [x] A Tendy starts another beside itself, in the garden it stands in
 - [x] A Tendy writes a listener for itself while it runs
 - [x] A listener or a Tendy changes that Tendy's own role
-- [ ] A result a Tendy leaves and a listener reads
+- [x] A result a Tendy leaves and a listener reads
 - [x] A listener keeps what it knows per Tendy
 - [x] Handing work to a role and its waiting queue are out of core
 - [ ] The review loop built from messages, listeners, roles and results

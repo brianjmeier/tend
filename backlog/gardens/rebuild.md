@@ -420,14 +420,19 @@ To build from both:
    kind `written`, so Safety reviews a call a written listener makes
    as it reviews the Tendy's own. Not working: a Tendy on another
    machine taking a role itself.
-4. A Tendy leaves a result that a listener can read.
+4. A Tendy leaves a result that a listener can read. **Landed 16
+   November**: `tend.leaveResult(outcome, words)` and
+   `tend.resultOf(tendy)`, the actions `tendy.leaveResult` and
+   `tendy.result`; a roster entry and a Tendy's line carry
+   `result: { outcome, at } | null`; kept on the Tendy's record. The
+   view's `Tendy` leaves it out, and the listing between machines does
+   not carry it.
 5. A listener keeps what it knows per Tendy. **Landed 16 November**: a
    role's declared listener and a written one are handed their Tendy's
    own store; a tool's listener keeps the tool's store.
 6. `tend.handOff`, its waiting queue and the refusal that sends mail
-   for a role to it leave core. **Landed 16 November.** Left:
-   `WorkState`'s `done.handedTo` on the wire, which nothing writes;
-   it goes with item 4.
+   for a role to it leave core. **Landed 16 November**, and `WorkState`'s
+   `done` went with item 4.
 7. The review loop as the first workflow built from these: a Reviewer
    role, the Builder's listeners, the Fixer taken as a role, a listener
    on GitHub's checks.
