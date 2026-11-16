@@ -44,7 +44,7 @@ const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.t
 const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "main.ts"), ISOLATE_FLAG] }
-const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" } }
+const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" }, tendy_leaveResult: { outcome: "approved", words: "The shelf holds; the jam lid is tight." } }
 const folders: string[] = []
 const HOLDER = { pid: 1, words: "the compose test" }
 const UNTOLD: ThisMachine = { kind: "home", far: { kind: "not-told" } }
@@ -4417,6 +4417,152 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     await pair.stop()
     expect(taken.body).toEqual(refused({ kind: "unknown", closest: [home] }, `no Tendy ${far} is on the roster`) as unknown as Json)
     expect([there, atHome, kindOfBody(said.body), count.body, toldWords, reports]).toEqual(["builder", "builder", "done", refused("denied", "builder does not pick shelf.count") as unknown as Json, [], []])
+  }, 60_000)
+})
+
+describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
+  const STEP_MS = 1_000
+  const MINUTE_MS = 60_000
+  const PICKS = `"shelf.put", "tendy.start", "tendy.peers", "tendy.listen", "tendy.leaveResult", "tendy.result", "messages.mail"]`
+  const CHASE = "Your turn ended with no result: leave one with tendy.leaveResult."
+  const CAME_BACK = "The review came back"
+
+  const resultCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
+    await cp(MESSAGES, `${code}/tools/messages.ts`)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, PICKS))
+    return code
+  }
+
+  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call, input })).body as unknown as Answer
+
+  const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
+
+  const steppedUntil = async <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => {
+    let seen = await look()
+    for (let step = 0; step < steps && !holds(seen); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(10)
+      seen = await look()
+    }
+    return seen
+  }
+
+  const watching = (peer: TendyId) => ({
+    id: "review-back",
+    every: MINUTE_MS,
+    when: `async (tend) => {
+      const peers = await tend.call("tendy.peers", {})
+      const peer = peers.kind === "done" ? peers.done.peers.find((one) => one.id === "${peer}") : undefined
+      if (peer === undefined || peer.state.kind !== "idle") return null
+      const handled = await tend.store.get("handled")
+      if (peer.result !== null && (handled === null || peer.result.at > handled)) return { kind: "result", at: peer.result.at }
+      if (peer.result === null && (await tend.store.get("chased")) === null) return { kind: "chase" }
+      return null
+    }`,
+    then: `async (tend, seen) => {
+      if (seen.kind === "chase") {
+        await tend.store.put("chased", true)
+        return tend.call("messages.mail", { to: "${peer}", body: "${CHASE}" })
+      }
+      const read = await tend.call("tendy.result", { of: "${peer}" })
+      await tend.store.put("handled", seen.at)
+      if (read.kind !== "done" || read.done.result === undefined) return read
+      return tend.mail(tend.caller.who.tendy, "${CAME_BACK} " + read.done.result.outcome + ": " + read.done.result.words)
+    }`,
+  })
+
+  const peerBeside = async (daemon: Daemon, token: string): Promise<TendyId> => {
+    const started = startedBy(await tool(daemon, token, "tendy.start", { role: "builder", brief: "Review the shelf.", place: "beside" }))
+    if (started === null) throw new Error("the Builder started no peer")
+    await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.some((text) => text.includes("Review the shelf.")))
+    return started
+  }
+
+  const idleOn = (daemon: Daemon, tendy: TendyId): Promise<readonly TendyLine[]> => until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === tendy)?.state.kind === "idle")
+
+  test("the peer leaves a result in its turn and tells nobody; the Builder's listener sees it rest with a result newer than the one it kept, reads the words and wakes the Builder once, and not again on the next looks", async () => {
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(await resultCode(), await scratch(), clock)
+    const builder = await startUnder(daemon, "builder", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Reviewed." }])
+    const peer = await peerBeside(daemon, token)
+    const rested = await idleOn(daemon, peer)
+    const added = await tool(daemon, token, "tendy.listen", watching(peer))
+    const woken = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1, 3 * 60)
+    const wokeAt = clock.now()
+    const later = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), () => false, 4 * 60)
+    const toBuilder = await mailRows(daemon, builder)
+    const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
+    const turn = await rowsOf(daemon, peer)
+    await daemon.stop()
+    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", outcome: "done" }]])
+    expect([woken.length, woken[0]?.endsWith(`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`), clock.now() - wokeAt >= 4 * MINUTE_MS]).toEqual([1, true, true])
+    expect([later, toBuilder.length, chased]).toEqual([woken, 1, []])
+  }, 60_000)
+
+  test("the peer's turn ends with no result: the listener mails it through messages.mail, the letter wakes it, and the result it then leaves wakes the Builder", async () => {
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(await resultCode(), await scratch(), clock)
+    const builder = await startUnder(daemon, "builder", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const peer = await peerBeside(daemon, token)
+    const rested = await idleOn(daemon, peer)
+    daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Left one." }])
+    await tool(daemon, token, "tendy.listen", watching(peer))
+    const woken = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1, 5 * 60)
+    const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
+    const toPeer = await lettersTo(daemon, peer, CHASE)
+    await daemon.stop()
+    expect([rested.find((one) => one.id === peer)?.result, chased.length, toPeer.length]).toEqual([null, 1, 1])
+    expect(woken.map((words) => words.slice(words.indexOf(CAME_BACK)))).toEqual([`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`])
+  }, 60_000)
+
+  test("a result is there after the daemon restarts: its line shows the outcome and when, and a peer reads the words", async () => {
+    const clock = manualClock(FAKE_START)
+    const code = await resultCode()
+    const under = await scratch()
+    const first = await openedOn(code, under, clock)
+    const home = await homeOf(first)
+    const builder = await startUnder(first, "builder", home)
+    const left = await tool(first, tendyToken(first, 0), "tendy.leaveResult", { outcome: "done", words: "Shelf built." })
+    const at = new Date(clock.now()).toISOString()
+    await first.stop()
+    const second = await openedOn(code, under, clock)
+    const line = (await linesOf(second)).find((one) => one.id === builder)
+    const peer = await startUnder(second, "builder", home)
+    const read = await tool(second, tendyToken(second, 0), "tendy.result", { of: builder })
+    await second.stop()
+    expect([left, line?.result, line?.state.kind]).toEqual([done("left", { outcome: "done", at }), { outcome: "done", at }, "idle"])
+    expect([read, peer === builder]).toEqual([done("result", { outcome: "done", words: "Shelf built.", at }), false])
+  }, 60_000)
+
+  test("on two linked daemons, a Builder on devbox leaving a result is refused at Home, whose roster does not hold it; Home lists it with no result; and a Tendy at Home reading it is told a result is not read across machines", async () => {
+    const pair = await linkedPairOn(await resultCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox")
+    await listedOn(pair.home, far)
+    const left = await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "tendy.leaveResult", input: { outcome: "approved", words: "Built on devbox." } })
+    const near = await startUnder(pair.home, "builder", home)
+    const read = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "tendy.result", input: { of: far } })
+    const listed = (await linesOf(pair.home)).find((one) => one.id === far)
+    const reports = [...pair.reports]
+    await pair.stop()
+    expect(left.body).toEqual(refused({ kind: "unknown", closest: [home] }, `no Tendy ${far} is on the roster`) as unknown as Json)
+    expect([read.body, listed?.result, near === far, reports]).toEqual([refused("unreachable", `${listed?.name} runs on devbox, and a result is not read across machines yet`) as unknown as Json, null, false, []])
   }, 60_000)
 })
 
