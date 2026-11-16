@@ -5,6 +5,7 @@ import { join, resolve } from "node:path"
 
 import { GARDENER, ModelId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
+import { doneAll } from "../../../packages/tend/src/answers"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../packages/pipe/src/index"
@@ -2175,5 +2176,132 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     const data = (await firstData(daemon)).data
     await daemon.stop()
     expect([waited.published, data.published]).toEqual([[], []])
+  })
+})
+
+describe("the composed daemon keeps what a Tendy puts on its board", () => {
+  const BOARD_TOOL = resolve(import.meta.dir, "../../../tools/board/index.ts")
+
+  const drawingCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(BOARD_TOOL, `${code}/tools/board.ts`)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "board.page"]`))
+    const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8")
+    await writeFile(`${code}/roles/gardener.ts`, gardener.replace(`"pantry.take"]`, `"pantry.take", "board.page"]`))
+    return code
+  }
+
+  const openedAt = async (code: string, under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const frames = async (daemon: Daemon) => {
+    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
+    const reader = response.body!.getReader()
+    let text = ""
+    const next = async (): Promise<{ readonly sequence: number; readonly data: Data }> => {
+      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
+      const line = text.slice(0, text.indexOf("\n"))
+      text = text.slice(text.indexOf("\n") + 1)
+      return JSON.parse(line)
+    }
+    return { next, close: () => reader.cancel() }
+  }
+
+  const paged = async (daemon: Daemon, token: string, region: string, markdown: string): Promise<Answer> =>
+    (await rpc(daemon, "tools.call", token, { call: "board.page", input: { region, page: "plan", markdown } })).body as unknown as Answer
+
+  const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
+
+  const drawnOf = async (daemon: Daemon) => {
+    const { data } = await firstData(daemon)
+    return { drawn: data.drawn, pages: data.pages }
+  }
+
+  const PLAN = (tendy: TendyId, markdown: string) => ({
+    drawn: [{ by: tendy, region: "canvas", view: { kind: "page", tendy, page: "plan" } }],
+    pages: [{ tendy, page: "plan", body: { kind: "markdown", markdown } }],
+  })
+
+  test("a Builder pages into its canvas: the data carries the draw and the page in a frame that follows with no new request, and the same page with a new body replaces it", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const stream = await frames(daemon)
+    const first = await stream.next()
+    const answer = await paged(daemon, token, "canvas", "# Plan")
+    const after = await stream.next()
+    await paged(daemon, token, "canvas", "# Plan, again")
+    const replaced = await stream.next()
+    await stream.close()
+    await daemon.stop()
+    expect([first.data.drawn, first.data.pages]).toEqual([[], []])
+    expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
+    expect(after.sequence).toBeGreaterThan(first.sequence)
+    expect({ drawn: after.data.drawn, pages: after.data.pages }).toEqual(PLAN(tendy, "# Plan") as never)
+    expect({ drawn: replaced.data.drawn, pages: replaced.data.pages }).toEqual(PLAN(tendy, "# Plan, again") as never)
+  })
+
+  test("a region not on its board is refused naming canvas; the Gardener, whose board has none, is refused saying so", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const name = await nameOn(daemon, tendy)
+    const missing = await paged(daemon, tendyToken(daemon, 0), "plan", "x")
+    const home = await homeOf(daemon)
+    daemon.program.play([{ kind: "say", text: "hello" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello" })
+    await until(() => rowsOf(daemon, home), (rows) => rows.some((row) => row.kind === "agent"))
+    const homeName = await nameOn(daemon, home)
+    const gardener = await paged(daemon, tendyToken(daemon, daemon.program.launches().length - 1), "canvas", "x")
+    const kept = await drawnOf(daemon)
+    await daemon.stop()
+    expect(whyOf(missing)).toBe(`${name}'s board has no region "plan" left to ${name} to fill: ${name} can fill canvas`)
+    expect(whyOf(gardener)).toBe(`${homeName}'s board leaves no region to ${homeName} to fill, so "canvas" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`)
+    expect(kept).toEqual({ drawn: [], pages: [] })
+  })
+
+  test("the page stands after the daemon is stopped and opened again, and after the Builder becomes a Fixer", async () => {
+    const code = await drawingCode()
+    const under = await scratch()
+    const first = await openedAt(code, under)
+    const tendy = await startBuilder(first)
+    await paged(first, tendyToken(first, 0), "canvas", "# Plan")
+    await first.stop()
+    const again = await openedAt(code, under)
+    const restarted = await drawnOf(again)
+    const taken = await rpc(again, "tendies.takeRole", again.app, { tendy, role: "fixer" })
+    const retaken = await drawnOf(again)
+    await again.stop()
+    expect(restarted).toEqual(PLAN(tendy, "# Plan") as never)
+    expect(kindOfBody(taken.body)).toBe("done")
+    expect(retaken).toEqual(PLAN(tendy, "# Plan") as never)
+  })
+
+  test("an ended Tendy's page is not in the data, is back after a restore, and its part is gone after a forget", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    await paged(daemon, tendyToken(daemon, 0), "canvas", "# Plan")
+    await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done" })
+    const ended = await drawnOf(daemon)
+    await rpc(daemon, "tendies.restore", daemon.app, { tendy })
+    const restored = await drawnOf(daemon)
+    await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done again" })
+    const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy })
+    await daemon.stop()
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const part = opened.writer.doc().part(partKey(["draws", tendy]))
+    await opened.writer.close()
+    expect(ended).toEqual({ drawn: [], pages: [] })
+    expect(restored).toEqual(PLAN(tendy, "# Plan") as never)
+    expect(kindOfBody(forgotten.body)).toBe("done")
+    expect(part).toBeNull()
   })
 })

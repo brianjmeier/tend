@@ -54,6 +54,8 @@ const composed = async (picks: Picks) => {
     ask: async () => refused("unreachable", "no asks in this test"),
     withdraw: async () => refused("unreachable", "no asks in this test"),
     close: async () => refused("unreachable", "no asks in this test"),
+    draw: async () => refused("unreachable", "no draws in this test"),
+    page: async () => refused("unreachable", "no draws in this test"),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts }

@@ -7,9 +7,9 @@ import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
-import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
+import { actionOf, CallName, toolOf } from "../../../../packages/tend/src/ids"
 import type { Admit, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
-import { TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
+import { TOOL_DEADLINE_MS, withTend, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -137,6 +137,8 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       ask: { says: "Asks the person.", input: {}, onlyReads: false, call: async (tend) => tend.ask(askBy(tend)) },
       withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.withdraw(AskId.spelled(input.ask), "found it") },
       close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(AskId.spelled(input.ask), "answered in the thread", "hourly") },
+      page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
+      draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }) },
     },
     listens: [],
     publishes: {},
@@ -168,7 +170,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   }
   const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
     defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git],
     roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek"], [look]), helpers: [RoleId.spelled("fixer")] }],
@@ -270,6 +272,14 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     close: async (by, ask, why, elsewhere) => {
       asked.push(`${handWords(by)} closed ${ask}: ${why} (${elsewhere})`)
       return done("closed", ask)
+    },
+    draw: async (tendy, region, view) => {
+      c.events.push(`draw ${tendy} ${region} ${view.kind}`)
+      return done("drawn", region)
+    },
+    page: async (tendy, region, page, body) => {
+      c.events.push(`page ${tendy} ${region} ${page} ${body.kind}`)
+      return done("drawn", page)
     },
   })
   return {
@@ -812,5 +822,30 @@ describe("the person's press", () => {
     const answers = [await press(b, HOME, "git.push", { to: "refs/heads/builder-1" }), await press(b, HOME, "git.squash", { base: "main" })]
     expect(answers.map(kindOf)).toEqual(["invalid", "invalid"])
     expect(whyOf(answers[0]!)).toBe("the person holds no worktree: a Tendy pushes and squashes, from its own")
+  })
+})
+
+describe("a Tendy fills its own board", () => {
+  const FILLED_BY_TENDY = "a board is filled by its Tendy, in its own hand: the person, a supervisor and a tool's own hand fill none"
+
+  test("a Tendy's page and draw reach the draws with the Tendy and the region", async () => {
+    const b = await bench(asIs)
+    const paged = await call(b, "probe.page", { region: "canvas", page: "notes" })
+    const drawn = await call(b, "probe.draw", { region: "canvas" })
+    expect([paged, drawn, b.c.events]).toEqual([done("drawn", "notes"), done("drawn", "canvas"), [`page ${BUILDER} canvas notes markdown`, `draw ${BUILDER} canvas prose`]])
+  })
+
+  test("the person's press, a tool's own hand and a supervisor are refused, and nothing reaches the draws", async () => {
+    const b = await bench(asIs)
+    const pressed = await b.calls.press(BUILDER, "probe.page", { region: "canvas", page: "notes" }, null)
+    const tool = await withTend(b.calls.toolHand(BUILDER, toolOf(CallName.spelled("probe.page")), { kind: "caller" }), (tend) => tend.page("canvas", "notes", { kind: "markdown", markdown: "x" }))
+    const supervised: Answer[] = []
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.bySupervisor = async (tend) => {
+      supervised.push(await tend.draw("canvas", { kind: "prose", markdown: "x" }))
+    }
+    await call(b, "shelf.put", { item: "jam" })
+    expect([pressed, tool, ...supervised]).toEqual([refused("denied", FILLED_BY_TENDY), refused("denied", FILLED_BY_TENDY), refused("denied", FILLED_BY_TENDY)])
+    expect(b.c.events.filter((one) => one.startsWith("page") || one.startsWith("draw"))).toEqual([])
   })
 })

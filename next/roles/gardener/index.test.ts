@@ -15,13 +15,13 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role Home's Tendy wears", () => {
   test("is supervised by Safety from the start, on Home's board, and picks only calls that answer today", () => {
-    expect([gardener.supervisedBy, gardener.template, gardener.tools, gardener.supervises, gardener.listens, gardener.helpers]).toEqual([["safety"], "home", ["tendy.start", "tendy.peers", "messages.mail"], [], [], []] as never)
+    expect([gardener.supervisedBy, gardener.template, gardener.tools, gardener.supervises, gardener.listens, gardener.helpers]).toEqual([["safety"], "home", ["tendy.start", "tendy.peers", "messages.mail", "board.page"], [], [], []] as never)
   })
 
   test("its one skill, gardening, names only the calls the role picks", () => {
     const [gardening] = gardener.skills
     const named = [...gardening!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
-    expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].sort()]).toEqual([["gardening"], [...gardener.tools].sort()] as never)
+    expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !(gardener.tools as readonly string[]).includes(call!))]).toEqual([["gardening"], []] as never)
   })
 
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {

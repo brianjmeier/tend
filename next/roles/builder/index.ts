@@ -57,6 +57,7 @@ export default defineRole({
     "tendy.start",
     "tendy.peers",
     "tickets.rows",
+    "board.page",
   ],
   listens: [],
   supervises: [],

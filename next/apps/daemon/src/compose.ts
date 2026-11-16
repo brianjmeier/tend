@@ -11,6 +11,7 @@ import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
 import { boards, catalogueOf, type Place } from "./boards/index"
+import { draws } from "./draws/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { loadCode, type Build } from "./loader/index"
 import { farServed, serveFar, ticksOf } from "./machines/far"
@@ -258,9 +259,10 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const joinedRoster = (): Roster => ({ entries: joined(roster.roster().entries, farEntries()) })
   const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farListings.tendies().map(lineOf))
+  const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const joinedData = (): Data => {
     const own = roster.data()
-    return { ...own, tendies: joined(own.tendies, farListings.tendies()), asks: asking === null ? [] : asking.open(), published: schedule === null ? [] : schedule.published() }
+    return { ...own, tendies: joined(own.tendies, farListings.tendies()), asks: asking === null ? [] : asking.open(), drawn: drawing.drawn(), pages: drawing.pages(), published: schedule === null ? [] : schedule.published() }
   }
   const joinedPicks = (): Picks => new Map([...roster.picks(), ...farListings.tendies().filter((one) => one.supervisors.length > 0).map((one) => [one.id, one.supervisors] as const)])
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(roster.roster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
@@ -329,6 +331,8 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
+    draw: (tendy, region, view) => drawing.draw(tendy, region, view),
+    page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
   })
   calls = running
   if (here.kind === "home") {

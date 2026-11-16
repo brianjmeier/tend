@@ -4,7 +4,7 @@ import { GARDENER, RoleId, TendyId, type Json, type RoleInfo } from "../../../..
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
-import { done } from "../../../../packages/tend/src/answers"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type Role, type Tool } from "../../../../packages/tend/src/declare"
 import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
 import type { Caller, MadeBy, RosterEntry } from "../../../../packages/tend/src/ports"
@@ -149,6 +149,8 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry): Pr
     ask: async () => done("asked", null),
     withdraw: async () => done("withdrawn", null),
     close: async () => done("closed", null),
+    draw: async () => refused("unreachable", "no board is filled in this test"),
+    page: async () => refused("unreachable", "no board is filled in this test"),
   })
   const schedule = listeners({
     world: fake.world,
