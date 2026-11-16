@@ -1,0 +1,170 @@
+# The rebuild in `next/`: status
+
+Updated 15 November 2026, 21:50. Branch `t3/gardens-next`, draft
+[#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
+and nothing is installed over the daily app.
+
+## Where it stands
+
+Steps 0, 1 and 2 are built except the parts listed under "Waiting on
+you". Step 3 is about half built. Step 4 has not started.
+
+- **Acceptance run: 6 of 8 scenarios pass** on the real daemon over a
+  fake world. The two left wait on a decision each (1 and 2 below).
+- **Tests:** 2,352 pass outside the app, 403 in the app and the view, 0
+  fail; the four checks are clean.
+- **Landed since the last update:** a garden's board is kept and changed
+  by proposing, dropping, discarding and locking; the page shows
+  proposals and the layout strip; a tool's listeners run on their
+  schedule and what it publishes fills a board region by itself.
+- **Running now:** two read-only mappers, for what a Tendy draws on its
+  board and for role listeners and the PR roles. Builders follow.
+- **Not proved anywhere real yet:** two machines (no devbox run is
+  allowed yet), a real model behind the Safety reviewer, a write to a
+  real pull request.
+
+## Decisions waiting on you
+
+None stops the work in progress. Each has a lean I am building on.
+
+1. **Does a supervisor ever ask you?** Your ruling says Safety never asks
+   the person; goal 4 and the scenario `admit-gate-call` still hold a call
+   for your answer. Lean: supervisors never ask, and goal 4 is rewritten
+   around the reviewer's verdict. Blocks scenario 4.
+2. **How a far Tendy's call reaches it through Home.** Needs a credential
+   design across machines. Blocks scenario 3, with the devbox run.
+3. **Who judges a tool listener's calls.** Today nobody: a listener may
+   call anything. Lean: the supervisors picked over Home hear them.
+4. **Who proposes a board change.** Built: only you, over the wire (the
+   page has no way to propose). Lean: a Tendy proposes for its own board
+   through a tool action, and you lock.
+5. **Does Delete remove the commits a Tendy archived on the remote?**
+   Lean: leave them.
+6. **An ended Tendy is kept until you delete it**, with Restore. Built on
+   that lean; a time window can be added if you want one.
+
+## Waiting on you to unblock
+
+- **A devbox run** (step 4 and scenario 3 need two real daemons).
+- **CI on #556** fails in seconds: GitHub billing.
+- **The `databases` tool** needs Docker and the Supabase CLI checked for
+  real.
+- **Claude Code clean recordings** cannot run: sign-in here is a local
+  proxy. `codex` and `opencode` have no recordings at all.
+- **Push credentials** for a real remote, and whether Tend may write to a
+  real pull request in a proof.
+
+## Calls I made that you may want to overrule
+
+- Dropping a proposed region also drops the later proposals that move or
+  remove it (they had no row left to drop them from).
+- A tool's listeners run on Home's daemon only, so they run once. A Tendy
+  on another machine uses that machine's copy of a tool's store, which
+  nothing restocks until far calls go through Home.
+- A Tendy's brief is sent as its first words when it starts.
+- The palette's Recent list lasts only while the page is open.
+
+---
+
+## The plan in detail
+
+Source: [rebuild.md](rebuild.md). `[x]` is built and checked, `[~]` is
+part built, `[ ]` is not started.
+
+### The acceptance run (the finish line)
+
+- [x] 1. From Home, a Builder is started in a garden; its rows come back
+- [x] 2. The Builder starts a Reviewer; they mail each other
+- [ ] 3. The same on a second machine (decision 2; a second daemon in
+      the harness)
+- [ ] 4. A call goes admit, supervise, call; a held one becomes a line in
+      Needs you (decision 1)
+- [x] 5. A role's code is edited on disk and served without a restart
+- [x] 6. A Builder becomes a Fixer and keeps its conversation and garden
+- [x] 7. A tool Home holds listens on its schedule and feeds a region
+- [x] 8. Home's board is changed by proposing a region and locking it
+- [ ] All eight against two real daemons, on the Mac and the devbox
+
+### Step 0: the frame
+
+- [x] `next/` imports nothing outside itself and never says "station";
+      in the type, dependency, runtime and test checks
+- [x] Contracts, each with a fake and a contract suite: protocol, world,
+      the SDK (`defineRole`, `defineTool`), programs, repo, pipe
+- [x] The eight acceptance scenarios written against fakes
+- [x] The SDK reviewed and its review fixes landed (14 November)
+
+### The tracer
+
+- [x] One thin slice with real processes: typed in the page, a Builder
+      started, rows back, one tool call through the runtime
+
+### Step 1: what needs only contracts
+
+- [x] `state` (the writer, the lock, generations)
+- [x] `registry` and `loader` (role and tool code reloads without a
+      restart)
+- [x] `admission`, `gate`, and the gate's hook for a program's own
+      commands (checked with real Claude Code)
+- [x] `runtime` (every call goes admit, gate, tool)
+- [x] `turns` (conversations, transcript pages, delivery)
+- [x] `worktrees` and the git adapter
+- [x] `link` (both ends over the fake pipe)
+- [x] Tools: `push`, `tunnels`, `tickets`, `safety-rules`, `github`,
+      `messages`, `board`, `tendy`, `pr`
+- [x] `models` routing (ladders, fences, spent marks, retries, pins)
+- [x] `pi` adapter (replays its recordings; composed nowhere yet)
+- [ ] Tool: `databases` (waits on Docker and the Supabase CLI)
+- [ ] `claude-code` recordings on a clean setup (the lane is built, no
+      recording made)
+- [ ] `codex` and `opencode` adapters (no recordings)
+- [ ] `models` second half: sign-in, Pi's catalog, trying a spent account
+      again
+
+### Step 2: Tendies and the shell
+
+- [x] Tendies: start, rename, change role, adopt, start over, end,
+      restore, delete; the archive kept
+- [x] A Tendy's brief is its first prompt
+- [x] Mail between Tendies, and the courier across machines
+- [x] Settings (per garden, secrets, the settings page)
+- [x] Templates
+- [x] Machines and the ssh pipe (never run against a real machine)
+- [x] The garden shell: Home, tabs, the gardens list, Needs you, the
+      floating Tendy, spawn, rename, the row menu
+- [x] The real transcript and composer
+- [x] The archive page (search, Restore, Delete)
+- [x] The ⌘K palette
+- [x] Asks (raise, answer from Needs you, withdraw, close)
+- [x] The first roles: Gardener, Builder, Safety, Safety reviewer
+- [x] The acceptance harness on the real daemon
+- [ ] Follow-ups: the storage line; the page reconnecting by itself after
+      a daemon restart; asks undo; the reviewer's model rules; a starter
+      rules file; the palette's Recent across reloads
+
+### Step 3: gardens, boards, listeners, the PR roles
+
+- [x] Kept boards: one per Tendy, changed by propose, drop, discard, lock
+- [x] The page's proposals, Keep, Drop, Discard and Lock layout
+- [x] A tool's listeners on their schedule, and its published values
+- [~] What a Tendy draws on its board: `tend.draw` and `tend.page` (being
+      mapped; every garden's canvas is empty until this lands)
+- [~] Role listeners, once per Tendy wearing the role (being mapped)
+- [~] The PR roles: Fixer and Reviewer (being mapped)
+- [ ] A Tendy proposes a board change (decision 4)
+- [ ] A supervisor judging a listener's calls (decision 3)
+- [ ] A garden naming a kept template as its board
+- [ ] The other roles the map names: Plan, Spec writer, Upkeep
+- [ ] A real tool in `next/tools` that listens or publishes (today only
+      the acceptance code's pantry does)
+
+### Step 4: comments, boot, and the real run
+
+- [ ] Comments on a board's pages (threads, reply, resolve)
+- [ ] Boot, handover and diagnostics
+- [ ] A far Tendy's call through Home, and two daemons in the harness
+- [ ] The phone gateway (on the module map; the plan names no step for it)
+- [ ] The native shell (`native/tend-shell`) pointed at the new wire
+- [ ] The acceptance run on the Mac and the devbox
+- [ ] Delete the old tree and the Rust port (`dioxus/`), and move `next/`
+      to the root
