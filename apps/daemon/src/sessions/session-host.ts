@@ -19,8 +19,9 @@ import { choiceRefusal, markRefusedModels, switchModelWithin, type StationModelG
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
-import { ASKS_WIDGET_SHAPE, ASK_NO_TEXT, ASK_PERSON_ONLY, askInputOf, asksClosedOnArchive, type AskOpened, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
-import { ASK_TEXTS_INLINE, askAnswerBody, withOpenAsksLine, askAnswerRequestId, createSessionAsks, type AskAnswerHandler, type AskTexts } from "./session-asks"
+import { ASKS_WIDGET_SHAPE, ASK_ARCHIVED_WHY, ASK_NO_PAGE, ASK_NO_TEXT, ASK_PERSON_ONLY, ASK_SIGNED_IN_WORDS, askInputOf, asksClosedOnArchive, type AskOpened, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASK_TEXTS_INLINE, askAnswerBody, withOpenAsksLine, askAnswerRequestId, createSessionAsks, type AskAnswerHandler, type AskAnswerHandlers, type AskTexts } from "./session-asks"
+import { ASK_ANSWERED_PRIVATELY_WORDS, createStationAsks } from "./station-asks"
 import { machineAskTexts } from "./ask-texts"
 import type { MachineFileStore } from "../machines/machine-files"
 import { createSignInAsks, type SignInAccounts } from "./sign-in-asks"
@@ -741,6 +742,15 @@ const titlesStampOf = (document: StateDocument): string =>
 const sameRestingStamp = (kept: RestingStamp, now: RestingStamp): boolean =>
   kept.run === now.run && kept.turns === now.turns && kept.file === now.file && kept.titles === now.titles
 
+const isLive = (lease: MutationLease | undefined): boolean => {
+  try {
+    lease?.assertLive()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const createSessionHost = (options: {
   scope: DaemonScope
   writer: StateWriter
@@ -859,9 +869,22 @@ export const createSessionHost = (options: {
   })
   let askTexts: AskTexts = ASK_TEXTS_INLINE
   const agentAnswers: AskAnswerHandler = {
+    secretWords: ASK_ANSWERED_PRIVATELY_WORDS,
+    open: async () => speakably(ASK_NO_PAGE),
     accepts: () => undefined,
     deliver: async ({ sessionId, ask, values, by }) => {
       await mail.send({ id: sessionId, body: askAnswerBody(ask, values, by), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
+    },
+  }
+  const stationAsks = createStationAsks({ asks: { raise: (sessionId, raisedBy, input) => asks.raise(sessionId, raisedBy, input) }, mailed: agentAnswers })
+  const askHandlers: AskAnswerHandlers = {
+    agent: agentAnswers,
+    station: stationAsks.handler,
+    tend: {
+      secretWords: ASK_SIGNED_IN_WORDS,
+      open: (sessionId, ask) => signIns.handler.open(sessionId, ask),
+      accepts: (ask, values, answeredBy) => isStartFailed(ask) ? undefined : signIns.handler.accepts(ask, values, answeredBy),
+      deliver: async (answered) => isStartFailed(answered.ask) ? undefined : signIns.handler.deliver(answered),
     },
   }
   const asks = createSessionAsks({
@@ -881,14 +904,7 @@ export const createSessionHost = (options: {
         report("[tend] the questions widget could not be drawn:", error)
       }
     },
-    handlers: {
-      agent: agentAnswers,
-      station: agentAnswers,
-      tend: {
-        accepts: (ask, values, answeredBy) => isStartFailed(ask) ? undefined : signIns.handler.accepts(ask, values, answeredBy),
-        deliver: async (answered) => isStartFailed(answered.ask) ? undefined : signIns.handler.deliver(answered),
-      },
-    },
+    handlers: askHandlers,
   })
   const startFailedAsks = createStartFailedAsks({ asks, read: (sessionId) => requireSession(sessionId).session })
   const signIns = createSignInAsks({
@@ -3615,6 +3631,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const expected = incarnationOf(found.session)
       let killedExternally = false
       let removed = found.session
+      let closedAsks: readonly SessionAsk[] = []
       if (adapter !== undefined && terminalSessionId !== null) {
         await throughAdapter(
           found.stationId,
@@ -3654,6 +3671,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
               `The session "${id}" changed owners mid-${reason}; it now belongs to "${current.stationId}".`,
             )
           }
+          closedAsks = current.session.asks
           removed = withoutSavedCode({ ...current.session, alive: false, asks: reason === "archive" ? asksClosedOnArchive(current.session.asks, stamp()) : current.session.asks })
           const stations = document.stations.map((candidate) => ({
             ...candidate,
@@ -3677,6 +3695,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }
         throw error
       }
+      stationAsks.closed(closedAsks, ASK_ARCHIVED_WHY)
       if (reason === "delete") {
         await cleanupDeletedArchive(removed)
         pruneAdapterRegistry()
@@ -4518,10 +4537,17 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         requireOwnership(id, requireSession(id).stationId, stationId, "a station asks only on its own sessions' boards")
         return asks.raise(id, { kind: "station", stationId }, askInputOf(input as unknown as Record<string, unknown>, (detail) => speakably(detail)))
       },
+      askForStation: async (id, input) => {
+        lease?.assertLive()
+        requireOwnership(id, requireSession(id).stationId, stationId, "a station asks only on its own sessions' boards")
+        return stationAsks.raise(id, stationId, input, () => isLive(lease))
+      },
       withdrawAsk: async (id, input) => {
         lease?.assertLive()
         requireOwnership(id, requireSession(id).stationId, stationId, "a station withdraws only its own asks")
+        const open = requireSession(id).session.asks.filter((ask) => ask.id === input.ask)
         await asks.withdraw(id, input.ask, { kind: "station", stationId }, input.why, input.answeredElsewhere ?? null)
+        stationAsks.closed(open, input.why)
       },
       answerAsk: async (id, input) => {
         lease?.assertLive()
@@ -4575,7 +4601,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         await asks.answer(id, input.ask, input.values, { kind: "person" })
       },
       askOpen: async (id, ask, field) => {
-        if (field === null) return signIns.open(id, ask)
+        if (field === null) {
+          const asked = requireSession(id).session.asks.find((candidate) => candidate.id === ask) ?? speakably(ASK_NO_PAGE)
+          return askHandlers[asked.raisedBy.kind].open(id, asked)
+        }
         const file = requireSession(id).session.asks.find((candidate) => candidate.id === ask)?.files?.[field] ?? speakably(ASK_NO_TEXT)
         return { file: { machine: file.machine, path: await askTexts.pathOf(file) } }
       },

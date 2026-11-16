@@ -3,6 +3,7 @@ import type { KitTimers } from "tend/kit";
 import { createGitHubCommandService, GITHUB_CONCURRENCY, type GitHubCommandEvent, type GitHubLine } from "./github-service";
 import { createGitHubTelemetry } from "./github-telemetry";
 import { createManagedCommandRunner, type CommandDefaults, type CommandIo, type ManagedCommandHost, type ManagedCommandRunner, type ManagedRequests } from "./managed-command";
+import * as tendSdk from "tend";
 import type { Tend } from "tend";
 import { createWorkspaceStorage, type WorkspaceStorage } from "./workspace-storage";
 
@@ -14,6 +15,7 @@ export type StationIo = {
 	readonly newId: () => string;
 	readonly workspaceStorage: WorkspaceStorage;
 	readonly githubLine: (since: number) => GitHubLine | null;
+	readonly stationAsks: boolean;
 	wait(ms: number, signal?: AbortSignal): Promise<void>;
 	commands(tend: ManagedCommandHost & ManagedRequests, defaults?: CommandDefaults): ManagedCommandRunner;
 };
@@ -30,6 +32,7 @@ export const createStationIo = (ports: {
 	platform: string;
 	arch: string;
 	recordGitHub: (event: GitHubCommandEvent) => void;
+	stationAsks: boolean;
 }): StationIo => {
 	const configured = Number(ports.environment.TEND_GITHUB_CONCURRENCY);
 	const concurrency = Number.isSafeInteger(configured) && configured > 0 ? configured : GITHUB_CONCURRENCY;
@@ -48,6 +51,7 @@ export const createStationIo = (ports: {
 		newId: ports.newId,
 		workspaceStorage: ports.workspaceStorage,
 		githubLine: github.line,
+		stationAsks: ports.stationAsks,
 		wait,
 		commands: (tend, defaults) => createManagedCommandRunner(tend, { ...ports, github, wait }, defaults),
 	};
@@ -69,4 +73,5 @@ export const realStationIo = (environment: Readonly<Record<string, string | unde
 	platform: process.platform,
 	arch: process.arch,
 	recordGitHub: createGitHubTelemetry({ environment }).record,
+	stationAsks: Reflect.get(tendSdk, "STATION_ASK_ANSWERS") !== undefined,
 });

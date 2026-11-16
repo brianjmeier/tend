@@ -77,10 +77,19 @@ export const WORKFLOW_PROGRAMS = Object.freeze(SHIPPED_AGENT_CATALOG.map((progra
 const configuredPi = (shell: string | undefined, extensions: Readonly<Record<string, string>>): AgentProgram =>
 	pi({ ...(shell === undefined ? {} : { args: ["--workflow-profile", "tend"] }), extensions });
 
-export const createWorkflowProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile => profileOf(settings, {}, io);
+type GcloudSignIn = { readonly extensions: Readonly<Record<string, string>>; readonly actions: boolean };
 
-export const createWorkersProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile =>
-	profileOf(settings, settings.gcloudAuth ? { "worker-gcloud-auth.ts": GCLOUD_AUTH_EXTENSION_SOURCE } : {}, io);
+const NO_GCLOUD: GcloudSignIn = { extensions: {}, actions: false };
+
+const gcloudSignInOf = (settings: WorkflowSettings, io: StationIo): GcloudSignIn => {
+	if (!settings.gcloudAuth) return NO_GCLOUD;
+	if (io.stationAsks) return { extensions: {}, actions: true };
+	return { extensions: { "worker-gcloud-auth.ts": GCLOUD_AUTH_EXTENSION_SOURCE }, actions: false };
+};
+
+export const createWorkflowProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile => profileOf(settings, NO_GCLOUD, io);
+
+export const createWorkersProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile => profileOf(settings, gcloudSignInOf(settings, io), io);
 
 const configured = (model: string | undefined): string | undefined => model === undefined || model.trim().length === 0 ? undefined : model;
 
@@ -92,13 +101,13 @@ const cheapModelsOf = (settings: WorkflowSettings): Partial<Record<CheapJob, str
 /** Skills every program on every station of this setup carries. */
 const SETUP_SKILLS = Object.freeze({ [skillNameOf(carasExportSkill)!]: carasExportSkill });
 
-const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<string, string>>, io: StationIo): WorkflowProfile => {
+const profileOf = (settings: WorkflowSettings, gcloud: GcloudSignIn, io: StationIo): WorkflowProfile => {
 	const catalog = repositoriesOf(settings.repositories);
 	const allowed = Object.freeze(Object.keys(catalog));
 	const shell = settings.machine === "local" || settings.agentShell === undefined || settings.agentShell.length === 0
 		? undefined : settings.agentShell;
 	const caveman = cavemanOf(settings.caveman);
-	const programs = agentProgramsFor({ agent: configuredPi(shell, extensions) })
+	const programs = agentProgramsFor({ agent: configuredPi(shell, gcloud.extensions) })
 		.map((program) => withSkills(program, { ...caveman.program, ...SETUP_SKILLS }))
 		.map((program) => shell === undefined ? program : inShell(program, shell));
 	const selected = settings.program === undefined || settings.program === "" ? "pi" : settings.program;
@@ -115,7 +124,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			agentShell: shell ?? null,
 		}),
 		identity: { login: settings.login },
-		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels, pantry: settings.pantry === true, ogimap: settings.ogimap ?? "ask" },
+		providers: { gcloudAuth: gcloud.actions, tunnels: settings.tunnels, pantry: settings.pantry === true, ogimap: settings.ogimap ?? "ask" },
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			guided: settings.guidedModel === undefined || settings.guidedModel.trim() === "" ? null : { model: settings.guidedModel, thinkingLevel: settings.guidedThinkingLevel ?? null },

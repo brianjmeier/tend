@@ -147,10 +147,33 @@ test("Workers teaches an unfamiliar program without knowing its identity or inst
   }
 })
 
-test("with gcloud sign-in on, pi loads the gcloud extension; no other program is handed a pi extension", () => {
-  const catalog = agentProgramsFor(machineOn("claude-code", { gcloudAuth: true }))
+test("with gcloud sign-in on, every program is taught to ask Workers for Google Cloud access, and no program carries a pi extension for it", () => {
+  for (const named of ["claude-code", "codex", "opencode", "pi"]) {
+    const catalog = agentProgramsFor(machineOn(named, { gcloudAuth: true }))
+    expect(catalog.map((program) => program.id).sort()).toEqual(["claude-code", "codex", "opencode", "pi"])
+    for (const program of catalog) {
+      expect(taughtTo(program), program.id).toContain("worker-gcloud")
+      expect(program.skills?.["worker-gcloud"], program.id).toMatch(/scope you pass to askGcloud is a promise/)
+      expect(program.skills?.["worker-gcloud"], program.id).toMatch(/revokeGcloud with the same\nmode/)
+      expect(launchOf(program).args, program.id).not.toContain("--extension")
+    }
+  }
+})
+
+test("on a Tend that cannot take a code privately, gcloud sign-in stays pi's own extension and no program is taught the Workers actions", () => {
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: [], program: "claude-code", gcloudAuth: true }), stationIoFixture({ stationAsks: false }).io)
+  expect(profile.providers.gcloudAuth).toBe(false)
+  const catalog = agentProgramsFor(guidedMachine(profile))
   expect(launchOf(catalog.find((program) => program.id === "pi")!).args).toContain("--extension")
+  for (const program of catalog) expect(taughtTo(program), program.id).not.toContain("worker-gcloud")
   for (const program of catalog.filter((entry) => entry.id !== "pi")) expect(launchOf(program).args).not.toContain("--extension")
+})
+
+test("with gcloud sign-in off, no program is taught it or carries its extension", () => {
+  for (const program of agentProgramsFor(machineOn("claude-code"))) {
+    expect(taughtTo(program), program.id).not.toContain("worker-gcloud")
+    expect(launchOf(program).args, program.id).not.toContain("--extension")
+  }
 })
 
 test.each([

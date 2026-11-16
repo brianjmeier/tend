@@ -87,6 +87,7 @@ import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
 import { arrivalBrief } from "./arrival-guidance";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
+import { askGcloud, gcloudInput, gcloudScopeInput, revokeGcloud, spawnedGcloud, type GcloudAsk, type GcloudDeps } from "./lib/gcloud-asks";
 import { boardActions } from "tend/kit";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
@@ -212,6 +213,42 @@ const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<W
 					access: "all" as const,
 					input: tunnelPortInput,
 					run: (tend: Tend<WorkerRegion, WorkerCard>, input: { port: number }) => requestTunnel(profile.execution.commands(tend), "close", input.port),
+				},
+			}
+		: {};
+
+type StationAsking = { askForStation?(id: string, input: GcloudAsk): Promise<{ readonly id: string }> };
+
+const GCLOUD_NEEDS_INSTALL = "This Tend cannot take a sign-in code privately; Google Cloud sign-in needs the next Tend install.";
+
+const gcloudDepsOf = (profile: WorkflowProfile, io: WorkersIo, tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps): GcloudDeps => {
+	const sessionId = agentSessionOf(ctx.caller, "Google Cloud access is asked for by the Worker that needs it.");
+	const sessions = tend.sessions as unknown as StationAsking;
+	const askForStation = sessions.askForStation;
+	if (typeof askForStation !== "function") throw new Error(GCLOUD_NEEDS_INSTALL);
+	return {
+		ask: (request) => askForStation.call(sessions, sessionId, request),
+		processes: spawnedGcloud(io.processes.spawn, io.environment, tend),
+		commands: profile.execution.commands(tend),
+	};
+};
+
+const gcloudActions = (profile: WorkflowProfile, io: WorkersIo): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>
+	profile.providers.gcloudAuth
+		? {
+				askGcloud: {
+					title: "Ask for Google Cloud access",
+					description: "Ask the person for Google Cloud access for one plainly stated scope (see the worker-gcloud skill). They allow or deny on your board; if they allow, they sign in and paste Google's code where you never see it, straight to gcloud. Answers at once; whether gcloud is authenticated reaches you as a message. Call revokeGcloud when the scoped work is done.",
+					access: "all" as const,
+					input: { ...gcloudInput, ...gcloudScopeInput },
+					run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: string; scope: string }, ctx: ActionProps) => askGcloud(gcloudDepsOf(profile, io, tend, ctx), input),
+				},
+				revokeGcloud: {
+					title: "Give back Google Cloud access",
+					description: "Give back the Google Cloud access the person granted: asks them to confirm, then revokes the gcloud credential for that mode. The outcome reaches you as a message.",
+					access: "all" as const,
+					input: gcloudInput,
+					run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: string }, ctx: ActionProps) => revokeGcloud(gcloudDepsOf(profile, io, tend, ctx), input),
 				},
 			}
 		: {};
@@ -1182,6 +1219,7 @@ export const createWorkersStation = (
 			},
 
 			...tunnelActions(profile),
+			...gcloudActions(profile, io),
 
 			...databaseActions(),
 

@@ -41,6 +41,7 @@ type TendHandleOnlyPath =
   | "credentials.write"
   | "sessions.relay"
   | "sessions.withdrawMail"
+  | "sessions.askForStation"
   | "code.held"
   | "code.heldList"
   | "isolate.run"

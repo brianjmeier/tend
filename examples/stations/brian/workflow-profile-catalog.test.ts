@@ -29,9 +29,11 @@ test("Google Cloud tools belong only to Workers' composition, never shared Day o
   expect(EXAMPLE_WORKFLOW_SETTINGS.gcloudAuth).toBe(true);
   const shared = agentProgramsFor(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io).execution.machine());
   for (const program of shared) expect(Object.keys(program.files ?? {})).not.toContain("worker-gcloud-auth.ts");
-  const workers = agentProgramsFor(createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io).execution.machine());
-  expect(Object.keys(workers.find((program) => program.id === "pi")?.files ?? {})).toContain("worker-gcloud-auth.ts");
-  for (const program of workers.filter((program) => program.id !== "pi")) expect(Object.keys(program.files ?? {})).not.toContain("worker-gcloud-auth.ts");
+  expect(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io).providers.gcloudAuth).toBe(false);
+  expect(createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io).providers.gcloudAuth).toBe(true);
+  const olderTend = agentProgramsFor(createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture({ stationAsks: false }).io).execution.machine());
+  expect(Object.keys(olderTend.find((program) => program.id === "pi")?.files ?? {})).toContain("worker-gcloud-auth.ts");
+  for (const program of olderTend.filter((program) => program.id !== "pi")) expect(Object.keys(program.files ?? {})).not.toContain("worker-gcloud-auth.ts");
 });
 
 test("replacing the one authoring value gives Workers, generated nodes and Shells the same configured terminal", () => {

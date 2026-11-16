@@ -270,10 +270,12 @@ edited as well in **Settings › Stations**:
   `opencode`. Optional; absent means pi. Any other name is refused when the
   station loads. Whichever it names, every Worker can switch to the others
   from its Provider menu.
-- `gcloudAuth` — whether a Worker's pi program carries the gcloud sign-in
-  extension: `ask_gcloud_auth` and `ask_gcloud_revoke`, the tools that put a
-  scope in front of the person and sign in on their answer. A switch, off by
-  default; off means those tools do not exist for the agent.
+- `gcloudAuth` — whether Workers offers `askGcloud` and `revokeGcloud`, the
+  actions every Worker, on any program, uses to put a scope in front of the
+  person and sign gcloud in on their answer, with the `worker-gcloud` skill
+  that teaches them. A switch, off by default; off means no such action
+  stands. On a Tend older than station asks, pi keeps its own extension
+  instead (`ask_gcloud_auth`, `ask_gcloud_revoke`) and the actions stay off.
 - `tunnels` — whether Workers registers `requestTunnel` and `releaseTunnel`,
   the verbs a Worker uses to ask this Mac's Tunnels station to forward a
   devbox port. A switch, off by default; off means no such verb stands.
@@ -589,39 +591,42 @@ Tests: `bun test` here (`code-facts.test.ts`, the chip and page in
 
 ## Google Cloud, on the person's say-so
 
-When the `gcloudAuth` switch is on, a Worker's pi program carries one
-extension of its own (`lib/gcloud-auth.ts`, configured through pi's
-`extensions` option in `lib/workflow-profile.ts`):
-`ask_gcloud_auth { mode, scope }` and `ask_gcloud_revoke { mode }`, `mode`
-being `login` (the gcloud CLI's account) or `application-default` (ADC for
-client libraries). The tool's prompt guidelines make the scope a promise the
+When the `gcloudAuth` switch is on, every Worker, whatever program it runs,
+has two Workers actions (`lib/gcloud-asks.ts`): `askGcloud { mode, scope }`
+and `revokeGcloud { mode }`, `mode` being `login` (the gcloud CLI's account)
+or `application-default` (ADC for client libraries). The `worker-gcloud` skill
+every program carries (`gcloud-guidance.ts`) makes the scope a promise the
 agent writes plainly — project, resources, operations, what it will not do —
 because the call's `scope` lands in the transcript, where the person and their
 permission reviewer read it; the agent then does only that, and revokes.
 
-The sign-in is a two-ask dance the agent never sees inside. A `confirm`
-(Allow / Deny on the row, Yes / No on the desk) carries the scope; Deny is
-one sentence back and the run goes on. Allow starts
+Both actions answer at once and ask the person through
+`tend.sessions.askForStation`, whose answers go to Workers' own code, never
+mailed with their value; the Worker hears only the words Workers answers.
+`askGcloud` first asks Allow / Deny on the Worker's board, naming the scope;
+Deny is one sentence back and nothing runs. Allow starts
 `gcloud auth [application-default] login --no-launch-browser` on the Worker's
-machine, reads the sign-in address off gcloud's output, and asks a **secret**
-input — pi's `input` wearing Tend's envelope as its placeholder
-(`secretAskPlaceholder` in `tend`), which the daemon folds into the glance's
-`ask.kind: "secret"` with `open`. The device that pressed Allow opens the
-complete address once (the kit's shared `useAskFollowThrough`) even when the
-code ask arrives before Allow is acknowledged, and draws a masked field
-(`SecretField`) on the row and on the desk; the composer never answers it
-and no draft holds the code. The code goes down gcloud's stdin and nowhere
-else: the agent hears "Authenticated (login) as …" or "Not authenticated",
-never the code. A refused code asks whether to try again — yes starts gcloud
-over with a fresh address — and Esc on the field stops. There is no timeout
-of Tend's own. `ask_gcloud_revoke` confirms, then `gcloud auth revoke` /
-`gcloud auth application-default revoke --quiet`; nothing revokes on its own,
-because another session may be using the same credential.
+machine with the station's environment, reads the sign-in address off gcloud's
+output, and asks a **secret** question whose Open press gives that address.
+The code goes down gcloud's stdin and nowhere else: not the transcript, not
+the state document, not the board. The Worker hears "Authenticated (login) as
+…" or "Not authenticated", never the code. A refused code is refused to the
+person with gcloud's reason while a fresh sign-in stands behind the same
+question. A question closed unanswered (withdrawn, the session archived, the
+station reloaded) stops the waiting gcloud. `revokeGcloud` asks Revoke / Keep,
+then runs `gcloud auth revoke` / `gcloud auth application-default revoke
+--quiet`; nothing revokes on its own, because another session may be using
+the same credential.
 
-Tests: the `gcloud-auth.test.ts` suite (the
-extension against a fake gcloud, the envelope pinned to the protocol's
-decoder) and the row's and desk's secret cases in `tend.view.test.tsx` and
-`packages/renderer/src/sessions/SessionSurface.test.tsx`.
+On a Tend without station asks (`STATION_ASK_ANSWERS` absent from `tend`),
+the switch keeps today's pi extension (`lib/gcloud-auth.ts`) and offers no
+actions, so nothing regresses before the install. The extension goes in a
+follow-up once every machine runs the new build.
+
+Tests: `lib/gcloud-asks.test.ts` (the asks against a fake gcloud), the
+switch cases in `worker-program.test.ts` and `tend.station.test.ts`, the
+daemon's station asks in `apps/daemon/src/sessions/session-asks.test.ts`, and
+`lib/gcloud-auth.test.ts` for the pi fallback.
 
 ## Asks (`lib/asks`, docs/asks.md)
 

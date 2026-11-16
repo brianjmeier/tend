@@ -458,6 +458,20 @@ export type SessionAskRequest = {
 
 export type SessionAskAnswer = { ask: string; message: string }
 
+export const STATION_ASK_ANSWERS = Object.freeze(["words", "secret"] as const)
+
+export type StationAskAnswer =
+  | { kind: "words"; options: { label: string; consequence: string }[] }
+  | { kind: "secret"; open(): Promise<string> }
+
+export type StationAskRequest = {
+  context: string
+  question: string
+  answer: StationAskAnswer
+  answered(value: string): Promise<string>
+  closed(why: string): void
+}
+
 export type SessionDoubleAnswerInput = { ask: string; values: string[]; by: { kind: "session"; sessionId: string } }
 
 export type SessionWithdrawAskInput = { ask: string; why: string; answeredElsewhere?: string }
@@ -1444,6 +1458,13 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: ask the person questions without stopping work. The answer
      *  arrives later as a message from the person. */
     ask(id: string, input: SessionAskRequest): Promise<SessionAsk>
+    /** Verb: ask the person one question whose answer goes to this station
+     *  code, never mailed with its value. A `secret` answer is taken in a
+     *  hidden field, its address from `open` when the person opens it, and
+     *  kept nowhere. `answered` turns the value into the words the session
+     *  hears in its place; throwing refuses it, the person sees why and the
+     *  question stays open. `closed` hears it ended unanswered. */
+    askForStation(id: string, input: StationAskRequest): Promise<SessionAsk>
     /** Verb: withdraw an open ask this station raised, saying why: it
      *  leaves the person's Questions, the why kept in its history. */
     withdrawAsk(id: string, input: SessionWithdrawAskInput): Promise<void>

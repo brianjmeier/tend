@@ -242,6 +242,7 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
     texts: () => ASK_TEXTS_INLINE,
     handlers: {
       agent: {
+        ...askUnhandled("agent"),
         accepts: () => undefined,
         deliver: async ({ ask, values, by }) => {
           if (crash) { crash = false; throw new Error("down") }
@@ -378,7 +379,7 @@ test("a long answer racing another long answer with the same opening is refused,
       pathOf: async (file) => `/files/${file.id}`,
     }),
     handlers: {
-      agent: { accepts: () => undefined, deliver: async ({ values }) => { sent.push(values[0]!) } },
+      agent: { ...askUnhandled("agent"), accepts: () => undefined, deliver: async ({ values }) => { sent.push(values[0]!) } },
       station: askUnhandled("station"),
       tend: askUnhandled("tend"),
     },
@@ -481,4 +482,106 @@ test("a load with an archived session holding open asks closes them", async () =
   expect(answer.by).toEqual({ kind: "closed", closedBy: null, why: "its session was archived", elsewhere: false })
   expect(answer.at).toBe("2026-10-22T08:00:00.000Z")
   await reopened.close()
+})
+
+const CODE = "4/0AQSTgQ-secret-code-7731"
+
+const stationAsked = () => {
+  const heard: string[] = []
+  const closed: string[] = []
+  let refuseNext = ""
+  const secret = {
+    context: "Signing in to Google Cloud",
+    question: "Paste the Google authorization code",
+    answer: { kind: "secret" as const, open: async () => "https://accounts.google.com/o/oauth2/auth?client_id=fake" },
+    answered: async (value: string) => {
+      if (refuseNext !== "") {
+        const why = refuseNext
+        refuseNext = ""
+        throw new Error(why)
+      }
+      heard.push(value)
+      return "Authenticated (login) as brian@example.com."
+    },
+    closed: (why: string) => { closed.push(why) },
+  }
+  return { heard, closed, secret, refuse: (why: string) => { refuseNext = why } }
+}
+
+test("a station's secret ask shows as a secret question with its open address, and the person's answer reaches the station's code alone", async () => {
+  const { host, stored, workers, mailed, writer } = await world()
+  const station = stationAsked()
+  const raised = await workers.askForStation("s1", station.secret)
+  expect(raised.raisedBy).toEqual({ kind: "station", stationId: "workers" })
+  expect(stored().asks[0]!.questions).toEqual([{ question: "Paste the Google authorization code", options: [], answer: { kind: "secret" } }])
+  expect(asksWidgetHtmlOf(stored().asks)).toContain('type="password"')
+  expect(await host.userVerbs().askOpen("s1", raised.id, null)).toEqual({ url: "https://accounts.google.com/o/oauth2/auth?client_id=fake" })
+
+  await host.userVerbs().answerAsk("s1", { ask: raised.id, values: [CODE], source: { kind: "verb" } })
+  expect(station.heard).toEqual([CODE])
+  expect(mailed()).toEqual([
+    `[tend answer] ${raised.id} — asked 14:02 UTC, while: Signing in to Google Cloud\n1. Paste the Google authorization code → Authenticated (login) as brian@example.com.\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
+  ])
+  expect(stored().asks[0]!.answer!.values).toEqual(["Answered; the value went to its station only."])
+  expect(JSON.stringify(writer.current())).not.toContain(CODE)
+  expect(asksWidgetHtmlOf(stored().asks)).not.toContain(CODE)
+  expect(station.closed).toEqual([])
+})
+
+test("a station that refuses the secret leaves the question open with its reason for the person, and nothing is mailed", async () => {
+  const { host, stored, workers, mailed, writer } = await world()
+  const station = stationAsked()
+  const raised = await workers.askForStation("s1", station.secret)
+  station.refuse("gcloud refused that code: invalid_grant. Open the sign-in page again.")
+  await expect(host.userVerbs().answerAsk("s1", { ask: raised.id, values: [CODE], source: { kind: "verb" } })).rejects.toThrow("gcloud refused that code: invalid_grant")
+  expect(stored().asks[0]!.answer).toBeNull()
+  expect(mailed()).toEqual([])
+  expect(JSON.stringify(writer.current())).not.toContain(CODE)
+  await host.userVerbs().answerAsk("s1", { ask: raised.id, values: ["good-code"], source: { kind: "verb" } })
+  expect(station.heard).toEqual(["good-code"])
+})
+
+test("a station's words ask goes to its code: the session hears the words the station answers, not a choice to act on", async () => {
+  const { host, workers, mailed } = await world()
+  const chosen: string[] = []
+  const raised = await workers.askForStation("s1", {
+    context: "Asking for Google Cloud access",
+    question: "Allow gcloud for: read gs://acme-staging; no writes?",
+    answer: { kind: "words", options: [{ label: "Allow", consequence: "Starts the sign-in" }, { label: "Deny", consequence: "Nothing runs" }] },
+    answered: async (value) => { chosen.push(value); return "Denied; carry on without gcloud." },
+    closed: () => {},
+  })
+  await host.userVerbs().answerAsk("s1", { ask: raised.id, values: ["Deny"], source: { kind: "verb" } })
+  expect(chosen).toEqual(["Deny"])
+  expect(mailed()[0]).toContain("→ Denied; carry on without gcloud.")
+})
+
+test("a station's waiting ask hears it closed unanswered when the station withdraws it or its session is archived", async () => {
+  const withdrawn = await world()
+  const first = stationAsked()
+  const raised = await withdrawn.workers.askForStation("s1", first.secret)
+  await withdrawn.workers.withdrawAsk("s1", { ask: raised.id, why: "the scope changed" })
+  expect(first.closed).toEqual(["the scope changed"])
+  expect(withdrawn.mailed()).toEqual([])
+
+  const archived = await world()
+  const second = stationAsked()
+  await archived.workers.askForStation("s1", second.secret)
+  await archived.writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, alive: false })) })) }))
+  await archived.host.userVerbs().archive("s1")
+  expect(second.closed).toEqual(["its session was archived"])
+})
+
+test("a secret answered after its station stopped waiting goes nowhere: the session hears it was closed, never the value", async () => {
+  const { host, workers, mailed, writer } = await world()
+  let live = true
+  const station = stationAsked()
+  const raised = await host.verbsFor("workers", { assertLive: () => { if (!live) throw new Error("retired") } }).askForStation("s1", station.secret)
+  live = false
+  await host.userVerbs().answerAsk("s1", { ask: raised.id, values: [CODE], source: { kind: "verb" } })
+  expect(station.heard).toEqual([])
+  expect(mailed()[0]).toContain("Closed: its station had stopped waiting, so the answer went nowhere. Ask again.")
+  expect(mailed().join("\n")).not.toContain(CODE)
+  expect(JSON.stringify(writer.current())).not.toContain(CODE)
+  await expect(workers.askForStation("s1", { ...station.secret, question: " " })).rejects.toThrow("The question must be words.")
 })

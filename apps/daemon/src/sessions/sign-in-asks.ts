@@ -151,5 +151,5 @@ export const createSignInAsks = (options: {
     await closeOpen((slot) => !marked.some((entry) => entry.program === slot.program && entry.account === slot.account), ASK_NOTHING_SIGNED_OUT_WORDS)
   }
 
-  return { raise, accountSignedOut, open, accountSignedIn, accountRemoved, reconcile, handler: { accepts: () => undefined, deliver } }
+  return { raise, accountSignedOut, open, accountSignedIn, accountRemoved, reconcile, handler: { secretWords: ASK_SIGNED_IN_WORDS, open: (sessionId, ask) => open(sessionId, ask.id), accepts: () => undefined, deliver } }
 }

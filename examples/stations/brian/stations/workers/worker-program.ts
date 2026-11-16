@@ -5,6 +5,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { collaborationGuidance } from "./collaboration-guidance";
 import { monitorGuidance, piMonitorGuidance } from "./monitor-guidance";
 import { ogimapGuidance, type OgimapMode } from "./ogimap/guidance";
+import { gcloudGuidance } from "./gcloud-guidance";
 import { pantryGuidance } from "./pantry-guidance";
 import { prGuidance } from "./pr-guidance";
 import { projectGuidance } from "./project-guidance";
@@ -18,19 +19,19 @@ const skillsNamed = (sources: readonly string[]): Skills =>
 		return [name, source];
 	}));
 
-export const workerSkillsOf = (pantry: boolean, backlog: string, program: string, ogimap: OgimapMode): Skills => {
-	const map = ogimapGuidance(ogimap);
-	return skillsNamed([program === "pi" ? piMonitorGuidance : monitorGuidance, collaborationGuidance, stationChangeGuidance, prGuidance, projectGuidance(backlog), ...(pantry ? [pantryGuidance] : []), ...(map === null ? [] : [map])]);
+export const workerSkillsOf = (providers: Pick<WorkflowProfile["providers"], "pantry" | "gcloudAuth" | "ogimap">, backlog: string, program: string): Skills => {
+	const map = ogimapGuidance(providers.ogimap);
+	return skillsNamed([program === "pi" ? piMonitorGuidance : monitorGuidance, collaborationGuidance, stationChangeGuidance, prGuidance, projectGuidance(backlog), ...(providers.pantry ? [pantryGuidance] : []), ...(providers.gcloudAuth ? [gcloudGuidance] : []), ...(map === null ? [] : [map])]);
 };
 
 export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.authoring.machine(true);
 	if (!base.agent) return base;
-	const { pantry, ogimap } = profile.providers;
+	const { providers } = profile;
 	const backlog = profile.state.stationId("backlog");
 	const taught = (program: AgentProgram): AgentProgram => {
-		const skilled = withSkills(program, workerSkillsOf(pantry, backlog, program.id, ogimap));
-		return pantry ? withPathFront(skilled) : skilled;
+		const skilled = withSkills(program, workerSkillsOf(providers, backlog, program.id));
+		return providers.pantry ? withPathFront(skilled) : skilled;
 	};
 	const agent = taught(base.agent);
 	const agents = agentProgramsFor(base).filter((program) => program.id !== agent.id).map(taught);

@@ -16,7 +16,7 @@ test("the Ogimap setting is ask unless set, takes off, ask or auto, and refuses 
 });
 
 test("a Worker carries the Ogimap skill for ask and auto, each saying when to reach for the map, and none when it is off", () => {
-	const skillOf = (mode: "off" | "ask" | "auto") => workerSkillsOf(false, "backlog", "pi", mode)["worker-ogimap"];
+	const skillOf = (mode: "off" | "ask" | "auto") => workerSkillsOf({ pantry: false, gcloudAuth: false, ogimap: mode }, "backlog", "pi")["worker-ogimap"];
 	expect(skillOf("off")).toBeUndefined();
 	expect(skillOf("ask")).toContain("offer the map in one line");
 	expect(skillOf("ask")).not.toContain("without asking first");

@@ -462,15 +462,45 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   while (managed.size > 0) await Promise.allSettled([...managed])
 })
 
-test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud extension, a Workers with neither carries neither", () => {
+test("the person's providers are switches: the example settings carry the tunnel verbs and the gcloud verbs for every program, a Workers with neither carries neither", () => {
   const on = createWorkersStation(work(), io())
   expect(on.actions).toHaveProperty("requestTunnel")
   expect(on.actions).toHaveProperty("releaseTunnel")
-  expect(Object.keys(on.machine.agent?.files ?? {})).toContain("worker-gcloud-auth.ts")
+  expect(on.actions?.askGcloud).toMatchObject({ access: "all" })
+  expect(on.actions?.revokeGcloud).toMatchObject({ access: "all" })
+  expect(Object.keys(on.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
+  const claude = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [], program: "claude-code", gcloudAuth: true }), stationIoFixture().io), io())
+  expect(claude.machine.agent?.id).toBe("claude-code")
+  expect(claude.actions?.askGcloud).toMatchObject({ access: "all" })
+  expect(claude.actions?.revokeGcloud).toMatchObject({ access: "all" })
   const off = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [] }), stationIoFixture().io), io())
   expect(off.actions).not.toHaveProperty("requestTunnel")
   expect(off.actions).not.toHaveProperty("releaseTunnel")
+  expect(off.actions).not.toHaveProperty("askGcloud")
+  expect(off.actions).not.toHaveProperty("revokeGcloud")
   expect(Object.keys(off.machine.agent?.files ?? {})).not.toContain("worker-gcloud-auth.ts")
+})
+
+test("on a Tend without station asks, gcloud sign-in stays pi's extension and Workers offers no gcloud verbs", () => {
+  const older = createWorkersStation(createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture({ stationAsks: false }).io), io())
+  expect(Object.keys(older.machine.agent?.files ?? {})).toContain("worker-gcloud-auth.ts")
+  expect(older.actions).not.toHaveProperty("askGcloud")
+  expect(older.actions).not.toHaveProperty("revokeGcloud")
+})
+
+test("askGcloud asks the person on the calling Worker's own board, and a Tend lacking station asks refuses in words", async () => {
+  const station = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [], program: "claude-code", gcloudAuth: true }), stationIoFixture().io), io())
+  const raised: { id: string; question: string }[] = []
+  const tend = {
+    sessions: { askForStation: async (id: string, input: { question: string }) => { raised.push({ id, question: input.question }); return { id: "ask:1" } } },
+    manage: async <T,>(start: () => { result: Promise<T> }) => start().result,
+  } as unknown as Tend<WorkerRegion, WorkerCard>
+  const props = { caller: agentCaller("w1"), sessions: [], machine: "local", agentChoice: noAgentChoice } as unknown as ActionProps
+  const asked = await station.actions!.askGcloud!.run(tend, { mode: "login", scope: "read gs://acme-staging-uploads in acme-staging; no writes" } as never, props) as { ask: string; message: string }
+  expect(asked.ask).toBe("ask:1")
+  expect(raised).toEqual([{ id: "w1", question: "Sign in to Google Cloud with gcloud auth login (the gcloud CLI's own account), for this scope: read gs://acme-staging-uploads in acme-staging; no writes" }])
+  const lacking = { sessions: {}, manage: tend.manage } as unknown as Tend<WorkerRegion, WorkerCard>
+  await expect(station.actions!.askGcloud!.run(lacking, { mode: "login", scope: "read gs://acme-staging-uploads in acme-staging; no writes" } as never, props)).rejects.toThrow("needs the next Tend install")
 })
 
 test("the Pantry switch carries the database verbs, published to every station's lanes like delegate; off, Workers has none", () => {

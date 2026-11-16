@@ -1,4 +1,5 @@
 import {
+  ASK_NO_PAGE,
   ASK_PERSON_ONLY,
   ASK_SIGNED_IN_WORDS,
   askAnswerValuesOf,
@@ -22,6 +23,8 @@ import type { SessionRecord } from "../state/state-document"
 import type { SessionAskAnswer } from "../../../../packages/tend/src/index"
 
 export type AskAnswerHandler = {
+  readonly secretWords: string
+  open(sessionId: string, ask: SessionAsk): Promise<{ readonly url: string }>
   accepts(ask: SessionAsk, values: readonly string[], answeredBy: string | null): void
   deliver(answered: {
     readonly sessionId: string
@@ -34,6 +37,8 @@ export type AskAnswerHandler = {
 export type AskAnswerHandlers = { readonly [Kind in AskRaiser["kind"]]: AskAnswerHandler }
 
 export const askUnhandled = (kind: AskRaiser["kind"]): AskAnswerHandler => ({
+  secretWords: ASK_SIGNED_IN_WORDS,
+  open: async () => speakably(ASK_NO_PAGE),
   accepts: () => speakably(`No handler answers asks raised by ${kind} yet.`),
   deliver: async () => speakably(`No handler answers asks raised by ${kind} yet.`),
 })
@@ -245,7 +250,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     const handler = options.handlers[ask.raisedBy.kind]
     handler.accepts(ask, values, null)
     await handler.deliver({ sessionId, ask, values, by: PERSON })
-    await close(sessionId, ask.id, [ASK_SIGNED_IN_WORDS])
+    await close(sessionId, ask.id, [handler.secretWords])
   }
 
   const answer = async (sessionId: string, askId: string, input: unknown, by: AskAnswerer): Promise<void> => {

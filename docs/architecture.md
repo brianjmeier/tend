@@ -1647,10 +1647,15 @@ runs `gcloud auth login` on the computer through the desktop capability,
 opens the local browser, waits for the CLI's successful verdict, and re-arms
 connections. The command is fixed, single-flight, bounded, and reaped; its
 output never enters the renderer or logs. Authored Workers run their own CLI
-on their hosting machine, carrying a complete authorization URL and a secret
-code ask through the existing conversation protocol. The row and desk share
-the same browser follow-through, including an acknowledgement that arrives
-after the code ask. Credentials stay in gcloud's own store on that machine.
+on their hosting machine and take the code through `sessions.askForStation`:
+a station's question whose answer goes to the station code that raised it,
+never mailed with its value. A secret one is answered in the questions
+widget's hidden field; its Open press asks the station for the address, the
+value goes to the station's `answered` callback alone, the record keeps only
+"Answered; the value went to its station only.", and the session hears the
+words the station answers. A station that refuses the value leaves the
+question open with its reason. Withdrawal, archive or a retired activation
+closes it unanswered. Credentials stay in gcloud's own store on that machine.
 
 **Not owned.** Tend manages the connection; SSH configuration and credential
 storage remain with OpenSSH and its configured authentication tools. It never
