@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { isRefused, type Client, type Refused } from "../../../packages/client/src/index"
-import { startedBy, type Answer, type Answered, type ArchivedLine, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { startedBy, type Answer, type Answered, type ArchivedLine, type BoardChanged, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
-import { boardOf, homeOf, type Act, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
 import type { Clock } from "../../../packages/world/src/index"
@@ -65,13 +65,10 @@ const refusalOf = (answer: Answer | Refused): string | null => {
   return null
 }
 
-const NOT_BUILT: Readonly<Partial<Record<Act["kind"], string>>> = {
-  drop: "Changing a board's layout",
-  discard: "Changing a board's layout",
-  lock: "Changing a board's layout",
+const changeRefusalOf = (answer: BoardChanged | Refused): string | null => {
+  if (isRefused(answer)) return answer.why
+  return answer.kind === "refused" ? answer.reasons.join(" ") : null
 }
-
-const notBuilt = (act: Act): string => `${NOT_BUILT[act.kind] ?? act.kind} is not in this version of Tend yet.`
 
 export type GardenAppProps = {
   readonly client: Client
@@ -139,6 +136,8 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
 
   const said = (answer: Answer | Refused): void => setRefusal(refusalOf(answer))
 
+  const changed = (answer: BoardChanged | Refused): void => setRefusal(changeRefusalOf(answer))
+
   const onAct: Acts = (act) => {
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "close") return tabs.close(act.subject)
@@ -154,7 +153,10 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
     if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(said)
     if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then(answeredOrRefused)
-    setRefusal(notBuilt(act))
+    const board = { kind: "tendy", tendy: act.tendy } as const
+    if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed)
+    if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed)
+    return client.call("boards.lock", { board }).then(changed)
   }
 
   const toggle = useRef(() => {})

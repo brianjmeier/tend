@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, failed, fakeClient, type Scene, type Script } from "../../../packages/client/src/fake"
 import { RoleId, starterBoard, TendyId } from "../../../packages/protocol/src/index"
-import type { Tendy } from "../../../packages/view/src/index"
+import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, FIXTURE_NOW, fixture } from "../../../packages/view/src/fake"
 import { manualClock } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
@@ -50,6 +50,14 @@ const sprout: Tendy = {
   startedAt: "2026-11-11T11:30:00.000Z",
   activeAt: "2026-11-11T11:30:00.000Z",
   board: starterBoard("garden"),
+}
+
+const HOME_PROPOSAL = "p-home-1"
+
+const homeProposing = (): Data => {
+  const data = fixture()
+  const proposal = { id: HOME_PROPOSAL, edit: { kind: "remove", region: "databases" }, by: { kind: "person" }, at: "2026-11-11T11:10:00.000Z" } as const
+  return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, board: { ...tendy.board, proposals: [proposal] } } : tendy)) }
 }
 
 const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }) }
@@ -511,6 +519,47 @@ describe("the garden shell on the daemon's data", () => {
     })
     expect(callsTo(client, "tendies.adopt")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern") }])
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.adopt"))
+  })
+
+  test("Drop, Discard and Lock layout on Home's board each name the board by Home's Tendy, and a board the daemon changed leaves the strip empty", async () => {
+    const changed = () => answered({ kind: "changed" })
+    const { client } = mounted({ stream: [homeProposing()], script: { ...NO_TRANSCRIPT, "boards.drop": changed, "boards.discard": changed, "boards.lock": changed } })
+    const proposed = await waitFor(() => region("databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
+    const layout = document.querySelector('[data-layout="changes"]') as HTMLElement
+
+    await act(async () => {
+      fireEvent.click(within(proposed).getByRole("button", { name: "Drop" }))
+      fireEvent.click(within(layout).getByRole("button", { name: "Discard" }))
+      fireEvent.click(within(layout).getByRole("button", { name: "Lock layout" }))
+      await frame()
+    })
+    const board = { kind: "tendy", tendy: JUNIPER }
+    expect(callsTo(client, "boards.drop")).toEqual([{ board, proposal: HOME_PROPOSAL }])
+    expect(callsTo(client, "boards.discard")).toEqual([{ board }])
+    expect(callsTo(client, "boards.lock")).toEqual([{ board }])
+    expect(strip()).toBeNull()
+  })
+
+  test("a refused layout change shows the daemon's reasons in the strip", async () => {
+    mounted({ stream: [homeProposing()], script: { ...NO_TRANSCRIPT, "boards.lock": () => answered({ kind: "refused", reasons: ["The board changed since you looked.", "Look again first."] }) } })
+    const layout = await waitFor(() => document.querySelector('[data-layout="changes"]') as HTMLElement)
+
+    await act(async () => {
+      fireEvent.click(within(layout).getByRole("button", { name: "Lock layout" }))
+      await frame()
+    })
+    expect(strip()!.textContent).toBe("The board changed since you looked. Look again first.")
+  })
+
+  test("a layout change the daemon does not answer shows why in the strip", async () => {
+    mounted({ stream: [homeProposing()] })
+    const proposed = await waitFor(() => region("databases").querySelector(`[data-proposal="${HOME_PROPOSAL}"]`) as HTMLElement)
+
+    await act(async () => {
+      fireEvent.click(within(proposed).getByRole("button", { name: "Drop" }))
+      await frame()
+    })
+    expect(strip()!.textContent).toContain("no procedure boards.drop")
   })
 
   test("a start over the daemon does leaves the strip empty", async () => {
