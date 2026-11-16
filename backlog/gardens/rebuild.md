@@ -736,7 +736,14 @@ How each slice is checked against what Brian saw:
      refuses a place its own code disagrees with. Limit: a role
      changed to one that works in a worktree keeps no worktree.
   2. What a far Tendy was told, read by Home over the link (Safety's
-     reviewer runs at Home).
+     reviewer runs at Home). **Landed 16 November**
+     (`machines/told.ts`). The link has no limit on one answer: 8,000
+     lines, about 16 MB, cross whole. Found and pinned: a start Home
+     sends copies the supervisors of the gardens above onto the far
+     Tendy as its own picks, so with Safety picked before the start
+     the reviewer is started under the far Tendy and refused. Being
+     fixed: a start carries no supervisors, and Home says who
+     supervises.
   3. Push and squash as their own module, run by the daemon that hosts
      the worktree, called from Home over the link. **Landed 16
      November** (`worktrees/acts.ts`, `machines/worktree-calls.ts`,

@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 07:22. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 07:45. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,746 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,765 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
   pass, three runs in a row.
 - **Landed since the last update:**
@@ -89,10 +89,19 @@ built, and most of boot.
   on this Mac with the real Builder role: its branch lands on a local
   remote, a push to another branch is refused, and only the second
   daemon clones. Not proven: a private remote (decision 26).
-- **Running now:** Home reading what a far Tendy was told, so Safety's
-  reviewer can judge its calls (decision 13).
-- **Next, in this order:** boards, pages and comments kept at Home, a far Tendy starting one under itself, Home's note of what it
-  placed, listeners, the archive across machines, and the far daemon's
+- **Also landed:** Home reads what a far Tendy was told, so Safety's
+  reviewer at Home can judge its calls (decision 13). The conversation
+  stays on the Tendy's machine; Home asks for it.
+- **Found while building that, being fixed now:** the reviewer only
+  worked when Safety was picked after the Builder started. Picked
+  first, as Home does at first boot, the Builder's call was refused
+  "No reviewer could be started". Home copied the picks of the gardens
+  above onto the far Tendy and then read the copy back as the Tendy's
+  own. The fix: a garden's picks are read at Home and never copied.
+- **Running now**, two builders on separate parts of the daemon: that
+  fix, and a far Tendy's board, pages and comments kept at Home.
+- **Next, in this order:** a far Tendy starting one under itself,
+  Home's note of what it placed, listeners, the archive across machines, and the far daemon's
   leftovers.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
@@ -155,8 +164,10 @@ None stops the work in progress. Each has a lean I am building on.
     reviewer reads what the Tendy was told, and for a far Tendy that is
     on the other machine, so the read is refused. Reported by the
     builder; no test covers what the far Tendy then hears. Follows
-    decision 9. Being built next: Home asks the other machine for what
-    the Tendy was told, and the reviewer still runs at Home.
+    decision 9. Built on the lean: Home asks the other machine for what
+    the Tendy was told, and the reviewer runs at Home. Still refused:
+    Safety picked on the far Tendy itself, because its reviewer would
+    start under a Tendy on another machine.
 14. **Lock layout locks everything waiting, seen or not.** A proposal a
     Tendy makes just before you press Lock is locked with the rest.
     Lean: the lock names the proposals you saw and is refused if more
@@ -458,9 +469,10 @@ part built, `[ ]` is not started.
 - [x] What a Tendy on another machine still cannot do, mapped
 - [x] A start on another machine carries where the Tendy works
 - [x] Push and squash for a Tendy on another machine
-- [ ] What a far Tendy was told, read from Home (Safety's reviewer;
-      running)
-- [ ] A far Tendy's board, pages and comments kept at Home
+- [x] What a far Tendy was told, read from Home (Safety's reviewer)
+- [ ] A garden's supervisor picks read at Home, never copied onto a
+      far Tendy (running)
+- [ ] A far Tendy's board, pages and comments kept at Home (running)
 - [ ] A far Tendy starting one under itself, and ending it from a tool
 - [ ] Home's own note of what it placed on another machine
       (decision 12)
