@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 19:49. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 20:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,028 pass outside the app,
+- **Tests:** run on what is committed: 3,029 pass outside the app,
   three full runs in a row; 528 in the app, the view and the client
   (two tests went with the "done" state);
   the four checks clean.
@@ -268,10 +268,12 @@ built, and most of boot.
   state, so a merged pull request with a red check would have woken
   its Fixer. The read now asks, and a closed or merged pull request
   owes nothing.
-- **Running now:** nothing. What is left of the garden and workflow
-  work on one machine waits on question 6 below or is small: naming
-  a garden when you start it, and a review of someone else's pull
-  request.
+- **Also fixed:** after repeated refusals a Tendy is now told to
+  stop and say in its answer what was refused and why it needed it.
+  It was told to ask you.
+- **Running now:** a builder on naming a garden: you name a Tendy in
+  the spawn dialog when you start it, and a Tendy can propose a name
+  for its own garden, which you keep or drop from "Needs you".
 - **What the first workflow showed about the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
@@ -483,7 +485,7 @@ that gets all cases covered."
 Also decided that day:
 
 - After repeated refusals a Tendy is told to stop and say why in its
-  answer, never to ask you. (Built as "ask the person"; to change.)
+  answer, never to ask you. As built.
 - A refusal may name Safety. As built.
 - A Tendy started by a Tendy on another machine runs on its starter's
   machine. As built.
@@ -492,7 +494,8 @@ Not built yet, from both sets of decisions:
 
 - A review of someone else's pull request, which posts only under a
   setting you turn on.
-- You naming a garden when you start it, and a Tendy proposing a name.
+- You naming a garden when you start it, and a Tendy proposing a
+  name (being built).
 
 ## Ruled on 15 November, to build
 
