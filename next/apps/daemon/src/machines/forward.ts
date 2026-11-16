@@ -24,13 +24,13 @@ import {
   type TendyId,
   type TendyStart,
 } from "../../../../packages/protocol/src/index"
-import { refusal, refused } from "../../../../packages/tend/src/answers"
+import { refused } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import { place, type Place } from "../tendies/place"
 import { reading, type Handler, type Read, type ReadError } from "../serve/index"
 import type { Procedure } from "./far"
-import { forwarded as sendOver, type Sent } from "./forwarded"
+import { endedRefusal, forwarded as sendOver, type Sent } from "./forwarded"
 
 export const TENDY_VERBS = [
   "tendies.say",
@@ -106,7 +106,7 @@ export const byHost = (options: RouterOptions): Router => {
     reading(name, "app", async (input, _as, signal) => {
       const at = host((input as { readonly tendy: TendyId }).tendy)
       if (at.kind === "here") return here(input, PERSON, signal)
-      if (at.kind === "ended") return refusedAs(name, refusal("gone", `${at.name} has ended on ${at.machine}`))
+      if (at.kind === "ended") return refusedAs(name, endedRefusal(at.name, at.machine))
       const sent = await forwarded(at.machine, name, input as Json, PERSON, signal, readOf(PROCEDURES[name].answer as Decoder<AnswerOf<N>>))
       return sent.kind === "answered" ? sent.value : refusedAs(name, sent.refusal)
     })

@@ -1,10 +1,9 @@
 import { answer as answerCodec, decodeWith, nullable, struct, TendyId, text, type Answer, type Decoder, type Json } from "../../../../packages/protocol/src/index"
-import { refused } from "../../../../packages/tend/src/answers"
 import { parseBranch, parseCommitId, parseRefName, type Branch, type Clock, type CommitId, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import type { WorktreeActs } from "../worktrees/acts"
 import type { Procedure } from "./far"
-import { forwarded } from "./forwarded"
+import { endedRefusal, forwarded } from "./forwarded"
 import type { Host } from "./forward"
 
 export const WORKTREES_PUSH = "worktrees.push"
@@ -49,7 +48,7 @@ export const worktreeCalls = (options: WorktreeCallsOptions): WorktreeActs => {
   const acted = async (tendy: TendyId, name: string, input: PushCall | SquashCall, signal: AbortSignal, near: () => Promise<Answer>): Promise<Answer> => {
     const at = host(tendy)
     if (at.kind === "here") return near()
-    if (at.kind === "ended") return refused("gone", `${at.name} has ended on ${at.machine}`)
+    if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
     const sent = await forwarded(link(at.machine), at.machine, name, input as unknown as Json, { kind: "tendy", tendy }, signal, answerCodec, clock)
     return sent.kind === "answered" ? sent.value : { kind: "refused", refusal: sent.refusal }
   }

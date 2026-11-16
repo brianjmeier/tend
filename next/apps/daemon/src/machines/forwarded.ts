@@ -12,6 +12,8 @@ const reasonOf = (link: Link, why: string): MachineReason => {
   return { kind: "unreachable" }
 }
 
+export const endedRefusal = (name: string, machine: MachineId): Refusal => refusal("gone", `${name} has ended on ${machine}`)
+
 const machineRefusal = (fault: MachineFault): Refusal => refusal({ kind: "machine", fault }, machineFaultWords(fault))
 
 export const forwarded = async <A>(reached: Link | null, to: MachineId, name: string, input: Json, by: Hand, signal: AbortSignal, decoder: Decoder<A>, clock: Pick<Clock, "now">): Promise<Sent<A>> => {

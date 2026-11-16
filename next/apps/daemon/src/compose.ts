@@ -2,7 +2,7 @@ import { closest, CORE_SOURCES, type At, type BuildId, type DaemonReport, HOME_M
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
-import { refusal as refusalOf, refused } from "../../../packages/tend/src/answers"
+import { refused } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, supervisorsOver, type Gated, type Picks, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
@@ -27,6 +27,7 @@ import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./m
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
+import { toldCalls, toldOverLink } from "./machines/told"
 import { worktreeCalls, worktreesOverLink } from "./machines/worktree-calls"
 import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
@@ -454,10 +455,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
-    told: async (tendy) => {
-      const far = away(tendy)
-      return far === null ? roster.told(tendy) : { kind: "refused", refusal: refusalOf("unreachable", notBuiltAway(`reading what ${far.name} was told`, far)) }
-    },
+    told: toldCalls({ host: (tendy) => hostOf(tendy), here: roster, link: (to) => machines.link(to), clock: world.clock, signal: unrouting.signal }).told,
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
@@ -559,6 +557,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
         ...overLink(verbs, roster.startFromHome),
         ...worktreesOverLink(acts),
+        ...toldOverLink(roster),
       }, ticksOf(changes)),
     },
     world,

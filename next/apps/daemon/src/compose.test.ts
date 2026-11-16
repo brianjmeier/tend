@@ -7,6 +7,7 @@ import { join, resolve } from "node:path"
 import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll } from "../../../packages/tend/src/answers"
+import type { Told } from "../../../packages/tend/src/ports"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../packages/pipe/src/index"
@@ -1483,7 +1484,7 @@ export default defineTool({
       onlyReads: true,
       call: async (tend, input) => {
         const read = await tend.told(input.tendy as never)
-        return read.kind === "told" ? done("told", input.tendy) : { kind: "refused", refusal: read.refusal }
+        return read.kind === "told" ? done("told", read.told) : { kind: "refused", refusal: read.refusal }
       },
     },
     end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(input.tendy as never, "done") },
@@ -1504,6 +1505,41 @@ const reachCode = async (): Promise<string> => {
   const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
   await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.draw", "reach.page", "reach.propose"]`))
   return code
+}
+
+const briefedOn = async (pair: Pair, parent: TendyId, brief: string): Promise<TendyId> => {
+  const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "builder", parent, brief, machine: "devbox" })).body as unknown as Answer
+  const started = startedBy(answer)
+  if (started === null) throw new Error(JSON.stringify(answer))
+  await listedOn(pair.home, started)
+  return started
+}
+
+const reviewedCode = async (): Promise<string> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  const safety = await readFile(`${code}/roles/safety.ts`, "utf8")
+  await writeFile(`${code}/roles/safety.ts`, safety.replace("helper: REVIEWER })", 'helper: REVIEWER, tendy: call.caller.who.kind === "tendy" ? call.caller.who.tendy : "" })'))
+  const review = await readFile(`${code}/tools/safety-review.ts`, "utf8")
+  await writeFile(
+    `${code}/tools/safety-review.ts`,
+    review
+      .replace("readonly helper: string }", "readonly helper: string; readonly tendy: string }")
+      .replace('helper: "string" }', 'helper: "string", tendy: "string" }')
+      .replace(
+        "checkWords(input.check, input.call, input.input))",
+        "`${checkWords(input.check, input.call, input.input)}\\nIts brief: ${await tend.told(input.tendy as TendyId).then((told) => (told.kind === \"told\" ? told.told.brief : told.refusal.why))}`)",
+      ),
+  )
+  return code
+}
+
+const CHECK_LINE = /The check's id: (\S+)/
+
+const checkOn = async (pair: Pair, at: number): Promise<{ readonly check: string; readonly text: string }> => {
+  const mailed = await until(async () => pair.home.program.deliveries().map((one) => one.text).filter((text) => CHECK_LINE.test(text)), (seen) => seen.length > at)
+  const text = mailed[at] ?? ""
+  return { check: CHECK_LINE.exec(text)?.[1] ?? "", text }
 }
 
 describe("a far Tendy's calls run at Home", () => {
@@ -1595,25 +1631,98 @@ describe("a far Tendy's calls run at Home", () => {
     expect(started.body).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `starting a Tendy under ${name} is not built for a Tendy on another machine: ${name} runs on devbox` } })
     expect(launches).toEqual([0, 1])
   })
-  test("what a tool reads or changes of a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox: what it was told, its end, a draw, a page and a proposal on its board", async () => {
+  test("what a tool changes of a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox: its end, a draw, a page and a proposal on its board", async () => {
     const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const { far, token } = await farBuilder(pair)
     const name = await nameOn(pair.home, far)
     const whys: string[] = []
-    for (const [call, input] of [["reach.told", { tendy: far }], ["reach.end", { tendy: far }], ["reach.draw", {}], ["reach.page", {}], ["reach.propose", {}]] as const) {
+    for (const [call, input] of [["reach.end", { tendy: far }], ["reach.draw", {}], ["reach.page", {}], ["reach.propose", {}]] as const) {
       const answer = (await rpc(pair.far(), "tools.call", token, { call, input })).body as unknown as Answer
       whys.push(answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
     }
     const listed = (await linesOf(pair.home)).some((one) => one.id === far)
     await pair.stop()
     expect(whys).toEqual([
-      `unreachable: reading what ${name} was told is not built for a Tendy on another machine: ${name} runs on devbox`,
       `unreachable: ending ${name} from a tool is not built for a Tendy on another machine: ${name} runs on devbox`,
       `unreachable: drawing on ${name}'s board is not built for a Tendy on another machine: ${name} runs on devbox`,
       `unreachable: a page on ${name}'s board is not built for a Tendy on another machine: ${name} runs on devbox`,
       `unreachable: proposing a change to ${name}'s board is not built for a Tendy on another machine: ${name} runs on devbox`,
     ])
     expect(listed).toBe(true)
+  })
+
+  test("a Tendy at Home reads through its tool what a Tendy on devbox was told: its brief, and a line the person said to it from Home with what it was answering", async () => {
+    const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const home = await homeOf(pair.home)
+    pair.far().program.play([{ kind: "say", text: "Which goes first?" }])
+    const far = await briefedOn(pair, home, "Stock the devbox shelf.")
+    await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent"))
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "the jam goes first" })
+    await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "person" && row.words === "the jam goes first"))
+    await startOn(pair.home, home, "local")
+    const read = (await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "reach.told", input: { tendy: far } })).body as unknown as Answer
+    await pair.stop()
+    const told = read.kind === "done" ? (read.done.told as unknown as Told) : read
+    expect(told).toEqual({
+      brief: "Stock the devbox shelf.",
+      said: [
+        { line: "Stock the devbox shelf.", answered: null, at: expect.any(String) },
+        { line: "the jam goes first", answered: "Which goes first?", at: expect.any(String) },
+      ],
+    })
+    expect(pair.reports).toEqual([])
+  })
+
+  test("Safety picked at Home's garden after a Builder started on devbox hands the call its rules leave open to a reviewer started at Home, which reads the Builder's brief; the Builder's program hears the verdict, allowed once and refused once", async () => {
+    const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const home = await homeOf(pair.home)
+    await briefedOn(pair, home, "Stock the devbox shelf.")
+    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: ["safety"] })
+    const token = tendyToken(pair.far(), 0)
+    const jam = rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "jam" } })
+    const first = await checkOn(pair, 0)
+    const reviewer = (await linesOf(pair.home)).find((one) => String(one.role) === "safety-reviewer")!
+    const reviewerToken = tendyToken(pair.home, 0)
+    await rpc(pair.home, "tools.call", reviewerToken, { call: "safety-review.verdict", input: { check: first.check, verdict: "allow", reason: "Jam belongs on the shelf." } })
+    const allowed = (await jam).body
+    const pickles = rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "pickles" } })
+    const second = await checkOn(pair, 1)
+    await rpc(pair.home, "tools.call", reviewerToken, { call: "safety-review.verdict", input: { check: second.check, verdict: "refuse", reason: "Pickles go in the pantry." } })
+    const refusedOne = (await pickles).body
+    const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
+    await pair.stop()
+    expect([reviewer.machine, reviewer.parent, launches]).toEqual(["local", home, [1, 1]])
+    expect([first.text.includes("Its brief: Stock the devbox shelf."), second.text.includes("Its brief: Stock the devbox shelf.")]).toEqual([true, true])
+    expect(allowed).toEqual({ kind: "done", done: { items: ["jam"] } })
+    expect(whyOfBody(refusedOne).split("\n")[0]).toBe("safety refused shelf.put: Pickles go in the pantry.")
+    expect(pair.reports).toEqual([])
+  })
+
+  test("Safety picked at Home's garden before a Builder starts on devbox is copied onto the Builder's own picks, so its reviewer would start under the Builder on devbox: the call is refused naming it and devbox, and no reviewer starts", async () => {
+    const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const home = await homeOf(pair.home)
+    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: ["safety"] })
+    const far = await briefedOn(pair, home, "Stock the devbox shelf.")
+    const name = await nameOn(pair.home, far)
+    const put = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "shelf.put", input: { item: "jam" } })).body
+    const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
+    await pair.stop()
+    expect(whyOfBody(put).split("\n")[0]).toBe(`safety refused shelf.put: No reviewer could be started, so the call is refused: starting a Tendy under ${name} is not built for a Tendy on another machine: ${name} runs on devbox`)
+    expect(launches).toEqual([0, 1])
+  })
+
+  test("Safety picked on the Builder on devbox itself would start its reviewer under a Tendy on another machine, which is not built: the Builder's call is refused naming it and devbox, and no reviewer starts", async () => {
+    const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const home = await homeOf(pair.home)
+    const far = await briefedOn(pair, home, "Stock the devbox shelf.")
+    const name = await nameOn(pair.home, far)
+    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: far, supervisors: ["safety"] })
+    await until(async () => (await linesOf(pair.home)).find((one) => one.id === far)?.supervisors.map(String) ?? [], (seen) => seen.includes("safety"))
+    const put = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "shelf.put", input: { item: "jam" } })).body
+    const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
+    await pair.stop()
+    expect(whyOfBody(put).split("\n")[0]).toBe(`safety refused shelf.put: No reviewer could be started, so the call is refused: starting a Tendy under ${name} is not built for a Tendy on another machine: ${name} runs on devbox`)
+    expect(launches).toEqual([0, 1])
   })
 
   test("the person's boards.page for a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox", async () => {
