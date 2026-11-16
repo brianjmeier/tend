@@ -378,6 +378,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const minted = (id: TendyId): string => nameOf(id, PLANT_NAMES, (name) => holding(name, null) !== null)
 
   let writing: Promise<unknown> = Promise.resolve()
+  let following: Promise<void> = Promise.resolve()
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const next = writing.then(work)
@@ -563,7 +564,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return { kind: "routed", routes }
   }
 
-  const launchAgain = async (entry: Live): Promise<Woken> => {
+  const launchAgain = async (asked: Live): Promise<Woken> => {
+    await following
+    const kept = find(asked.id)
+    const entry = kept?.kind === "live" ? kept : asked
     const role = registry().role(entry.role)
     if (role === null) return { kind: "asleep", why: `${entry.name} wears the role ${entry.role}, which is no longer in the code folder` }
     const route = await routed(entry)
@@ -984,9 +988,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const follow = async (signal: AbortSignal): Promise<void> => {
-    let serial: Promise<void> = Promise.resolve()
     const inOrder = (work: () => Promise<void>): void => {
-      serial = serial.then(work).catch((error: unknown) => report("keeping a Tendy's record", error))
+      following = following.then(work).catch((error: unknown) => report("keeping a Tendy's record", error))
     }
     for await (const { tendy, event } of conversations.events.subscribe(signal)) {
       if (event.kind === "resumable") inOrder(() => keep(tendy, (was) => ({ ...was, conversation: event.token })))
@@ -997,7 +1000,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       }
       if (event.kind === "ended" || event.kind === "stopped") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: RESTING })))
     }
-    await serial
+    await following
   }
 
   const cut = (): readonly Cut[] => alive().filter(cutHere).map((entry) => ({ tendy: entry.id, name: entry.name, since: entry.turn.since }))

@@ -7,7 +7,7 @@ import { CredentialName, NONE, type Capabilities, type Program, type ProgramEven
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
-import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
+import { parseBranch, parseRefName, type Branch, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { ANYTHING, LadderName, models, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
@@ -187,6 +187,25 @@ const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
 }
 
 const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 1) })
+
+type HeldState = { readonly fake: FakeWorld; hold(): void; release(): void }
+
+const heldState = (fake: FakeWorld): HeldState => {
+  let gate: Promise<void> = Promise.resolve()
+  let open = (): void => {}
+  const files: Files = {
+    ...fake.files,
+    writePrivate: async (path, bytes) => {
+      if (path.startsWith("/under/state/")) await gate
+      return fake.files.writePrivate(path, bytes)
+    },
+  }
+  return {
+    fake: { ...fake, world: { ...fake.world, files } },
+    hold: () => { gate = new Promise((resolve) => { open = resolve }) },
+    release: () => open(),
+  }
+}
 
 const named = async (b: Bench, tendy: TendyId): Promise<ResumeToken> => {
   for (let tries = 0; tries < 200 && b.ran.live(tendy)?.token === null; tries += 1) await settle()
@@ -1340,11 +1359,33 @@ describe("the person starts a Tendy over", () => {
     b.program.play([{ kind: "exit", code: 0 }])
     await b.roster.say({ tendy, words: "bye" })
     while (b.ran.live(tendy) !== null) await settle()
-    while (recordOf(b, tendy).conversation !== fresh) await settle()
     await b.roster.say({ tendy, words: "back" })
     const plans = b.program.launches()
     expect([plans.length, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[1]!.cwd, plans[2]!.resume, fresh === old]).toEqual([3, null, "Your brief: build the shelf", plans[0]!.cwd, { kind: "continue", token: fresh }, false])
     expect(page.map((row) => [row.n, row.row.kind])).toEqual([[0, "person"], [1, "note"], [2, "person"], [3, "agent"]])
+    await b.stop()
+  })
+
+  test("words that arrive while the state document is still writing the conversation its program named wait for it, then continue that conversation", async () => {
+    const state = heldState(fakeWorld(FAKE_START))
+    const b = await bench(state.fake)
+    const tendy = await builderUnder(b, b.roster.home)
+    await named(b, tendy)
+    await rested(b, tendy)
+    await b.roster.startOver(tendy, PERSON)
+    state.hold()
+    b.program.play([{ kind: "say", text: "fresh" }])
+    await b.roster.say({ tendy, words: "hello again" })
+    const fresh = await named(b, tendy)
+    b.program.play([{ kind: "exit", code: 0 }])
+    await b.roster.say({ tendy, words: "bye" })
+    while (b.ran.live(tendy) !== null) await settle()
+    const back = b.roster.say({ tendy, words: "back" })
+    for (let waits = 0; waits < 20; waits += 1) await settle()
+    const held = [recordOf(b, tendy).conversation, b.program.launches().length]
+    state.release()
+    await back
+    expect([held, b.program.launches().map((plan) => plan.resume)]).toEqual([[null, 2], [null, null, { kind: "continue", token: fresh }]])
     await b.stop()
   })
 
