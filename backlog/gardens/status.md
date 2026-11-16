@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 04:50. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 05:30. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,7 +12,7 @@ you". Step 3 is about half built. Step 4 has not started.
 - **Acceptance run: 7 of 8 scenarios pass** on the real daemon over a
   fake world. Scenario 3 waits on Home running a far Tendy's tool
   calls, which you ruled on 16 November and is being mapped.
-- **Tests:** 2,407 pass outside the app, 421 in the app and the view, 0
+- **Tests:** 2,425 pass outside the app, 421 in the app and the view, 0
   fail; the four checks are clean.
 - **Landed since the last update:** a Tendy writes a page onto its
   canvas and the page shows it, markdown or html, kept across a restart
@@ -23,10 +23,12 @@ you". Step 3 is about half built. Step 4 has not started.
   listeners and the listeners of the tools its role picks run as that
   Tendy, and it is told once when one fails. Nothing listens in Home's
   name.
-- **Running now:** three builders. Two on Home running every Tendy's
-  tool calls (the link both ways, a second daemon in the test harness);
-  one taking the dead ask out of the SDK and the daemon. Next in line:
-  the far daemon passing a Tendy's calls to Home, then a Tendy
+  Toward Home running every Tendy's tool calls: the link now carries
+  calls from the other machine to Home, and the test harness composes
+  two linked daemons. Neither is used by the product yet.
+- **Running now:** one builder taking the dead ask out of the SDK and
+  the daemon. Next in line, briefed: the far daemon passing a Tendy's
+  calls to Home (this arms scenario 3, eight of eight), then a Tendy
   proposing a change to its own board.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
@@ -84,9 +86,10 @@ None stops the work in progress. Each has a lean I am building on.
   Builder. Built.
 - **Home runs every Tendy's tool calls, wherever the Tendy runs** (you
   chose B on 16 November), and Home may be the daemon on the devbox.
-  Mapped; two builders started (the link carries calls both ways; the
-  test harness gets a second daemon). Arms scenario 3 on fakes. A real
-  two-machine proof still needs the devbox run.
+  Two of three pieces are in (the link carries calls both ways; the
+  test harness has a second daemon). The third, the far daemon passing
+  a Tendy's calls to Home, is briefed and arms scenario 3 on fakes. A
+  real two-machine proof still needs the devbox run.
 - **A Tendy proposes a change to its own board through a tool action, and
   you lock.** To build.
 - **Delete leaves the commits a Tendy archived on the remote.** As built.
