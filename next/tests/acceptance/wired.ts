@@ -23,6 +23,7 @@ export const WIRED: readonly ModuleId[] = [
   "gardens/settings",
   "gardens/templates",
   "gardens/boards",
+  "runtime/listeners",
 ]
 
 export const harness = (): Harness | null => composedHarness
