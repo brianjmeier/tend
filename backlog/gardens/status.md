@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 07:45. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 08:09. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,765 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,771 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
   pass, three runs in a row.
 - **Landed since the last update:**
@@ -92,14 +92,20 @@ built, and most of boot.
 - **Also landed:** Home reads what a far Tendy was told, so Safety's
   reviewer at Home can judge its calls (decision 13). The conversation
   stays on the Tendy's machine; Home asks for it.
-- **Found while building that, being fixed now:** the reviewer only
-  worked when Safety was picked after the Builder started. Picked
-  first, as Home does at first boot, the Builder's call was refused
-  "No reviewer could be started". Home copied the picks of the gardens
-  above onto the far Tendy and then read the copy back as the Tendy's
-  own. The fix: a garden's picks are read at Home and never copied.
-- **Running now**, two builders on separate parts of the daemon: that
-  fix, and a far Tendy's board, pages and comments kept at Home.
+- **Found while building that, and fixed:** the reviewer only worked
+  when Safety was picked after the Builder started. Picked first, as
+  Home does at first boot, the Builder's call was refused "No reviewer
+  could be started". Home copied the picks of the gardens above onto
+  the far Tendy and then read the copy back as the Tendy's own. Now a
+  garden's picks are read at Home and never copied, and Home says
+  whether a Tendy is supervised.
+- **A far Tendy's board, pages and comments are kept at Home**, by the
+  same code as every other board. Seen for real: two daemons on this
+  Mac, a Builder on the second one put a page on its board with its
+  own credential, and Home's app showed the page beside its
+  conversation. Only Home's daemon kept anything for the board.
+- **Running now:** nothing. Next is a far Tendy starting one under
+  itself.
 - **Next, in this order:** a far Tendy starting one under itself,
   Home's note of what it placed, listeners, the archive across machines, and the far daemon's
   leftovers.
@@ -132,9 +138,8 @@ None stops the work in progress. Each has a lean I am building on.
 6. **May a refusal name Safety?** A refused call answers "safety refused
    shelf.put: reason". Lean: yes; "the Tendy never hears from Safety"
    means it gets no mail from it.
-7. **Where a far Tendy's board and pages are kept.** Today on its own
-   machine, and Home shows an empty canvas for it. Lean: at Home, with
-   every other board.
+7. **Where a far Tendy's board and pages are kept.** Built on the
+   lean: at Home, with every other board.
 8. **Which machine a Tendy started by a far Tendy runs on.** Lean: its
    starter's machine, unless the start names another.
 9. **Where Safety's reviewer runs when it checks a far Tendy's call.**
@@ -166,8 +171,9 @@ None stops the work in progress. Each has a lean I am building on.
     builder; no test covers what the far Tendy then hears. Follows
     decision 9. Built on the lean: Home asks the other machine for what
     the Tendy was told, and the reviewer runs at Home. Still refused:
-    Safety picked on the far Tendy itself, because its reviewer would
-    start under a Tendy on another machine.
+    Safety picked on the far Tendy itself, or named by its role's own
+    code, because its reviewer would start under a Tendy on another
+    machine.
 14. **Lock layout locks everything waiting, seen or not.** A proposal a
     Tendy makes just before you press Lock is locked with the rest.
     Lean: the lock names the proposals you saw and is refused if more
@@ -324,6 +330,9 @@ None stops the work in progress. Each has a lean I am building on.
 - A push or squash for a Tendy on another machine that was sent
   twice because the link dropped runs once. If that machine's daemon
   restarted in between, a squash can make a second commit.
+- When a Tendy on another machine ends or is deleted there, Home
+  keeps its board, pages and comments. Nothing clears them until
+  delete works across machines.
 - Comments: a letter of comments reaches the Tendy as mail from Tend
   that says "The person left…", not as words in your own hand.
 - Comments: a comment is on a whole block (a paragraph, a heading, a
@@ -470,9 +479,9 @@ part built, `[ ]` is not started.
 - [x] A start on another machine carries where the Tendy works
 - [x] Push and squash for a Tendy on another machine
 - [x] What a far Tendy was told, read from Home (Safety's reviewer)
-- [ ] A garden's supervisor picks read at Home, never copied onto a
-      far Tendy (running)
-- [ ] A far Tendy's board, pages and comments kept at Home (running)
+- [x] A garden's supervisor picks read at Home, never copied onto a
+      far Tendy
+- [x] A far Tendy's board, pages and comments kept at Home
 - [ ] A far Tendy starting one under itself, and ending it from a tool
 - [ ] Home's own note of what it placed on another machine
       (decision 12)

@@ -756,9 +756,19 @@ How each slice is checked against what Brian saw:
      hand does not cross the link (the linked side sees Home's machine
      hand, and the call names the Tendy); no git credentials on the
      linked machine.
-  4. A far Tendy's board, pages and comments kept at Home: `placeOf`,
-     the live draws and the listing's board are what place it
-     elsewhere today.
+  4. A far Tendy's board, pages and comments kept at Home. **Landed
+     16 November**: `Place` has no `away` case, `boards`, `draws` and
+     `comments` know no machine, and a linked daemon lists no board.
+     Walked on two real daemons with Home's app in a browser. Limits:
+     a linked daemon still composes its own boards, which nobody
+     reads; Home keeps a far Tendy's board, draws and comments parts
+     after it ends or is forgotten there; after Home restarts, an
+     ended far Tendy reads "no Tendy" where it read "has ended".
+  4a. A garden's supervisor picks are read at Home. **Landed 16
+     November**: `FarStart` is `{start, place}`, a Tendy started from
+     Home has its role's own picks only, and `tendies.hosting`'s
+     `supervised` is Home's for every Tendy on its list. A linked
+     daemon asked on its own socket still answers from its own picks.
   5. A far Tendy starts one under itself, on its own machine, and ends
      one from a tool.
   6. Home's own note of what it placed (role, garden, supervisors), so
