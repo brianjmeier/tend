@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 15 November 2026, 21:50. Branch `t3/gardens-next`, draft
+Updated 15 November 2026, 22:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,9 @@ you". Step 3 is about half built. Step 4 has not started.
   by proposing, dropping, discarding and locking; the page shows
   proposals and the layout strip; a tool's listeners run on their
   schedule and what it publishes fills a board region by itself.
-- **Running now:** two read-only mappers, for what a Tendy draws on its
-  board and for role listeners and the PR roles. Builders follow.
+- **Running now:** two builders on a Tendy's canvas: the daemon keeps the
+  page a Tendy writes to its board, and the page shows it. Next in line:
+  a role's listeners and hand-offs in the daemon.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -42,6 +43,16 @@ None stops the work in progress. Each has a lean I am building on.
    Lean: leave them.
 6. **An ended Tendy is kept until you delete it**, with Restore. Built on
    that lean; a time window can be added if you want one.
+7. **Who starts a Reviewer and a Fixer for a pull request, and where.**
+   Lean: a listener on the Builder role, in the Builder's own garden.
+   Blocks the PR roles' listeners, not the roles themselves.
+8. **Does a Reviewer post to GitHub by itself?** Lean: a self-review never
+   posts (its findings go to the Builder); reviewing someone else's pull
+   request posts only under a setting you turn on.
+9. **Is the Fixer a second Tendy or a role the Builder takes?** A Tendy
+   started as a Fixer gets its own branch and cannot push to the pull
+   request; a Builder that becomes a Fixer is already on the branch.
+   Lean: a role the Builder takes.
 
 ## Waiting on you to unblock
 
@@ -147,10 +158,15 @@ part built, `[ ]` is not started.
 - [x] Kept boards: one per Tendy, changed by propose, drop, discard, lock
 - [x] The page's proposals, Keep, Drop, Discard and Lock layout
 - [x] A tool's listeners on their schedule, and its published values
-- [~] What a Tendy draws on its board: `tend.draw` and `tend.page` (being
-      mapped; every garden's canvas is empty until this lands)
-- [~] Role listeners, once per Tendy wearing the role (being mapped)
-- [~] The PR roles: Fixer and Reviewer (being mapped)
+- [~] What a Tendy puts on its board: a page on its canvas (mapped; two
+      builders running; every garden's canvas is empty until this lands)
+- [ ] A renderer for structured views and their presses (nothing draws
+      one yet)
+- [ ] Role listeners, once per Tendy wearing the role (mapped; next)
+- [ ] `tend.handOff` (mapped; next)
+- [ ] The PR roles: Fixer and Reviewer (mapped; decisions 7 to 9)
+- [ ] The `pr` tool's listener that keeps a pull request's rules (waits
+      on decision 3: it writes to pull requests and nobody judges it)
 - [ ] A Tendy proposes a board change (decision 4)
 - [ ] A supervisor judging a listener's calls (decision 3)
 - [ ] A garden naming a kept template as its board
