@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 08:51. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 09:32. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,792 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,822 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
   pass.
 - **Landed since the last update:**
@@ -119,12 +119,29 @@ built, and most of boot.
   runs. Reproduced exactly in a test that holds the write, then fixed:
   a relaunch waits for the record. The two new slices never failed in
   those 20 runs.
-- **Running now**, one builder: Home's own note of what it placed on
-  another machine (decision 12, the middle way), so a machine that
-  lied about a Tendy's role, garden or supervisors is still judged as
-  Home placed it.
-- **Next, in this order:** the archive across machines (it reads that
-  note), then the far daemon's leftovers.
+- **Home judges a Tendy on another machine by its own note** of
+  where it placed it: the machine, role, garden and supervisor picks
+  (decision 12, the middle way). The other machine's listing no longer
+  carries any of those. A machine that changes a Tendy's role, garden
+  or picks in its own record is still judged as Home placed it; a
+  Tendy it lists that Home never placed is not shown, its calls are
+  refused, and it is reported once. In review I closed one more hole:
+  a machine could answer a start with the id of a Tendy Home already
+  holds and have that Tendy's note overwritten.
+- **Found while building that:** Home's gate counts a Tendy's
+  refusals "since the person last spoke", and for a Tendy on another
+  machine it never hears you speak. A call refused once stays refused
+  after you say go ahead, and at the limit the stop reaches nothing.
+  A Builder on the devbox would be stuck after a few refusals.
+- **Running now**, two builders on separate parts of the daemon:
+  - The fix for that: each call the other machine sends Home says how
+    often you have spoken to that Tendy, and Home's stop crosses to
+    its machine.
+  - The archive across machines: a Tendy that ended on another
+    machine is listed, restored and deleted from Home, and deleting
+    it clears what Home kept for it.
+- **Next:** the far daemon's leftovers (the stores and the Gardener
+  it still makes and nobody reads).
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -180,16 +197,17 @@ None stops the work in progress. Each has a lean I am building on.
     machine can then still say which of its own Tendies is calling, and
     nothing more. Lean now: the middle way, and the full move only if
     you want the other machine to be a pure runner. Not blocking: the
-    other machine is yours and Home starts its daemon itself.
+    other machine is yours and Home starts its daemon itself. **The
+    middle way is built** (16 November). Still yours: whether the
+    other machine should become a pure runner.
 13. **Safety's reviewer for a far Tendy's call is not built.** The
     reviewer reads what the Tendy was told, and for a far Tendy that is
     on the other machine, so the read is refused. Reported by the
     builder; no test covers what the far Tendy then hears. Follows
     decision 9. Built on the lean: Home asks the other machine for what
-    the Tendy was told, and the reviewer runs at Home. Still refused:
-    Safety picked on the far Tendy itself, or named by its role's own
-    code, because its reviewer would start under a Tendy on another
-    machine.
+    the Tendy was told, and the reviewer runs at Home, also when
+    Safety is picked on the far Tendy itself or named by its role's
+    own code.
 14. **Lock layout locks everything waiting, seen or not.** A proposal a
     Tendy makes just before you press Lock is locked with the rest.
     Lean: the lock names the proposals you saw and is refused if more
@@ -354,6 +372,12 @@ None stops the work in progress. Each has a lean I am building on.
   Tendy ended meanwhile, may not be ended by itself.
 - A refusal that names the garden of a Tendy on another machine may
   call that garden "Home".
+- Home's note of a Tendy it placed elsewhere is never dropped yet,
+  also after the Tendy ends (the archive slice drops it on delete).
+- If Home cannot write its note of a Tendy another machine just
+  started, Home ends that Tendy there and says so.
+- Another machine can still rename the Tendies Home placed on it and
+  set their state and line; only role, garden and picks are Home's.
 - Comments: a letter of comments reaches the Tendy as mail from Tend
   that says "The person left…", not as words in your own hand.
 - Comments: a comment is on a whole block (a paragraph, a heading, a
@@ -504,10 +528,13 @@ part built, `[ ]` is not started.
       far Tendy
 - [x] A far Tendy's board, pages and comments kept at Home
 - [x] A far Tendy starting one under itself, and ending it from a tool
-- [ ] Home's own note of what it placed on another machine
-      (decision 12, running)
+- [x] Home's own note of what it placed on another machine
+      (decision 12, the middle way)
+- [ ] Home's gate hearing the person speak to a far Tendy, and
+      stopping its turn (running)
 - [x] Listeners for a far Tendy
 - [ ] The archive across machines: restore and forget a far Tendy
+      (running)
 - [ ] The far daemon's leftover stores and Gardener
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire

@@ -778,10 +778,22 @@ How each slice is checked against what Brian saw:
      after the link was cut is tested on the person's path only; a
      refusal naming a far garden may call it Home; helpers left from
      before a restart are not swept.
-  6. Home's own note of what it placed (role, garden, supervisors), so
-     it judges a far call by what it wrote and not by the far
-     listing. Leaned over moving the whole record to Home, which is
-     six to eight slices in `tendies`; Brian's to rule.
+  6. Home's own note of what it placed (machine, role, garden,
+     supervisors), so it judges a far call by what it wrote and not by
+     the far listing. **Landed 16 November** (`machines/placed.ts`,
+     noted by the router in `machines/forward.ts`): the listing
+     carries no role, parent, picks or helper's role; a listed Tendy
+     Home never placed is off Home's roster, refused and reported
+     once; a start answered with the id of a Tendy Home already holds
+     is refused. Leaned over moving the whole record to Home, which is
+     six to eight slices in `tendies`; Brian's to rule. Limits: no
+     note is dropped yet; a start whose answer is lost leaves a Tendy
+     on the far machine that Home lists nowhere and only reports; the
+     far machine still names its Tendies and says their state.
+  6b. Home's gate hears the person speak to a far Tendy and stops its
+     turn. Found by slice 6: the gate hears only Home's own
+     conversations, so a far Tendy's refusals never reset and the stop
+     at the limit reaches nothing.
   7. Listeners for a far Tendy. **Landed 16 November**: the machine
      filter is gone from `listeners`; Home runs them. Limits: a look
      that fails while the link is down is reported once and not told
