@@ -9,6 +9,8 @@ import { parseMachineId, type MachineId } from "../../../packages/world/src/inde
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose"
 import { diagnostics } from "./diagnostics/index"
+import { runIsolateChild } from "./isolate/child"
+import { ISOLATE_FLAG } from "./isolate/index"
 import { handedLinkCredential } from "./link/index"
 import { FAR_FLAG, reachOver, readFarFile } from "./machines/far-file"
 import type { ThisMachine } from "./machines/here"
@@ -17,6 +19,13 @@ import { realBuild } from "./loader/real"
 import { fileSecretStore } from "./settings/real"
 import { createDaemonRuntime, DaemonStartupInterrupted } from "./scope/daemon-runtime"
 import { daemonStop, type Ending } from "./scope/stop"
+
+if (process.argv[2] === ISOLATE_FLAG) {
+  await runIsolateChild(Bun.stdin.stream(), (line) => {
+    process.stdout.write(line)
+  })
+  process.exit(0)
+}
 
 const VALUED = ["--under", "--code", "--program", "--build", MACHINE_FLAG, FAR_FLAG]
 
@@ -146,6 +155,7 @@ const composed = await runtime.boot(() =>
     runtime,
     program: claudeCode(world, { executable: resolve(flags.program) }),
     helper: { command: process.execPath, args: [resolve(import.meta.dir, "../../helper/src/main.ts")] },
+    isolate: { program: process.execPath, args: [import.meta.path, ISOLATE_FLAG] },
     build: realBuild(`${resolve(flags.under)}/builds`, { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }),
     report,
     repo: gitRepo(world, `${resolve(flags.under)}/repos`, [
