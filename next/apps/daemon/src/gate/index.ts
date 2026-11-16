@@ -360,7 +360,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       const deadline = clock.now() + CHECK_WAIT_MS
       const who = call.caller.who
       if (who.kind !== "tendy") return direct(call, null, deadline, signal)
-      if (call.madeBy.kind === "listener") return direct(call, heldOf(who.tendy), deadline, signal)
+      if (call.madeBy.kind !== "caller") return direct(call, heldOf(who.tendy), deadline, signal)
       return queued(call, who.tendy, deadline, signal)
     },
     late: (check, signal) => {

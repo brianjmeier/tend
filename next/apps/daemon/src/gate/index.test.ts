@@ -18,6 +18,7 @@ const WORKER = TendyId.spelled("t-worker")
 const PERSON: Hand = { kind: "person" }
 const CALLER: MadeBy = { kind: "caller" }
 const LISTENER: MadeBy = { kind: "listener", listener: ListenerId.spelled("watch-ci") }
+const WRITTEN: MadeBy = { kind: "written", listener: ListenerId.spelled("watch-ci") }
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
 
@@ -365,6 +366,23 @@ describe("gate", () => {
     await kept.judge(callBy(BUILDER, push, LISTENER), null)
     await kept.judge(callBy(BUILDER, command("ls"), LISTENER), null)
     expect(checker.asked()).toBe(4)
+  })
+
+  test("a call a listener its Tendy wrote makes is judged like a declared listener's: never counted or queued behind the Tendy's own, and only an allowed read rides", async () => {
+    const held = fakeChecker.held()
+    const checker = counting({ check: (call) => (call.gated.kind === "command" && call.gated.line === "sleep" ? held.check(call) : refusingRm.check(call)) })
+    const { kept, stops } = setup(checker)
+    void kept.judge(by(BUILDER, command("sleep")), null)
+    await flush()
+    expect((await kept.judge(callBy(BUILDER, read("ci.json"), WRITTEN), null)).kind).toBe("allowed")
+    expect((await kept.judge(callBy(BUILDER, read("ci.json"), WRITTEN), null)).kind).toBe("allowed")
+    expect(checker.asked()).toBe(2)
+    for (let n = 0; n <= STOP_AFTER; n += 1) {
+      const refused = await kept.judge(callBy(BUILDER, command("rm -rf ."), WRITTEN), null)
+      expect(refused.kind === "refused" && refused.reason).toBe("it deletes the checkout")
+    }
+    await flush()
+    expect(stops()).toBe(0)
   })
 
   test("once the daemon's life ends the gate hears no more of the person's messages", async () => {

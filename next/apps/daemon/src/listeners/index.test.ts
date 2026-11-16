@@ -1155,7 +1155,7 @@ describe("a listener a Tendy writes for itself", () => {
       async (tend, seen) => (await tend.store.put("seen", seen)).kind,
     )
 
-  test("it looks one period after it was written, as its Tendy and made by the listener, and while when answers, then runs with that answer over the Tendy's own store", async () => {
+  test("it looks one period after it was written, as its Tendy and made by a listener it wrote, and while when answers, then runs with that answer over the Tendy's own store", async () => {
     const d = await wearing(quietCode(), [fern, moss], YOLO)
     const r = ran()
     storing(d, r)
@@ -1165,7 +1165,7 @@ describe("a listener a Tendy writes for itself", () => {
     await stepped(d, MINUTE - STEP)
     expect(r.whens).toEqual([])
     await stepped(d, STEP)
-    expect([r.whens, r.thens]).toEqual([[{ who: FERN, madeBy: { kind: "listener", listener: "ci" as never }, at: FAKE_START + MINUTE + MINUTE / 2 }], []])
+    expect([r.whens, r.thens]).toEqual([[{ who: FERN, madeBy: { kind: "written", listener: "ci" as never }, at: FAKE_START + MINUTE + MINUTE / 2 }], []])
     await own(d, fern).store.put("ci", "green")
     await stepped(d, 2 * MINUTE)
     expect(r.thens).toEqual(["green", "green"])

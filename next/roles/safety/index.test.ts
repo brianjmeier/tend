@@ -24,7 +24,7 @@ const pr = defineTool({
   ended: async () => {},
 })
 
-const builder = defineRole({ id: "builder", tools: [PEERS, "tendy.start", "pr.requestReview"], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const builder = defineRole({ id: "builder", tools: [PEERS, "tendy.start", "tendy.listen", "pr.requestReview"], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 
@@ -121,6 +121,34 @@ describe("Safety, picked over a garden, judges each call of its Tendies by code,
     const second = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build another shelf", place: "inside" }))
     await g.tendOf(second.reviewer).call("safety-rules.verdict", { check: second.check, verdict: "refuse", reason: "one shelf is enough", words: [] })
     expect(whyOf(await answered(g, second.answer))).toBe("safety refused tendy.start: one shelf is enough")
+  })
+
+  test("a call the rules leave open, made by a listener the Builder wrote, goes to a reviewer like the Builder's own call: writing a listener skips no review", async () => {
+    const { g, tend } = planted()
+    await ruled(g, tend, { tend: { tend: { allow: [`${PEERS} *`, "tendy.listen *"] } } })
+    const source = "async (tend) => tend.call('tendy.start', { role: 'builder', brief: 'build the shelf', place: 'inside' })"
+    const outcomes: string[] = []
+    g.isolate.teach("async () => true", async () => true)
+    g.isolate.teach(source, async (own) => {
+      const answer = await own.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" })
+      outcomes.push(answer.kind === "refused" ? answer.refusal.why : answer.kind)
+      return null
+    })
+    expect((await tend.call("tendy.listen", { id: "starter", every: 60_000, when: "async () => true", then: source })).kind).toBe("done")
+    const before = g.record().mails.length
+    const looking = g.advance(60_000)
+    await settle(() => g.record().mails.length > before)
+    const mail = g.record().mails.at(-1)!
+    const check = /The check's id:\n`+\n(.+)\n/.exec(mail.body)?.[1] ?? ""
+    expect(g.roster.roster().entries.find((one) => one.id === mail.to)).toMatchObject({ role: "safety-reviewer", helping: "safety" })
+    expect(g.record().starts.filter((one) => one.role === "builder")).toEqual([])
+    await g.tendOf(mail.to).call("safety-rules.verdict", { check, verdict: "refuse", reason: "nobody asked for a shelf", words: [] })
+    for (let step = 0; step < 8 && outcomes.length === 0; step += 1) {
+      g.clock.advance(POLL_MS)
+      await settle(() => outcomes.length > 0)
+    }
+    await looking
+    expect(outcomes).toEqual(["safety refused tendy.start: nobody asked for a shelf"])
   })
 
   test("the reviewer is admitted to its verdict alone: any other of Tend's tools is refused before Safety hears it", async () => {

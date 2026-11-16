@@ -1699,7 +1699,7 @@ describe("the person changes any Tendy's role", () => {
 describe("a Tendy changes its own role", () => {
   const OWN = "You changed your role from builder to fixer. Your tools and skills are now the fixer's."
   const asItself = (tendy: TendyId): Hand => ({ kind: "tendy", tendy })
-  const byListener = (id: string): MadeBy => ({ kind: "listener", listener: ListenerId.spelled(id) })
+  const byListener = (id: string): MadeBy => ({ kind: "written", listener: ListenerId.spelled(id) })
 
   test("a resting Builder takes the Fixer's role in its own hand: one write before the answer, its run ended at once, the Tendies it started still name it, and its next words are told that it changed its own role", async () => {
     const b = await bench(fakeWorld(FAKE_START))

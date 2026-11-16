@@ -186,8 +186,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
   }
 
   const openingOf = (unit: Listening): Opening => {
-    const madeBy: MadeBy = { kind: "listener", listener: unit.listener.id }
     const looker = unit.looker
+    const madeBy: MadeBy = { kind: looker.kind === "tendy" && looker.from.kind === "written" ? "written" : "listener", listener: unit.listener.id }
     return looker.kind === "tendy" ? hands.tendy(looker.entry, looker.from, madeBy) : hands.supervisor({ role: looker.role, by: looker.picker.id }, madeBy)
   }
 

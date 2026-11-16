@@ -7,6 +7,7 @@ import { PERSON_CHOOSES, readLine, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, r
 
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
+const WRITTEN = { kind: "written", listener: "keep" } as GatedCall["madeBy"]
 
 const asReviewer = (call: GatedCall): GatedCall => ({ ...call, caller: callerIn("t-home", "safety-reviewer", "t-9") })
 
@@ -86,5 +87,10 @@ describe("what each rule rules", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
     const byListener = sharedRuling(left, LISTENER)
     expect([byListener.kind === "ruled" && byListener.ruling.kind, sharedRuling(left, CALLER)]).toEqual(["allow", { kind: "review", reason: left.reason, needsWords: false }])
+  })
+
+  test("a call left to judgment that a listener its Tendy wrote makes goes to the reviewer, as the Tendy's own call does", () => {
+    const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
+    expect(sharedRuling(left, WRITTEN)).toEqual({ kind: "review", reason: left.reason, needsWords: false })
   })
 })

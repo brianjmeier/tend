@@ -559,7 +559,7 @@ export const garden = (planted: Planted): Garden => {
     const entry = getTendy(roster.roster(), source.by)
     if (entry === null) return null
     const { id, every, when, then } = source.listener
-    const on = opening(tendyCaller(entry), { kind: "listener", listener: id }, tendyStore(entry.id), [])
+    const on = opening(tendyCaller(entry), { kind: "written", listener: id }, tendyStore(entry.id), [])
     return {
       kind: "listener",
       key: `source:${key}`,
