@@ -768,6 +768,8 @@ const ladderOnAddedAccounts = (homeAccounts: HomeAccountsOnMachine, ladder: Reco
   }
 }
 
+const oneByOneMail = bumpOnly("mail may be sent to land one by one")
+
 const addedAccounts: StateDocumentRung = {
   summary: "Claude Code and Codex run only on accounts Tend added: a choice on the machine's own sign-in, or on none, names the machine's added account, and a ladder's own rung names one the ladder does not already climb",
   apply: (raw, { homeAccounts }) => {
@@ -831,6 +833,7 @@ const LADDER: readonly StateDocumentRung[] = [
   shellsGoHome,
   answerDraftsLeave,
   addedAccounts,
+  oneByOneMail,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

@@ -33,6 +33,7 @@ import type {
   SessionLandingInput,
   MessageAuthor,
   MessageDelivery,
+  SendDelivery,
   RelayedSpeaker,
   SendWhen,
   MessageTag,
@@ -119,7 +120,7 @@ export type TestConversation = {
     | { message: string; recall: null }
     | { message: string; attachments?: UploadedFile[]; delivery: MessageDelivery; recall: string | null }
   )[]
-  sends: { body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said?: RelayedSpeaker }[]
+  sends: { body: string; to?: "user"; delivery: SendDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said?: RelayedSpeaker }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
@@ -190,10 +191,10 @@ export type ConversationTestKit = {
      *  is refused with `RunningNeedsSteer`, and to a lane whose turn is not
      *  running with `TurnNotRunning`; neither records anything. The answer is the delivery asked, since the fake
      *  program steers. */
-    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
+    send(input: { id: string; body: string; to?: "user"; delivery: SendDelivery; when: SendWhen; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
     /** The daemon's relay: recorded on the lane as a send, with whose words
      *  they are beside it. */
-    relay(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said: RelayedSpeaker }): Promise<SessionSendAnswer>
+    relay(input: { id: string; body: string; to?: "user"; delivery: SendDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said: RelayedSpeaker }): Promise<SessionSendAnswer>
     /** The daemon's prompt: an exact `requestId` retry is a no-op, a changed
      *  one refused; `expectedInputRevision` refuses a moved revision. Answers
      *  what the daemon answers: a turn starts, or the words already went. */
@@ -326,7 +327,7 @@ export const conversationTestKit = (options: ConversationTestKitOptions = {}): C
     }
     const lane = get(id)
     if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }
-    if (message.when === "running" && message.delivery === "queue") throw new RunningNeedsSteer(id, "queued")
+    if (message.when === "running" && message.delivery !== "steer") throw new RunningNeedsSteer(id, "queued")
     if (message.when === "running" && !(lane.alive && lane.glance.status === "running")) throw new TurnNotRunning(id)
     lane.sends.push(message)
     if (message.to === undefined) lane.inputRevision += 1

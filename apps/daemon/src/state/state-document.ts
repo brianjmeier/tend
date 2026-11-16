@@ -34,7 +34,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentLadder, type AgentRelease, type AgentPermissions, type McpServers, type AgentProgram, type ConversationItem, type ProviderRefusal, type HandoffPrompt, type UsageLimit } from "../../../../packages/tend/src/index"
+import { CONTENT_FILTERED, MAIL_MAX_TAGS, SEND_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentLadder, type AgentRelease, type AgentPermissions, type McpServers, type AgentProgram, type ConversationItem, type ProviderRefusal, type HandoffPrompt, type UsageLimit } from "../../../../packages/tend/src/index"
 import { decodeUploadedFileOf as decodeUploadedFile, decodeUsageLimit } from "../../../../packages/protocol/src/conversation-wire"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadders, decodeAgentRelease, decodeAgentPermissions, decodeAgentMcpServers, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { decodeProxiedServers, type ProxiedServer } from "../../../../packages/protocol/src/proxied-servers"
@@ -781,8 +781,8 @@ const decodeParty = (value: unknown, where: string): MessageParty => {
 const decodeMeta = (value: unknown, where: string): MessageMeta => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["delivery"], ["via", "tags"], where)
-  const delivery = MESSAGE_DELIVERIES.find((candidate) => candidate === value.delivery)
-  if (delivery === undefined) refuse(`${where}.delivery must be one of ${MESSAGE_DELIVERIES.join(", ")}`)
+  const delivery = SEND_DELIVERIES.find((candidate) => candidate === value.delivery)
+  if (delivery === undefined) refuse(`${where}.delivery must be one of ${SEND_DELIVERIES.join(", ")}`)
   let via: MessageMeta["via"]
   if (Object.hasOwn(value, "via")) {
     if (!isRecord(value.via)) refuse(`${where}.via must be an object`)

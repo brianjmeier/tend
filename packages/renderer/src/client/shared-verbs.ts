@@ -24,7 +24,7 @@ import { isCommentAlreadySent } from "../../../protocol/src/board-comment-letter
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationRecallAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
-import { isRequestProgressNote } from "../../../tend/src/catalogue"
+import { isRequestProgressNote, SEND_DELIVERIES } from "../../../tend/src/catalogue"
 import { decodePageFilterAnswer } from "../../../protocol/src/page-filters"
 import { decodePaletteHistoryAnswer } from "../../../protocol/src/palette-history"
 import { DOWNLOADS_AGAIN_PROCEDURE, DOWNLOADS_LIST_PROCEDURE, DOWNLOADS_RETRY_PROCEDURE, decodeDownloadListing, decodeDownloadRecordAnswer } from "../../../protocol/src/given-files"
@@ -308,11 +308,13 @@ const decodeMessageVia = (via: unknown): NonNullable<TendMessageMeta["via"]> => 
 }
 
 const decodeMessageMeta = (value: unknown): TendMessageMeta => {
-  if (!isObject(value) || (value.delivery !== "queue" && value.delivery !== "steer")) return malformedMailbox()
+  if (!isObject(value)) return malformedMailbox()
+  const delivery = SEND_DELIVERIES.find((candidate) => candidate === value.delivery)
+  if (delivery === undefined) return malformedMailbox()
   const tags = value.tags
   if (tags !== undefined && (!Array.isArray(tags) || !tags.every(isMessageTag))) return malformedMailbox()
   return {
-    delivery: value.delivery,
+    delivery,
     ...(value.via === undefined ? {} : { via: decodeMessageVia(value.via) }),
     ...(tags === undefined ? {} : { tags: [...tags] }),
   }

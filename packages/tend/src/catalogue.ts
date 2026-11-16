@@ -11,7 +11,7 @@ import {
   BOARD_COMMENTS_MAX_PER_SEND,
 } from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
-import type { MessageDelivery, SendWhen, StationChangeMessage, Tend } from "./handle"
+import type { MessageDelivery, SendDelivery, SendWhen, StationChangeMessage, Tend } from "./handle"
 import { CARRY_SLOT, wellFormedName } from "./refusals"
 import { SAVED_CODE_KINDS, SAVED_CODE_NAME_MAX, SAVED_CODE_NAME_PATTERN } from "./saved-code"
 
@@ -329,6 +329,8 @@ export const isRequestProgressNote = (note: unknown): note is string =>
 export const MAIL_MAX_PAGE = 32
 
 export const MESSAGE_DELIVERIES = ["queue", "steer"] as const satisfies readonly MessageDelivery[]
+
+export const SEND_DELIVERIES = ["queue", "one-by-one", "steer"] as const satisfies readonly SendDelivery[]
 
 export const SEND_WHENS = ["now", "running"] as const satisfies readonly SendWhen[]
 
@@ -707,7 +709,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to any session on this daemon, named by its id or its callsign. Pick one of three pairs. when \"now\" + delivery \"queue\": the mail waits for a running turn to end; an idle recipient takes it as its next turn, and a resting recipient is revived. when \"now\" + delivery \"steer\": it speaks into a running turn now, through its program's steering mode; an idle recipient takes it as its next turn. when \"running\" + delivery \"steer\": only into a turn already running. Mail sent when \"running\" never starts a turn nor revives a session: it is refused, writing nothing, when the recipient is not in a turn (turn-not-running) or its program cannot be steered (running-needs-steer). Use delivery \"steer\" unless the words must wait for the turn to end. when, delivery and requestId are required, with no default. requestId is your own idempotency key, a fresh one per message: the same requestId with the same words is the same send, a no-op that answers as the first did, so retry an uncertain send under its key. ANSWERS {delivery}: the delivery the recipient's program offers, \"queue\" when a steer was asked of a program that cannot be steered. Once committed, the daemon delivers the message itself, stamped with who you are and, through a station action, which station and its tags: never write headers or labels into the body. Every committed session-directed message advances inputRevision (mail to the user does not); expectedInputRevision checks it at commit. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to any session on this daemon, named by its id or its callsign. Pick one of four pairs. when \"now\" + delivery \"queue\": the mail waits for a running turn to end, then lands folded with everything else pending into one turn; an idle recipient takes it as its next turn, and a resting recipient is revived. when \"now\" + delivery \"one-by-one\": the same, except it lands as its own turn, the next one only after that turn ends, so the recipient does one thing at a time; it still folds when queue or steer mail is pending beside it. when \"now\" + delivery \"steer\": it speaks into a running turn now, through its program's steering mode; an idle recipient takes it as its next turn. when \"running\" + delivery \"steer\": only into a turn already running. Mail sent when \"running\" never starts a turn nor revives a session: it is refused, writing nothing, when the recipient is not in a turn (turn-not-running) or its program cannot be steered (running-needs-steer). Use delivery \"steer\" unless the words must wait for the turn to end. when, delivery and requestId are required, with no default. requestId is your own idempotency key, a fresh one per message: the same requestId with the same words is the same send, a no-op that answers as the first did, so retry an uncertain send under its key. ANSWERS {delivery}: the delivery the mail takes, \"queue\" when a steer was asked of a program that cannot be steered. Once committed, the daemon delivers the message itself, stamped with who you are and, through a station action, which station and its tags: never write headers or labels into the body. Every committed session-directed message advances inputRevision (mail to the user does not); expectedInputRevision checks it at commit. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -719,7 +721,7 @@ export const TEND_TOOL_DEFINITIONS = [
         requestId: requestIdToolSchema,
         expectedInputRevision: { type: "number" },
         advanceInputRevision: { type: "boolean" },
-        delivery: { type: "string", enum: [...MESSAGE_DELIVERIES] },
+        delivery: { type: "string", enum: [...SEND_DELIVERIES] },
         when: { type: "string", enum: [...SEND_WHENS] },
         tags: { type: "array", items: { type: "string" } },
       },

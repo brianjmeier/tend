@@ -96,7 +96,7 @@ export type SessionMessage = {
  *  station declared. Core bounds, stores and prints tags; it never branches
  *  on one. */
 export type MessageMeta = {
-  delivery: MessageDelivery
+  delivery: SendDelivery
   /** Absent on a send that went through no station: the person's, or an
    *  agent's whose station declared no relation to the recipient. */
   via?: MessageVia
@@ -125,6 +125,12 @@ export type MessageTag = string
  *  send was `when: "running"`. */
 export type MessageDelivery = "queue" | "steer"
 
+/** How a sender's mail lands: `queue` folds it with everything pending into
+ *  one turn; `one-by-one` lands it as its own turn, after the turn before it
+ *  ends; `steer` speaks into a running turn now. Pending mail folds into one
+ *  turn whenever any of it is `queue` or `steer`. */
+export type SendDelivery = MessageDelivery | "one-by-one"
+
 /** When a send may reach its recipient: `now` whatever the recipient is
  *  doing, so a recipient between turns takes it as its next turn; `running`
  *  only into a turn already running, so the send never starts one. */
@@ -140,7 +146,7 @@ export type SessionSendInput = {
   expectedInputRevision?: number
   advanceInputRevision?: true
   /** Named on every send; there is no default. */
-  delivery: MessageDelivery
+  delivery: SendDelivery
   /** Named on every send; there is no default. `running` is refused with
    *  `TurnNotRunning`, and nothing is written, unless the recipient's turn
    *  is running when the message is committed; and with `RunningNeedsSteer`
@@ -160,7 +166,7 @@ export type RelayedSpeaker = { kind: "user" } | { kind: "agent"; session: string
 
 /** The delivery the recipient's program offers: a steer asked of a program
  *  that declares no steering mode is queued instead, and says so here. */
-export type SessionSendAnswer = { delivery: MessageDelivery }
+export type SessionSendAnswer = { delivery: SendDelivery }
 
 export type DeleteArchivedAnswer = {
   deleted: number
@@ -1844,7 +1850,7 @@ export type SessionMailAmongMessage = {
   at: string
   from: SessionMailEnd
   to: SessionMailEnd
-  delivery: MessageDelivery
+  delivery: SendDelivery
   body: string
   tags: MessageTag[]
   via: MessageVia | null

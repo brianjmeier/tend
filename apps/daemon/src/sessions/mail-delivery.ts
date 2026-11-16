@@ -113,6 +113,8 @@ export const mailDeliveryMessage = (
 const deliveryOf = (messages: readonly SessionMessage[]): MessageDelivery =>
   messages.some((message) => message.meta.delivery === "steer") ? "steer" : "queue"
 
+const landsAlone = (message: SessionMessage): boolean => message.meta.delivery === "one-by-one"
+
 const whenOf = (messages: readonly SessionMessage[]): SendWhen =>
   messages.every((message) => message.when === "running") ? "running" : "now"
 
@@ -219,6 +221,7 @@ export const createMailDelivery = (options: {
   const archiving = new Map<string, SessionRecord>()
   const busySince = new Map<string, { readonly at: number; readonly timer: unknown }>()
   const revivedResting = new Set<string>()
+  const turnTaking = new Map<string, boolean>()
   scope.own(() => {
     for (const timer of wakeTimers.values()) timers.clearTimeout(timer)
     wakeTimers.clear()
@@ -377,6 +380,7 @@ export const createMailDelivery = (options: {
         if (!(unspoken.get(id) ?? []).includes(batch)) return
         if (!(error instanceof MailPutToRest)) report(`[tend] mail held for "${id}" was not spoken; it goes again:`, messageOf(error))
         unspoken.delete(id)
+        turnTaking.delete(id)
         refused.delete(id)
         const document = writer.current()
         const mailbox = findLive(document, id)?.mail
@@ -396,6 +400,17 @@ export const createMailDelivery = (options: {
     if (mine(session)) handed.set(session.id, session.mail?.spoken ?? 0)
   }
 
+  const noteTurn = (session: SessionRecord): void => {
+    if (turnTaking.has(session.id) && isTurnRunning(session)) turnTaking.set(session.id, true)
+  }
+
+  const waitsForTurnEnd = (session: SessionRecord): boolean => {
+    noteTurn(session)
+    if (isTurnRunning(session) || (unspoken.get(session.id) ?? []).length > 0 || turnTaking.get(session.id) === false) return true
+    turnTaking.delete(session.id)
+    return false
+  }
+
   const deliver = async (id: string): Promise<boolean> => {
     const held = heldIn(writer.current(), id)
     if (held === undefined || !mine(held.session) || !isReadyFor(held.stationId, held.session)) return false
@@ -404,12 +419,18 @@ export const createMailDelivery = (options: {
     if (mailbox === undefined) return false
     const watermark = handed.get(id) ?? mailbox.spoken
     if (mailbox.revision <= watermark) return false
-    const waiting = undelivered(session, watermark)
-    const through = waiting[waiting.length - 1]?.revision ?? mailbox.revision
-    if (waiting.length === 0) {
-      handed.set(id, through)
-      handOver(id, through, Promise.resolve())
+    const pending = undelivered(session, watermark)
+    if (pending.length === 0) {
+      handed.set(id, mailbox.revision)
+      handOver(id, mailbox.revision, Promise.resolve())
       return true
+    }
+    const isAlone = pending.every(landsAlone)
+    const waiting = isAlone ? pending.slice(0, 1) : pending
+    const through = waiting[waiting.length - 1]!.revision
+    if (isAlone && waitsForTurnEnd(session)) {
+      refused.set(id, session)
+      return false
     }
     const when = whenOf(waiting)
     if (when === "running" && !isTurnRunning(session)) {
@@ -434,6 +455,7 @@ export const createMailDelivery = (options: {
       refused.delete(id)
       handed.set(id, through)
       handOver(id, through, spoken)
+      if (isAlone && session.run?.kind === "conversation") turnTaking.set(id, false)
     } catch (error) {
       refused.set(id, session)
       if (when === "running" && isTurnNotRunning(error)) return false
@@ -493,6 +515,7 @@ export const createMailDelivery = (options: {
       for (const session of station.sessions.filter(mine)) {
         onTheBoard.add(session.id)
         if (stoodSinceFailing(session)) forgetWakes(session.id)
+        noteTurn(session)
         if (isOwed(station.id, session)) schedule(session.id)
       }
     }
@@ -503,7 +526,7 @@ export const createMailDelivery = (options: {
     }
     const known = new Set([
       ...handed.keys(), ...refused.keys(), ...spokenThrough.keys(), ...unspoken.keys(),
-      ...waitsSaid.keys(), ...failedWakes.keys(), ...wakeTimers.keys(), ...wakeDue, ...busySince.keys(),
+      ...waitsSaid.keys(), ...turnTaking.keys(), ...failedWakes.keys(), ...wakeTimers.keys(), ...wakeDue, ...busySince.keys(),
     ])
     const departed = [...known].filter((id) => !onTheBoard.has(id) && !running.has(id))
     if (departed.length === 0) return
@@ -514,6 +537,7 @@ export const createMailDelivery = (options: {
       spokenThrough.delete(id)
       unspoken.delete(id)
       waitsSaid.delete(id)
+      turnTaking.delete(id)
       forgetWakes(id)
       forgetBusy(id)
     }

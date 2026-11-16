@@ -248,6 +248,13 @@ describe("the credential and the replay key", () => {
     expect(await runTendCli(["health", "--token", "nope"], it.io)).toBe(EXIT_USAGE)
   })
 
+  test("send takes one-by-one as its delivery and refuses one it does not name", async () => {
+    const it = world({ "sessions.send": {} })
+    expect(await runTendCli(["send", "sess-1", "next", "--delivery", "one-by-one", "--when", "now", "--invocation-id", "call-7"], it.io)).toBe(EXIT_OK)
+    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1", body: "next", delivery: "one-by-one", when: "now", requestId: "call-7", invocationId: "call-7" })
+    expect(await runTendCli(["send", "sess-1", "next", "--delivery", "later", "--when", "now"], it.io)).toBe(EXIT_USAGE)
+  })
+
   test("--invocation-id replaces the minted key, --deadline reaches a parked read", async () => {
     const it = world({ "sessions.send": {}, "sessions.await": { woke: true } })
     expect(
@@ -467,10 +474,10 @@ describe("the commands", () => {
 
     const usage = world()
     expect(await runTendCli(["send"], usage.io)).toBe(EXIT_USAGE)
-    expect(usage.stderr()).toStartWith("tend: tend send <session> --delivery queue|steer --when now|running [--request-id <key>] <body…>")
+    expect(usage.stderr()).toStartWith("tend: tend send <session> --delivery queue|one-by-one|steer --when now|running [--request-id <key>] <body…>")
     const undelivered = world()
     expect(await runTendCli(["send", "sess-1", "whenever"], undelivered.io)).toBe(EXIT_USAGE)
-    expect(undelivered.stderr()).toContain("delivery is required: queue or steer.")
+    expect(undelivered.stderr()).toContain("delivery is required: queue, one-by-one or steer.")
     expect(undelivered.rpcCalls()).toEqual([])
     const untimed = world()
     expect(await runTendCli(["send", "sess-1", "whenever", "--delivery", "queue"], untimed.io)).toBe(EXIT_USAGE)

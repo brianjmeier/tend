@@ -3401,3 +3401,153 @@ describe("a conversation moved to another station lists that station's actions b
     expect(faults).toEqual([`${id} true`])
   })
 })
+
+describe("queued mail the sender chose to land one by one (R-701)", () => {
+  const recipientWith = async (summary: { status: ConversationStatus; revision: number }, alive = true) => {
+    const world = await openWorld()
+    const sender = await spawn(world, "Lead")
+    const recipient = await spawn(world, "Recipient")
+    await becomeConversation(world, recipient, summary, alive)
+    const fake = fakeTimers()
+    const delivered: { message: string; delivery: string; when: string }[] = []
+    const revived: string[] = []
+    const delivery = createMailDelivery({
+      scope: runtime.scope("services"),
+      writer: world.writer,
+      machineId: sessionRecord(world, recipient)!.machine,
+      timers: fake.timers,
+      now: () => MAIL_CLOCK_AT,
+      report: () => {},
+      warn: () => {},
+      note: () => {},
+      port: {
+        readinessOf: () => MAIL_READY,
+        revive: async (id) => {
+          revived.push(id)
+          await becomeConversation(world, id, { status: "idle", revision: 2 })
+        },
+        deliverMail: async (_id, message, chosen, when) => {
+          delivered.push({ message, delivery: chosen, when })
+          return { spoken: Promise.resolve() }
+        },
+        markBusyStuck: () => {},
+      },
+    })
+    const send = (body: string, chosen: "queue" | "one-by-one" | "steer") =>
+      world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: chosen, when: "now", body }, { kind: "agent", sessionId: sender })
+    const setStatus = async (status: ConversationStatus) => {
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => session.id === recipient ? mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, status, revision: run.summary.revision + 1 } })) : session),
+        })),
+      }))
+      await delivery.settled()
+    }
+    const runTurn = async () => {
+      await setStatus("running")
+      await setStatus("idle")
+    }
+    const start = async () => {
+      delivery.start()
+      await delivery.settled()
+    }
+    return { world, recipient, delivered, revived, send, setStatus, runTurn, start, delivery }
+  }
+
+  test("three one-by-one messages to an idle recipient land as three turns in order, each after the turn before it ends", async () => {
+    const { delivered, send, setStatus, runTurn, start } = await recipientWith({ status: "idle", revision: 1 })
+    await send("first piece", "one-by-one")
+    await send("second piece", "one-by-one")
+    await send("third piece", "one-by-one")
+    await start()
+
+    expect(delivered.map((entry) => entry.message)).toHaveLength(1)
+    expect(delivered[0]!.message).toContain("first piece")
+    expect(delivered[0]!.message).not.toContain("second piece")
+    expect(delivered[0]!.delivery).toBe("queue")
+
+    await setStatus("running")
+    expect(delivered).toHaveLength(1)
+    await setStatus("idle")
+    expect(delivered).toHaveLength(2)
+    expect(delivered[1]!.message).toContain("second piece")
+    expect(delivered[1]!.message).not.toContain("third piece")
+
+    await runTurn()
+    expect(delivered).toHaveLength(3)
+    expect(delivered[2]!.message).toContain("third piece")
+    await runTurn()
+    expect(delivered).toHaveLength(3)
+  })
+
+  test("a combined message joins everything pending, the one-by-one messages before it included, into one turn", async () => {
+    const { delivered, send, start } = await recipientWith({ status: "idle", revision: 1 })
+    await send("first piece", "one-by-one")
+    await send("second piece", "one-by-one")
+    await send("all of it", "queue")
+    await start()
+
+    expect(delivered).toHaveLength(1)
+    for (const body of ["first piece", "second piece", "all of it"]) expect(delivered[0]!.message).toContain(body)
+    expect(delivered[0]!.delivery).toBe("queue")
+  })
+
+  test("plain queue still folds everything pending into one turn", async () => {
+    const { delivered, send, start, runTurn } = await recipientWith({ status: "idle", revision: 1 })
+    await send("one", "queue")
+    await send("two", "queue")
+    await send("three", "queue")
+    await start()
+    await runTurn()
+
+    expect(delivered).toHaveLength(1)
+    for (const body of ["one", "two", "three"]) expect(delivered[0]!.message).toContain(body)
+    expect(delivered[0]!).toMatchObject({ delivery: "queue", when: "now" })
+  })
+
+  test("a steer folds the one-by-one mail with it and speaks into the running turn", async () => {
+    const { delivered, send, start } = await recipientWith({ status: "running", revision: 1 })
+    await send("later piece", "one-by-one")
+    await send("change course", "steer")
+    await start()
+
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]!.message).toContain("later piece")
+    expect(delivered[0]!.message).toContain("change course")
+    expect(delivered[0]!.delivery).toBe("steer")
+  })
+
+  test("one-by-one mail waits for a turn already running to end before it lands", async () => {
+    const { delivered, send, start, setStatus } = await recipientWith({ status: "running", revision: 1 })
+    await send("next piece", "one-by-one")
+    await start()
+    expect(delivered).toHaveLength(0)
+
+    await setStatus("idle")
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]!.message).toContain("next piece")
+  })
+
+  test("one-by-one mail to a resting session revives it and delivers only the oldest message", async () => {
+    const { delivered, revived, recipient, send, start } = await recipientWith({ status: "exited", revision: 1 }, false)
+    await send("first piece", "one-by-one")
+    await send("second piece", "one-by-one")
+    await start()
+
+    expect(revived).toEqual([recipient])
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]!.message).toContain("first piece")
+    expect(delivered[0]!.message).not.toContain("second piece")
+  })
+
+  test("a one-by-one send answers one-by-one, and is refused when it would have to speak into a running turn", async () => {
+    const { world, recipient } = await recipientWith({ status: "running", revision: 1 })
+    const answer = await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "one-by-one", when: "now", body: "later" }, asUser)
+    expect(answer).toEqual({ delivery: "one-by-one" })
+    const refused = await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "one-by-one", when: "running", body: "now" }, asUser)
+      .then(() => undefined, (error: unknown) => error)
+    expect(isRunningNeedsSteer(refused)).toBe(true)
+  })
+})

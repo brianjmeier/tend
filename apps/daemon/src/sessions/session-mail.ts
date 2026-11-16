@@ -337,7 +337,7 @@ export const createSessionMail = (options: {
   }
 
   const answerOf = (id: string, delivery: SessionSendInput["delivery"]): SessionSendAnswer =>
-    ({ delivery: delivery === "steer" && canSteer(id) ? "steer" : "queue" })
+    ({ delivery: delivery === "steer" && !canSteer(id) ? "queue" : delivery })
 
   const relayedAuthorOf = (said: unknown): MessageAuthor => {
     if (!isRecord(said)) speakably(RELAY_SAID_MESSAGE)
@@ -386,7 +386,7 @@ export const createSessionMail = (options: {
     const body = decoded.body as string
     const delivery = decoded.delivery as SessionSendInput["delivery"]
     const when = decoded.when as SessionSendInput["when"]
-    if (when === "running" && delivery === "queue") throw new RunningNeedsSteer(id, "queued")
+    if (when === "running" && delivery !== "steer") throw new RunningNeedsSteer(id, "queued")
     const { via, tags } = provenanceOf(sender, author, id, (decoded.tags ?? []) as readonly unknown[])
     const message = {
       id: stableMessageId(id, author, requestId),

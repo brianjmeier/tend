@@ -476,9 +476,17 @@ describe("a refused input names the shape the action takes now", () => {
     const message = (refused as Error).message
     expect(message).toContain("This tool now takes {")
     expect(message).toContain(`when: 'now'|'running'`)
-    expect(message).toContain(`delivery: 'queue'|'steer'`)
+    expect(message).toContain(`delivery: 'queue'|'one-by-one'|'steer'`)
     expect(message).toContain("requestId: string")
     expect((refused as { code?: unknown }).code).toBe("input-shape")
+  })
+
+  test("sessions.send takes one-by-one as a queued delivery and refuses a delivery it does not name", () => {
+    const send = { id: "a", body: "b", when: "now", requestId: "r-1" }
+    expect(decodeTendToolInput("sessions.send", { ...send, delivery: "one-by-one" })).toMatchObject({ delivery: "one-by-one" })
+    expect(decodeTendToolInput("sessions.send", { ...send, delivery: "queue" })).toMatchObject({ delivery: "queue" })
+    expect(() => decodeTendToolInput("sessions.send", { ...send, delivery: "one-at-a-time" })).toThrow("delivery")
+    expect(() => decodeTendToolInput("sessions.prompt", { id: "a", message: "b", recall: null, delivery: "one-by-one" })).toThrow("delivery")
   })
 
   test("a long shape is cut near 600 characters", () => {

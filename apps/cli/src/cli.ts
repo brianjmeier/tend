@@ -8,6 +8,7 @@ import { remoteDaemonSocketPathForUid } from "../../daemon/src/machines/remote-d
 import type { WireSnapshot } from "../../daemon/src/state/state-document"
 import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
+import { SEND_DELIVERIES } from "../../../packages/tend/src/catalogue"
 
 import { nodeRollbackIo, runTendRollback } from "./rollback"
 import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalLine, refusalOf, sessionSpeaker, STATUS_READ_MS, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
@@ -68,7 +69,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend resolve <board> <comment> [--session <id>] [--station <id>]
   tend sessions [--station <id>]           every session, flat
   tend spawn <station> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]
-  tend send <session> --delivery queue|steer --when now|running [--request-id <key>] <body…>
+  tend send <session> --delivery queue|one-by-one|steer --when now|running [--request-id <key>] <body…>
                                            mail to a session; the key makes a retry the same send
   tend prompt <session> --delivery queue|steer <message…>
   tend action <station> <name> [--input <json>] [k=v…]
@@ -573,10 +574,10 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "send": {
-        const usage = "tend send <session> --delivery queue|steer --when now|running [--request-id <key>] <body…>"
+        const usage = "tend send <session> --delivery queue|one-by-one|steer --when now|running [--request-id <key>] <body…>"
         const [id, ...words] = need(parsed, usage, 2, Infinity)
-        const delivery = parsed.flags.get("delivery")
-        if (delivery !== "queue" && delivery !== "steer") throw new UsageError(`${usage} — delivery is required: queue or steer.`)
+        const delivery = SEND_DELIVERIES.find((candidate) => candidate === parsed.flags.get("delivery"))
+        if (delivery === undefined) throw new UsageError(`${usage} — delivery is required: queue, one-by-one or steer.`)
         const when = parsed.flags.get("when")
         if (when !== "now" && when !== "running") throw new UsageError(`${usage} — when is required: now or running.`)
         print(await invoke("sessions.send", { id, body: words.join(" "), delivery, when, requestId: parsed.flags.get("request-id") ?? mint() }))

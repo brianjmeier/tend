@@ -51,7 +51,7 @@ export type RunningUnsteered = "queued" | "unsteerable"
 
 const unsteeredWords = (sessionId: string, why: RunningUnsteered): string =>
   why === "queued"
-    ? `A send that reaches only a running turn steers into it; delivery "queue" would wait for the turn to end and start the next one. Nothing was written to "${sessionId}".`
+    ? `A send that reaches only a running turn steers into it; a queued delivery would wait for the turn to end and start the next one. Nothing was written to "${sessionId}".`
     : `The program of "${sessionId}" cannot be steered, so a send that reaches only a running turn would wait for the turn to end and start the next one. Nothing was written.`
 
 /** A send that asked to reach only a running turn could reach it only
