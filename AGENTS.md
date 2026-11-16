@@ -20,14 +20,17 @@ garden shell replaces it. Work under `packages/gardens/` and
 `backlog/gardens/` follows these lines instead:
 
 - A garden is a Tend core container. Home is the root garden and every other
-  garden grows inside one.
-- Every agent is a Tendy. A Tendy has a garden, a role, and can start more
-  Tendies.
+  garden grows inside one. A garden is a project of any size, never the
+  place of one kind of work.
+- Every agent is a Tendy. A Tendy is also a garden, has a role, and can
+  start more Tendies: in its own garden, or beside itself in the garden it
+  stands in.
 - A board is how a garden is seen, not a separate concept. There is no UI
   outside a garden's board.
 - A board is data: a template of regions, each a catalogue component bound to
   a source. Changing a layout never changes Tend code.
-- A station's tools and rules become a role a garden picks. "No workflow
+- A station's tools and rules become a role. Any role can be started in
+  any garden. "No workflow
   concept ever earns a Tend code path" still holds for roles and their rules.
 
 The goals and their proofs are in `backlog/gardens/README.md`.

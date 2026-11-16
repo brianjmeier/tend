@@ -210,19 +210,12 @@ and the new one does not keep it in step.
 
 ## Rulings on what a Tendy is, 2026-11-11
 
-- The Tendy is the unit. A person or a Tendy starts more Tendies. A
-  garden is created by starting its Tendy (reworded 16 November: this
-  read "nobody creates a garden", which hid that a garden is a project
-  the person names).
+- The Tendy is the unit. A person or a Tendy starts more Tendies.
 - A Tendy is persistent and is more than its agent session. It is the name,
   the role, the parent and the board. Restarting the session, changing
   program and changing role all happen inside one Tendy's life.
-- A garden is what a Tendy has: its board and the Tendies started from it. A
+- A garden is what a Tendy has: its board and the Tendies in it. A
   garden never exists without its Tendy.
-- ~~The role decides what the garden is for. A Reviewers Tendy holds
-  more Tendies.~~ Withdrawn 16 November: that is a station again. See
-  "Rulings on what a garden is" below. "Add missing test on products
-  endpoint" standing alone, close to today's worker, still holds.
 - The tree of gardens is the tree of Tendies. Home is the Tendy with no
   parent.
 - A Tendy is on the machine it runs on, whatever machine its parent is on.
@@ -234,31 +227,31 @@ and the new one does not keep it in step.
 The daemon is built to this shape: the session record is the Tendy, its
 `parentId` is the tree and its `board` is its garden's board.
 
-## Rulings on what a garden is, 2026-11-16
+## What a garden is, decided 2026-11-16
 
-Brian's, in his words where quoted, after the rebuild's plan drifted to
-"a Builder's garden holds its Reviewer and Fixer".
+Brian's, in his words where quoted.
 
-- A garden is a project: "Billing rewrite", a follow-ups garden, or one
-  Builder alone on a small task. All are the same primitive: a Tendy,
-  its context, and the Tendies running in it. "The agents are aware of
-  the context but the primitives are the same."
-- There is no "Builder's garden" as a place for a kind of work: "that is
-  creating stations all over again." A garden is defined by the roles of
-  the Tendies running in it now, and by nothing fixed.
-- A garden has no set of roles as a limit: "it can spawn any agent with
-  any role." Later a garden may also create roles of its own.
-- A project garden will usually be led by a role like Home's, only
-  smaller, with Builders and Reviewers inside. A special role may lead
-  another kind (one that judges quick wins and squashes them into one
-  pull request). These are examples of what must be possible, not roles
-  asked for.
-- The person names a garden. Its Tendy may propose a name.
-- A Tendy that needs another has two choices: start it in its own
-  garden, or have it started beside itself, on the same level, in the
-  garden it stands in. The second is done by code at once, as the
-  frontline worker's delegate tool does today; the parent's Tendy is
-  not asked.
+1. A garden is a project of any size. "Billing rewrite", a follow-ups
+   garden and one Builder alone on a small task are all gardens.
+2. Every Tendy is also a garden: its context, its board and the Tendies
+   in it. "The agents are aware of the context but the primitives are
+   the same."
+3. A garden is created by starting its Tendy. The person names it; its
+   Tendy may propose a name.
+4. A garden is defined by the roles of the Tendies running in it now.
+   No garden is the place of one kind of work: "there's no such thing
+   as 'builder's garden', that is creating stations all over again."
+5. Any role can be started in any garden. A garden has no set of roles
+   as a limit: "it can spawn any agent with any role." A garden
+   creating roles of its own comes later.
+6. A Tendy that needs another has two choices: start it in its own
+   garden, or have it started beside itself, on the same level, in the
+   garden it stands in. Code does the second at once, as the frontline
+   worker's delegate tool does; no Tendy is asked.
+7. Examples that must stay possible, none asked to be built: a project
+   garden led by a role like Home's, only smaller, with Builders and
+   Reviewers inside; a follow-ups garden whose role judges quick wins
+   and squashes them into one pull request; a Builder alone.
 
 ## Rulings on the look, 2026-11-11
 

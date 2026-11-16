@@ -36,7 +36,7 @@ modules it needs land.
 
 1. From Home, the person spawns a Builder Tendy in a garden. It runs a
    program and its rows come back to the board.
-2. The Builder spawns a Reviewer in the same garden. They mail each other,
+2. The Builder spawns a Reviewer beside itself, in the same garden. They mail each other,
    and Home's list shows the garden in its Tendy's words.
 3. The same on a second machine. The Tendy runs there; calls reach it by
    Tendy, with no other address.
@@ -371,13 +371,12 @@ rewritten to match, and its three examples show each shape in use:
   Tend, one that reports a Tendy that is stuck or has left its goal.
 - **Every call is `tool.action`.** A role lists the calls it may make by
   that name.
-- **The Tendy is the unit on the wire.** Ids are a Tendy's, the procedures
-  are `tendies.*`, and nothing creates a garden: a garden is what a Tendy
-  has (`README.md`, "Rulings on what a Tendy is"). Step 0 had carried the
-  Rust port's created gardens; they are gone.
+- **The Tendy is the unit on the wire.** Ids are a Tendy's and the
+  procedures are `tendies.*`. A garden is what a Tendy has, and starting
+  its Tendy creates it (`README.md`, "What a garden is").
 - **A hand-off goes to a role.** There are no lists of gardens or names to
-  hand to. `tend.handOff(role, work)` reaches the Tendy wearing that role in
-  the caller's garden, and waits when nobody there wears it yet.
+  hand to. `tend.handOff(role, work)` reaches a Tendy wearing that role near
+  the caller, and waits when nobody there wears it yet.
 - **Stricter type checking in `next/` is right.**
 - **The name `Cx` said nothing.** What a call or a listener is handed is
   named `tend`.
@@ -396,58 +395,27 @@ said to fix them. Each has one spelling now:
 | Turn events were keyed by Tendy | Each event names its run, so a replaced run's late events close only what that run left open |
 | A roster entry said `host` | It says `machine`, as the wire does |
 
-## Ruled on 2026-11-16: what a garden is
+## Decided on 2026-11-16: what a garden is
 
-The plan had drifted: it planned the pull-request flow as "a Builder's
-garden holds its Reviewer and Fixer" and read hand-offs through that
-one arrangement. Brian's correction, in his words where quoted
-(`README.md`, "Rulings on what a garden is", holds the same list):
+The decisions are in `README.md`, "What a garden is". With them:
 
-- A garden is a project: "Billing rewrite", a follow-ups garden, or one
-  Builder alone on a small task. All are the same primitive: a Tendy,
-  its context, and the Tendies running in it. "The agents are aware of
-  the context but the primitives are the same."
-- There is no "Builder's garden" as a place for a kind of work: "that is
-  creating stations all over again." A garden is defined by the roles of
-  the Tendies running in it now, and by nothing fixed.
-- A garden has no set of roles as a limit: "it can spawn any agent with
-  any role." Later a garden may also create roles of its own.
-- A project garden will usually be led by a role like Home's, only
-  smaller, with Builders and Reviewers inside. A special role may lead
-  another kind (one that judges quick wins and squashes them into one
-  pull request). These are examples of what must be possible, not roles
-  asked for.
-- The person names a garden. Its Tendy may propose a name.
-- A Tendy that needs another has two choices: start it in its own
-  garden, or have it started beside itself, on the same level, in the
-  garden it stands in. The second is done by code at once, as the
-  frontline worker's delegate tool does today; the parent's Tendy is
-  not asked.
+- A Builder's own listener starts its Reviewer and its Fixer.
+- The Fixer is a role the Builder takes, not a second Tendy.
+- A self-review never posts to GitHub. A review of someone else's pull
+  request posts only under a setting the person turns on.
 
-Also ruled that day: a Builder's own listener starts its Reviewer and
-Fixer; the Fixer is a role the Builder takes; a self-review never posts
-to GitHub, and a review of someone else's pull request posts only under
-a setting.
+To build from them:
 
-What it changes in the build (none built yet):
-
-1. The `tendy` tool's start says where: in the caller's own garden, or
-   beside it in the garden it stands in. Code places it; nobody is
-   asked. Home's Tendy has nothing to stand beside.
-2. A hand-off works in both arrangements: it looks among the Tendies
-   in the caller's own garden, then in the garden the caller stands in
-   (that garden's Tendy and the Tendies on the caller's level).
-3. The person names a garden when starting it; with no name Tend picks
-   a plant name as today. A Tendy proposes a name for its own garden
-   and the person keeps it or not.
+1. A Tendy's start says where: in its own garden, or beside it in the
+   garden it stands in. Code places it; nobody is asked. Home's Tendy
+   has nothing to stand beside.
+2. A hand-off works in both arrangements.
+3. The person names a garden when starting it. A Tendy proposes a name
+   for its own garden and the person keeps it or not.
 4. The real roles may hand off, and a Reviewer role exists.
-5. Wording: scenario 2 and the test tool `crew.start` say "the same
-   garden" for a Tendy started inside the caller's own.
-6. `RoleInfo.base` is read by nothing and no role is tied to a garden:
-   it goes.
-
-Not asked for: a lead role for project gardens, a follow-ups role,
-roles a garden creates.
+5. Scenario 2 starts the Reviewer beside the Builder, and the two
+   reach each other by role.
+6. `RoleInfo.base`, which nothing reads, goes.
 
 ## Ruled on 2026-11-15
 
@@ -897,33 +865,14 @@ How each slice is checked against what Brian saw:
   Not sized: a request Home sends a linked daemon may run twice after
   a redial; two machines mint plant names apart, so two Tendies on
   Home's list can share one; `tunnels` opens at Home.
-- **The PR roles' flow.** The Fixer and the Reviewer replace the old PR
-  station's two sides, and three things about them are workflow rulings
-  nobody has made for gardens. Leaned and not yet put to Brian:
-  - *Who starts a Reviewer and a Fixer for a pull request, and where.*
-    Ruled 16 November: the Builder's own listener, judged by its
-    supervisors. Where they stand is the role's choice between the two
-    arrangements ("Ruled on 2026-11-16"), not a fixed place.
-  - *Whether a Reviewer posts to GitHub by itself.* A self-review never
-    posts: its findings go to the Builder. Reviewing someone else's pull
-    request posts only under a setting the person turns on.
-  - *How a Fixer reaches the pull request's branch.* A Tendy started as a
-    Fixer gets a worktree on a branch of its own, from the default
-    branch, so it cannot push to the pull request. A Builder that becomes
-    a Fixer keeps its worktree and is already on the branch. So the Fixer
-    is a role the Builder takes, not a second Tendy.
-  All three ruled on 16 November as leaned. Not waiting on him: a
-  role's listeners running once per Tendy that wears it, and
-  `tend.handOff`, which the SDK's contract already fixes.
-- **Who a hand-off reaches.** Built as fixed on 13 November: the Tendy
-  wearing the role in the caller's garden, and a Tendy stands in the
-  garden of the Tendy that started it. So a hand-off looks among the
-  caller's siblings. A Reviewer the Builder started that hands findings
-  to "builder" never reaches that Builder, and the Builder handing to
-  "reviewer" does not reach the Reviewer it started. Put to Brian on
-  16 November in those words, which he rejected as a structure he never
-  decided; his model is under "Ruled on 2026-11-16". To build from it:
-  item 2 there.
+- **The PR roles.** Decided on 16 November ("Decided on 2026-11-16").
+  Not built: the Reviewer role, the Builder's listener that starts a
+  Reviewer and takes the Fixer role, and the setting under which a
+  review of someone else's pull request posts.
+- **Who a hand-off reaches.** Built: only a Tendy standing in the same
+  garden as the caller. To build: the caller's own garden first, then
+  the garden it stands in (that garden's Tendy, then the Tendies on the
+  caller's level), which is a lean put to Brian in `status.md`.
 - **Boot, handover and diagnostics.** Mapped on 16 November
   (`.cache/step4-boot-map.md`, not committed). Built that day: the
   guard on `--under` (a folder no daemon made is refused), gauges and

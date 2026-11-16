@@ -182,10 +182,10 @@ built, and most of boot.
   builder's first step is the test that shows what it reads today.
 - **Next:** that daemon opens without a root Tendy and without its
   own settings.
-- **Your garden model, ruled today**, and where the rebuild departed
-  from it: see "Ruled on 16 November". The base holds; a start beside
-  oneself, the reach of a hand-off and naming a garden are to build,
-  after the builder now running hands back.
+- **What a garden is, is decided** ("Decided on 16 November"). The
+  base fits it. To build from it, after the builder now running hands
+  back: a start beside oneself, hand-offs in both arrangements, naming
+  a garden, the Reviewer role.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -194,13 +194,6 @@ built, and most of boot.
 
 None stops the work in progress. Each has a lean I am building on.
 
-1. *(Ruled 15 November: Home runs it. See "Ruled, to build".)*
-2. *(Ruled 16 November: the Builder's own listener starts them. Where
-   they stand follows your garden model, not a fixed place. See "Ruled
-   on 16 November".)*
-3. *(Ruled 16 November: a self-review never posts; reviewing someone
-   else's pull request posts only under a setting you turn on.)*
-4. *(Ruled 16 November: the Fixer is a role the Builder takes.)*
 5. **What a Tendy is told after repeated refusals.** After three and
    five refusals the gate tells it to "ask the person how to proceed",
    which makes you the blocker. Lean: it says to stop and say why in its
@@ -250,8 +243,8 @@ None stops the work in progress. Each has a lean I am building on.
     Lean: the lock names the proposals you saw and is refused if more
     arrived. It changes the wire between the page and the daemon, so I
     have not made it.
-15. **Who a hand-off reaches.** Your model says both arrangements
-    must work. Lean I build on: first the Tendies in the caller's own
+15. **Who a hand-off reaches.** Both arrangements of a start must
+    work. Lean I build on: first the Tendies in the caller's own
     garden, then the garden the caller stands in (that garden's Tendy
     and the Tendies on the caller's level). Nothing further out.
 16. **Comments on an html page: on its elements, or only on the page as
@@ -309,8 +302,7 @@ None stops the work in progress. Each has a lean I am building on.
     opens one today: a Builder runs `gh pr create` in its own shell, on
     the machine it runs on, with GitHub signed in there. Every read and
     write after that goes through Home with Home's token. Lean: leave
-    it until you rule decisions 2 to 4, since it is part of the same
-    flow.
+    it so, and add a tool only if signing in on the devbox is a burden.
 26. **How git on the devbox reaches a private repository.** The
     daemon's git gets no credential helper and no agent, so today only
     a key file with no passphrase under the home folder works. Options:
@@ -334,40 +326,48 @@ None stops the work in progress. Each has a lean I am building on.
     serving settings, machines, templates, boards, asks, comments and
     published tools, which are Home's. Blocks nothing.
 
-## Ruled on 16 November: what a garden is
+## Decided on 16 November: what a garden is
 
-I had planned the pull-request flow as "a Builder's garden holds its
-Reviewer and Fixer". You corrected it; an independent review then
-checked the rebuild against your words. Your model, as I now hold it:
+1. A garden is a project of any size. "Billing rewrite", a follow-ups
+   garden and one Builder alone on a small task are all gardens.
+2. Every Tendy is also a garden: its context, its board and the Tendies
+   in it. "The agents are aware of the context but the primitives are
+   the same."
+3. A garden is created by starting its Tendy. The person names it; its
+   Tendy may propose a name.
+4. A garden is defined by the roles of the Tendies running in it now.
+   No garden is the place of one kind of work: "there's no such thing
+   as 'builder's garden', that is creating stations all over again."
+5. Any role can be started in any garden. A garden has no set of roles
+   as a limit: "it can spawn any agent with any role." A garden
+   creating roles of its own comes later.
+6. A Tendy that needs another has two choices: start it in its own
+   garden, or have it started beside itself, on the same level, in the
+   garden it stands in. Code does the second at once, as the frontline
+   worker's delegate tool does; no Tendy is asked.
+7. Examples that must stay possible, none asked to be built: a project
+   garden led by a role like Home's, only smaller, with Builders and
+   Reviewers inside; a follow-ups garden whose role judges quick wins
+   and squashes them into one pull request; a Builder alone.
 
-- A garden is a project, large or small: "Billing rewrite", a
-  follow-ups garden, one Builder alone on a small task. All are the
-  same primitive: a Tendy, its context, and the Tendies running in it.
-- No garden is the place of one kind of work. A garden is defined by
-  the roles of the Tendies running in it now. Any role can be started
-  in any garden; later a garden may create roles of its own.
-- A project garden is usually led by a role like Home's, only smaller.
-  You did not ask for that role, or the follow-ups one, to be built.
-- You name a garden. Its Tendy may propose a name.
-- A Tendy that needs another either starts it in its own garden, or
-  has it started beside itself in the garden it stands in. Code does
-  the second at once; the parent's Tendy is not asked.
+With them, for pull requests: a Builder's own listener starts its
+Reviewer and its Fixer; the Fixer is a role the Builder takes; a
+self-review never posts to GitHub, and a review of someone else's pull
+request posts only under a setting you turn on.
 
-What already fits: every Tendy is a garden, a Tendy starts another in
-its own garden, any role stands anywhere, settings and listeners follow
-the tree. So the daemon, the second machine, Safety, comments and
-boards are not affected.
+Built and fitting: every Tendy is a garden, a Tendy starts another in
+its own garden, any role stands in any garden, settings and listeners
+follow the tree.
 
-What it changes, none of it built yet:
+Not built yet:
 
-- A Tendy can start another beside itself, not only inside its own
-  garden.
-- A hand-off works in both arrangements. Today it only reaches Tendies
-  on the caller's level.
-- You name a garden when you start it, and a Tendy can propose a name.
-- The real roles may hand off, and a Reviewer role exists.
-- The plan's lines "nobody creates a garden" and "the role decides
-  what the garden is for" are withdrawn in the README.
+- A Tendy starting another beside itself.
+- A hand-off that works in both arrangements (decision 15). Today it
+  only reaches Tendies on the caller's level.
+- You naming a garden when you start it, and a Tendy proposing a name.
+- The real roles handing off, and a Reviewer role.
+- The second acceptance scenario starting its Reviewer beside the
+  Builder; today it starts it inside the Builder's own garden.
 
 ## Ruled on 15 November, to build
 
@@ -571,10 +571,8 @@ part built, `[ ]` is not started.
       not in Home
 - [x] `tend.handOff`: work handed to a role, kept while nobody wears it
 - [~] The PR roles: the Fixer role is built (no listener, nothing
-      starts it); the Reviewer is not built (decisions 2 to 4 ruled
-      16 November)
+      starts it); the Reviewer is not built
 - [ ] A Tendy starts another beside itself, in the garden it stands in
-      (ruled 16 November)
 - [ ] A hand-off reaches the caller's own garden and the garden it
       stands in (decision 15)
 - [ ] You name a garden when you start it; a Tendy proposes a name
