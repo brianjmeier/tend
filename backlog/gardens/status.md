@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 00:20. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 00:45. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,9 +12,8 @@ you". Step 3 is more than half built. Step 4 has not started.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,439 pass outside the app, three runs in a row; 0 fail;
-  the four checks are clean. The app and the view were not run again
-  (421 at their last run; nothing of theirs changed).
+- **Tests:** 2,463 pass outside the app, three runs in a row, and 421
+  in the app and the view; 0 fail; the four checks are clean.
 - **Landed since the last update:** Home runs the tool calls of a Tendy
   on another machine. That machine's daemon checks the Tendy's
   credential and passes its tool calls, its tool list and the checks of
@@ -23,8 +22,11 @@ you". Step 3 is more than half built. Step 4 has not started.
   supervisors, settings and the one copy of each tool's store. With the
   link down, a call says Home is unreachable and when Home tries again;
   a call Home had already been sent says it may have run.
-- **Running now:** one builder on a Tendy proposing a change to its own
-  board. Its work is in the tree, not handed back or reviewed.
+  And a Tendy proposes a change to its own board (add, move or remove
+  a region); the page shows "Proposed by" its name and you keep, drop
+  or lock it. Walked on a real page against a throwaway daemon.
+- **Running now:** nothing. Next: the hand-off verb, then the PR roles
+  (which wait on decisions 2 to 4).
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -78,6 +80,11 @@ None stops the work in progress. Each has a lean I am building on.
     on the other machine, so the read is refused. Reported by the
     builder; no test covers what the far Tendy then hears. Follows
     decision 9.
+14. **Lock layout locks everything waiting, seen or not.** A proposal a
+    Tendy makes just before you press Lock is locked with the rest.
+    Lean: the lock names the proposals you saw and is refused if more
+    arrived. It changes the wire between the page and the daemon, so I
+    have not made it.
 
 ## Ruled on 15 November, to build
 
@@ -97,7 +104,7 @@ None stops the work in progress. Each has a lean I am building on.
   the Tendy's own machine from Home (push, its board, starting a Tendy
   under it), each refused in words.
 - **A Tendy proposes a change to its own board through a tool action, and
-  you lock.** To build.
+  you lock.** Built.
 - **Delete leaves the commits a Tendy archived on the remote.** As built.
 - **An ended Tendy is kept until you delete it.** As built.
 
@@ -218,7 +225,7 @@ part built, `[ ]` is not started.
 - [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
-- [~] A Tendy proposes a change to its own board (ruled; being built)
+- [x] A Tendy proposes a change to its own board
 - [x] The supervisors over a listener's Tendy judge its calls, and the
       Tendy is told when it fails
 - [x] A supervisor's ruling is allow or refuse: the ask is out of the
