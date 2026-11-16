@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 00:45. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 01:25. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,8 +12,9 @@ you". Step 3 is more than half built. Step 4 has not started.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,463 pass outside the app, three runs in a row, and 421
-  in the app and the view; 0 fail; the four checks are clean.
+- **Tests:** 2,494 pass outside the app, four runs in a row; 0 fail;
+  the four checks are clean. The app and the view were not run again
+  (421 at their last run; nothing of theirs changed).
 - **Landed since the last update:** Home runs the tool calls of a Tendy
   on another machine. That machine's daemon checks the Tendy's
   credential and passes its tool calls, its tool list and the checks of
@@ -25,8 +26,12 @@ you". Step 3 is more than half built. Step 4 has not started.
   And a Tendy proposes a change to its own board (add, move or remove
   a region); the page shows "Proposed by" its name and you keep, drop
   or lock it. Walked on a real page against a throwaway daemon.
-- **Running now:** nothing. Next: the hand-off verb, then the PR roles
-  (which wait on decisions 2 to 4).
+  And a Tendy hands work to a role: the Tendy wearing it in that garden
+  gets one letter, and work handed before anyone wears the role waits
+  and is delivered when one does, across a restart and across machines.
+  No role uses it yet.
+- **Running now:** nothing. Next: the PR roles Fixer and Reviewer, built
+  on the leans of decisions 2 to 4 unless you rule otherwise.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -121,6 +126,11 @@ None stops the work in progress. Each has a lean I am building on.
 
 ## Calls I made that you may want to overrule
 
+- A waiting hand-off whose letter is refused is dropped and its hander
+  told, not kept and tried again.
+- A garden holds at most 100 hand-offs waiting for a role nobody wears.
+- With two Tendies wearing the role in a garden, the first on the list
+  gets the work.
 - Dropping a proposed region also drops the later proposals that move or
   remove it (they had no row left to drop them from).
 - A Tendy on another machine has no listeners yet, and until its calls
@@ -221,7 +231,7 @@ part built, `[ ]` is not started.
 - [x] Role listeners, once per Tendy wearing the role
 - [x] A tool's listeners run for each Tendy whose role picks the tool,
       not in Home
-- [ ] `tend.handOff` (mapped; next)
+- [x] `tend.handOff`: work handed to a role, kept while nobody wears it
 - [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
