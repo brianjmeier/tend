@@ -5,7 +5,7 @@ import { useState } from "react"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { own, RoleId, starterBoard, type Region, type TendyId, type Template } from "../../../../packages/protocol/src/index"
-import type { Act, AskView, Board, SourceView, TendyRowView } from "../../../../packages/view/src/index"
+import type { Act, AskView, Board, ProposalView, SourceView, TendyRowView } from "../../../../packages/view/src/index"
 import {
   BILLING,
   CALM_MOTH,
@@ -87,6 +87,14 @@ const asking = (board: Board): Board =>
 const homeOn = (template: Template, scene: Scene = SAMPLE_SCENE): Board => asking(homeBoard(scene, template))
 
 const HOME_BOARD = homeOn(SAMPLE_HOME)
+
+const changing = (board: Board): Board => {
+  const count = board.regions.reduce((sum, each) => sum + each.proposals.length, 0)
+  return { ...board, layout: count === 0 ? { kind: "locked" } : { kind: "changes", count } }
+}
+
+const proposing = (board: Board, id: string, proposals: readonly ProposalView[]): Board =>
+  changing({ ...board, regions: board.regions.map((each) => (each.region.id === id ? { ...each, proposals } : each)) })
 
 const BILLING_BOARD = gardenBoard(SAMPLE_SCENE, BILLING, SAMPLE_GARDEN)
 
@@ -642,5 +650,93 @@ describe("a garden's board", () => {
     expect(presses.every((press) => press.querySelector("svg") !== null)).toBe(true)
     fireEvent.click(presses[3]!)
     expect(acts).toEqual([opened(CALM_MOTH)])
+  })
+
+  test("a proposed region says who proposed it and what it changes, and Keep and Drop each carry a glyph: Keep settles it in place and calls nothing, Drop sends the drop with the Tendy and the proposal", () => {
+    const note: Region = { id: "note", title: "Always running", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") }
+    const { view, acts } = drawn(
+      changing({ ...HOME_BOARD, regions: [...HOME_BOARD.regions, { region: note, view: null, proposals: [{ id: "proposal-1", change: "add", by: "tidal-wren" }] }] }),
+    )
+    const proposed = region("note")
+
+    expect(within(region("asks")).queryByRole("button", { name: "Keep" })).toBeNull()
+    expect(proposed.textContent).toContain("Proposed by tidal-wren · adds this")
+    const keep = within(proposed).getByRole("button", { name: "Keep" })
+    const drop = within(proposed).getByRole("button", { name: "Drop" })
+    expect([keep, drop].every((press) => press.querySelector("svg") !== null)).toBe(true)
+
+    fireEvent.click(keep)
+    expect(within(region("note")).queryByRole("button", { name: "Keep" })).toBeNull()
+    expect(region("note").textContent).toContain("Kept · Proposed by tidal-wren")
+    expect(region("note").querySelector("[data-leaving]")).toBeNull()
+    expect(acts).toEqual([])
+
+    fireEvent.click(within(region("note")).getByRole("button", { name: "Drop" }))
+    expect(acts).toEqual([{ kind: "drop", tendy: HOME, proposal: "proposal-1" }])
+    expect(view.getByRole("heading", { name: "Home" })).toBeDefined()
+  })
+
+  test("a region removed and added again under one id draws once and lists each waiting proposal with its own Drop", () => {
+    const { acts } = drawn(
+      proposing(HOME_BOARD, "running", [
+        { id: "proposal-1", change: "remove", by: "you" },
+        { id: "proposal-2", change: "add", by: "tidal-wren" },
+      ]),
+    )
+
+    expect(regionIds().filter((id) => id === "running")).toHaveLength(1)
+    const proposed = region("running")
+    expect(within(proposed).getAllByRole("button", { name: "Keep" })).toHaveLength(2)
+    expect(proposed.textContent).toContain("Proposed by you · removes this")
+    expect(proposed.textContent).toContain("Proposed by tidal-wren · adds this")
+    const drops = within(proposed).getAllByRole("button", { name: "Drop" })
+    expect(drops).toHaveLength(2)
+    fireEvent.click(drops[0]!)
+    expect(acts).toEqual([{ kind: "drop", tendy: HOME, proposal: "proposal-1" }])
+  })
+
+  test("a removed region is dimmed only once every proposal on it is kept", () => {
+    drawn(
+      proposing(HOME_BOARD, "running", [
+        { id: "proposal-1", change: "add", by: "tidal-wren" },
+        { id: "proposal-2", change: "remove", by: "you" },
+      ]),
+    )
+    const leaving = () => region("running").querySelector("[data-leaving]")
+
+    expect(leaving()).toBeNull()
+    fireEvent.click(within(region("running")).getAllByRole("button", { name: "Keep" })[1]!)
+    expect(leaving()).toBeNull()
+    fireEvent.click(within(region("running")).getByRole("button", { name: "Keep" }))
+    expect(leaving()).not.toBeNull()
+  })
+
+  test("a locked board says nothing about its layout; one with changes counts them in a strip over the board, beside Discard and Lock layout, each with a glyph and each sending its act", () => {
+    const locked = drawn(HOME_BOARD)
+    expect(document.querySelector("[data-layout]")).toBeNull()
+    expect(locked.view.queryByText(/layout/)).toBeNull()
+    locked.view.unmount()
+
+    const one = drawn(proposing(HOME_BOARD, "running", [{ id: "proposal-1", change: "remove", by: "you" }]))
+    expect(within(document.querySelector('[data-layout="changes"]') as HTMLElement).getByText("1 change to this layout")).toBeDefined()
+    one.view.unmount()
+
+    const { acts } = drawn({
+      ...proposing(HOME_BOARD, "running", [{ id: "proposal-1", change: "remove", by: "you" }]),
+      layout: { kind: "changes", count: 2 },
+    })
+    const strip = document.querySelector('[data-layout="changes"]') as HTMLElement
+    expect(strip.closest("[data-region]")).toBeNull()
+    expect(within(strip).getByText("2 changes to this layout")).toBeDefined()
+    const discard = within(strip).getByRole("button", { name: "Discard" })
+    const lock = within(strip).getByRole("button", { name: "Lock layout" })
+    expect([discard, lock].every((press) => press.querySelector("svg") !== null)).toBe(true)
+
+    fireEvent.click(lock)
+    fireEvent.click(discard)
+    expect(acts).toEqual([
+      { kind: "lock", tendy: HOME },
+      { kind: "discard", tendy: HOME },
+    ])
   })
 })

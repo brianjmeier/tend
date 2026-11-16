@@ -2,10 +2,10 @@ import { Popover } from "@base-ui/react/popover"
 import { Component, useContext, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
-import type { Acts, Board, BoardRegion, FloatingTendy, SourceView, Talk } from "../../../../packages/view/src/index"
+import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, Press } from "../kit/primitives"
+import { FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
@@ -59,6 +59,44 @@ function RegionBody({ region, view }: { readonly region: Region; readonly view: 
     <RegionBoundary name={name}>
       <Render title={region.title} view={view.view} />
     </RegionBoundary>
+  )
+}
+
+const CHANGE_WORDS: Readonly<Record<ProposalView["change"], string>> = { add: "adds this", move: "moves this here", remove: "removes this" }
+
+function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalView; readonly kept: boolean; readonly keep: () => void; readonly drop: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-proposal={proposal.id}>
+      <span className="mr-2 min-w-0 text-meta text-muted">
+        {kept ? "Kept · " : ""}Proposed by {proposal.by} · {CHANGE_WORDS[proposal.change]}
+      </span>
+      {kept ? null : (
+        <Press kind="quiet" icon="check" onClick={keep}>
+          Keep
+        </Press>
+      )}
+      <Press kind="ghost" icon="x" onClick={drop}>
+        Drop
+      </Press>
+    </div>
+  )
+}
+
+function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly count: number; readonly act: Acts }) {
+  return (
+    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-amber-wash pl-4 pr-[6px]" data-layout="changes">
+      <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-amber">
+        <StateDot state="needs" size={6} className="" />
+        {`${count} ${count === 1 ? "change" : "changes"} to this layout`}
+      </span>
+      <span className="flex-1" />
+      <Press kind="ghost" icon="undo" onClick={() => void act({ kind: "discard", tendy: of })}>
+        Discard
+      </Press>
+      <Press kind="primary" icon="check" onClick={() => void act({ kind: "lock", tendy: of })}>
+        Lock layout
+      </Press>
+    </div>
   )
 }
 
@@ -253,26 +291,47 @@ const PADDING: Readonly<Partial<Record<ComponentName, string>>> = { "tendy-heade
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
 export function GardenBoard({ board, onAct, seat, onSeat }: { readonly board: Board; readonly onAct: Acts; readonly seat: Seat | null; readonly onSeat: (seat: Seat) => void }) {
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const lastStart = Math.max(1, ...board.regions.map(({ region }) => region.area.row))
   return (
     <Acting.Provider value={onAct}>
       <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper-deep" data-board={board.id}>
+        {board.layout.kind === "changes" ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
         <div className="min-h-0 flex-1 overflow-auto p-2">
           <div className="grid min-h-full grid-cols-12 gap-2" style={{ gridTemplateRows: rowsOf(lastStart) }}>
-            {board.regions.map(({ region, view }) => (
-              <section
-                key={region.id}
-                data-region={region.id}
-                data-component={region.component}
-                className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", FILLS.has(region.component) ? "" : "self-start")}
-                style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
-              >
-                <div className={cx("flex min-h-0 min-w-0 flex-1 flex-col", region.component === "canvas" && view !== null ? "" : (PADDING[region.component] ?? "px-4 py-3"))}>
-                  <RegionBody region={region} view={view} />
-                </div>
-              </section>
-            ))}
+            {board.regions.map(({ region, view, proposals }) => {
+              const leaving = proposals.at(-1)?.change === "remove" && proposals.every((proposal) => kept.has(proposal.id))
+              return (
+                <section
+                  key={region.id}
+                  data-region={region.id}
+                  data-component={region.component}
+                  className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", FILLS.has(region.component) ? "" : "self-start")}
+                  style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
+                >
+                  {proposals.length === 0 ? null : (
+                    <div className="flex flex-none flex-col gap-1 border-b border-line bg-accent-wash py-[6px] pl-4 pr-[6px]" data-proposals="">
+                      {proposals.map((proposal) => (
+                        <Proposed
+                          key={proposal.id}
+                          proposal={proposal}
+                          kept={kept.has(proposal.id)}
+                          keep={() => setKept(new Set([...kept, proposal.id]))}
+                          drop={() => void onAct({ kind: "drop", tendy: board.of, proposal: proposal.id })}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <div
+                    data-leaving={leaving ? "" : undefined}
+                    className={cx("flex min-h-0 min-w-0 flex-1 flex-col", region.component === "canvas" && view !== null ? "" : (PADDING[region.component] ?? "px-4 py-3"), leaving && "opacity-60")}
+                  >
+                    <RegionBody region={region} view={view} />
+                  </div>
+                </section>
+              )
+            })}
           </div>
         </div>
         <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={seat ?? restingSeat(board.regions)} onSeat={onSeat} />
