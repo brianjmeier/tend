@@ -120,10 +120,6 @@ describe("the acceptance harness, composing the real daemon on the fake world", 
     ])
   })
 
-  test("refuses two daemons in words until a far Tendy's call reaches it through Home", async () => {
-    await expect(Daemons.two(composedHarness)).rejects.toThrow("the acceptance harness composes only Home's daemon on local")
-  })
-
   test("speaks for a Tendy with the credential of its latest run", () =>
     onOne(async (daemons) => {
       const home = daemons.daemon(0)

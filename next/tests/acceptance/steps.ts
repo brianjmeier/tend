@@ -1,5 +1,6 @@
 import { RoleId, startedBy, type Answer, type Hand, type Json, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
+import type { ManualClock } from "../../packages/world/src/fake"
 import type { Daemon, Daemons } from "./harness"
 
 export const PERSON: Hand = { kind: "person" }
@@ -16,15 +17,19 @@ const flushed = async (): Promise<void> => {
   for (let flush = 0; flush < FLUSHES; flush += 1) await Promise.resolve()
 }
 
-export const eventually = async <T>(daemons: Daemons, read: () => Promise<T>, holds: (value: T) => boolean): Promise<T> => {
+export const driven = async <T>(clock: ManualClock, read: () => Promise<T>, holds: (value: T) => boolean): Promise<T> => {
   let value = await read()
   for (let step = 0; step < STEPS && !holds(value); step += 1) {
     await flushed()
-    daemons.clock().advance(STEP_MS)
+    clock.advance(STEP_MS)
     value = await read()
   }
   return value
 }
+
+export const DRIVEN_MS = STEP_MS * STEPS
+
+export const eventually = <T>(daemons: Daemons, read: () => Promise<T>, holds: (value: T) => boolean): Promise<T> => driven(daemons.clock(), read, holds)
 
 export const homeTendy = async (daemon: Daemon): Promise<TendyId> => {
   const home = (await daemon.call("tendies.list", {}, PERSON)).find((tendy) => tendy.parent === null)

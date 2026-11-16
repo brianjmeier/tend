@@ -1,10 +1,35 @@
 import { expect } from "bun:test"
 
+import type { TendyId } from "../../../packages/protocol/src/index"
 import { prompt } from "../../../packages/programs/src/index"
+import type { Daemons } from "../harness"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, eventually, homeTendy, start, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, start, transcript } from "../steps"
 
 const WORDS = "Run the checkout tests on the devbox."
+
+export const aBuilderOnTheDevbox = async (daemons: Daemons): Promise<TendyId> => {
+  const home = daemons.daemon(0)
+  const devbox = daemons.machine(1)
+  const there = daemons.program(1)
+  there.play([{ kind: "say", text: "Building on the devbox." }])
+  there.play([{ kind: "say", text: "The checkout tests pass." }])
+
+  const builder = await start(home, await homeTendy(home), "builder", "Make the checkout page load faster.", devbox, PERSON)
+  await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Building on the devbox."))
+  expect(daemons.program(0).launches()).toHaveLength(0)
+  expect(there.launches()).toHaveLength(1)
+
+  expect(await home.call("tendies.say", { tendy: builder, words: WORDS }, PERSON)).toMatchObject({ kind: "done" })
+  const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "The checkout tests pass."))
+  expect(agentSaid(rows, "The checkout tests pass.")).toBe(true)
+  expect(there.deliveries()).toContainEqual(prompt(WORDS))
+  expect(daemons.program(0).deliveries()).toHaveLength(0)
+
+  expect(await callAs(daemons.daemon(1), builder, "shelf.peek", {})).toMatchObject({ kind: "done" })
+  expect((await home.data()).tendies.find((tendy) => tendy.id === builder)?.machine).toBe(devbox)
+  return builder
+}
 
 export const onASecondMachine: Scenario = {
   name: "on-a-second-machine",
@@ -26,28 +51,17 @@ export const onASecondMachine: Scenario = {
     "conversations/turns",
     "gardens/gardens",
   ],
-  waitsFor: ["a far Tendy's call reaching it through Home: tools.call runs only on the daemon whose run holds the credential", "a second daemon in the acceptance harness"],
+  waitsFor: ["the far daemon passing a Tendy's call to Home"],
   daemons: "two",
   run: async (daemons) => {
-    const mac = daemons.daemon(0)
-    const devbox = daemons.machine(1)
-    const there = daemons.program(1)
-    there.play([{ kind: "say", text: "Building on the devbox." }])
-    there.play([{ kind: "say", text: "The checkout tests pass." }])
+    const home = daemons.daemon(0)
+    const builder = await aBuilderOnTheDevbox(daemons)
+    daemons.program(0).play([{ kind: "say", text: "Building at Home." }])
+    const atHome = await start(home, await homeTendy(home), "builder", "Look at the shelf.", daemons.machine(0), PERSON)
+    await eventually(daemons, () => transcript(home, atHome), (rows) => agentSaid(rows, "Building at Home."))
 
-    const builder = await start(mac, await homeTendy(mac), "builder", "Make the checkout page load faster.", devbox, PERSON)
-    await eventually(daemons, () => transcript(mac, builder), (rows) => agentSaid(rows, "Building on the devbox."))
-    expect(daemons.program(0).launches()).toHaveLength(0)
-    expect(there.launches()).toHaveLength(1)
-
-    expect(await mac.call("tendies.say", { tendy: builder, words: WORDS }, PERSON)).toMatchObject({ kind: "done" })
-    const rows = await eventually(daemons, () => transcript(mac, builder), (now) => agentSaid(now, "The checkout tests pass."))
-    expect(agentSaid(rows, "The checkout tests pass.")).toBe(true)
-    expect(there.deliveries()).toContainEqual(prompt(WORDS))
-    expect(daemons.program(0).deliveries()).toHaveLength(0)
-
-    expect(await callAs(daemons.daemon(1), builder, "shelf.peek", {})).toMatchObject({ kind: "done" })
-    expect(await callAs(mac, builder, "shelf.peek", {})).toMatchObject({ kind: "done" })
-    expect((await mac.data()).tendies.find((tendy) => tendy.id === builder)?.machine).toBe(devbox)
+    expect(doneWith(await callAs(daemons.daemon(1), builder, "shelf.put", { item: "jam" }), "items")).toEqual(["jam"])
+    expect(doneWith(await callAs(home, atHome, "shelf.peek", {}), "items")).toEqual(["jam"])
+    expect(await daemons.daemon(1).parts()).not.toContain("tools/shelf")
   },
 }

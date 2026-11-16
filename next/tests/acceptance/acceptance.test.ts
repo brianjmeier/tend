@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { CODE_FILES, CODE_FOLDER, type Daemon, type Fakes, type Harness } from "./harness"
+import { composedHarness } from "./daemon"
+import { CODE_FILES, CODE_FOLDER, Daemons, type Daemon, type Fakes, type Harness } from "./harness"
 import { everyModule, type ModuleId } from "./modules"
 import { arm, titleOf, type Scenario } from "./scenario"
 import { SCENARIOS } from "./scenarios/index"
+import { aBuilderOnTheDevbox } from "./scenarios/on-a-second-machine"
+import { PERSON, eventually } from "./steps"
 import { harness, WIRED } from "./wired"
 
 describe("the acceptance run", () => {
@@ -23,6 +26,7 @@ const tinyDaemon = (fakes: Fakes, seen: Seen): Daemon => ({
   data: async () => {
     throw new Error("the tiny daemon holds no data")
   },
+  parts: async () => [],
   stop: async () => {
     seen.stopped.push(fakes.machine)
   },
@@ -122,6 +126,35 @@ describe("the arming rule", () => {
     if (arming.kind === "armed") await arming.run()
     const onDisk = await Promise.all(CODE_FILES.map((path) => Bun.file(new URL(`./code/${path}`, import.meta.url)).text()))
     expect(texts).toEqual(onDisk)
+  })
+})
+
+const linkOf = async (daemons: Daemons): Promise<string> => (await daemons.daemon(0).call("machines.links", {}, PERSON)).find((one) => one.machine === daemons.machine(1))?.link.kind ?? "unlinked"
+
+describe("the harness's second daemon", () => {
+  test("Home links the devbox's daemon the way a person does: a Builder started from Home runs there, its words come back through Home, and each daemon is reached as itself", async () => {
+    const daemons = await Daemons.two(composedHarness)
+    try {
+      expect(await linkOf(daemons)).toBe("connected")
+      const builder = await aBuilderOnTheDevbox(daemons)
+      const there = await daemons.daemon(1).call("tendies.list", {}, PERSON)
+      expect(there.find((tendy) => tendy.id === builder)?.machine).toBe(daemons.machine(1))
+      expect(await daemons.daemon(0).parts()).not.toEqual(await daemons.daemon(1).parts())
+    } finally {
+      await daemons.stop()
+    }
+  })
+
+  test("the link to the devbox is cut and restored by the harness, on the manual clock", async () => {
+    const daemons = await Daemons.two(composedHarness)
+    try {
+      daemons.cut(1)
+      expect(await eventually(daemons, () => linkOf(daemons), (kind) => kind !== "connected")).not.toBe("connected")
+      daemons.restore(1)
+      expect(await eventually(daemons, () => linkOf(daemons), (kind) => kind === "connected")).toBe("connected")
+    } finally {
+      await daemons.stop()
+    }
   })
 })
 

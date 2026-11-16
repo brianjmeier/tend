@@ -1,18 +1,25 @@
 import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose"
+import { handedLinkCredential, type LinkCredential } from "../../apps/daemon/src/link/index"
+import type { ThisMachine } from "../../apps/daemon/src/machines/here"
 import { TOKEN_VARIABLE } from "../../apps/daemon/src/runs/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
 import { fakeSecretStore } from "../../apps/daemon/src/settings/fake"
-import { HOME_MACHINE, type Hand, type TendyId } from "../../packages/protocol/src/index"
+import type { FarEnd, FarEnds } from "../../packages/pipe/src/index"
+import { HOME_MACHINE, SettingId, type Hand, type TendyId } from "../../packages/protocol/src/index"
 import type { FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
-import type { Serve, World } from "../../packages/world/src/index"
+import type { Install } from "../../packages/world/src/install"
+import type { Output, Serve, Sockets, World } from "../../packages/world/src/index"
 import { filesBuild } from "./build"
-import type { Daemon, Harness } from "./harness"
+import type { Code, Daemon, Fakes, Harness } from "./harness"
+import { DRIVEN_MS, driven, PERSON } from "./steps"
 
 const HELPER = { command: "/acceptance/helper", args: [] }
 const HOLDER = { pid: 1, words: "the acceptance run" }
 const HOME_FOLDER = "/home/person"
 const DATA_STREAM = "/v1/data/stream"
+const FAR_COMMAND = { helper: ["/acceptance/bun", "/acceptance/helper/main.ts"], daemon: ["/acceptance/bun", "/acceptance/daemon/main.ts"], log: "/acceptance/daemon.log" }
+const HANDED = /<<'TEND'\n([0-9a-f]+)\n/
 
 type Kept = { serve: Serve | null }
 
@@ -41,71 +48,174 @@ const errorWords = (text: string): string => {
   }
 }
 
+type Composed = { readonly daemon: Daemon; readonly under: string }
+
+const composedOn = async (world: World, install: Install, fakes: Fakes, code: Code, machine: ThisMachine): Promise<Composed> => {
+  const under = install.dataDir
+  const kept: Kept = { serve: null }
+  const runtime = createDaemonRuntime()
+  const composed = await compose({
+    world: keepingServe(world, `${under}/tend.sock`, kept),
+    runtime,
+    program: fakes.program,
+    helper: HELPER,
+    build: filesBuild(world.files),
+    report: () => {},
+    repo: fakes.repo,
+    worktrees: install.worktrees,
+    holder: HOLDER,
+    machine,
+    under,
+    code: code.folder,
+    home: HOME_FOLDER,
+    system: "macos",
+    models: NO_MODEL_SETTINGS,
+    secrets: fakeSecretStore(),
+  })
+  if (composed.kind === "refused") {
+    await runtime.dispose()
+    throw new Error(`the daemon on ${fakes.machine} did not start: ${composed.why}`)
+  }
+  const app = new TextDecoder().decode(await world.files.read(composed.credential))
+
+  const credentialOf = (as: Hand): string => {
+    if (as.kind === "person") return app
+    if (as.kind === "tendy") {
+      const token = tokenOf(fakes.program, under, as.tendy)
+      if (token === null) throw new Error(`the Tendy ${as.tendy} has no run, so it holds no credential to call with: ${fakes.machine}'s program never launched it`)
+      return token
+    }
+    throw new Error(`nothing serves the ${as.kind} hand: the daemon's callers are the person and its Tendies`)
+  }
+
+  const daemon: Daemon = {
+    call: async (name, input, as) => {
+      const answer = await world.http.send(
+        { method: "POST", url: `http://tend/v1/rpc/${name}`, socket: composed.socket, headers: [bearer(credentialOf(as)), ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(input)) },
+        null,
+      )
+      if (answer.kind !== "response") throw new Error(`${name} was not answered on ${fakes.machine}: ${answer.why}`)
+      const text = new TextDecoder().decode(answer.body)
+      if (answer.status === 401 && as.kind === "tendy") throw new Error(`${name}: the Tendy ${as.tendy} has no live run, so its last run's credential is not held (${errorWords(text)})`)
+      if (answer.status !== 200) throw new Error(`${name} answered ${answer.status}: ${errorWords(text)}`)
+      return JSON.parse(text)
+    },
+    data: async () => {
+      if (kept.serve === null) throw new Error(`the daemon on ${fakes.machine} never listened on its socket`)
+      const served = await kept.serve({ method: "GET", path: DATA_STREAM, headers: [bearer(app)], body: new Uint8Array(), signal: new AbortController().signal })
+      if (served.kind !== "lines") throw new Error(`the data stream answered ${served.status}: ${errorWords(new TextDecoder().decode(served.body))}`)
+      const lines = served.lines[Symbol.asyncIterator]()
+      const first = await lines.next()
+      await lines.return?.()
+      if (first.done === true) throw new Error("the data stream ended before its first line")
+      return (JSON.parse(new TextDecoder().decode(first.value)) as { readonly data: Data }).data
+    },
+    parts: async () => {
+      const index = JSON.parse(new TextDecoder().decode(await world.files.read(`${under}/state/state.json`))) as { readonly parts: Readonly<Record<string, string>> }
+      return Object.keys(index.parts).sort()
+    },
+    stop: () => runtime.dispose(),
+  }
+  return { daemon, under }
+}
+
+const pumped = async (from: ReadableStream<Uint8Array>, write: (bytes: Uint8Array) => Promise<boolean>, end: () => Promise<void>): Promise<void> => {
+  try {
+    for await (const bytes of from) {
+      if (!(await write(bytes))) break
+    }
+  } finally {
+    await end()
+  }
+}
+
+const joined = async (end: FarEnd, sockets: Sockets, socket: string): Promise<void> => {
+  const dialed = await sockets.dial(socket)
+  if (dialed.kind !== "dialed") {
+    await end.channel.outgoing.close()
+    return
+  }
+  const { wire } = dialed
+  await wire.write(new TextEncoder().encode(`${end.lane}\n`))
+  await Promise.all([
+    pumped(end.channel.incoming, (bytes) => wire.write(bytes), () => wire.end()),
+    pumped(wire.incoming, async (bytes) => (await end.channel.outgoing.send(bytes)).kind === "sent", () => end.channel.outgoing.close()),
+  ])
+}
+
+const bridged = async (ends: FarEnds, sockets: Sockets, socket: string, life: AbortSignal): Promise<void> => {
+  const reader = ends.getReader()
+  life.addEventListener("abort", () => void reader.cancel(), { once: true })
+  let next = await reader.read()
+  while (!next.done) {
+    void joined(next.value, sockets, socket)
+    next = await reader.read()
+  }
+}
+
+const SHELL_DONE: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
+
+const shellRefused = (why: string): Output => ({ exit: { kind: "code", code: 1 }, stdout: new Uint8Array(), stderr: new TextEncoder().encode(why) })
+
+type Far = { readonly kind: "not-started" } | { readonly kind: "starting"; readonly started: Promise<Composed> }
+
+const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Daemon => {
+  const life = new AbortController()
+  let far: Far = { kind: "not-started" }
+  const startOn = (credential: LinkCredential): Promise<Composed> =>
+    composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {} }).then((composed) => {
+      void bridged(fakes.pipe.serve(fakes.machine), world.sockets, `${composed.under}/link.sock`, life.signal)
+      return composed
+    })
+  fakes.pipe.shell(fakes.machine, (script) => {
+    const handed = handedLinkCredential(HANDED.exec(new TextDecoder().decode(script))?.[1] ?? "")
+    if (handed === null) return shellRefused(`the start script handed ${fakes.machine} no link credential on its input`)
+    if (far.kind === "not-started") far = { kind: "starting", started: startOn(handed) }
+    return SHELL_DONE
+  })
+  const started = (): Promise<Daemon> => {
+    if (far.kind === "not-started") throw new Error(`${fakes.machine}'s daemon was never started: Home never ran its start over the pipe`)
+    return far.started.then((composed) => composed.daemon)
+  }
+  return {
+    call: async (name, input, as) => (await started()).call(name, input, as),
+    data: async () => (await started()).data(),
+    parts: async () => (await started()).parts(),
+    stop: async () => {
+      life.abort()
+      if (far.kind === "starting") await (await far.started).daemon.stop()
+    },
+  }
+}
+
+const linkedFrom = async (home: Daemon, fakes: Fakes): Promise<void> => {
+  const gardener = (await home.call("tendies.list", {}, PERSON)).find((tendy) => tendy.parent === null)
+  if (gardener === undefined) throw new Error("Home's Tendy was never planted, so nothing can write machines.linked")
+  const linked = await home.call("settings.write", { tendy: gardener.id, id: SettingId.spelled("machines.linked"), path: [], value: Object.fromEntries(fakes.reaches.map((machine) => [machine, String(machine)])) }, PERSON)
+  if (linked.kind !== "done") throw new Error(`Home refused machines.linked: ${linked.kind === "refused" ? linked.refusal.why : linked.kind}`)
+  const notConnected = (links: readonly { readonly machine: string; readonly link: { readonly kind: string } }[]): readonly string[] =>
+    fakes.reaches.filter((machine) => links.find((one) => one.machine === machine)?.link.kind !== "connected").map(String)
+  const links = await driven(fakes.clock, () => home.call("machines.links", {}, PERSON), (now) => notConnected(now).length === 0)
+  const waiting = notConnected(links)
+  if (waiting.length > 0) throw new Error(`Home's link to ${waiting.join(", ")} was not connected after ${DRIVEN_MS / 1000} s on the clock: it waited for the daemon there to start and answer on its link socket`)
+}
+
+const homeOf = async (world: World, install: Install, fakes: Fakes, code: Code): Promise<Daemon> => {
+  if (fakes.reaches.length === 0) return (await composedOn(world, install, fakes, code, { kind: "home", far: { kind: "not-told" } })).daemon
+  const { daemon } = await composedOn(world, install, fakes, code, { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => fakes.pipe } })
+  try {
+    await linkedFrom(daemon, fakes)
+  } catch (error) {
+    await daemon.stop()
+    throw error
+  }
+  return daemon
+}
+
 export const composedHarness: Harness = {
   compose: async (world, install, fakes, code) => {
-    if (fakes.machine !== HOME_MACHINE || fakes.reaches.length > 0)
-      throw new Error(`the acceptance harness composes only Home's daemon on ${HOME_MACHINE}: a second machine waits on a far Tendy's call reaching it through Home`)
-    const under = install.dataDir
-    const kept: Kept = { serve: null }
-    const runtime = createDaemonRuntime()
-    const composed = await compose({
-      world: keepingServe(world, `${under}/tend.sock`, kept),
-      runtime,
-      program: fakes.program,
-      helper: HELPER,
-      build: filesBuild(world.files),
-      report: () => {},
-      repo: fakes.repo,
-      worktrees: install.worktrees,
-      holder: HOLDER,
-      machine: { kind: "home", far: { kind: "not-told" } },
-      under,
-      code: code.folder,
-      home: HOME_FOLDER,
-      system: "macos",
-      models: NO_MODEL_SETTINGS,
-      secrets: fakeSecretStore(),
-    })
-    if (composed.kind === "refused") {
-      await runtime.dispose()
-      throw new Error(`the daemon did not start: ${composed.why}`)
-    }
-    const app = new TextDecoder().decode(await world.files.read(composed.credential))
-
-    const credentialOf = (as: Hand): string => {
-      if (as.kind === "person") return app
-      if (as.kind === "tendy") {
-        const token = tokenOf(fakes.program, under, as.tendy)
-        if (token === null) throw new Error(`the Tendy ${as.tendy} has no run, so it holds no credential to call with`)
-        return token
-      }
-      throw new Error(`nothing serves the ${as.kind} hand: the daemon's callers are the person and its Tendies`)
-    }
-
-    const daemon: Daemon = {
-      call: async (name, input, as) => {
-        const answer = await world.http.send(
-          { method: "POST", url: `http://tend/v1/rpc/${name}`, socket: composed.socket, headers: [bearer(credentialOf(as)), ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(input)) },
-          null,
-        )
-        if (answer.kind !== "response") throw new Error(`${name} was not answered: ${answer.why}`)
-        const text = new TextDecoder().decode(answer.body)
-        if (answer.status === 401 && as.kind === "tendy") throw new Error(`${name}: the Tendy ${as.tendy} has no live run, so its last run's credential is not held (${errorWords(text)})`)
-        if (answer.status !== 200) throw new Error(`${name} answered ${answer.status}: ${errorWords(text)}`)
-        return JSON.parse(text)
-      },
-      data: async () => {
-        if (kept.serve === null) throw new Error("the daemon never listened on its socket")
-        const served = await kept.serve({ method: "GET", path: DATA_STREAM, headers: [bearer(app)], body: new Uint8Array(), signal: new AbortController().signal })
-        if (served.kind !== "lines") throw new Error(`the data stream answered ${served.status}: ${errorWords(new TextDecoder().decode(served.body))}`)
-        const lines = served.lines[Symbol.asyncIterator]()
-        const first = await lines.next()
-        await lines.return?.()
-        if (first.done === true) throw new Error("the data stream ended before its first line")
-        return (JSON.parse(new TextDecoder().decode(first.value)) as { readonly data: Data }).data
-      },
-      stop: () => runtime.dispose(),
-    }
-    return daemon
+    if (fakes.machine === HOME_MACHINE) return homeOf(world, install, fakes, code)
+    if (fakes.reaches.length > 0) throw new Error(`${fakes.machine} reaches ${fakes.reaches.join(", ")}, but only Home links other machines`)
+    return farDaemon(world, install, fakes, code)
   },
 }

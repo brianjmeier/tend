@@ -1,6 +1,7 @@
 import type { AnswerOf, Hand, InputOf, ProcedureName } from "../../packages/protocol/src/index"
 import { ProgramName } from "../../packages/protocol/src/index"
 import { fakePipe, type FakePipe } from "../../packages/pipe/src/fake"
+import type { LinkFault } from "../../packages/pipe/src/index"
 import { fakeProgram, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Capabilities } from "../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../packages/repo/src/fake"
@@ -16,6 +17,7 @@ export type Fakes = {
   readonly pipe: FakePipe
   readonly repo: FakeRepo
   readonly reaches: readonly MachineId[]
+  readonly clock: ManualClock
 }
 
 export type Code = { readonly folder: string }
@@ -23,6 +25,7 @@ export type Code = { readonly folder: string }
 export type Daemon = {
   call<N extends ProcedureName>(name: N, input: InputOf<N>, as: Hand): Promise<AnswerOf<N>>
   data(): Promise<Data>
+  parts(): Promise<readonly string[]>
   stop(): Promise<void>
 }
 
@@ -116,9 +119,13 @@ export type Daemons = {
   pipe(): FakePipe
   repo(): FakeRepo
   clock(): ManualClock
+  cut(at: number): void
+  restore(at: number): void
   unplayed(): readonly string[]
   stop(): Promise<void>
 }
+
+const UNREACHABLE: LinkFault = { kind: "unreachable" }
 
 const onClock = (clock: ManualClock): FakeWorld => {
   const own = fakeWorld(FAKE_START)
@@ -139,7 +146,7 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
     const install = installUnder(`/machines/${id}`)
     const program = counted(fakeProgram(PROGRAM, CAN, world.world))
     const reaches = at === 0 ? ids.slice(1) : []
-    const daemon = await harness.compose(world.world, install, { machine: id, program: program.program, pipe, repo, reaches }, CODE)
+    const daemon = await harness.compose(world.world, install, { machine: id, program: program.program, pipe, repo, reaches, clock }, CODE)
     machines.unshift({ id, world, install, program, daemon })
   }
   const machine = (at: number): Machine => {
@@ -155,6 +162,12 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
     pipe: () => pipe,
     repo: () => repo,
     clock: () => clock,
+    cut: (at) => {
+      const id = machine(at).id
+      pipe.refuse(id, UNREACHABLE)
+      pipe.cut(id)
+    },
+    restore: (at) => pipe.admit(machine(at).id),
     unplayed: () => machines.flatMap(unplayedOn),
     stop: async () => {
       for (const each of machines) await each.daemon.stop()
