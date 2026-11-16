@@ -731,6 +731,15 @@ How each slice is checked against what Brian saw:
   then the Tendy that started it, then its siblings). The Reviewer role
   and the PR roles' listeners wait on this and on the three questions
   above it.
+- **Comments on a board's pages.** Mapped on 16 November from the old
+  tree. Five things are Brian's and were put to him that day, with the
+  lean being built in brackets: whether an html page takes comments on
+  its elements when its frame runs no script (no: the page as a whole;
+  a markdown page takes both); where an unsent comment lives (the page
+  only); whether a comment on a question answers it (not built); whether
+  his comment counts as his own typed line for Safety's reviewer (built
+  as no until he rules); whether a Tendy may resolve his threads (yes,
+  the page's own Tendy).
 - **What a Tendy is told after repeated refusals.** After three and five
   refusals the gate tells the Tendy to "ask the person how to proceed".
   A supervisor never asks the person (ruled 15 November), and this line

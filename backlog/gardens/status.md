@@ -46,8 +46,10 @@ you". Step 3 is more than half built. Step 4 has not started.
   can look on a schedule at the Tendies it covers. That was the last
   contract case the daemon left out; it now keeps every suite but the
   one that waits on listeners a Tendy writes itself.
-- **Running now:** one read-only mapper, on how comments on a board's
-  pages worked in the old tree, so the first step-4 slice can be briefed.
+- **Running now:** one builder, on comments on a board's pages: the
+  daemon's and the Tendy's side (the letter a Tendy gets, its reply and
+  resolve, the threads in the page's data). The page's side comes next.
+  It is built on the leans in decisions 16 to 20.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -120,6 +122,32 @@ None stops the work in progress. Each has a lean I am building on.
     first, so the Tendies the caller started, then the Tendy that
     started it, then its siblings. Blocks the Reviewer's findings going
     back to the Builder.
+16. **Comments on an html page: on its elements, or only on the page as
+    a whole?** The new page shows a Tendy's html in a frame that runs no
+    script, so the page cannot tell which element you pressed. The old
+    page ran a small script inside the frame for that. Lean, being
+    built: a markdown page takes comments on its elements; an html page
+    takes them on the page as a whole. The other ways: let the app read
+    inside the frame (the frame then shares the app's origin, with "no
+    scripts" as the only wall), or bring the script back.
+17. **Where a comment you have not sent yet lives.** Lean, being built:
+    in the page only, as the rewrite plan says, so a reload loses an
+    unsent draft and the Mac and the phone do not share one. The old
+    daemon kept drafts. Blocks nothing; changes what the app slice
+    builds.
+18. **Does a comment on a question answer it?** The old app did this:
+    a comment on an ask's block was taken as the answer. The rewrite
+    plan says an answer goes in one press on its card, never with
+    comments, and an ask has no page to comment on now. Lean: put to
+    you; not built either way.
+19. **Does your comment count as your own words for Safety?** Today
+    Safety's reviewer may rest an allow only on a line you typed. The
+    old Safety also read an approval you gave in a board comment. Lean:
+    yes, shown to the reviewer as "comment on page X". Built for now as
+    no: a comment never counts until you rule.
+20. **May a Tendy resolve your comment threads?** The old tree let the
+    agent resolve. Lean, being built: yes, the page's own Tendy and you,
+    and either can reopen.
 
 ## Ruled on 15 November, to build
 
@@ -282,7 +310,9 @@ part built, `[ ]` is not started.
 
 ### Step 4: comments, boot, and the real run
 
-- [ ] Comments on a board's pages (threads, reply, resolve)
+- [~] Comments on a board's pages (threads, reply, resolve): mapped
+      from the old tree; the daemon's side is being built, the page's
+      side is next
 - [ ] Boot, handover and diagnostics
 - [x] A far Tendy's call through Home, and two daemons in the harness
 - [ ] What needs a far Tendy's own machine from Home: push and squash,
