@@ -3,7 +3,7 @@ import { refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { MachineId } from "../../../../packages/world/src/index"
-import type { Answer as Served, Forwarded, HomeServes, ToHome } from "../link/index"
+import type { Answer as Served, HomeServes, MachineFault, ToHome } from "../link/index"
 import type { Listed } from "../registry/index"
 
 export const FAR_CALL = "tools.call"
@@ -50,18 +50,16 @@ export const homeServes = (roster: () => Roster, here: TendyCalls): HomeServes =
   [FAR_TOOLS]: servedAs(json, roster, async (entry) => (await here.tools(entry.id)) as unknown as Json, () => []),
 })
 
-const faultWords = (forwarded: Extract<Forwarded, { readonly kind: "fault" }>): string => {
-  const { reason, waitMs } = forwarded.fault
-  return waitMs === null ? reason : `${reason}, and it is tried again in ${Math.ceil(waitMs / 1000)} s`
-}
+const faultWords = ({ reason, waitMs }: MachineFault): string => (waitMs === null ? reason : `${reason}, and Home tries this machine again in ${Math.ceil(waitMs / 1000)} s`)
 
-type Heard<T> = { readonly kind: "heard"; readonly value: T } | { readonly kind: "not-heard"; readonly why: string }
+type Heard<T> = { readonly kind: "heard"; readonly value: T } | { readonly kind: "not-sent"; readonly why: string } | { readonly kind: "unanswered"; readonly why: string }
 
 const heardFrom = async <T>(home: ToHome, procedure: string, input: Json, answer: Decoder<T>, signal: AbortSignal | null): Promise<Heard<T>> => {
   const sent = await home.request(procedure, input, signal)
-  if (sent.kind === "fault") return { kind: "not-heard", why: faultWords(sent) }
+  if (sent.kind === "fault") return { kind: "not-sent", why: faultWords(sent.fault) }
+  if (sent.kind === "unanswered") return { kind: "unanswered", why: faultWords(sent.fault) }
   const read = decodeWith(answer, sent.value)
-  return read.kind === "decoded" ? { kind: "heard", value: read.value } : { kind: "not-heard", why: `Home answered ${procedure} with something this machine does not read: ${read.why}` }
+  return read.kind === "decoded" ? { kind: "heard", value: read.value } : { kind: "unanswered", why: `Home answered ${procedure} with something this machine does not read: ${read.why}` }
 }
 
 export const toHome = (home: ToHome): TendyCalls => {
@@ -69,7 +67,8 @@ export const toHome = (home: ToHome): TendyCalls => {
   return {
     call: async (tendy, call, signal) => {
       const heard = await heardFrom(home, FAR_CALL, { tendy, ask: call } as unknown as Json, PROCEDURES["tools.call"].answer, signal)
-      return heard.kind === "heard" ? heard.value : refused("unreachable", `${call.call} did not run: ${heard.why}`)
+      if (heard.kind === "heard") return heard.value
+      return refused("unreachable", heard.kind === "not-sent" ? `${call.call} did not run: ${heard.why}` : `${call.call} was sent to Home and its answer did not come back, so it may have run: ${heard.why}`)
     },
     judge: async (tendy, call, signal) => {
       const heard = await heardFrom(home, FAR_JUDGE, { tendy, ask: call } as unknown as Json, PROCEDURES["gate.judge"].answer, signal)
@@ -77,7 +76,7 @@ export const toHome = (home: ToHome): TendyCalls => {
     },
     tools: async (tendy) => {
       const heard = await heardFrom(home, FAR_TOOLS, { tendy, ask: null }, listed, null)
-      if (heard.kind === "not-heard") return lastTools.get(tendy) ?? []
+      if (heard.kind !== "heard") return lastTools.get(tendy) ?? []
       lastTools.set(tendy, heard.value)
       return heard.value
     },

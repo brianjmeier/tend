@@ -119,15 +119,42 @@ describe("a Tendy's call while Home cannot be reached", () => {
     return made
   }
 
-  test("a call and a command answer that Home is unreachable and when it is tried again, never as a supervisor's refusal; the list of tools is the last Home sent", async () => {
+  test("a call and a command answer that Home is unreachable and when Home tries again, never as a supervisor's refusal; the list of tools is the last Home sent", async () => {
     const { far, ran, life, clock } = await cutFor(20_000)
     const since = new Date(clock.now() - 20_000).toISOString()
     const answer: Answer = await far.call(ON_DEVBOX.id, call, life.signal)
     const judged = await far.judge(ON_DEVBOX.id, COMMAND, life.signal)
-    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `shelf.put did not run: Home is unreachable: it has not reached this machine since ${since}, and it is tried again in 11 s` } })
-    expect(judged).toEqual({ kind: "refuse", reason: `Bash did not run: Home is unreachable: it has not reached this machine since ${since}, and it is tried again in 11 s` })
+    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `shelf.put did not run: Home is unreachable: it has not reached this machine since ${since}, and Home tries this machine again in 11 s` } })
+    expect(judged).toEqual({ kind: "refuse", reason: `Bash did not run: Home is unreachable: it has not reached this machine since ${since}, and Home tries this machine again in 11 s` })
     expect(await far.tools(ON_DEVBOX.id)).toEqual(SHELF)
     expect(ran).toEqual([])
+    life.abort()
+  })
+})
+
+describe("a call Home took before it was lost", () => {
+  test("answers that it was sent and may have run, and never that it did not run", async () => {
+    const clock = manualClock(FAKE_START)
+    const pipe = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(23n) })
+    const life = new AbortController()
+    const ran: Ran[] = []
+    const held = Promise.withResolvers<void>()
+    const links = linksServing(credential, homeServes(() => ({ entries: [ON_DEVBOX] }), homeRuns(ran, held.promise)), { clock, ids: seqIds() }, report, life.signal)
+    const far = toHome(farLink(pipe.serve(devbox), home, credential, servesNothing, { clock, ids: seqIds() }, report, life.signal))
+    links.add(devbox, pipe)
+    await settle()
+    const answer = far.call(ON_DEVBOX.id, call, life.signal)
+    await settle()
+    links.remove(devbox)
+    await settle()
+    clock.advance(20_000)
+    await settle()
+    const heard = await answer
+    expect(heard.kind === "refused" ? heard.refusal.kind : heard.kind).toEqual({ kind: "unreachable" })
+    expect(heard.kind === "refused" ? heard.refusal.why : heard.kind).toMatch(/^shelf\.put was sent to Home and its answer did not come back, so it may have run: Home is unreachable: it has not reached this machine since .+, and Home tries this machine again in \d+ s$/)
+    expect(ran).toEqual([{ as: ON_DEVBOX.id, what: "shelf.put" }])
+    held.resolve()
     life.abort()
   })
 })

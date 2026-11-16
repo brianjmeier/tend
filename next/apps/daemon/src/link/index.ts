@@ -38,7 +38,9 @@ export type HomeProcedure = (from: MachineId, input: Json, signal: AbortSignal) 
 
 export type HomeServes = Readonly<Record<string, HomeProcedure>>
 
-export type ToHome = { request(procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> }
+export type FromHome = Forwarded | { readonly kind: "unanswered"; readonly fault: MachineFault }
+
+export type ToHome = { request(procedure: string, input: Json, signal: AbortSignal | null): Promise<FromHome> }
 
 export type FarLink = ToHome & { readonly served: Promise<void> }
 
@@ -651,9 +653,9 @@ type Running =
   | { readonly kind: "running"; readonly waiting: Set<Outgoing>; readonly stop: AbortController }
   | { readonly kind: "done"; readonly line: Uint8Array }
 
-type Upward = { readonly procedure: string; readonly line: Uint8Array; readonly large: boolean; readonly settle: (answer: Forwarded) => void }
+type Upward = { readonly procedure: string; readonly line: Uint8Array; readonly large: boolean; readonly settle: (answer: FromHome) => void }
 
-type Answering = { readonly served: Promise<void>; request(id: string, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> }
+type Answering = { readonly served: Promise<void>; request(id: string, procedure: string, input: Json, signal: AbortSignal | null): Promise<FromHome> }
 
 const nextTryAfter = (lostAt: number, now: number): number => {
   let at = lostAt
@@ -671,27 +673,32 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const lanes = new Set<Promise<void>>()
   const machineHand: Hand = { kind: "machine", machine: from }
   const upward = new Map<string, Upward>()
+  const sentUp = new Set<string>()
   const unsentCancels: string[] = []
   const stoppedWhy = "the link from Home was stopped"
   let control: Outgoing | null = null
   let lostAt = clock.now()
   let gone: unknown = null
 
-  const upFault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine: from, procedure, reason, waitMs } })
+  const upFault = (procedure: string, reason: string, waitMs: number | null): Extract<Forwarded, { readonly kind: "fault" }> => ({ kind: "fault", fault: { machine: from, procedure, reason, waitMs } })
 
-  const unreachable = (procedure: string): Forwarded => upFault(procedure, `Home is unreachable: it has not reached this machine since ${stamp(lostAt)}`, nextTryAfter(lostAt, clock.now()) - clock.now())
+  const unreachable = (procedure: string): Extract<Forwarded, { readonly kind: "fault" }> =>
+    upFault(procedure, `Home is unreachable: it has not reached this machine since ${stamp(lostAt)}`, nextTryAfter(lostAt, clock.now()) - clock.now())
 
-  const faultUpward = (answer: (procedure: string) => Forwarded): void => {
-    const waiting = [...upward.values()]
+  const faultUpward = (answer: (procedure: string) => Extract<Forwarded, { readonly kind: "fault" }>): void => {
+    const waiting = [...upward]
     upward.clear()
-    for (const call of waiting) call.settle(answer(call.procedure))
+    for (const [id, call] of waiting) call.settle(sentUp.has(id) ? { kind: "unanswered", fault: answer(call.procedure).fault } : answer(call.procedure))
   }
 
   const sendUp = (bytes: Uint8Array): void => {
     if (control !== null) void control.send(bytes).catch(owned(report, `a call to Home could not be sent`))
   }
 
-  const announce = (id: string, call: Upward): void => sendUp(call.large ? encoded({ kind: "bulk", id }) : call.line)
+  const announce = (id: string, call: Upward): void => {
+    if (control !== null) sentUp.add(id)
+    sendUp(call.large ? encoded({ kind: "bulk", id }) : call.line)
+  }
 
   const disarmGone = (): void => {
     if (gone !== null) clock.clearTimeout(gone)
@@ -733,14 +740,15 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     return true
   }
 
-  const request = (id: string, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> => {
+  const request = (id: string, procedure: string, input: Json, signal: AbortSignal | null): Promise<FromHome> => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
     if (life.aborted) return Promise.resolve(upFault(procedure, stoppedWhy, null))
     if (control === null && clock.now() >= lostAt + PING_WAIT_MS) return Promise.resolve(unreachable(procedure))
     const line = encoded({ kind: "call", id, procedure, input })
-    return new Promise<Forwarded>((resolve, reject) => {
+    return new Promise<FromHome>((resolve, reject) => {
       const onAbort = (): void => {
         if (!upward.delete(id)) return
+        sentUp.delete(id)
         if (control !== null) sendUp(encoded({ kind: "cancel", id }))
         else unsentCancels.push(id)
         reject(signal?.reason)
@@ -751,6 +759,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
         large: line.length >= BULK_AT,
         settle: (answer) => {
           signal?.removeEventListener("abort", onAbort)
+          sentUp.delete(id)
           resolve(answer)
         },
       }

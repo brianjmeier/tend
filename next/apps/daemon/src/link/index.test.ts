@@ -756,6 +756,20 @@ describe("a call from the far side to Home", () => {
     expect(home.heard).toEqual([])
   })
 
+  test("a call Home was sent before it was lost for a ping's wait is answered as unanswered, because Home may have run it", async () => {
+    const { clock, fake, home, toHome } = await upAnd()
+    const asked = toHome.request("write", "the shelf item", null)
+    await settle()
+    fake.refuse(devbox, { kind: "unreachable" })
+    const lost = clock.now()
+    fake.cut(devbox)
+    await settle()
+    home.release("write", null)
+    await pass(clock, PING_WAIT_MS)
+    expect(await asked).toEqual({ kind: "unanswered", fault: { machine: laptop, procedure: "write", reason: unreachableSince(lost), waitMs: 16_000 } })
+    expect(home.written).toEqual(["the shelf item"])
+  })
+
   test("a call resent after a redial runs once at Home", async () => {
     const { fake, pipe, home, toHome } = await upAnd()
     const asked = toHome.request("slow", "once", null)
@@ -795,7 +809,7 @@ describe("a call from the far side to Home", () => {
     await settle()
     life.abort()
     await settle()
-    expect(await running).toEqual(homeFault("slow", "the link from Home was stopped", null))
+    expect(await running).toEqual({ kind: "unanswered", fault: { machine: laptop, procedure: "slow", reason: "the link from Home was stopped", waitMs: null } })
     expect(await waiting).toEqual(homeFault("echo", "the link from Home was stopped", null))
     expect(await toHome.request("echo", null, null)).toEqual(homeFault("echo", "the link from Home was stopped", null))
     expect(home.aborted).toEqual(["slow"])
