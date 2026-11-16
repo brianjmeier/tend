@@ -44,6 +44,7 @@ import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntr
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote, type Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
+import type { Cut, Revived } from "../boot/revive"
 import { boardKey, shownBoard, starterOf, type Place as BoardPlace } from "../boards/index"
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
@@ -108,6 +109,8 @@ export type Tendies = {
   archived(): readonly ArchivedLine[]
   data(): Data
   follow(signal: AbortSignal): Promise<void>
+  cut(): readonly Cut[]
+  revive(tendy: TendyId): Promise<Revived>
 }
 
 export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
@@ -117,6 +120,12 @@ export type Woken = { readonly kind: "awake" } | { readonly kind: "asleep"; read
 export type OpenedTendies = { readonly kind: "opened"; readonly tendies: Tendies } | { readonly kind: "refused"; readonly why: string }
 
 type Routes = { readonly home: Route; readonly on: Route }
+
+type Turn = { readonly kind: "resting" } | { readonly kind: "running"; readonly since: At }
+
+const RESTING: Turn = { kind: "resting" }
+
+export const CONTINUE_WORDS = "Continue the interrupted work."
 
 type Live = {
   readonly kind: "live"
@@ -133,6 +142,7 @@ type Live = {
   readonly supervisors: readonly RoleId[]
   readonly worktree: string | null
   readonly helping: RoleId | null
+  readonly turn: Turn
 }
 
 type Life =
@@ -200,6 +210,7 @@ const current: Decoder<Kept> = union<Kept>({
     supervisors: list(RoleId),
     worktree: nullable(text),
     helping: nullable(RoleId),
+    turn: union<Turn>({ resting: {}, running: { since: atCodec } }),
   },
   ended: {
     id: TendyId,
@@ -316,6 +327,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
       supervisors: gardener.supervisedBy,
       worktree: null,
       helping: null,
+      turn: RESTING,
     }
     await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [home.id] }], [keyOf(home.id), home]]))
     return { kind: "opened", tendies: roster(options, [home], report) }
@@ -334,6 +346,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const relaunching = new Map<TendyId, Promise<Woken>>()
   const ending = new Set<TendyId>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
+  const owed = new Set<TendyId>()
   const home = first.find((record) => record.kind === "live" && record.parent === null)!.id
 
   const alive = (): readonly Live[] => [...order.flatMap((id) => {
@@ -388,12 +401,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await inTurn(async () => {
       const record = records.get(tendy)
       if (record === undefined || record.kind === "ended") return
-      await kept(change(record))
+      const changed = change(record)
+      if (changed !== record) await kept(changed)
     })
   }
 
+  const cutHere = (record: Kept | null): record is Live & { readonly turn: Extract<Turn, { readonly kind: "running" }> } =>
+    record !== null && record.kind === "live" && record.turn.kind === "running" && record.machine === machine
+
   const state = (tendy: TendyId): WorkState => {
-    const now = conversations.of(tendy)?.state() ?? { kind: "idle" }
+    const open = conversations.of(tendy)
+    if (open === null && cutHere(find(tendy))) return { kind: "stoppedByDaemon" }
+    const now = open?.state() ?? { kind: "idle" }
     const asked = now.kind === "idle" ? waiting(tendy) : null
     return asked === null ? now : { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
   }
@@ -475,6 +494,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       supervisors: asked.kind === "here" ? role.supervisedBy : [...new Set(asked.supervisors)],
       worktree: null,
       helping: asked.kind === "here" ? asked.helping : null,
+      turn: RESTING,
     }
     launching.set(entry.id, entry)
     const checkout = await checkedOut(entry, place, notStarted(entry))
@@ -550,7 +570,17 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       home: route.routes.home,
       resume: entry.conversation === null ? null : resumeToken(entry.conversation),
     })
-    return launched.kind === "refused" ? { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` } : { kind: "awake" }
+    if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
+    if (owed.delete(entry.id)) await continued(entry)
+    return { kind: "awake" }
+  }
+
+  const continued = async (entry: Live): Promise<void> => {
+    const conversation = conversations.of(entry.id)
+    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake" })
+    if (delivered !== null && delivered.kind !== "refused") return
+    owed.add(entry.id)
+    report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
   }
 
   const relaunch = (entry: Live): Promise<Woken> => {
@@ -618,7 +648,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(tendy, by)
       const given = entry.worktree === null ? null : await worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
       await forget(tendy)
-      const { kind: _live, worktree: _held, id, name, role, parent, startedAt, ...life } = entry
+      const { kind: _live, worktree: _held, turn: _turn, id, name, role, parent, startedAt, ...life } = entry
       await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life } })
     } catch (error) {
       return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${whyOf(error)})`)
@@ -692,7 +722,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const checkout = await checkedOut(record, place, notRestored(record))
     if (checkout.kind === "refused") return checkout
     const { kind: _kept, why: _why, ...was } = life
-    const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at }
+    const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at, turn: RESTING }
     try {
       await write(back)
     } catch (error) {
@@ -954,8 +984,23 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     for await (const { tendy, event } of conversations.events.subscribe(signal)) {
       if (event.kind === "resumable") inOrder(() => keep(tendy, (was) => ({ ...was, conversation: event.token })))
       if (event.kind === "switched") inOrder(() => keep(tendy, (was) => ({ ...was, routes: was.routes === null ? null : { ...was.routes, on: event.route } })))
+      if (event.kind === "started") {
+        const since = at()
+        inOrder(() => keep(tendy, (was) => ({ ...was, turn: { kind: "running", since } })))
+      }
+      if (event.kind === "ended" || event.kind === "stopped") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: RESTING })))
     }
     await serial
+  }
+
+  const cut = (): readonly Cut[] => alive().filter(cutHere).map((entry) => ({ tendy: entry.id, name: entry.name, since: entry.turn.since }))
+
+  const revive = async (tendy: TendyId): Promise<Revived> => {
+    const entry = find(tendy)
+    if (!cutHere(entry) || ending.has(tendy) || runs.live(tendy) !== null || relaunching.has(tendy)) return { kind: "untouched" }
+    owed.add(tendy)
+    const woken = await relaunch(entry)
+    return woken.kind === "asleep" ? { kind: "refused", why: woken.why } : { kind: "revived" }
   }
 
   const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping })
@@ -1034,5 +1079,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     archived,
     data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [] }),
     follow,
+    cut,
+    revive,
   }
 }

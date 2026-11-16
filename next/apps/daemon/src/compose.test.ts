@@ -3126,3 +3126,104 @@ export default defineTool({
     expect([ended, restored.length, kindOfBody(forgotten.body), part]).toEqual([[], 2, "done", null])
   })
 })
+
+describe("a Tendy cut off mid-turn by a restart carries on", () => {
+  const CONTINUED = "Continue the interrupted work."
+
+  type Restarted = Daemon & { readonly reports: readonly string[] }
+
+  const daemonAt = async (under: string, home: string): Promise<Restarted> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const reports: string[] = []
+    const report = (what: string, error: unknown): void => {
+      reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, reports, stop: () => runtime.dispose() }
+  }
+
+  const stateOf = async (daemon: Daemon, tendy: TendyId): Promise<string> => ((await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as { kind: string }).kind
+
+  const continues = (rows: readonly TranscriptRow[]): readonly TranscriptRow[] => rows.filter((row) => row.kind === "mail" && row.words === CONTINUED)
+
+  const launchedIn = (daemon: Daemon): readonly string[] => daemon.program.launches().map((plan) => plan.cwd.slice(`${daemon.under}/work/`.length))
+
+  const midTurn = async (daemon: Daemon): Promise<{ readonly cut: TendyId; readonly resting: TendyId }> => {
+    const cut = await startBuilder(daemon)
+    const resting = await startBuilder(daemon)
+    daemon.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: cut, words: "build the shelf" })
+    await until(() => stateOf(daemon, cut), (state) => state === "working")
+    return { cut, resting }
+  }
+
+  const turnKept = async (state: string, tendy: TendyId): Promise<string> => {
+    const opened = await openWriter(realWorld(), state, "the compose test", [])
+    if (opened.kind !== "opened") return opened.kind
+    const record = opened.writer.doc().part(partKey(["roster", "tendies", tendy])) as { readonly turn: { readonly kind: string } } | null
+    await opened.writer.close()
+    return record?.turn.kind ?? "missing"
+  }
+
+  const leftAsACrash = async (under: string, tendy: TendyId): Promise<string> => {
+    const crash = await scratch()
+    for (let tries = 0; tries < 500; tries += 1) {
+      await rm(`${crash}/state`, { recursive: true, force: true })
+      await cp(`${under}/state`, `${crash}/state`, { recursive: true, filter: (path) => !path.endsWith("/writer.lock") })
+      if ((await turnKept(`${crash}/state`, tendy)) === "running") return `${crash}/state`
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    throw new Error(`${tendy}'s turn was never kept as running`)
+  }
+
+  test("a second daemon on the folder launches the cut Tendy and tells it once, from Tend, to continue; an idle one is not launched; a third start tells nobody anything", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await daemonAt(under, home)
+    const { cut, resting } = await midTurn(first)
+    await first.stop()
+    const second = await daemonAt(under, home)
+    second.program.play([{ kind: "say", text: "carrying on" }])
+    const rows = await until(() => rowsOf(second, cut), (seen) => seen.some((row) => row.kind === "agent" && row.words === "carrying on"))
+    await until(() => stateOf(second, cut), (state) => state === "idle")
+    const restingState = await stateOf(second, resting)
+    const launched = launchedIn(second)
+    const told = continues(rows)
+    await second.stop()
+    const third = await daemonAt(under, home)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const later = [launchedIn(third), continues(await rowsOf(third, cut)).length, await stateOf(third, cut), third.reports]
+    await third.stop()
+    expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
+    expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED }])
+    expect(later).toEqual([[], 1, "idle", []])
+  })
+
+  test("the crash shape: the state document as it stood mid-turn, put back after the first daemon is gone, is revived the same way", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await daemonAt(under, home)
+    const { cut } = await midTurn(first)
+    const crash = await leftAsACrash(under, cut)
+    await first.stop()
+    await rm(`${under}/state`, { recursive: true, force: true })
+    await cp(crash, `${under}/state`, { recursive: true })
+    const second = await daemonAt(under, home)
+    second.program.play([{ kind: "say", text: "carrying on" }])
+    const rows = await until(() => rowsOf(second, cut), (seen) => seen.some((row) => row.kind === "agent" && row.words === "carrying on"))
+    const launched = launchedIn(second)
+    await second.stop()
+    expect([launched, continues(rows).length, second.reports]).toEqual([[cut], 1, []])
+  })
+
+  test("the daemon's own stop keeps the turn as running on the state document", async () => {
+    const under = await scratch()
+    const first = await daemonAt(under, await scratch())
+    const { cut, resting } = await midTurn(first)
+    await first.stop()
+    expect([await turnKept(`${under}/state`, cut), await turnKept(`${under}/state`, resting)]).toEqual(["running", "resting"])
+  })
+})

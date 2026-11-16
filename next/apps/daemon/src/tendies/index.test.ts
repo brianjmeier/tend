@@ -1767,7 +1767,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     const tendy = await builderUnder(b, b.roster.home)
     await conversed(b, tendy)
     await b.roster.supervise({ tendy, supervisors: [SAFETY] })
-    const { kind: _kind, worktree: _worktree, ...held } = recordOf(b, tendy)
+    const { kind: _kind, worktree: _worktree, turn: _turn, ...held } = recordOf(b, tendy)
     fake.clock.advance(MINUTE)
     const before = b.writer.doc().revision
     await b.roster.end(tendy, PERSON, "the shelf is built")
@@ -2095,7 +2095,7 @@ describe("the person forgets an ended Tendy", () => {
   test("the last looks of its role's and its tools' listeners left under an ended Tendy go in the forget's one write, and another Tendy's stay", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
-    const other = await builderUnder(b, b.roster.home)
+    const other = await unbriefedUnder(b, b.roster.home)
     await endedNow(b, tendy)
     const left = partKey(["listeners", "roles", tendy, "builder", "watch"])
     const leftTool = partKey(["listeners", "tools", tendy, "shelf", "watch"])
@@ -2110,7 +2110,7 @@ describe("the person forgets an ended Tendy", () => {
   test("the hand-offs waiting in an ended Tendy's garden go in the forget's one write, and another garden's stay", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
-    const other = await builderUnder(b, b.roster.home)
+    const other = await unbriefedUnder(b, b.roster.home)
     await endedNow(b, tendy)
     const waiting = (garden: string) => ({ garden, waiting: [] })
     await b.writer.commit(() => new Map([[handoffPart(tendy), waiting(tendy)], [handoffPart(other), waiting(other)]]))
@@ -2123,7 +2123,8 @@ describe("the person forgets an ended Tendy", () => {
   test("only the person forgets, and only an ended Tendy: a live one is told to be ended first, one never seen is unknown, and nothing is written", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)
-    const live = await builderUnder(b, b.roster.home)
+    const live = await unbriefedUnder(b, b.roster.home)
+    await named(b, live)
     await endedNow(b, tendy)
     const before = b.writer.doc().revision
     const answers = [
@@ -2316,5 +2317,223 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await rested(again, tendy)
     await again.stop()
     expect([texts(first), launched, texts(again)]).toEqual([[BRIEF], 0, ["back again"]])
+  })
+})
+
+describe("a turn cut off by a restart", () => {
+  const CONTINUED = "Continue the interrupted work."
+  const turnOf = (b: Bench, tendy: TendyId): Json => recordOf(b, tendy).turn ?? null
+  const texts = (b: Bench): readonly string[] => b.program.deliveries().map((one) => one.text)
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
+  }
+
+  const midTurn = async (fake: FakeWorld, setup: Setup = OPEN): Promise<{ readonly b: Bench; readonly tendy: TendyId }> => {
+    const b = await bench(fake, setup)
+    const tendy = await unbriefedUnder(b, b.roster.home)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await b.roster.say({ tendy, words: "build the shelf" })
+    await working(b.roster, tendy)
+    await until(() => (turnOf(b, tendy) as { kind: string } | null)?.kind === "running")
+    return { b, tendy }
+  }
+
+  test("a Tendy's record says resting until its turn starts, running from when it started, and resting again once the turn ends", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    const tendy = await unbriefedUnder(b, b.roster.home)
+    const before = turnOf(b, tendy)
+    fake.clock.advance(5_000)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await b.roster.say({ tendy, words: "build the shelf" })
+    await until(() => (turnOf(b, tendy) as { kind: string }).kind === "running")
+    const during = turnOf(b, tendy)
+    b.program.report("helper")
+    await rested(b, tendy)
+    await until(() => (turnOf(b, tendy) as { kind: string }).kind === "resting")
+    const after = turnOf(b, tendy)
+    await b.stop()
+    expect([before, during, after]).toEqual([{ kind: "resting" }, { kind: "running", since: new Date(FAKE_START + 5_000).toISOString() }, { kind: "resting" }])
+  })
+
+  test("a stop by a hand clears it at once, while the stopped turn is still winding down, so a restart then does not carry it on", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b, tendy } = await midTurn(fake)
+    b.program.refuseStop("the program is mid-call")
+    await b.roster.stop(tendy, PERSON)
+    await until(() => (turnOf(b, tendy) as { kind: string }).kind === "resting")
+    const seen = [turnOf(b, tendy), b.roster.state(tendy).kind]
+    await b.stop()
+    const again = await bench(fake)
+    const later = [again.roster.cut(), await again.roster.revive(tendy)]
+    await again.stop()
+    expect(seen).toEqual([{ kind: "resting" }, "working"])
+    expect(later).toEqual([[], { kind: "untouched" }])
+  })
+
+  test("a cut Tendy woken by words and up before the revive reaches it is told nothing", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    await first.stop()
+    const again = await bench(fake)
+    again.program.play([{ kind: "say", text: "on the newer words" }, { kind: "agent", name: "helper" }])
+    await again.roster.say({ tendy, words: "the honey first" })
+    await working(again.roster, tendy)
+    const revived = await again.roster.revive(tendy)
+    const seen = [revived, again.program.launches().length, texts(again)]
+    await again.stop()
+    expect(seen).toEqual([{ kind: "untouched" }, 1, ["the honey first"]])
+  })
+
+  test("the daemon's own stop leaves it running; after the restart the Tendy shows stoppedByDaemon and is listed as cut, a resting one is idle and not", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    const resting = await unbriefedUnder(first, first.roster.home)
+    const name = nameIn(first, tendy)
+    await first.stop()
+    const again = await bench(fake)
+    const seen = [turnOf(again, tendy), again.roster.state(tendy), again.roster.lines().find((one) => one.id === tendy)!.state, again.roster.state(resting), again.roster.cut().map((one) => [one.tendy, one.name])]
+    await again.stop()
+    expect(seen).toEqual([{ kind: "running", since: new Date(FAKE_START).toISOString() }, { kind: "stoppedByDaemon" }, { kind: "stoppedByDaemon" }, { kind: "idle" }, [[tendy, name]]])
+  })
+
+  test("a state document left as a crash leaves it, with the turn running and no stop of any kind, reads the same", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    const record = recordOf(first, tendy)
+    await first.stop()
+    const writer = await stateWriter(fake.world)
+    await writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, { ...record, turn: { kind: "running", since: new Date(FAKE_START + 9_000).toISOString() } }]]))
+    await writer.close()
+    const again = await bench(fake)
+    const seen = [again.roster.state(tendy).kind, again.roster.cut().map((one) => [one.tendy, one.since])]
+    await again.stop()
+    expect(seen).toEqual(["stoppedByDaemon", [[tendy, new Date(FAKE_START + 9_000).toISOString()]]])
+  })
+
+  test("a revive launches the cut Tendy on its own conversation and tells it once, in Tend's hand, to continue; once that turn ends nothing is cut", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    const token = first.ran.live(tendy)!.token
+    await first.stop()
+    const again = await bench(fake)
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    const revived = await again.roster.revive(tendy)
+    await rested(again, tendy)
+    await until(() => (turnOf(again, tendy) as { kind: string }).kind === "resting")
+    const rows = await again.rows(tendy)
+    const seen = [revived, again.program.launches().map((plan) => plan.resume), texts(again), rows.slice(-2), again.roster.cut()]
+    await again.stop()
+    const third = await bench(fake)
+    const later = [third.roster.cut(), third.roster.state(tendy), await third.roster.revive(tendy), third.program.launches().length]
+    await third.stop()
+    expect(seen).toEqual([{ kind: "revived" }, [{ kind: "continue", token }], [CONTINUED], [{ kind: "mail", from: { kind: "tend" }, words: CONTINUED }, { kind: "agent", words: "carrying on" }], []])
+    expect(later).toEqual([[], { kind: "idle" }, { kind: "untouched" }, 0])
+  })
+
+  test("a continued turn cut off again by the next restart is cut again, and told again", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    await first.stop()
+    const again = await bench(fake)
+    again.program.play([{ kind: "say", text: "carrying on" }, { kind: "agent", name: "helper" }])
+    await again.roster.revive(tendy)
+    await working(again.roster, tendy)
+    await again.stop()
+    const third = await bench(fake)
+    const revived = await third.roster.revive(tendy)
+    const told = texts(third)
+    await third.stop()
+    expect([revived, told]).toEqual([{ kind: "revived" }, [CONTINUED]])
+  })
+
+  test("a resting Tendy is not launched and is told nothing", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await unbriefedUnder(first, first.roster.home)
+    await named(first, tendy)
+    await first.stop()
+    const again = await bench(fake)
+    const revived = await again.roster.revive(tendy)
+    const seen = [revived, again.program.launches().length, again.roster.cut()]
+    await again.stop()
+    expect(seen).toEqual([{ kind: "untouched" }, 0, []])
+  })
+
+  test("words that reach a cut Tendy before the revive wake it as today, and the revive then tells it nothing", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    await first.stop()
+    const again = await bench(fake)
+    again.program.play([{ kind: "say", text: "on the newer words" }, { kind: "agent", name: "helper" }])
+    const said = again.roster.say({ tendy, words: "the honey first" })
+    const revived = await again.roster.revive(tendy)
+    await said
+    await working(again.roster, tendy)
+    const seen = [revived, again.program.launches().length, texts(again)]
+    await again.stop()
+    expect(seen).toEqual([{ kind: "untouched" }, 1, ["the honey first"]])
+  })
+
+  test("a Tendy whose role is gone is not revived: it stays cut and stoppedByDaemon, says why by name, and is told to continue when it next wakes and launches", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    const name = nameIn(first, tendy)
+    await first.stop()
+    let registry = changed(REGISTRY, BUILDER, () => null)
+    const again = await bench(fake, { ...OPEN, get registry() { return registry } })
+    const revived = await again.roster.revive(tendy)
+    const meanwhile = [again.roster.state(tendy), (turnOf(again, tendy) as { kind: string }).kind, again.program.launches().length]
+    registry = REGISTRY
+    again.program.play([{ kind: "say", text: "carrying on" }])
+    const woken = await again.roster.wake(tendy)
+    await rested(again, tendy)
+    const told = texts(again)
+    await again.stop()
+    expect(revived).toEqual({ kind: "refused", why: `${name} wears the role builder, which is no longer in the code folder` })
+    expect([meanwhile, woken, told]).toEqual([[{ kind: "stoppedByDaemon" }, "running", 0], { kind: "awake" }, [CONTINUED]])
+  })
+
+  test("a Tendy whose launch is refused is not revived, says why by name, and stays cut", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    const name = nameIn(first, tendy)
+    await first.stop()
+    const other = await bench(fake, { ...OPEN, name: ProgramName.spelled("pi") })
+    const revived = await other.roster.revive(tendy)
+    const seen = [revived, other.roster.state(tendy), other.roster.cut().length]
+    await other.stop()
+    expect(seen).toEqual([{ kind: "refused", why: `${name} could not be launched again: this daemon runs only pi, not stand-in` }, { kind: "stoppedByDaemon" }, 1])
+  })
+
+  test("an ended Tendy and a forgotten one are never revived", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b: first, tendy } = await midTurn(fake)
+    await first.stop()
+    const again = await bench(fake)
+    await again.roster.end(tendy, PERSON, "done with it")
+    const ended = [again.roster.cut(), await again.roster.revive(tendy)]
+    await again.roster.forget(tendy, PERSON)
+    const forgotten = [again.roster.cut(), await again.roster.revive(tendy), again.program.launches().length]
+    await again.stop()
+    expect([ended, forgotten]).toEqual([[[], { kind: "untouched" }], [[], { kind: "untouched" }, 0]])
+  })
+
+  test("a Tendy kept as started on another machine is left to the daemon that runs its program", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const devbox = "devbox" as MachineId
+    const first = await bench(fake, { ...OPEN, machine: devbox })
+    const tendy = startedTendy(await first.roster.start({ role: BUILDER, parent: first.roster.home, brief: "", machine: devbox }, PERSON, null))
+    first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await first.roster.say({ tendy, words: "build the shelf" })
+    await until(() => (turnOf(first, tendy) as { kind: string }).kind === "running")
+    await first.stop()
+    const here = await bench(fake)
+    const seen = [here.roster.cut(), await here.roster.revive(tendy), here.program.launches().length]
+    await here.stop()
+    const there = await bench(fake, { ...OPEN, machine: devbox })
+    const cutThere = there.roster.cut().map((one) => one.tendy)
+    await there.stop()
+    expect([seen, cutThere]).toEqual([[[], { kind: "untouched" }, 0], [tendy]])
   })
 })

@@ -10,6 +10,7 @@ import { installForHome, type System } from "../../../packages/world/src/install
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
+import { reviveCut } from "./boot/revive"
 import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import { draws } from "./draws/index"
@@ -561,5 +562,6 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   })
   await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
   asks.resume()
+  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, world.clock, report, signal))
   return { kind: "running", socket, credential }
 }
