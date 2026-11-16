@@ -435,11 +435,15 @@ To build from both:
    `done` went with item 4.
 7. The review loop as the first workflow built from these: a Reviewer
    role, the Builder's listeners, the Fixer taken as a role, a listener
-   on GitHub's checks. **Landed 16 November, but for the last**:
-   `next/roles/reviewer`, and the Builder's declared listeners
-   `review` and `review-back` (`next/roles/builder/index.ts`), with
-   `tendy.startOnce` added for a start a listener may ask twice.
-   Nothing outside `next/roles` knows of the loop.
+   on GitHub's checks. **Landed 16 November**:
+   `next/roles/reviewer`; the Builder's declared listeners `review`
+   and `review-back` (`next/roles/builder/index.ts`); the Fixer's
+   declared listener `owed` (`next/roles/fixer/index.ts`), which asks
+   `pr.owes` for the pull request its own last result names.
+   `tendy.startOnce` was added for a start a listener may ask twice,
+   and a pull request's facts gained its state. Nothing outside
+   `next/roles` knows of the loop. Not built: marking the draft ready
+   when its review approves.
 8. The person names a garden when starting it. A Tendy proposes a name
    for its own garden and the person keeps it or not.
 9. Scenario 2 starts the Reviewer beside the Builder. **Landed 16

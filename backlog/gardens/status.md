@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 19:47. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 19:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,025 pass outside the app,
+- **Tests:** run on what is committed: 3,028 pass outside the app,
   three full runs in a row; 528 in the app, the view and the client
   (two tests went with the "done" state);
   the four checks clean.
@@ -263,12 +263,15 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** no builder. I am checking a fix of my own, not
-  committed yet: a closed or merged pull request was not told apart
+- **Fixed since:** a closed or merged pull request was not told apart
   from an open one, because the read from GitHub never asked for its
-  state, so a merged pull request with a red check would still wake
+  state, so a merged pull request with a red check would have woken
   its Fixer. The read now asks, and a closed or merged pull request
   owes nothing.
+- **Running now:** nothing. What is left of the garden and workflow
+  work on one machine waits on question 6 below or is small: naming
+  a garden when you start it, and a review of someone else's pull
+  request.
 - **What the first workflow showed about the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
@@ -730,8 +733,7 @@ part built, `[ ]` is not started.
 - [x] A tool's listeners run for each Tendy whose role picks the tool,
       not in Home
 - [~] The PR roles: the Reviewer and the Fixer are built, and the
-      Fixer's listener on what its pull request owes; left: telling a
-      closed or merged pull request apart (being checked), marking a
+      Fixer's listener on what its pull request owes; left: marking a
       draft ready on approval, a review of someone else's pull request
 - [x] A Tendy starts another beside itself, in the garden it stands in
 - [x] A Tendy writes a listener for itself while it runs
