@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 02:20. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 02:20, with the page coming back by itself added at 02:45. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,8 +13,8 @@ you". Step 3 is more than half built. Step 4 has not started.
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
 - **Tests:** 2,537 pass outside the app, three runs in a row; 0 fail;
-  the four checks are clean. The app and the view were not run again
-  (421 at their last run; nothing of theirs changed).
+  the four checks are clean. The app, the view and the client: 451
+  pass, three runs in a row.
 - **Landed since the last update:** Home runs the tool calls of a Tendy
   on another machine. That machine's daemon checks the Tendy's
   credential and passes its tool calls, its tool list and the checks of
@@ -38,7 +38,12 @@ you". Step 3 is more than half built. Step 4 has not started.
   found three broken promises, all fixed: a start whose brief names a
   call its role does not pick is refused; a Tendy never hears from its
   supervisor; and a Tendy's roster no longer shows supervisors' helpers.
-- **Running now:** nothing. No builder, no test run.
+  And the page comes back by itself after the daemon restarts: the
+  board stays on screen with one line saying Tend is not reachable, and
+  it dials again with no press. A page's headings now read as headings
+  (three sizes). Walked on a real page against a throwaway daemon.
+- **Running now:** one builder, on a supervisor's own listeners (the one
+  contract case the daemon still leaves out). Nothing of it is committed.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -233,9 +238,10 @@ part built, `[ ]` is not started.
 - [x] Asks (raise, answer from Needs you, withdraw, close)
 - [x] The first roles: Gardener, Builder, Safety, Safety reviewer
 - [x] The acceptance harness on the real daemon
-- [ ] Follow-ups: the storage line; the page reconnecting by itself after
-      a daemon restart; asks undo; the reviewer's model rules; a starter
-      rules file; the palette's Recent across reloads
+- [x] The page comes back by itself after a daemon restart, the board
+      kept on screen meanwhile
+- [ ] Follow-ups: the storage line; asks undo; the reviewer's model
+      rules; a starter rules file; the palette's Recent across reloads
 
 ### Step 3: gardens, boards, listeners, the PR roles
 
@@ -244,9 +250,9 @@ part built, `[ ]` is not started.
 - [x] A tool's listeners on their schedule, and its published values
 - [x] What a Tendy puts on its board: a page on its canvas, markdown or
       html in a locked frame, kept across a restart
-- [ ] The canvas page's rough edges: headings at one small size, page
-      bodies sent in every data frame, the floating Tendy over a long
-      page's corner
+- [~] The canvas page's rough edges: headings now read by level; still
+      open are page bodies sent in every data frame and the floating
+      Tendy over a long page's corner
 - [ ] A renderer for structured views and their presses (nothing draws
       one yet)
 - [x] Role listeners, once per Tendy wearing the role
