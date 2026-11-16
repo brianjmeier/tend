@@ -26,30 +26,78 @@ import { useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
 import { WordsContext, type Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
-import type { ViewerClock } from "./transcript/turn-time"
+import { instantWords, type ViewerClock } from "./transcript/turn-time"
 
 export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
 
 export const NOW_EVERY_MS = 60_000
 
-type Daemon = { readonly kind: "connecting" } | { readonly kind: "ready"; readonly data: Data } | { readonly kind: "down"; readonly why: string }
+type Daemon =
+  | { readonly kind: "connecting" }
+  | { readonly kind: "ready"; readonly data: Data }
+  | { readonly kind: "down"; readonly why: string }
+  | { readonly kind: "lost"; readonly data: Data; readonly since: number }
 
-const useDaemon = (client: Client, attempt: number): Daemon => {
+const REDIAL_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000]
+
+const redialAfter = (missed: number): number => REDIAL_MS[Math.min(missed, REDIAL_MS.length - 1)]!
+
+const ENDED = "the daemon ended the data stream"
+
+const lostFrom = (was: Daemon, why: string, at: number): Daemon => {
+  if (was.kind === "ready") return { kind: "lost", data: was.data, since: at }
+  if (was.kind === "lost") return was
+  return { kind: "down", why }
+}
+
+const dataOf = (daemon: Daemon): Data | null => (daemon.kind === "ready" || daemon.kind === "lost" ? daemon.data : null)
+
+type Dialing = { readonly daemon: Daemon; readonly redial: () => void }
+
+const useDaemon = (client: Client, clock: Clock): Dialing => {
   const [daemon, setDaemon] = useState<Daemon>({ kind: "connecting" })
+  const [dial, setDial] = useState(0)
+  const missed = useRef(0)
+  const redial = useCallback(() => setDial((count) => count + 1), [])
   useEffect(() => {
     const stop = new AbortController()
-    setDaemon({ kind: "connecting" })
+    let waiting: unknown = null
+    const over = (why: string): void => {
+      if (stop.signal.aborted) return
+      const at = clock.now()
+      setDaemon((was) => lostFrom(was, why, at))
+      waiting = clock.setTimeout(redial, redialAfter(missed.current))
+      missed.current += 1
+    }
     client
-      .data(stop.signal, (data) => setDaemon({ kind: "ready", data }))
+      .data(stop.signal, (data) => {
+        missed.current = 0
+        setDaemon({ kind: "ready", data })
+      })
       .then(
-        () => undefined,
-        (error: unknown) => {
-          if (!stop.signal.aborted) setDaemon({ kind: "down", why: error instanceof Error ? error.message : String(error) })
-        },
+        () => over(ENDED),
+        (error: unknown) => over(error instanceof Error ? error.message : String(error)),
       )
-    return () => stop.abort()
-  }, [client, attempt])
-  return daemon
+    return () => {
+      stop.abort()
+      if (waiting !== null) clock.clearTimeout(waiting)
+    }
+  }, [client, clock, dial, redial])
+  return { daemon, redial }
+}
+
+export type Lost = { readonly since: number; readonly redial: () => void }
+
+function LostLine({ lost, now, viewer }: { readonly lost: Lost; readonly now: number; readonly viewer: ViewerClock }) {
+  return (
+    <div data-board-lost="" className="flex flex-none items-center justify-center gap-3 border-t border-line bg-surface px-3 py-1.5 text-ui text-muted">
+      <span role="status">Tend has not been reachable since {instantWords(lost.since, now, viewer)}. Trying again.</span>
+      <button type="button" className={pressClass("quiet")} onClick={lost.redial}>
+        <Icon name="retry" size={14} />
+        Try now
+      </button>
+    </div>
+  )
 }
 
 const useNow = (clock: Clock, every: Every): number => {
@@ -116,9 +164,10 @@ type ShellProps = Omit<GardenAppProps, "opening"> & {
   readonly holds: Holds
   readonly holding: Holding
   readonly remembered: Remembered
+  readonly lost: Lost | null
 }
 
-function Shell({ client, clock, every, viewer, outside, leaves, appearance, data, home, tabs, holds, holding, remembered }: ShellProps) {
+function Shell({ client, clock, every, viewer, outside, leaves, appearance, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
@@ -264,6 +313,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
         />
       )}
       {renamed === null ? null : <RenameTendyDialog key={renamed.id} name={renamed.name} onRename={(name) => rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
+      {lost === null ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
       <RefusalStrip notice={notice} onGone={() => setNotice(null)} />
     </div>
   )
@@ -274,9 +324,9 @@ function Archive({ client, data, now, open }: { readonly client: Client; readonl
 }
 
 export function GardenApp(props: GardenAppProps) {
-  const [attempt, setAttempt] = useState(0)
-  const daemon = useDaemon(props.client, attempt)
-  const tendies = daemon.kind === "ready" ? daemon.data.tendies : NO_TENDIES
+  const { daemon, redial } = useDaemon(props.client, props.clock)
+  const data = dataOf(daemon)
+  const tendies = data === null ? NO_TENDIES : data.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
   const tabs = useTabs(props.opening, nameOf)
   const [holds, setHolds] = useState<Holds>(new Map())
@@ -287,12 +337,6 @@ export function GardenApp(props: GardenAppProps) {
     [],
   )
   const page = (): ReactNode => {
-    if (daemon.kind === "connecting")
-      return (
-        <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
-          <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
-        </div>
-      )
     if (daemon.kind === "down")
       return (
         <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
@@ -300,20 +344,30 @@ export function GardenApp(props: GardenAppProps) {
           <p role="alert" className="m-0 text-ui text-muted">
             {daemon.why}
           </p>
-          <button type="button" className={pressClass("quiet")} onClick={() => setAttempt((count) => count + 1)}>
+          <p role="status" className="m-0 text-ui text-muted">
+            Trying again.
+          </p>
+          <button type="button" className={pressClass("quiet")} onClick={redial}>
             <Icon name="retry" size={14} />
-            Try again
+            Try now
           </button>
         </div>
       )
-    const home = homeOf(daemon.data)
+    if (data === null)
+      return (
+        <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
+          <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
+        </div>
+      )
+    const home = homeOf(data)
     if (home === null)
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
           <EmptyState icon="leaf">Home has no Tendy yet.</EmptyState>
         </div>
       )
-    return <Shell {...props} data={daemon.data} home={home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} />
+    const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
+    return <Shell {...props} data={data} home={home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} lost={lost} />
   }
   return <TimersContext.Provider value={props.clock}>{page()}</TimersContext.Provider>
 }

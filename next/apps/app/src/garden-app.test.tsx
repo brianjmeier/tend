@@ -85,6 +85,8 @@ const region = (id: string): HTMLElement => document.querySelector(`[data-region
 const selected = (): string => document.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
 const gardenLine = (id: TendyId): HTMLElement => region("gardens").querySelector(`[data-garden="${id}"]`) as HTMLElement
 const strip = (): HTMLElement | null => document.querySelector("[data-board-refusal]")
+const lostLine = (): HTMLElement | null => document.querySelector("[data-board-lost]")
+const waited = (clock: ReturnType<typeof manualClock>, ms: number) => act(async () => clock.advance(ms))
 const callsTo = (client: ReturnType<typeof fakeClient>, name: string): readonly unknown[] => client.calls.filter((call) => call.name === name).map((call) => call.input)
 
 const fromTheBoardTendy = (press: string) => {
@@ -320,9 +322,10 @@ describe("the palette", () => {
     await act(async () => commandK())
     expect(labels()[0]).toEqual(["Recent", ["fern"]])
     await act(async () => commandK())
-    act(() => client.breaks("the daemon ended the data stream"))
-    fireEvent.click(await body().findByRole("button", { name: "Try again" }))
-    expect((await body().findByRole("tab", { name: "fern" })).getAttribute("aria-selected")).toBe("true")
+    await act(async () => client.breaks("the daemon ended the data stream"))
+    await act(async () => fireEvent.click(await body().findByRole("button", { name: "Try now" })))
+    await waitFor(() => expect(lostLine()).toBeNull())
+    expect(body().getByRole("tab", { name: "fern" }).getAttribute("aria-selected")).toBe("true")
     await act(async () => commandK())
     expect(labels()[0]).toEqual(["Recent", ["fern"]])
   })
@@ -597,41 +600,146 @@ describe("the garden shell on the daemon's data", () => {
     test("says the daemon is not reachable and tries again when asked", async () => {
       const { client } = mounted({ reachable: false })
       expect((await body().findByRole("heading", { name: "The daemon is not reachable" })).tagName).toBe("H1")
-      fireEvent.click(body().getByRole("button", { name: "Try again" }))
+      await act(async () => fireEvent.click(body().getByRole("button", { name: "Try now" })))
       expect(await body().findByRole("heading", { name: "The daemon is not reachable" })).toBeDefined()
+      expect(client.dials()).toBe(2)
       expect(client.calls).toEqual([])
     })
 
-    test("a stream that breaks turns the page to the unreachable state", async () => {
-      const { client } = mounted({})
-      await waitFor(() => gardenLine(MOSS))
-      act(() => client.breaks("the daemon ended the data stream"))
-      expect((await body().findByRole("alert")).textContent).toBe("the daemon ended the data stream")
-    })
-
-    test("the tabs that were open are still open when the daemon is back", async () => {
-      const { client } = mounted({})
-      await waitFor(() => gardenLine(MOSS))
-      fireEvent.click(gardenLine(MOSS))
-      expect(body().getByRole("tab", { name: "moss" }).getAttribute("aria-selected")).toBe("true")
-      act(() => client.breaks("the daemon ended the data stream"))
-      fireEvent.click(await body().findByRole("button", { name: "Try again" }))
-      expect((await body().findByRole("tab", { name: "moss" })).getAttribute("aria-selected")).toBe("true")
-    })
-
-    test("a draft is still in its box when the daemon is back", async () => {
-      const { client } = mounted({})
-      fireEvent.click(await waitFor(() => gardenLine(MOSS)))
-      fireEvent.change(await within(region("conversation")).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
-      act(() => client.breaks("the daemon ended the data stream"))
-      fireEvent.click(await body().findByRole("button", { name: "Try again" }))
-      const box = (await within(await waitFor(() => region("conversation"))).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
-      expect(box.value).toBe("half a thought")
+    test("a first dial that fails shows the not-reachable page and still dials again by itself, and the board comes once one answers", async () => {
+      const { client, clock } = mounted({ reachable: false })
+      expect((await body().findByRole("alert")).textContent).toBe("nothing answers at the daemon's address")
+      expect(body().getByRole("status").textContent).toBe("Trying again.")
+      await waited(clock, 1_000)
+      expect(client.dials()).toBe(2)
+      expect(body().getByRole("heading", { name: "The daemon is not reachable" })).toBeDefined()
+      client.reaches(true)
+      await waited(clock, 2_000)
+      expect(await waitFor(() => gardenLine(MOSS))).toBeDefined()
+      expect(lostLine()).toBeNull()
     })
 
     test("data with no Home Tendy says so", async () => {
       mounted({ stream: [{ ...fixture(), tendies: [] }] })
-      expect(await body().findByText("Home has no Tendy yet.")).toBeDefined()
+      expect(await body().findByText("Home has no Tendy yet."))
+    })
+  })
+
+  describe("when the daemon goes away after the board was shown", () => {
+    const LOST_WORDS = "Tend has not been reachable since 11:30 AM. Trying again."
+
+    const goneAway = async () => {
+      const shown = mounted({})
+      await waitFor(() => gardenLine(MOSS))
+      shown.client.reaches(false)
+      await act(async () => shown.client.breaks("the daemon ended the data stream"))
+      return shown
+    }
+
+    test("keeps the board and says, in one line under it, since when Tend is not reachable and that the page is trying again", async () => {
+      await goneAway()
+      expect(gardenLine(MOSS)).toBeDefined()
+      expect(body().queryByRole("heading", { name: "The daemon is not reachable" })).toBeNull()
+      expect(within(lostLine()!).getByRole("status").textContent).toBe(LOST_WORDS)
+      expect(within(lostLine()!).getByRole("button", { name: "Try now" }).querySelector("svg")).not.toBeNull()
+    })
+
+    test("a stream the daemon ends cleanly is lost the same way", async () => {
+      const { client } = mounted({})
+      await waitFor(() => gardenLine(MOSS))
+      client.reaches(false)
+      await act(async () => client.ends())
+      expect(within(lostLine()!).getByRole("status").textContent).toBe(LOST_WORDS)
+    })
+
+    test("dials again after 1, 2, 4, 8 and 15 seconds, and every 15 seconds after that", async () => {
+      const { client, clock } = await goneAway()
+      for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000]) {
+        const dialed = client.dials()
+        await waited(clock, wait - 1)
+        expect(client.dials()).toBe(dialed)
+        await waited(clock, 1)
+        expect(client.dials()).toBe(dialed + 1)
+      }
+    })
+
+    test("data arriving takes the line away, and the next loss starts again at 1 second", async () => {
+      const { client, clock } = await goneAway()
+      await waited(clock, 1_000)
+      await waited(clock, 2_000)
+      client.reaches(true)
+      await waited(clock, 4_000)
+      await waitFor(() => expect(lostLine()).toBeNull())
+      client.reaches(false)
+      await act(async () => client.breaks("the daemon ended the data stream"))
+      expect(lostLine()).not.toBeNull()
+      const dialed = client.dials()
+      await waited(clock, 999)
+      expect(client.dials()).toBe(dialed)
+      await waited(clock, 1)
+      expect(client.dials()).toBe(dialed + 1)
+    })
+
+    test("Try now dials at once and the wait it cut short dials nothing", async () => {
+      const { client, clock } = await goneAway()
+      const dialed = client.dials()
+      await act(async () => fireEvent.click(within(lostLine()!).getByRole("button", { name: "Try now" })))
+      expect(client.dials()).toBe(dialed + 1)
+      await waited(clock, 1_000)
+      expect(client.dials()).toBe(dialed + 1)
+    })
+
+    test("a page that is closed while it waits leaves no timer and dials nothing more", async () => {
+      const { client, clock, view } = await goneAway()
+      const dialed = client.dials()
+      await act(async () => view.unmount())
+      expect(clock.pending()).toEqual([])
+      await waited(clock, 60_000)
+      expect(client.dials()).toBe(dialed)
+    })
+
+    test("a page closed while its stream is live leaves no timer and dials nothing more", async () => {
+      const { client, clock, view } = mounted({})
+      await waitFor(() => gardenLine(MOSS))
+      await act(async () => view.unmount())
+      expect(clock.pending()).toEqual([])
+      await waited(clock, 60_000)
+      expect(client.dials()).toBe(1)
+    })
+
+    test("ages on the board keep following the page's clock while the line shows, and the line keeps the time Tend was lost", async () => {
+      const { clock, ticks } = await goneAway()
+      await waited(clock, 60 * 60_000)
+      await waited(clock, 60 * 60_000)
+      act(() => ticks.tick(NOW_EVERY_MS))
+      expect(gardenLine(MOSS).querySelector("[data-age]")!.textContent).toBe("2h")
+      expect(within(lostLine()!).getByRole("status").textContent).toBe(LOST_WORDS)
+    })
+
+    test("the open tab stays open through the loss and after the daemon is back, with no press", async () => {
+      const { client, clock } = mounted({})
+      await waitFor(() => gardenLine(MOSS))
+      fireEvent.click(gardenLine(MOSS))
+      client.reaches(false)
+      await act(async () => client.breaks("the daemon ended the data stream"))
+      expect(body().getByRole("tab", { name: "moss" }).getAttribute("aria-selected")).toBe("true")
+      client.reaches(true)
+      await waited(clock, 1_000)
+      await waitFor(() => expect(lostLine()).toBeNull())
+      expect(body().getByRole("tab", { name: "moss" }).getAttribute("aria-selected")).toBe("true")
+    })
+
+    test("a draft typed before the loss is in its box while the line shows and after the daemon is back", async () => {
+      const { client, clock } = mounted({})
+      fireEvent.click(await waitFor(() => gardenLine(MOSS)))
+      fireEvent.change(await within(region("conversation")).findByRole("textbox", { name: "Message" }), { target: { value: "half a thought" } })
+      client.reaches(false)
+      await act(async () => client.breaks("the daemon ended the data stream"))
+      expect((within(region("conversation")).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half a thought")
+      client.reaches(true)
+      await waited(clock, 1_000)
+      await waitFor(() => expect(lostLine()).toBeNull())
+      expect((within(region("conversation")).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half a thought")
     })
   })
 })

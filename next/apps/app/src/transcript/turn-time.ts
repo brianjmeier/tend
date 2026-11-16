@@ -12,9 +12,10 @@ export const turnTimesOf = (rows: readonly Row[]): ReadonlyMap<number, string> =
 
 const dayOf = (instant: number, timeZone: string): string => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(instant)
 
-export const turnTimeWords = (at: string, now: number, clock: ViewerClock): string => {
+export const turnTimeWords = (at: string, now: number, clock: ViewerClock): string => instantWords(Date.parse(at), now, clock)
+
+export const instantWords = (instant: number, now: number, clock: ViewerClock): string => {
   const { timeZone, locale } = clock
-  const instant = Date.parse(at)
   const time = new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit" }).format(instant)
   if (dayOf(instant, timeZone) === dayOf(now, timeZone)) return time
   const day = new Intl.DateTimeFormat(locale, { timeZone, month: "short", day: "numeric" }).format(instant)

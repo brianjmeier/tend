@@ -12,8 +12,11 @@ export type Called = { readonly name: ProcedureName; readonly input: unknown }
 
 export type FakeClient = Client & {
   readonly calls: readonly Called[]
+  readonly dials: () => number
+  readonly reaches: (reachable: boolean) => void
   readonly show: (data: Data) => void
   readonly breaks: (why: string) => void
+  readonly ends: () => void
 }
 
 export const answered = (body: unknown): Frame => ({ kind: "answer", body })
@@ -24,17 +27,23 @@ const UNREACHABLE = "nothing answers at the daemon's address"
 
 const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 
-type Watcher = { readonly seen: (data: Data) => void; readonly broke: (why: string) => void }
+type Watcher = { readonly seen: (data: Data) => void; readonly broke: (why: string) => void; readonly ended: () => void }
 
 export const fakeClient = (scene: Scene): FakeClient => {
   const calls: Called[] = []
   const watchers = new Set<Watcher>()
   const lines: Data[] = [...scene.stream]
+  let reachable = scene.reachable
+  let dials = 0
   return {
     calls,
+    dials: () => dials,
+    reaches: (now) => {
+      reachable = now
+    },
     call: async (name, input) => {
       calls.push({ name, input })
-      if (!scene.reachable) return refusal("unreachable", UNREACHABLE)
+      if (!reachable) return refusal("unreachable", UNREACHABLE)
       const scripted = scene.script[name] as ((input: unknown) => Frame) | undefined
       if (scripted === undefined) return answerOf(name, 404, { error: { kind: "unknown", why: `no procedure ${name}` } })
       const frame = scripted(wire(input))
@@ -43,7 +52,8 @@ export const fakeClient = (scene: Scene): FakeClient => {
     },
     data: (signal, seen) =>
       new Promise<void>((resolve, reject) => {
-        if (!scene.reachable) {
+        dials += 1
+        if (!reachable) {
           reject(new Error(UNREACHABLE))
           return
         }
@@ -52,6 +62,10 @@ export const fakeClient = (scene: Scene): FakeClient => {
           broke: (why) => {
             watchers.delete(watcher)
             reject(new Error(why))
+          },
+          ended: () => {
+            watchers.delete(watcher)
+            resolve()
           },
         }
         watchers.add(watcher)
@@ -66,5 +80,6 @@ export const fakeClient = (scene: Scene): FakeClient => {
       watchers.forEach((watcher) => watcher.seen(data))
     },
     breaks: (why) => [...watchers].forEach((watcher) => watcher.broke(why)),
+    ends: () => [...watchers].forEach((watcher) => watcher.ended()),
   }
 }
