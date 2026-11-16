@@ -1,25 +1,27 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, TendyId, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { defineRole, defineTool, type Role, type Tool } from "../../../../packages/tend/src/declare"
+import { defineRole, defineTool, type ListenerDeclaration, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
 import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
-import type { Caller, MadeBy, RosterEntry } from "../../../../packages/tend/src/ports"
-import { TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
-import { contract, type Bench } from "../../../../packages/tend/src/testing/index"
+import { tendyCaller, type Caller, type GatedCall, type MadeBy, type Picks, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { openTend, TOOL_DEADLINE_MS, wordsOf, type Tend } from "../../../../packages/tend/src/tend"
+import { contract, type Acted, type Bench, type Looked, type Seen } from "../../../../packages/tend/src/testing/index"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { localMachine } from "../../../../packages/world/src/index"
+import { localMachine, type MachineId } from "../../../../packages/world/src/index"
 import gardener from "../../../../tests/acceptance/code/roles/gardener"
 import pantry from "../../../../tests/acceptance/code/tools/pantry"
 import type { Registry } from "../registry/index"
+import type { Safety } from "../gate/index"
 import { runtime, type Runtime } from "../runtime/index"
+import { partKey } from "../runtime/stores"
 import { roleBookOf } from "../runtime/ports"
 import { openWriter, type Writer } from "../state/index"
-import { listeners, type Listeners } from "./index"
+import { listeners, wornParts, type Listeners } from "./index"
 
 const HOME = TendyId.spelled("t-home")
 const STOCKER = TendyId.spelled("t-stocker")
@@ -28,7 +30,9 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const STEP = 100
 
-const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
+const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null })
+
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => named(id, id, role, parent, localMachine())
 
 const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry => {
   const byTool = new Map(tools.map((tool) => [tool.id, tool]))
@@ -42,8 +46,10 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   }
 }
 
-const picking = (id: string, tools: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const declaring = (id: string, tools: readonly string[], listens: readonly ListenerDeclaration<unknown>[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
+  defineRole({ id, tools, listens, supervises, skills: [], settings: [], secrets: [], template: "blank", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+
+const picking = (id: string, tools: readonly string[]): Role => declaring(id, tools, [], [])
 
 type Gate = { readonly wait: Promise<void>; open(): void }
 
@@ -94,6 +100,12 @@ const tallied = (): Tally => ({
   read: async (tend) => ({ n: (await tend.store.get("n")) ?? 0 }),
 })
 
+type Told = { readonly tendy: TendyId; readonly words: string }
+
+type Setup = { readonly safety: Safety; readonly picks: Picks }
+
+const YOLO: Setup = { safety: "yolo", picks: new Map() }
+
 type Daemon = {
   readonly fake: FakeWorld
   readonly roster: FakeRoster
@@ -101,7 +113,9 @@ type Daemon = {
   readonly schedule: Listeners
   readonly writer: Writer
   readonly reports: string[]
+  readonly told: Told[]
   touches(): number
+  commits(): number
   failNextWrite(): void
   use(code: Registry): void
   stop(): Promise<void>
@@ -111,16 +125,19 @@ const settle = async (): Promise<void> => {
   for (let flush = 0; flush < 200; flush += 1) await Promise.resolve()
 }
 
-const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry): Promise<Daemon> => {
+const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, setup: Setup): Promise<Daemon> => {
   const opened = await openWriter(fake.world, DIR, "the listeners bench", [])
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   let code = first
   const reports: string[] = []
+  const told: Told[] = []
   let touches = 0
+  let commits = 0
   let failing = false
   const writer: Writer = {
     ...opened.writer,
     commit: async (change) => {
+      commits += 1
       if (!failing) return opened.writer.commit(change)
       failing = false
       throw new Error("the disk is full")
@@ -134,10 +151,10 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry): Pr
     machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
-    picks: () => new Map(),
+    picks: () => setup.picks,
     admit: admission(roster.roster, () => roleBookOf(code)),
     turns: fakeTurnEvents(),
-    safety: () => "yolo",
+    safety: () => setup.safety,
     writer: opened.writer,
     repo: fakeRepo(),
     report,
@@ -155,10 +172,16 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry): Pr
   const schedule = listeners({
     world: fake.world,
     home: HOME,
+    machine: localMachine(),
     registry: () => code,
-    hand: calls.toolHand,
+    lookup: fakeLookup(roster),
+    hands: { tool: calls.toolHand, wearer: calls.wearerHand },
     writer,
     report,
+    tell: async (tendy, words) => {
+      told.push({ tendy, words })
+      return done("mailed", tendy)
+    },
     touched: () => {
       touches += 1
     },
@@ -171,7 +194,9 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry): Pr
     schedule,
     writer: opened.writer,
     reports,
+    told,
     touches: () => touches,
+    commits: () => commits,
     failNextWrite: () => {
       failing = true
     },
@@ -187,7 +212,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry): Pr
   }
 }
 
-const daemonOf = (code: Registry): Promise<Daemon> => startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), entry(STOCKER, "stocker", HOME)]), code)
+const daemonOf = (code: Registry): Promise<Daemon> => startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), entry(STOCKER, "stocker", HOME)]), code, YOLO)
 
 const stepped = async (d: Daemon, ms: number): Promise<void> => {
   for (let gone = 0; gone < ms; gone += STEP) {
@@ -296,12 +321,12 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     const t = tallied()
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([entry(HOME, GARDENER, null), entry(STOCKER, "stocker", HOME)])
-    const first = await startOn(fake, roster, tallyCode(t))
+    const first = await startOn(fake, roster, tallyCode(t), YOLO)
     await stepped(first, MINUTE + 30_000)
     expect(t.looks).toHaveLength(1)
     await first.stop()
     fake.clock.advance(20_000)
-    const second = await startOn(fake, roster, tallyCode(t))
+    const second = await startOn(fake, roster, tallyCode(t), YOLO)
     await stepped(second, 10_000 - STEP)
     expect(t.looks).toHaveLength(1)
     await stepped(second, STEP)
@@ -314,10 +339,10 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     const t = tallied()
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([entry(HOME, GARDENER, null), entry(STOCKER, "stocker", HOME)])
-    const first = await startOn(fake, roster, tallyCode(t))
+    const first = await startOn(fake, roster, tallyCode(t), YOLO)
     await stepped(first, 40_000)
     await first.stop()
-    const second = await startOn(fake, roster, tallyCode(t))
+    const second = await startOn(fake, roster, tallyCode(t), YOLO)
     await stepped(second, 20_000 - STEP)
     expect(t.looks).toHaveLength(0)
     await stepped(second, STEP)
@@ -503,33 +528,403 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
   })
 })
 
+
+const FERN = TendyId.spelled("t-fern")
+const MOSS = TendyId.spelled("t-moss")
+const OAK = TendyId.spelled("t-oak")
+const WATCHER = "watcher"
+const KEEPER = "keeper"
+const GUARD = "guard"
+const DEVBOX = "devbox" as MachineId
+
+type Seeing = { readonly tendy: TendyId | null; readonly caller: Caller; readonly madeBy: MadeBy; readonly at: number }
+
+type Watch = {
+  readonly looks: Seeing[]
+  answer: (tend: Tend) => Promise<Json>
+  then: (tend: Tend) => Promise<void>
+}
+
+const watched = (): Watch => ({ looks: [], answer: async () => true, then: async () => {} })
+
+const tendyIn = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
+
+const bump = (now: Json | null): Json => (typeof now === "number" ? now : 0) + 1
+
+const watching = (id: string, tools: readonly string[], w: Watch, listener: string): Role =>
+  declaring(
+    id,
+    tools,
+    [
+      {
+        id: listener,
+        every: MINUTE,
+        when: async (tend: Tend) => {
+          w.looks.push({ tendy: tendyIn(tend), caller: tend.caller, madeBy: tend.madeBy, at: tend.world.clock.now() })
+          return w.answer(tend)
+        },
+        then: async (tend: Tend) => {
+          await w.then(tend)
+          await tend.store.update("looks", bump)
+          return { kind: "settled" }
+        },
+      },
+    ],
+    [],
+  )
+
+const fern = named(FERN, "Fern", WATCHER, HOME, localMachine())
+const moss = named(MOSS, "Moss", WATCHER, HOME, localMachine())
+const oak = named(OAK, "Oak", WATCHER, FERN, localMachine())
+
+const wornCode = (w: Watch, tools: readonly string[], more: readonly Role[]): Registry => registryOf([tally("v1", tallied(), "look")], [picking(GARDENER, []), watching(WATCHER, tools, w, "note"), ...more])
+
+const wearing = (code: Registry, wearers: readonly RosterEntry[], setup: Setup): Promise<Daemon> => startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), ...wearers]), code, setup)
+
+const storeOf = (d: Daemon, wearer: RosterEntry): Tend => openTend(d.calls.wearerHand(wearer, { kind: "caller" })).tend
+
+const lookedBy = (w: Watch): readonly (TendyId | null)[] => w.looks.map((one) => one.tendy)
+
+const wornOn = (d: Daemon, tendy: TendyId): readonly string[] => wornParts(d.writer.doc(), tendy)
+
+describe("a role's listeners, once for each Tendy here that wears the role", () => {
+  test("two wearers each look as themselves, made by the listener, one period after they were first seen, over the role's store in their own garden", async () => {
+    const w = watched()
+    const d = await wearing(wornCode(w, [], []), [fern, moss, oak], YOLO)
+    await stepped(d, MINUTE - STEP)
+    expect(w.looks).toEqual([])
+    await stepped(d, STEP)
+    expect([...lookedBy(w)].sort()).toEqual([FERN, MOSS, OAK].sort())
+    expect(w.looks.find((one) => one.tendy === FERN)).toEqual({ tendy: FERN, caller: tendyCaller(fern), madeBy: { kind: "listener", listener: "note" as never }, at: FAKE_START + MINUTE })
+    await stepped(d, MINUTE)
+    expect(w.looks).toHaveLength(6)
+    expect(await storeOf(d, fern).store.get("looks")).toBe(4)
+    expect(await storeOf(d, oak).store.get("looks")).toBe(2)
+    expect(d.reports).toEqual([])
+    await d.stop()
+  })
+
+  test("a Tendy that starts is first seen at its start and first looks one period later; one on another machine never looks here", async () => {
+    const w = watched()
+    const d = await wearing(wornCode(w, [], []), [fern], YOLO)
+    await stepped(d, MINUTE / 2)
+    d.roster.put(moss)
+    d.roster.put(named(TendyId.spelled("t-far"), "Far", WATCHER, HOME, DEVBOX))
+    await stepped(d, MINUTE / 2)
+    expect(lookedBy(w)).toEqual([FERN])
+    await stepped(d, MINUTE / 2)
+    expect(lookedBy(w)).toEqual([FERN, MOSS])
+    await stepped(d, 2 * MINUTE)
+    expect(lookedBy(w).filter((one) => one === TendyId.spelled("t-far"))).toEqual([])
+    await d.stop()
+  })
+
+  test("a Tendy that takes another role loses the old role's listener and gets the new one's, first seen at the change, in one write that drops the old part", async () => {
+    const w = watched()
+    const k = watched()
+    const d = await wearing(wornCode(w, [], [watching(KEEPER, [], k, "count")]), [fern], YOLO)
+    await stepped(d, MINUTE + MINUTE / 2)
+    expect([lookedBy(w), lookedBy(k)]).toEqual([[FERN], []])
+    const before = d.commits()
+    d.roster.put({ ...fern, role: RoleId.spelled(KEEPER) })
+    await settle()
+    expect(d.commits()).toBe(before + 1)
+    expect(wornOn(d, FERN)).toEqual([partKey(["listeners", "roles", FERN, KEEPER, "count"])])
+    await stepped(d, MINUTE - STEP)
+    expect([lookedBy(w), lookedBy(k)]).toEqual([[FERN], []])
+    await stepped(d, STEP)
+    expect([lookedBy(w), lookedBy(k)]).toEqual([[FERN], [FERN]])
+    expect(k.looks[0]?.caller).toEqual(tendyCaller({ ...fern, role: RoleId.spelled(KEEPER) }))
+    await stepped(d, 2 * MINUTE)
+    expect(lookedBy(w)).toEqual([FERN])
+    await d.stop()
+  })
+
+  test("an ended Tendy has no listener and its part goes in one write; restored, it is first seen at the restore", async () => {
+    const w = watched()
+    const d = await wearing(wornCode(w, [], []), [fern], YOLO)
+    await stepped(d, MINUTE)
+    const before = d.commits()
+    d.roster.remove(FERN)
+    await settle()
+    expect([d.commits(), wornOn(d, FERN)]).toEqual([before + 1, []])
+    await stepped(d, 3 * MINUTE)
+    expect(w.looks).toHaveLength(1)
+    d.roster.put(fern)
+    await stepped(d, MINUTE - STEP)
+    expect(w.looks).toHaveLength(1)
+    await stepped(d, STEP)
+    expect(w.looks.map((one) => one.at)).toEqual([FAKE_START + MINUTE, FAKE_START + 5 * MINUTE])
+    await d.stop()
+  })
+
+  test("a Tendy that ends just as its look falls due leaves no part behind", async () => {
+    const w = watched()
+    const d = await wearing(wornCode(w, [], []), [fern], YOLO)
+    await stepped(d, MINUTE - STEP)
+    d.fake.clock.advance(STEP)
+    d.roster.remove(FERN)
+    await settle()
+    expect([w.looks, wornOn(d, FERN), d.fake.clock.pending()]).toEqual([[], [], []])
+    await d.stop()
+  })
+
+  test("a wearer's listener keeps its timing across a stop and a start", async () => {
+    const w = watched()
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([entry(HOME, GARDENER, null), fern])
+    const first = await startOn(fake, roster, wornCode(w, [], []), YOLO)
+    await stepped(first, MINUTE + MINUTE / 2)
+    await first.stop()
+    fake.clock.advance(MINUTE / 4)
+    const second = await startOn(fake, roster, wornCode(w, [], []), YOLO)
+    await stepped(second, MINUTE / 4 - STEP)
+    expect(w.looks).toHaveLength(1)
+    await stepped(second, STEP)
+    expect(w.looks.map((one) => one.at)).toEqual([FAKE_START + MINUTE, FAKE_START + 2 * MINUTE])
+    await second.stop()
+  })
+
+  test("a reload runs a role's new code at its next look on its old timing; a listener the role no longer declares goes quiet and its part goes", async () => {
+    const w = watched()
+    const v2 = watched()
+    const d = await wearing(wornCode(w, [], []), [fern], YOLO)
+    await stepped(d, MINUTE + MINUTE / 2)
+    d.use(registryOf([], [picking(GARDENER, []), watching(WATCHER, [], v2, "note")]))
+    await stepped(d, MINUTE / 2)
+    expect([w.looks.length, v2.looks.map((one) => one.at)]).toEqual([1, [FAKE_START + 2 * MINUTE]])
+    d.use(registryOf([], [picking(GARDENER, []), picking(WATCHER, [])]))
+    await settle()
+    expect(wornOn(d, FERN)).toEqual([])
+    await stepped(d, 3 * MINUTE)
+    expect(v2.looks).toHaveLength(1)
+    await d.stop()
+  })
+
+  test("a look still running when its Tendy ends arms nothing and tells nobody; what its then calls after the end is refused, as the Tendy is not on the roster", async () => {
+    const w = watched()
+    const slow = gate()
+    const answers: string[] = []
+    w.then = async (tend) => {
+      await slow.wait
+      const answer = await tend.call("tally.count", {})
+      answers.push(answer.kind === "refused" ? answer.refusal.why : answer.kind)
+    }
+    const d = await wearing(wornCode(w, ["tally.count"], []), [fern], YOLO)
+    await stepped(d, MINUTE)
+    d.roster.remove(FERN)
+    slow.open()
+    await settle()
+    expect(answers).toEqual([`no Tendy ${FERN} is on the roster`])
+    expect([d.told, d.fake.clock.pending().length]).toEqual([[], 2])
+    await d.stop()
+  })
+
+  test("a call its role does not pick is refused and reported naming the Tendy, and the wearer is told once until the listener has worked and fails again", async () => {
+    const w = watched()
+    let failing = true
+    w.answer = async () => failing
+    w.then = async (tend) => {
+      await tend.call("tally.count", {})
+    }
+    const d = await wearing(wornCode(w, [], []), [fern], YOLO)
+    await stepped(d, 3 * MINUTE)
+    const refusal = "the listener watcher.note looking as Fern was refused tally.count: watcher does not pick tally.count"
+    expect(d.reports).toEqual([refusal, refusal, refusal])
+    expect(d.told).toEqual([{ tendy: FERN, words: "Your role's listener watcher.note was refused tally.count: watcher does not pick tally.count" }])
+    failing = false
+    await stepped(d, MINUTE)
+    failing = true
+    await stepped(d, MINUTE)
+    expect(d.told).toHaveLength(2)
+    await d.stop()
+  })
+
+  test("a then that throws, a when past the deadline and a look the state document cannot take each tell the wearer once, naming the listener and why", async () => {
+    const w = watched()
+    let look = 0
+    w.answer = async () => {
+      look += 1
+      if (look === 3) await new Promise(() => {})
+      return look === 2 ? null : true
+    }
+    w.then = async () => {
+      throw new Error("the plan is gone")
+    }
+    const d = await wearing(wornCode(w, [], []), [fern], YOLO)
+    await stepped(d, MINUTE)
+    await stepped(d, MINUTE)
+    await stepped(d, MINUTE)
+    await jumped(d, TOOL_DEADLINE_MS)
+    await jumped(d, 0)
+    d.failNextWrite()
+    await stepped(d, MINUTE)
+    expect(d.told.map((one) => [one.tendy, one.words])).toEqual([
+      [FERN, "Your role's listener watcher.note crashed: watcher.note crashed: the plan is gone"],
+      [FERN, `Your role's listener watcher.note did not answer when it looked, so nothing ran: watcher.note ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`],
+    ])
+    expect(d.reports.at(-1)).toBe("the listener watcher.note looking as Fern did not look: the disk is full")
+    await d.stop()
+  })
+
+  test("a supervisor picked over a wearer's garden judges its listener's call, seeing the Tendy and the listener that made it", async () => {
+    const w = watched()
+    const heard: { readonly tendy: Hand; readonly madeBy: MadeBy }[] = []
+    const outcomes: string[] = []
+    w.then = async (tend) => {
+      const answer = await tend.call("tally.count", {})
+      outcomes.push(answer.kind === "refused" ? answer.refusal.why : answer.kind)
+    }
+    const guard = declaring(GUARD, [], [], [
+      {
+        id: "counts",
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" ? call : null),
+        then: async (_tend: Tend, call: GatedCall) => {
+          heard.push({ tendy: call.caller.who, madeBy: call.madeBy })
+          return { kind: "refuse", reason: "no counting on a schedule" }
+        },
+      },
+    ])
+    const d = await wearing(wornCode(w, ["tally.count"], [guard]), [fern], { safety: "reviewing", picks: new Map([[HOME, [RoleId.spelled(GUARD)]]]) })
+    await stepped(d, MINUTE)
+    expect(outcomes).toEqual(["guard refused tally.count: no counting on a schedule"])
+    expect(heard).toEqual([{ tendy: { kind: "tendy", tendy: FERN }, madeBy: { kind: "listener", listener: "note" as never } }])
+    expect(d.told.map((one) => one.tendy)).toEqual([FERN])
+    await d.stop()
+  })
+})
+
+describe("a tool's listener is judged by the supervisors picked over Home", () => {
+  test("its call is refused by a supervisor picked over Home's Tendy, and Home's Tendy is told; a published read in the tool's hand is not judged", async () => {
+    const t = tallied()
+    const outcomes: string[] = []
+    t.then = async (tend) => {
+      const answer = await tend.call("tally.count", {})
+      outcomes.push(answer.kind === "refused" ? answer.refusal.why : answer.kind)
+    }
+    t.read = async (tend) => {
+      const answer = await tend.call("tally.count", {})
+      return answer.kind
+    }
+    const guard = declaring(GUARD, [], [], [
+      {
+        id: "counts",
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" ? call : null),
+        then: async () => ({ kind: "refuse", reason: "no counting on a schedule" }),
+      },
+    ])
+    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([named(HOME, "Home", GARDENER, null, localMachine())]), registryOf([tally("v1", t, "look")], [picking(GARDENER, ["tally.count"]), guard]), {
+      safety: "reviewing",
+      picks: new Map([[HOME, [RoleId.spelled(GUARD)]]]),
+    })
+    await stepped(d, MINUTE)
+    expect(outcomes).toEqual(["guard refused tally.count: no counting on a schedule"])
+    expect(valueOf(d, "tally.count")).toBe("done")
+    expect(d.told).toEqual([{ tendy: HOME, words: "The listener tally.look, which runs in Home, was refused tally.count: guard refused tally.count: no counting on a schedule" }])
+    await d.stop()
+  })
+})
+
+type Unit = { readonly listener: string; readonly every: number; readonly since: number; readonly for: Hand }
+
+type Call = { readonly listener: string; readonly for: Hand; readonly at: number; readonly seen: Seen }
+
+const handOf = (tend: Tend): Hand => tend.caller.who
+
 const benchOf = (tools: readonly Tool[], roles: readonly Role[]): Bench => {
   const fake = fakeWorld(FAKE_START)
   const roster = fakeRoster([entry(HOME, GARDENER, null)])
-  const all = roles.some((role) => role.id === GARDENER) ? roles : [picking(GARDENER, []), ...roles]
+  const units: Unit[] = []
+  const calls: Call[] = []
+  const acts: Acted[] = []
+  const thens = new Set<Promise<unknown>>()
+  const observed = <D extends { readonly id: string; readonly every: number; readonly when: (tend: Tend) => Promise<unknown>; readonly then: (tend: Tend, seen: unknown) => Promise<never> }>(listener: D): D => ({
+    ...listener,
+    when: async (tend: Tend) => {
+      const at = fake.clock.now()
+      try {
+        const seen = await listener.when(tend)
+        calls.push({ listener: listener.id, for: handOf(tend), at, seen: seen === null || seen === false ? "nothing" : "acting" })
+        return seen
+      } catch (error) {
+        calls.push({ listener: listener.id, for: handOf(tend), at, seen: "crashed" })
+        throw error
+      }
+    },
+    then: (tend: Tend, seen: unknown) => {
+      const ran = listener.then(tend, seen).then(
+        (outcome) => {
+          acts.push({ listener: listener.id as never, for: handOf(tend), outcome })
+          return outcome
+        },
+        (error: unknown) => {
+          acts.push({ listener: listener.id as never, for: handOf(tend), outcome: { kind: "crashed", words: `${listener.id} crashed: ${wordsOf(error)}` } })
+          throw error
+        },
+      )
+      thens.add(ran)
+      void ran.finally(() => thens.delete(ran)).catch(() => undefined)
+      return ran as never
+    },
+  })
+  const watchedTools = tools.map((tool) => {
+    tool.listens.forEach((listener) => units.push({ listener: listener.id, every: listener.every, since: FAKE_START, for: { kind: "tend" } }))
+    return { ...tool, listens: tool.listens.map((listener) => observed(listener as never)) } as Tool
+  })
+  const watchedRoles = roles.map((role) => ({ ...role, listens: role.listens.map((listener) => observed(listener as never)) }) as Role)
+  const all = roles.some((role) => role.id === GARDENER) ? watchedRoles : [picking(GARDENER, []), ...watchedRoles]
+  const code = registryOf(watchedTools, all)
+  const started = startOn(fake, roster, code, YOLO)
   let daemon: Daemon | null = null
-  const started = startOn(fake, roster, registryOf(tools, all)).then((d) => {
+  void started.then((d) => {
     daemon = d
-    return d
   })
   const unbuilt = (what: string) => (): never => {
     throw new Error(`${what} is not on the daemon's listeners bench`)
   }
   let worn = 0
+  const looksIn = (from: number, to: number): readonly Looked[] =>
+    units.flatMap((unit) => {
+      const own = calls.filter((call) => call.listener === unit.listener && JSON.stringify(call.for) === JSON.stringify(unit.for))
+      const dues: number[] = []
+      for (let due = unit.since + unit.every; due <= to; due += unit.every) dues.push(due)
+      return dues
+        .filter((due) => due > from)
+        .map((due): Looked => {
+          const call = own.find((one) => one.at >= due && one.at < due + unit.every)
+          return { listener: unit.listener as never, for: unit.for, seen: call === undefined ? "skipped" : call.seen }
+        })
+    })
   return {
     wear: (role) => {
       worn += 1
       const id = TendyId.spelled(`t-wearer-${worn}`)
-      roster.put(entry(id, role, HOME))
-      return { call: async (call: string, input: Json) => (await started).calls.call(id, call, input, null) } as unknown as Tend
+      const wearer = entry(id, role, HOME)
+      roster.put(wearer)
+      ;(code.role(RoleId.spelled(role))?.listens ?? []).forEach((listener) => units.push({ listener: listener.id, every: listener.every, since: fake.clock.now(), for: { kind: "tendy", tendy: id } }))
+      const opened = started.then((d) => openTend(d.calls.wearerHand(wearer, { kind: "caller" })).tend)
+      const store = {
+        get: async (key: string) => (await opened).store.get(key),
+        keys: async () => (await opened).store.keys(),
+        put: async (key: string, value: Json) => (await opened).store.put(key, value),
+        remove: async (key: string) => (await opened).store.remove(key),
+        update: async (key: string, change: (now: Json | null) => Json | null) => (await opened).store.update(key, change),
+      }
+      return { caller: tendyCaller(wearer), store, call: async (call: string, input: Json) => (await opened).call(call, input) } as unknown as Tend
     },
     tendOf: unbuilt("tendOf"),
     supervise: unbuilt("supervise"),
     advance: async (ms) => {
-      await stepped(await started, ms)
-      return []
+      const d = await started
+      const from = fake.clock.now()
+      await stepped(d, ms)
+      return looksIn(from, fake.clock.now())
     },
-    acted: unbuilt("acted"),
+    acted: async () => {
+      await Promise.allSettled([...thens])
+      await settle()
+      return [...acts]
+    },
     answer: unbuilt("answer"),
     published: (name) => (daemon === null ? null : valueOf(daemon, name)),
     teach: unbuilt("teach"),

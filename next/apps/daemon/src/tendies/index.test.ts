@@ -2081,6 +2081,20 @@ describe("the person forgets an ended Tendy", () => {
     await again.stop()
   })
 
+  test("a listener's last look left under an ended Tendy goes in the forget's one write, and another Tendy's stays", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.home)
+    const other = await builderUnder(b, b.roster.home)
+    await endedNow(b, tendy)
+    const left = partKey(["listeners", "roles", tendy, "builder", "watch"])
+    const kept = partKey(["listeners", "roles", other, "builder", "watch"])
+    await b.writer.commit(() => new Map([[left, FAKE_START], [kept, FAKE_START]]))
+    const before = b.writer.doc().revision
+    expect(kindOf(await b.roster.forget(tendy, PERSON))).toBe("done")
+    expect([b.writer.doc().revision - before, b.writer.doc().part(left), b.writer.doc().part(kept)]).toEqual([1, null, FAKE_START])
+    await b.stop()
+  })
+
   test("only the person forgets, and only an ended Tendy: a live one is told to be ended first, one never seen is unknown, and nothing is written", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.home)

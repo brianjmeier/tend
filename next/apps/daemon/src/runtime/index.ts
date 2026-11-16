@@ -71,6 +71,7 @@ export type Runtime = {
   allowOnce(check: CheckId, by: Hand): Answer
   dismiss(check: CheckId, by: Hand): Answer
   toolHand(garden: TendyId, tool: ToolId, madeBy: MadeBy): Opening
+  wearerHand(entry: RosterEntry, madeBy: MadeBy): Opening
   stop(): Promise<void>
 }
 
@@ -124,11 +125,13 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const checker: Checker = {
     check: async (gated) => {
       const who = gated.caller.who
-      if (who.kind !== "tendy") return { kind: "allowed", allowed: [] }
+      const listening = gated.caller.kind === "tool" && gated.madeBy.kind === "listener"
+      if (who.kind !== "tendy" && !listening) return { kind: "allowed", allowed: [] }
+      const subject = who.kind === "tendy" ? who.tendy : gated.caller.garden
       const code = registry()
-      const over = supervisorsOver(lookup.now(), picks(), who.tendy)
+      const over = supervisorsOver(lookup.now(), picks(), subject)
       const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.by, picked.role), []))
-      if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), who.tendy)?.name ?? who.tendy), by: null }
+      if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), subject)?.name ?? subject), by: null }
       const weighed = weigh(heard)
       if (weighed.kind !== "asking") return weighed
       const by = weighed.asks[0]!.by
@@ -377,6 +380,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     allowOnce: (check, by) => judged.allowOnce(check, by),
     dismiss: (check, by) => judged.dismiss(check, by),
     toolHand: (garden, tool, madeBy) => opening(toolCaller(garden), madeBy, toolStore(tool), []),
+    wearerHand: (entry, madeBy) => opening(tendyCaller(entry), madeBy, roleStore(standsIn(entry), entry.role), []),
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))
       await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])

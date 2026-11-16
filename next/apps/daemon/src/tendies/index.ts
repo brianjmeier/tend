@@ -46,6 +46,7 @@ import { parseRemote, type Remote, type Worktree } from "../../../../packages/re
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { boardKey, shownBoard, starterOf, type Place as BoardPlace } from "../boards/index"
 import { drawsKey } from "../draws/index"
+import { wornParts } from "../listeners/index"
 import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
 import type { Registry } from "../registry/index"
@@ -716,7 +717,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (record.kind === "live") return refused("invalid", `${record.name} has not ended: end it first, then forget it`)
     try {
       await inTurn(async () => {
-        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], [boardKey(tendy), null], [drawsKey(tendy), null]]))
+        await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], [boardKey(tendy), null], [drawsKey(tendy), null], ...wornParts(doc, tendy).map((part) => [part, null] as const)]))
         records.delete(tendy)
         order.splice(order.indexOf(tendy), 1)
         touched()

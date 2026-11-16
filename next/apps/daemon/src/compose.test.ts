@@ -2323,3 +2323,114 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     expect(part).toBeNull()
   })
 })
+
+describe("the composed daemon runs the listeners of the roles its Tendies wear", () => {
+  type Mark = { readonly who: string; readonly role: string; readonly at: number }
+
+  const MINUTE_MS = 60_000
+
+  const SEEN_TOOL = `import { defineTool, done, type Json } from "tend"
+
+export default defineTool({
+  id: "seen",
+  settings: [],
+  secrets: [],
+  actions: {
+    mark: {
+      says: "Marks who looked, wearing what, and when.",
+      input: {},
+      onlyReads: false,
+      call: async (tend) => {
+        const who = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind
+        const at = tend.world.clock.now()
+        await tend.store.update("marks", (kept) => [...((kept ?? []) as Json[]), { who, role: tend.caller.role, at }])
+        return done("marked", at)
+      },
+    },
+  },
+  listens: [],
+  publishes: { marks: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("marks")) ?? [] } },
+  ended: async () => {},
+})
+`
+
+  const roleOf = (id: string, listens: string): string => `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "${id}",
+  tools: ["seen.mark"],
+  listens: ${listens},
+  supervises: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "garden",
+  helpers: [],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+`
+
+  const WATCH = `[{ id: "watch", every: 60000, when: async () => true, then: async (tend) => { await tend.call("seen.mark", {}); return { kind: "settled" } } }]`
+
+  const watchCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/tools/seen.ts`, SEEN_TOOL)
+    await writeFile(`${code}/roles/watcher.ts`, roleOf("watcher", WATCH))
+    await writeFile(`${code}/roles/quiet.ts`, roleOf("quiet", "[]"))
+    return code
+  }
+
+  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const marksOn = async (daemon: Daemon): Promise<readonly Mark[]> => {
+    const published = (await rpc(daemon, "tools.published", daemon.app, {})).body as unknown as readonly { readonly name: string; readonly value: readonly Mark[] }[]
+    return published.find((one) => one.name === "seen.marks")?.value ?? []
+  }
+
+  const STEP_MS = 1000
+
+  const stepped = async (daemon: Daemon, clock: ManualClock, holds: (marks: readonly Mark[]) => boolean, steps: number): Promise<readonly Mark[]> => {
+    let marks = await marksOn(daemon)
+    for (let step = 0; step < steps && !holds(marks); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(5)
+      marks = await marksOn(daemon)
+    }
+    return marks
+  }
+
+  const within = (at: number, due: number): boolean => at >= due && at < due + 2 * STEP_MS
+
+  test("a Tendy wearing a role that listens looks on its schedule as itself with no words sent to it; its timing stands across a stop and a start; after it takes another role the old listener is quiet", async () => {
+    const code = await watchCode()
+    const under = await scratch()
+    const clock = manualClock(FAKE_START)
+    const first = await openedOn(code, under, clock)
+    const home = await homeOf(first)
+    const watcher = await startUnder(first, "watcher", home)
+    const started = clock.now()
+    const one = await stepped(first, clock, (marks) => marks.length >= 1, 120)
+    clock.advance(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
+    await first.stop()
+    const second = await openedOn(code, under, clock)
+    const two = await stepped(second, clock, (marks) => marks.length >= 2, 120)
+    expect(await rpc(second, "tendies.takeRole", second.app, { tendy: watcher, role: "quiet" })).toMatchObject({ status: 200, body: { kind: "done" } })
+    const changedAt = clock.now()
+    const after = await stepped(second, clock, () => false, 180)
+    const rows = await rowsOf(second, watcher)
+    await second.stop()
+    expect(one.map((mark) => [mark.who, mark.role])).toEqual([[watcher, "watcher"]])
+    expect([within(one[0]!.at, started + MINUTE_MS), within(two[1]!.at, started + 2 * MINUTE_MS)]).toEqual([true, true])
+    expect(after.filter((mark) => mark.at > changedAt)).toEqual([])
+    expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
+  }, 30_000)
+})
