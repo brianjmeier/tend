@@ -63,6 +63,17 @@ describe("the fixture", () => {
     sources.forEach((source) => expect([source, fed[source]]).toEqual([source, true]))
   })
 
+  test("holds a Tendy with a markdown page on its canvas and another with an html page on its own", () => {
+    const onCanvas = data.drawn.filter((drawn) => drawn.region === "canvas")
+    const bodies = onCanvas.map((drawn) => {
+      const view = drawn.view
+      if (view.kind !== "page") throw new Error(`${drawn.by} drew no page on its canvas.`)
+      return data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)?.body.kind
+    })
+    expect(new Set(onCanvas.map((drawn) => drawn.by)).size).toBe(2)
+    expect([...bodies].sort()).toEqual(["html", "markdown"])
+  })
+
   test("holds a board with a proposal waiting and a Tendy's board with a drawn region bound to a drawing", () => {
     expect(data.tendies.some((tendy) => tendy.board.proposals.length > 0)).toBe(true)
     const drawn = data.drawn[0]!

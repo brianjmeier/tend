@@ -52,6 +52,36 @@ const ASK_GATE = AskId.spelled("ask-gate")
 
 const NOTES = PageId.spelled("rounding-notes")
 const PLAN_REGION = RegionId.spelled("plan")
+const CANVAS = RegionId.spelled("canvas")
+const HANDOFF = PageId.spelled("handoff")
+const PREVIEW = PageId.spelled("invoice-preview")
+
+const HANDOFF_MARKDOWN = [
+  "# Rounding handed to review",
+  "",
+  "The invoice lines now round **half to even**.",
+  "",
+  "- Line totals round once, at the end.",
+  "- Credits use the same rule.",
+  "- A `<script>` in a line name is shown as text.",
+  "",
+  "```ts",
+  "const rounded = roundHalfEven(total, 2)",
+  "```",
+].join("\n")
+
+const PREVIEW_HTML = [
+  "<!doctype html>",
+  "<html><head><style>",
+  "body { font: 14px/1.5 Georgia, serif; margin: 24px; color: #2b2b2b; background: #fbf7ef; }",
+  "table { border-collapse: collapse; width: 100%; }",
+  "td, th { border-bottom: 1px solid #ddd2bd; padding: 6px 8px; text-align: left; }",
+  "td:last-child, th:last-child { text-align: right; }",
+  "</style></head><body>",
+  "<h1>Invoice 1042, as it will print</h1>",
+  "<table><tr><th>Line</th><th>Total</th></tr><tr><td>Seats</td><td>120.50</td></tr><tr><td>Credits</td><td>-12.25</td></tr><tr><th>Due</th><th>108.25</th></tr></table>",
+  "</body></html>",
+].join("")
 
 const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean): RoleInfo => ({ id, name, slot, base: true, pickable })
 
@@ -164,8 +194,14 @@ export const fixture = (): Data => ({
       region: PLAN_REGION,
       view: { kind: "stack", items: [{ kind: "heading", text: "Plan", level: 2 }, { kind: "prose", markdown: "2 of 6 slices shipped." }] },
     },
+    { by: DUSK_OTTER, region: CANVAS, view: { kind: "page", tendy: DUSK_OTTER, page: HANDOFF } },
+    { by: REED, region: CANVAS, view: { kind: "page", tendy: REED, page: PREVIEW } },
   ],
-  pages: [{ tendy: MOSS, page: NOTES, body: { kind: "markdown", markdown: "# Rounding\n\nRound half to even on every invoice line." } }],
+  pages: [
+    { tendy: MOSS, page: NOTES, body: { kind: "markdown", markdown: "# Rounding\n\nRound half to even on every invoice line." } },
+    { tendy: DUSK_OTTER, page: HANDOFF, body: { kind: "markdown", markdown: HANDOFF_MARKDOWN } },
+    { tendy: REED, page: PREVIEW, body: { kind: "html", html: PREVIEW_HTML } },
+  ],
   threads: [
     {
       id: ThreadId.spelled("th-rounding-1"),

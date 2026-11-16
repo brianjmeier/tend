@@ -15,10 +15,13 @@ import {
   workState,
   type Decoder,
   type GardenBoard,
+  type Shape,
   type TendyId,
   type WorkState,
 } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
+
+const LEFT_TO_ITS_TENDY: ReadonlySet<Shape> = new Set<Shape>(["canvas", "drawing"])
 
 const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 
@@ -45,13 +48,14 @@ export const dataContract = (name: string, make: () => Data): void => {
       expect(data.tendies.filter((tendy) => tendy.role === GARDENER)).toHaveLength(1)
     })
 
-    test("no role, Tendy, ask, page, thread or published value is held twice", () => {
+    test("no role, Tendy, ask, page, draw on a region, thread or published value is held twice", () => {
       expect(repeated(data.roles.map((role) => role.id))).toEqual([])
       expect(repeated(data.tendies.map((tendy) => tendy.id))).toEqual([])
       expect(repeated(data.asks.map((each) => each.id))).toEqual([])
       expect(repeated(data.pages.map((page) => `${page.tendy} ${page.page}`))).toEqual([])
       expect(repeated(data.threads.map((each) => each.id))).toEqual([])
       expect(repeated(data.published.map((one) => one.name))).toEqual([])
+      expect(repeated(data.drawn.map((drawn) => `${drawn.by} ${drawn.region}`))).toEqual([])
     })
 
     test("every record is what the wire carries", () => {
@@ -87,8 +91,17 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.threads.forEach((each) => expect(data.pages.some((page) => page.tendy === each.tendy && page.page === each.page)).toBe(true))
     })
 
-    test("a Tendy draws only into a region of its own board", () => {
-      data.drawn.forEach((drawn) => expect(tendyOf(drawn.by)?.board.template.regions.some((region) => region.id === drawn.region)).toBe(true))
+    test("a Tendy draws only into a region of its own board that is left to it: its canvas or a drawing", () => {
+      data.drawn.forEach((drawn) => {
+        const region = tendyOf(drawn.by)?.board.template.regions.find((each) => each.id === drawn.region)
+        expect([drawn.by, drawn.region, LEFT_TO_ITS_TENDY.has(CORE_SOURCES[region?.source.name ?? ""]?.shape ?? "list")]).toEqual([drawn.by, drawn.region, true])
+      })
+    })
+
+    test("a page drawn is a page the data holds", () => {
+      data.drawn.forEach(({ view }) => {
+        if (view.kind === "page") expect([view.tendy, view.page, data.pages.some((page) => page.tendy === view.tendy && page.page === view.page)]).toEqual([view.tendy, view.page, true])
+      })
     })
 
     test("a region bound to a source Tend does not own reads a value a tool publishes under that name", () => {
