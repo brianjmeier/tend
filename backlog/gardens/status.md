@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 03:45. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 04:00. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -58,9 +58,22 @@ you". Step 3 is more than half built. Step 4 has begun: comments are built.
   And the foot of a long page now scrolls clear of the Tendy resting
   over it, so it no longer covers a thread's Reply and Resolve there.
   Measured on a real page.
-- **Running now:** one read-only map of boot, handover and diagnostics
-  (the next part of step 4), and one builder taking a page's words out
-  of the data frame: the page fetches them when its board is open.
+- **Boot, handover and diagnostics are mapped** (read, not built). Two
+  things it found that matter now:
+  - A Tendy cut off in the middle of a turn by a daemon restart is not
+    told to carry on. It keeps its conversation and wakes when you or
+    mail reach it, but a Builder halfway through its work stays silent.
+    This is built next.
+  - The guard that keeps a test daemon out of the installed app's
+    folder names the wrong folder, so it would not refuse it. Every
+    run so far used a fresh temporary folder, and nothing touched the
+    installed app. Fixed next, before any real run, with a rule that
+    needs no app name: a folder this daemon did not make is refused.
+- **Running now:** two builders on separate paths. One takes a page's
+  words out of the data frame, so the page fetches them when its board
+  is open. One builds diagnostics on fakes: readings that never take
+  the daemon down, grouped logs, and a watch that says when the main
+  thread was blocked. It is not wired in yet.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -159,6 +172,19 @@ None stops the work in progress. Each has a lean I am building on.
     agent resolve. Lean, built: yes, the page's own Tendy and you,
     and either can reopen.
 
+21. **What a Tendy is told when a restart cut its turn off.** You will
+    see this line in its conversation. Lean: one line from Tend,
+    "Continue the interrupted work.", sent once after the daemon is
+    back, to a Tendy that was working; a resting Tendy is left resting.
+    The other way: say what was cut off and let the Tendy decide.
+22. **A restart with no gap for Home.** Today a second Home daemon is
+    refused while the first runs, so a new build means stop, then
+    start, then the cut-off Tendies carry on. The old plan had the new
+    daemon take over from the running one. Lean: stop then start is
+    enough for the acceptance run; the take-over comes after it.
+    Nothing in step 4 installs over, replaces or restarts the app you
+    use.
+
 ## Ruled on 15 November, to build
 
 - **A supervisor never asks you.** Built: scenario 4 proves it, and the
@@ -205,6 +231,10 @@ None stops the work in progress. Each has a lean I am building on.
   go through Home it uses that machine's copy of a tool's store.
 - A Tendy's brief is sent as its first words when it starts.
 - The palette's Recent list lasts only while the page is open.
+- Diagnostics: the part that names the hottest code during a freeze
+  (the sampler) is not carried over yet. A blocked main thread names
+  the work in flight, not the code. I carry the sampler when a freeze
+  in the new daemon has no name.
 - Comments: a letter of comments reaches the Tendy as mail from Tend
   that says "The person left…", not as words in your own hand.
 - Comments: a comment is on a whole block (a paragraph, a heading, a
@@ -336,7 +366,14 @@ part built, `[ ]` is not started.
 - [ ] Comments, what is left: marks on a page, comments on a far
       Tendy's page, a proof in WebKit that a composer never scrolls the
       page, and what decisions 18 and 19 rule
-- [ ] Boot, handover and diagnostics
+- [~] Boot, handover and diagnostics: mapped; diagnostics is being
+      built on fakes
+- [ ] A Tendy cut off by a restart carries on when the daemon is back
+- [ ] The guard that keeps a test daemon out of a folder it did not make
+- [ ] Boot in named phases with a stop that ends cleanly during start,
+      the build named on health, and diagnostics wired in
+- [ ] A new Home daemon taking over from a running one (after the
+      acceptance run)
 - [x] A far Tendy's call through Home, and two daemons in the harness
 - [ ] What needs a far Tendy's own machine from Home: push and squash,
       its board and pages, starting a Tendy under it, what it was told,

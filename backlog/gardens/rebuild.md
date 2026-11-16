@@ -735,6 +735,19 @@ How each slice is checked against what Brian saw:
   then the Tendy that started it, then its siblings). The Reviewer role
   and the PR roles' listeners wait on this and on the three questions
   above it.
+- **Boot, handover and diagnostics.** Mapped on 16 November
+  (`.cache/step4-boot-map.md`, not committed). Order: the guard on
+  `--under` (it names `dev.tend`, and the installed app's folder is
+  another, so today it would not refuse it: replaced by a rule that
+  refuses a folder this daemon did not make); the record of a turn cut
+  off and the revive after a restart; gauges and diagnostics; boot in
+  phases with a stop that ends cleanly during start; the build on
+  health; Home's take-over after the acceptance run. Leaned, put to
+  Brian that day: what a cut-off Tendy is told ("Continue the
+  interrupted work." from Tend); stop then start is enough for the
+  acceptance run. Nothing in step 4 installs over, replaces or restarts
+  the installed app. Not carried yet: the sampler that names hot frames
+  (R-620, R-626), sliced parses (R-603), launchd and the install file.
 - **Comments on a board's pages.** Mapped on 16 November from the old
   tree and built on both sides that day. Five things are Brian's and
   were put to him, with the lean that was built in brackets: whether an html page takes comments on
