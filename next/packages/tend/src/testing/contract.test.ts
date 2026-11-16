@@ -28,6 +28,7 @@ contract.briefs(fake)
 contract.tendies(fake)
 contract.places(fake)
 contract.roles(fake)
+contract.results(fake)
 contract.asks(fake)
 
 const proposing: MakeProposingBench = async (tools, roles) => {

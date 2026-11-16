@@ -109,8 +109,7 @@
           {
             "kind": "chip",
             "state": {
-              "kind": "done",
-              "handedTo": "builder"
+              "kind": "idle"
             }
           },
           {

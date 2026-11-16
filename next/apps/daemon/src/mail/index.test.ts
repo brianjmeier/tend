@@ -44,6 +44,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  result: null,
 })
 
 const by = (entry: RosterEntry): Hand => ({ kind: "tendy", tendy: entry.id })

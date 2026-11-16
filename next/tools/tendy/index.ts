@@ -1,11 +1,4 @@
-import { defineTool, done, getTendy, parsePlace, peersOf, placeWords, refused, type Json, type Roster, type RosterEntry, type Tend } from "tend"
-
-const seenFrom = (roster: Roster, tend: Tend): readonly RosterEntry[] => {
-  const who = tend.caller.who
-  if (who.kind !== "tendy") return roster.entries
-  const own = getTendy(roster, who.tendy)
-  return own === null ? [] : [own, ...peersOf(roster, who.tendy)]
-}
+import { defineTool, done, inReach, parsePlace, placeWords, refused, type Json } from "tend"
 
 export default defineTool({
   id: "tendy",
@@ -29,6 +22,18 @@ export default defineTool({
       onlyReads: false,
       call: async (tend, input) => tend.takeRole(input.role),
     },
+    leaveResult: {
+      says: "Leaves your own result, never another Tendy's, and tells nobody: whoever reads it learns it from tendy.peers and tendy.result. outcome is a short label of 1 to 40 characters on one line that the reader branches on, such as approved, changes wanted or done; words say the rest, up to 4,000 characters. A new result replaces the one before, and nothing clears it.",
+      input: { outcome: "string", words: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.leaveResult(input.outcome, input.words),
+    },
+    result: {
+      says: "Reads the whole result a Tendy left (its outcome, words and when) or says none was left. of is an id or a name: your own, or one tendy.peers lists for you. It only reads.",
+      input: { of: "string" },
+      onlyReads: true,
+      call: async (tend, input) => tend.resultOf(input.of),
+    },
     listen: {
       says: "Adds a listener as you, so something outside your conversation wakes you instead of you waiting in a turn. Every `every` milliseconds (1000 at least) it runs `when`, the source of a function `async (tend) => …`; while that answers anything but null or false it runs `then`, `async (tend, seen) => …`, with what it answered. Inside both, tend holds caller, call(name, input) for any call your role picks, mail(caller.who.tendy, body) to wake yourself, and store.get, put, remove and keys over a store of your own. It is yours alone, lasts until you remove it, replaces the one with the same id, and you hold 16 at most.",
       input: { id: "string", every: "number", when: "string", then: "string" },
@@ -48,13 +53,13 @@ export default defineTool({
       call: async (tend) => done("listeners", tend.listeners().map((one) => ({ id: one.id, every: one.every, when: one.when, then: one.then }))),
     },
     peers: {
-      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent and state.",
+      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the outcome and when of the last result it left or null.",
       input: {},
       onlyReads: true,
       call: async (tend) =>
         done(
           "peers",
-          seenFrom(tend.roster(), tend).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json })),
+          inReach(tend.roster(), tend.caller.who).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json, result: entry.result })),
         ),
     },
   },

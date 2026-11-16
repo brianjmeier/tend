@@ -31,7 +31,7 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const STEP = 100
 
-const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null })
+const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, result: null })
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => named(id, id, role, parent, localMachine())
 
@@ -165,6 +165,8 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     start: async () => done("started", "t-none"),
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on the listeners bench"),
+    leaveResult: async () => refused("unreachable", "no result is left on the listeners bench"),
+    resultOf: async () => refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,
     mail: async (_from, to) => done("mailed", to),
     told: async () => ({ kind: "told", told: { brief: null, said: [] } }),

@@ -7,7 +7,7 @@ import { homeOf } from "./index"
 
 dataContract("the fixture", fixture)
 
-const STATES: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou", "done", "waits", "idle", "stoppedByDaemon"]
+const STATES: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou", "waits", "idle", "stoppedByDaemon"]
 
 describe("the fixture", () => {
   const data = fixture()

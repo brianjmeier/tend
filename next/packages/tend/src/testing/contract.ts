@@ -27,7 +27,7 @@ import {
 } from "../index"
 import { PageId, type GardenBoard, type Letter } from "../../../protocol/src/index"
 import { getTendy, peersOf } from "../ports"
-import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
+import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
 import type { Taught } from "./fakes"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
@@ -680,6 +680,112 @@ export const roles = (make: MakeBench): void => {
       await b.supervise(tendyOf(builder), "watcher")
       const answer = await builder.call("turn.take", { role: "fixer" })
       expect([kindOf(answer), ownWords(answer), roleOf(builder)]).toEqual(["denied", "watcher refused turn.take: not today", "builder" as RoleId])
+    })
+  })
+}
+
+export const results = (make: MakeBench): void => {
+  describe("a result a Tendy leaves", () => {
+    const leaving = tool(
+      "work",
+      {
+        leave: { says: "Leaves a result.", input: { outcome: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.leaveResult(input.outcome, input.words) },
+        read: { says: "Reads a result.", input: { of: "string" }, onlyReads: true, call: async (tend, input) => tend.resultOf(input.of) },
+      },
+      [],
+    )
+    const quiet = role("watcher", [], { listens: [], supervises: [] })
+    const bench = (watcher: Role): Bench | Promise<Bench> => make([leaving], [plain("worker", ["work.leave", "work.read"]), watcher])
+    const atOf = (tend: Tend): string => new Date(tend.world.clock.now()).toISOString()
+    const markOf = (tend: Tend, tendy: TendyId): Json => getTendy(tend.roster(), tendy)?.result ?? null
+    const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
+
+    test("a Tendy leaves a result and tells nobody: its roster entry shows the outcome and when, and a peer reads the words", async () => {
+      const b = await bench(quiet)
+      const builder = await b.wear("worker")
+      const peer = await b.wear("worker")
+      const at = atOf(builder)
+      const left = await builder.leaveResult("approved", "The rounding holds; two tests added.")
+      const name = getTendy(peer.roster(), tendyOf(builder))!.name
+      expect([left, markOf(peer, tendyOf(builder)), await peer.resultOf(tendyOf(builder)), await peer.resultOf(name)]).toEqual([
+        done("left", { outcome: "approved", at }),
+        { outcome: "approved", at },
+        done("result", { outcome: "approved", words: "The rounding holds; two tests added.", at }),
+        done("result", { outcome: "approved", words: "The rounding holds; two tests added.", at }),
+      ])
+    })
+
+    test("a second result replaces the first, with a later at", async () => {
+      const b = await bench(quiet)
+      const builder = await b.wear("worker")
+      await builder.leaveResult("changes wanted", "The cap is wrong.")
+      const first = atOf(builder)
+      await b.advance(MINUTE)
+      await builder.leaveResult("approved", "Fixed.")
+      const second = atOf(builder)
+      expect([second > first, await builder.resultOf(tendyOf(builder)), markOf(builder, tendyOf(builder))]).toEqual([true, done("result", { outcome: "approved", words: "Fixed.", at: second }), { outcome: "approved", at: second }])
+    })
+
+    test("an outcome is 1 to 40 characters on one line and words at most 4,000: the rest is refused in words that name the limit, and nothing is kept or cut", async () => {
+      const b = await bench(quiet)
+      const builder = await b.wear("worker")
+      const refusing = [
+        await builder.leaveResult("", "words"),
+        await builder.leaveResult("   ", "words"),
+        await builder.leaveResult("approved\nwith notes", "words"),
+        await builder.leaveResult("a".repeat(OUTCOME_AT_MOST + 1), "words"),
+        await builder.leaveResult("approved", "w".repeat(RESULT_WORDS_AT_MOST + 1)),
+      ]
+      expect(refusing.map(kindOf)).toEqual(["invalid", "invalid", "invalid", "invalid", "invalid"])
+      expect(refusing.map(ownWords).filter((words) => !words.includes(`${OUTCOME_AT_MOST}`) && !words.includes("4,000"))).toEqual([])
+      expect([ownWords(refusing[3]!).includes(`${OUTCOME_AT_MOST + 1}`), ownWords(refusing[4]!).includes(`${RESULT_WORDS_AT_MOST + 1}`), markOf(builder, tendyOf(builder))]).toEqual([true, true, null])
+      expect(kindOf(await builder.leaveResult("a".repeat(OUTCOME_AT_MOST), "w".repeat(RESULT_WORDS_AT_MOST)))).toBe("done")
+    })
+
+    test("the person, a supervisor and a tool's own hand leave no result: each is refused in words", async () => {
+      const answers: Answer[] = []
+      const leavingOne: SupervisorDeclaration<unknown> = {
+        id: "leave",
+        when: async () => true,
+        then: async (tend): Promise<Ruling> => {
+          answers.push(await tend.leaveResult("approved", "from a supervisor"))
+          return { kind: "allow", reason: "seen", words: null }
+        },
+      }
+      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a tool")) } }, ended: async () => {} })
+      const b = await make([leaving, own], [plain("worker", ["work.leave", "work.read", "own.nothing"]), role("watcher", [], { listens: [], supervises: [leavingOne] })])
+      const builder = await b.wear("worker")
+      await b.supervise(tendyOf(builder), "watcher")
+      expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
+      await b.advance(MINUTE)
+      const pressed = await b.press("work.leave", { outcome: "approved", words: "from the person" })
+      expect([kindOf(pressed), ownWords(pressed), kindOf(answers[0]!), ownWords(answers[0]!), b.published("own.left")]).toEqual(["denied", RESULT_LEFT_BY_ITS_TENDY, "denied", RESULT_LEFT_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY])
+      expect((await b.tendOf(b.home)).roster().entries.map((entry) => entry.result)).toEqual([null, null])
+    })
+
+    test("a Tendy reads its own result always and its peers', and a Tendy it cannot see is refused as one it cannot see", async () => {
+      const b = await bench(quiet)
+      const builder = await b.wear("worker")
+      const other = await b.wear("worker")
+      const below = await b.tendOf(startedOf(await other.start("worker", "Work below.", "inside")))
+      await below.leaveResult("approved", "hidden")
+      await builder.leaveResult("done", "mine")
+      const unseen = await builder.resultOf(tendyOf(below))
+      expect([kindOf(unseen), ownWords(unseen).startsWith(`you see no Tendy called ${tendyOf(below)}`), kindOf(await builder.resultOf("nobody-at-all")), field(await builder.resultOf(tendyOf(builder)), "result")]).toEqual([
+        "unknown",
+        true,
+        "unknown",
+        { outcome: "done", words: "mine", at: atOf(builder) },
+      ])
+      expect(kindOf(await other.resultOf(tendyOf(below)))).toBe("done")
+    })
+
+    test("a Tendy that left none answers, in words, that none was left", async () => {
+      const b = await bench(quiet)
+      const builder = await b.wear("worker")
+      const peer = await b.wear("worker")
+      const name = getTendy(peer.roster(), tendyOf(builder))!.name
+      expect(await peer.resultOf(tendyOf(builder))).toEqual(done("none", `${name} has left no result`))
     })
   })
 }

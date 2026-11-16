@@ -19,7 +19,7 @@ import {
   type WorkState,
 } from "../../protocol/src/index"
 
-export type Tendy = TendyLine & {
+export type Tendy = Omit<TendyLine, "result"> & {
   readonly line: string
   readonly startedAt: At
   readonly activeAt: At
@@ -67,8 +67,6 @@ const span = (ms: number): string => {
 
 const quiet = (word: string): Face => ({ state: "idle", dot: "none", pose: "quiet", word })
 
-const presenting = (word: string): Face => ({ state: "idle", dot: "none", pose: "presenting", word })
-
 export const faceOf = (state: WorkState): Face => {
   switch (state.kind) {
     case "working":
@@ -77,8 +75,6 @@ export const faceOf = (state: WorkState): Face => {
       return { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
     case "stalled":
       return { state: "idle", dot: "stall", pose: "quiet", word: `silent ${span(state.silentFor)}` }
-    case "done":
-      return presenting(state.handedTo === null ? "done" : `handed to ${state.handedTo}`)
     case "waits":
       return quiet(`waits for ${state.forStep}`)
     case "idle":

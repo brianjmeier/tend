@@ -22,7 +22,7 @@ const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 
-const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, result: null })
 
 
 const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
@@ -51,6 +51,8 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
     },
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
+    leaveResult: async () => refused("unreachable", "no result is left on this bench"),
+    resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: () => null,
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
     told: async () => ({ kind: "told", told: { brief: null, said: [] } }),

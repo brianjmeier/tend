@@ -193,7 +193,7 @@ export const pairedWith = (listed: readonly FarTendy[], noteOf: (tendy: TendyId)
     return { kind: "placed", listed: one, placed }
   })
 
-const entryOf = ({ listed, placed }: FarPlaced): RosterEntry => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, worktree: null, state: listed.state, helping: null })
+const entryOf = ({ listed, placed }: FarPlaced): RosterEntry => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, worktree: null, state: listed.state, helping: null, result: null })
 
 const listedOf = ({ board: _board, role: _role, parent: _parent, supervisors: _supervisors, helping: _helping, ...listed }: Tendy): FarTendy => listed
 
@@ -201,7 +201,7 @@ const farArchivedOf = ({ role: _role, parent: _parent, ...line }: ArchivedLine):
 
 const archivedOf = ({ machine: _machine, ...line }: FarArchivedOn, placed: PlacedTendy): ArchivedLine => ({ ...line, role: placed.role, parent: placed.parent })
 
-const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, supervisors: placed.supervisors, helping: null, state: listed.state })
+const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, supervisors: placed.supervisors, helping: null, state: listed.state, result: null })
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 
@@ -505,6 +505,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return at.kind === "here" ? roster.end(tendy, by, why) : router.endAway(at.machine, tendy, by, why, unrouting.signal)
     },
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
+    leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
+    resultOf: async (tendy) => {
+      const at = hostOf(tendy)
+      return at.kind === "away" ? refused("unreachable", `${getTendy(joinedRoster(), tendy)?.name ?? tendy} runs on ${at.machine}, and a result is not read across machines yet`) : roster.resultOf(tendy)
+    },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
     told: toldCalls({ host: (tendy) => hostOf(tendy), here: roster, link: (to) => machines.link(to), clock: world.clock, signal: unrouting.signal }).told,

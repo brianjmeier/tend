@@ -37,7 +37,7 @@ const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
 }
 
-const entry = (id: TendyId, machine: MachineId): RosterEntry => ({ id, name: `builder of ${machine}`, role: RoleId.spelled("builder"), parent: null, machine, worktree: AT, state: { kind: "idle" }, helping: null })
+const entry = (id: TendyId, machine: MachineId): RosterEntry => ({ id, name: `builder of ${machine}`, role: RoleId.spelled("builder"), parent: null, machine, worktree: AT, state: { kind: "idle" }, helping: null, result: null })
 
 const checkedOut = async (): Promise<FakeRepo> => {
   const repo = fakeRepo()

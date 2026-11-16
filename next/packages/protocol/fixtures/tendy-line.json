@@ -11,7 +11,8 @@
     "helping": null,
     "state": {
       "kind": "idle"
-    }
+    },
+    "result": null
   },
   {
     "id": "t-quiet-heron",
@@ -22,8 +23,11 @@
     "supervisors": [],
     "helping": null,
     "state": {
-      "kind": "done",
-      "handedTo": "reviewer"
+      "kind": "idle"
+    },
+    "result": {
+      "outcome": "approved",
+      "at": "2026-10-28T10:02:00Z"
     }
   }
 ]

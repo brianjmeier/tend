@@ -1,5 +1,6 @@
 import {
   askerOf,
+  closest,
   decodeEdit,
   decodeWith,
   idRefusalWords,
@@ -21,6 +22,7 @@ import {
   type ThreadId,
   type View,
 } from "../../protocol/src/index"
+import { inReach, tendiesNamed, type TendyRef } from "./ports"
 import { within, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
@@ -68,6 +70,8 @@ export type Tend = {
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
   takeRole(role: string): Promise<Answer>
+  leaveResult(outcome: string, words: string): Promise<Answer>
+  resultOf(tendy: TendyRef): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -96,6 +100,8 @@ export type Host = {
   start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   takeRole(tend: Tend, role: RoleId): Promise<Answer>
+  leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
+  resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -138,6 +144,26 @@ const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds on
 const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
 
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy, for itself alone: the person changes a Tendy's role from the list, and a supervisor and a tool's own hand change none"
+
+export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a tool's own hand leave none"
+
+export const OUTCOME_AT_MOST = 40
+
+export const RESULT_WORDS_AT_MOST = 4000
+
+const OUTCOME_WORDS = `an outcome is 1 to ${OUTCOME_AT_MOST} characters on one line, a label such as approved or changes wanted; say the rest in words`
+
+const resultRefusal = (outcome: string, words: string): string | null => {
+  const length = [...outcome].length
+  if (outcome.trim() === "") return `${OUTCOME_WORDS}: this one is empty`
+  if (/[\r\n]/.test(outcome)) return `${OUTCOME_WORDS}: this one runs over more than one line`
+  if (length > OUTCOME_AT_MOST) return `${OUTCOME_WORDS}: this one has ${length}`
+  const said = [...words].length
+  if (said > RESULT_WORDS_AT_MOST) return `a result's words are at most 4,000 characters, and these have ${said}: say it shorter, since nothing is cut`
+  return null
+}
+
+const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: you read your own result and those of the Tendies beside you in your garden and below you`
 
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
 
@@ -191,6 +217,17 @@ export const openTend = (opening: Opening): Opened => {
       if (listener.when.trim() === "" || listener.then.trim() === "") return Promise.resolve(refused("invalid", `${id}: when and then must each hold the source of a function`))
       return host.listen(tend, { id, every: listener.every, when: listener.when, then: listener.then })
     })
+  const leaving = (outcome: string, words: string): Promise<Answer> => {
+    const why = resultRefusal(outcome, words)
+    return why === null ? act(() => host.leaveResult(tend, outcome, words)) : Promise.resolve(refused("invalid", why))
+  }
+  const reading = (ref: TendyRef): Promise<Answer> => {
+    const seen = inReach(host.roster(tend), caller.who)
+    const found = tendiesNamed(ref, seen)
+    if (found.length === 1) return act(() => host.resultOf(tend, found[0]!))
+    if (found.length > 1) return Promise.resolve(refused("invalid", `${ref} names ${found.length} Tendies you see: name one by its full id`))
+    return Promise.resolve(refused({ kind: "unknown", closest: closest(ref, seen.map((entry) => entry.name)) }, unseenWords(ref)))
+  }
   const tend: Tend = {
     caller,
     madeBy,
@@ -202,6 +239,8 @@ export const openTend = (opening: Opening): Opened => {
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     takeRole: (role) => spelled(RoleId, role, (id) => host.takeRole(tend, id)),
+    leaveResult: leaving,
+    resultOf: reading,
     ask: (ask) =>
       notThePerson(PERSON_ASKS_NOBODY, () =>
         askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),

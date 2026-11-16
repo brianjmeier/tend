@@ -12,8 +12,6 @@ describe("a face", () => {
     ["waiting on the person", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, { state: "needs", dot: "you", pose: "attentive", word: "needs you" }],
     ["stalled under an hour", { kind: "stalled", silentFor: 18 * 60_000 }, { state: "idle", dot: "stall", pose: "quiet", word: "silent 18 min" }],
     ["stalled for hours", { kind: "stalled", silentFor: 150 * 60_000 }, { state: "idle", dot: "stall", pose: "quiet", word: "silent 2 h" }],
-    ["done and handed on", { kind: "done", handedTo: RoleId.spelled("reviewer") }, { state: "idle", dot: "none", pose: "presenting", word: "handed to reviewer" }],
-    ["done", { kind: "done", handedTo: null }, { state: "idle", dot: "none", pose: "presenting", word: "done" }],
     ["waiting for a step", { kind: "waits", forStep: "spec" }, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
     ["idle", { kind: "idle" }, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
     ["stopped by the daemon", { kind: "stoppedByDaemon" }, { state: "idle", dot: "none", pose: "quiet", word: "interrupted by a restart" }],

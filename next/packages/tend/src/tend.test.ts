@@ -32,6 +32,13 @@ describe("a Tend", () => {
     expect(typeof another).toBe("function")
   })
 
+  test("leaves a result for its caller alone: leaveResult names an outcome and words and no Tendy", () => {
+    const another = (tend: Tend) =>
+      // @ts-expect-error
+      tend.leaveResult("approved", "fine", "t-other")
+    expect(typeof another).toBe("function")
+  })
+
   test("hands no work to a role: there is no handOff to call", () => {
     const handing = (tend: Tend) =>
       // @ts-expect-error

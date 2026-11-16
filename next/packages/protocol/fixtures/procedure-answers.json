@@ -157,7 +157,8 @@
       "helping": null,
       "state": {
         "kind": "idle"
-      }
+      },
+      "result": null
     },
     {
       "id": "t-quiet-heron",
@@ -170,6 +171,10 @@
       "state": {
         "kind": "working",
         "verb": "reading"
+      },
+      "result": {
+        "outcome": "changes wanted",
+        "at": "2026-10-28T10:02:00Z"
       }
     }
   ],

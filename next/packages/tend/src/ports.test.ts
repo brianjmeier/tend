@@ -14,6 +14,7 @@ const entry = (id: string, name: string, parent: string | null, role: string, he
   worktree: null,
   state: { kind: "idle" },
   helping: helping === null ? null : RoleId.spelled(helping),
+  result: null,
 })
 
 const roster: Roster = {

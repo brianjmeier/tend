@@ -13,6 +13,7 @@ import {
   RoleId,
   struct,
   TendyId,
+  tendyResult,
   text,
   union,
   type Adopting,
@@ -26,6 +27,7 @@ import {
   type Pinning,
   type Refusal,
   type Renaming,
+  type ResultMark,
   type RoleTaking,
   type Saying,
   type SettingId,
@@ -33,6 +35,7 @@ import {
   type Supervising,
   type TendyHosting,
   type TendyLine,
+  type TendyResult,
   type TendyStart,
   type WorkState,
 } from "../../../../packages/protocol/src/index"
@@ -95,6 +98,8 @@ export type Tendies = {
   rename(renaming: Renaming, by: Hand): Promise<Answer>
   startOver(tendy: TendyId, by: Hand): Promise<Answer>
   takeRole(taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer>
+  leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
+  resultOf(tendy: TendyId): Answer
   adopt(adopting: Adopting, by: Hand): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   supervise(picking: Supervising): Promise<Answer>
@@ -145,6 +150,7 @@ type Live = {
   readonly worktree: string | null
   readonly helping: RoleId | null
   readonly turn: Turn
+  readonly result: TendyResult | null
 }
 
 type Life =
@@ -172,6 +178,7 @@ type Ended = {
   readonly endedBy: Hand
   readonly worktree: GivenUp | null
   readonly life: Life
+  readonly result: TendyResult | null
 }
 
 type Kept = Live | Ended
@@ -215,6 +222,7 @@ const current: Decoder<Kept> = union<Kept>({
     worktree: nullable(text),
     helping: nullable(RoleId),
     turn: union<Turn>({ resting: {}, running: { since: atCodec } }),
+    result: nullable(tendyResult),
   },
   ended: {
     id: TendyId,
@@ -229,6 +237,7 @@ const current: Decoder<Kept> = union<Kept>({
       kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(text), routes: nullable(routes), supervisors: list(RoleId), helping: nullable(RoleId) },
       lost: {},
     }),
+    result: nullable(tendyResult),
   },
 })
 
@@ -238,8 +247,10 @@ const withHelping = (value: unknown): unknown => (isRecord(value) && value.kind 
 
 const withLife = (value: unknown): unknown => (isRecord(value) && value.kind === "ended" && !("life" in value) ? { ...value, life: { kind: "lost" } } : value)
 
+const withResult = (value: unknown): unknown => (isRecord(value) && !("result" in value) ? { ...value, result: null } : value)
+
 const kept: Decoder<Kept> = {
-  decode: (value, where, refuse) => current.decode(withLife(withHelping(withWorktree(value))), where, refuse),
+  decode: (value, where, refuse) => current.decode(withResult(withLife(withHelping(withWorktree(value)))), where, refuse),
 }
 
 const counted = struct<Index>({ ids: list(TendyId) })
@@ -348,6 +359,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
       worktree: null,
       helping: null,
       turn: RESTING,
+      result: null,
     }
     await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [home.id] }], [keyOf(home.id), home]]))
     return { kind: "opened", tendies: roster(options, [home], report) }
@@ -438,7 +450,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return asked === null ? now : { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
   }
 
-  const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, supervisors: entry.supervisors, helping: entry.helping, state: state(entry.id) })
+  const markOf = (result: TendyResult | null): ResultMark | null => (result === null ? null : { outcome: result.outcome, at: result.at })
+
+  const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, supervisors: entry.supervisors, helping: entry.helping, state: state(entry.id), result: markOf(entry.result) })
 
   const startRefusal = (start: TendyStart, asked: Asked): Refusal | null => {
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
@@ -522,6 +536,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       worktree: null,
       helping: asked.kind === "here" ? asked.helping : null,
       turn: RESTING,
+      result: null,
     }
     launching.set(entry.id, entry)
     const checkout = await checkedOut(entry, place, notStarted(entry))
@@ -678,8 +693,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(tendy, by)
       const given = entry.worktree === null ? null : await worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
       await forget(tendy)
-      const { kind: _live, worktree: _held, turn: _turn, id, name, role, parent, startedAt, ...life } = entry
-      await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life } })
+      const { kind: _live, worktree: _held, turn: _turn, id, name, role, parent, startedAt, result, ...life } = entry
+      await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life }, result })
     } catch (error) {
       return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${whyOf(error)})`)
     } finally {
@@ -758,7 +773,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const checkout = await checkedOut(record, place, notRestored(record))
     if (checkout.kind === "refused") return checkout
     const { kind: _kept, why: _why, ...was } = life
-    const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at, turn: RESTING }
+    const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at, turn: RESTING, result: record.result }
     try {
       await write(back)
     } catch (error) {
@@ -1041,7 +1056,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return woken.kind === "asleep" ? { kind: "refused", why: woken.why } : { kind: "revived" }
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, result: markOf(entry.result) })
 
   const told = async (tendy: TendyId): Promise<Telling> => {
     const entry = live(tendy)
@@ -1072,13 +1087,28 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const picksNow = (): Picks => new Map(alive().filter((entry) => entry.supervisors.length > 0).map((entry) => [entry.id, entry.supervisors]))
 
-  const tendyOf = (entry: Live): Tendy => ({
-    ...line(entry),
-    line: conversations.said(entry.id),
-    startedAt: entry.startedAt,
-    activeAt: entry.startedAt,
-    board: shownBoard(writer.doc(), entry.id, starterOf(registry().role(entry.role))),
-  })
+  const tendyOf = (entry: Live): Tendy => {
+    const { result: _result, ...shown } = line(entry)
+    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, board: shownBoard(writer.doc(), entry.id, starterOf(registry().role(entry.role))) }
+  }
+
+  const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    const result: TendyResult = { outcome, words, at: at() }
+    try {
+      await keep(entry.id, (was) => ({ ...was, result }))
+    } catch (error) {
+      return refused("unreachable", `${entry.name}'s result was not left: its record could not be kept (${whyOf(error)})`)
+    }
+    return done("left", { outcome, at: result.at })
+  }
+
+  const resultOf = (tendy: TendyId): Answer => {
+    const record = find(tendy)
+    if (record === null) return unknown(tendy)
+    return record.result === null ? done("none", `${record.name} has left no result`) : done("result", record.result)
+  }
 
   const boardPlace = (tendy: TendyId): BoardPlace => {
     const record = find(tendy)
@@ -1102,6 +1132,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     rename,
     startOver,
     takeRole,
+    leaveResult,
+    resultOf,
     adopt,
     told,
     supervise,

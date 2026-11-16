@@ -31,7 +31,7 @@ const settle = async (): Promise<void> => {
 
 const servesNothing: Served = { call: async () => ({ kind: "failed", why: "nothing" }), frames: async function* () {} }
 
-const entry = (id: string, name: string, machine: MachineId): RosterEntry => ({ id: TendyId.spelled(id), name, role: RoleId.spelled("builder"), parent: null, machine, worktree: null, state: { kind: "idle" }, helping: null })
+const entry = (id: string, name: string, machine: MachineId): RosterEntry => ({ id: TendyId.spelled(id), name, role: RoleId.spelled("builder"), parent: null, machine, worktree: null, state: { kind: "idle" }, helping: null, result: null })
 
 const GARDENER = entry("t-home", "Home Gardener", home)
 const ON_DEVBOX = entry("t-far", "Plum", devbox)

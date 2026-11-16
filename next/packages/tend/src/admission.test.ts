@@ -212,6 +212,7 @@ describe("reachTendy", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: helping === null ? null : RoleId.spelled(helping),
+    result: null,
   })
   const roster = fakeRoster([
     at("t-home", "home", GARDENER, null, null),

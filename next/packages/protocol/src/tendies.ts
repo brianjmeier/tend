@@ -18,6 +18,14 @@ export type Skill = { readonly name: SkillName; readonly body: string }
 
 export const skill = struct<Skill>({ name: SkillName, body: text })
 
+export type ResultMark = { readonly outcome: string; readonly at: At }
+
+export const resultMark = struct<ResultMark>({ outcome: text, at })
+
+export type TendyResult = { readonly outcome: string; readonly words: string; readonly at: At }
+
+export const tendyResult = struct<TendyResult>({ outcome: text, words: text, at })
+
 export type TendyLine = {
   readonly id: TendyId
   readonly name: string
@@ -27,6 +35,7 @@ export type TendyLine = {
   readonly supervisors: readonly RoleId[]
   readonly helping: RoleId | null
   readonly state: WorkState
+  readonly result: ResultMark | null
 }
 
 export const tendyLine = struct<TendyLine>({
@@ -38,6 +47,7 @@ export const tendyLine = struct<TendyLine>({
   supervisors: list(RoleId),
   helping: nullable(RoleId),
   state: workState,
+  result: nullable(resultMark),
 })
 
 export type ArchivedLine = {

@@ -30,6 +30,7 @@ import {
   type Setting,
   type SettingId,
   type SourceCatalogue,
+  type TendyResult,
   type Thread,
   type View,
 } from "../../../protocol/src/index"
@@ -59,7 +60,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -199,7 +200,7 @@ export const garden = (planted: Planted): Garden => {
       ]),
     )
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null }])
+  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, result: null }])
   const picks = new Map<TendyId, readonly RoleId[]>()
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
@@ -265,7 +266,7 @@ export const garden = (planted: Planted): Garden => {
   const plant = (role: RoleId, parent: TendyId, helping: RoleId | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping })
+    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping, result: null })
     since.set(`tendy:${tendy}`, now())
     return tendy
   }
@@ -335,6 +336,22 @@ export const garden = (planted: Planted): Garden => {
     return done("role", role)
   }
 
+  const results = new Map<TendyId, TendyResult>()
+
+  const leaveNow = (tend: Tend, outcome: string, words: string): Answer => {
+    const who = tend.caller.who
+    if (who.kind !== "tendy") return refused("denied", RESULT_LEFT_BY_ITS_TENDY)
+    const result: TendyResult = { outcome, words, at: at() }
+    results.set(who.tendy, result)
+    roster.put({ ...entryOf(who.tendy), result: { outcome, at: result.at } })
+    return done("left", { outcome, at: result.at })
+  }
+
+  const resultNow = (tendy: TendyId): Answer => {
+    const result = results.get(tendy)
+    return result === undefined ? done("none", `${entryOf(tendy).name} has left no result`) : done("result", result)
+  }
+
   const withdrawNow = (tend: Tend, ask: AskId): Answer => {
     const raiser = openAsks.get(ask)
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
@@ -395,6 +412,8 @@ export const garden = (planted: Planted): Garden => {
       return done("ended", tendy)
     },
     takeRole: async (tend, role) => takeRoleNow(tend, role),
+    leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
+    resultOf: async (_tend, tendy) => resultNow(tendy),
     ask: async (tend, ask) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")

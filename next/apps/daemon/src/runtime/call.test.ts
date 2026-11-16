@@ -202,6 +202,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   worktree,
   state: { kind: "idle" },
   helping: null,
+  result: null,
 })
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
@@ -268,6 +269,8 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       return done("ended", tendy)
     },
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
+    leaveResult: async () => refused("unreachable", "no result is left on this bench"),
+    resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
     mail: async (from, to, body) => {
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)

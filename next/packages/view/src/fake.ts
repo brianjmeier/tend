@@ -141,7 +141,7 @@ const tendies = (): readonly Tendy[] =>
     plant(TIDAL_WREN, FIXER, MOSS, { kind: "waitingOnYou", ask: ASK_CAP, since: "2026-11-11T10:49:00Z" }),
     plant(QUIET_HERON, FIXER, MOSS, { kind: "waits", forStep: "spec" }),
     plant(CALM_MOTH, PLAN, QUIET_HERON, { kind: "waitingOnYou", ask: ASK_GATE, since: "2026-11-11T10:00:00Z" }),
-    plant(DUSK_OTTER, FIXER, MOSS, { kind: "done", handedTo: REVIEWER }),
+    plant(DUSK_OTTER, FIXER, MOSS, { kind: "idle" }),
     { ...plant(FERN, BUILDER, JUNIPER, { kind: "stalled", silentFor: 18 * 60_000 }), board: withRemoval() },
     { ...plant(EMBER, FIXER, FERN, { kind: "stoppedByDaemon" }), machine: "devbox" },
     plant(REED, BUILDER, MOSS, { kind: "idle" }),

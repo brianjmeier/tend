@@ -103,3 +103,21 @@ describe("the procedures the Tendy model adds", () => {
     expect(names.filter((name) => name.startsWith("roles."))).toEqual(["roles.list", "roles.words"])
   })
 })
+
+describe("a Tendy's line and its result", () => {
+  test("the fixture holds a line with no result and one with a result's outcome and when", async () => {
+    const lines = (await fixture("tendy-line")) as readonly { readonly result: unknown }[]
+    expect(lines.map((line) => line.result)).toEqual([null, { outcome: "approved", at: "2026-10-28T10:02:00Z" }])
+  })
+
+  test("a result on a line carries its outcome and when, never its words", () => {
+    const line = { id: "t-a", name: "a", role: "builder", parent: null, machine: "mac", supervisors: [], helping: null, state: { kind: "idle" }, result: { outcome: "done", words: "all of it", at: "2026-10-28T10:02:00Z" } }
+    expect(decodeWith(tendyLine, line).kind).toBe("refused")
+  })
+
+  test("no work state is done: the decoder refuses it and no fixture holds one", async () => {
+    const names = [...new Bun.Glob("*.json").scanSync(new URL("../fixtures", import.meta.url).pathname)]
+    const texts = await Promise.all(names.map((name) => Bun.file(new URL(`../fixtures/${name}`, import.meta.url)).text()))
+    expect([decodeWith(workState, { kind: "done", handedTo: null }).kind, texts.filter((text) => text.includes("handedTo")).length]).toEqual(["refused", 0])
+  })
+})

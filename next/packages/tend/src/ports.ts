@@ -1,4 +1,4 @@
-import { type Answer, type At, type CheckId, type Hand, type Json, type Refusal, type RoleId, type TendyId, type WorkState } from "../../protocol/src/index"
+import { type Answer, type At, type CheckId, type Hand, type Json, type Refusal, type ResultMark, type RoleId, type TendyId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
 import type { Role } from "./declare"
@@ -20,6 +20,7 @@ export type RosterEntry = {
   readonly worktree: string | null
   readonly state: WorkState
   readonly helping: RoleId | null
+  readonly result: ResultMark | null
 }
 
 export type Roster = { readonly entries: readonly RosterEntry[] }
@@ -100,6 +101,12 @@ export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   const below = new Set(treeBelow(roster, of).map((entry) => entry.id))
   const reads = (entry: RosterEntry): boolean => entry.parent === own.parent || below.has(entry.id)
   return roster.entries.filter((entry) => entry.id !== of && entry.helping === null && reads(entry))
+}
+
+export const inReach = (roster: Roster, who: Hand): RosterEntry[] => {
+  if (who.kind !== "tendy") return [...roster.entries]
+  const own = getTendy(roster, who.tendy)
+  return own === null ? [] : [own, ...peersOf(roster, who.tendy)]
 }
 
 export type Picked = { readonly role: RoleId; readonly by: TendyId }
