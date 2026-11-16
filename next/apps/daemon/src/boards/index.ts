@@ -19,9 +19,9 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import type { Role } from "../../../../packages/tend/src/declare"
-import { sourceName, toolOf, type ToolId } from "../../../../packages/tend/src/ids"
+import { sourceName } from "../../../../packages/tend/src/ids"
 import type { World } from "../../../../packages/world/src/index"
-import type { Registry } from "../registry/index"
+import { toolsPicked, type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 
@@ -66,8 +66,6 @@ export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): Gard
 }
 
 export const starterOf = (role: Role | null): GardenBoard => starterBoard(role?.template ?? "blank")
-
-const toolsPicked = (registry: Registry): readonly ToolId[] => [...new Set(registry.roles().flatMap((info) => (registry.role(info.id)?.tools ?? []).map(toolOf)))]
 
 export const catalogueOf = (registry: Registry): SourceCatalogue => ({
   ...Object.fromEntries(toolsPicked(registry).flatMap((id) => (registry.tool(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),

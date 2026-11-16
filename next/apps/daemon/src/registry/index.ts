@@ -17,6 +17,8 @@ export type Registry = {
   listing(role: RoleId): readonly Listed[]
 }
 
+export const toolsPicked = (code: Registry): readonly ToolId[] => [...new Set(code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolOf)))]
+
 export type Loaded = { readonly kind: "loaded"; readonly registry: Registry } | { readonly kind: "refused"; readonly why: string }
 
 export const mcpName = (call: CallName): string => call.replaceAll(".", "_")

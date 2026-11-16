@@ -30,7 +30,7 @@ import {
 import { hear, openTend, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { branchRef, sleep, type Branch, type MachineId, type World } from "../../../../packages/world/src/index"
 import { gate, type Check, type Safety } from "../gate/index"
-import type { Registry } from "../registry/index"
+import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Writer } from "../state/index"
 import { partKey, storeOver } from "./stores"
@@ -68,6 +68,7 @@ export type Runtime = {
   journal(): readonly Check[]
   allowOnce(check: CheckId, by: Hand): Answer
   dismiss(check: CheckId, by: Hand): Answer
+  toolHand(garden: TendyId, tool: ToolId, madeBy: MadeBy): Opening
   stop(): Promise<void>
 }
 
@@ -329,14 +330,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   }
 
-  const toolsPicked = (): ToolId[] => {
-    const code = registry()
-    return [...new Set(code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolOf)))]
-  }
-
   const ending = (left: RosterEntry): void => {
     const code = registry()
-    toolsPicked().forEach((id) => {
+    toolsPicked(code).forEach((id) => {
       const tool = code.tool(id)
       if (tool === null) return
       const ran = withTend(opening(toolCaller(standsIn(left)), { kind: "caller" }, toolStore(id), []), (tend) => tool.ended(tend, left.id)).catch((error: unknown) =>
@@ -376,6 +372,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     journal: () => judged.journal(),
     allowOnce: (check, by) => judged.allowOnce(check, by),
     dismiss: (check, by) => judged.dismiss(check, by),
+    toolHand: (garden, tool, madeBy) => opening(toolCaller(garden), madeBy, toolStore(tool), []),
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))
       await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])
