@@ -818,14 +818,24 @@ How each slice is checked against what Brian saw:
      ended on its own.
   9. The far daemon's leftovers. Mapped 16 November
      (`.cache/step4-far-leftovers-map.md`, not committed), in three:
-     9a. A far garden's settings are Home's. Found by the map:
-     `tendies.settings` and `settings.write` are routed to the Tendy's
-     machine, so a choice on a far Tendy's own garden is written
-     there, where Home's gate and tool calls do not read it.
-     9b. A linked daemon stops composing the Home-only parts (the call
-     runtime, boards, draws, comments, asks, hand-offs, templates) and
-     serving their procedures; one branch in the one composition root.
-     9c. A linked daemon opens without a root Tendy.
+     9a. A far garden's settings are Home's. **Landed 16 November.**
+     `tendies.settings` and `settings.write` were routed to the
+     Tendy's machine, so a choice on a far Tendy's own garden was
+     written there, where Home's gate and tool calls do not read it
+     (shown by a test before the change). Home now answers both over
+     its joined roster and sends neither over a link; it drops a far
+     garden's part when an end it sent is answered done and when a
+     forget is. Limit: a Tendy the other machine ended on its own
+     keeps its part at Home until it is forgotten from Home.
+     9b. A linked daemon builds only what it uses (not the call
+     runtime, boards, draws, comments, asks, hand-offs, templates,
+     listings, notes) and serves only its own Tendies' procedures.
+     The kind of daemon is resolved once into one of two sides
+     (`homeSide`, `linkedSide`); no module is nullable because of it.
+     Guards first: the served list of each daemon, and the part
+     prefixes a linked daemon may keep. Running.
+     9c. A linked daemon opens without a root Tendy and without its
+     own settings.
   Found on the way, 16 November, by 20 loaded runs of
   `compose.test.ts`: a relaunch read a Tendy's record before the
   conversation its program named had been written to it, and launched
