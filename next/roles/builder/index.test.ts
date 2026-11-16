@@ -9,8 +9,12 @@ import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import messagesTool from "../../tools/messages/index"
 import tendyTool from "../../tools/tendy/index"
+import { defineRole, type Tend } from "../../packages/tend/src/index"
+import fixer from "../fixer/index"
 import gardener from "../gardener/index"
-import builder from "./index"
+import reviewer from "../reviewer/index"
+import { APPROVED, CHANGES_WANTED, READY_FOR_REVIEW } from "../reviewer/outcomes"
+import builder, { cameBackLetter, changedLetter, KEPT, NO_RESULT, reviewBrief, ROUNDS_RAN } from "./index"
 
 const NEXT = resolve(import.meta.dir, "../..")
 const BUILDER = RoleId.spelled("builder")
@@ -46,13 +50,21 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([builder.tools.includes("tendy.takeRole" as never), fixer?.tools.includes(callOf("tendy.takeRole")), ["takerole", "take a role", "your role", "fixer"].filter((word) => words.includes(word))]).toEqual([true, false, []])
   })
 
-  test("it picks tendy.leaveResult and tendy.result, and its skills say nothing of when to leave a result or whose to read", () => {
+  test("it picks tendy.leaveResult and tendy.result; its skills say to leave its own result ready for review when its pull request is open and again when every finding is answered, and nothing of whose result to read or what follows", () => {
+    const said = (name: string): string => (builder.skills.find((skill) => skill.name === name)?.body ?? "").replace(/\s+/g, " ")
     const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
-    expect([["tendy.leaveResult", "tendy.result"].filter((call) => !builder.tools.includes(call as never)), ["leaveresult", "tendy.result", "a result"].filter((word) => words.includes(word))]).toEqual([[], []])
+    expect(["tendy.leaveResult", "tendy.result"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
+    expect(said("pull-requests")).toContain("unless the person asks you in words. Say so by leaving your result with `tendy.leaveResult`: the outcome `ready for review`, and in its words the pull request's link, its head commit and what the change does.")
+    expect(said("fixing")).toContain("then test and typecheck the scope you touched. When every finding is answered, leave your result again as `ready for review`.")
+    expect(["tendy.result", "reviewer", "fixer", "approved", "changes wanted", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
   test("it is judged by what its garden picks, starts Builders as helpers, and draws a garden's board", () => {
-    expect([builder.template, builder.listens, builder.supervises, builder.supervisedBy, builder.helpers]).toEqual(["garden", [], [], [], ["builder"]] as never)
+    expect([builder.template, builder.supervises, builder.supervisedBy, builder.helpers]).toEqual(["garden", [], [], ["builder"]] as never)
+  })
+
+  test("it declares two listeners, review and review-back, each looking every 30 s", () => {
+    expect(builder.listens.map((listener) => [listener.id, listener.every])).toEqual([["review", 30_000], ["review-back", 30_000]] as never)
   })
 
   test("it pages its board, answers the person's comments on its pages, and proposes changes with board.add, board.move and board.remove, and picks no lock, discard or drop", () => {
@@ -95,5 +107,218 @@ test("its delegating skill says what each place is for, and writes no flow into 
     const name = g.roster.roster().entries.find((entry) => entry.id === helper.tendy)!.name
     const mailed = await tend.call("messages.mail", { to: name, body: "the test is in the shelf module" })
     expect([started.kind, helper.role, mailed.kind, g.record().mails.at(-1)?.to]).toEqual(["done", "builder", "done", helper.tendy] as never)
+  })
+})
+
+const LOOK_MS = 30_000
+
+const refusing = { calls: [] as readonly string[] }
+
+const WARDEN = defineRole({
+  id: "warden",
+  tools: [],
+  listens: [],
+  supervises: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "blank",
+  helpers: [],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+
+const loop = () => {
+  refusing.calls = []
+  const g = garden({ tools: [tendyTool, messagesTool], roles: [gardener, builder, reviewer, fixer, WARDEN] })
+  const tend = g.wear("builder")
+  const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
+  const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
+  const reviewers = () => g.record().starts.filter((start) => start.role === "reviewer")
+  const reviewerTend = (): Tend => g.tendOf(reviewers().at(-1)!.tendy)
+  const look = async (times: number): Promise<readonly string[]> => {
+    const seen: string[] = []
+    for (let at = 0; at < times; at += 1) {
+      seen.push(...(await g.advance(LOOK_MS)).map((one) => `${one.listener} ${one.seen}`))
+      await g.acted()
+    }
+    return seen
+  }
+  const mailsTo = (to: TendyId) => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
+  return { g, tend, me, name: entry(me)!.name, entry, reviewers, reviewerTend, look, mailsTo }
+}
+
+type TendyId = Parameters<ReturnType<typeof garden>["tendOf"]>[0]
+
+describe("the Builder's listener review, the edge from its own result to its Reviewer", () => {
+  test("a result with another outcome starts nothing", async () => {
+    const { tend, reviewers, look, g } = loop()
+    await tend.leaveResult("done", "The shelf is built.")
+    await look(3)
+    expect([reviewers(), g.record().mails]).toEqual([[], []])
+  })
+
+  test("the first ready for review starts one Reviewer beside the Builder, in the garden it stands in, briefed with its name and where to read its words, which the brief does not quote", async () => {
+    const { tend, me, name, entry, reviewers, look } = loop()
+    const words = "https://example.test/pull/7 at abc123: the shelf holds jars.\nTests ran."
+    await tend.leaveResult(READY_FOR_REVIEW, words)
+    await look(1)
+    const started = reviewers()
+    expect(started.map((start) => [start.by, start.place, start.brief])).toEqual([[{ kind: "tendy", tendy: me }, "beside", reviewBrief(name)]] as never)
+    expect([entry(started[0]!.tendy)?.parent, entry(started[0]!.tendy)?.role, reviewBrief(name).includes(words), reviewBrief(name).includes(name), reviewBrief(name).includes("`tendy.result`")]).toEqual([entry(me)?.parent, "reviewer", false, true, true] as never)
+  })
+
+  test("the Reviewer is started once under a key made of the result's time: a look that starts it again, its id never kept, answers the same Reviewer", async () => {
+    const { tend, reviewers, look } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123, answered with `pr.reply`.")
+    await look(1)
+    await tend.store.remove(KEPT.reviewer)
+    await tend.store.remove(KEPT.sent)
+    await look(2)
+    expect(reviewers().map((start) => typeof start.once)).toEqual(["string"])
+  })
+
+  test("the same result on the next looks starts nothing and mails nothing", async () => {
+    const { tend, reviewers, reviewerTend, look, mailsTo, me } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
+    await look(4)
+    expect([reviewers().length, mailsTo(reviewers()[0]!.tendy), mailsTo(me).length]).toEqual([1, [], 1])
+  })
+
+  test("a newer ready for review mails the kept Reviewer that the work changed, with the new words, and starts none", async () => {
+    const { tend, name, reviewers, reviewerTend, look, mailsTo } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
+    await look(1)
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at def456: the lid stays.")
+    await look(3)
+    expect([reviewers().length, mailsTo(reviewers()[0]!.tendy).filter((body) => body !== NO_RESULT)]).toEqual([1, [changedLetter(name)]])
+  })
+
+  test("a Reviewer gone from the roster is started anew on the next ready for review", async () => {
+    const { g, tend, name, reviewers, look } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await g.leave(reviewers()[0]!.tendy)
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at def456.")
+    await look(1)
+    expect(reviewers().map((start) => start.brief)).toEqual([reviewBrief(name), reviewBrief(name)])
+  })
+
+  test("after three rounds the fourth is not sent: the Builder is told once, and the Reviewer hears nothing more", async () => {
+    const { tend, me, name, reviewers, reviewerTend, look, mailsTo } = loop()
+    for (const round of [1, 2, 3, 4]) {
+      await tend.leaveResult(READY_FOR_REVIEW, `Ready, round ${round}.`)
+      await look(1)
+      await reviewerTend().leaveResult(CHANGES_WANTED, `Round ${round}: src/shelf.ts:4 drops the lid.`)
+      await look(1)
+    }
+    await look(3)
+    expect([reviewers().length, mailsTo(reviewers()[0]!.tendy), mailsTo(me).filter((body) => body === ROUNDS_RAN).length]).toEqual([1, [changedLetter(name), changedLetter(name)], 1])
+  })
+})
+
+describe("the Builder's listener review-back, the edge from its Reviewer's result to the Builder", () => {
+  test("changes wanted is mailed to the Builder once, and its role stays", async () => {
+    const { tend, me, entry, reviewerTend, look, mailsTo } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(CHANGES_WANTED, "abc123\nsrc/shelf.ts:4 drops the lid when the jar is full.")
+    const first = await look(1)
+    const later = await look(3)
+    expect([mailsTo(me), entry(me)?.role]).toEqual([[cameBackLetter(CHANGES_WANTED, "abc123\nsrc/shelf.ts:4 drops the lid when the jar is full.")], "builder"] as never)
+    expect([first.filter((one) => one.startsWith("review-back")), later.filter((one) => one.startsWith("review-back"))]).toEqual([["review-back acting"], ["review-back nothing", "review-back nothing", "review-back nothing"]])
+  })
+
+  test("approved is mailed to the Builder, then its own role becomes fixer, in the same garden", async () => {
+    const { tend, me, entry, reviewerTend, look, mailsTo } = loop()
+    const parent = entry(me)?.parent
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(APPROVED, "abc123: ran the shelf tests and the typecheck.")
+    await look(3)
+    expect([mailsTo(me), entry(me)?.role, entry(me)?.parent]).toEqual([[cameBackLetter(APPROVED, "abc123: ran the shelf tests and the typecheck.")], "fixer", parent] as never)
+  })
+
+  test("a Reviewer's older result from the round before is not read again after a new ask, and the Reviewer resting with only that is chased", async () => {
+    const { tend, me, reviewers, reviewerTend, look, mailsTo } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
+    await look(1)
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at def456.")
+    await look(4)
+    expect([mailsTo(me), mailsTo(reviewers()[0]!.tendy).filter((body) => body === NO_RESULT)]).toEqual([[cameBackLetter(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")], [NO_RESULT]])
+  })
+
+  test("a Reviewer resting with no result newer than the ask is chased on the second look in a row, and once", async () => {
+    const { g, tend, reviewers, look, mailsTo, entry } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    const id = reviewers()[0]!.tendy
+    const before = mailsTo(id).length
+    await look(1)
+    const afterTwo = mailsTo(id).length
+    await look(4)
+    g.roster.put({ ...entry(id)!, state: { kind: "working", verb: "reviewing" } })
+    await look(2)
+    expect([before, afterTwo, mailsTo(id)]).toEqual([0, 1, [NO_RESULT]])
+  })
+
+  test("a look that falls while the Reviewer works breaks the row: two resting looks in a row are needed again", async () => {
+    const { g, tend, reviewers, look, mailsTo, entry } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    const id = reviewers()[0]!.tendy
+    g.roster.put({ ...entry(id)!, state: { kind: "working", verb: "reviewing" } })
+    await look(1)
+    g.roster.put({ ...entry(id)!, state: { kind: "idle" } })
+    await look(1)
+    const afterOne = mailsTo(id).length
+    await look(1)
+    expect([afterOne, mailsTo(id)]).toEqual([0, [NO_RESULT]])
+  })
+
+  test("a refused mail marks nothing, and the next look sends it", async () => {
+    const { g, tend, me, reviewerTend, look, mailsTo } = loop()
+    g.supervise(g.home, "warden")
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
+    refusing.calls = ["messages.mail"]
+    await look(2)
+    const whileRefused = mailsTo(me).length
+    refusing.calls = []
+    await look(3)
+    expect([whileRefused, mailsTo(me)]).toEqual([0, [cameBackLetter(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")]])
+  })
+
+  test("a refused chase marks nothing, and the next look sends it", async () => {
+    const { g, tend, reviewers, look, mailsTo } = loop()
+    g.supervise(g.home, "warden")
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    refusing.calls = ["messages.mail"]
+    await look(3)
+    const id = reviewers()[0]!.tendy
+    const whileRefused = mailsTo(id).length
+    refusing.calls = []
+    await look(3)
+    expect([whileRefused, mailsTo(id)]).toEqual([0, [NO_RESULT]])
+  })
+
+  test("a refused start marks nothing, and the next look starts the Reviewer", async () => {
+    const { g, tend, name, reviewers, look } = loop()
+    g.supervise(g.home, "warden")
+    refusing.calls = ["tendy.startOnce"]
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(2)
+    const whileRefused = reviewers().length
+    refusing.calls = []
+    await look(1)
+    expect([whileRefused, reviewers().map((start) => start.brief)]).toEqual([0, [reviewBrief(name)]])
   })
 })

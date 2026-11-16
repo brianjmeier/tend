@@ -188,11 +188,11 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   })
 
   test("every tool in next/tools and the five roles load together, and Home is supervised by Safety from the start", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "fixer", "safety", "safety-reviewer"], true, ["safety"]])
+    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety", "safety-reviewer"], true, ["safety"]])
   })
 
   test("the Builder and the Fixer are the roles a started Tendy can wear", () => {
-    expect(seen.wearable).toEqual(["builder", "fixer"])
+    expect(seen.wearable).toEqual(["builder", "fixer", "reviewer"])
   })
 
   test("settings list builder.repository, a text left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
@@ -224,7 +224,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   test("roles.words answers the Builder's tools, listeners and supervision from the real code folder, and refuses a role it does not hold", () => {
     expect(seen.words.status).toBe(200)
     expect((seen.words.body as { readonly tools: readonly string[] }).tools).toEqual(expect.arrayContaining(["push.push", "pr.view", "tendy.start"]))
-    expect(seen.words.body).toMatchObject({ listens: [], supervises: [] })
+    expect(seen.words.body).toMatchObject({ listens: ["review", "review-back"], supervises: [] })
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 

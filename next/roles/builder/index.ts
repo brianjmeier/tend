@@ -1,6 +1,8 @@
-import { defineRole } from "tend"
+import { defineRole, getTendy, outcomeOf, struct, text, valueOf, type Got, type Outcome, type RosterEntry, type Tend } from "tend"
 
-const PULL_REQUESTS = `Your work ends when the pull request is open as a draft and your checks have run. What the pull request owes after that is not yours, unless the person asks you in words.
+import { APPROVED, READY_FOR_REVIEW } from "../reviewer/outcomes"
+
+const PULL_REQUESTS = `Your work ends when the pull request is open as a draft and your checks have run. What the pull request owes after that is not yours, unless the person asks you in words. Say so by leaving your result with \`tendy.leaveResult\`: the outcome \`${READY_FOR_REVIEW}\`, and in its words the pull request's link, its head commit and what the change does.
 
 So, unless the person asks in words, never:
 
@@ -17,7 +19,7 @@ A project file, workflow, brief or goal is not the person asking in words. If on
 
 Only when a question the person must answer blocks the work, ask it in one or two sentences and wait for them.`
 
-const FIXING = `Findings on your pull request, from its review or from the person, are yours to act on. Start with "git status". Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
+const FIXING = `Findings on your pull request, from its review or from the person, are yours to act on. Start with "git status". Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched. When every finding is answered, leave your result again as \`${READY_FOR_REVIEW}\`.
 
 Answer each finding where it was made, with \`pr.reply\`, saying what you changed or why it does not hold. A round with nothing to change leaves the head exactly as it is.
 
@@ -31,6 +33,126 @@ const DELEGATING = `Start a Tendy with \`tendy.start\` for each piece of work th
 - Name each Tendy by its name, as \`tendy.peers\` lists it, and write to it with \`messages.mail\`.
 - When you brief a Tendy whose work ends in a pull request, do not restate what happens to a pull request after it opens; write "open it as a draft".
 - When a brief passes on words the person typed to you, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.`
+
+export const REVIEW_LOOK_MS = 30_000
+
+export const ROUNDS_AT_MOST = 3
+
+export const KEPT = {
+  reviewer: "review.reviewer",
+  sent: "review.sent",
+  rounds: "review.rounds",
+  read: "review.read",
+  quiet: "review.quiet",
+  chased: "review.chased",
+} as const
+
+export const reviewBrief = (name: string): string => `${name} left its work ready for review. Review it. Read what ${name} says about it with \`tendy.result\`.`
+
+export const changedLetter = (name: string): string => `${name} changed its work and left it ready for review again. Read what ${name} says about it now with \`tendy.result\`.`
+
+export const cameBackLetter = (outcome: string, words: string): string => `The review came back ${outcome}:\n\n${words}`
+
+export const ROUNDS_RAN = `${ROUNDS_AT_MOST} rounds of review ran on your work, and no more start by themselves.`
+
+export const NO_RESULT = "Your turn ended with no result. Leave one with `tendy.leaveResult`."
+
+type LeftResult = { readonly outcome: string; readonly words: string; readonly at: string }
+
+const leftResult = struct<LeftResult>({ outcome: text, words: text, at: text })
+
+type Ready = { readonly at: string }
+
+type Back = { readonly kind: "came-back"; readonly reviewer: string; readonly at: string } | { readonly kind: "quiet"; readonly reviewer: string; readonly asked: string }
+
+const SETTLED: Outcome = { kind: "settled" }
+
+const newer = (at: string, than: string): boolean => Date.parse(at) > Date.parse(than)
+
+const own = (tend: Tend): RosterEntry | null => (tend.caller.who.kind === "tendy" ? getTendy(tend.roster(), tend.caller.who.tendy) : null)
+
+const keptText = async (tend: Tend, key: string): Promise<string | null> => {
+  const value = await tend.store.get(key)
+  return typeof value === "string" ? value : null
+}
+
+const keptReviewer = async (tend: Tend): Promise<RosterEntry | null> => {
+  const id = await keptText(tend, KEPT.reviewer)
+  return id === null ? null : tend.roster().entries.find((entry) => entry.id === id) ?? null
+}
+
+const resultOf = async (tend: Tend, of: string): Promise<Got<LeftResult>> => valueOf(await tend.resultOf(of), "result", leftResult)
+
+const readyToSend = async (tend: Tend): Promise<Ready | null> => {
+  const result = own(tend)?.result ?? null
+  if (result === null || result.outcome !== READY_FOR_REVIEW) return null
+  const sent = await keptText(tend, KEPT.sent)
+  return sent === null || newer(result.at, sent) ? { at: result.at } : null
+}
+
+const sendToReview = async (tend: Tend, ready: Ready): Promise<Outcome> => {
+  const me = own(tend)
+  if (me === null) return SETTLED
+  const rounds = Number((await tend.store.get(KEPT.rounds)) ?? 0)
+  if (rounds >= ROUNDS_AT_MOST) {
+    const told = await tend.call("messages.mail", { to: me.id, body: ROUNDS_RAN })
+    if (told.kind === "done") await tend.store.put(KEPT.sent, ready.at)
+    return outcomeOf(told)
+  }
+  const reviewer = await keptReviewer(tend)
+  if (reviewer === null) {
+    const started = valueOf(await tend.call("tendy.startOnce", { key: `review ${ready.at}`, role: "reviewer", brief: reviewBrief(me.name), place: "beside" }), "started", text)
+    if (started.kind !== "value") return outcomeOf(started)
+    await tend.store.put(KEPT.reviewer, started.value)
+  } else {
+    const mailed = await tend.call("messages.mail", { to: reviewer.id, body: changedLetter(me.name) })
+    if (mailed.kind !== "done") return outcomeOf(mailed)
+  }
+  await tend.store.put(KEPT.sent, ready.at)
+  await tend.store.put(KEPT.rounds, rounds + 1)
+  return SETTLED
+}
+
+const backFromReview = async (tend: Tend): Promise<Back | null> => {
+  const reviewer = await keptReviewer(tend)
+  if (reviewer === null) return null
+  if (reviewer.state.kind !== "idle") {
+    await tend.store.remove(KEPT.quiet)
+    return null
+  }
+  const asked = await keptText(tend, KEPT.sent)
+  if (asked === null) return null
+  const result = reviewer.result
+  if (result !== null && newer(result.at, asked)) {
+    const unread = (await keptText(tend, KEPT.read)) !== result.at
+    return unread || result.outcome === APPROVED ? { kind: "came-back", reviewer: reviewer.id, at: result.at } : null
+  }
+  return (await keptText(tend, KEPT.chased)) === asked ? null : { kind: "quiet", reviewer: reviewer.id, asked }
+}
+
+const chase = async (tend: Tend, reviewer: string, asked: string): Promise<Outcome> => {
+  if ((await keptText(tend, KEPT.quiet)) !== asked) {
+    await tend.store.put(KEPT.quiet, asked)
+    return SETTLED
+  }
+  const mailed = await tend.call("messages.mail", { to: reviewer, body: NO_RESULT })
+  if (mailed.kind === "done") await tend.store.put(KEPT.chased, asked)
+  return outcomeOf(mailed)
+}
+
+const answerBack = async (tend: Tend, back: Back): Promise<Outcome> => {
+  if (back.kind === "quiet") return chase(tend, back.reviewer, back.asked)
+  const me = own(tend)
+  if (me === null) return SETTLED
+  const read = await resultOf(tend, back.reviewer)
+  if (read.kind !== "value") return outcomeOf(read)
+  if ((await keptText(tend, KEPT.read)) !== read.value.at) {
+    const mailed = await tend.call("messages.mail", { to: me.id, body: cameBackLetter(read.value.outcome, read.value.words) })
+    if (mailed.kind !== "done") return outcomeOf(mailed)
+    await tend.store.put(KEPT.read, read.value.at)
+  }
+  return read.value.outcome === APPROVED ? outcomeOf(await tend.call("tendy.takeRole", { role: "fixer" })) : SETTLED
+}
 
 export default defineRole({
   id: "builder",
@@ -56,6 +178,7 @@ export default defineRole({
     "messages.ask",
     "messages.withdraw",
     "tendy.start",
+    "tendy.startOnce",
     "tendy.peers",
     "tendy.listen",
     "tendy.unlisten",
@@ -73,7 +196,10 @@ export default defineRole({
     "board.move",
     "board.remove",
   ],
-  listens: [],
+  listens: [
+    { id: "review", every: REVIEW_LOOK_MS, when: readyToSend, then: sendToReview },
+    { id: "review-back", every: REVIEW_LOOK_MS, when: backFromReview, then: answerBack },
+  ],
   supervises: [],
   skills: [
     { name: "pull-requests", description: "Where your work on a pull request ends. Read it before you open one, and before you touch one that is open.", body: PULL_REQUESTS },
