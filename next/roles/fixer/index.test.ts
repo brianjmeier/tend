@@ -1,12 +1,23 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
+import { garden } from "tend/testing"
+
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
-import { RoleId } from "../../packages/protocol/src/index"
+import { RoleId, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
+import { defineRole } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
+import github from "../../tools/github/index"
+import { answer, detailOf, GRAPHQL, pull, startOf, status, TEND, type Answered } from "../../tools/github/fixtures"
+import { missingPull } from "../../tools/pr/fixtures"
+import pr from "../../tools/pr/index"
+import messagesTool from "../../tools/messages/index"
+import tendyTool from "../../tools/tendy/index"
 import builder from "../builder/index"
-import fixer from "./index"
+import gardener from "../gardener/index"
+import reviewer from "../reviewer/index"
+import fixer, { OWED_LOOK_MS, TOLD, TOLD_AT_MOST } from "./index"
 
 const NEXT = resolve(import.meta.dir, "../..")
 const FIXER = RoleId.spelled("fixer")
@@ -89,9 +100,11 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect([...fixer.tools].map(String).sort()).toEqual([...PICKS].sort())
   })
 
-  test("it picks tendy.leaveResult and tendy.result, and its skills say nothing of when to leave a result or whose to read", () => {
+  test("it picks tendy.leaveResult and tendy.result; its fixing skill says to leave its result when the round is done, fixed or nothing to change, with the link, the head and what changed, and nothing of whose result to read", () => {
     const words = fixer.skills.map((skill) => skill.body).join("\n").toLowerCase()
-    expect([["tendy.leaveResult", "tendy.result"].filter((call) => !fixer.tools.includes(call as never)), ["leaveresult", "tendy.result", "a result"].filter((word) => words.includes(word))]).toEqual([[], []])
+    expect(["tendy.leaveResult", "tendy.result"].filter((call) => !fixer.tools.includes(call as never))).toEqual([])
+    expect(said()).toContain("commit only on the pull request's own branch. When the round is done, leave your result with `tendy.leaveResult`: the outcome `fixed`, or `nothing to change`, and in its words the pull request's link, its head commit and what you changed.")
+    expect(["tendy.result", "reviewer", "approved", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
   test("it picks no merge rule, gate, review, merge, ready, draft, claim or board proposal", () => {
@@ -99,8 +112,12 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(NOT_PICKED.filter((call) => picked.includes(call))).toEqual([])
   })
 
-  test("it is judged by what its garden picks, and has no listener, no helper and supervises nothing", () => {
-    expect([fixer.template, fixer.listens, fixer.supervises, fixer.supervisedBy, fixer.helpers]).toEqual(["garden", [], [], [], []] as never)
+  test("it is judged by what its garden picks, has no helper and supervises nothing", () => {
+    expect([fixer.template, fixer.supervises, fixer.supervisedBy, fixer.helpers]).toEqual(["garden", [], [], []] as never)
+  })
+
+  test("it declares one listener, owed, looking every 120 s", () => {
+    expect(fixer.listens.map((listener) => [listener.id, listener.every])).toEqual([["owed", 120_000]] as never)
   })
 
   test("it declares fixer.repository, a text left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
@@ -159,7 +176,191 @@ describe("the fixing skill's words", () => {
   })
 
   test("it names no Tendy, no role to send work back to and no flow after the fix", () => {
-    const words = fixing().toLowerCase()
+    const words = fixing().replace(CALLS_NAMED, "").toLowerCase()
     expect(["builder", "reviewer", "lander", "gardener", "safety", "tendy", "hand off", "hand it", "report to", "report back", "send it"].filter((word) => words.includes(word))).toEqual([])
+  })
+})
+
+const LINK = "https://github.com/o/r/pull/1"
+
+const RED = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
+
+const clean = (): Answered => detailOf(pull(1, 1), { login: TEND })
+
+const failing = (): Answered => detailOf({ ...pull(1, 1), commits: RED }, { login: TEND })
+
+const failingAndAsked = (): Answered => detailOf({ ...pull(1, 1), commits: RED, reviews: startOf([]) }, { login: TEND })
+
+const CI_LETTER = `Your pull request ${LINK} owes:\n- fix, owed to CI: CI fails at the head`
+
+const THREAD_LINE = "- answer, owed to @ana: @ana's thread is unresolved"
+
+const refusing = { calls: [] as readonly string[] }
+
+const WARDEN = defineRole({
+  id: "warden",
+  tools: [],
+  listens: [],
+  supervises: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "blank",
+  helpers: [],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+
+const decoder = new TextDecoder()
+
+const owedGarden = (wearing: "fixer" | "builder") => {
+  refusing.calls = []
+  const g = garden({ tools: [github, pr, tendyTool, messagesTool], roles: [gardener, builder, reviewer, fixer, WARDEN] })
+  g.choose("github.token", "t0ken")
+  const tend = g.wear(wearing)
+  const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
+  const look = async (answers: readonly Answered[]): Promise<readonly string[]> => {
+    const seen: string[] = []
+    for (const answered of answers) {
+      answer(g.world.http, answered)
+      seen.push(...(await g.advance(OWED_LOOK_MS)).filter((one) => one.listener === "owed").map((one) => one.seen))
+      await g.acted()
+    }
+    return seen
+  }
+  const letters = (): readonly string[] => g.record().mails.filter((mail) => mail.to === me).map((mail) => mail.body)
+  const asked = (): readonly Json[] => g.world.http.sent().filter((request) => request.url === GRAPHQL).map((request) => (JSON.parse(decoder.decode(request.body)) as { readonly variables: Json }).variables)
+  return { g, tend, me, look, letters, asked }
+}
+
+describe("which pull request is a Fixer's own: the first link to one in the words of its own last result", () => {
+  test("a Fixer with no result asks nothing and is told nothing", async () => {
+    const { look, letters, asked } = owedGarden("fixer")
+    const seen = await look([failing(), failing()])
+    expect([seen, asked(), letters()]).toEqual([["nothing", "nothing"], [], []])
+  })
+
+  test("a result whose words name no pull request asks nothing", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", "abc1234: the lid stays on. https://github.com/o/r/issues/4 is closed.")
+    const seen = await look([failing(), failing()])
+    expect([seen, asked(), letters()]).toEqual([["nothing", "nothing"], [], []])
+  })
+
+  test("the first link among other words is the one, and a second link after it is not read", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `Pushed abc1234 to ${LINK}, stacked on https://github.com/o/r/pull/2; tests ran.`)
+    await look([failing()])
+    expect([asked(), letters()]).toEqual([[{ owner: "o", name: "r", number: 1 }], [CI_LETTER]])
+  })
+
+  test("a result it left while it wore another role is its own: a Builder that names a pull request and becomes a Fixer hears what it owes", async () => {
+    const { tend, look, letters } = owedGarden("builder")
+    await tend.leaveResult("done", `${LINK} at abc1234: the shelf holds jars.`)
+    await tend.takeRole("fixer")
+    await look([failing()])
+    expect(letters()).toEqual([CI_LETTER])
+  })
+
+  test("a Builder in the same garden with the same result hears nothing: the listener is the Fixer's", async () => {
+    const { tend, look, letters, asked } = owedGarden("builder")
+    await tend.leaveResult("done", `${LINK} at abc1234: the shelf holds jars.`)
+    await look([failing(), failing()])
+    expect([asked(), letters()]).toEqual([[], []])
+  })
+
+  test("a result naming another pull request later is picked up by itself", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([failing()])
+    await tend.leaveResult("fixed", "https://github.com/o/r/pull/2 at def5678.")
+    await look([detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
+    expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[1, 2], [CI_LETTER, "Your pull request https://github.com/o/r/pull/2 owes:\n- fix, owed to CI: CI fails at the head"]])
+  })
+})
+
+describe("the Fixer's listener owed, the edge from what its pull request owes to the Fixer", () => {
+  test("a failing check is told once, in one letter that names the pull request, and not on the next looks", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([failing(), failing(), failing()])
+    expect([letters(), asked().length]).toEqual([[CI_LETTER], 3])
+  })
+
+  test("a second debt appearing later is told alone", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([failing(), failingAndAsked(), failingAndAsked()])
+    expect(letters()).toEqual([CI_LETTER, `Your pull request ${LINK} owes:\n${THREAD_LINE}`])
+  })
+
+  test("every debt not yet told goes in the one letter, one per line, and follow-ups are not listed", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([failingAndAsked(), failing()])
+    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
+  })
+
+  test("a pull request that owes nothing sends nothing, its follow-ups included", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([clean(), clean()])
+    expect([letters(), asked().length]).toEqual([[], 2])
+  })
+
+  test("a pull request pr.owes answers as not found sends nothing, and the listener goes on looking", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([missingPull, missingPull])
+    await look([failing()])
+    expect([letters(), asked().length]).toEqual([[CI_LETTER], 3])
+  })
+
+  test.todo("a closed or merged pull request sends nothing", () => {
+    throw new Error("not built: pr.owes does not say whether a pull request is open, closed or merged")
+  })
+
+  test("a refused pr.owes marks nothing, and the next look sends", async () => {
+    const { g, tend, look, letters, asked } = owedGarden("fixer")
+    g.supervise(g.home, "warden")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    refusing.calls = ["pr.owes"]
+    await g.advance(OWED_LOOK_MS)
+    await g.acted()
+    const whileRefused = [letters().length, asked().length]
+    refusing.calls = []
+    await look([failing()])
+    expect([whileRefused, letters()]).toEqual([[0, 0], [CI_LETTER]])
+  })
+
+  test("a pr.owes GitHub fails marks nothing, and the next look sends", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([status(502, [], "")])
+    const whileFailing = letters().length
+    await look([failing()])
+    expect([whileFailing, letters()]).toEqual([0, [CI_LETTER]])
+  })
+
+  test("a refused mail marks nothing, and the next look sends", async () => {
+    const { g, tend, look, letters } = owedGarden("fixer")
+    g.supervise(g.home, "warden")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    refusing.calls = ["messages.mail"]
+    await look([failing(), failing()])
+    const whileRefused = [letters().length, await tend.store.get(TOLD)]
+    refusing.calls = []
+    await look([failing(), failing()])
+    expect([whileRefused, letters()]).toEqual([[0, null], [CI_LETTER]])
+  })
+
+  test("the ids it told are kept in the Fixer's own store under fixer.told, at most the 200 latest", async () => {
+    const { tend, look } = owedGarden("fixer")
+    const older = Array.from({ length: TOLD_AT_MOST }, (_, at) => `${LINK} thread:OLD${at}`)
+    await tend.store.put(TOLD, older)
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await look([failing()])
+    const kept = (await tend.store.get(TOLD)) as readonly string[]
+    expect([(await tend.store.keys()).filter((key) => key.startsWith("fixer.")), kept.length, kept[0], kept.at(-1)]).toEqual([[TOLD], TOLD_AT_MOST, `${LINK} thread:OLD1`, `${LINK} ci:${"0".repeat(19)}1${"0".repeat(19)}1`])
   })
 })

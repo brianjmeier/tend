@@ -1,6 +1,6 @@
-import { defineRole } from "tend"
+import { decodeWith, defineRole, json, list, outcomeOf, refusal, struct, text, valueOf, type Got, type Json, type Outcome, type Tend } from "tend"
 
-const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, or a rebase GitHub refused. Start with "git status" in your worktree, and commit only on the pull request's own branch.
+const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, or a rebase GitHub refused. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed.
 
 Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
 
@@ -26,6 +26,72 @@ const DELEGATING = `Start a Tendy with \`tendy.start\` for each piece of work th
 - Name each Tendy by its name, as \`tendy.peers\` lists it, and write to it with \`messages.mail\`.
 - When you brief a Tendy whose work ends in a pull request, do not restate what happens to a pull request after it opens; write "open it as a draft".
 - When a brief passes on words the person typed to you, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.`
+
+export const OWED_LOOK_MS = 120_000
+
+export const TOLD_AT_MOST = 200
+
+export const TOLD = "fixer.told"
+
+type PullRequest = { readonly link: string; readonly owner: string; readonly repo: string; readonly number: number }
+
+type Debt = { readonly owes: string; readonly to: string; readonly id: string; readonly why: string }
+
+const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
+
+const SETTLED: Outcome = { kind: "settled" }
+
+const leftResult = struct<{ readonly outcome: string; readonly words: string; readonly at: string }>({ outcome: text, words: text, at: text })
+
+const debt = struct<Debt>({ owes: text, to: text, id: text, why: text })
+
+const owing = struct<{ readonly kind: string; readonly debts: readonly Debt[]; readonly followUps: readonly Debt[] }>({ kind: text, debts: list(debt), followUps: list(debt) })
+
+const nothing = struct<{ readonly kind: string; readonly why: string; readonly followUps: readonly Debt[] }>({ kind: text, why: text, followUps: list(debt) })
+
+const pullRequestIn = (words: string): PullRequest | null => {
+  const found = PULL_LINK.exec(words)
+  return found === null ? null : { link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
+}
+
+const owedLetter = (link: string, debts: readonly Debt[]): string => [`Your pull request ${link} owes:`, ...debts.map((one) => `- ${one.owes}, owed to ${one.to}: ${one.why}`)].join("\n")
+
+const toldEntry = (pull: PullRequest, one: Debt): string => `${pull.link} ${one.id}`
+
+const ownPullRequest = async (tend: Tend): Promise<PullRequest | null> => {
+  if (tend.caller.who.kind !== "tendy") return null
+  const read = valueOf(await tend.resultOf(tend.caller.who.tendy), "result", leftResult)
+  return read.kind === "value" ? pullRequestIn(read.value.words) : null
+}
+
+const debtsOf = (owed: Json): Got<readonly Debt[]> => {
+  const asOwed = decodeWith(owing, owed)
+  if (asOwed.kind === "decoded" && asOwed.value.kind === "owed") return { kind: "value", value: asOwed.value.debts }
+  const asNothing = decodeWith(nothing, owed)
+  if (asNothing.kind === "decoded" && asNothing.value.kind === "nothing") return { kind: "value", value: [] }
+  return { kind: "refused", refusal: refusal("invalid", `pr.owes answered what is owed in a shape the Fixer does not read: ${JSON.stringify(owed)}`) }
+}
+
+const toldOf = async (tend: Tend): Promise<readonly string[]> => {
+  const kept = await tend.store.get(TOLD)
+  return Array.isArray(kept) ? kept.filter((one): one is string => typeof one === "string") : []
+}
+
+const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy") return SETTLED
+  const asked = await tend.call("pr.owes", { owner: pull.owner, repo: pull.repo, number: pull.number })
+  const owed = valueOf(asked, "owed", json)
+  if (owed.kind !== "value") return outcomeOf(owed)
+  const debts = debtsOf(owed.value)
+  if (debts.kind !== "value") return outcomeOf(debts)
+  const told = await toldOf(tend)
+  const untold = debts.value.filter((one) => !told.includes(toldEntry(pull, one)))
+  if (untold.length === 0) return SETTLED
+  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: owedLetter(pull.link, untold) })
+  if (mailed.kind !== "done") return outcomeOf(mailed)
+  await tend.store.put(TOLD, [...told, ...untold.map((one) => toldEntry(pull, one))].slice(-TOLD_AT_MOST))
+  return SETTLED
+}
 
 export default defineRole({
   id: "fixer",
@@ -55,7 +121,7 @@ export default defineRole({
     "tendy.leaveResult",
     "tendy.result",
   ],
-  listens: [],
+  listens: [{ id: "owed", every: OWED_LOOK_MS, when: ownPullRequest, then: tellOwed }],
   supervises: [],
   skills: [
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
