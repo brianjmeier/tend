@@ -61,6 +61,8 @@ export default defineRole({
     "tendy.unlisten",
     "tendy.listeners",
     "tendy.takeRole",
+    "tendy.leaveResult",
+    "tendy.result",
     "tickets.rows",
     "board.page",
     "board.threads",

@@ -52,6 +52,8 @@ export default defineRole({
     "tendy.listen",
     "tendy.unlisten",
     "tendy.listeners",
+    "tendy.leaveResult",
+    "tendy.result",
   ],
   listens: [],
   supervises: [],

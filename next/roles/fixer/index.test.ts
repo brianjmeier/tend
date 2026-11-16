@@ -35,6 +35,8 @@ const PICKS = [
   "tendy.listen",
   "tendy.unlisten",
   "tendy.listeners",
+  "tendy.leaveResult",
+  "tendy.result",
 ]
 
 const NOT_PICKED = [
@@ -85,6 +87,11 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
 
   test("it picks what a fix round calls and nothing else", () => {
     expect([...fixer.tools].map(String).sort()).toEqual([...PICKS].sort())
+  })
+
+  test("it picks tendy.leaveResult and tendy.result, and its skills say nothing of when to leave a result or whose to read", () => {
+    const words = fixer.skills.map((skill) => skill.body).join("\n").toLowerCase()
+    expect([["tendy.leaveResult", "tendy.result"].filter((call) => !fixer.tools.includes(call as never)), ["leaveresult", "tendy.result", "a result"].filter((word) => words.includes(word))]).toEqual([[], []])
   })
 
   test("it picks no merge rule, gate, review, merge, ready, draft, claim or board proposal", () => {

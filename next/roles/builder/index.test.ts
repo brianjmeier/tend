@@ -46,6 +46,11 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([builder.tools.includes("tendy.takeRole" as never), fixer?.tools.includes(callOf("tendy.takeRole")), ["takerole", "take a role", "your role", "fixer"].filter((word) => words.includes(word))]).toEqual([true, false, []])
   })
 
+  test("it picks tendy.leaveResult and tendy.result, and its skills say nothing of when to leave a result or whose to read", () => {
+    const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
+    expect([["tendy.leaveResult", "tendy.result"].filter((call) => !builder.tools.includes(call as never)), ["leaveresult", "tendy.result", "a result"].filter((word) => words.includes(word))]).toEqual([[], []])
+  })
+
   test("it is judged by what its garden picks, starts Builders as helpers, and draws a garden's board", () => {
     expect([builder.template, builder.listens, builder.supervises, builder.supervisedBy, builder.helpers]).toEqual(["garden", [], [], [], ["builder"]] as never)
   })
