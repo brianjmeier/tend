@@ -280,6 +280,16 @@ that gets all cases covered."
 7. Handing work to a role is not a primitive: the call and its waiting
    queue leave core.
 
+Answered later that day, from the gaps put to him:
+
+- A Tendy sees, messages and reads the results of the Tendies in the
+  garden it stands in. It ends only Tendies inside its own garden: a
+  Builder does not end the Reviewer it started beside itself.
+- Once a Builder's review approves, role code marks its draft pull
+  request ready: the Fixer's own listener, which tries again every
+  two minutes while a check still runs. A stacked or ADR pull request
+  stays a draft, and the Fixer is told once why.
+
 ## Machines, decided 2026-11-16
 
 "Home is not special in the modelling sense."
@@ -296,6 +306,23 @@ that gets all cases covered."
    another is one interface, and the same works through the link when
    the two are on different machines. "This is really important."
 6. No patches: "primitives should stay simple."
+
+Answered later that day, from the gaps put to him:
+
+7. The daemons on two machines are peers. Either side reaches a Tendy
+   on the other; "Home on the devbox" only means the root Tendy runs
+   there.
+8. A secret belongs to the machine that uses it. It is given on that
+   machine and never crosses the link.
+9. A tool keeps one memory per daemon, shared by every Tendy on that
+   machine that holds the tool. Two Builders on one machine share the
+   `pr` tool's memory; a Builder on another machine has that machine's.
+10. The machine the person sits at is reached through the same
+    interface as a Tendy, though it is not one. A tunnel opens there
+    that way.
+11. A pull request is opened by a tool action, so the call is judged
+    and uses the token given in settings. No Builder runs
+    `gh pr create` in its own shell for it.
 
 ## Safety, decided 2026-11-16
 
@@ -320,6 +347,9 @@ that gets all cases covered."
    Safety uses what it last read.
 6. What Safety learned from the person is settings, inherited down the
    gardens. It is not a reviewer's private memory.
+7. A supervising tool says what it covers: its owner alone, or its
+   owner's whole garden. Safety says its owner alone, so no call is
+   reviewed once per garden above it. (Answered later that day.)
 
 ## Rulings on the look, 2026-11-11
 

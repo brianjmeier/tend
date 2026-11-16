@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 20:05. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 20:30. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -285,54 +285,46 @@ built, and most of boot.
   - With Safety reviewing, every read a Tendy makes itself goes to
     its reviewer, including reading a result. A role's own listeners
     are not reviewed.
+- **You answered the eight open questions** (below). Three went
+  against my lean: a secret never crosses machines, a tool's memory
+  stays one per daemon, and a tool action opens a pull request.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
 
 ## Decisions waiting on you
 
-Gaps I see in the machines and Safety models, put to you in the
-thread. The first five block the design of the one interface between
-Tendies, and so the rebuild of the second machine. The sixth is new,
-from the review loop. The seventh blocks moving Safety into every
-role. Then one older question.
+None. You answered all eight on 16 November, in the thread.
 
-1. **What a Tendy may do outside its own garden.** A Reviewer started
-   beside a Builder is not inside the Builder's garden, yet the
-   Builder's listener must read its result. Lean: a Tendy sees,
-   messages and reads the results of the Tendies in the garden it
-   stands in; it ends them only inside its own.
-2. **Secrets across machines.** A setting is read up the chain of
-   gardens and a Tendy keeps what it last read (decided). A secret is
-   not a setting to keep a copy of. Lean: a secret given at Home
-   crosses the link when a tool needs it, is not stored on the other
-   machine, and with the link down that tool call is refused in words.
-3. **Are daemons peers?** Today one daemon dials and only it may ask.
-   Lean: peers; either side reaches a Tendy on the other, and "Home on
-   the devbox" only means the root Tendy runs there.
-4. **A tool's memory.** Today a tool keeps one store per daemon,
-   shared by every Tendy that holds it. Lean: it is its owner's, on
-   its owner's machine; two Builders with one tool keep two, and what
-   must be shared is a setting on a garden.
-5. **The machine you sit at is not a Tendy.** A tunnel opens where you
-   sit, but a Builder's tunnels tool runs where the Builder does. Lean:
-   your machine is one more thing reached through the same interface.
-6. **What marks a draft ready after its review approves.** A draft
-   owes only a conflict with its base, so a Fixer on a draft is not
-   told of failing checks or comments. The old app marked the draft
-   ready when its self-review approved. Lean: the same, done by the
-   Builder's listener when the review comes back approved. Not built.
-   It blocks nothing else, but until then the Fixer's listener only
-   helps on pull requests that are not drafts.
-7. **What a supervising tool covers.** Safety on a Builder reviews that
-   Builder's calls. A lead that decides on your behalf would rule on
-   the calls of the Tendies in its garden. Lean: a supervising tool
-   says which of the two it covers, its owner alone or its owner's
-   garden; Safety says its owner alone, so no call is reviewed once
-   per garden above it.
-8. **Who opens a pull request for a Builder on another machine.** No
-   tool opens one today: a Builder runs `gh pr create` in its own
-   shell, signed in on its machine. Lean: leave it so.
+## Decided on 16 November: the eight gaps
+
+1. **Outside its own garden** a Tendy sees, messages and reads the
+   results of the Tendies in the garden it stands in. It ends only
+   Tendies inside its own garden. Not as built: today a Tendy may end
+   one it started beside itself. To change.
+2. **A secret belongs to the machine that uses it.** It is given on
+   that machine and never crosses the link. (My lean was that it
+   crosses when needed; you chose otherwise.)
+3. **The daemons are peers.** Either side reaches a Tendy on the
+   other.
+4. **A tool keeps one memory per daemon**, shared by the Tendies on
+   that machine that hold it. As built. (My lean was one per Tendy.)
+5. **The machine you sit at** is reached through the same interface as
+   a Tendy.
+6. **Marking a draft ready:** the Fixer's own listener does it once
+   the review approved, and tries again every two minutes while a
+   check still runs. A stacked or ADR pull request stays a draft and
+   the Fixer is told once why. Not built yet.
+7. **A supervising tool says what it covers:** its owner alone or its
+   owner's whole garden. Safety says its owner alone.
+8. **A pull request is opened by a tool action**, judged and using the
+   token in settings. (My lean was to leave it to the Builder's
+   shell.) Not built yet.
+
+Numbers 2, 3 and 5 settle the design of the one interface between
+Tendies, so the second machine can now be designed. Number 7 settles
+the last open point of Safety in every role. Numbers 1, 6 and 8 are
+work on one machine and are next.
 
 ## Decided on 16 November: Safety
 
@@ -526,6 +518,7 @@ Not built yet, from both sets of decisions:
 
 ## Calls I made that you may want to overrule
 
+- Nobody ends a Reviewer but you, now by your decision.
 - A supervisor picked on one Tendy's own garden does not cover a
   Tendy it starts beside itself, which stands outside that garden.
   Home's Safety still covers it and the start itself is judged. I
@@ -745,6 +738,10 @@ part built, `[ ]` is not started.
 - [x] A listener keeps what it knows per Tendy
 - [x] Handing work to a role and its waiting queue are out of core
 - [x] The review loop built from messages, listeners, roles and results
+- [ ] A Tendy ends only Tendies inside its own garden
+- [ ] The Fixer's listener marks its draft ready once the review
+      approved
+- [ ] A `pr` action opens a pull request
 - [ ] You name a garden when you start it; a Tendy proposes a name
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)

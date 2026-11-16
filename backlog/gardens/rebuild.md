@@ -444,6 +444,13 @@ To build from both:
    and a pull request's facts gained its state. Nothing outside
    `next/roles` knows of the loop. Not built: marking the draft ready
    when its review approves.
+11. A Tendy ends only Tendies inside its own garden (answered later
+    that day). Today a Tendy may also end one it started beside
+    itself: to remove.
+12. The Fixer's listener marks its draft pull request ready once the
+    review approved, trying again every two minutes while a check
+    runs; a stacked or ADR pull request stays a draft and the Fixer is
+    told once (answered later that day). Not built.
 8. The person names a garden when starting it. A Tendy proposes a name
    for its own garden and the person keeps it or not.
 9. Scenario 2 starts the Reviewer beside the Builder. **Landed 16
@@ -459,6 +466,22 @@ entry under "Open" and "as it stands" that speaks of a far Tendy, a
 linked daemon or Home's note describes that code, not the design. To
 build: one interface for what one Tendy does to another, with one
 implementation here and one over the link, designed before any code.
+
+Answered later that day (`README.md`, "Machines", 7 to 11), and what
+each means for that design:
+
+- Peers: neither daemon is the one that asks. The link carries calls
+  both ways.
+- A secret never crosses: each daemon reads its own secret store, and
+  a tool that runs on a machine uses that machine's. The settings page
+  must say which machine a secret is given on.
+- A tool's memory is one per daemon. That is what is built
+  (`toolStore`), and with a tool running on its owner's machine it
+  needs no change.
+- The person's machine is an end of the same interface. Tunnels wait
+  on that design.
+- To build now, on one machine: a `pr` action that opens a pull
+  request, and the Builder's skill pointing at it.
 
 ## Decided on 2026-11-16: Safety
 
@@ -487,9 +510,8 @@ the shape the decisions replace. Read from his words, to build:
    that keeps a Tendy on its goal, a lead that decides on the person's
    behalf, Upkeep's transcript watchers.
 
-Open, put to Brian: what a supervising tool covers, its owner's calls
-alone (Safety) or the calls of the Tendies in its owner's garden (a
-lead deciding on his behalf).
+Answered later that day: a supervising tool says what it covers, its
+owner alone or its owner's whole garden. Safety says its owner alone.
 
 ## Ruled on 2026-11-15
 
