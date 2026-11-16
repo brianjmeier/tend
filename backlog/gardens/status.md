@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 03:10. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 03:35. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,7 +12,7 @@ you". Step 3 is more than half built. Step 4 has not started.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,552 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,613 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 451
   pass, three runs in a row.
 - **Landed since the last update:** Home runs the tool calls of a Tendy
@@ -46,10 +46,13 @@ you". Step 3 is more than half built. Step 4 has not started.
   can look on a schedule at the Tendies it covers. That was the last
   contract case the daemon left out; it now keeps every suite but the
   one that waits on listeners a Tendy writes itself.
-- **Running now:** one builder, on comments on a board's pages: the
-  daemon's and the Tendy's side (the letter a Tendy gets, its reply and
-  resolve, the threads in the page's data). The page's side comes next.
-  It is built on the leans in decisions 16 to 20.
+  And comments on a board's pages, the daemon's side: your comments
+  reach the page's Tendy as one letter, it reads, replies, resolves and
+  reopens with its board tool, and the page's data carries the threads.
+  Nothing on the page shows them yet.
+- **Running now:** one builder, on the page's side of comments (the
+  Comment mode, drafts and one Send, pins, threads). Built on the leans
+  in decisions 16 to 20.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -310,9 +313,9 @@ part built, `[ ]` is not started.
 
 ### Step 4: comments, boot, and the real run
 
-- [~] Comments on a board's pages (threads, reply, resolve): mapped
-      from the old tree; the daemon's side is being built, the page's
-      side is next
+- [~] Comments on a board's pages (threads, reply, resolve): the
+      daemon's and the Tendy's side is built; the page's side is being
+      built
 - [ ] Boot, handover and diagnostics
 - [x] A far Tendy's call through Home, and two daemons in the harness
 - [ ] What needs a far Tendy's own machine from Home: push and squash,
