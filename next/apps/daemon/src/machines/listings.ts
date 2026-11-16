@@ -1,4 +1,4 @@
-import { at, decodeGardenBoard, decodeWith, list, nullable, RoleId, struct, TendyId, text, workState, type Decoder, type GardenBoard, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, list, nullable, RoleId, struct, TendyId, text, workState, type Decoder, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -11,10 +11,12 @@ export const FAR_LISTED = "tendies.listed"
 
 export const READ_AGAIN_MS = 5_000
 
+export type FarTendy = Omit<Tendy, "board">
+
 export type FarEnded = { readonly machine: MachineId; readonly name: string }
 
 export type Listed = {
-  tendies(): readonly Tendy[]
+  tendies(): readonly FarTendy[]
   ended(tendy: TendyId): FarEnded | null
   endedNamed(ref: string): boolean
 }
@@ -32,11 +34,9 @@ export type ListingsOptions = {
   readonly stopping: AbortSignal
 }
 
-type Kept = { readonly machine: string; readonly tendies: readonly Tendy[] }
+type Kept = { readonly machine: string; readonly tendies: readonly FarTendy[] }
 
-const gardenBoard: Decoder<GardenBoard> = { decode: decodeGardenBoard }
-
-export const farTendy = struct<Tendy>({
+export const farTendy = struct<FarTendy>({
   id: TendyId,
   name: text,
   role: RoleId,
@@ -48,7 +48,6 @@ export const farTendy = struct<Tendy>({
   line: text,
   startedAt: at,
   activeAt: at,
-  board: gardenBoard,
 })
 
 const keptCodec = struct<Kept>({ machine: text, tendies: list(farTendy) })
@@ -63,7 +62,7 @@ const HOME_READS: Hand = { kind: "tend" }
 
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, report, touched, stopping } = options
-  const held = new Map<MachineId, readonly Tendy[]>()
+  const held = new Map<MachineId, readonly FarTendy[]>()
   const ended = new Map<TendyId, FarEnded>()
 
   const doc = writer.doc()
@@ -73,7 +72,7 @@ export const listings = (options: ListingsOptions): Listings => {
     else report(`the last listing kept at ${key} does not read, so it is not shown`, new Error(read.why))
   })
 
-  const keep = async (machine: MachineId, tendies: readonly Tendy[]): Promise<void> => {
+  const keep = async (machine: MachineId, tendies: readonly FarTendy[]): Promise<void> => {
     const was = held.get(machine) ?? []
     if (JSON.stringify(was) === JSON.stringify(tendies)) return
     await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(machine), { machine, tendies } as unknown as Json]]))

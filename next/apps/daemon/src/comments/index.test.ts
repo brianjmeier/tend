@@ -11,7 +11,6 @@ import { comments, commentsKey, PART_BYTES, type Comments } from "./index"
 const DIR = "/home/someone/tend/state"
 const WREN = TendyId.spelled("t-wren")
 const FINCH = TendyId.spelled("t-finch")
-const FAR = TendyId.spelled("t-far")
 const PLAN = PageId.spelled("plan")
 const NOTES = PageId.spelled("notes")
 const PERSON: Hand = { kind: "person" }
@@ -87,12 +86,10 @@ const bench = async (): Promise<Bench> => {
   const places = new Map<TendyId, Place>([
     [WREN, here("Wren")],
     [FINCH, here("Finch")],
-    [FAR, { kind: "away", name: "Heron", machine: "devbox" }],
   ])
   return opened(fakeWorld(FAKE_START), places, [
     { tendy: WREN, page: PLAN, format: "markdown", revision: 1 },
     { tendy: WREN, page: NOTES, format: "html", revision: 2 },
-    { tendy: FAR, page: PLAN, format: "markdown", revision: 1 },
   ], [])
 }
 
@@ -211,10 +208,6 @@ describe("delivering the person's comments", () => {
       expect(whyOf(answers[2]!)).toEndWith(`bytes, and a Tendy keeps at most ${PART_BYTES} (256 KiB) of them: say it in fewer words`)
       expect(b.comments.threads(WREN)).toHaveLength(60)
     })
-
-    test("when the Tendy runs on another machine, naming it and the machine", async () => {
-      expect(await refusedWith(await bench(), PERSON, letterTo(FAR, [onPage(PLAN, "x")]))).toBe("unreachable: a comment on Heron's page is not built for a Tendy on another machine: Heron runs on devbox")
-    })
   })
 })
 
@@ -279,15 +272,12 @@ describe("replying on a thread", () => {
     expect(whyOf(await b.comments.reply(PERSON, other, "again"))).toBe(`invalid: thread ${other} is resolved: reopen it to reply on it`)
   })
 
-  test("a reply or a resolve on a thread of an ended Tendy is refused, and on a Tendy now on another machine is not built", async () => {
+  test("a reply or a resolve on a thread of an ended Tendy is refused", async () => {
     const b = await bench()
     const id = await sentOne(b, "Which Friday?")
     b.places.set(WREN, { kind: "ended", name: "Wren" })
     const ended = [whyOf(await b.comments.reply(PERSON, id, "x")), whyOf(await b.comments.resolve(PERSON, id, true))]
-    b.places.set(WREN, { kind: "away", name: "Wren", machine: "devbox" })
-    const away = [whyOf(await b.comments.reply(PERSON, id, "x")), whyOf(await b.comments.resolve(PERSON, id, true))]
     expect(ended).toEqual(["gone: Wren has ended, so its threads are closed to replies and resolves", "gone: Wren has ended, so its threads are closed to replies and resolves"])
-    expect(away).toEqual(["unreachable: a reply on Wren's page is not built for a Tendy on another machine: Wren runs on devbox", "unreachable: resolving a thread on Wren's page is not built for a Tendy on another machine: Wren runs on devbox"])
     expect(b.comments.threads(WREN)[0]!.replies).toEqual([])
   })
 })

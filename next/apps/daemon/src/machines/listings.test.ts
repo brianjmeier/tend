@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { RoleId, starterBoard, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { RoleId, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
-import type { Tendy } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, serveLink, type Link } from "../link/index"
 import { pulse, type Pulse } from "../serve/pulse"
 import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
-import { FAR_LISTED, listings, READ_AGAIN_MS, type Listings } from "./listings"
+import { FAR_LISTED, listings, READ_AGAIN_MS, type FarTendy, type Listings } from "./listings"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -25,7 +24,7 @@ const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
 }
 
-const tendy = (id: string, parent: string | null, machine: string = devbox): Tendy => ({
+const tendy = (id: string, parent: string | null, machine: string = devbox): FarTendy => ({
   id: TendyId.spelled(id),
   name: id.slice(2),
   role: RoleId.spelled("builder"),
@@ -37,10 +36,9 @@ const tendy = (id: string, parent: string | null, machine: string = devbox): Ten
   line: "",
   startedAt: new Date(FAKE_START).toISOString(),
   activeAt: new Date(FAKE_START).toISOString(),
-  board: starterBoard("garden"),
 })
 
-type Far = { listed: readonly Tendy[]; serving: boolean; readonly asked: Hand[]; readonly moved: Pulse }
+type Far = { listed: readonly FarTendy[]; serving: boolean; readonly asked: Hand[]; readonly moved: Pulse }
 
 type Bench = { readonly clock: ManualClock; readonly far: Far; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly stopping: AbortController; readonly touches: () => number; listings: Listings }
 

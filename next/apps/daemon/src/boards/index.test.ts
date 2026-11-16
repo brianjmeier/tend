@@ -10,7 +10,6 @@ import { boardKey, boards, catalogueOf, shownBoard, type Boards, type Place } fr
 const DIR = "/home/someone/tend/state"
 const HOME = TendyId.spelled("t-home")
 const FERN = TendyId.spelled("t-fern")
-const MOSS = TendyId.spelled("t-moss")
 const REED = TendyId.spelled("t-reed")
 const GONE = TendyId.spelled("t-gone")
 const HOME_BOARD: Subject = { kind: "home" }
@@ -36,7 +35,6 @@ const PLACES = (): Map<TendyId, Place> =>
   new Map<TendyId, Place>([
     [HOME, { kind: "here", name: "home", starter: starterBoard("home") }],
     [FERN, { kind: "here", name: "fern", starter: starterBoard("garden") }],
-    [MOSS, { kind: "away", name: "moss", machine: "devbox" }],
     [REED, { kind: "ended", name: "reed" }],
   ])
 
@@ -186,14 +184,13 @@ describe("a kept board", () => {
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
   })
 
-  test("the settings and archive pages, an unknown Tendy, an ended one and one on another machine are refused in words, naming the Tendy and the machine", async () => {
+  test("the settings and archive pages, an unknown Tendy and an ended one are refused in words, naming the Tendy", async () => {
     const on = await bench()
     const edit = { kind: "add", region: running } as const
     expect(await on.boards.propose({ kind: "settings" }, edit, PERSON)).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
     expect(await on.boards.lock({ kind: "archive" })).toEqual({ kind: "refused", reasons: ["The archive has no board to change: a board is Home's or a Tendy's."] })
     expect(await on.boards.discard({ kind: "tendy", tendy: GONE })).toEqual({ kind: "refused", reasons: ["No Tendy t-gone is kept here, so it has no board to change."] })
     expect(await on.boards.drop({ kind: "tendy", tendy: REED }, "proposal-1")).toEqual({ kind: "refused", reasons: ["reed has ended, so its board is not changed: restore reed first."] })
-    expect(await on.boards.propose({ kind: "tendy", tendy: MOSS }, edit, PERSON)).toEqual({ kind: "refused", reasons: ["moss runs on devbox, which keeps its board: change it there."] })
     expect(boardParts(on.writer)).toEqual([])
   })
 

@@ -2,10 +2,8 @@ import {
   answer as answerCodec,
   closest,
   decodeWith,
-  list,
   machineFaultWords,
   PROCEDURES,
-  RoleId,
   struct,
   tendyStart,
   text,
@@ -59,13 +57,13 @@ export type Verbs = { readonly [N in TendyVerb]: Verb<N> }
 
 export const FAR_START = "tendies.startFromHome"
 
-export type FarStart = { readonly start: TendyStart; readonly supervisors: readonly RoleId[]; readonly place: Place }
+export type FarStart = { readonly start: TendyStart; readonly place: Place }
 
-export const farStart = struct<FarStart>({ start: tendyStart, supervisors: list(RoleId), place })
+export const farStart = struct<FarStart>({ start: tendyStart, place })
 
 export type Host = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "ended"; readonly machine: MachineId; readonly name: string }
 
-export type Prepared = { readonly kind: "ready"; readonly supervisors: readonly RoleId[]; readonly place: Place } | { readonly kind: "refused"; readonly refusal: Refusal }
+export type Prepared = { readonly kind: "ready"; readonly place: Place } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 export type RouterOptions = {
   readonly machine: MachineId
@@ -121,7 +119,7 @@ export const byHost = (options: RouterOptions): Router => {
         }
         const ready = prepare(input)
         if (ready.kind === "refused") return { kind: "read", answer: { kind: "refused", refusal: ready.refusal } as Answer }
-        const sent = await forwarded(to, FAR_START, { start: input, supervisors: ready.supervisors, place: ready.place } satisfies FarStart as unknown as Json, PERSON, signal, answerCodec)
+        const sent = await forwarded(to, FAR_START, { start: input, place: ready.place } satisfies FarStart as unknown as Json, PERSON, signal, answerCodec)
         const answer: Answer = sent.kind === "answered" ? sent.value : { kind: "refused", refusal: sent.refusal }
         return { kind: "read", answer }
       }),
@@ -137,11 +135,11 @@ const served = async <N extends TendyVerb>(name: N, verb: Verb<N>, by: Hand, inp
   return { kind: "answered", value: (await verb(read.value, by, signal)) as unknown as Json }
 }
 
-export const overLink = (verbs: Verbs, startFromHome: (start: TendyStart, by: Hand, supervisors: readonly RoleId[], place: Place) => Promise<Answer>): Readonly<Record<string, Procedure>> => ({
+export const overLink = (verbs: Verbs, startFromHome: (start: TendyStart, by: Hand, place: Place) => Promise<Answer>): Readonly<Record<string, Procedure>> => ({
   ...Object.fromEntries(TENDY_VERBS.map((name) => [name, (by: Hand, input: Json, signal: AbortSignal) => served(name, verbs[name] as Verb<typeof name>, by, input, signal)])),
   [FAR_START]: async (by, input) => {
     const read = decodeWith(farStart, input)
     if (read.kind === "refused") return { kind: "failed", why: `${FAR_START} was sent something it does not read: ${read.why}` }
-    return { kind: "answered", value: (await startFromHome(read.value.start, by, read.value.supervisors, read.value.place)) as unknown as Json }
+    return { kind: "answered", value: (await startFromHome(read.value.start, by, read.value.place)) as unknown as Json }
   },
 })

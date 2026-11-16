@@ -83,7 +83,7 @@ export type TendiesOptions = {
 export type Tendies = {
   readonly home: TendyId
   start(start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer>
-  startFromHome(start: TendyStart, by: Hand, supervisors: readonly RoleId[], place: Place): Promise<Answer>
+  startFromHome(start: TendyStart, by: Hand, place: Place): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -177,7 +177,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly supervisors: readonly RoleId[]; readonly place: Place }
+type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly place: Place }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -488,7 +488,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       brief: start.brief,
       conversation: null,
       routes: { home: spawn.route, on: spawn.route },
-      supervisors: asked.kind === "here" ? role.supervisedBy : [...new Set(asked.supervisors)],
+      supervisors: role.supervisedBy,
       worktree: null,
       helping: asked.kind === "here" ? asked.helping : null,
       turn: RESTING,
@@ -538,7 +538,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const start = (start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer> => started(start, by, { kind: "here", helping })
 
-  const startFromHome = (start: TendyStart, by: Hand, supervisors: readonly RoleId[], place: Place): Promise<Answer> => started(start, by, { kind: "home", supervisors, place })
+  const startFromHome = (start: TendyStart, by: Hand, place: Place): Promise<Answer> => started(start, by, { kind: "home", place })
 
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }

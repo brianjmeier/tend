@@ -303,13 +303,11 @@ describe("only a region left to its Tendy is filled", () => {
     expect(bench.draws.drawn().map((one) => one.region)).toEqual([CANVAS])
   })
 
-  test("a Tendy that has ended, runs on another machine, or is not kept here, fills nothing", async () => {
+  test("a Tendy that has ended or is not kept here fills nothing", async () => {
     const bench = await opened()
-    bench.places.set(MOSS, { kind: "away", name: "moss", machine: "devbox" })
     const ended = await bench.draws.page(REED, CANVAS, NOTES, md("x"))
-    const away = await bench.draws.page(MOSS, CANVAS, NOTES, md("x"))
     const unknown = await bench.draws.page(TendyId.spelled("t-none"), CANVAS, NOTES, md("x"))
-    expect([why(ended), why(away), why(unknown)]).toEqual(["reed has ended, so its board is not filled", "moss runs on devbox, which keeps its board", "no Tendy t-none is kept here, so it has no board to fill"])
+    expect([why(ended), why(unknown)]).toEqual(["reed has ended, so its board is not filled", "no Tendy t-none is kept here, so it has no board to fill"])
     expect(bench.touches()).toBe(0)
   })
 })

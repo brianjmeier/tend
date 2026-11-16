@@ -87,8 +87,6 @@ const tendiesKept = (doc: Doc): readonly TendyId[] =>
 
 const heldPages = (pages: readonly DrawnPage[], tendy: TendyId): readonly HeldPage[] => pages.filter((one) => one.tendy === tendy).map((one) => ({ page: one.page, kind: one.format }))
 
-const notBuiltAway = (what: string, name: string, machine: string): Answer => refused("unreachable", `${what} is not built for a Tendy on another machine: ${name} runs on ${machine}`)
-
 export const comments = ({ world, writer, place, pages, mail, touched, report }: CommentsOptions): Comments => {
   const reported = new Set<TendyId>()
 
@@ -141,7 +139,6 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     const placed = place(to)
     if (placed.kind === "unknown") return refused({ kind: "unknown", closest: [] }, `no Tendy ${to} is kept here, so no comment reaches it`)
     if (placed.kind === "ended") return refused("gone", `${placed.name} has ended, so no comment reaches it`)
-    if (placed.kind === "away") return notBuiltAway(`a comment on ${placed.name}'s page`, placed.name, placed.machine)
     const name = placed.name
     const shown = heldPages(pages(), to)
     const made = await write(to, (doc) => {
@@ -166,7 +163,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     return mailed.kind === "refused" ? mailed : done("sent", sent.length)
   }
 
-  const found = (by: Hand, id: ThreadId, what: string): Found => {
+  const found = (by: Hand, id: ThreadId): Found => {
     const doc = writer.doc()
     const kept = tendiesKept(doc).flatMap((tendy) => keptOf(doc, tendy))
     const thread = kept.find((one) => one.id === id)
@@ -177,7 +174,6 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     const own = by.kind === "person" || (by.kind === "tendy" && by.tendy === tendy)
     if (!own) return { kind: "refused", answer: refused("denied", `thread ${id} is on ${name}'s page "${thread.page}": only the person and ${name} answer or close it`) }
     if (placed.kind === "ended" || placed.kind === "unknown") return { kind: "refused", answer: refused("gone", `${name} has ended, so its threads are closed to replies and resolves`) }
-    if (placed.kind === "away") return { kind: "refused", answer: notBuiltAway(`${what} on ${name}'s page`, name, placed.machine) }
     return { kind: "found", tendy, name, thread }
   }
 
@@ -199,7 +195,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
   }
 
   const reply = async (by: Hand, id: ThreadId, body: string): Promise<Answer> => {
-    const seen = found(by, id, "a reply")
+    const seen = found(by, id)
     if (seen.kind === "refused") return seen.answer
     const made = await changed(seen, (thread) => {
       const last = thread.replies.at(-1)
@@ -217,7 +213,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
   }
 
   const resolve = async (by: Hand, id: ThreadId, resolved: boolean): Promise<Answer> => {
-    const seen = found(by, id, "resolving a thread")
+    const seen = found(by, id)
     if (seen.kind === "refused") return seen.answer
     const answer = done(resolved ? "resolved" : "reopened", id)
     if ((seen.thread.resolved !== null) === resolved) return answer

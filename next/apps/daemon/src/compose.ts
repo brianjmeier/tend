@@ -1,4 +1,4 @@
-import { closest, CORE_SOURCES, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type TendyId, type TendyHosting, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -11,7 +11,7 @@ import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
 import { reviveCut } from "./boot/revive"
-import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
+import { answerOf, boards, catalogueOf, shownBoard, starterOf, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { draws } from "./draws/index"
@@ -22,7 +22,7 @@ import { homeServes, toHome, type TendyCalls } from "./machines/calls"
 import { farServed, serveFar, ticksOf } from "./machines/far"
 import { byHost, overLink, type Host, type Prepared, type Verbs } from "./machines/forward"
 import { joined } from "./machines/joined"
-import { FAR_LISTED, listings } from "./machines/listings"
+import { FAR_LISTED, listings, type FarTendy } from "./machines/listings"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
@@ -38,7 +38,7 @@ import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { callsPicked, roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
-import { procedure, reading, serve, type Read as Answered, type ReadError } from "./serve/index"
+import { procedure, reading, serve, type Handler, type Read as Answered, type ReadError } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -175,9 +175,11 @@ const writtenValue = (read: SettingValue | null, path: readonly string[], value:
   return writeAt(valueOf(read), path, value ?? null)
 }
 
-const entryOf = (tendy: Tendy): RosterEntry => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine as MachineId, worktree: null, state: tendy.state, helping: null })
+const entryOf = (tendy: FarTendy): RosterEntry => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine as MachineId, worktree: null, state: tendy.state, helping: null })
 
-const lineOf = (tendy: Tendy): TendyLine => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine, supervisors: tendy.supervisors, helping: tendy.helping, state: tendy.state })
+const listedOf = ({ board: _board, ...listed }: Tendy): FarTendy => listed
+
+const lineOf = (tendy: FarTendy): TendyLine => ({ id: tendy.id, name: tendy.name, role: tendy.role, parent: tendy.parent, machine: tendy.machine, supervisors: tendy.supervisors, helping: tendy.helping, state: tendy.state })
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 
@@ -364,24 +366,25 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const joinedRoster = (): Roster => ({ entries: joined(roster.roster().entries, farEntries()) })
   const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farListings.tendies().map(lineOf))
-  const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
+  const placeOf = (tendy: TendyId): Place => {
+    const own = roster.boardPlace(tendy)
+    if (own.kind !== "unknown") return own
+    const far = getTendy(joinedRoster(), tendy)
+    if (far !== null) return { kind: "here", name: far.name, starter: starterOf(registry().role(far.role)) }
+    const ended = farListings.ended(tendy)
+    return ended === null ? own : { kind: "ended", name: ended.name }
+  }
+  const drawing = draws({ writer, place: placeOf, live: () => joinedRoster().entries.map((entry) => entry.id), touched: changes.touch, report })
+  const farShown = (): readonly Tendy[] => farListings.tendies().map((one) => ({ ...one, board: shownBoard(writer.doc(), one.id, starterOf(registry().role(one.role))) }))
   const joinedData = (): Data => {
     const own = roster.data()
-    return { ...own, tendies: joined(own.tendies, farListings.tendies()), asks: asking === null ? [] : asking.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), published: schedule === null ? [] : schedule.published() }
+    return { ...own, tendies: joined(own.tendies, farShown()), asks: asking === null ? [] : asking.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), published: schedule === null ? [] : schedule.published() }
   }
   const joinedPicks = (): Picks => new Map([...roster.picks(), ...farListings.tendies().filter((one) => one.supervisors.length > 0).map((one) => [one.id, one.supervisors] as const)])
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
   const kept = templates({ writer, catalogue: CORE_SOURCES })
-  const placeOf = (tendy: TendyId): Place => {
-    const own = roster.boardPlace(tendy)
-    if (own.kind !== "unknown") return own
-    const far = farListings.tendies().find((one) => one.id === tendy)
-    if (far !== undefined) return { kind: "away", name: far.name, machine: far.machine }
-    const ended = farListings.ended(tendy)
-    return ended === null ? own : { kind: "ended", name: ended.name }
-  }
   const layouts = boards({ writer, world, home: roster.home, place: placeOf, catalogue: () => catalogueOf(registry()), touched: changes.touch })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report })
   const lookup = rosterLookup(joinedRoster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
@@ -459,18 +462,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
-    draw: async (tendy, region, view) => {
-      const far = away(tendy)
-      return far === null ? drawing.draw(tendy, region, view) : refused("unreachable", notBuiltAway(`drawing on ${far.name}'s board`, far))
-    },
-    page: async (tendy, region, page, body) => {
-      const far = away(tendy)
-      return far === null ? drawing.page(tendy, region, page, body) : refused("unreachable", notBuiltAway(`a page on ${far.name}'s board`, far))
-    },
-    propose: async (tendy, edit) => {
-      const far = away(tendy)
-      return far === null ? answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })) : refused("unreachable", notBuiltAway(`proposing a change to ${far.name}'s board`, far))
-    },
+    draw: (tendy, region, view) => drawing.draw(tendy, region, view),
+    page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
+    propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     handOff: (caller, to, work) => handed.handOff(caller, to, work),
     comments: commenting,
     held: diagnostics.held,
@@ -538,10 +532,18 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (role === null) return { kind: "refused", refusal: { kind: { kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, why: `no role is called ${start.role}` } }
     const place = placeIn(role, start.parent, (garden, id) => settings.read(garden, id), (garden) => (garden === roster.home ? null : getTendy(held, garden)?.name ?? null))
     if (place.kind === "refused") return place
-    return { kind: "ready", supervisors: [...new Set([...role.supervisedBy, ...supervisorsOver(held, joinedPicks(), start.parent).map((picked) => picked.role)])], place }
+    return { kind: "ready", place }
   }
 
   const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock })
+
+  const supervisedAtHome = (handler: Handler): Handler => {
+    if (handler.name !== "tendies.hosting") return handler
+    return reading("tendies.hosting", handler.opens, async (input, as, signal) => {
+      const read = (await handler.run(input, as, signal)) as Answered<TendyHosting>
+      return read.kind === "read" ? answered({ ...read.answer, supervised: supervisorsOver(joinedRoster(), joinedPicks(), input.tendy).length > 0 }) : read
+    })
+  }
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())
@@ -553,7 +555,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       served: farServed({
         [MAIL_DELIVER]: async (by, input) => ({ kind: "answered", value: await letters.deliver(by, input) }),
         [MAIL_COLLECT]: async (by, input) => ({ kind: "answered", value: await letters.collect(by, input) }),
-        [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies as unknown as Json }),
+        [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies.map(listedOf) as unknown as Json }),
         [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
         ...overLink(verbs, roster.startFromHome),
         ...worktreesOverLink(acts),
@@ -595,8 +597,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       reading("boards.page", "app", async (input) => {
-        const far = away(input.tendy)
-        if (far !== null) return { kind: "refused", error: "machine", why: notBuiltAway(`reading a page on ${far.name}'s board`, far) }
         const held = drawing.read(input.tendy, input.page)
         return held.kind === "held" ? answered(held.read) : unread(held.refusal)
       }),
@@ -614,7 +614,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       router.start((input, by) => roster.start(input, by, null)),
-      ...router.verbs(verbs),
+      ...router.verbs(verbs).map(supervisedAtHome),
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? calling.judge(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),
       procedure("tools.published", "app", async () => (schedule === null ? [] : schedule.published())),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? calling.call(as.tendy, input, signal) : refused("denied", "a tool is called by a Tendy"))),

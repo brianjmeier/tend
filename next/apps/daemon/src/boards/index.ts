@@ -30,7 +30,6 @@ import type { Doc, PartKey, Writer } from "../state/index"
 
 export type Place =
   | { readonly kind: "here"; readonly name: string; readonly starter: GardenBoard }
-  | { readonly kind: "away"; readonly name: string; readonly machine: string }
   | { readonly kind: "ended"; readonly name: string }
   | { readonly kind: "unknown" }
 
@@ -90,7 +89,6 @@ export const boards = ({ writer, world, home, place, catalogue, touched }: Board
     const tendy = board.kind === "home" ? home : board.tendy
     const placed = place(tendy)
     if (placed.kind === "here") return { kind: "target", tendy, name: placed.name, starter: placed.starter }
-    if (placed.kind === "away") return { kind: "refused", why: `${placed.name} runs on ${placed.machine}, which keeps its board: change it there.` }
     if (placed.kind === "ended") return { kind: "refused", why: `${placed.name} has ended, so its board is not changed: restore ${placed.name} first.` }
     return { kind: "refused", why: `No Tendy ${tendy} is kept here, so it has no board to change.` }
   }

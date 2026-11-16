@@ -109,7 +109,6 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
     await writer.commit((doc) => {
       const placed = place(tendy)
       if (placed.kind === "ended") outcome.answer = refused("gone", `${placed.name} has ended, so its board is not filled`)
-      if (placed.kind === "away") outcome.answer = refused("unreachable", `${placed.name} runs on ${placed.machine}, which keeps its board`)
       if (placed.kind === "unknown") outcome.answer = refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so it has no board to fill`)
       if (placed.kind !== "here") return new Map()
       const name = placed.name
@@ -188,7 +187,6 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
       const placed = place(tendy)
       if (placed.kind === "unknown") return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is listed here`) }
       if (placed.kind === "ended") return { kind: "refused", refusal: refusal("gone", `${placed.name} has ended, so it shows no page "${page}"`) }
-      if (placed.kind === "away") return { kind: "refused", refusal: refusal("unreachable", `${placed.name} runs on ${placed.machine}, which keeps its pages`) }
       if (heldAt(writer.doc(), tendy).kind === "unread") return { kind: "refused", refusal: refusal("invalid", unread(tendy, placed.name)) }
       const kept = sent()
         .filter((one) => one.tendy === tendy)
