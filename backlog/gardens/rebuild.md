@@ -422,6 +422,24 @@ Brian's answers to what "Open" held, in his words where quoted.
   pantry, which the Gardener picks, is still Home's Tendy's; a tool a
   Builder picks is each Builder's. To build after role listeners; until
   then tool listeners still run once, standing in Home.
+  Brian on that reading, 16 November: a listener "is a generalization of
+  a monitor, works just like one", and on a tool five Builders pick:
+  "They are not aware of each other ... if 5 different agent ask for the
+  same thing, yeah, it must run 5 times and the results will be given to
+  the 5 agents." So a listener is one Tendy's own, as a Worker's monitor
+  is in the old tree (`examples/stations/brian/docs/worker-monitors.md`):
+  it adds a clock and no reach, runs as its Tendy, is judged as its
+  Tendy's own call, and what it finds goes to that Tendy alone. Each
+  run is told which Tendy it is for; nothing is shared or deduplicated
+  between Tendies.
+- **Home runs every Tendy's tool calls, wherever the Tendy runs.**
+  "choosing B!", with "I think home should be aware of everytendy, every
+  garden, regardless of where it runs" and Home "should also be able to
+  run on the devbox, that's important to note". A far Tendy's call is
+  passed to Home and Home runs it over the one copy of every tool's
+  state, under Home's settings and supervisors; its program and its
+  files stay on its machine; its tools are refused while the link is
+  down. Home is a daemon, not the Mac. Not built yet: being mapped.
 - **Who proposes a board change.** "a Tendy proposes for its own board
   through a tool action, and you lock." Not built yet: only the person
   proposes, over the wire.

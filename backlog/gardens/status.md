@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 02:45. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 03:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -10,7 +10,8 @@ Steps 0, 1 and 2 are built except the parts listed under "Waiting on
 you". Step 3 is about half built. Step 4 has not started.
 
 - **Acceptance run: 7 of 8 scenarios pass** on the real daemon over a
-  fake world. Scenario 3 waits on decision 1 below.
+  fake world. Scenario 3 waits on Home running a far Tendy's tool
+  calls, which you ruled on 16 November and is being mapped.
 - **Tests:** 2,384 pass outside the app, 421 in the app and the view, 0
   fail; the four checks are clean.
 - **Landed since the last update:** a Tendy writes a page onto its
@@ -30,18 +31,7 @@ you". Step 3 is about half built. Step 4 has not started.
 
 None stops the work in progress. Each has a lean I am building on.
 
-1. **Which daemon runs a tool call made by a Tendy on another machine**
-   (asked before as "how a far Tendy's call reaches it through Home").
-   Today the Tendy's own machine runs it, with its own copy of every
-   tool's state and its own settings; Home refuses the call. Option A:
-   keep that, and each machine has its own pantry, pull request claims
-   and Safety settings. Option B: the far daemon passes the call to Home
-   and Home runs it, so there is one state and one set of supervisors,
-   and a far Tendy's tools stop while the link to Home is down. Lean: B.
-   Blocks scenario 3, with the devbox run. You said on 16 November that
-   Home should know every Tendy and garden wherever it runs, and that
-   Home must be able to run on the devbox; a worked example of A and B
-   is in the chat.
+1. *(Ruled 16 November: Home runs it. See "Ruled, to build".)*
 2. **Who starts a Reviewer and a Fixer for a pull request, and where.**
    Lean: a listener on the Builder role, in the Builder's own garden.
    Blocks the PR roles' listeners.
@@ -69,8 +59,14 @@ None stops the work in progress. Each has a lean I am building on.
   set it, and that Tendy is told when it fails.** You corrected my
   reading on 16 November: no listener goes to Home, each Tendy handles
   its own. So a tool's listener belongs to each Tendy whose role picks
-  the tool. Role listeners are being built now; tool listeners move to
+  the tool. A listener works like a monitor: one Tendy's own, and a
+  tool five Builders pick runs five times, each result to its own
+  Builder. Role listeners are being built now; tool listeners move to
   their Tendies in the slice after.
+- **Home runs every Tendy's tool calls, wherever the Tendy runs** (you
+  chose B on 16 November), and Home may be the daemon on the devbox.
+  Being mapped now; arms scenario 3 on fakes. A real two-machine proof
+  still needs the devbox run.
 - **A Tendy proposes a change to its own board through a tool action, and
   you lock.** To build.
 - **Delete leaves the commits a Tendy archived on the remote.** As built.
@@ -108,7 +104,7 @@ part built, `[ ]` is not started.
 
 - [x] 1. From Home, a Builder is started in a garden; its rows come back
 - [x] 2. The Builder starts a Reviewer; they mail each other
-- [ ] 3. The same on a second machine (decision 1; a second daemon in
+- [ ] 3. The same on a second machine (ruled: Home runs the call; a second daemon in
       the harness)
 - [x] 4. A call goes admit, supervise, call; what Safety's rules cannot
       settle goes to its reviewer, and you are not asked
