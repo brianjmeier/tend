@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 01:51. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 02:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,7 +12,7 @@ you". Step 3 is more than half built. Step 4 has not started.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,515 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,537 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app and the view were not run again
   (421 at their last run; nothing of theirs changed).
 - **Landed since the last update:** Home runs the tool calls of a Tendy
@@ -33,13 +33,12 @@ you". Step 3 is more than half built. Step 4 has not started.
   And the Fixer role exists (its tools and its fixing skill from the
   old fix brief, no listener), with a tool action that lets an agent
   hand work to a role. Nothing starts a Fixer or uses the action yet.
-- **Running now:** no builder. The one running the SDK's whole contract
-  against the daemon has handed back, and its work is reviewed but not
-  committed: the full test run on it is still going. It found three
-  places the daemon broke a promise (a start's brief naming a call its
-  role does not pick, a supervisor's mail reaching a Tendy it covers,
-  supervisors' helpers showing on a Tendy's roster) and fixed them. None
-  of that counts as landed until the run passes.
+  And the daemon is now held to the SDK's contract: one bench runs
+  eight of its suites on the real daemon, where four ran before. It
+  found three broken promises, all fixed: a start whose brief names a
+  call its role does not pick is refused; a Tendy never hears from its
+  supervisor; and a Tendy's roster no longer shows supervisors' helpers.
+- **Running now:** nothing. No builder, no test run.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -259,6 +258,8 @@ part built, `[ ]` is not started.
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
 - [x] A Tendy proposes a change to its own board
+- [x] The SDK's contract runs on the daemon's real runtime (one case
+      left out by name: a supervisor's listener, not built)
 - [x] The supervisors over a listener's Tendy judge its calls, and the
       Tendy is told when it fails
 - [x] A supervisor's ruling is allow or refuse: the ask is out of the
