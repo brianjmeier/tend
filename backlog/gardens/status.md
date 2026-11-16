@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 01:25. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 01:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -30,8 +30,15 @@ you". Step 3 is more than half built. Step 4 has not started.
   gets one letter, and work handed before anyone wears the role waits
   and is delivered when one does, across a restart and across machines.
   No role uses it yet.
-- **Running now:** nothing. Next: the PR roles Fixer and Reviewer, built
-  on the leans of decisions 2 to 4 unless you rule otherwise.
+- **Running now:** two builders on separate paths. One: the Fixer role
+  (its tools and its fixing skill, no listener) and a tool action that
+  lets an agent hand work to a role. Two: running the SDK's whole
+  contract against the daemon; today the daemon is checked against four
+  of its eleven suites, and its start does not refuse a brief the test
+  bench refuses.
+- **Stopped short of, on purpose:** the Reviewer role and who starts a
+  Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
+  your pull-request flow, so I am not building them on my leans.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -90,6 +97,17 @@ None stops the work in progress. Each has a lean I am building on.
     Lean: the lock names the proposals you saw and is refused if more
     arrived. It changes the wire between the page and the daemon, so I
     have not made it.
+15. **Who a hand-off reaches.** The rule built is "the Tendy wearing the
+    role in the caller's garden", and a Tendy stands in the garden of
+    whoever started it. Worked through: Home starts a Builder, the
+    Builder starts a Reviewer. The Reviewer hands findings to "builder":
+    today that looks among the Reviewer's siblings (other Tendies the
+    Builder started) and never reaches the Builder itself, so it waits
+    forever. The Builder handing to "reviewer" looks among its own
+    siblings under Home, not at the Reviewer it started. Lean: nearest
+    first, so the Tendies the caller started, then the Tendy that
+    started it, then its siblings. Blocks the Reviewer's findings going
+    back to the Builder.
 
 ## Ruled on 15 November, to build
 

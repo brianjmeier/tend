@@ -713,6 +713,16 @@ How each slice is checked against what Brian saw:
     is a role the Builder takes, not a second Tendy.
   Not waiting on him: a role's listeners running once per Tendy that
   wears it, and `tend.handOff`, which the SDK's contract already fixes.
+- **Who a hand-off reaches.** Built as fixed on 13 November: the Tendy
+  wearing the role in the caller's garden, and a Tendy stands in the
+  garden of the Tendy that started it. So a hand-off looks among the
+  caller's siblings. A Reviewer the Builder started that hands findings
+  to "builder" never reaches that Builder, and the Builder handing to
+  "reviewer" does not reach the Reviewer it started. Leaned, put to
+  Brian on 16 November: nearest first (the Tendies the caller started,
+  then the Tendy that started it, then its siblings). The Reviewer role
+  and the PR roles' listeners wait on this and on the three questions
+  above it.
 - **What a Tendy is told after repeated refusals.** After three and five
   refusals the gate tells the Tendy to "ask the person how to proceed".
   A supervisor never asks the person (ruled 15 November), and this line
