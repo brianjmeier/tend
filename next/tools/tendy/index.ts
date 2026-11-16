@@ -1,4 +1,10 @@
-import { defineTool, done, inReach, parsePlace, placeWords, refused, type Json } from "tend"
+import { defineTool, done, inReach, parsePlace, placeWords, refused, type Answer, type Json, type Place } from "tend"
+
+const placedOf = (place: string, brief: string): Place | Answer => {
+  const parsed = parsePlace(place)
+  if (parsed === null) return refused("invalid", placeWords(place))
+  return brief.trim() === "" ? refused("invalid", "a start needs a brief: say what the new Tendy should do") : parsed
+}
 
 export default defineTool({
   id: "tendy",
@@ -10,10 +16,18 @@ export default defineTool({
       input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
       call: async (tend, input) => {
-        const place = parsePlace(input.place)
-        if (place === null) return refused("invalid", placeWords(input.place))
-        if (input.brief.trim() === "") return refused("invalid", "a start needs a brief: say what the new Tendy should do")
-        return tend.start(input.role, input.brief, place)
+        const place = placedOf(input.place, input.brief)
+        return typeof place === "string" ? tend.start(input.role, input.brief, place) : place
+      },
+    },
+    startOnce: {
+      says: "Starts a Tendy as tendy.start does, inside or beside, at most once for the key you give: asked again with the same key, role, brief and place it answers the Tendy it started and starts none. For a start that may be asked twice, as from a listener that looks again. A key is yours alone, and another role, brief or place takes another key.",
+      input: { key: "string", role: "string", brief: "string", place: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        if (input.key.trim() === "") return refused("invalid", "a start made once needs a key: a word of your own that names this one start")
+        const place = placedOf(input.place, input.brief)
+        return typeof place === "string" ? tend.startOnce(input.key, input.role, input.brief, place) : place
       },
     },
     takeRole: {

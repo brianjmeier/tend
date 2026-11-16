@@ -8,7 +8,7 @@ import tendy from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
-const ALL = ["tendy.start", "tendy.listen", "tendy.unlisten", "tendy.listeners", "tendy.peers"]
+const ALL = ["tendy.start", "tendy.startOnce", "tendy.listen", "tendy.unlisten", "tendy.listeners", "tendy.peers"]
 
 const planted = () => garden({ tools: [tendy], roles: [role("builder", ALL), role("helper", []), role("bare", [])] })
 
@@ -19,6 +19,42 @@ const tendyOf = (tend: Tend): TendyId => {
   if (who.kind !== "tendy") throw new Error("the test wears a Tendy")
   return who.tendy
 }
+
+describe("tendy.startOnce", () => {
+  const once = { key: "review 1", role: "helper", brief: "review the change", place: "beside" }
+
+  test("the same key, role, brief and place start one Tendy and answer it again", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const first = await builder.call("tendy.startOnce", once)
+    const again = await builder.call("tendy.startOnce", once)
+    const started = g.record().starts
+    expect([started.map((start) => [start.role, start.place, start.once]), first, again]).toEqual([[["helper", "beside", "review 1"]], done("started", started[0]!.tendy), done("started", started[0]!.tendy)] as never)
+  })
+
+  test("another brief under a key that already started one is refused, and another key starts another", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    await builder.call("tendy.startOnce", once)
+    const other = await builder.call("tendy.startOnce", { ...once, brief: "review it again" })
+    const next = await builder.call("tendy.startOnce", { ...once, key: "review 2" })
+    expect([kindOf(other), next.kind, g.record().starts.length]).toEqual(["invalid", "done", 2])
+  })
+
+  test("an empty key, an empty brief and a place that is neither are refused and nothing starts", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const tries = [{ ...once, key: " " }, { ...once, brief: "" }, { ...once, place: "below" }]
+    const kinds: string[] = []
+    for (const input of tries) kinds.push(kindOf(await builder.call("tendy.startOnce", input)))
+    expect([kinds, g.record().starts]).toEqual([["invalid", "invalid", "invalid"], []])
+  })
+
+  test("its words say what the key is for", () => {
+    const says = tendy.actions.startOnce.says
+    expect(["at most once", "key", "answers the Tendy it started", "inside", "beside"].filter((words) => !says.includes(words))).toEqual([])
+  })
+})
 
 const LISTENER = { id: "pr-green", every: 1000, when: "async (tend) => 'green'", then: "async (tend, seen) => tend.mail('t-home', seen)" }
 
@@ -142,8 +178,8 @@ describe("tendy.peers", () => {
 })
 
 describe("its actions", () => {
-  test("are start, takeRole, leaveResult, result, listen, unlisten, listeners and peers, and a hand-off is answered as any action the tool lacks", async () => {
-    expect(Object.keys(tendy.actions).sort()).toEqual(["leaveResult", "listen", "listeners", "peers", "result", "start", "takeRole", "unlisten"])
+  test("are start, startOnce, takeRole, leaveResult, result, listen, unlisten, listeners and peers, and a hand-off is answered as any action the tool lacks", async () => {
+    expect(Object.keys(tendy.actions).sort()).toEqual(["leaveResult", "listen", "listeners", "peers", "result", "start", "startOnce", "takeRole", "unlisten"])
     const builder = planted().wear("builder")
     const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
     expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))
