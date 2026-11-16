@@ -59,7 +59,6 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
     draw: async () => refused("unreachable", "no draws in this test"),
     page: async () => refused("unreachable", "no draws in this test"),
     propose: async () => refused("unreachable", "no proposals in this test"),
-    handOff: async () => refused("unreachable", "no hand-offs in this test"),
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
     held: (name, work) => {
       held.push(name)

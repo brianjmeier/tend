@@ -23,3 +23,12 @@ describe("a start's place", () => {
     expect(typeof unplaced).toBe("function")
   })
 })
+
+describe("a Tend", () => {
+  test("hands no work to a role: there is no handOff to call", () => {
+    const handing = (tend: Tend) =>
+      // @ts-expect-error
+      tend.handOff("reviewer", { title: "Review the shelf", brief: "Read it.", report: null })
+    expect(typeof handing).toBe("function")
+  })
+})

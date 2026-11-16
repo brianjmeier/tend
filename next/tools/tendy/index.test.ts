@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, doneAll, refused, type Answer, type Json, type Report, type RoleId, type Tend, type TendyId } from "tend"
+import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import tendy from "./index"
@@ -8,7 +8,7 @@ import tendy from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
 
-const ALL = ["tendy.start", "tendy.handOff", "tendy.listen", "tendy.unlisten", "tendy.listeners", "tendy.peers"]
+const ALL = ["tendy.start", "tendy.listen", "tendy.unlisten", "tendy.listeners", "tendy.peers"]
 
 const planted = () => garden({ tools: [tendy], roles: [role("builder", ALL), role("helper", []), role("bare", [])] })
 
@@ -141,56 +141,13 @@ describe("tendy.peers", () => {
   })
 })
 
-describe("tendy.handOff", () => {
-  const WORK = { role: "helper", title: "Fix the shelf test", brief: "the shelf test fails on an empty shelf" }
-
-  test("a hand-off to a role someone wears in the caller's garden reaches them, and answers who by name", async () => {
-    const g = planted()
-    const builder = g.wear("builder")
-    const helper = tendyOf(g.wear("helper"))
-    const answer = await builder.call("tendy.handOff", { ...WORK, report: "the empty case is not covered" })
-    expect(answer).toEqual(doneAll({ handedTo: "helper", reached: "sprout 2" }))
-    expect(g.record().handOffs).toEqual([{ by: builder.caller.who, to: "helper" as RoleId, reached: helper, work: { title: WORK.title, brief: WORK.brief, report: "the empty case is not covered" as Report } }])
-  })
-
-  test("a hand-off with no report carries none", async () => {
-    const g = planted()
-    const builder = g.wear("builder")
-    g.wear("helper")
-    await builder.call("tendy.handOff", WORK)
-    expect(g.record().handOffs.map((one) => one.work)).toEqual([{ title: WORK.title, brief: WORK.brief, report: null }])
-  })
-
-  test("a hand-off to a role nobody wears waits, saying for whom, and reaches the first Tendy that wears it", async () => {
-    const g = planted()
-    const builder = g.wear("builder")
-    const answer = await builder.call("tendy.handOff", { ...WORK, role: "bare" })
-    expect(answer).toEqual({ kind: "queued", condition: { waitsFor: "someone wearing bare in the garden of home", on: { kind: "role" } } })
-    expect(g.record().handOffs).toEqual([])
-    const bare = tendyOf(g.wear("bare"))
-    expect(g.record().handOffs.map((one) => one.reached)).toEqual([bare])
-  })
-
-  test("a blank title or a blank brief is refused in words, and nothing is handed off", async () => {
-    const g = planted()
-    const builder = g.wear("builder")
-    g.wear("helper")
-    expect(await builder.call("tendy.handOff", { ...WORK, title: " " })).toEqual(refused("invalid", "a hand-off needs a title: say in a few words what the work is"))
-    expect(await builder.call("tendy.handOff", { ...WORK, brief: "\n" })).toEqual(refused("invalid", "a hand-off needs a brief: say what the work is for and what is known"))
-    expect(g.record().handOffs).toEqual([])
-  })
-
-  test("a role the garden does not hold is refused, naming the closest", async () => {
-    const g = planted()
-    const answer = await g.wear("builder").call("tendy.handOff", { ...WORK, role: "helpr" })
-    expect(answer).toEqual(refused({ kind: "unknown", closest: expect.arrayContaining(["helper"]) }, "no role is called helpr"))
-    expect(g.record().handOffs).toEqual([])
-  })
-
-  test("its words tell an agent the work goes to a role, never to a Tendy it names, and waits when nobody wears it", () => {
-    expect(tendy.actions.handOff.says).toBe(
-      "Hands a piece of work to whoever wears the role you name: you name the role, never a Tendy, and Tend finds who wears it. When nobody wears it yet, the work waits and reaches the first Tendy that does. Give a short title, a brief that says what the work is for, and a report of what you found if you have one.",
-    )
+describe("its actions", () => {
+  test("are start, listen, unlisten, listeners and peers, and a hand-off is answered as any action the tool lacks", async () => {
+    expect(Object.keys(tendy.actions).sort()).toEqual(["listen", "listeners", "peers", "start", "unlisten"])
+    const builder = planted().wear("builder")
+    const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
+    expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))
+    expect(await asked("tendy.nothing")).toEqual(refused("denied", "builder does not pick tendy.nothing"))
   })
 })
 
@@ -207,7 +164,6 @@ describe("admission", () => {
     const bare = g.wear("bare")
     const inputs: readonly [string, Json][] = [
       ["tendy.start", { role: "helper", brief: "go", place: "inside" }],
-      ["tendy.handOff", { role: "helper", title: "go", brief: "go" }],
       ["tendy.listen", LISTENER],
       ["tendy.unlisten", { id: "pr-green" }],
       ["tendy.listeners", {}],
@@ -217,7 +173,6 @@ describe("admission", () => {
       expect(await bare.call(call, input)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `bare does not pick ${call}` } })
     }
     expect(g.record().starts).toEqual([])
-    expect(g.record().handOffs).toEqual([])
     expect(bare.listeners()).toEqual([])
   })
 })

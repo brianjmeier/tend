@@ -6,7 +6,7 @@ import { join, resolve } from "node:path"
 
 import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, RoleId, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
-import { done, doneAll } from "../../../packages/tend/src/answers"
+import { done, doneAll, refused } from "../../../packages/tend/src/answers"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
 import type { Told } from "../../../packages/tend/src/ports"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
@@ -4096,148 +4096,21 @@ export default defineRole({
   }, 60_000)
 })
 
-const HAND_TOOL =`import { defineTool } from "tend"
-
-export default defineTool({
-  id: "hand",
-  settings: [],
-  secrets: [],
-  actions: {
-    off: {
-      says: "Hands work to a role.",
-      input: { to: "string", title: "string", brief: "string" },
-      onlyReads: false,
-      call: async (tend, input) => tend.handOff(input.to, { title: input.title, brief: input.brief, report: null }),
-    },
-  },
-  listens: [],
-  publishes: {},
-  ended: async () => {},
-})
-`
-
-const handCode = async (): Promise<string> => {
-  const code = await scratch()
-  await cp(ACCEPTANCE, code, { recursive: true })
-  await writeFile(`${code}/tools/hand.ts`, HAND_TOOL)
-  const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "hand.off"]`))
-  return code
-}
-
-const FIX = { to: "fixer", title: "Fix the shelf", brief: "The jam lid is loose." }
-
-const letterFrom = (name: string, id: TendyId): string => `Mail from ${name} (${id}):\n\n${name} handed this work to fixer, the role you wear.\n\nTitle: Fix the shelf\n\nBrief:\nThe jam lid is loose.`
-
-const startFixer = async (daemon: Daemon, parent: TendyId, machine: string): Promise<TendyId> => {
-  const answer = (await rpc(daemon, "tendies.start", daemon.app, { role: "fixer", parent, brief: "", machine })).body as unknown as Answer
-  const started = startedBy(answer)
-  if (started === null) throw new Error(JSON.stringify(answer))
-  return started
-}
-
-describe("a hand-off goes to a role, through the daemon's socket", () => {
-  test("a Builder's tool action hands off to a role nobody wears and is told it waits; a Fixer started in its garden gets the work as one letter in the Builder's hand", async () => {
-    const daemon = await askingOn(await handCode(), await scratch())
-    const home = await homeOf(daemon)
-    const builder = await startUnder(daemon, "builder", home)
-    const handed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "hand.off", input: FIX })
-    const fixer = await startFixer(daemon, home, "local")
-    const letters = await until(() => mailRows(daemon, fixer), (rows) => rows.length > 0)
-    await settleFor(50)
-    const once = await mailRows(daemon, fixer)
-    const names = [await nameOn(daemon, home), await nameOn(daemon, builder)] as const
-    await daemon.stop()
-    expect(handed.body).toEqual({ kind: "queued", condition: { waitsFor: `someone wearing fixer in the garden of ${names[0]}`, on: { kind: "role" } } })
-    expect([letters, once.length]).toEqual([[{ kind: "mail", from: { kind: "tendy", tendy: builder }, words: letterFrom(names[1], builder) }], 1])
-  })
-
-  test("with a Fixer standing in the garden, the hand-off reaches it at once and answers done, naming the role and the Fixer", async () => {
-    const daemon = await askingOn(await handCode(), await scratch())
-    const home = await homeOf(daemon)
-    const builder = await startUnder(daemon, "builder", home)
-    const fixer = await startFixer(daemon, home, "local")
-    const handed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "hand.off", input: FIX })
-    const letters = await until(() => mailRows(daemon, fixer), (rows) => rows.length > 0)
-    const name = await nameOn(daemon, builder)
-    await daemon.stop()
-    expect(handed.body).toEqual(doneAll({ handedTo: "fixer", reached: fixer }) as unknown as Json)
-    expect(letters).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: builder }, words: letterFrom(name, builder) }])
-  })
-
-  test("a hand-off waiting when the daemon stops is still delivered, once, after it starts again and a Fixer stands in the garden", async () => {
-    const first = await askingOn(await handCode(), await scratch())
-    const home = await homeOf(first)
-    const builder = await startUnder(first, "builder", home)
-    const name = await nameOn(first, builder)
-    const handed = await rpc(first, "tools.call", tendyToken(first, 0), { call: "hand.off", input: FIX })
-    const second = await first.restart()
-    const fixer = await startFixer(second, home, "local")
-    const letters = await until(() => mailRows(second, fixer), (rows) => rows.length > 0)
-    const third = await second.restart()
-    await settleFor(50)
-    const still = await mailRows(third, fixer)
-    await third.stop()
-    expect((handed.body as { kind: string }).kind).toBe("queued")
-    expect([letters, still.length]).toEqual([[{ kind: "mail", from: { kind: "tendy", tendy: builder }, words: letterFrom(name, builder) }], 1])
-  })
-})
-
 const TENDY_TOOL = resolve(import.meta.dir, "../../../tools/tendy/index.ts")
 
-const tendyHandOffCode = async (): Promise<string> => {
-  const code = await scratch()
-  await cp(ACCEPTANCE, code, { recursive: true })
-  await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
-  await writeFile(`${code}/roles/hander.ts`, plainRole("hander", ["tendy.handOff"]))
-  await writeFile(`${code}/roles/taker.ts`, plainRole("taker", []))
-  return code
-}
-
-describe("tendy.handOff, through the daemon's socket", () => {
-  test("a Tendy whose role picks tendy.handOff hands work to a role nobody wears and reads that it waits; a Tendy that then wears the role is shown the letter once", async () => {
-    const daemon = await askingOn(await tendyHandOffCode(), await scratch())
-    const home = await homeOf(daemon)
-    const hander = await startUnder(daemon, "hander", home)
-    const handed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.handOff", input: { role: "taker", title: "Fix the shelf", brief: "The jam lid is loose." } })
-    const taker = await startUnder(daemon, "taker", home)
-    const letters = await until(() => mailRows(daemon, taker), (rows) => rows.length > 0)
-    await settleFor(50)
-    const once = await mailRows(daemon, taker)
-    const names = [await nameOn(daemon, home), await nameOn(daemon, hander)] as const
+describe("work is not handed to a role, through the daemon's socket", () => {
+  test("tendy.handOff from a Builder is refused as any action no tool has", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
+    const daemon = await askingOn(code, await scratch())
+    await startUnder(daemon, "builder", await homeOf(daemon))
+    const asked = async (call: string): Promise<Json> => (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call, input: { role: "fixer", title: "Fix the shelf", brief: "The jam lid is loose." } })).body
+    const handOff = await asked("tendy.handOff")
+    const nothing = await asked("tendy.nothing")
     await daemon.stop()
-    expect(handed.body).toEqual({ kind: "queued", condition: { waitsFor: `someone wearing taker in the garden of ${names[0]}`, on: { kind: "role" } } })
-    expect([letters, once.length]).toEqual([[{ kind: "mail", from: { kind: "tendy", tendy: hander }, words: `Mail from ${names[1]} (${hander}):\n\n${names[1]} handed this work to taker, the role you wear.\n\nTitle: Fix the shelf\n\nBrief:\nThe jam lid is loose.` }], 1])
-  })
-})
-
-describe("a hand-off between Home's machine and the linked one", () => {
-  test("a Builder on devbox hands off through devbox's daemon to a role nobody in Home's garden wears; a Fixer started on Home's machine gets it as mail from the Builder on devbox", async () => {
-    const pair = await linkedPairOn(await handCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
-    const { home, far, token } = await farBuilder(pair)
-    const handed = await rpc(pair.far(), "tools.call", token, { call: "hand.off", input: FIX })
-    const fixer = await startFixer(pair.home, home, "local")
-    const letters = await until(() => mailRows(pair.home, fixer), (rows) => rows.length > 0)
-    const name = await nameOn(pair.home, far)
-    await pair.stop()
-    expect((handed.body as { kind: string }).kind).toBe("queued")
-    expect(letters).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: far }, words: letterFrom(name, far) }])
-    expect(pair.reports).toEqual([])
-  })
-
-  test("a Builder on Home's machine hands off to the Fixer on devbox in its garden, and the letter reaches devbox's program as mail from it", async () => {
-    const pair = await linkedPairOn(await handCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
-    const home = await homeOf(pair.home)
-    const near = await startUnder(pair.home, "builder", home)
-    const fixer = await startFixer(pair.home, home, "devbox")
-    await listedOn(pair.home, fixer)
-    const handed = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "hand.off", input: FIX })
-    const delivered = await until(async () => pair.far().program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
-    const name = await nameOn(pair.home, near)
-    await pair.stop()
-    expect(handed.body).toEqual(doneAll({ handedTo: "fixer", reached: fixer }) as unknown as Json)
-    expect(delivered).toEqual([letterFrom(name, near)])
-    expect(pair.reports).toEqual([])
+    expect(handOff).toEqual(JSON.parse(JSON.stringify(nothing).replaceAll("tendy.nothing", "tendy.handOff")))
+    expect(handOff).toEqual(refused("denied", "builder does not pick tendy.handOff") as unknown as Json)
   })
 })
 

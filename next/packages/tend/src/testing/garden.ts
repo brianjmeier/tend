@@ -52,7 +52,6 @@ import {
   tendyCaller,
   toolCaller,
   weigh,
-  wearerIn,
   type Allowed,
   type Caller,
   type GatedCall,
@@ -61,8 +60,8 @@ import {
   type RosterEntry,
 } from "../ports"
 import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
-import { briefRefusal, type ListenerSource, type Work } from "../work"
-import type { Acted, HandedOff, Looked } from "./contract"
+import { briefRefusal, type ListenerSource } from "../work"
+import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { helperStartWords, notAHelperWords, startersOf } from "../helpers"
 
@@ -83,7 +82,6 @@ export type Recorded = {
   readonly draws: readonly Drawn[]
   readonly pages: readonly Paged[]
   readonly threads: readonly Thread[]
-  readonly handOffs: readonly HandedOff[]
   readonly starts: readonly Started[]
   readonly ends: readonly Ended[]
   readonly pushes: readonly Pushed[]
@@ -156,7 +154,6 @@ const emptyRecord = (): Kept => ({
   draws: [],
   pages: [],
   threads: [],
-  handOffs: [],
   starts: [],
   ends: [],
   pushes: [],
@@ -178,7 +175,6 @@ type Unit =
 
 type Held = { readonly check: CheckId; readonly call: CallName; readonly action: Action; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly allowed: readonly Allowed[] }
 
-type Pending = { readonly by: Hand; readonly garden: TendyId; readonly to: RoleId; readonly work: Work }
 
 const MICROTASKS = 50
 
@@ -210,7 +206,6 @@ export const garden = (planted: Planted): Garden => {
   const stores = new Map<string, Store>()
   const chosen = new Map<SettingId, Json>()
   const openAsks = new Map<AskId, Hand>()
-  const pending: Pending[] = []
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
   const lastLook = new Map<string, number>()
@@ -270,12 +265,6 @@ export const garden = (planted: Planted): Garden => {
     const tendy = TendyId.spelled(`t-${n}`)
     roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping })
     since.set(`tendy:${tendy}`, now())
-    pending
-      .filter((waiting) => wearerIn(roster.roster(), waiting.garden, waiting.to, waiting.by)?.id === tendy)
-      .forEach((waiting) => {
-        pending.splice(pending.indexOf(waiting), 1)
-        kept.handOffs.push({ by: waiting.by, to: waiting.to, reached: tendy, work: waiting.work })
-      })
     return tendy
   }
 
@@ -381,19 +370,6 @@ export const garden = (planted: Planted): Garden => {
       const action = actionAt(call)
       if (action === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool action is called ${call}`)
       return supervised(admission.admitted.caller, tend.madeBy, call, action, input)
-    },
-    handOff: async (tend, to, work) => {
-      if (!roles.has(to)) return refused({ kind: "unknown", closest: closest(to, roles.keys()) }, `no role is called ${to}`)
-      const briefed = briefFor(to, work.brief)
-      if (briefed !== null) return briefed
-      const garden = tend.caller.garden
-      const holder = wearerIn(roster.roster(), garden, to, tend.caller.who)
-      if (holder === null) {
-        pending.push({ by: tend.caller.who, garden, to, work })
-        return queued(`someone wearing ${to} in the garden of ${entryOf(garden).name}`, "role")
-      }
-      kept.handOffs.push({ by: tend.caller.who, to, reached: holder.id, work })
-      return doneAll({ handedTo: to, reached: holder.id })
     },
     start: async (tend, role, brief, place, once) => startNow(tend, role, brief, place, once),
     end: async (tend, tendy, why) => {

@@ -15,7 +15,6 @@ import { answerOf, boards, catalogueOf, shownBoard, starterOf, type Place } from
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { draws } from "./draws/index"
-import { handoffs, type Handoffs } from "./handoffs/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { loadCode, type Build } from "./loader/index"
 import { homeServes, toHome, type TendyCalls } from "./machines/calls"
@@ -38,7 +37,7 @@ import type { Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
-import { callsPicked, roleBookOf, rosterLookup } from "./runtime/ports"
+import { roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { procedure, reading, serve, type Handler, type Read as Answered, type ReadError } from "./serve/index"
@@ -289,7 +288,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let asking: Asks | null = null
-  let handing: Handoffs | null = null
   let followed: Promise<void> = Promise.resolve()
   let carried: Promise<void> = Promise.resolve()
   let helped: Promise<void> = Promise.resolve()
@@ -297,7 +295,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const unrouting = new AbortController()
   runtime.scope("serve").own(async () => {
     unrouting.abort()
-    await handing?.look()
     await followed
     await carried
     await helped
@@ -443,17 +440,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     life: life.signal,
     report,
   })
-  const handed = handoffs({
-    world,
-    writer,
-    lookup,
-    roles: { role: (id) => registry().role(id), roles: () => registry().roles().map((info) => info.id) },
-    calls: () => callsPicked(registry()),
-    send: (from, to, body, key) => letters.send(from, to, body, key),
-    report,
-    life: unrouting.signal,
-  })
-  handing = handed
   const askOpening = await openAsks({ world, writer, lookup, mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report, life: life.signal })
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
@@ -525,7 +511,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     draw: (tendy, region, view) => drawing.draw(tendy, region, view),
     page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
-    handOff: (caller, to, work) => handed.handOff(caller, to, work),
     comments: commenting,
     held: diagnostics.held,
   })

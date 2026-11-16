@@ -14,7 +14,6 @@ const fake: MakeBench = (tools, roles): Bench => {
     published: g.published,
     teach: g.isolate.teach,
     asks: () => g.record().asks,
-    handOffs: async () => g.record().handOffs,
   }
 }
 
@@ -25,7 +24,6 @@ contract.taughtListeners(fake)
 contract.published(fake)
 contract.supervisors(fake)
 contract.supervisorListeners(fake)
-contract.handOffs(fake)
 contract.briefs(fake)
 contract.tendies(fake)
 contract.places(fake)

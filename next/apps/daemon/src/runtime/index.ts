@@ -38,7 +38,7 @@ import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
-import { briefRefusal, type Work } from "../../../../packages/tend/src/work"
+import { briefRefusal } from "../../../../packages/tend/src/work"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 
@@ -64,7 +64,6 @@ export type RuntimeOptions = {
   readonly draw: (tendy: TendyId, region: RegionId, view: View) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
-  readonly handOff: (caller: Caller, to: RoleId, work: Work) => Promise<Answer>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
 }
@@ -117,7 +116,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff, comments, held } = options
+  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -269,7 +268,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
-    handOff: (tend, to, work) => handOff(tend.caller, to, work),
     start: async (tend, role, brief, place, once) => {
       const caller = tend.caller
       const refusing = briefed(role, brief)

@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, doneAll, json, queued, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
+import { defineRole, defineTool, done, json, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
 import { fixtureRole, fixtureTool, garden } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
-import { getTendy } from "../ports"
 
 const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -284,30 +283,6 @@ describe("Tendies", () => {
   })
 })
 
-describe("hand-offs", () => {
-  test("a hand-off goes to the role in the caller's garden: it waits while nobody there wears it, and reaches the first Tendy that starts wearing it", async () => {
-    const g = planted()
-    const lead = g.wear("planner")
-    const work = { title: "Lease a database", brief: "Use `databases.lease`.", report: null }
-    const below = await startedBy(lead, "counter", "Count.")
-    expect(await lead.handOff("counter", work)).toEqual(queued("someone wearing counter in the garden of home", "role"))
-    expect(await g.tendOf(below).handOff("counter", work)).toEqual(queued(`someone wearing counter in the garden of ${getTendy(lead.roster(), tendyOf(lead))!.name}`, "role"))
-    const holder = tendyOf(g.wear("counter"))
-    expect(g.record().handOffs).toEqual([{ by: lead.caller.who, to: "counter" as never, reached: holder, work }])
-    const handed = await lead.handOff("counter", work)
-    expect(handed.kind === "done" && handed.done).toEqual({ handedTo: "counter", reached: holder } as never)
-  })
-
-  test("a hand-off whose brief names a call its role does not pick is refused", async () => {
-    const answer = await planted().wear("planner").handOff("counter", { title: "Read hours", brief: "Use `hours.week`.", report: null })
-    expect(why(answer)).toBe("the brief names `hours.week`, which counter does not pick")
-  })
-
-  test("a hand-off to a role nobody has is refused unknown", async () => {
-    expect(kindOf(await planted().wear("planner").handOff("countr", { title: "Count", brief: "Count.", report: null }))).toBe("unknown")
-  })
-})
-
 describe("asks", () => {
   test("another Tendy closes a Tendy's ask that was answered elsewhere", async () => {
     const g = planted()
@@ -455,20 +430,18 @@ describe("the person's press", () => {
     expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
   })
 
-  test("what the person starts, hands off, mails, draws and pages is kept as by the person, in the garden pressed on", async () => {
+  test("what the person starts, mails, draws and pages is kept as by the person, in the garden pressed on", async () => {
     const g = pressing()
     const person = g.press(g.home)
     const tendy = await startedBy(person, "planner", "Plan the week.")
     expect(g.roster.roster().entries.find((one) => one.id === tendy)?.parent).toBe(g.home)
     expect(await person.startOnce("plan", "planner", "Plan again.", "inside")).toEqual(await person.startOnce("plan", "planner", "Plan again.", "inside"))
-    const work = { title: "Plan", brief: "Plan the week.", report: null }
-    expect(await person.handOff("planner", work)).toEqual(doneAll({ handedTo: "planner", reached: tendy }))
     await person.mail(tendy, "skip Friday")
     await person.draw("main", { kind: "prose", markdown: "Nine to six." })
     await person.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
     const record = g.record()
-    const hands = [record.starts[0]!.by, record.handOffs[0]!.by, record.mails[0]!.by, record.draws[0]!.by, record.pages[0]!.by]
-    expect(hands).toEqual(Array(5).fill({ kind: "person" }))
+    const hands = [record.starts[0]!.by, record.mails[0]!.by, record.draws[0]!.by, record.pages[0]!.by]
+    expect(hands).toEqual(Array(4).fill({ kind: "person" }))
   })
 
   test("the person ends what they started and nothing a Tendy started", async () => {

@@ -196,11 +196,10 @@ describe("an address is read at the edge", () => {
     expect(answered.kind === "refused" && answered.refusal.why).toContain(`quiet fern (${FERN.id}), quiet fern (${MOSS.id})`)
   })
 
-  test("mail to a role is refused as a hand-off's, and mail to the person as an ask's", async () => {
+  test("mail to a role is refused, naming how to reach a Tendy, and mail to the person as an ask's", async () => {
     const { home } = await oneMachine([FERN])
     const role = await home.mail.send(by(FERN), "reviewer", "please look", null)
-    expect(role).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
-    expect(role.kind === "refused" && role.refusal.why).toContain("hand-off")
+    expect(role).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "reviewer is a role, not a Tendy: mail a Tendy by its name, as tendy.peers lists them" } })
     const person = home.mail.address("the person")
     expect(person).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
     expect(person.kind === "refused" && person.refusal.why).toContain("ask")

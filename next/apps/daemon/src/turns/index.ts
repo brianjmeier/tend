@@ -19,7 +19,7 @@ import { transcript, type Cursor, type PersonLine, type Transcript, type Transcr
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow } from "./transcript"
 
-export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "hand-off" | "wake" }
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake" }
 
 export type Delivered =
   | { readonly kind: "started" }

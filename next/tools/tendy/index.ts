@@ -1,11 +1,4 @@
-import { defineTool, done, getTendy, parsePlace, peersOf, placeWords, refused, report, type Answer, type Json, type Roster, type RosterEntry, type Tend } from "tend"
-
-const byName = (tend: Tend, answer: Answer): Answer => {
-  if (answer.kind !== "done" || typeof answer.done.reached !== "string") return answer
-  const id = answer.done.reached
-  const reached = tend.roster().entries.find((entry) => entry.id === id) ?? null
-  return reached === null ? answer : { kind: "done", done: { ...answer.done, reached: reached.name } }
-}
+import { defineTool, done, getTendy, parsePlace, peersOf, placeWords, refused, type Json, type Roster, type RosterEntry, type Tend } from "tend"
 
 const seenFrom = (roster: Roster, tend: Tend): readonly RosterEntry[] => {
   const who = tend.caller.who
@@ -28,17 +21,6 @@ export default defineTool({
         if (place === null) return refused("invalid", placeWords(input.place))
         if (input.brief.trim() === "") return refused("invalid", "a start needs a brief: say what the new Tendy should do")
         return tend.start(input.role, input.brief, place)
-      },
-    },
-    handOff: {
-      says: "Hands a piece of work to whoever wears the role you name: you name the role, never a Tendy, and Tend finds who wears it. When nobody wears it yet, the work waits and reaches the first Tendy that does. Give a short title, a brief that says what the work is for, and a report of what you found if you have one.",
-      input: { role: "string", title: "string", brief: "string", report: { type: "string", optional: true } },
-      onlyReads: false,
-      call: async (tend, input) => {
-        if (input.title.trim() === "") return refused("invalid", "a hand-off needs a title: say in a few words what the work is")
-        if (input.brief.trim() === "") return refused("invalid", "a hand-off needs a brief: say what the work is for and what is known")
-        const answer = await tend.handOff(input.role, { title: input.title, brief: input.brief, report: input.report === undefined ? null : report(input.report) })
-        return byName(tend, answer)
       },
     },
     listen: {

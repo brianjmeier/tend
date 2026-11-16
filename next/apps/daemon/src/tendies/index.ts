@@ -48,7 +48,6 @@ import type { Cut, Revived } from "../boot/revive"
 import { boardKey, shownBoard, starterOf, type Place as BoardPlace } from "../boards/index"
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
-import { handoffParts } from "../handoffs/index"
 import { listenerParts } from "../listeners/index"
 import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
@@ -255,7 +254,7 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
-export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), ...listenerParts(doc, tendy), ...handoffParts(doc, tendy)]
+export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), ...listenerParts(doc, tendy)]
 
 const NAME_AT_MOST = 64
 

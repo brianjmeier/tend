@@ -14,7 +14,7 @@ export type {
   Started,
 } from "./garden"
 export * as contract from "./contract"
-export type { Acted, Bench, CommentingBench, HandedOff, Looked, MakeBench, MakeCommentingBench, MakeProposingBench, ProposingBench, Seen } from "./contract"
+export type { Acted, Bench, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeProposingBench, ProposingBench, Seen } from "./contract"
 export { fakeAdmit, fakeChecker, fakeIsolate, fakeLookup, fakeMcpTools, fakeRoster, fakeWords, handKey, sameHand } from "./fakes"
 export type { FakeAdmit, FakeChecker, FakeIsolate, FakeLookup, FakeMcpTools, FakeRoster, FakeWords, IsolateRun, McpCall, Taught } from "./fakes"
 export { databases, default as fixtureTool } from "./fixture-tool"

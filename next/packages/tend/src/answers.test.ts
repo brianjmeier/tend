@@ -17,7 +17,7 @@ test("a refusal that carries more than its kind is written whole", () => {
 })
 
 test("a done answer must say what happened", () => {
-  expect(doneAll({ handedTo: "reviewer", reached: "s-1" })).toEqual({ kind: "done", done: { handedTo: "reviewer", reached: "s-1" } as never })
+  expect(doneAll({ drawn: "plan", region: "canvas" })).toEqual({ kind: "done", done: { drawn: "plan", region: "canvas" } as never })
   expect(() => doneAll({})).toThrow("must say what happened")
 })
 

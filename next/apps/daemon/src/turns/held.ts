@@ -6,7 +6,7 @@ export type Held = { readonly stopped: boolean; readonly words: readonly Deliver
 
 export const NOTHING_HELD: Held = { stopped: false, words: [], notice: null }
 
-const delivery = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "hand-off", "wake"]) })
+const delivery = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake"]) })
 
 const held = struct<Held>({ stopped: flag, words: list(delivery), notice: nullable(text) })
 

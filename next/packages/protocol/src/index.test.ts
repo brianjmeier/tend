@@ -4,7 +4,7 @@ import * as wire from "./index"
 import { decodeWith } from "./decode"
 
 describe("the wire's public surface", () => {
-  test("Mail names only a Tendy: there is no address type; a role is reached through a hand-off and the person through an ask", () => {
+  test("Mail names only a Tendy: there is no address type; a role is no address and the person is reached through an ask", () => {
     expect(Object.keys(wire).filter((name) => /address|recipient|mailto/i.test(name))).toEqual([])
     expect(decodeWith(wire.letter, { kind: "comments", to: "reviewer-role", comments: [] }).kind).toBe("decoded")
     expect(decodeWith(wire.letter, { kind: "comments", to: { role: "reviewer" }, comments: [] }).kind).toBe("refused")

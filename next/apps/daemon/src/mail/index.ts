@@ -150,7 +150,7 @@ export const mail = (options: MailOptions): Mail => {
     const found = lookup.find(to)
     if (found !== null) return { kind: "entry", entry: found }
     if (roles.roles().some((role) => nameKey(role) === nameKey(to))) {
-      return { kind: "refused", refusal: refusal("invalid", `${to} is a role, not a Tendy: hand it work with a hand-off, and whoever wears it takes it`) }
+      return { kind: "refused", refusal: refusal("invalid", `${to} is a role, not a Tendy: mail a Tendy by its name, as tendy.peers lists them`) }
     }
     return { kind: "refused", refusal: missing(to) }
   }

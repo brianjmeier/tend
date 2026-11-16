@@ -102,9 +102,6 @@ export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   return roster.entries.filter((entry) => entry.id !== of && entry.helping === null && reads(entry))
 }
 
-export const wearerIn = (roster: Roster, garden: TendyId, role: RoleId, except: Hand): RosterEntry | null =>
-  roster.entries.find((entry) => entry.parent === garden && entry.role === role && entry.helping === null && !(except.kind === "tendy" && except.tendy === entry.id)) ?? null
-
 export type Picked = { readonly role: RoleId; readonly by: TendyId }
 
 export type Picks = ReadonlyMap<TendyId, readonly RoleId[]>

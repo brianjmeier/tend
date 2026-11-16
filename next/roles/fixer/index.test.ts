@@ -51,7 +51,6 @@ const NOT_PICKED = [
   "board.add",
   "board.move",
   "board.remove",
-  "tendy.handOff",
 ]
 
 const registry = async (): Promise<Registry> => {
@@ -85,7 +84,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect([...fixer.tools].map(String).sort()).toEqual([...PICKS].sort())
   })
 
-  test("it picks no merge rule, gate, review, merge, ready, draft, claim, board proposal or hand-off", () => {
+  test("it picks no merge rule, gate, review, merge, ready, draft, claim or board proposal", () => {
     const picked: readonly string[] = fixer.tools
     expect(NOT_PICKED.filter((call) => picked.includes(call))).toEqual([])
   })

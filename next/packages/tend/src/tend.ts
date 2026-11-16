@@ -27,7 +27,7 @@ import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId } from "./ids"
 import type { Action, Supervisor } from "./declare"
 import type { Allowed, Caller, GatedCall, MadeBy, Picked, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
-import type { ListenerSource, Work } from "./work"
+import type { ListenerSource } from "./work"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -64,7 +64,6 @@ export type Tend = {
   readonly store: Store
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
-  handOff(to: string, work: Work): Promise<Answer>
   start(role: string, brief: string, place: Place): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
@@ -93,7 +92,6 @@ export type Tend = {
 
 export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
-  handOff(tend: Tend, to: RoleId, work: Work): Promise<Answer>
   start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
@@ -196,7 +194,6 @@ export const openTend = (opening: Opening): Opened => {
     store,
     signal: ending.signal,
     call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),
-    handOff: (to, work) => spelled(RoleId, to, (role) => host.handOff(tend, role, work)),
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null))),
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
