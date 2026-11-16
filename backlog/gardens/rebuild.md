@@ -414,6 +414,14 @@ Brian's answers to what "Open" held, in his words where quoted.
   it has worked and fails again, so a listener that fails every minute
   does not wake its Tendy every minute (that last rule is the builder's
   lean, not his words). Not built yet.
+  Corrected by Brian on 16 November: "every listener should not go to
+  home. Each tendy should handle its own listeners." So a tool's listener
+  does not stand in Home. Read as: it belongs to each Tendy whose role
+  picks the tool, runs for that Tendy in its garden, is judged by the
+  supervisors over that Tendy, and that Tendy is told when it fails. The
+  pantry, which the Gardener picks, is still Home's Tendy's; a tool a
+  Builder picks is each Builder's. To build after role listeners; until
+  then tool listeners still run once, standing in Home.
 - **Who proposes a board change.** "a Tendy proposes for its own board
   through a tool action, and you lock." Not built yet: only the person
   proposes, over the wire.
@@ -618,6 +626,15 @@ How each slice is checked against what Brian saw:
   Home runs it (one state, one set of settings and supervisors); what
   must touch the Tendy's files still runs on its machine. The cost: a far
   Tendy's tools stop while the link to Home is down.
+  Brian on 16 November, asking for a worked example of both: "I think
+  home should be aware of everytendy, every garden, regardless of where
+  it runs", and Home "should also be able to run on the devbox, that's
+  important to note". So Home is a daemon, not the Mac: whichever machine
+  runs it, the Tendies on the other machine are the far ones. Verified:
+  a daemon is Home when it is started without being named a linked
+  machine (`next/apps/daemon/src/main.ts`), and Home's data already
+  lists the Tendies of a linked machine. Not checked: how the app on the
+  Mac reaches a Home that runs on the devbox.
 - **The PR roles' flow.** The Fixer and the Reviewer replace the old PR
   station's two sides, and three things about them are workflow rulings
   nobody has made for gardens. Leaned and not yet put to Brian:
