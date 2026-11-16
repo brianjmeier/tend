@@ -10,6 +10,7 @@ import { installForHome, type System } from "../../../packages/world/src/install
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
+import { boards, catalogueOf, type Place } from "./boards/index"
 import { loadCode, type Build } from "./loader/index"
 import { farServed, serveFar, ticksOf } from "./machines/far"
 import { byHost, overLink, type Host, type Prepared, type Verbs } from "./machines/forward"
@@ -263,6 +264,15 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
   const kept = templates({ writer, catalogue: CORE_SOURCES })
+  const placeOf = (tendy: TendyId): Place => {
+    const own = roster.boardPlace(tendy)
+    if (own.kind !== "unknown") return own
+    const far = farListings.tendies().find((one) => one.id === tendy)
+    if (far !== undefined) return { kind: "away", name: far.name, machine: far.machine }
+    const ended = farListings.ended(tendy)
+    return ended === null ? own : { kind: "ended", name: ended.name }
+  }
+  const layouts = boards({ writer, world, home: roster.home, place: placeOf, catalogue: () => catalogueOf(registry()), touched: changes.touch })
   const lookup = rosterLookup(joinedRoster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({
     world,
@@ -416,6 +426,10 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("machines.press", "app", (input) => machines.press(input)),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
+      procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit)),
+      procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),
+      procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
+      procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("tendies.list", "app", async () => joinedLines()),
       procedure("tendies.archived", "app", async () => roster.archived()),
       procedure("tendies.restore", "app", (input) => roster.restore(input.tendy, PERSON)),

@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } f
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { GARDENER, ModelId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type ArchivedLine, type Json, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { GARDENER, ModelId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
@@ -1290,6 +1290,24 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([kindOfBody(ended.body), kindOfBody(later.body), kindOfBody(afterList.body), lines.map((one) => one.id)]).toEqual(["done", "refused gone", "refused gone", [home, lead]])
   })
 
+  test("a Tendy on devbox has its board changed nowhere through Home: Home refuses it naming the Tendy and devbox, and once ended, as ended", async () => {
+    const pair = await linkedPair()
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox")
+    await listedOn(pair.home, far)
+    const name = await nameOn(pair.home, far)
+    const board = { kind: "tendy", tendy: far }
+    const live = await rpc(pair.home, "boards.lock", pair.home.app, { board })
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
+    await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === far))
+    const ended = await rpc(pair.home, "boards.discard", pair.home.app, { board })
+    await pair.stop()
+    expect([live.body, ended.body]).toEqual([
+      { kind: "refused", reasons: [`${name} runs on devbox, which keeps its board: change it there.`] },
+      { kind: "refused", reasons: [`${name} has ended, so its board is not changed: restore ${name} first.`] },
+    ])
+  })
+
   test("with devbox's daemon gone, a verb on its Tendy answers the machine refusal naming devbox and the procedure, a read of it answers 503 as a machine that did not answer, and Home still lists it", async () => {
     const pair = await linkedPair()
     const home = await homeOf(pair.home)
@@ -1939,5 +1957,146 @@ describe("restoring and forgetting an ended Tendy, through the daemon's socket",
     const kept = [await archivedOn(again), (await rpc(again, "tendies.transcript", again.app, { tendy, at: null })).status, await nameOn(again, other)]
     await again.stop()
     expect([forgotten.body, transcript.status, renamed.body, listed, kept]).toEqual([{ kind: "done", done: { forgotten: tendy } }, 404, { kind: "done", done: { name } }, [], [[], 404, name]])
+  })
+})
+
+describe("the composed daemon keeps a board per Tendy, changed by the person proposing and locking", () => {
+  const openedOn = async (under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+  const HOME_BOARD = { kind: "home" } as const
+  const alwaysRunning: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
+  const lower: Region = { ...alwaysRunning, area: { column: 1, row: 3, columns: 12, rows: 1 } }
+  const pantry: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pantry.stocked", params: {} } }
+  const boardOn = (data: Data, tendy: TendyId): GardenBoard => data.tendies.find((one) => one.id === tendy)!.board
+  const proposed = async (daemon: Daemon, board: Json, region: Region): Promise<string> => {
+    const answer = (await rpc(daemon, "boards.propose", daemon.app, { board, edit: { kind: "add", region: region as unknown as Json } })).body as unknown as Proposed
+    if (answer.kind !== "proposed") throw new Error(answer.reasons.join(" "))
+    return answer.proposal
+  }
+  const stream = async (daemon: Daemon) => {
+    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
+    const reader = response.body!.getReader()
+    let text = ""
+    const next = async (): Promise<{ readonly sequence: number; readonly data: Data }> => {
+      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
+      const line = text.slice(0, text.indexOf("\n"))
+      text = text.slice(text.indexOf("\n") + 1)
+      return JSON.parse(line)
+    }
+    return { next, close: () => reader.cancel() }
+  }
+
+  test("the app proposes a region on Home's board and the data shows it waiting; lock writes it into the template and a data frame follows with no new request", async () => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    const frames = await stream(daemon)
+    const first = await frames.next()
+    const proposal = await proposed(daemon, HOME_BOARD, alwaysRunning)
+    const waiting = await frames.next()
+    const locked = await rpc(daemon, "boards.lock", daemon.app, { board: HOME_BOARD })
+    const after = await frames.next()
+    await frames.close()
+    await daemon.stop()
+    expect(boardOn(first.data, home).proposals).toEqual([])
+    expect(boardOn(waiting.data, home).proposals.map((one) => one.id)).toEqual([proposal])
+    expect(boardOn(waiting.data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks"])
+    expect(locked.body).toEqual({ kind: "changed" })
+    expect(after.sequence).toBeGreaterThan(waiting.sequence)
+    expect(boardOn(after.data, home).template.regions).toContainEqual(alwaysRunning)
+    expect(boardOn(after.data, home).proposals).toEqual([])
+  })
+
+  test("a region bound to what a tool some role picks publishes is proposed; a drop of a gone proposal is refused; discard leaves the template", async () => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    const first = await proposed(daemon, HOME_BOARD, pantry)
+    await rpc(daemon, "boards.lock", daemon.app, { board: HOME_BOARD })
+    const gone = await rpc(daemon, "boards.drop", daemon.app, { board: HOME_BOARD, proposal: first })
+    await proposed(daemon, HOME_BOARD, alwaysRunning)
+    const discarded = await rpc(daemon, "boards.discard", daemon.app, { board: HOME_BOARD })
+    const board = boardOn((await firstData(daemon)).data, home)
+    await daemon.stop()
+    expect(gone.body).toEqual({ kind: "refused", reasons: [`There is no proposal "${first}". The board holds no proposals.`] })
+    expect(discarded.body).toEqual({ kind: "changed" })
+    expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "pantry"], []])
+  })
+
+  test("a Tendy's credential is refused each of the four, and the board is left as it was", async () => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const statuses = [
+      (await rpc(daemon, "boards.propose", token, { board: HOME_BOARD, edit: { kind: "add", region: alwaysRunning as unknown as Json } })).status,
+      (await rpc(daemon, "boards.drop", token, { board: HOME_BOARD, proposal: "proposal-1" })).status,
+      (await rpc(daemon, "boards.discard", token, { board: HOME_BOARD })).status,
+      (await rpc(daemon, "boards.lock", token, { board: HOME_BOARD })).status,
+    ]
+    const board = boardOn((await firstData(daemon)).data, home)
+    await daemon.stop()
+    expect(statuses).toEqual([401, 401, 401, 401])
+    expect(board.proposals).toEqual([])
+  })
+
+  test("a Tendy's own board changes the same way, Home's subject naming Home's Tendy is Home's board, and the settings page has none", async () => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    const builder = await startBuilder(daemon)
+    await proposed(daemon, { kind: "tendy", tendy: builder }, lower)
+    await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy: builder } })
+    await proposed(daemon, { kind: "tendy", tendy: home }, alwaysRunning)
+    await rpc(daemon, "boards.lock", daemon.app, { board: HOME_BOARD })
+    const settings = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "settings" } })
+    const { data } = await firstData(daemon)
+    await daemon.stop()
+    expect(boardOn(data, builder).template.regions.map((one) => one.id)).toEqual(["canvas", "asks", "conversation", "running"])
+    expect(boardOn(data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "running"])
+    expect(settings.body).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
+  })
+
+  test("the board stands after the daemon is stopped and opened again", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    const home = await homeOf(first)
+    await proposed(first, HOME_BOARD, alwaysRunning)
+    await rpc(first, "boards.lock", first.app, { board: HOME_BOARD })
+    const waiting = await proposed(first, HOME_BOARD, pantry)
+    await first.stop()
+    const again = await openedOn(under)
+    const board = boardOn((await firstData(again)).data, home)
+    await again.stop()
+    expect(board.template.regions).toContainEqual(alwaysRunning)
+    expect(board.proposals.map((one) => one.id)).toEqual([waiting])
+  })
+
+  test("an ended Tendy's board is refused by name, comes back with its restore, and is gone once it is forgotten", async () => {
+    const daemon = await openedOn(await scratch())
+    const builder = await startBuilder(daemon)
+    await proposed(daemon, { kind: "tendy", tendy: builder }, lower)
+    await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy: builder } })
+    const name = (await firstData(daemon)).data.tendies.find((one) => one.id === builder)!.name
+    await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done" })
+    const ended = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy: builder } })
+    await rpc(daemon, "tendies.restore", daemon.app, { tendy: builder })
+    const restored = boardOn((await firstData(daemon)).data, builder).template.regions.map((one) => one.id)
+    await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done again" })
+    const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy: builder })
+    const unknown = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy: builder } })
+    await daemon.stop()
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const part = opened.writer.doc().part(partKey(["boards", builder]))
+    await opened.writer.close()
+    expect(ended.body).toEqual({ kind: "refused", reasons: [`${name} has ended, so its board is not changed: restore ${name} first.`] })
+    expect(restored).toEqual(["canvas", "asks", "conversation", "running"])
+    expect(kindOfBody(forgotten.body)).toBe("done")
+    expect(unknown.body).toEqual({ kind: "refused", reasons: [`No Tendy ${builder} is kept here, so it has no board to change.`] })
+    expect(part).toBeNull()
   })
 })
