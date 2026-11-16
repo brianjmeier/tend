@@ -49,8 +49,8 @@ modules it needs land.
    Tendies it started, and takes the Fixer's tools and rules.
 7. A tool Home holds (`pantry`) listens on its schedule with no Tendy in
    the middle, and what it publishes feeds a region of Home's board.
-8. Home's board is changed by proposing a region and keeping it; no code
-   changes.
+8. Home's board is changed by proposing a region and locking the layout;
+   no code changes.
 
 As it stands: the harness composes the real daemon on the fake world, and
 1, 2, 5 and 6 are armed and pass. 3 waits on a far Tendy's call reaching
