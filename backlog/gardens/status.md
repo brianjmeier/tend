@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 03:40. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 04:10. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -22,8 +22,9 @@ you". Step 3 is about half built. Step 4 has not started.
   A role's listeners run once per Tendy wearing the role, as that Tendy,
   and it is told once when one fails.
 - **Running now:** one builder moves a tool's listeners from Home to
-  each Tendy whose role picks the tool, as you corrected; a read-only
-  map of Home running every Tendy's tool calls. Next in line: taking
+  each Tendy whose role picks the tool, as you corrected; two more on
+  Home running every Tendy's tool calls (the link both ways, a second
+  daemon in the test harness). Next in line: taking
   the dead ask out of the SDK and the daemon, then a Tendy proposing a
   change to its own board.
 - **Not proved anywhere real yet:** two machines (no devbox run is
@@ -52,6 +53,21 @@ None stops the work in progress. Each has a lean I am building on.
 6. **May a refusal name Safety?** A refused call answers "safety refused
    shelf.put: reason". Lean: yes; "the Tendy never hears from Safety"
    means it gets no mail from it.
+7. **Where a far Tendy's board and pages are kept.** Today on its own
+   machine, and Home shows an empty canvas for it. Lean: at Home, with
+   every other board.
+8. **Which machine a Tendy started by a far Tendy runs on.** Lean: its
+   starter's machine, unless the start names another.
+9. **Where Safety's reviewer runs when it checks a far Tendy's call.**
+   Lean: on Home's machine; it reads only Home's state.
+10. **Which machine `tunnels` opens its tunnels on.** Today the machine
+    that runs the tool, which under your ruling is Home's. Lean: the
+    machine you sit at, so it still works with Home on the devbox.
+11. **How the app on the Mac reaches a Home on the devbox.** Not built:
+    the app only reaches a daemon on its own machine. Lean: a forwarded
+    socket, with Home starting the Mac's daemon over ssh as it starts
+    the devbox's today. The other way (the Mac dials Home) reverses the
+    whole link.
 
 ## Ruled on 15 November, to build
 
@@ -68,8 +84,9 @@ None stops the work in progress. Each has a lean I am building on.
   their Tendies in the slice after.
 - **Home runs every Tendy's tool calls, wherever the Tendy runs** (you
   chose B on 16 November), and Home may be the daemon on the devbox.
-  Being mapped now; arms scenario 3 on fakes. A real two-machine proof
-  still needs the devbox run.
+  Mapped; two builders started (the link carries calls both ways; the
+  test harness gets a second daemon). Arms scenario 3 on fakes. A real
+  two-machine proof still needs the devbox run.
 - **A Tendy proposes a change to its own board through a tool action, and
   you lock.** To build.
 - **Delete leaves the commits a Tendy archived on the remote.** As built.
