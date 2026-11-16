@@ -492,7 +492,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     worktree: worktreeCalls({ host: (tendy) => hostOf(tendy), here: acts, link: (to) => machines.link(to), clock: world.clock }),
     report,
     start: async (by, parent, role, brief, helping) => {
-      const at = hostOf(parent)
+      const at = hostOf(by.kind === "tendy" ? by.tendy : parent)
       if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
       if (at.kind === "here" || helping !== null) return roster.start({ role, parent, brief, machine }, by, helping)
       return router.startAway(at.machine, { role, parent, brief, machine: at.machine }, by, unrouting.signal)

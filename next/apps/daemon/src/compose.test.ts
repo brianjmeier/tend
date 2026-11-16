@@ -2243,16 +2243,16 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     expect([kindOfBody(ended), whyOfBody(ended)]).toEqual(["refused invalid", `${farName} has Tendies under it that have not ended: ${childName}`])
   })
 
-  test("a Builder on devbox standing in Home's garden starts one beside itself: today the start goes to the machine of its parent, so it runs at Home, not on its starter's machine", async () => {
+  test("a Builder on devbox standing in Home's garden starts one beside itself: it stands in Home's garden and runs on devbox, its starter's machine, and Home's machine launches nothing", async () => {
     const pair = await reachPair()
     const { home, far, token } = await farBuilder(pair)
     const beside = startedBy(await startedIn(pair, token, "peer", "Check the second shelf.", "beside"))!
     const listed = (await listedOn(pair.home, beside)).find((one) => one.id === beside)!
     const farLine = (await linesOf(pair.home)).find((one) => one.id === far)!
-    const launches = await until(async () => [pair.home.program.launches().length, pair.far().program.launches().length], (seen) => seen[0]! > 0)
+    const launches = await until(async () => [pair.home.program.launches().length, pair.far().program.launches().length], (seen) => seen[1]! > 1)
     await pair.stop()
     expect([listed.parent, farLine.parent]).toEqual([home, home])
-    expect([listed.machine, farLine.machine, launches]).toEqual(["local", "devbox", [1, 1]])
+    expect([listed.machine, farLine.machine, launches]).toEqual(["devbox", "devbox", [0, 2]])
   })
 
   test("with devbox's daemon gone, a start through Home under the Builder on devbox is refused in the machine's words naming devbox and the procedure, and nothing starts on Home's machine", async () => {
