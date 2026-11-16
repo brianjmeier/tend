@@ -17,7 +17,7 @@ export const WordsContext = createContext<Words | null>(null)
 
 const useWords = (): Words => {
   const words = useContext(WordsContext)
-  if (words === null) throw new Error("The conversation's links and clipboard are handed in at its root.")
+  if (words === null) throw new Error("Links and the clipboard are handed in at the app's root.")
   return words
 }
 

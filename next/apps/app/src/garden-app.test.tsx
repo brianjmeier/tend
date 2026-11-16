@@ -350,6 +350,14 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf" }]))
   })
 
+  test("a Tendy's markdown page is drawn on its canvas when its board is opened", async () => {
+    mounted({})
+    fireEvent.click(await waitFor(() => gardenLine(TendyId.spelled("t-dusk-otter"))))
+    expect(selected()).toBe("dusk otter")
+    expect(region("canvas").querySelector("[data-page] h4")!.textContent).toBe("Rounding handed to review")
+    expect(within(region("canvas")).getByRole("button", { name: /Copy/ })).toBeDefined()
+  })
+
   test("a draft is kept per Tendy while the page is open: it survives going to another board and back, and nothing is sent", async () => {
     const { client } = mounted({})
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))

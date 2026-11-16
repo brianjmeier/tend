@@ -24,7 +24,7 @@ import { SettingsPage } from "./settings/settings-page"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
-import type { Outside } from "./transcript/markdown"
+import { WordsContext, type Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -234,15 +234,17 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
 
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
-      <GardenShell
-        tabs={tabs.tabs}
-        board={board}
-        onScreen={onScreen}
-        onAct={onAct}
-        surfaces={{ conversation }}
-        settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} />}
-        archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
-      />
+      <WordsContext.Provider value={{ ...outside, notice: setNotice }}>
+        <GardenShell
+          tabs={tabs.tabs}
+          board={board}
+          onScreen={onScreen}
+          onAct={onAct}
+          surfaces={{ conversation }}
+          settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} />}
+          archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
+        />
+      </WordsContext.Provider>
       {jumping === null ? null : (
         <JumpPalette
           view={paletteView(jumping.query, { data, home, onScreen, history: paletteHistoryOf(remembered.runs), archived, now })}
