@@ -139,11 +139,11 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     expect(await polled(g, second.answer, 4)).toEqual(done("shelved", "plate"))
   })
 
-  test("no verdict within 55 s is a refusal that says the reviewer did not answer, and the check is gone from the store", async () => {
+  test("no verdict within 40 s is a refusal that says the reviewer did not answer, and the check is gone from the store", async () => {
     const { g, planner } = bench()
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     const answered = await polled(g, answer, WAIT_MS / POLL_MS + 1)
-    expect(why(answered)).toBe(`watch refused shelf.put: Its reviewer ${reviewer} did not answer within 55 s, so the call is refused.`)
+    expect(why(answered)).toBe(`watch refused shelf.put: Its reviewer ${reviewer} did not answer within 40 s, so the call is refused.`)
     expect(why(await verdict(g, reviewer, allow(check, [])))).toBe(`no check ${check} waits for your verdict`)
   })
 

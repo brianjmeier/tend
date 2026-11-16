@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, CheckId, RoleId, TendyId, type Hand } from "../../../../packages/protocol/src/index"
+import { CheckId, RoleId, TendyId, type Hand } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents, type FakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { CallName, ListenerId } from "../../../../packages/tend/src/ids"
 import { tendyCaller, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
@@ -119,8 +119,8 @@ describe("gate", () => {
     await flush()
     expect(kept.journal()).toEqual([])
     clock.advance(1)
-    expect(await judging).toEqual({ kind: "pending", check: call.check, asks: [] })
-    expect(kept.journal()[0]!.decided).toEqual({ kind: "pending", asks: [] })
+    expect(await judging).toEqual({ kind: "pending", check: call.check })
+    expect(kept.journal()[0]!.decided).toEqual({ kind: "pending" })
     checker.answer(call.check, ALLOWED)
     await flush()
     expect(kept.journal()[0]!.decided).toEqual({ kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] })
@@ -319,13 +319,6 @@ describe("gate", () => {
     void kept.judge(by(BUILDER, command("rm -rf .")), null)
     await flush()
     expect(checker.asked()).toHaveLength(2)
-  })
-
-  test("a checker that asks the person gives pending carrying the asks", async () => {
-    const asks = [AskId.spelled("ask-1")]
-    const { kept } = setup(fakeChecker.answering({ kind: "asking", asks }))
-    const call = by(BUILDER, command("git push --force"))
-    expect(await kept.judge(call, null)).toEqual({ kind: "pending", check: call.check, asks })
   })
 
   test("a listener's exact repeat of an allowed read rides the allow; its other calls are judged, never counted or queued", async () => {

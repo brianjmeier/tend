@@ -38,8 +38,6 @@ export type {
   Admit,
   Admitted,
   Allowed,
-  AskedOption,
-  Asking,
   Call,
   CallHash,
   CallKind,

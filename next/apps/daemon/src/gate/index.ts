@@ -1,4 +1,4 @@
-import type { Answer, AskId, At, CheckId, Hand, Refusal, RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, At, CheckId, Hand, Refusal, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Allowed, Checked, Checker, Gated, GatedCall, TendyLookup } from "../../../../packages/tend/src/ports"
@@ -20,14 +20,14 @@ export type Safety = "reviewing" | "yolo"
 export type Judgment =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
   | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
-  | { readonly kind: "pending"; readonly check: CheckId; readonly asks: readonly AskId[] }
+  | { readonly kind: "pending"; readonly check: CheckId }
 
 export type Decided =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
   | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
   | { readonly kind: "yolo" }
   | { readonly kind: "once" }
-  | { readonly kind: "pending"; readonly asks: readonly AskId[] }
+  | { readonly kind: "pending" }
   | { readonly kind: "dismissed"; readonly reason: string; readonly by: RoleId | null }
 
 export type Check = { readonly check: CheckId; readonly call: GatedCall; readonly decided: Decided; readonly at: At }
@@ -119,14 +119,13 @@ const onlyReads = (gated: Gated): boolean => gated.kind === "tool" && gated.only
 
 const decidedOf = (outcome: Outcome): Decided => {
   if (outcome.kind === "allowed") return { kind: "allowed", allowed: outcome.allowed }
-  if (outcome.kind === "asking") return { kind: "pending", asks: outcome.asks }
   if (outcome.kind === "refused") return { kind: "refused", reason: outcome.reason, by: outcome.by }
   return { kind: "refused", reason: outcome.reason, by: null }
 }
 
 const judgmentOf = (check: CheckId, decided: Decided): Judgment => {
   if (decided.kind === "allowed") return { kind: "allowed", allowed: decided.allowed }
-  if (decided.kind === "pending") return { kind: "pending", check, asks: decided.asks }
+  if (decided.kind === "pending") return { kind: "pending", check }
   if (decided.kind === "refused" || decided.kind === "dismissed") return { kind: "refused", reason: decided.reason, by: decided.by }
   return { kind: "allowed", allowed: [] }
 }
@@ -285,7 +284,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     const pendingOn = (): void => {
       d.waiting = false
       d.entries.push(call.check)
-      put(call, { kind: "pending", asks: [] })
+      put(call, { kind: "pending" })
     }
     d.waiting = true
     const waited = await until(d.outcome, deadline, signal).catch((error: unknown) => {
@@ -301,7 +300,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     }
     pendingOn()
     d.wentLate = true
-    return { kind: "pending", check: call.check, asks: [] }
+    return { kind: "pending", check: call.check }
   }
 
   const direct = async (call: GatedCall, h: Held | null, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
@@ -314,7 +313,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     const stretch = h === null ? 0 : h.stretch
     const outcome = asked(call)
     const leftPending = (): void => {
-      put(call, { kind: "pending", asks: [] })
+      put(call, { kind: "pending" })
       void outcome.then((late) => redecide([call.check], decidedOf(late))).catch(() => undefined)
     }
     const waited = await until(outcome, deadline, signal).catch((error: unknown) => {
@@ -323,7 +322,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     })
     if (waited.kind === "late") {
       leftPending()
-      return { kind: "pending", check: call.check, asks: [] }
+      return { kind: "pending", check: call.check }
     }
     const decided = decidedOf(waited.value)
     put(call, decided)
@@ -338,7 +337,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     h.tail = before.then(() => turn.promise)
     try {
       const ready = await until(before, deadline, signal)
-      if (ready.kind === "late") return { kind: "pending", check: call.check, asks: [] }
+      if (ready.kind === "late") return { kind: "pending", check: call.check }
       return await inTurn(call, tendy, deadline, signal)
     } finally {
       turn.resolve()

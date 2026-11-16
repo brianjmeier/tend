@@ -10,7 +10,6 @@ import {
   type Answer,
   type Ask,
   type AskId,
-  type AskedOption,
   type Hand,
   type Json,
   type ListenerDeclaration,
@@ -79,14 +78,13 @@ const settled: Outcome = { kind: "settled" }
 
 const bump = (now: Json | null): Json => (typeof now === "number" ? now : 0) + 1
 
-const LET_THROUGH: AskedOption = { label: "Let it through", consequence: "It counts.", settles: { kind: "allow", reason: "the person let it", words: null } }
-
-const KEEP_OUT: AskedOption = { label: "Keep it out", consequence: "It does not.", settles: { kind: "refuse", reason: "the person kept it out" } }
-
-const asking = (id: string, question: string): SupervisorDeclaration<unknown> => ({
+const heardBy = (id: string, heard: string[], ruling: Ruling): SupervisorDeclaration<unknown> => ({
   id,
   when: async () => true,
-  then: async (): Promise<Ruling> => ({ kind: "ask", context: "A Tendy wants to count.", question, options: [LET_THROUGH, KEEP_OUT] }),
+  then: async (): Promise<Ruling> => {
+    heard.push(id)
+    return ruling
+  },
 })
 
 const gated = (): Promise<void> & { readonly open: () => void } => {
@@ -428,34 +426,32 @@ export const supervisors = (make: MakeBench): void => {
       expect(await b.wear("builder").call("count.add", {})).toEqual(done("count", 1))
     })
 
-    test("a supervisor that asks the person holds the call; the person's answer settles it", async () => {
-      const b = bench(asking("ask", "Let it count?"))
+    test("a then that refuses refuses the call in its own words, and the call does not run", async () => {
+      const b = bench(heardBy("closed", [], { kind: "refuse", reason: "the count is closed today" }))
       const builder = b.wear("builder")
       b.supervise(tendyOf(builder), "safety")
-      const held = await builder.call("count.add", {})
-      const raised = b.asks().at(-1)
-      expect(raised?.questions[0]?.question).toBe("Let it count?")
-      expect(held).toEqual(queued("the person to answer", { kind: "asks", asks: [raised!.id] }))
-      const wrong = await b.answer(raised!.id, "Let it in")
-      expect([kindOf(wrong), wrong.kind === "refused" ? wrong.refusal.why : ""]).toEqual(["invalid", `${raised!.id} offers Let it through, Keep it out, not Let it in`])
-      expect(await b.answer(raised!.id, "Let it through")).toEqual(done("count", 1))
-      await builder.call("count.add", {})
-      const kept = b.asks().at(-1)!
-      expect(kindOf(await b.answer(kept.id, "Keep it out"))).toBe("denied")
+      const answer = await builder.call("count.add", {})
+      expect([kindOf(answer), answer.kind === "refused" ? answer.refusal.why : ""]).toEqual(["denied", "safety refused count.add: the count is closed today"])
+      expect(await b.wear("builder").call("count.peek", {})).toEqual(done("count", null))
     })
 
-    test("two supervisors that both ask hold the call on both asks, and it runs once the person has let both through", async () => {
-      const both = role("safety", [], { listens: [], supervises: [asking("first", "Let it count?"), asking("second", "Is now a good time?")] })
-      const b = make([counting()], [plain("builder", ["count.add", "count.peek"]), both])
-      const builder = b.wear("builder")
-      b.supervise(tendyOf(builder), "safety")
-      const before = b.asks().length
-      const held = await builder.call("count.add", {})
-      const raised = b.asks().slice(before)
-      expect(raised.map((one) => one.questions[0]?.question)).toEqual(["Let it count?", "Is now a good time?"])
-      expect(held).toEqual(queued("the person to answer", { kind: "asks", asks: raised.map((one) => one.id) }))
-      expect(await b.answer(raised[0]!.id, "Let it through")).toEqual(queued("the person to answer", { kind: "asks", asks: [raised[1]!.id] }))
-      expect(await b.answer(raised[1]!.id, "Let it through")).toEqual(done("count", 1))
+    test("with two supervisors in one role, one refusal refuses the call whatever the other rules, and both are heard", async () => {
+      const refusing: Ruling = { kind: "refuse", reason: "not now" }
+      const allowing: Ruling = { kind: "allow", reason: "always", words: null }
+      const ruledOnce = async (first: Ruling, second: Ruling): Promise<readonly Json[]> => {
+        const heard: string[] = []
+        const both = role("safety", [], { listens: [], supervises: [heardBy("first", heard, first), heardBy("second", heard, second)] })
+        const b = make([counting()], [plain("builder", ["count.add", "count.peek"]), both])
+        const builder = b.wear("builder")
+        b.supervise(tendyOf(builder), "safety")
+        const answer = await builder.call("count.add", {})
+        return [kindOf(answer), answer.kind === "refused" ? answer.refusal.why : "", [...heard].sort(), await b.wear("builder").call("count.peek", {})]
+      }
+      const answers = [await ruledOnce(allowing, refusing), await ruledOnce(refusing, allowing)]
+      expect(answers).toEqual([
+        ["denied", "safety refused count.add: not now", ["first", "second"], done("count", null)],
+        ["denied", "safety refused count.add: not now", ["first", "second"], done("count", null)],
+      ])
     })
 
     test("with two supervisors over a Tendy, one refusal refuses the call, and a call both allow runs under both", async () => {

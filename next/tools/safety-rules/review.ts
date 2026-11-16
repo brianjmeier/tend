@@ -1,6 +1,6 @@
 import { done, getTendy, refused, sleep, valueOf, text, type Answer, type Gated, type GatedCall, type Json, type Quoted, type Settle, type Tend, type TendyId, type Telling } from "tend"
 
-export const WAIT_MS = 55_000
+export const WAIT_MS = 40_000
 export const POLL_MS = 250
 export const CHECKS_PER_REVIEWER = 50
 

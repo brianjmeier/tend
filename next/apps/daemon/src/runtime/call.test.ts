@@ -19,6 +19,8 @@ import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { runtime, type Runtime } from "./index"
 import { roleBookOf } from "./ports"
+import safetyRulesTool, { safetyRules } from "../../../../tools/safety-rules/index"
+import { POLL_MS, WAIT_MS } from "../../../../tools/safety-rules/review"
 
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
@@ -28,7 +30,7 @@ const PERSON = { kind: "person" } as const
 
 type Control = {
   readonly events: string[]
-  ruling: (call: GatedCall) => Promise<Ruling>
+  ruling: (call: GatedCall, tend: Tend) => Promise<Ruling>
   watches: (call: GatedCall) => boolean
   safety: Safety
   held: Promise<void>
@@ -165,15 +167,15 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     then: async (tend, call) => {
       await c.bySupervisor(tend)
-      return c.ruling(call)
+      return c.ruling(call, tend)
     },
   }
   const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
     defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "git.push", "git.squash"]
   return {
-    tools: [shelf, probe, git],
-    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek"], [look]), helpers: [RoleId.spelled("fixer")] }],
+    tools: [shelf, probe, git, safetyRulesTool],
+    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek", "safety-rules.review"], [look]), helpers: [RoleId.spelled("fixer")] }],
   }
 }
 
@@ -494,12 +496,27 @@ describe("the gate in the call path", () => {
     expect([answer.kind === "queued" ? answer.condition.on : null, b.c.events]).toEqual([{ kind: "gate" }, ["gate shelf.put"]])
   })
 
-  test("a ruling that asks the person answers an honest refusal, since asking is not wired, and the tool has not run", async () => {
+  test("a reviewer that never answers is refused in the reviewer's words before the gate stops waiting, and the tool has not run", async () => {
     const b = await bench(asIs)
     b.picks.set(HOME, [RoleId.spelled("watch")])
-    b.c.ruling = async () => ({ kind: "ask", context: "a write", question: "Let it?", options: [] })
-    const put = await call(b, "shelf.put", { item: "jam" })
-    expect([kindOf(put), whyOf(put).startsWith("watch would ask the person about shelf.put, and asking the person is not wired"), b.c.events]).toEqual(["unreachable", true, ["gate shelf.put"]])
+    b.c.ruling = (gated, tend) => safetyRules.review(tend, gated, { reason: "no rule matched", helper: "fixer", needsWords: false })
+    const seen: { answer: Answer | null } = { answer: null }
+    void call(b, "shelf.put", { item: "jam" }).then((answer) => {
+      seen.answer = answer
+    })
+    for (let waited = 0; waited <= CHECK_WAIT_MS && seen.answer === null; waited += POLL_MS) {
+      await flush()
+      b.fake.clock.advance(POLL_MS)
+    }
+    await flush()
+    const reviewer = TendyId.spelled("t-started-1")
+    const answer = seen.answer ?? done("unanswered", null)
+    expect([kindOf(answer), whyOf(answer).split("\n\n")[0], b.mailed.length, b.c.events]).toEqual([
+      "denied",
+      `watch refused shelf.put: Its reviewer ${reviewer} did not answer within ${WAIT_MS / 1000} s, so the call is refused.`,
+      1,
+      ["gate shelf.put"],
+    ])
   })
 
   test("the journal shows a refused call, and the person's allow-once lets the same call run next time", async () => {
@@ -581,14 +598,6 @@ describe("a program's own call, judged for its Tendy", () => {
     await flush()
     b.fake.clock.advance(CHECK_WAIT_MS)
     expect((await judging).kind).toBe("refuse")
-  })
-
-  test("a ruling that asks the person is refused, since asking is not wired", async () => {
-    const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
-    b.c.ruling = async () => ({ kind: "ask", context: "a write", question: "Let it?", options: [] })
-    const answer = await b.calls.judge(BUILDER, command, null)
-    expect(answer.kind === "refuse" && answer.reason.includes("asking the person is not wired")).toBe(true)
   })
 
   test("whose request is dropped while the gate decides is refused at once", async () => {

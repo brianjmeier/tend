@@ -157,6 +157,16 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ supervises: [{ ...judge, then: "allow" as never }] }))).toThrow('role "builder": supervises[0].then must be a function')
   })
 
+  test("a supervisor's then allows or refuses: a ruling that asks the person does not compile", () => {
+    const asking: SupervisorDeclaration<unknown> = {
+      id: "asking",
+      when: async () => true,
+      // @ts-expect-error
+      then: async () => ({ kind: "ask", context: "A Tendy wants to write.", question: "Let it?", options: [] }),
+    }
+    expect(() => defineRole(role({ supervises: [asking] }))).not.toThrow()
+  })
+
   test("the roles that supervise a role's Tendies from their start are read as role ids, each named once", () => {
     expect(defineRole(role({})).supervisedBy).toEqual(["safety"] as never)
     expect(defineRole(role({ supervisedBy: [], worksIn: { kind: "folder" } })).supervisedBy).toEqual([])

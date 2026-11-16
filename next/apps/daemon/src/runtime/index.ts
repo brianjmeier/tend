@@ -116,7 +116,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
-  const asked = new Set<CheckId>()
   const starting = new Map<string, Promise<Answer>>()
   const at = (): At => new Date(world.clock.now()).toISOString()
 
@@ -133,12 +132,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const over = supervisorsOver(lookup.now(), picks(), subject)
       const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.by, picked.role), []))
       if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), subject)?.name ?? subject), by: null }
-      const weighed = weigh(heard)
-      if (weighed.kind !== "asking") return weighed
-      const by = weighed.asks[0]!.by
-      const call = gated.gated.kind === "tool" ? gated.gated.call : gated.gated.kind
-      asked.add(gated.check)
-      return { kind: "refused", reason: `${by} would ask the person about ${call}, and asking the person is not wired in the daemon yet`, by }
+      return weigh(heard)
     },
   }
   const judged = gate(checker, safety, lookup, turns, world, life.signal)
@@ -200,10 +194,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (signal.aborted) return null
       throw error
     })
-    const unasked = asked.delete(check)
     if (judgment === null || signal.aborted) return cancelled(signal)
-    if (judgment.kind === "pending") return queued(`the gate to decide ${check}`, judgment.asks.length > 0 ? { kind: "asks", asks: judgment.asks } : "gate")
-    if (judgment.kind === "refused" && unasked) return refused("unreachable", judgment.reason)
+    if (judgment.kind === "pending") return queued(`the gate to decide ${check}`, "gate")
     if (judgment.kind === "refused") return judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason)
     return runTool(opening(caller, madeBy, toolStore(toolOf(call)), judgment.allowed), call, action, input, signal)
   }
@@ -324,18 +316,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
     const call: GatedCall = { check, caller, gated, at: at(), madeBy: { kind: "caller" } }
-    try {
-      const judgment = await judged.judge(call, signal).catch((error: unknown) => {
-        if (signal.aborted) return null
-        throw error
-      })
-      if (judgment === null) return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
-      if (judgment.kind === "allowed") return { kind: "allow" }
-      if (judgment.kind === "pending") return { kind: "refuse", reason: `the gate had not decided ${check} when it stopped waiting, so the call did not run` }
-      return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
-    } finally {
-      asked.delete(check)
-    }
+    const judgment = await judged.judge(call, signal).catch((error: unknown) => {
+      if (signal.aborted) return null
+      throw error
+    })
+    if (judgment === null) return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
+    if (judgment.kind === "allowed") return { kind: "allow" }
+    if (judgment.kind === "pending") return { kind: "refuse", reason: `the gate had not decided ${check} when it stopped waiting, so the call did not run` }
+    return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
   }
 
   const ending = (left: RosterEntry): void => {

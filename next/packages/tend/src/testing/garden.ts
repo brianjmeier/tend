@@ -42,8 +42,6 @@ import {
   weigh,
   wearerIn,
   type Allowed,
-  type AskedOption,
-  type Asking,
   type Caller,
   type GatedCall,
   type MadeBy,
@@ -110,7 +108,6 @@ export type Garden = RoleBook & {
 
 export type Planted = { readonly tools: readonly Tool[]; readonly roles: readonly Role[] }
 
-const ASK_FOR_A_DAY_MS = 86_400_000
 
 const HOST: MachineId = parseMachineId("mac") as MachineId
 
@@ -169,9 +166,7 @@ type Unit =
   | { readonly kind: "listener"; readonly key: string; readonly since: number; readonly every: number; readonly listener: ListenerId; readonly named: string; readonly opening: Opening; readonly when: (tend: Tend) => Promise<unknown>; readonly then: (tend: Tend, seen: unknown) => Promise<Outcome> }
   | { readonly kind: "publish"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
 
-type Held = { readonly check: CheckId; readonly call: CallName; readonly action: Action; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly allowed: Allowed[]; readonly waiting: Set<AskId> }
-
-type Asked = { readonly held: Held; readonly by: RoleId; readonly options: readonly AskedOption[] }
+type Held = { readonly check: CheckId; readonly call: CallName; readonly action: Action; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly allowed: readonly Allowed[] }
 
 type Pending = { readonly by: Hand; readonly garden: TendyId; readonly to: RoleId; readonly work: Work }
 
@@ -205,7 +200,6 @@ export const garden = (planted: Planted): Garden => {
   const stores = new Map<string, Store>()
   const chosen = new Map<SettingId, Json>()
   const openAsks = new Map<AskId, Hand>()
-  const asked = new Map<AskId, Asked>()
   const pending: Pending[] = []
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
@@ -340,42 +334,19 @@ export const garden = (planted: Planted): Garden => {
     return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
   }
 
-  const askPerson = (held: Held, by: RoleId, ruling: Asking): AskId => {
-    const id = `ask-${mint()}` as AskId
-    kept.asks.push({
-      id,
-      from: askerOf(held.caller.who) ?? HOME,
-      context: ruling.context,
-      questions: [{ question: ruling.question, options: ruling.options.map((option) => ({ label: option.label, consequence: option.consequence, lean: false, whole: null })) }],
-      wait: { kind: "blocks" },
-      raisedAt: at(),
-      answerBy: new Date(now() + ASK_FOR_A_DAY_MS).toISOString(),
-      field: { kind: "choice" },
-    })
-    openAsks.set(id, { kind: "tend" })
-    asked.set(id, { held, by, options: ruling.options })
-    held.waiting.add(id)
-    return id
-  }
-
-  const waitingOn = (held: Held): Answer => queued("the person to answer", { kind: "asks", asks: [...held.waiting] })
-
   const release = (held: Held): Promise<Answer> => runAction(opening(held.caller, held.madeBy, toolStore(toolOf(held.call)), held.allowed), held.call, held.action, held.input)
 
   const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, action: Action, input: Json): Promise<Answer> => {
     const who = caller.who
     const check = `check-${mint()}` as CheckId
-    const held: Held = { check, call, action, input, caller, madeBy, allowed: [], waiting: new Set() }
+    const held: Held = { check, call, action, input, caller, madeBy, allowed: [] }
     if (who.kind !== "tendy") return release(held)
     const over = supervisorsOver(roster.roster(), picks, who.tendy)
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy }
     const weighed = weigh(await hear(over, gated, (role) => roleOf(role).supervises, (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.role), [])))
     if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
-    held.allowed.push(...weighed.allowed)
-    if (weighed.kind === "allowed") return release(held)
-    weighed.asks.forEach(({ by, ask }) => askPerson(held, by, ask))
-    return waitingOn(held)
+    return release({ ...held, allowed: weighed.allowed })
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): RoleId | null => {
@@ -651,24 +622,10 @@ export const garden = (planted: Planted): Garden => {
 
   const answer = async (ask: AskId, label: string): Promise<Answer> => {
     if (!openAsks.has(ask)) return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
-    const settling = asked.get(ask)
-    const labels = settling === undefined ? ownLabels(ask) : settling.options.map((one) => one.label)
+    const labels = ownLabels(ask)
     if (!labels.includes(label)) return refused("invalid", `${ask} offers ${labels.join(", ")}, not ${label}`)
     openAsks.delete(ask)
-    if (settling === undefined) return done("answered", ask)
-    asked.delete(ask)
-    const option = settling.options.find((one) => one.label === label)!
-    const { held } = settling
-    held.waiting.delete(ask)
-    if (option.settles.kind === "refuse") {
-      held.waiting.forEach((other) => {
-        openAsks.delete(other)
-        asked.delete(other)
-      })
-      return refusedBy(settling.by, held.call, option.settles.reason)
-    }
-    held.allowed.push({ reason: option.settles.reason, by: settling.by, words: option.settles.words })
-    return held.waiting.size > 0 ? waitingOn(held) : release(held)
+    return done("answered", ask)
   }
 
   const choose = (setting: string, value: Json): void => {

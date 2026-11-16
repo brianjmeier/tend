@@ -96,7 +96,6 @@ test("a hand-off reaches the Tendy wearing the role in that garden: never a supe
 const safety = RoleId.spelled("safety")
 const lenient = RoleId.spelled("lenient")
 const allow = (reason: string): Ruling => ({ kind: "allow", reason, words: null })
-const ask = (question: string): Extract<Ruling, { readonly kind: "ask" }> => ({ kind: "ask", context: "A Tendy wants to count.", question, options: [] })
 const ruled = (by: RoleId, ruling: Ruling): Ruled => ({ by, ruling })
 
 test("a call no supervisor ruled on is allowed, and one every supervisor allows runs under each of their reasons", () => {
@@ -110,22 +109,9 @@ test("a call no supervisor ruled on is allowed, and one every supervisor allows 
   })
 })
 
-test("one refusal refuses the call, whoever else allowed it or would ask the person", () => {
-  const heard = [ruled(lenient, allow("always")), ruled(lenient, ask("Let it count?")), ruled(safety, { kind: "refuse", reason: "it writes" }), ruled(lenient, { kind: "refuse", reason: "second" })]
+test("one refusal refuses the call in its own words, whoever else allowed it", () => {
+  const heard = [ruled(lenient, allow("always")), ruled(safety, { kind: "refuse", reason: "it writes" }), ruled(lenient, { kind: "refuse", reason: "second" })]
   expect(weigh(heard)).toEqual({ kind: "refused", reason: "it writes", by: safety })
-})
-
-test("with no refusal, every supervisor that asks is asked for, and what the others allowed is kept for when the person answers", () => {
-  const first = ask("Let it count?")
-  const second = ask("Is now a good time?")
-  expect(weigh([ruled(safety, first), ruled(lenient, allow("always")), ruled(lenient, second)])).toEqual({
-    kind: "asking",
-    allowed: [{ reason: "always", by: lenient, words: null }],
-    asks: [
-      { by: safety, ask: first },
-      { by: lenient, ask: second },
-    ],
-  })
 })
 
 test("a caller says once what it acts as: a Tendy in its garden, a supervisor for the Tendy that picked it, a tool on its own, or the person in the garden they pressed on", () => {

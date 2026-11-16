@@ -69,21 +69,14 @@ test("a builder holding a database is reminded every hour to give it back, by ma
   ])
 })
 
-test("safety lets a read through, asks the person before a write, and settles the write from the answer", async () => {
+test("safety lets a read through and refuses a write in its own words, without asking the person", async () => {
   const g = planted()
   g.supervise(g.home, "safety")
   const builder = g.wear("builder")
   expect(await builder.call("databases.held", {})).toEqual(done("database", null))
-  const asked = await builder.call("databases.lease", {})
-  expect(asked.kind).toBe("queued")
-  const ask = g.record().asks[0]!
-  expect(ask.questions[0]?.question).toBe("Let it call databases.lease?")
-  expect(await g.answer(ask.id, "Let it through")).toEqual(done("database", "db-1"))
-  await builder.call("databases.release", {})
-  const second = g.record().asks[1]!
-  const kept = await g.answer(second.id, "Keep it out")
-  expect(kept.kind === "refused" && kept.refusal.why).toBe("safety refused databases.release: the person kept it out")
-  expect(g.record().mails).toEqual([])
+  const write = await builder.call("databases.lease", {})
+  expect([write.kind === "refused" && write.refusal.why, g.record().asks, g.record().mails]).toEqual(["safety refused databases.lease: databases.lease changes something", [], []])
+  expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })
 
 test("a Tendy that leaves gives its database back", async () => {
