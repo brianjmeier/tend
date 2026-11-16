@@ -155,13 +155,18 @@ export type ListItem = { readonly id: string; readonly title: string; readonly e
 
 export type ListView = { readonly from: string; readonly items: readonly ListItem[] }
 
-export type DrawingView = { readonly by: string; readonly view: View }
+export type Drawing =
+  | { readonly kind: "view"; readonly view: View }
+  | { readonly kind: "page"; readonly page: PageId; readonly body: PageBody }
+  | { readonly kind: "unheld"; readonly page: PageId }
+
+export type DrawingView = { readonly by: string; readonly drawing: Drawing }
 
 export type SurfaceView = { readonly tendy: TendyId }
 
 export type ConversationView = SurfaceView & { readonly started: readonly TendyRowView[] }
 
-export type CanvasView = SurfaceView
+export type CanvasView = SurfaceView & { readonly drawn: DrawingView | null }
 
 export type ShapeViews = {
   readonly tendy: TendyHeaderView

@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import type { COMPONENTS, ComponentName, TendyId, View } from "../../../../packages/protocol/src/index"
+import type { COMPONENTS, ComponentName, PageBody, TendyId, View } from "../../../../packages/protocol/src/index"
 import type {
   Act,
   Acts,
@@ -28,6 +28,7 @@ import { MenuButton, menuGroups, type MenuEntry } from "../kit/menu"
 import { Loader } from "../kit/loader"
 import { EmptyState, FOCUS_RING, pressClass, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
 import { Tip } from "../kit/tip"
+import { Markdown } from "../transcript/markdown"
 
 export const Acting = createContext<Acts>(() => {})
 
@@ -656,17 +657,43 @@ const wordsOf = (view: View): readonly string[] => {
   return []
 }
 
+const PAGE_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
+
+function Words({ by, view }: { readonly by: string; readonly view: View }) {
+  return (
+    <div data-drawn={by} className="flex min-h-[160px] flex-col gap-2 text-prose text-ink">
+      {wordsOf(view).map((words, index) => (
+        <p key={index} className="m-0 whitespace-pre-wrap">
+          {words}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function PageShown({ by, page, body }: { readonly by: string; readonly page: string; readonly body: PageBody }) {
+  if (body.kind === "html") return <iframe title={`${page}, by ${by}`} sandbox="" srcDoc={`${PAGE_POLICY}${body.html}`} className="block min-h-[160px] w-full flex-1 border-0" />
+  return (
+    <div data-page={page} className="min-h-0 flex-1 overflow-y-auto">
+      <Markdown text={body.markdown} />
+    </div>
+  )
+}
+
+function DrawingShown({ view }: { readonly view: DrawingView }) {
+  const drawing = view.drawing
+  if (drawing.kind === "view") return <Words by={view.by} view={drawing.view} />
+  if (drawing.kind === "unheld") return <Quiet words={`${view.by} put the page ${drawing.page} here, but its words have not arrived.`} />
+  return <PageShown by={view.by} page={drawing.page} body={drawing.body} />
+}
+
+const drawnBy = (by: string) => <span className={cx(FACT, "truncate")}>drawn by {by}</span>
+
 function Drawn({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
   return (
     <>
-      <RegionHeading title={title} count={null} voice="quiet" end={<span className={cx(FACT, "truncate")}>drawn by {view.by}</span>} />
-      <div data-drawn={view.by} className="flex min-h-[160px] flex-col gap-2 text-prose text-ink">
-        {wordsOf(view.view).map((words, index) => (
-          <p key={index} className="m-0 whitespace-pre-wrap">
-            {words}
-          </p>
-        ))}
-      </div>
+      <RegionHeading title={title} count={null} voice="quiet" end={drawnBy(view.by)} />
+      <DrawingShown view={view} />
     </>
   )
 }
@@ -694,9 +721,23 @@ function Conversation({ view }: { readonly view: ConversationView }) {
 }
 
 function Canvas({ view }: { readonly view: CanvasView }) {
+  const drawn = view.drawn
+  if (drawn === null)
+    return (
+      <div className="relative flex min-h-[420px] flex-1 flex-col items-center justify-center" data-canvas={view.tendy}>
+        <EmptyState icon="shapes">This Tendy has no canvas yet.</EmptyState>
+      </div>
+    )
+  if (drawn.drawing.kind === "page" && drawn.drawing.body.kind === "html")
+    return (
+      <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
+        <DrawingShown view={drawn} />
+      </div>
+    )
   return (
-    <div className="relative flex min-h-[420px] flex-1 flex-col items-center justify-center" data-canvas={view.tendy}>
-      <EmptyState icon="shapes">This Tendy has no canvas yet.</EmptyState>
+    <div className="relative flex min-h-[420px] flex-1 flex-col px-6 py-5" data-canvas={view.tendy}>
+      {drawn.drawing.kind === "view" ? <div className="mb-2 flex">{drawnBy(drawn.by)}</div> : null}
+      <DrawingShown view={drawn} />
     </div>
   )
 }

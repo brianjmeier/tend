@@ -520,7 +520,7 @@ describe("a garden's board", () => {
     const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
     drawn({
       ...BILLING_BOARD,
-      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", view: { kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off." }] } } }, proposals: [] }],
+      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", view: { kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off." }] } } } }, proposals: [] }],
     })
 
     expect(region("note").querySelector("header")!.textContent).toBe("Notedrawn by tidal-wren")

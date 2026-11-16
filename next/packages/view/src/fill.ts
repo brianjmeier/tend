@@ -22,6 +22,7 @@ import {
   type RoleInfo,
   type Subject,
   type TendyId,
+  type View,
   type WorkState,
 } from "../../protocol/src/index"
 import {
@@ -35,6 +36,8 @@ import {
   type BoardRegion,
   type Choice,
   type Data,
+  type Drawing,
+  type DrawingView,
   type FillBoard,
   type FloatingTendy,
   type LetteredOption,
@@ -179,6 +182,17 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     said: lineOf(owner),
   }
 
+  const drawingOf = (view: View): Drawing => {
+    if (view.kind !== "page") return { kind: "view", view }
+    const held = data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)
+    return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", page: view.page, body: held.body }
+  }
+
+  const drawnOn = (region: Region): DrawingView | null => {
+    const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
+    return drawn === undefined ? null : { by: owner.name, drawing: drawingOf(drawn.view) }
+  }
+
   const core = (region: Region): SourceView | null => {
     switch (CORE_SOURCES[region.source.name]?.shape) {
       case "tendy":
@@ -190,13 +204,13 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "running":
         return { shape: "running", view: { items: running } }
       case "drawing": {
-        const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
-        return drawn === undefined ? null : { shape: "drawing", view: { by: owner.name, view: drawn.view } }
+        const drawn = drawnOn(region)
+        return drawn === null ? null : { shape: "drawing", view: drawn }
       }
       case "conversation":
         return { shape: "conversation", view: { tendy: owner.id, started: childrenOf(owner.id).map(rowOf) } }
       case "canvas":
-        return { shape: "canvas", view: { tendy: owner.id } }
+        return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region) } }
       case "list":
       case undefined:
         return null
