@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 06:41. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 06:42. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -60,7 +60,10 @@ built, and most of boot.
     fixed at their cause (all in the tests, none in the daemon). The
     daemon's main test file then passed 40 runs in a row, four at a
     time.
-- **Running now:** nothing.
+- **Running now:** a read-only map of what a Tendy on another machine
+  still cannot do: push its work, show a page on its board, take
+  comments, start a Tendy under it. It reads and builds nothing; I
+  decide the modules from it. It rests on decisions 7, 8, 9 and 12.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
