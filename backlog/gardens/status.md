@@ -13,9 +13,11 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,874 pass outside the app, three runs in a row; 0 fail;
-  the four checks are clean. The app, the view and the client: 530
-  pass.
+- **Tests:** 2,874 pass outside the app in two of three full runs;
+  the third had one failure, in a test that wanted two looks exactly a
+  minute apart on a stepped clock. Fixed in the test, then 12 runs of
+  the two-daemon tests under load, clean. The four checks are clean.
+  The app, the view and the client: 530 pass.
 - **Landed since the last update:**
   - A page's words are no longer sent in every update. The update
     names the page; the app reads its words when the board is open and
