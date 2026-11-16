@@ -268,7 +268,7 @@ The module that needs it adds it to the contract, its fake and its suite.
 | `tendies`, the app's shell | The archive as something a board can be opened on; where on a canvas an ask points (`view`) |
 | `runtime`, `gardens` | The verbs the SDK's card does not list: a Tendy's own reads, the library, machines and the memory floor (`tend`) |
 | `runs`, `state` | Keeping a Tendy's runs: the record is in `programs`, with no decoder and no store yet |
-| `isolate` | The real isolate that runs a listener an agent sent as source; the SDK's bench maps known source to closures (`tend`) |
+| `isolate` | Built 16 November. The SDK's bench and the daemon's bench map known source to closures; the real isolate is tested alone and through `compose` |
 | `helper`, `serve` | A tool call that carries its input through the fake program's MCP server; the scenarios call `tools.call` as the Tendy until then (`programs`, acceptance) |
 | `runtime` | The clock on the SDK's bench, so the runtime passes the one-minute limit the fake garden passes (`tend`) |
 
@@ -406,13 +406,19 @@ To build from both:
    has nothing to stand beside. **Landed 16 November**: `tend.start`
    and `tend.startOnce` take a required place, `inside` or `beside`.
    A start goes to the machine of the Tendy that made it.
-2. A Tendy writes a listener for itself while it runs (`tend.listen`,
-   which answers "not wired" today).
+2. A Tendy writes a listener for itself while it runs. **Landed 16
+   November**: `tend.listen` and `tend.unlisten` are wired, a written
+   listener is kept under its Tendy (`listeners/written/<tendy>/<id>`),
+   and its source runs in the isolate (`next/apps/daemon/src/isolate`,
+   from `apps/daemon/src/isolate`), reaching only `call`, `mail` to its
+   own Tendy and its store. The isolate is a realm in a child process,
+   not an OS sandbox.
 3. A listener, and a Tendy by a tool call, change that Tendy's own
    role. Today only the person may.
 4. A Tendy leaves a result that a listener can read.
-5. A listener keeps what it knows per Tendy. Today a role's listeners
-   share one store per garden and role.
+5. A listener keeps what it knows per Tendy. **Landed 16 November**: a
+   role's declared listener and a written one are handed their Tendy's
+   own store; a tool's listener keeps the tool's store.
 6. `tend.handOff`, its waiting queue and the refusal that sends mail
    for a role to it leave core. **Landed 16 November.** Left:
    `WorkState`'s `done.handedTo` on the wire, which nothing writes;

@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 15:05. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 16:17. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 2,869 pass outside the app,
+- **Tests:** run on what is committed: 2,917 pass outside the app,
   three full runs in a row; 530 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
@@ -33,6 +33,24 @@ built, and most of boot.
     role are deleted, with nothing in their place (43 tests went with
     them). A letter addressed to a role's name is still refused, now
     in words that say to mail a Tendy by its name.
+  - A Tendy writes a listener for itself while it runs: a condition
+    and an action, as code it sends. It is kept under that Tendy,
+    looks on its interval, wakes its Tendy, survives a restart, and
+    goes when the Tendy is deleted. A Tendy holds 16 at most, a second
+    apart at least. Every call the code makes is judged as that
+    Tendy's own. The Builder and the Fixer can use it, and the
+    action's words say what the code is handed. Proven through the
+    daemon's socket with real child processes.
+  - That code runs in the old app's isolate, copied on purpose: a
+    child process with an empty environment, where nothing exists but
+    a bridge of six named calls. Twelve kinds of escape are tried in
+    the tests and reach nothing. It is not an operating-system
+    sandbox (see "Calls I made").
+  - A role's own listener now keeps what it knows per Tendy: two
+    Builders in one garden no longer share what their role's listener
+    remembers.
+  - Closing the input of a child program that had already ended never
+    answered. Fixed at its cause.
   - A page's words are no longer sent in every update. The update
     names the page; the app reads its words when the board is open and
     again when the Tendy redraws it. An update naming a
@@ -187,10 +205,8 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** a builder on a Tendy writing a listener for itself
-  while it runs. The code an agent writes runs in the old app's
-  isolate, copied on purpose: a child process with nothing in reach
-  but a bridge of named calls, each judged as that Tendy's own. It
+- **Running now:** a builder on a Tendy changing its own role, by a
+  call or by a listener it wrote, judged like any of its calls. It
   needs none of the open answers.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
@@ -392,10 +408,8 @@ Also decided that day:
 
 Not built yet, from both sets of decisions:
 
-- A Tendy writing a listener for itself while it runs.
 - A listener or a Tendy changing that Tendy's own role.
 - A result a Tendy leaves and a listener reads.
-- A listener keeping what it knows per Tendy.
 - The review loop built from these, with a Reviewer role.
 - You naming a garden when you start it, and a Tendy proposing a name.
 
@@ -435,9 +449,18 @@ Not built yet, from both sets of decisions:
 - A Tendy's state can still read "done, handed to" on the wire and in
   the app, though nothing writes it. I left it until a Tendy can leave
   a result, which decides what "done" means.
-- The code of a listener a Tendy writes reaches only `call`, `mail`
-  and its own store. Anything more it does through a tool its role
-  picks.
+- The code of a listener a Tendy writes reaches only `call`, mail to
+  its own Tendy (to wake it) and its own store. Anything more it does
+  through a tool its role picks, so it is judged.
+- That code has no operating-system sandbox around it, as in the old
+  app. Code that got out of its realm would run as you, outside
+  Safety. No way out is known. The option: a deny-everything sandbox
+  around the child (no network, no file writes), which fits without
+  changing anything else. Say if you want it built now.
+- Each look of a listener starts one short child process. Sixteen
+  listeners a second apart would start sixteen a second for one Tendy.
+- What a role's listener remembered before today is not carried over
+  to its Tendy's own store.
 - Dropping a proposed region also drops the later proposals that move or
   remove it (they had no row left to drop them from).
 - A Tendy's brief is sent as its first words when it starts.
@@ -601,10 +624,10 @@ part built, `[ ]` is not started.
 - [~] The PR roles: the Fixer role is built (no listener, nothing
       starts it); the Reviewer is not built
 - [x] A Tendy starts another beside itself, in the garden it stands in
-- [ ] A Tendy writes a listener for itself while it runs
+- [x] A Tendy writes a listener for itself while it runs
 - [ ] A listener or a Tendy changes that Tendy's own role
 - [ ] A result a Tendy leaves and a listener reads
-- [ ] A listener keeps what it knows per Tendy
+- [x] A listener keeps what it knows per Tendy
 - [x] Handing work to a role and its waiting queue are out of core
 - [ ] The review loop built from messages, listeners, roles and results
 - [ ] You name a garden when you start it; a Tendy proposes a name
