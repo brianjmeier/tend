@@ -22,6 +22,7 @@ import type { Role } from "../../../../packages/tend/src/declare"
 import { nameKey, tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { openTendies, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
+import { ListenerId } from "../../../../packages/tend/src/ids"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const BUILDER = RoleId.spelled("builder")
@@ -648,7 +649,7 @@ describe("ending a Tendy that is on its way up", () => {
 })
 
 describe("supervisors and pins are on the record", () => {
-  test("a garden's picks are kept on its record and read back after a restart; an unknown Tendy, an unknown role and a role that supervises nothing are refused", async () => {
+  test("a garden's picks are kept on its record and read back after a restart; an unknown Tendy, an unknown role and a role that neither supervises nor listens are refused", async () => {
     const fake = fakeWorld(FAKE_START)
     const b = await bench(fake)
     const home = b.roster.home
@@ -663,10 +664,19 @@ describe("supervisors and pins are on the record", () => {
     expect(answers.map((one) => (one.kind === "refused" ? [one.refusal.kind.kind, one.refusal.why] : one.kind))).toEqual([
       ["unknown", "no Tendy t-nobody is on the roster"],
       ["unknown", "no role is called nobody"],
-      ["invalid", "builder supervises nothing"],
+      ["invalid", "builder neither supervises nor listens, so picking it as a supervisor does nothing"],
     ])
     expect([picked, [...again.roster.picks()], again.roster.lines()[0]!.supervisors]).toEqual([{ kind: "done", done: { supervised: home } as never }, [[home, [RoleId.spelled("safety")]]], [RoleId.spelled("safety")]])
     await again.stop()
+  })
+
+  test("a role that only listens is picked, and stands on the record", async () => {
+    const listening = changed(REGISTRY, BUILDER, (role) => ({ ...role, listens: [{ id: ListenerId.spelled("glance"), every: 60_000, when: async () => null, then: async () => ({ kind: "settled" }) }] }))
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: listening })
+    const picked = await b.roster.supervise({ tendy: b.roster.home, supervisors: [BUILDER] })
+    const picks = [...b.roster.picks()]
+    await b.stop()
+    expect([picked, picks]).toEqual([{ kind: "done", done: { supervised: b.roster.home } as never }, [[b.roster.home, [BUILDER]]]])
   })
 
   test("pin and unpin answer what models answers, for the role the Tendy wears; an unknown Tendy is refused", async () => {

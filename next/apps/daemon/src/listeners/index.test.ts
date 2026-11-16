@@ -7,9 +7,8 @@ import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type ListenerDeclaration, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
 import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
-import { tendyCaller, type Caller, type GatedCall, type MadeBy, type Picks, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { openTend, TOOL_DEADLINE_MS, wordsOf, type Tend } from "../../../../packages/tend/src/tend"
-import { contract, type Acted, type Bench, type Looked, type Seen } from "../../../../packages/tend/src/testing/index"
+import { supervisorCaller, tendyCaller, type Caller, type GatedCall, type MadeBy, type Picks, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { openTend, TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { localMachine, type MachineId } from "../../../../packages/world/src/index"
@@ -118,6 +117,7 @@ type Daemon = {
   commits(): number
   failNextWrite(): void
   use(code: Registry): void
+  pick(tendy: TendyId, roles: readonly string[]): void
   stop(): Promise<void>
 }
 
@@ -134,6 +134,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   let touches = 0
   let commits = 0
   let failing = false
+  let picked = setup.picks
   const writer: Writer = {
     ...opened.writer,
     commit: async (change) => {
@@ -151,7 +152,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
-    picks: () => setup.picks,
+    picks: () => picked,
     admit: admission(roster.roster, () => roleBookOf(code)),
     turns: fakeTurnEvents(),
     safety: () => setup.safety,
@@ -177,7 +178,8 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
-    hands: { tool: calls.toolHand, tendy: calls.tendyHand },
+    picks: () => picked,
+    hands: { tool: calls.toolHand, tendy: calls.tendyHand, supervisor: calls.supervisorHand },
     writer,
     report,
     tell: async (tendy, words) => {
@@ -205,6 +207,11 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     use: (next) => {
       code = next
       schedule.reload()
+    },
+    pick: (tendy, roles) => {
+      picked = new Map([...[...picked].filter(([by]) => by !== tendy), ...(roles.length === 0 ? [] : [[tendy, roles.map((role) => RoleId.spelled(role))] as const])])
+      const picker = roster.roster().entries.find((one) => one.id === tendy)
+      if (picker !== undefined) roster.put(picker)
     },
     stop: async () => {
       schedule.stop()
@@ -894,113 +901,190 @@ describe("a tool's listener is each picking Tendy's own, judged and told as that
   })
 })
 
-type Unit = { readonly listener: string; readonly every: number; readonly since: number; readonly for: Hand }
+const LOOKOUT = "lookout"
+const KEEPS = "keeps"
+const LEAF = TendyId.spelled("t-leaf")
+const AIDE = TendyId.spelled("t-aide")
+const FAR = TendyId.spelled("t-far")
+const FAR_LEAF = TendyId.spelled("t-far-leaf")
 
-type Call = { readonly listener: string; readonly for: Hand; readonly at: number; readonly seen: Seen }
+type Glance = { readonly caller: Caller; readonly madeBy: MadeBy; readonly at: number; readonly covered: readonly TendyId[] }
 
-const handOf = (tend: Tend): Hand => tend.caller.who
-
-const benchOf = (tools: readonly Tool[], roles: readonly Role[]): Bench => {
-  const fake = fakeWorld(FAKE_START)
-  const roster = fakeRoster([entry(HOME, GARDENER, null)])
-  const units: Unit[] = []
-  const calls: Call[] = []
-  const acts: Acted[] = []
-  const thens = new Set<Promise<unknown>>()
-  const observed = <D extends { readonly id: string; readonly every: number; readonly when: (tend: Tend) => Promise<unknown>; readonly then: (tend: Tend, seen: unknown) => Promise<never> }>(listener: D): D => ({
-    ...listener,
-    when: async (tend: Tend) => {
-      const at = fake.clock.now()
-      try {
-        const seen = await listener.when(tend)
-        calls.push({ listener: listener.id, for: handOf(tend), at, seen: seen === null || seen === false ? "nothing" : "acting" })
-        return seen
-      } catch (error) {
-        calls.push({ listener: listener.id, for: handOf(tend), at, seen: "crashed" })
-        throw error
-      }
-    },
-    then: (tend: Tend, seen: unknown) => {
-      const ran = listener.then(tend, seen).then(
-        (outcome) => {
-          acts.push({ listener: listener.id as never, for: handOf(tend), outcome })
-          return outcome
-        },
-        (error: unknown) => {
-          acts.push({ listener: listener.id as never, for: handOf(tend), outcome: { kind: "crashed", words: `${listener.id} crashed: ${wordsOf(error)}` } })
-          throw error
-        },
-      )
-      thens.add(ran)
-      void ran.finally(() => thens.delete(ran)).catch(() => undefined)
-      return ran as never
-    },
-  })
-  const watchedTools = tools.map((tool) => ({ ...tool, listens: tool.listens.map((listener) => observed(listener as never)) }) as Tool)
-  const watchedRoles = roles.map((role) => ({ ...role, listens: role.listens.map((listener) => observed(listener as never)) }) as Role)
-  const all = roles.some((role) => role.id === GARDENER) ? watchedRoles : [picking(GARDENER, []), ...watchedRoles]
-  const code = registryOf(watchedTools, all)
-  const started = startOn(fake, roster, code, YOLO)
-  let daemon: Daemon | null = null
-  void started.then((d) => {
-    daemon = d
-  })
-  const unbuilt = (what: string) => (): never => {
-    throw new Error(`${what} is not on the daemon's listeners bench`)
-  }
-  let worn = 0
-  const looksIn = (from: number, to: number): readonly Looked[] =>
-    units.flatMap((unit) => {
-      const own = calls.filter((call) => call.listener === unit.listener && JSON.stringify(call.for) === JSON.stringify(unit.for))
-      const dues: number[] = []
-      for (let due = unit.since + unit.every; due <= to; due += unit.every) dues.push(due)
-      return dues
-        .filter((due) => due > from)
-        .map((due): Looked => {
-          const call = own.find((one) => one.at >= due && one.at < due + unit.every)
-          return { listener: unit.listener as never, for: unit.for, seen: call === undefined ? "skipped" : call.seen }
-        })
-    })
-  return {
-    wear: (role) => {
-      worn += 1
-      const id = TendyId.spelled(`t-wearer-${worn}`)
-      const wearer = entry(id, role, HOME)
-      roster.put(wearer)
-      const wears = code.role(RoleId.spelled(role))
-      const picked = new Set((wears?.tools ?? []).map(toolOf))
-      const heard = [...(wears?.listens ?? []), ...watchedTools.filter((tool) => picked.has(tool.id)).flatMap((tool) => tool.listens)]
-      heard.forEach((listener) => units.push({ listener: listener.id, every: listener.every, since: fake.clock.now(), for: { kind: "tendy", tendy: id } }))
-      const opened = started.then((d) => openTend(d.calls.tendyHand(wearer, { kind: "role", role: wearer.role }, { kind: "caller" })).tend)
-      const store = {
-        get: async (key: string) => (await opened).store.get(key),
-        keys: async () => (await opened).store.keys(),
-        put: async (key: string, value: Json) => (await opened).store.put(key, value),
-        remove: async (key: string) => (await opened).store.remove(key),
-        update: async (key: string, change: (now: Json | null) => Json | null) => (await opened).store.update(key, change),
-      }
-      return { caller: tendyCaller(wearer), store, call: async (call: string, input: Json) => (await opened).call(call, input) } as unknown as Tend
-    },
-    tendOf: unbuilt("tendOf"),
-    supervise: unbuilt("supervise"),
-    advance: async (ms) => {
-      const d = await started
-      const from = fake.clock.now()
-      await stepped(d, ms)
-      return looksIn(from, fake.clock.now())
-    },
-    acted: async () => {
-      await Promise.allSettled([...thens])
-      await settle()
-      return [...acts]
-    },
-    answer: unbuilt("answer"),
-    published: (name) => (daemon === null ? null : valueOf(daemon, name)),
-    teach: unbuilt("teach"),
-    asks: unbuilt("asks"),
-    handOffs: unbuilt("handOffs"),
-  }
+type Lookout = {
+  readonly glances: Glance[]
+  answer: (tend: Tend) => Promise<Json>
+  then: (tend: Tend) => Promise<void>
 }
 
-contract.listeners(benchOf)
-contract.published(benchOf)
+const lookedOut = (): Lookout => ({ glances: [], answer: async () => true, then: async () => {} })
+
+const lookout = (id: string, l: Lookout, supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
+  declaring(
+    id,
+    [],
+    [
+      {
+        id: KEEPS,
+        every: MINUTE,
+        when: async (tend: Tend) => {
+          l.glances.push({ caller: tend.caller, madeBy: tend.madeBy, at: tend.world.clock.now(), covered: tend.covered().map((one) => one.id) })
+          return l.answer(tend)
+        },
+        then: async (tend: Tend) => {
+          await l.then(tend)
+          await tend.store.update("looks", bump)
+          return { kind: "settled" }
+        },
+      },
+    ],
+    supervises,
+  )
+
+const leaf = named(LEAF, "Leaf", "stocker", FERN, localMachine())
+const aide: RosterEntry = { ...named(AIDE, "Aide", "stocker", FERN, localMachine()), helping: RoleId.spelled(LOOKOUT) }
+const builderFern = named(FERN, "Fern", "stocker", HOME, localMachine())
+
+const lookoutCode = (l: Lookout, more: readonly Role[]): Registry => registryOf([tally("v1", tallied(), "look"), bell], [picking(GARDENER, []), picking("stocker", []), lookout(LOOKOUT, l, []), ...more])
+
+const picksOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(d.writer.doc(), tendy)
+
+const lookoutPart = (by: TendyId, role: string): string => partKey(["listeners", "picks", by, role, KEEPS])
+
+const asLookout = (by: TendyId, role: string): Caller => supervisorCaller({ role: RoleId.spelled(role), by })
+
+describe("a supervisor's listeners, once for each pick, on Home's daemon", () => {
+  test("a pick looks as the supervisor, made by the listener, one period after the pick, and reads the Tendies it covers but not a helper", async () => {
+    const l = lookedOut()
+    const d = await wearing(lookoutCode(l, []), [builderFern, leaf, aide, moss], YOLO)
+    await stepped(d, MINUTE / 2)
+    d.pick(FERN, [LOOKOUT])
+    await stepped(d, MINUTE - STEP)
+    expect(l.glances).toEqual([])
+    await stepped(d, STEP)
+    expect(l.glances).toEqual([{ caller: asLookout(FERN, LOOKOUT), madeBy: { kind: "listener", listener: KEEPS as never }, at: FAKE_START + MINUTE / 2 + MINUTE, covered: [FERN, LEAF] }])
+    expect(d.reports).toEqual([])
+    await d.stop()
+  })
+
+  test("its then keeps in the store the supervisor's own then is handed when it judges a call", async () => {
+    const l = lookedOut()
+    const seen: Json[] = []
+    const counts: SupervisorDeclaration<unknown> = {
+      id: "counts",
+      when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" ? call : null),
+      then: async (tend: Tend) => {
+        seen.push(await tend.store.get("looks"))
+        return { kind: "allow", reason: "it counts", words: null }
+      },
+    }
+    const w = watched()
+    w.then = async (tend) => {
+      await tend.call("tally.count", {})
+    }
+    const code = registryOf([tally("v1", tallied(), "look")], [picking(GARDENER, []), lookout(LOOKOUT, l, [counts]), watching(WATCHER, ["tally.count"], w, "note")])
+    const d = await wearing(code, [], { safety: "reviewing", picks: new Map([[HOME, [RoleId.spelled(LOOKOUT)]]]) })
+    await stepped(d, MINUTE / 2)
+    d.roster.put(fern)
+    await stepped(d, MINUTE)
+    expect([l.glances.length, w.looks.length, seen]).toEqual([1, 1, [1]])
+    await d.stop()
+  })
+
+  test("two Tendies picking the one role look apart, each covering its own garden", async () => {
+    const l = lookedOut()
+    const d = await wearing(lookoutCode(l, []), [builderFern, leaf, moss], { safety: "yolo", picks: new Map([[FERN, [RoleId.spelled(LOOKOUT)]], [MOSS, [RoleId.spelled(LOOKOUT)]]]) })
+    await stepped(d, MINUTE)
+    expect([...l.glances].sort((a, b) => a.covered.length - b.covered.length).map((one) => [one.caller, one.covered])).toEqual([
+      [asLookout(MOSS, LOOKOUT), [MOSS]],
+      [asLookout(FERN, LOOKOUT), [FERN, LEAF]],
+    ])
+    await d.stop()
+  })
+
+  test("a dropped pick stops looking and its part goes; a changed pick looks as the new role one period after the change; a picker that ends takes its part with it", async () => {
+    const l = lookedOut()
+    const k = lookedOut()
+    const d = await wearing(lookoutCode(l, [lookout("keeper", k, [])]), [builderFern], YOLO)
+    d.pick(FERN, [LOOKOUT])
+    await stepped(d, MINUTE)
+    expect([l.glances.length, picksOn(d, FERN)]).toEqual([1, [lookoutPart(FERN, LOOKOUT)]])
+    d.pick(FERN, [])
+    await settle()
+    expect(picksOn(d, FERN)).toEqual([])
+    await stepped(d, 2 * MINUTE)
+    expect(l.glances).toHaveLength(1)
+    d.pick(FERN, [LOOKOUT])
+    await stepped(d, MINUTE / 2)
+    d.pick(FERN, ["keeper"])
+    await settle()
+    expect(picksOn(d, FERN)).toEqual([lookoutPart(FERN, "keeper")])
+    await stepped(d, MINUTE - STEP)
+    expect([l.glances.length, k.glances.length]).toEqual([1, 0])
+    await stepped(d, STEP)
+    expect([l.glances.length, k.glances.map((one) => one.caller)]).toEqual([1, [asLookout(FERN, "keeper")]])
+    d.roster.remove(FERN)
+    await settle()
+    expect(picksOn(d, FERN)).toEqual([])
+    await stepped(d, 2 * MINUTE)
+    expect(k.glances).toHaveLength(1)
+    await d.stop()
+  })
+
+  test("a pick's timing stands across a stop and a start, both before its first look and after it", async () => {
+    const l = lookedOut()
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([entry(HOME, GARDENER, null), builderFern])
+    const picks = new Map([[FERN, [RoleId.spelled(LOOKOUT)]]])
+    const first = await startOn(fake, roster, lookoutCode(l, []), { safety: "yolo", picks })
+    await stepped(first, MINUTE / 2)
+    await first.stop()
+    const second = await startOn(fake, roster, lookoutCode(l, []), { safety: "yolo", picks })
+    await stepped(second, MINUTE / 2 - STEP)
+    expect(l.glances).toHaveLength(0)
+    await stepped(second, STEP + MINUTE / 4)
+    await second.stop()
+    fake.clock.advance(MINUTE / 2)
+    const third = await startOn(fake, roster, lookoutCode(l, []), { safety: "yolo", picks })
+    await stepped(third, MINUTE / 4 - STEP)
+    expect(l.glances).toHaveLength(1)
+    await stepped(third, STEP)
+    expect(l.glances.map((one) => one.at)).toEqual([FAKE_START + MINUTE, FAKE_START + 2 * MINUTE])
+    await third.stop()
+  })
+
+  test("a crash, a look past the deadline and a refused call are reported naming the role, the listener and the Tendy that picked it, nobody is mailed, and it keeps looking", async () => {
+    const l = lookedOut()
+    let look = 0
+    l.answer = async () => {
+      look += 1
+      if (look === 2) await new Promise(() => {})
+      return true
+    }
+    l.then = async (tend) => {
+      if (look === 1) throw new Error("the shelf is gone")
+      await tend.call("bell.ring", {})
+    }
+    const d = await wearing(lookoutCode(l, []), [builderFern, leaf], { safety: "yolo", picks: new Map([[FERN, [RoleId.spelled(LOOKOUT)]]]) })
+    await stepped(d, 2 * MINUTE)
+    await jumped(d, TOOL_DEADLINE_MS)
+    await jumped(d, 0)
+    const title = "the listener lookout.keeps looking as lookout, the supervisor Fern picked,"
+    expect(d.reports).toEqual([
+      `${title} crashed: lookout.keeps crashed: the shelf is gone`,
+      `${title} did not answer when it looked, so nothing ran: lookout.keeps ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`,
+      `${title} was refused bell.ring: lookout does not pick bell.ring`,
+    ])
+    expect(d.told).toEqual([])
+    await d.stop()
+  })
+
+  test("a pick made by a Tendy on the linked machine looks here, covering the Tendies Home lists in its garden", async () => {
+    const l = lookedOut()
+    const far = named(FAR, "Far", "stocker", HOME, DEVBOX)
+    const farLeaf = named(FAR_LEAF, "Far Leaf", "stocker", FAR, DEVBOX)
+    const d = await wearing(lookoutCode(l, []), [far, farLeaf], { safety: "yolo", picks: new Map([[FAR, [RoleId.spelled(LOOKOUT)]]]) })
+    await stepped(d, MINUTE)
+    expect(l.glances.map((one) => [one.caller, one.covered])).toEqual([[asLookout(FAR, LOOKOUT), [FAR, FAR_LEAF]]])
+    await d.stop()
+  })
+})

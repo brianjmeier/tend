@@ -256,7 +256,7 @@ describe("the composed daemon, over its socket", () => {
     expect((answers[0]!.body as { reason: string }).reason).toContain(`no supervisor is picked over ${builder}`)
   })
 
-  test("a supervisor picked over a Tendy with tendies.supervise judges the Tendy's calls; a role that supervises nothing, or an unknown one, is not picked", async () => {
+  test("a supervisor picked over a Tendy with tendies.supervise judges the Tendy's calls; a role that neither supervises nor listens, or an unknown one, is not picked", async () => {
     const daemon = await started()
     const tendy = await startBuilder(daemon)
     const home = ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).find((one) => one.parent === null)!.id
@@ -267,7 +267,7 @@ describe("the composed daemon, over its socket", () => {
     const after = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "poison" } })
     await daemon.stop()
     expect([idle.body, unknown.body]).toEqual([
-      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder supervises nothing" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder neither supervises nor listens, so picking it as a supervisor does nothing" } },
       { kind: "refused", refusal: { kind: { kind: "unknown", closest: expect.any(Array) }, why: "no role is called nobody" } },
     ])
     expect([(before.body as { kind: string }).kind, picked.body]).toEqual(["done", { kind: "done", done: { supervised: home } }])
@@ -2832,6 +2832,34 @@ describe("a hand-off goes to a role, through the daemon's socket", () => {
     await third.stop()
     expect((handed.body as { kind: string }).kind).toBe("queued")
     expect([letters, still.length]).toEqual([[{ kind: "mail", from: { kind: "tendy", tendy: builder }, words: letterFrom(name, builder) }], 1])
+  })
+})
+
+const TENDY_TOOL = resolve(import.meta.dir, "../../../tools/tendy/index.ts")
+
+const tendyHandOffCode = async (): Promise<string> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
+  await writeFile(`${code}/roles/hander.ts`, plainRole("hander", ["tendy.handOff"]))
+  await writeFile(`${code}/roles/taker.ts`, plainRole("taker", []))
+  return code
+}
+
+describe("tendy.handOff, through the daemon's socket", () => {
+  test("a Tendy whose role picks tendy.handOff hands work to a role nobody wears and reads that it waits; a Tendy that then wears the role is shown the letter once", async () => {
+    const daemon = await askingOn(await tendyHandOffCode(), await scratch())
+    const home = await homeOf(daemon)
+    const hander = await startUnder(daemon, "hander", home)
+    const handed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.handOff", input: { role: "taker", title: "Fix the shelf", brief: "The jam lid is loose." } })
+    const taker = await startUnder(daemon, "taker", home)
+    const letters = await until(() => mailRows(daemon, taker), (rows) => rows.length > 0)
+    await settleFor(50)
+    const once = await mailRows(daemon, taker)
+    const names = [await nameOn(daemon, home), await nameOn(daemon, hander)] as const
+    await daemon.stop()
+    expect(handed.body).toEqual({ kind: "queued", condition: { waitsFor: `someone wearing taker in the garden of ${names[0]}`, on: { kind: "role" } } })
+    expect([letters, once.length]).toEqual([[{ kind: "mail", from: { kind: "tendy", tendy: hander }, words: `Mail from ${names[1]} (${hander}):\n\n${names[1]} handed this work to taker, the role you wear.\n\nTitle: Fix the shelf\n\nBrief:\nThe jam lid is loose.` }], 1])
   })
 })
 

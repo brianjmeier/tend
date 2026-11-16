@@ -1,22 +1,23 @@
 import { afterAll } from "bun:test"
 
-import { CORE_SOURCES, GARDENER, ProgramName, RoleId, startedBy, type Answer, type Hand, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
+import { CORE_SOURCES, GARDENER, ProgramName, RoleId, startedBy, type Answer, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
-import { defineRole, type Role, type Tool } from "../../../../../packages/tend/src/declare"
+import { defineRole, type Listener, type Role, type Tool } from "../../../../../packages/tend/src/declare"
 import { actionOf, toolOf } from "../../../../../packages/tend/src/ids"
-import { getTendy, type Caller } from "../../../../../packages/tend/src/ports"
-import { openTend, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Bench, HandedOff, MakeBench, MakeProposingBench, ProposingBench } from "../../../../../packages/tend/src/testing/index"
+import { getTendy, supervisorCaller, tendyCaller, type Caller, type Picks, type RosterEntry } from "../../../../../packages/tend/src/ports"
+import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
+import type { Acted, Bench, HandedOff, Looked, MakeBench, MakeProposingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import type { Work } from "../../../../../packages/tend/src/work"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
-import { localMachine } from "../../../../../packages/world/src/index"
+import { localMachine, type MachineId } from "../../../../../packages/world/src/index"
 import { openAsks, type Asks } from "../../asks/index"
 import { answerOf, boards, shownBoard, starterOf } from "../../boards/index"
 import { handOffLetter, handoffs } from "../../handoffs/index"
+import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, LadderName, models, type Ladder } from "../../models/index"
 import type { Registry } from "../../registry/index"
@@ -54,6 +55,62 @@ const unbuilt = (what: string) => (): never => {
   throw new Error(`${what} is not on the daemon's bench`)
 }
 
+type Seat = { readonly key: string; readonly every: number; readonly since: number; readonly listener: Listener; readonly for: Hand }
+
+type Glance = { readonly key: string; readonly at: number; readonly seen: Seen }
+
+type Watching = { readonly glances: Glance[]; readonly acts: Acted[]; readonly thens: Set<Promise<unknown>>; now(): number }
+
+const seatKey = (listener: string, caller: Caller): string => `${listener} ${JSON.stringify(caller)}`
+
+const observed = (listener: Listener, w: Watching): Listener => ({
+  ...listener,
+  when: async (tend: Tend) => {
+    const key = seatKey(listener.id, tend.caller)
+    const at = w.now()
+    try {
+      const seen = await listener.when(tend)
+      w.glances.push({ key, at, seen: seen === null || seen === false ? "nothing" : "acting" })
+      return seen
+    } catch (error) {
+      w.glances.push({ key, at, seen: "crashed" })
+      throw error
+    }
+  },
+  then: (tend: Tend, seen: unknown) => {
+    const ran = listener.then(tend, seen).then(
+      (outcome) => {
+        w.acts.push({ listener: listener.id, for: tend.caller.who, outcome })
+        return outcome
+      },
+      (error: unknown) => {
+        w.acts.push({ listener: listener.id, for: tend.caller.who, outcome: { kind: "crashed", words: `${listener.id} crashed: ${wordsOf(error)}` } })
+        throw error
+      },
+    )
+    w.thens.add(ran)
+    void ran.finally(() => w.thens.delete(ran)).catch(() => undefined)
+    return ran
+  },
+})
+
+const watchedTool = (tool: Tool, w: Watching): Tool => ({ ...tool, listens: tool.listens.map((listener) => observed(listener, w)) })
+
+const watchedRole = (role: Role, w: Watching): Role => ({ ...role, listens: role.listens.map((listener) => observed(listener, w)) })
+
+const seatsOf = (registry: Registry, entries: readonly RosterEntry[], picks: Picks, machine: MachineId): readonly Omit<Seat, "since">[] =>
+  entries.flatMap((entry) => {
+    const role = registry.role(entry.role)
+    const caller = tendyCaller(entry)
+    const worn = entry.machine !== machine || role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolOf))].flatMap((tool) => registry.tool(tool)?.listens ?? [])]
+    const picked = (picks.get(entry.id) ?? []).flatMap((id) => (registry.role(id)?.listens ?? []).map((listener) => ({ listener, caller: supervisorCaller({ role: id, by: entry.id }) })))
+    return [...worn.map((listener) => ({ listener, caller })), ...picked].map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener, for: one.caller.who }))
+  })
+
+const settle = async (): Promise<void> => {
+  for (let flush = 0; flush < 200; flush += 1) await Promise.resolve()
+}
+
 type Letter = { readonly from: Hand; readonly to: TendyId; readonly body: string }
 
 type Asked = { readonly caller: Caller; readonly to: RoleId; readonly work: Work }
@@ -76,8 +133,10 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const fake = fakeWorld(FAKE_START)
   const world = fake.world
   const machine = localMachine()
-  const registry = registryOf(tools, [GARDENER_ROLE, ...roles])
+  const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
+  const registry = registryOf(tools.map((tool) => watchedTool(tool, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
   const report = (what: string, error: unknown): void => {
+    if (what.startsWith("the listener ")) return
     throw new Error(`${what}: ${error instanceof Error ? error.message : String(error)}`)
   }
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench", [])
@@ -165,7 +224,21 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
       return handed.handOff(caller, to, work)
     },
   })
+  const looking = listeners({
+    world,
+    home: roster.home,
+    machine,
+    registry: () => registry,
+    lookup,
+    picks: roster.picks,
+    hands: { tool: calls.toolHand, tendy: calls.tendyHand, supervisor: calls.supervisorHand },
+    writer,
+    report,
+    tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
+    touched: changes.touch,
+  })
   stops.push(async () => {
+    looking.stop()
     life.abort()
     await handed.look()
     await following
@@ -185,22 +258,65 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
       .filter((one) => handOffLetter(nameOf(one.caller.who), one.to, one.work, false) === letter.body)
       .slice(0, 1)
       .map((one) => ({ by: letter.from, to: one.to, reached: letter.to, work: one.work }))
+  let seats = new Map<string, Seat>()
+  const seated = async (): Promise<void> => {
+    await settle()
+    const since = fake.clock.now()
+    seats = new Map(seatsOf(registry, roster.roster().entries, roster.picks(), machine).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
+  }
+  const looksIn = (from: number, to: number): readonly Looked[] =>
+    [...seats.values()]
+      .flatMap((seat) => {
+        const dues: number[] = []
+        for (let due = seat.since + seat.every; due <= to; due += seat.every) dues.push(due)
+        return dues
+          .filter((due) => due > from)
+          .map((due) => {
+            const glance = w.glances.find((one) => one.key === seat.key && one.at >= due && one.at < due + seat.every)
+            return { due, looked: { listener: seat.listener.id, for: seat.for, seen: glance === undefined ? "skipped" : glance.seen } satisfies Looked }
+          })
+      })
+      .sort((a, b) => a.due - b.due)
+      .map((one) => one.looked)
+  const advance = async (ms: number): Promise<readonly Looked[]> => {
+    await seated()
+    const from = fake.clock.now()
+    const target = from + ms
+    let next = fake.clock.pending()[0]
+    while (next !== undefined && fake.clock.now() + next <= target) {
+      fake.clock.advance(next)
+      await settle()
+      next = fake.clock.pending()[0]
+    }
+    fake.clock.advance(target - fake.clock.now())
+    await settle()
+    return looksIn(from, target)
+  }
   return {
     home: roster.home,
-    wear: async (role) => tendOf(startedOrThrown(await roster.start({ role: RoleId.spelled(role), parent: roster.home, brief: "", machine }, PERSON, null), `a Tendy wearing ${role}`)),
+    wear: async (role) => {
+      const tendy = startedOrThrown(await roster.start({ role: RoleId.spelled(role), parent: roster.home, brief: "", machine }, PERSON, null), `a Tendy wearing ${role}`)
+      await seated()
+      return tendOf(tendy)
+    },
     tendOf,
     supervise: async (tendy, role) => {
       const now = roster.picks().get(tendy) ?? []
       const answer = await roster.supervise({ tendy, supervisors: [...now, RoleId.spelled(role)] })
       if (answer.kind !== "done") throw new Error(`${role} was not picked over ${tendy}: ${JSON.stringify(answer)}`)
+      await seated()
     },
-    advance: unbuilt("advance"),
-    acted: unbuilt("acted"),
+    advance,
+    acted: async () => {
+      await Promise.allSettled([...w.thens])
+      await settle()
+      return structuredClone(w.acts)
+    },
     answer: async (ask, label) => {
       const read = await asks.answer({ ask, values: [label] })
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
-    published: unbuilt("published"),
+    published: (name): Json | null => looking.published().find((one) => one.name === name)?.value ?? null,
     teach: unbuilt("teach"),
     asks: () => asks.open(),
     handOffs: async () => {

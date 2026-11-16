@@ -6,6 +6,7 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
+import { openTend } from "../../../../packages/tend/src/tend"
 import type { Picks, RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
@@ -23,12 +24,12 @@ const BUILDER = TendyId.spelled("t-builder")
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null })
 
 
-const composed = async (picks: Picks) => {
+const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const starts: string[] = []
   const world = fakeWorld(FAKE_START).world
-  const roster = fakeRoster([entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME)])
+  const roster = fakeRoster([entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME), ...more])
   const opened = await openWriter(world, "/state", "the runtime test", [])
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const runner = runtime({
@@ -60,7 +61,7 @@ const composed = async (picks: Picks) => {
     handOff: async () => refused("unreachable", "no hand-offs in this test"),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
-  return { calls, starts }
+  return { calls, starts, runner }
 }
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -68,14 +69,14 @@ const valueOf = (answer: Answer): Json => (answer.kind === "done" ? answer.done 
 
 describe("the runtime's one call", () => {
   test("runs an action the Tendy's role picks, as that Tendy, and what it stores is there for the next call", async () => {
-    const { calls } = await composed(new Map())
+    const { calls } = await composed(new Map(), [])
     const put = await calls.call(BUILDER, "shelf.put", { item: "jam" })
     const peek = await calls.call(BUILDER, "shelf.peek", {})
     expect([valueOf(put), valueOf(peek)]).toEqual([{ items: ["jam"] }, { items: ["jam"] }])
   })
 
   test("refuses a call the role does not pick, a name that is no call, an input of the wrong shape and a Tendy not on the roster, which answers unknown", async () => {
-    const { calls } = await composed(new Map())
+    const { calls } = await composed(new Map(), [])
     const answers = await Promise.all([
       calls.call(BUILDER, "shelf.count", {}),
       calls.call(BUILDER, "shelf", {}),
@@ -86,7 +87,7 @@ describe("the runtime's one call", () => {
   })
 
   test("a supervisor picked over the Tendy rules before the action runs: it lets a read through and keeps a write from running", async () => {
-    const { calls } = await composed(new Map([[HOME, [RoleId.spelled("safety")]]]))
+    const { calls } = await composed(new Map([[HOME, [RoleId.spelled("safety")]]]), [])
     const read = await calls.call(BUILDER, "shelf.peek", {})
     const write = await calls.call(BUILDER, "shelf.put", { item: "poison" })
     const after = await calls.call(BUILDER, "shelf.peek", {})
@@ -95,10 +96,25 @@ describe("the runtime's one call", () => {
   })
 
   test("an action's own start reaches the roster as the calling Tendy's, and its mail goes out in that Tendy's hand", async () => {
-    const { calls, starts } = await composed(new Map())
+    const { calls, starts } = await composed(new Map(), [])
     const started = await calls.call(BUILDER, "crew.start", { role: "reviewer", brief: "look it over" })
     const mailed = await calls.call(BUILDER, "crew.mail", { to: "t-home", body: "hello" })
     expect([kindOf(started), starts, kindOf(mailed)]).toEqual(["done", [`${BUILDER} started reviewer under ${BUILDER}: look it over`], "done"])
     expect(valueOf(mailed)).toEqual({ mailed: { from: "tendy", to: "t-home" } })
+  })
+})
+
+describe("what a supervisor's hand covers", () => {
+  const SAFETY = RoleId.spelled("safety")
+  const BELOW = TendyId.spelled("t-below")
+
+  test("a picked supervisor's hand reads the Tendy that picked it and those below; a Tendy's hand reads nothing; once the pick is dropped, the supervisor's hand reads nothing", async () => {
+    const picks = new Map([[BUILDER, [SAFETY]]])
+    const { runner } = await composed(picks, [entry(BELOW, "builder", BUILDER)])
+    const supervisor = openTend(runner.supervisorHand({ role: SAFETY, by: BUILDER }, { kind: "caller" })).tend
+    const builder = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend
+    const before = [supervisor.covered().map((one) => one.id), builder.covered()]
+    picks.delete(BUILDER)
+    expect([...before, supervisor.covered()]).toEqual([[BUILDER, BELOW], [], []])
   })
 })

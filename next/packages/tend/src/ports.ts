@@ -135,6 +135,9 @@ export const coveredBy = (roster: Roster, picker: TendyId): RosterEntry[] => {
   return tree.filter((entry) => entry.helping === null)
 }
 
+export const coveredFor = (roster: Roster, picks: Picks, caller: Caller): RosterEntry[] =>
+  caller.kind === "supervisor" && (picks.get(caller.garden) ?? []).includes(caller.role) ? coveredBy(roster, caller.garden) : []
+
 export type TendyLookup = {
   find(ref: TendyRef): RosterEntry | null
   get(id: TendyId): RosterEntry | null

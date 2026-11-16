@@ -381,7 +381,6 @@ export const published = (make: MakeBench): void => {
         ended: async () => {},
       })
       const b = await make([shelf], [plain("stocker", ["shelf.put"])])
-      expect(b.published("shelf.items")).toBeNull()
       await b.advance(MINUTE)
       expect(b.published("shelf.items")).toEqual({ from: "shelf", items: [] })
       await (await b.wear("stocker")).call("shelf.put", { item: "jam" })

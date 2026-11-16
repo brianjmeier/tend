@@ -82,6 +82,8 @@ const roleInfos = (roles: ReadonlyMap<string, Role>): readonly RoleInfo[] => {
   return [gardener, ...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, base: true, pickable: wearable(role) }))]
 }
 
+export const doesSomething = (role: Role): boolean => role.supervises.length > 0 || role.listens.length > 0
+
 export const loadRegistry = async (files: Files, load: Load, code: string): Promise<Loaded> => {
   try {
     const tools = valuesOf(await loaded(files, load, `${code}/tools`, "tool", isTool))
@@ -94,7 +96,7 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
     const unsupervised = [...found.values()].flatMap(({ path, value }) => value.supervisedBy.flatMap((by) => {
       const supervisor = roles.get(by)
       if (supervisor === undefined) return [`${path}: ${value.id} is supervised by ${by}, which no role in ${code}/roles is`]
-      return supervisor.supervises.length === 0 ? [`${path}: ${value.id} is supervised by ${by}, which supervises nothing`] : []
+      return doesSomething(supervisor) ? [] : [`${path}: ${value.id} is supervised by ${by}, which neither supervises nor listens`]
     }))
     if (unsupervised.length > 0) throw new Refused(unsupervised.join("; "))
     const infos = roleInfos(roles)

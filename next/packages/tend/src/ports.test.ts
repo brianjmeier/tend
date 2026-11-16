@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { GARDENER, RoleId, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import { CallName } from "./ids"
-import { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, peersOf, personCaller, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolCaller, treeBelow, wearerIn, weigh, type Picks, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
+import { ambiguousTendy, callHash, coveredBy, coveredFor, findTendy, getTendy, peersOf, personCaller, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolCaller, treeBelow, wearerIn, weigh, type Picks, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
 
 const entry = (id: string, name: string, parent: string | null, role: string, helping: string | null): RosterEntry => ({
   id: id as TendyId,
@@ -70,6 +70,18 @@ test("the supervisors over a Tendy are those it and every Tendy above it picked,
 
 test("a supervisor covers the Tendy that picked it and every Tendy below, but not its own helpers", () => {
   expect(coveredBy(roster, tendy("t-aaaa1111bbbb")).map((covered) => covered.id)).toEqual(["t-aaaa1111bbbb", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy))
+})
+
+test("a supervisor's hand reads what it covers while its garden's Tendy still picks it; a dropped pick, a Tendy, a tool and the person cover nothing", () => {
+  const picker = tendy("t-aaaa1111bbbb")
+  const picks: Picks = new Map([[picker, [RoleId.spelled("watcher")]]])
+  const ids = (caller: Parameters<typeof coveredFor>[2]): readonly TendyId[] => coveredFor(roster, picks, caller).map((covered) => covered.id)
+  expect(ids(supervisorCaller({ role: RoleId.spelled("watcher"), by: picker }))).toEqual(["t-aaaa1111bbbb", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy))
+  expect(ids(supervisorCaller({ role: RoleId.spelled("safety"), by: picker }))).toEqual([])
+  expect(ids(supervisorCaller({ role: RoleId.spelled("watcher"), by: tendy("t-home") }))).toEqual([])
+  expect(ids(tendyCaller(getTendy(roster, picker)!))).toEqual([])
+  expect(ids(toolCaller(picker))).toEqual([])
+  expect(ids(personCaller(picker))).toEqual([])
 })
 
 test("a tree lists each Tendy below once, even where parents loop", () => {

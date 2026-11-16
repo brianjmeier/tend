@@ -34,7 +34,7 @@ import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { defineRole, type Action, type Listener, type Role, type Tool } from "../declare"
 import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
 import {
-  coveredBy,
+  coveredFor,
   getTendy,
   personCaller,
   seenBy,
@@ -484,11 +484,7 @@ export const garden = (planted: Planted): Garden => {
       return { chosen: chosen.get(setting) ?? null, default: declared.default }
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
-    covered: (tend) => {
-      const picked = picks.get(tend.caller.garden) ?? []
-      if (tend.caller.kind !== "supervisor" || !picked.includes(tend.caller.role)) return []
-      return coveredBy(roster.roster(), tend.caller.garden)
-    },
+    covered: (tend) => coveredFor(roster.roster(), picks, tend.caller),
     told: (tendy) => words.told(tendy),
   }
 

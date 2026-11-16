@@ -7,6 +7,7 @@ import type { Action } from "../../../../packages/tend/src/declare"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
 import { CallName, toolOf, type ToolId } from "../../../../packages/tend/src/ids"
 import {
+  coveredFor,
   getTendy,
   personCaller,
   seenBy,
@@ -24,6 +25,7 @@ import {
   type Gated,
   type GatedCall,
   type MadeBy,
+  type Picked,
   type Picks,
   type RosterEntry,
   type TendyLookup,
@@ -80,6 +82,7 @@ export type Runtime = {
   dismiss(check: CheckId, by: Hand): Answer
   toolHand(garden: TendyId, tool: ToolId, madeBy: MadeBy): Opening
   tendyHand(entry: RosterEntry, from: From, madeBy: MadeBy): Opening
+  supervisorHand(picked: Picked, madeBy: MadeBy): Opening
   stop(): Promise<void>
 }
 
@@ -128,6 +131,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const toolStore = (tool: ToolId): Store => storeOver(writer, ["tools", tool])
   const roleStore = (garden: TendyId, role: RoleId): Store => storeOver(writer, ["roles", garden, role])
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world, store, allowed })
+  const supervisorHand = (picked: Picked, madeBy: MadeBy): Opening => opening(supervisorCaller(picked), madeBy, roleStore(picked.by, picked.role), [])
 
   const checker: Checker = {
     check: async (gated) => {
@@ -136,7 +140,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const subject = who.tendy
       const code = registry()
       const over = supervisorsOver(lookup.now(), picks(), subject)
-      const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.by, picked.role), []))
+      const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => supervisorHand(picked, { kind: "caller" }))
       if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), subject)?.name ?? subject), by: null }
       return weigh(heard)
     },
@@ -328,7 +332,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
-    covered: () => [],
+    covered: (tend) => coveredFor(lookup.now(), picks(), tend.caller),
     told: (tendy) => told(tendy),
   }
 
@@ -392,6 +396,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     allowOnce: (check, by) => judged.allowOnce(check, by),
     dismiss: (check, by) => judged.dismiss(check, by),
     toolHand: (garden, tool, madeBy) => opening(toolCaller(garden), madeBy, toolStore(tool), []),
+    supervisorHand,
     tendyHand: (entry, from, madeBy) => opening(tendyCaller(entry), madeBy, from.kind === "role" ? roleStore(standsIn(entry), from.role) : toolStore(from.tool), []),
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))

@@ -50,7 +50,7 @@ import { handoffParts } from "../handoffs/index"
 import { listenerParts } from "../listeners/index"
 import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
-import type { Registry } from "../registry/index"
+import { doesSomething, type Registry } from "../registry/index"
 import type { Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -883,8 +883,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const roles = registry()
     const unknownRole = picking.supervisors.find((role) => roles.role(role) === null)
     if (unknownRole !== undefined) return refused({ kind: "unknown", closest: closest(unknownRole, roles.roles().map((role) => role.id)) }, `no role is called ${unknownRole}`)
-    const idle = picking.supervisors.find((role) => roles.role(role)!.supervises.length === 0)
-    return idle === undefined ? null : refused("invalid", `${idle} supervises nothing`)
+    const idle = picking.supervisors.find((role) => !doesSomething(roles.role(role)!))
+    return idle === undefined ? null : refused("invalid", `${idle} neither supervises nor listens, so picking it as a supervisor does nothing`)
   }
 
   const supervise = async (picking: Supervising): Promise<Answer> => {
