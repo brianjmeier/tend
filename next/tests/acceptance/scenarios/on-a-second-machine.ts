@@ -51,7 +51,7 @@ export const onASecondMachine: Scenario = {
     "conversations/turns",
     "gardens/gardens",
   ],
-  waitsFor: ["the far daemon passing a Tendy's call to Home"],
+  waitsFor: [],
   daemons: "two",
   run: async (daemons) => {
     const home = daemons.daemon(0)
@@ -62,6 +62,7 @@ export const onASecondMachine: Scenario = {
 
     expect(doneWith(await callAs(daemons.daemon(1), builder, "shelf.put", { item: "jam" }), "items")).toEqual(["jam"])
     expect(doneWith(await callAs(home, atHome, "shelf.peek", {}), "items")).toEqual(["jam"])
-    expect(await daemons.daemon(1).parts()).not.toContain("tools/shelf")
+    expect((await daemons.daemon(0).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual(["tools/shelf/items"])
+    expect((await daemons.daemon(1).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual([])
   },
 }
