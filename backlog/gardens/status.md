@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 11:05. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 11:46. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,9 +13,10 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,884 pass outside the app, three full runs in a row,
-  on a copy of exactly what was committed. The four checks are clean.
-  The app, the view and the client: 530 pass.
+- **Tests:** not run again since the last update, because nothing new
+  is committed. The last counts stand for what is committed: 2,884
+  pass outside the app, three full runs in a row; 530 in the app, the
+  view and the client; the four checks clean.
 - **Landed since the last update:**
   - A page's words are no longer sent in every update. The update
     names the page; the app reads its words when the board is open and
@@ -164,11 +165,21 @@ built, and most of boot.
   and the list reads with the link cut. Home lets go of a far garden's
   settings when an end it sent is answered, and again when you delete
   the Tendy from the archive.
-- **Running now**, one builder: a daemon on another machine builds
-  only what it uses. Which daemon this is gets decided once, into one
-  of two sides, instead of modules that are sometimes missing. Two
-  guard tests come first: the list of what that daemon's socket
-  serves, and the list of what it may keep in its state.
+- **Running now**, a second builder on the same slice: a daemon on
+  another machine builds only what it uses. Which daemon this is gets
+  decided once, into one of two sides, instead of modules that are
+  sometimes missing. The first builder stopped without landing
+  anything, as told to, when it met a cycle: the roster asks "is this
+  Tendy waiting on the person?" for every state, and asks watches the
+  roster as it opens. I ruled that "waiting on you" is Home's reading
+  and not the roster's (see "Calls I made"), and the second builder
+  works from the first one's draft. Its work is in the folder,
+  uncommitted and not yet reviewed.
+- **A gap this points at, read in the code and not yet run:** a
+  Builder on another machine that raised a blocking ask should read
+  "idle" at Home, never "waiting on you". Its state comes from its own
+  machine, whose asks are empty; the ask is kept at Home. The second
+  builder's first step is the test that shows what it reads today.
 - **Next:** that daemon opens without a root Tendy and without its
   own settings.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
@@ -420,6 +431,9 @@ None stops the work in progress. Each has a lean I am building on.
   started, Home ends that Tendy there and says so.
 - Another machine can still rename the Tendies Home placed on it and
   set their state and line; only role, garden and picks are Home's.
+- "Waiting on you" is worked out at Home, for every Tendy on Home's
+  list, by the part that keeps asks. A Tendy's own record no longer
+  knows about asks. Being built, not landed.
 - A far Tendy that the other machine ended on its own keeps its
   garden's settings at Home until you delete it from the archive.
   A Tendy ended through Home loses them at once, as one at Home does,
