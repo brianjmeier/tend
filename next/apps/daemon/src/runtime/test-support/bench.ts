@@ -14,7 +14,7 @@ import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/t
 import type { Acted, Bench, CommentingBench, HandedOff, Looked, MakeBench, MakeCommentingBench, MakeProposingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import type { Work } from "../../../../../packages/tend/src/work"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
-import { localMachine, type MachineId } from "../../../../../packages/world/src/index"
+import { localMachine } from "../../../../../packages/world/src/index"
 import { openAsks, type Asks } from "../../asks/index"
 import { answerOf, boards, shownBoard, starterOf } from "../../boards/index"
 import { comments } from "../../comments/index"
@@ -101,11 +101,11 @@ const watchedTool = (tool: Tool, w: Watching): Tool => ({ ...tool, listens: tool
 
 const watchedRole = (role: Role, w: Watching): Role => ({ ...role, listens: role.listens.map((listener) => observed(listener, w)) })
 
-const seatsOf = (registry: Registry, entries: readonly RosterEntry[], picks: Picks, machine: MachineId): readonly Omit<Seat, "since">[] =>
+const seatsOf = (registry: Registry, entries: readonly RosterEntry[], picks: Picks): readonly Omit<Seat, "since">[] =>
   entries.flatMap((entry) => {
     const role = registry.role(entry.role)
     const caller = tendyCaller(entry)
-    const worn = entry.machine !== machine || role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolOf))].flatMap((tool) => registry.tool(tool)?.listens ?? [])]
+    const worn = role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolOf))].flatMap((tool) => registry.tool(tool)?.listens ?? [])]
     const picked = (picks.get(entry.id) ?? []).flatMap((id) => (registry.role(id)?.listens ?? []).map((listener) => ({ listener, caller: supervisorCaller({ role: id, by: entry.id }) })))
     return [...worn.map((listener) => ({ listener, caller })), ...picked].map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener, for: one.caller.who }))
   })
@@ -233,7 +233,6 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const looking = listeners({
     world,
     home: roster.home,
-    machine,
     registry: () => registry,
     lookup,
     picks: roster.picks,
@@ -269,7 +268,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const seated = async (): Promise<void> => {
     await settle()
     const since = fake.clock.now()
-    seats = new Map(seatsOf(registry, roster.roster().entries, roster.picks(), machine).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
+    seats = new Map(seatsOf(registry, roster.roster().entries, roster.picks()).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
   }
   const looksIn = (from: number, to: number): readonly Looked[] =>
     [...seats.values()]

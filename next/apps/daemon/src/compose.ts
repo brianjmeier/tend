@@ -21,6 +21,7 @@ import { loadCode, type Build } from "./loader/index"
 import { homeServes, toHome, type TendyCalls } from "./machines/calls"
 import { farServed, serveFar, ticksOf } from "./machines/far"
 import { byHost, overLink, type Host, type Prepared, type Verbs } from "./machines/forward"
+import { endedRefusal } from "./machines/forwarded"
 import { joined } from "./machines/joined"
 import { FAR_LISTED, listings, type FarTendy } from "./machines/listings"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
@@ -271,12 +272,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let handing: Handoffs | null = null
   let followed: Promise<void> = Promise.resolve()
   let carried: Promise<void> = Promise.resolve()
+  let helped: Promise<void> = Promise.resolve()
   const unrouting = new AbortController()
   runtime.scope("serve").own(async () => {
     unrouting.abort()
     await handing?.look()
     await followed
     await carried
+    await helped
     schedule?.stop()
     await calls?.stop()
     await asking?.stop()
@@ -431,11 +434,27 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined)
   carried = letters.courier(unrouting.signal).catch((error: unknown) => report("carrying mail", error))
-  const away = (tendy: TendyId): RosterEntry | null => {
-    const entry = getTendy(joinedRoster(), tendy)
-    return entry !== null && entry.machine !== machine ? entry : null
+  const farHelpersEnd = async (): Promise<void> => {
+    const left = roster.roster().entries.flatMap((helper) => {
+      const gone = helper.helping === null || helper.parent === null ? null : farListings.ended(helper.parent)
+      return gone === null ? [] : [{ helper, gone }]
+    })
+    for (const { helper, gone } of left) {
+      const ended = await roster.end(helper.id, TEND, `${gone.name}, which it helped in, ended`)
+      if (ended.kind === "refused") report(`ending ${helper.name}, a helper of ${helper.helping} in ${gone.name}'s garden, after ${gone.name} ended on ${gone.machine}`, new Error(ended.refusal.why))
+    }
   }
-  const notBuiltAway = (what: string, entry: RosterEntry): string => `${what} is not built for a Tendy on another machine: ${entry.name} runs on ${entry.machine}`
+  const farHelpersFollow = async (signal: AbortSignal): Promise<void> => {
+    let seen = changes.sequence()
+    await farHelpersEnd()
+    while (!signal.aborted) {
+      const next = await changes.after(seen, signal)
+      if (next === null) return
+      seen = next
+      await farHelpersEnd()
+    }
+  }
+  helped = farHelpersFollow(unrouting.signal).catch((error: unknown) => report("ending the helpers of Tendies that ended on another machine", error))
   const acts = worktreeActs(lookup, repo)
   const running = callRuntime({
     world,
@@ -449,12 +468,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     worktree: worktreeCalls({ host: (tendy) => hostOf(tendy), here: acts, link: (to) => machines.link(to), clock: world.clock }),
     report,
     start: async (by, parent, role, brief, helping) => {
-      const far = away(parent)
-      return far === null ? roster.start({ role, parent, brief, machine }, by, helping) : refused("unreachable", notBuiltAway(`starting a Tendy under ${far.name}`, far))
+      const at = hostOf(parent)
+      if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
+      if (at.kind === "here" || helping !== null) return roster.start({ role, parent, brief, machine }, by, helping)
+      return router.startAway(at.machine, { role, parent, brief, machine: at.machine }, by, unrouting.signal)
     },
     end: async (by, tendy, why) => {
-      const far = away(tendy)
-      return far === null ? roster.end(tendy, by, why) : refused("unreachable", notBuiltAway(`ending ${far.name} from a tool`, far))
+      const at = hostOf(tendy)
+      if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
+      return at.kind === "here" ? roster.end(tendy, by, why) : router.endAway(at.machine, tendy, by, why, unrouting.signal)
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
@@ -471,7 +493,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   calls = running
   if (here.kind === "home") {
-    const looking = listeners({ world, home: roster.home, machine, registry, lookup, picks: joinedPicks, hands: { tool: running.toolHand, tendy: running.tendyHand, supervisor: running.supervisorHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held })
+    const looking = listeners({ world, home: roster.home, registry, lookup, picks: joinedPicks, hands: { tool: running.toolHand, tendy: running.tendyHand, supervisor: running.supervisorHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held })
     schedule = looking
     loaded.code.watch(() => looking.reload(), loading.signal)
   }
@@ -557,7 +579,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         [MAIL_COLLECT]: async (by, input) => ({ kind: "answered", value: await letters.collect(by, input) }),
         [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies.map(listedOf) as unknown as Json }),
         [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
-        ...overLink(verbs, roster.startFromHome),
+        ...overLink(verbs, roster),
         ...worktreesOverLink(acts),
         ...toldOverLink(roster),
       }, ticksOf(changes)),

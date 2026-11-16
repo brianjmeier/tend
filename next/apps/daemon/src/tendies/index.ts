@@ -427,10 +427,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (role.supervises.length > 0) return refusal("denied", `${start.role} supervises, so it is picked with tendies.supervise and never worn by a Tendy`)
     const starters = asked.kind === "here" && asked.helping !== null ? [] : startersOf(registry().roles().flatMap((info) => registry().role(info.id) ?? []), start.role)
     if (starters.length > 0) return refusal("denied", helperStartWords(start.role, starters))
-    const parent = asked.kind === "here" ? live(start.parent) : null
-    if (parent !== null && !isLive(parent)) return parent.refusal
-    if (parent !== null && parent.helping !== null) return refusal("denied", `${parent.name} is a helper of ${parent.helping}, and a helper has no Tendies under it: start it in another garden`)
+    const refusing = parentRefusal(start.parent, asked)
+    if (refusing !== null) return refusing
     if (start.machine !== machine) return refusal("unreachable", `${start.machine} is another machine; starting a Tendy there is not wired yet`)
+    return null
+  }
+
+  const parentRefusal = (id: TendyId, asked: Asked): Refusal | null => {
+    const own = find(id)
+    if (own === null && asked.kind === "home") return null
+    const far = own === null ? elsewhere().find((one) => one.id === id) : undefined
+    if (far !== undefined) return asked.kind === "here" && asked.helping !== null ? null : refusal("denied", `${far.name} runs on ${far.machine}, so a Tendy under it starts on ${far.machine}: only a supervisor's helper starts on ${machine} under it`)
+    const parent = live(id)
+    if (!isLive(parent)) return parent.refusal
+    if (parent.helping !== null) return refusal("denied", `${parent.name} is a helper of ${parent.helping}, and a helper has no Tendies under it: start it in another garden`)
     return null
   }
 

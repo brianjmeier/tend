@@ -3,7 +3,7 @@ import type { Listener, Published } from "../../../../packages/tend/src/declare"
 import { sourceName, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
 import type { MadeBy, Picked, Picks, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening } from "../../../../packages/tend/src/tend"
-import { within, type MachineId, type World } from "../../../../packages/world/src/index"
+import { within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
@@ -20,7 +20,6 @@ export type Hands = {
 export type ListenersOptions = {
   readonly world: World
   readonly home: TendyId
-  readonly machine: MachineId
   readonly registry: () => Registry
   readonly lookup: Pick<TendyLookup, "now" | "watch">
   readonly picks: () => Picks
@@ -95,16 +94,14 @@ const publishUnits = (code: Registry): readonly Publishing[] =>
 const supervisingUnits = (code: Registry, entries: readonly RosterEntry[], picks: Picks): readonly Listening[] =>
   entries.flatMap((picker) => (picks.get(picker.id) ?? []).flatMap((role) => (code.role(role)?.listens ?? []).map((listener) => supervising(picker, role, listener))))
 
-const wearingUnits = (code: Registry, entries: readonly RosterEntry[], machine: MachineId): readonly Listening[] =>
-  entries
-    .filter((entry) => entry.machine === machine)
-    .flatMap((entry) => {
-      const role = code.role(entry.role)
-      if (role === null) return []
-      const own = role.listens.map((listener) => listening(entry, { kind: "role", role: entry.role }, listener))
-      const picked = [...new Set(role.tools.map(toolOf))].flatMap((tool) => (code.tool(tool)?.listens ?? []).map((listener) => listening(entry, { kind: "tool", tool }, listener)))
-      return [...own, ...picked]
-    })
+const wearingUnits = (code: Registry, entries: readonly RosterEntry[]): readonly Listening[] =>
+  entries.flatMap((entry) => {
+    const role = code.role(entry.role)
+    if (role === null) return []
+    const own = role.listens.map((listener) => listening(entry, { kind: "role", role: entry.role }, listener))
+    const picked = [...new Set(role.tools.map(toolOf))].flatMap((tool) => (code.tool(tool)?.listens ?? []).map((listener) => listening(entry, { kind: "tool", tool }, listener)))
+    return [...own, ...picked]
+  })
 
 const lateWords = (named: string): Error => new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`)
 
@@ -127,7 +124,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, home, machine, registry, lookup, picks, hands, writer, report, tell, touched, held } = options
+  const { world, home, registry, lookup, picks, hands, writer, report, tell, touched, held } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -271,7 +268,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (stopped) return
     const code = registry()
     const entries = lookup.now().entries
-    const next = [...wearingUnits(code, entries, machine), ...supervisingUnits(code, entries, picks())]
+    const next = [...wearingUnits(code, entries), ...supervisingUnits(code, entries, picks())]
     const keys = new Set(next.map((unit) => unit.key))
     const gone = [...units.values()].filter((unit): unit is Listening => unit.kind === "listener" && !keys.has(unit.key))
     const fresh = next.filter((unit) => !units.has(unit.key))
@@ -282,7 +279,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const firsts = fresh.filter((unit) => typeof doc.part(unit.part) !== "number")
     firsts.forEach((unit) => since.set(unit.key, now))
     const change = new Map<PartKey, Json | null>([...gone.map((unit) => [unit.part, null] as const), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
-    if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies here could not keep when they started or stopped looking", error))
+    if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies on the list could not keep when they started or stopped looking", error))
     fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)))
   }
 

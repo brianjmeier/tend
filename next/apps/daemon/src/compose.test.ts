@@ -1488,6 +1488,7 @@ export default defineTool({
       },
     },
     end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(input.tendy as never, "done") },
+    once: { says: "Starts a Tendy under the caller once for a key.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief) },
     draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }) },
     page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
     propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
@@ -1503,7 +1504,7 @@ const reachCode = async (): Promise<string> => {
   await cp(ACCEPTANCE, code, { recursive: true })
   await writeFile(`${code}/tools/reach.ts`, REACH_TOOL)
   const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.draw", "reach.page", "reach.propose"]`))
+  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose"]`))
   return code
 }
 
@@ -1645,27 +1646,6 @@ describe("a far Tendy's calls run at Home", () => {
     expect([before.body, after.body, command.body]).toEqual([{ kind: "done", done: { colour: "grey" } }, { kind: "done", done: { colour: "blue" } }, { kind: "allow" }])
   })
 
-  test("a start under a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox, and nothing starts", async () => {
-    const pair = await linkedPair()
-    const { far, token } = await farBuilder(pair)
-    const name = await nameOn(pair.home, far)
-    const started = await rpc(pair.far(), "tools.call", token, { call: "crew.start", input: { role: "reviewer", brief: "look" } })
-    const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
-    await pair.stop()
-    expect(started.body).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `starting a Tendy under ${name} is not built for a Tendy on another machine: ${name} runs on devbox` } })
-    expect(launches).toEqual([0, 1])
-  })
-  test("ending a Tendy on devbox from a tool is refused at Home as not built for a Tendy on another machine, naming it and devbox", async () => {
-    const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
-    const { far, token } = await farBuilder(pair)
-    const name = await nameOn(pair.home, far)
-    const answer = (await rpc(pair.far(), "tools.call", token, { call: "reach.end", input: { tendy: far } })).body as unknown as Answer
-    const listed = (await linesOf(pair.home)).some((one) => one.id === far)
-    await pair.stop()
-    expect(answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind).toBe(`unreachable: ending ${name} from a tool is not built for a Tendy on another machine: ${name} runs on devbox`)
-    expect(listed).toBe(true)
-  })
-
   test("a Tendy at Home reads through its tool what a Tendy on devbox was told: its brief, and a line the person said to it from Home with what it was answering", async () => {
     const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
@@ -1747,33 +1727,114 @@ describe("a far Tendy's calls run at Home", () => {
     expect([picked, unpicked, again]).toEqual([[true, false], false, true])
   })
 
-  test("a role whose code names Safety, started on devbox, keeps Safety as its own pick there and at Home; its reviewer would start under it on devbox, which is not built, so its call is refused naming it and devbox, and no reviewer starts", async () => {
+  test("a role whose code names Safety, started on devbox, keeps Safety as its own pick there and at Home; its reviewer starts on Home's machine under it, reads its brief, and the Builder hears the verdict, allowed once and refused once", async () => {
     const pair = await linkedPairOn(await ownSafetyCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
     const far = await briefedOn(pair, home, "Stock the devbox shelf.")
-    const name = await nameOn(pair.home, far)
     const own = [(await linesOf(pair.far())).find((one) => one.id === far)!.supervisors.map(String), (await linesOf(pair.home)).find((one) => one.id === far)!.supervisors.map(String)]
     const hosting = ((await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far })).body as { supervised: boolean }).supervised
-    const put = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "shelf.put", input: { item: "jam" } })).body
+    const judged = await judgedTwice(pair, 0)
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     await pair.stop()
     expect([own, hosting]).toEqual([[["safety"], ["safety"]], true])
-    expect(whyOfBody(put).split("\n")[0]).toBe(`safety refused shelf.put: No reviewer could be started, so the call is refused: starting a Tendy under ${name} is not built for a Tendy on another machine: ${name} runs on devbox`)
-    expect(launches).toEqual([0, 1])
+    expect([judged.reviewer.machine, judged.reviewer.parent, judged.reviewer.helping, launches]).toEqual(["local", far, "safety", [1, 1]])
+    expect(judged.briefed).toEqual([true, true])
+    expect(judged.heard).toEqual([{ kind: "done", done: { items: ["jam"] } }, "safety refused shelf.put: Pickles go in the pantry."])
+    expect(pair.reports).toEqual([])
   })
 
-  test("Safety picked on the Builder on devbox itself would start its reviewer under a Tendy on another machine, which is not built: the Builder's call is refused naming it and devbox, and no reviewer starts", async () => {
+  test("Safety picked on the Builder on devbox itself starts its reviewer on Home's machine under that Builder; the reviewer reads its brief, and the Builder hears the verdict, allowed once and refused once", async () => {
     const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
-    const home = await homeOf(pair.home)
-    const far = await briefedOn(pair, home, "Stock the devbox shelf.")
-    const name = await nameOn(pair.home, far)
-    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: far, supervisors: ["safety"] })
-    await until(async () => (await linesOf(pair.home)).find((one) => one.id === far)?.supervisors.map(String) ?? [], (seen) => seen.includes("safety"))
-    const put = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "shelf.put", input: { item: "jam" } })).body
+    const far = await pickedOnItself(pair)
+    const judged = await judgedTwice(pair, 0)
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     await pair.stop()
-    expect(whyOfBody(put).split("\n")[0]).toBe(`safety refused shelf.put: No reviewer could be started, so the call is refused: starting a Tendy under ${name} is not built for a Tendy on another machine: ${name} runs on devbox`)
-    expect(launches).toEqual([0, 1])
+    expect([judged.reviewer.machine, judged.reviewer.parent, judged.reviewer.helping, launches]).toEqual(["local", far, "safety", [1, 1]])
+    expect(judged.briefed).toEqual([true, true])
+    expect(judged.heard).toEqual([{ kind: "done", done: { items: ["jam"] } }, "safety refused shelf.put: Pickles go in the pantry."])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("that Builder ended through Home ends its reviewer at Home too, and nothing is reported", async () => {
+    const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const far = await pickedOnItself(pair)
+    const judged = await judgedTwice(pair, 0)
+    const ended = (await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "the shelf is stocked" })).body
+    const left = await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === judged.reviewer.id))
+    const reviewerSays = (await rpc(pair.home, "tendies.say", pair.home.app, { tendy: judged.reviewer.id, words: "still there?" })).body
+    await pair.stop()
+    expect([kindOfBody(ended), left.map((one) => one.id), kindOfBody(reviewerSays)]).toEqual(["done", [rootOf(left)], "refused gone"])
+    expect(pair.reports).toEqual([])
+  })
+})
+
+const rootOf = (lines: readonly TendyLine[]): TendyId => lines.find((one) => one.parent === null)!.id
+
+const pickedOnItself = async (pair: Pair): Promise<TendyId> => {
+  const home = await homeOf(pair.home)
+  const far = await briefedOn(pair, home, "Stock the devbox shelf.")
+  await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: far, supervisors: ["safety"] })
+  await until(async () => (await linesOf(pair.home)).find((one) => one.id === far)?.supervisors.map(String) ?? [], (seen) => seen.includes("safety"))
+  return far
+}
+
+const reachPair = (): Promise<Pair> => reachCode().then((code) => linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO))
+
+const startedUnder = async (pair: Pair, token: string, key: string, brief: string): Promise<Answer> => (await rpc(pair.far(), "tools.call", token, { call: "reach.once", input: { key, role: "builder", brief } })).body as unknown as Answer
+
+describe("a Tendy on devbox starts and ends Tendies under it", () => {
+  test("a Builder on devbox starts a Builder under itself through its own token: devbox's program launches it and Home's does not, Home lists it under its starter on devbox, its brief reaches it as mail from its starter, and the same key again starts nothing more", async () => {
+    const pair = await reachPair()
+    const { far, token } = await farBuilder(pair)
+    const first = await startedUnder(pair, token, "second-shelf", "Stock the second shelf.")
+    const child = startedBy(first)!
+    const again = await startedUnder(pair, token, "second-shelf", "Stock the second shelf.")
+    const listed = (await listedOn(pair.home, child)).find((one) => one.id === child)!
+    const rows = await until(() => rowsOf(pair.home, child), (seen) => seen.length > 0)
+    const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
+    await pair.stop()
+    expect([first.kind, startedBy(again), launches]).toEqual(["done", child, [0, 2]])
+    expect([listed.parent, listed.machine]).toEqual([far, "devbox"])
+    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: far }, words: "Stock the second shelf." }])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("the starter ends it from a tool; another Builder on devbox that did not start it is refused in today's words, and it stays", async () => {
+    const pair = await reachPair()
+    const { home, far, token } = await farBuilder(pair)
+    await listedOn(pair.home, await startOn(pair.home, home, "devbox"))
+    const child = startedBy(await startedUnder(pair, token, "second-shelf", "Stock the second shelf."))!
+    const name = await listedOn(pair.home, child).then((lines) => lines.find((one) => one.id === child)!.name)
+    const byOther = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 1), { call: "reach.end", input: { tendy: child } })).body
+    const stayed = (await linesOf(pair.home)).some((one) => one.id === child)
+    const byStarter = (await rpc(pair.far(), "tools.call", token, { call: "reach.end", input: { tendy: child } })).body
+    const left = await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === child))
+    await pair.stop()
+    expect([kindOfBody(byOther), whyOfBody(byOther), stayed]).toEqual(["refused denied", `${name} may be ended by the person or by the Tendy that started it`, true])
+    expect([byStarter, left.some((one) => one.id === far)]).toEqual([{ kind: "done", done: { ended: child } }, true])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a Builder on devbox with a Tendy under it is not ended through Home, in the words devbox gives", async () => {
+    const pair = await reachPair()
+    const { far, token } = await farBuilder(pair)
+    const child = startedBy(await startedUnder(pair, token, "second-shelf", ""))!
+    await listedOn(pair.home, child)
+    const [farName, childName] = [await nameOn(pair.home, far), await nameOn(pair.home, child)]
+    const ended = (await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })).body
+    await pair.stop()
+    expect([kindOfBody(ended), whyOfBody(ended)]).toEqual(["refused invalid", `${farName} has Tendies under it that have not ended: ${childName}`])
+  })
+
+  test("with devbox's daemon gone, a start through Home under the Builder on devbox is refused in the machine's words naming devbox and the procedure, and nothing starts on Home's machine", async () => {
+    const pair = await linkedPair()
+    const { far } = await farBuilder(pair)
+    await pair.stopFar()
+    await until(async () => (await rpc(pair.home, "machines.links", pair.home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
+    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "builder", parent: far, brief: "", machine: "devbox" })).body as unknown as Answer
+    const launches = pair.home.program.launches().length
+    await pair.home.stop()
+    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, answer.kind === "refused" ? answer.refusal.why : "", launches]).toEqual(["machine", "the link to devbox is down, so tendies.startFromHome got no answer", 0])
   })
 })
 
@@ -3228,7 +3289,232 @@ export default defineRole({
   }, 30_000)
 })
 
-const HAND_TOOL = `import { defineTool } from "tend"
+describe("Home runs the listeners of a Tendy on devbox", () => {
+  type Mark = { readonly who: string; readonly at: number }
+
+  const MINUTE_MS = 60_000
+  const STEP_MS = 1000
+  const BOARD_TOOL = resolve(import.meta.dir, "../../../tools/board/index.ts")
+  const BROKEN = "Your role's listener breaker.break crashed: breaker.break crashed: the shelf is gone"
+
+  const MARK_TOOL = `import { defineTool, done, type Json } from "tend"
+
+export default defineTool({
+  id: "mark",
+  settings: [],
+  secrets: [],
+  actions: {
+    here: {
+      says: "Marks who looked and when.",
+      input: {},
+      onlyReads: false,
+      call: async (tend) => {
+        const who = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind
+        const at = tend.world.clock.now()
+        await tend.store.update("marks", (kept) => [...((kept ?? []) as Json[]), { who, at }])
+        return done("marked", at)
+      },
+    },
+  },
+  listens: [
+    {
+      id: "beat",
+      every: 60000,
+      when: async () => true,
+      then: async (tend) => {
+        const who = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind
+        const at = tend.world.clock.now()
+        await tend.store.update("beats", (kept) => [...((kept ?? []) as Json[]), { who, at }])
+        return { kind: "settled" }
+      },
+    },
+  ],
+  publishes: {
+    marks: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("marks")) ?? [] },
+    beats: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("beats")) ?? [] },
+  },
+  ended: async () => {},
+})
+`
+
+  const roleOf = (id: string, tools: readonly string[], listens: string): string => `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "${id}",
+  tools: ${JSON.stringify(tools)},
+  listens: ${listens},
+  supervises: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "garden",
+  helpers: [],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+`
+
+  const WATCH = `[{ id: "watch", every: 60000, when: async () => true, then: async (tend) => { await tend.call("mark.here", {}); await tend.call("board.page", { region: "canvas", page: "watch", markdown: "looked" }); return { kind: "settled" } } }]`
+
+  const BREAK = `[{ id: "break", every: 60000, when: async () => true, then: async () => { throw new Error("the shelf is gone") } }]`
+
+  const farCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/tools/mark.ts`, MARK_TOOL)
+    await cp(BOARD_TOOL, `${code}/tools/board.ts`)
+    await writeFile(`${code}/roles/watcher.ts`, roleOf("watcher", ["mark.here", "board.page"], WATCH))
+    await writeFile(`${code}/roles/breaker.ts`, roleOf("breaker", [], BREAK))
+    await writeFile(`${code}/roles/drummer.ts`, roleOf("drummer", ["mark.here"], "[]"))
+    return code
+  }
+
+  const clockedPair = async (code: string, clock: ManualClock): Promise<Pair> => {
+    const homeUnder = await scratch()
+    const farUnder = await scratch()
+    const reports: string[] = []
+    const build = (under: string): Build => realBuild(`${under}/builds`, SDK)
+    let farDaemon: Daemon | null = null
+    const pipe: Pipe = {
+      open: (machine, lane, signal) => socketPipe(`${farUnder}/link.sock`).open(machine, lane, signal),
+      run: async (_machine, script) => {
+        const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
+        if (handed !== null && farDaemon === null) farDaemon = await daemonOf(await composedWith(code, build, FAKE_REPO, linkedAs(handed, () => {}), farUnder, reports), farUnder)
+        return { kind: "ran", output: DONE_OUTPUT }
+      },
+    }
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const told: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
+    const composed = await compose({ world, runtime, program, helper: HELPER, build: build(homeUnder), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: fakeRepo(), worktrees: `${homeUnder}/worktrees`, holder: HOLDER, machine: told, under: homeUnder, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+    const home = await daemonOf({ runtime, composed, program }, homeUnder)
+    await rpc(home, "settings.write", home.app, { tendy: await homeOf(home), id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
+    await until(
+      async () => {
+        clock.advance(10)
+        return (await rpc(home, "machines.links", home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[]
+      },
+      (seen) => seen[0]?.link.kind === "connected",
+    )
+    const stopFar = async (): Promise<void> => {
+      await farDaemon?.stop()
+    }
+    return {
+      home,
+      far: () => {
+        if (farDaemon === null) throw new Error("devbox was never started")
+        return farDaemon
+      },
+      reports,
+      stopFar,
+      stop: async () => {
+        await home.stop()
+        await stopFar()
+      },
+    }
+  }
+
+  const startFar = async (pair: Pair, role: string): Promise<TendyId> => {
+    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role, parent: await homeOf(pair.home), brief: "", machine: "devbox" })).body as unknown as Answer
+    const started = startedBy(answer)
+    if (started === null) throw new Error(JSON.stringify(answer))
+    await listedOn(pair.home, started)
+    return started
+  }
+
+  const publishedAs = async (daemon: Daemon, name: string): Promise<readonly Mark[]> => {
+    const published = (await rpc(daemon, "tools.published", daemon.app, {})).body as unknown as readonly { readonly name: string; readonly value: readonly Mark[] }[]
+    return published.find((one) => one.name === name)?.value ?? []
+  }
+
+  const stepped = async (daemon: Daemon, clock: ManualClock, name: string, holds: (marks: readonly Mark[]) => boolean, steps: number): Promise<readonly Mark[]> => {
+    let marks = await publishedAs(daemon, name)
+    for (let step = 0; step < steps && !holds(marks); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(5)
+      marks = await publishedAs(daemon, name)
+    }
+    return marks
+  }
+
+  const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < 20 * STEP_MS
+
+  const atsOf = (marks: readonly Mark[], who: string): readonly number[] => marks.filter((mark) => mark.who === who).map((mark) => mark.at)
+
+  const listenerPartsOf = (parts: readonly string[], tendy: TendyId): readonly string[] => parts.filter((part) => part.startsWith("listeners/") && part.includes(tendy))
+
+  test("a watcher on devbox is looked at by Home on its minute: its call runs at Home, its page shows in Home's data for it, and devbox keeps no look of its own", async () => {
+    const clock = manualClock(FAKE_START)
+    const pair = await clockedPair(await farCode(), clock)
+    const watcher = await startFar(pair, "watcher")
+    const started = clock.now()
+    const marks = await stepped(pair.home, clock, "mark.marks", (seen) => atsOf(seen, watcher).length >= 2, 200)
+    const { data } = await firstData(pair.home)
+    const page = (await rpc(pair.home, "boards.page", pair.home.app, { tendy: watcher, page: "watch" })).body
+    const parts = [await partsOf(pair.home), await partsOf(pair.far())]
+    const farPublished = (await rpc(pair.far(), "tools.published", pair.far().app, {})).body
+    const rows = await rowsOf(pair.far(), watcher)
+    await pair.stop()
+    expect(atsOf(marks, watcher).map((at) => onItsMinute(at, started))).toEqual([true, true])
+    expect(atsOf(marks, watcher)[1]! - atsOf(marks, watcher)[0]!).toBe(MINUTE_MS)
+    expect(data.pages as unknown as Json).toEqual([{ tendy: watcher, page: "watch", format: "markdown", revision: 1 }])
+    expect(page).toEqual({ revision: 1, body: { kind: "markdown", markdown: "looked" } })
+    expect(parts.map((held) => listenerPartsOf(held, watcher))).toEqual([[partKey(["listeners", "roles", watcher, "watcher", "watch"]), partKey(["listeners", "tools", watcher, "mark", "beat"])], []])
+    expect([farPublished, rows.filter((row) => row.kind === "person" || row.kind === "mail")]).toEqual([[], []])
+    expect(pair.reports).toEqual([])
+  }, 30_000)
+
+  test("a drummer on devbox whose role picks the mark tool gets the tool's listener at Home, as itself, on its own minute", async () => {
+    const clock = manualClock(FAKE_START)
+    const pair = await clockedPair(await farCode(), clock)
+    const drummer = await startFar(pair, "drummer")
+    const started = clock.now()
+    const beats = await stepped(pair.home, clock, "mark.beats", (seen) => atsOf(seen, drummer).length >= 1, 120)
+    await pair.stop()
+    expect(atsOf(beats, drummer).map((at) => onItsMinute(at, started))).toEqual([true])
+  }, 30_000)
+
+  test("a look that fails is told to the breaker on devbox once, in its conversation there", async () => {
+    const clock = manualClock(FAKE_START)
+    const pair = await clockedPair(await farCode(), clock)
+    const breaker = await startFar(pair, "breaker")
+    const name = await nameOn(pair.home, breaker)
+    for (let step = 0; step < 150; step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(5)
+    }
+    const told = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(BROKEN)))
+    const rows = await rowsOf(pair.far(), breaker)
+    await pair.stop()
+    expect(told.filter((text) => text.includes(BROKEN))).toEqual([`Mail from Tend:\n\n${BROKEN}`])
+    expect(rows.filter((row) => row.kind === "mail")).toHaveLength(1)
+    expect(pair.reports).toEqual([`the listener breaker.break looking as ${name} crashed: breaker.break crashed: the shelf is gone`, `the listener breaker.break looking as ${name} crashed: breaker.break crashed: the shelf is gone`])
+  }, 30_000)
+
+  test("with the link cut, a watcher on devbox stays on Home's list and Home goes on looking; a breaker's failure that cannot be told is reported once by its name", async () => {
+    const clock = manualClock(FAKE_START)
+    const pair = await clockedPair(await farCode(), clock)
+    const watcher = await startFar(pair, "watcher")
+    const breaker = await startFar(pair, "breaker")
+    const breakerName = await nameOn(pair.home, breaker)
+    await pair.stopFar()
+    await until(async () => (await rpc(pair.home, "machines.links", pair.home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
+    const cutAt = clock.now()
+    const marks = await stepped(pair.home, clock, "mark.marks", (seen) => atsOf(seen, watcher).filter((at) => at > cutAt).length >= 3, 260)
+    const listed = (await linesOf(pair.home)).map((one) => one.id)
+    const untold = pair.reports.filter((line) => line.includes("was not told"))
+    const crashes = pair.reports.filter((line) => line.includes("crashed: breaker.break crashed"))
+    await pair.home.stop()
+    expect(atsOf(marks, watcher).filter((at) => at > cutAt)).toHaveLength(3)
+    expect([listed.includes(watcher), listed.includes(breaker)]).toEqual([true, true])
+    expect(crashes.length).toBeGreaterThanOrEqual(3)
+    expect(untold).toEqual([`the listener breaker.break looking as ${breakerName} failed and its Tendy was not told: devbox did not take the mail for ${breaker}: no connection to devbox could be opened`])
+    expect(pair.reports.filter((line) => !line.includes("breaker.break"))).toEqual([])
+  }, 60_000)
+})
+
+const HAND_TOOL =`import { defineTool } from "tend"
 
 export default defineTool({
   id: "hand",

@@ -2,9 +2,10 @@ import {
   answer as answerCodec,
   closest,
   decodeWith,
-  machineFaultWords,
+  hand,
   PROCEDURES,
   struct,
+  TendyId,
   tendyStart,
   text,
   union,
@@ -15,11 +16,8 @@ import {
   type Hand,
   type InputOf,
   type Json,
-  type MachineFault,
-  type MachineReason,
   type ProcedureName,
   type Refusal,
-  type TendyId,
   type TendyStart,
 } from "../../../../packages/protocol/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -57,9 +55,20 @@ export type Verbs = { readonly [N in TendyVerb]: Verb<N> }
 
 export const FAR_START = "tendies.startFromHome"
 
-export type FarStart = { readonly start: TendyStart; readonly place: Place }
+export type FarStart = { readonly start: TendyStart; readonly place: Place; readonly by: Hand }
 
-export const farStart = struct<FarStart>({ start: tendyStart, place })
+export const farStart = struct<FarStart>({ start: tendyStart, place, by: hand })
+
+export const FAR_END = "tendies.endFromHome"
+
+export type FarEnd = { readonly tendy: TendyId; readonly why: string; readonly by: Hand }
+
+const farEnd = struct<FarEnd>({ tendy: TendyId, why: text, by: hand })
+
+export type FromHome = {
+  startFromHome(start: TendyStart, by: Hand, place: Place): Promise<Answer>
+  end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
+}
 
 export type Host = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "ended"; readonly machine: MachineId; readonly name: string }
 
@@ -76,6 +85,8 @@ export type RouterOptions = {
 
 export type Router = {
   start(here: (start: TendyStart, by: Hand) => Promise<Answer>): Handler
+  startAway(to: MachineId, start: TendyStart, by: Hand, signal: AbortSignal): Promise<Answer>
+  endAway(to: MachineId, tendy: TendyId, by: Hand, why: string, signal: AbortSignal): Promise<Answer>
   verbs(verbs: Verbs): readonly Handler[]
 }
 
@@ -109,6 +120,17 @@ export const byHost = (options: RouterOptions): Router => {
       return sent.kind === "answered" ? sent.value : refusedAs(name, sent.refusal)
     })
 
+  const answered = async (to: MachineId, name: string, input: FarStart | FarEnd, by: Hand, signal: AbortSignal): Promise<Answer> => {
+    const sent = await forwarded(to, name, input as unknown as Json, by, signal, answerCodec)
+    return sent.kind === "answered" ? sent.value : { kind: "refused", refusal: sent.refusal }
+  }
+
+  const startAway = async (to: MachineId, start: TendyStart, by: Hand, signal: AbortSignal): Promise<Answer> => {
+    const ready = prepare(start)
+    if (ready.kind === "refused") return { kind: "refused", refusal: ready.refusal }
+    return answered(to, FAR_START, { start, place: ready.place, by }, by, signal)
+  }
+
   return {
     start: (here) =>
       reading("tendies.start", "app", async (input, _as, signal) => {
@@ -117,12 +139,10 @@ export const byHost = (options: RouterOptions): Router => {
         if (link(to) === null) {
           return { kind: "read", answer: refused({ kind: "unknown", closest: closest(input.machine, [machine, ...linked()]) }, `Tend links no machine ${input.machine}, so no Tendy is started there`) }
         }
-        const ready = prepare(input)
-        if (ready.kind === "refused") return { kind: "read", answer: { kind: "refused", refusal: ready.refusal } as Answer }
-        const sent = await forwarded(to, FAR_START, { start: input, place: ready.place } satisfies FarStart as unknown as Json, PERSON, signal, answerCodec)
-        const answer: Answer = sent.kind === "answered" ? sent.value : { kind: "refused", refusal: sent.refusal }
-        return { kind: "read", answer }
+        return { kind: "read", answer: await startAway(to, input, PERSON, signal) }
       }),
+    startAway,
+    endAway: (to, tendy, by, why, signal) => answered(to, FAR_END, { tendy, why, by }, by, signal),
     verbs: (verbs) => TENDY_VERBS.map((name) => routed(name, verbs[name] as Verb<typeof name>)),
   }
 }
@@ -135,11 +155,14 @@ const served = async <N extends TendyVerb>(name: N, verb: Verb<N>, by: Hand, inp
   return { kind: "answered", value: (await verb(read.value, by, signal)) as unknown as Json }
 }
 
-export const overLink = (verbs: Verbs, startFromHome: (start: TendyStart, by: Hand, place: Place) => Promise<Answer>): Readonly<Record<string, Procedure>> => ({
+const fromHomeAs = <C>(name: string, decoder: Decoder<C>, act: (call: C) => Promise<Answer>): Procedure => async (_by, input) => {
+  const read = decodeWith(decoder, input)
+  if (read.kind === "refused") return { kind: "failed", why: `${name} was sent something it does not read: ${read.why}` }
+  return { kind: "answered", value: (await act(read.value)) as unknown as Json }
+}
+
+export const overLink = (verbs: Verbs, fromHome: FromHome): Readonly<Record<string, Procedure>> => ({
   ...Object.fromEntries(TENDY_VERBS.map((name) => [name, (by: Hand, input: Json, signal: AbortSignal) => served(name, verbs[name] as Verb<typeof name>, by, input, signal)])),
-  [FAR_START]: async (by, input) => {
-    const read = decodeWith(farStart, input)
-    if (read.kind === "refused") return { kind: "failed", why: `${FAR_START} was sent something it does not read: ${read.why}` }
-    return { kind: "answered", value: (await startFromHome(read.value.start, by, read.value.place)) as unknown as Json }
-  },
+  [FAR_START]: fromHomeAs(FAR_START, farStart, (call) => fromHome.startFromHome(call.start, call.by, call.place)),
+  [FAR_END]: fromHomeAs(FAR_END, farEnd, (call) => fromHome.end(call.tendy, call.by, call.why)),
 })
