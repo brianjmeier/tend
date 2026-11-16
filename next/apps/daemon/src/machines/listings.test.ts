@@ -42,7 +42,7 @@ const tendy = (id: string, parent: string | null, machine: string = devbox): Ten
 
 type Far = { listed: readonly Tendy[]; serving: boolean; readonly asked: Hand[]; readonly moved: Pulse }
 
-type Bench = { readonly clock: ManualClock; readonly far: Far; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly touches: () => number; listings: Listings }
+type Bench = { readonly clock: ManualClock; readonly far: Far; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly stopping: AbortController; readonly touches: () => number; listings: Listings }
 
 const writerOn = async (world: ReturnType<typeof fakeWorld>["world"]): Promise<Writer> => {
   const opened = await openWriter(world, "/home/state", "the listings test", [])
@@ -67,8 +67,9 @@ const bench = async (): Promise<Bench> => {
   const writer = await writerOn(fakeWorld(FAKE_START).world)
   let touches = 0
   const near = link(devbox, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
-  const made = listings({ writer, clock, report, touched: () => { touches += 1 } })
-  return { clock, far, writer, link: near, life, touches: () => touches, listings: made }
+  const stopping = new AbortController()
+  const made = listings({ writer, clock, report, touched: () => { touches += 1 }, stopping: stopping.signal })
+  return { clock, far, writer, link: near, life, stopping, touches: () => touches, listings: made }
 }
 
 const ids = (listed: Listings): readonly string[] => listed.tendies().map((one) => String(one.id))
@@ -84,6 +85,20 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.moved.touch()
     await settle()
     expect([first, ids(b.listings), b.far.asked.every((by) => by.kind === "machine" && by.machine === home), b.touches()]).toEqual([["t-far-home", "t-a"], ["t-far-home", "t-a", "t-b"], true, 2])
+    b.life.abort()
+  })
+
+  test("a listing that arrives once the daemon is stopping, its state document already closed, is not kept and nothing is reported", async () => {
+    const b = await bench()
+    b.far.listed = [tendy("t-a", "t-home")]
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.stopping.abort()
+    await b.writer.close()
+    b.far.listed = [tendy("t-a", "t-home"), tendy("t-b", "t-home")]
+    b.far.moved.touch()
+    await settle()
+    expect([ids(b.listings), b.touches()]).toEqual([["t-a"], 1])
     b.life.abort()
   })
 
@@ -144,12 +159,12 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {} })
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
     const kept = ids(again)
     await again.keepOnly([devbox])
     const stillKept = ids(again)
     await again.keepOnly([])
-    const afterRestart = listings({ writer: b.writer, clock: b.clock, report, touched: () => {} })
+    const afterRestart = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
     expect([kept, stillKept, ids(again), ids(afterRestart)]).toEqual([["t-a"], ["t-a"], [], []])
   })
 })

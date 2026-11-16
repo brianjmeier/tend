@@ -216,7 +216,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const changes = pulse()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const farListings = listings({ writer, clock: world.clock, report, touched: changes.touch })
+  const farListings = listings({ writer, clock: world.clock, report, touched: changes.touch, stopping: unrouting.signal })
   const farEntries = (): readonly RosterEntry[] => farListings.tendies().map(entryOf)
   const local: TendyCalls = {
     call: (tendy, call, signal) => running.call(tendy, call.call, call.input, signal),

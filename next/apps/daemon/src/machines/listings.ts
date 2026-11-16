@@ -29,6 +29,7 @@ export type ListingsOptions = {
   readonly clock: Timers
   readonly report: Report
   readonly touched: () => void
+  readonly stopping: AbortSignal
 }
 
 type Kept = { readonly machine: string; readonly tendies: readonly Tendy[] }
@@ -61,7 +62,7 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
 const HOME_READS: Hand = { kind: "tend" }
 
 export const listings = (options: ListingsOptions): Listings => {
-  const { writer, clock, report, touched } = options
+  const { writer, clock, report, touched, stopping } = options
   const held = new Map<MachineId, readonly Tendy[]>()
   const ended = new Map<TendyId, FarEnded>()
 
@@ -93,7 +94,8 @@ export const listings = (options: ListingsOptions): Listings => {
     return true
   }
 
-  const follow = (machine: MachineId, link: Link, signal: AbortSignal): void => {
+  const follow = (machine: MachineId, link: Link, linked: AbortSignal): void => {
+    const signal = AbortSignal.any([linked, stopping])
     let wanted = false
     let reading = false
     let waiting: AbortController | null = null
