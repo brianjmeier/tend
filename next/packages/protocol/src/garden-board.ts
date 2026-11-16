@@ -53,8 +53,10 @@ export const withProposal = (
   catalogue: SourceCatalogue,
 ): Changed => {
   if (board.proposals.length >= PROPOSALS_PER_BOARD) return refused(`The board already holds ${PROPOSALS_PER_BOARD} waiting proposals, the most it takes. Drop or lock some first.`)
-  const outcome = editTemplate(pendingOf(board, catalogue).template, edit, catalogue)
+  const waiting = pendingOf(board, catalogue).template
+  const outcome = editTemplate(waiting, edit, catalogue)
   if (outcome.kind === "refused") return refused(`The proposal does not apply: ${outcome.reasons.join(" ")}`)
+  if (JSON.stringify(outcome.template) === JSON.stringify(waiting)) return refused(`The proposal changes nothing: the board already shows "${regionOf(outcome.edit)}" that way.`)
   return { kind: "board", board: { ...board, proposals: [...board.proposals, { id: made.id, edit: outcome.edit, by: made.by, at: made.at }] } }
 }
 

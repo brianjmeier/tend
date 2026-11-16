@@ -49,6 +49,13 @@ describe("proposing", () => {
     expect(refusalOf(withProposal(board, edit, { id: "next", by: PERSON, at: AT }, CORE_SOURCES))).toBe(refusal)
   })
 
+  test("a proposal that would leave the board as it already is, with what is waiting, is refused naming the region", () => {
+    const board = proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), PERSON]])
+    expect(refusalOf(withProposal(board, moveTo(7), { id: "p3", by: LEAD, at: AT }, CORE_SOURCES))).toBe('The proposal changes nothing: the board already shows "widget" that way.')
+    expect(boardOf(withProposal(board, moveTo(1), { id: "p3", by: LEAD, at: AT }, CORE_SOURCES)).proposals).toHaveLength(3)
+    expect(boardOf(withProposal(board, { kind: "remove", region: "widget" }, { id: "p3", by: LEAD, at: AT }, CORE_SOURCES)).proposals).toHaveLength(3)
+  })
+
   test("a board holds 24 waiting proposals and refuses the next", () => {
     const full = proposedAll([["p0", ADD, LEAD], ...Array.from({ length: 23 }, (_, index) => [`p${index + 1}`, moveTo(index % 2 === 0 ? 7 : 1), LEAD] as const)])
     expect(full.proposals).toHaveLength(24)
