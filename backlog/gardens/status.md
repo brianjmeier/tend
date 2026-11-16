@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 14:40. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 15:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 2,909 pass outside the app,
+- **Tests:** run on what is committed: 2,869 pass outside the app,
   three full runs in a row; 530 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
@@ -23,10 +23,16 @@ built, and most of boot.
     asked. The two list and mail each other, and the starter can end
     what it started. Home's Tendy has nothing to stand beside and is
     told so. The second acceptance scenario now starts its Reviewer
-    beside the Builder. One case is left wrong on purpose and held by
-    a test: a Builder on another machine that starts one beside itself
-    gets it on Home's machine. That belongs to the second machine's
-    rebuild.
+    beside the Builder.
+  - A Tendy's start runs on its starter's machine. A Builder on
+    another machine that started one beside itself got a program
+    launched on Home's machine; the security review of the commit
+    flagged it and one line fixed it. Proven on two daemons.
+  - Handing work to a role is out of core: the call, the tool's
+    action, the daemon's waiting queue and the lookup of who wears a
+    role are deleted, with nothing in their place (43 tests went with
+    them). A letter addressed to a role's name is still refused, now
+    in words that say to mail a Tendy by its name.
   - A page's words are no longer sent in every update. The update
     names the page; the app reads its words when the board is open and
     again when the Tendy redraws it. An update naming a
@@ -181,9 +187,11 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** a builder taking the handing of work to a role,
-  and its waiting queue, out of core. It needs none of the open
-  answers.
+- **Running now:** a builder on a Tendy writing a listener for itself
+  while it runs. The code an agent writes runs in the old app's
+  isolate, copied on purpose: a child process with nothing in reach
+  but a bridge of named calls, each judged as that Tendy's own. It
+  needs none of the open answers.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -388,7 +396,6 @@ Not built yet, from both sets of decisions:
 - A listener or a Tendy changing that Tendy's own role.
 - A result a Tendy leaves and a listener reads.
 - A listener keeping what it knows per Tendy.
-- Handing work to a role taken out of core.
 - The review loop built from these, with a Reviewer role.
 - You naming a garden when you start it, and a Tendy proposing a name.
 
@@ -425,12 +432,12 @@ Not built yet, from both sets of decisions:
   Tendy it starts beside itself, which stands outside that garden.
   Home's Safety still covers it and the start itself is judged. I
   added nothing for it: Safety in every role removes picks on gardens.
-
-- A waiting hand-off whose letter is refused is dropped and its hander
-  told, not kept and tried again.
-- A garden holds at most 100 hand-offs waiting for a role nobody wears.
-- With two Tendies wearing the role in a garden, the first on the list
-  gets the work.
+- A Tendy's state can still read "done, handed to" on the wire and in
+  the app, though nothing writes it. I left it until a Tendy can leave
+  a result, which decides what "done" means.
+- The code of a listener a Tendy writes reaches only `call`, `mail`
+  and its own store. Anything more it does through a tool its role
+  picks.
 - Dropping a proposed region also drops the later proposals that move or
   remove it (they had no row left to drop them from).
 - A Tendy's brief is sent as its first words when it starts.
@@ -591,7 +598,6 @@ part built, `[ ]` is not started.
 - [x] Role listeners, once per Tendy wearing the role
 - [x] A tool's listeners run for each Tendy whose role picks the tool,
       not in Home
-- [x] `tend.handOff`: work handed to a role, kept while nobody wears it
 - [~] The PR roles: the Fixer role is built (no listener, nothing
       starts it); the Reviewer is not built
 - [x] A Tendy starts another beside itself, in the garden it stands in
@@ -599,7 +605,7 @@ part built, `[ ]` is not started.
 - [ ] A listener or a Tendy changes that Tendy's own role
 - [ ] A result a Tendy leaves and a listener reads
 - [ ] A listener keeps what it knows per Tendy
-- [ ] `tend.handOff` and its waiting queue leave core
+- [x] Handing work to a role and its waiting queue are out of core
 - [ ] The review loop built from messages, listeners, roles and results
 - [ ] You name a garden when you start it; a Tendy proposes a name
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
