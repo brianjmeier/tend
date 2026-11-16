@@ -169,8 +169,12 @@ built, and most of boot.
   Tendies, how machines fit, and where Safety sits (four "Decided on
   16 November" sections). The first two fit what is built on one
   machine. The third does not fit what is built for a second machine.
-  The fourth changes how Safety is built on every machine. Nothing is
-  being built until the open questions below are answered.
+  The fourth changes how Safety is built on every machine. Nothing for
+  a second machine or for Safety is built until the open questions
+  below are answered.
+- **Running now:** a builder on the first one-machine slice from those
+  decisions, a Tendy starting another beside itself. It needs none of
+  the open answers.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
