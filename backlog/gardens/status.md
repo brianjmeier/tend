@@ -1,19 +1,19 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 03:35. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 03:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
 ## Where it stands
 
 Steps 0, 1 and 2 are built except the parts listed under "Waiting on
-you". Step 3 is more than half built. Step 4 has not started.
+you". Step 3 is more than half built. Step 4 has begun: comments are built.
 
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,613 pass outside the app, three runs in a row; 0 fail;
-  the four checks are clean. The app, the view and the client: 451
+- **Tests:** 2,615 pass outside the app, three runs in a row; 0 fail;
+  the four checks are clean. The app, the view and the client: 501
   pass, three runs in a row.
 - **Landed since the last update:** Home runs the tool calls of a Tendy
   on another machine. That machine's daemon checks the Tendy's
@@ -46,13 +46,16 @@ you". Step 3 is more than half built. Step 4 has not started.
   can look on a schedule at the Tendies it covers. That was the last
   contract case the daemon left out; it now keeps every suite but the
   one that waits on listeners a Tendy writes itself.
-  And comments on a board's pages, the daemon's side: your comments
-  reach the page's Tendy as one letter, it reads, replies, resolves and
-  reopens with its board tool, and the page's data carries the threads.
-  Nothing on the page shows them yet.
-- **Running now:** one builder, on the page's side of comments (the
-  Comment mode, drafts and one Send, pins, threads). Built on the leans
-  in decisions 16 to 20.
+  And comments on a board's pages, both sides. On a page a Tendy drew
+  you turn on Comment, press a paragraph, a heading or a list (or "The
+  page as a whole"), write, and the comment waits as "Not sent" until
+  one Send puts them all in one letter to that page's Tendy. The Tendy
+  reads, replies, resolves and reopens with its board tool; you read
+  its reply under the block, reply, resolve and reopen there. When the
+  Tendy redraws the page a thread follows its words, and says so when
+  the words are gone. Walked on a real page against a throwaway daemon.
+  Built on the leans in decisions 16 to 20.
+- **Running now:** nothing.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -128,12 +131,11 @@ None stops the work in progress. Each has a lean I am building on.
 16. **Comments on an html page: on its elements, or only on the page as
     a whole?** The new page shows a Tendy's html in a frame that runs no
     script, so the page cannot tell which element you pressed. The old
-    page ran a small script inside the frame for that. Lean, being
-    built: a markdown page takes comments on its elements; an html page
+    page ran a small script inside the frame for that. Lean, built: a markdown page takes comments on its elements; an html page
     takes them on the page as a whole. The other ways: let the app read
     inside the frame (the frame then shares the app's origin, with "no
     scripts" as the only wall), or bring the script back.
-17. **Where a comment you have not sent yet lives.** Lean, being built:
+17. **Where a comment you have not sent yet lives.** Lean, built:
     in the page only, as the rewrite plan says, so a reload loses an
     unsent draft and the Mac and the phone do not share one. The old
     daemon kept drafts. Blocks nothing; changes what the app slice
@@ -149,7 +151,7 @@ None stops the work in progress. Each has a lean I am building on.
     yes, shown to the reviewer as "comment on page X". Built for now as
     no: a comment never counts until you rule.
 20. **May a Tendy resolve your comment threads?** The old tree let the
-    agent resolve. Lean, being built: yes, the page's own Tendy and you,
+    agent resolve. Lean, built: yes, the page's own Tendy and you,
     and either can reopen.
 
 ## Ruled on 15 November, to build
@@ -198,6 +200,17 @@ None stops the work in progress. Each has a lean I am building on.
   go through Home it uses that machine's copy of a tool's store.
 - A Tendy's brief is sent as its first words when it starts.
 - The palette's Recent list lasts only while the page is open.
+- Comments: a letter of comments reaches the Tendy as mail from Tend
+  that says "The person left…", not as words in your own hand.
+- Comments: a comment is on a whole block (a paragraph, a heading, a
+  list, a quote, a code block, a table), with the words you selected
+  inside it as its quote; there is no pin on a single word.
+- Comments: composers and threads open in the flow under their block,
+  never floating over the page.
+- Comments: a Send that was refused is sent again with "Try again",
+  with the comments as they read then.
+- Comments: resolved threads leave the page and sit in one "Resolved"
+  fold under the region's heading.
 
 ---
 
@@ -287,7 +300,8 @@ part built, `[ ]` is not started.
       html in a locked frame, kept across a restart
 - [~] The canvas page's rough edges: headings now read by level; still
       open are page bodies sent in every data frame and the floating
-      Tendy over a long page's corner
+      Tendy over a long page's corner (it can now sit over a thread's
+      Reply and Resolve there)
 - [ ] A renderer for structured views and their presses (nothing draws
       one yet)
 - [x] Role listeners, once per Tendy wearing the role
@@ -313,9 +327,11 @@ part built, `[ ]` is not started.
 
 ### Step 4: comments, boot, and the real run
 
-- [~] Comments on a board's pages (threads, reply, resolve): the
-      daemon's and the Tendy's side is built; the page's side is being
-      built
+- [x] Comments on a board's pages (threads, reply, resolve), the
+      daemon's, the Tendy's and the page's side
+- [ ] Comments, what is left: marks on a page, comments on a far
+      Tendy's page, a proof in WebKit that a composer never scrolls the
+      page, and what decisions 18 and 19 rule
 - [ ] Boot, handover and diagnostics
 - [x] A far Tendy's call through Home, and two daemons in the harness
 - [ ] What needs a far Tendy's own machine from Home: push and squash,
