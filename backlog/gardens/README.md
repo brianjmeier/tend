@@ -281,6 +281,28 @@ that gets all cases covered."
 7. Handing work to a role is not a primitive: the call and its waiting
    queue leave core.
 
+## Machines, decided 2026-11-16
+
+"Home is not special in the modelling sense."
+
+1. Home is a role like any other, with tools that apply over its
+   garden. Its garden holds everything, so its tools reach everything.
+2. Safety is one of Home's tools. It starts when Home starts and
+   reviews every agent inside Home's garden, at any depth. "Safety runs
+   on Home" means only that.
+3. Any role can have tools that do other things over its own garden: a
+   Fixer's listen to checks, comments and conflicts; a Reviewer's are
+   told when a pull request changes.
+4. A tool runs on the daemon of the machine its owner runs on. Each
+   Tendy's tool calls are its own.
+5. What belongs to a Tendy lives on its machine.
+6. Crossing machines is seamless: everything one agent can do to
+   another is one interface, and the same works through the link when
+   the two are on different machines. "This is really important."
+7. Safety's reviewers run one per reviewed agent, started implicitly
+   beside it, on that agent's machine.
+8. No patches: "primitives should stay simple."
+
 ## Rulings on the look, 2026-11-11
 
 - Keep the crispness of the TypeScript app: one paper, hairlines, dense rows,

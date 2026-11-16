@@ -427,6 +427,16 @@ To build from both:
 9. Scenario 2 starts the Reviewer beside the Builder.
 10. `RoleInfo.base`, which nothing reads, goes.
 
+## Decided on 2026-11-16: machines
+
+The decisions are in `README.md`, "Machines". The code for a second
+machine was built to another design (one daemon, Home's, ran and kept
+everything for Tendies on the other) and does not fit them: every
+entry under "Open" and "as it stands" that speaks of a far Tendy, a
+linked daemon or Home's note describes that code, not the design. To
+build: one interface for what one Tendy does to another, with one
+implementation here and one over the link, designed before any code.
+
 ## Ruled on 2026-11-15
 
 Brian's answers to what "Open" held, in his words where quoted.
@@ -466,43 +476,6 @@ Brian's answers to what "Open" held, in his words where quoted.
   Tendy's own call, and what it finds goes to that Tendy alone. Each
   run is told which Tendy it is for; nothing is shared or deduplicated
   between Tendies.
-- **Home runs every Tendy's tool calls, wherever the Tendy runs.**
-  "choosing B!", with "I think home should be aware of everytendy, every
-  garden, regardless of where it runs" and Home "should also be able to
-  run on the devbox, that's important to note". A far Tendy's call is
-  passed to Home and Home runs it over the one copy of every tool's
-  state, under Home's settings and supervisors; its program and its
-  files stay on its machine; its tools are refused while the link is
-  down. Home is a daemon, not the Mac. Built on fakes on 16 November
-  (see "Home runs a far Tendy's calls" under step 3); two real machines
-  wait on the devbox run.
-  Mapped on 15 November. Today the link runs one way (Home dials and
-  calls; the far side only answers, and its one way up is a queue Home
-  pulls every 5 s), a Tendy's credential is known only to the daemon
-  that launched it, and the far daemon keeps its own tool stores, gate,
-  asks, boards, draws, settings and a Gardener of its own. The build
-  order that arms the second-machine scenario on fakes: the link
-  carries calls both ways; the far daemon checks a Tendy's credential
-  and passes `tools.call`, the program's tool list and `gate.judge` to
-  Home; Home runs them for a Tendy its listing places on that machine,
-  under Home's picks and settings; the harness composes a second
-  daemon. After that: `told`, `end`, `push` and `squash` reach the
-  Tendy's machine from Home, and listeners run for far Tendies.
-  Taken by the integrator: calls go both ways on the lanes that exist
-  (no polling); Home trusts the far daemon only to say which of its own
-  Tendies made a call, the bound mail already uses; while the link is
-  down the program keeps its tool list and every call says Home is
-  unreachable. The scenario's last line changes: a far Tendy's
-  credential never opens Home, so the proof is a `shelf.put` sent
-  through the far daemon and seen by a `shelf.peek` at Home.
-  Put to Brian on 15 November, each with a lean: where a far Tendy's
-  board and pages are kept (lean: at Home); which machine a Tendy
-  started by a far Tendy runs on (lean: its starter's); where Safety's
-  reviewer runs when it checks a far Tendy's call (lean: Home's
-  machine); which machine `tunnels` opens tunnels on (lean: the
-  person's); and how the app on the Mac reaches a Home on the devbox,
-  which is not built (lean: a forwarded socket, with Home starting the
-  Mac's daemon over ssh as it starts the devbox's today).
 - **Who proposes a board change.** "a Tendy proposes for its own board
   through a tool action, and you lock." Built on 16 November (see "A
   Tendy proposes a change to its own board" under step 3).
