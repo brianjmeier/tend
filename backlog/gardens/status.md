@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 18:52. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 19:47. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,11 +13,21 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,006 pass outside the app,
+- **Tests:** run on what is committed: 3,025 pass outside the app,
   three full runs in a row; 528 in the app, the view and the client
   (two tests went with the "done" state);
   the four checks clean.
 - **Landed since the last update:**
+  - The Fixer hears what its pull request owes. Its role's own
+    listener looks every two minutes and mails the Fixer one letter
+    with each debt it has not told yet: a failing check, a change
+    request, a thread waiting on the author, a conflict. A debt is
+    told once, also across a restart. A Tendy's pull request is the
+    one its own last result names by its link. Proven through the
+    daemon's socket with the real roles and GitHub stood in at the
+    network's edge: a Builder approved by its Reviewer becomes a Fixer
+    and is woken once when its checks fail. Nothing outside the Fixer
+    role changed.
   - The review loop, inside Tend, as the first workflow made only of
     the pieces: a result, a start beside, mail and a role change. It
     is the Builder role's own two listeners and a new Reviewer role;
@@ -253,10 +263,12 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** a builder on the Fixer's own listener: it reads
-  what the Fixer's pull request owes (a failing check, a review, a
-  thread waiting, a conflict) and wakes the Fixer once per new debt.
-  The pull request is the one the Tendy's own last result names.
+- **Running now:** no builder. I am checking a fix of my own, not
+  committed yet: a closed or merged pull request was not told apart
+  from an open one, because the read from GitHub never asked for its
+  state, so a merged pull request with a red check would still wake
+  its Fixer. The read now asks, and a closed or merged pull request
+  owes nothing.
 - **What the first workflow showed about the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
@@ -276,9 +288,9 @@ built, and most of boot.
 
 Gaps I see in the machines and Safety models, put to you in the
 thread. The first five block the design of the one interface between
-Tendies, and so the rebuild of the second machine. The sixth blocks
-moving Safety into every role. None blocks the garden and workflow
-work on one machine. Then one older question.
+Tendies, and so the rebuild of the second machine. The sixth is new,
+from the review loop. The seventh blocks moving Safety into every
+role. Then one older question.
 
 1. **What a Tendy may do outside its own garden.** A Reviewer started
    beside a Builder is not inside the Builder's garden, yet the
@@ -300,13 +312,20 @@ work on one machine. Then one older question.
 5. **The machine you sit at is not a Tendy.** A tunnel opens where you
    sit, but a Builder's tunnels tool runs where the Builder does. Lean:
    your machine is one more thing reached through the same interface.
-6. **What a supervising tool covers.** Safety on a Builder reviews that
+6. **What marks a draft ready after its review approves.** A draft
+   owes only a conflict with its base, so a Fixer on a draft is not
+   told of failing checks or comments. The old app marked the draft
+   ready when its self-review approved. Lean: the same, done by the
+   Builder's listener when the review comes back approved. Not built.
+   It blocks nothing else, but until then the Fixer's listener only
+   helps on pull requests that are not drafts.
+7. **What a supervising tool covers.** Safety on a Builder reviews that
    Builder's calls. A lead that decides on your behalf would rule on
    the calls of the Tendies in its garden. Lean: a supervising tool
    says which of the two it covers, its owner alone or its owner's
    garden; Safety says its owner alone, so no call is reviewed once
    per garden above it.
-7. **Who opens a pull request for a Builder on another machine.** No
+8. **Who opens a pull request for a Builder on another machine.** No
    tool opens one today: a Builder runs `gh pr create` in its own
    shell, signed in on its machine. Lean: leave it so.
 
@@ -468,9 +487,8 @@ Also decided that day:
 
 Not built yet, from both sets of decisions:
 
-- The Fixer's listener on GitHub's checks, comments and conflicts
-  (being built). After it: a review of someone else's pull request,
-  which posts only under a setting you turn on.
+- A review of someone else's pull request, which posts only under a
+  setting you turn on.
 - You naming a garden when you start it, and a Tendy proposing a name.
 
 ## Ruled on 15 November, to build
@@ -522,6 +540,12 @@ Not built yet, from both sets of decisions:
   its next wake, not at once. Waking it only to say so costs a turn.
 - A Tendy's pull request is the one its last result names by its
   link. Nothing else ties a Tendy to a pull request.
+- Nothing limits a Fixer's rounds. A bot that reopens a thread or
+  fails a check after every push wakes the Fixer once per new debt,
+  two minutes apart at most, without end. The old app paused after
+  three rounds answered only by bots.
+- A result that names a pull request GitHub does not have tells the
+  Fixer once that its listener was refused, then stays silent.
 - Unlike the old app, a self-review can run a second and third round,
   and it does not include the simplify pass.
 - The code of a listener a Tendy writes reaches only `call`, mail to
@@ -705,8 +729,10 @@ part built, `[ ]` is not started.
 - [x] Role listeners, once per Tendy wearing the role
 - [x] A tool's listeners run for each Tendy whose role picks the tool,
       not in Home
-- [~] The PR roles: the Reviewer and the Fixer are built; the Fixer's
-      listener on its pull request is being built
+- [~] The PR roles: the Reviewer and the Fixer are built, and the
+      Fixer's listener on what its pull request owes; left: telling a
+      closed or merged pull request apart (being checked), marking a
+      draft ready on approval, a review of someone else's pull request
 - [x] A Tendy starts another beside itself, in the garden it stands in
 - [x] A Tendy writes a listener for itself while it runs
 - [x] A listener or a Tendy changes that Tendy's own role
