@@ -250,7 +250,7 @@ describe("writing a comment", () => {
     expect(it.calls.patches).toEqual([])
 
     cleanup()
-    const refused = world('The board "plan" already holds 200 comments; delete resolved ones before adding another.')
+    const refused = world('The board "plan" holds no shape "note".')
     const again = open(refused)
     fireEvent.keyDown(window, { key: "n" })
     fireEvent.pointerDown(again.svg, { clientX: 150, clientY: 250, button: 0, pointerId: 1 })
@@ -259,7 +259,7 @@ describe("writing a comment", () => {
     expect(again.view.queryByRole("dialog")).toBeNull()
     const failedPin = await waitFor(() => again.view.getByRole("button", { name: /\(draft · not delivered\): Rename it$/ }))
     fireEvent.click(failedPin)
-    await waitFor(() => expect(again.view.getByRole("alert").textContent).toContain("already holds 200 comments"))
+    await waitFor(() => expect(again.view.getByRole("alert").textContent).toContain('holds no shape "note"'))
     fireEvent.click(again.view.getByRole("button", { name: "Retry" }))
     expect(refused.calls.drafts).toHaveLength(2)
     expect(refused.calls.drafts[1]).toEqual(refused.calls.drafts[0]!)

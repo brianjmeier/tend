@@ -47,7 +47,7 @@ export const carryPoint = (at: BoardPoint, then: BoardCommentBox | undefined, no
   return { x: now.x + ((at.x - then.x) / then.w) * now.w, y: now.y + ((at.y - then.y) / then.h) * now.h }
 }
 
-export const BOARD_MAX_COMMENTS = 200
+export const BOARD_COMMENTS_MAX_PER_SEND = 200
 export const BOARD_COMMENT_MAX_CHARS = 4_000
 export const BOARD_COMMENT_MAX_REPLIES = 50
 export const BOARD_COMMENT_MAX_SELECTOR_CHARS = 1_024
@@ -223,7 +223,6 @@ export const decodeBoardComment = (value: unknown, where: string, refuse: Refuse
 
 export const decodeBoardComments = (value: unknown, where: string, refuse: Refuse): BoardComment[] => {
   if (!Array.isArray(value) || value.length === 0) refuse(`${where} must be a non-empty array`)
-  if (value.length > BOARD_MAX_COMMENTS) refuse(`${where} must hold at most ${BOARD_MAX_COMMENTS} comments`)
   const comments = value.map((entry, index) => decodeBoardComment(entry, `${where}[${index}]`, refuse))
   const ids = new Set<string>()
   for (const comment of comments) {
@@ -268,6 +267,38 @@ export const cloneBoardComment = (comment: BoardComment): BoardComment => {
 
 export const boardCommentBytes = (comments: readonly BoardComment[] | undefined): number =>
   comments === undefined ? 0 : encoder.encode(JSON.stringify(comments)).length
+
+export type BoardCommentHistory = Record<string, BoardComment[]>
+
+export const decodeBoardCommentHistory = (value: unknown, where: string, refuse: Refuse): BoardCommentHistory => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  return Object.fromEntries(
+    Object.entries(value).map(([boardId, comments]) => [boardId, decodeBoardComments(comments, `${where}.${boardId}`, refuse)]),
+  )
+}
+
+export const cloneBoardCommentHistory = (history: BoardCommentHistory): BoardCommentHistory =>
+  Object.fromEntries(Object.entries(history).map(([boardId, comments]) => [boardId, comments.map(cloneBoardComment)]))
+
+export type AgedBoardComments = { readonly live: BoardComment[]; readonly aged: BoardComment[]; readonly bytes: number }
+
+const byResolvedAt = (left: BoardComment, right: BoardComment): number =>
+  (left.resolvedAt ?? "").localeCompare(right.resolvedAt ?? "")
+
+export const ageBoardComments = (comments: readonly BoardComment[]): AgedBoardComments => {
+  let bytes = boardCommentBytes(comments)
+  const aged = new Set<BoardComment>()
+  for (const comment of comments.filter((candidate) => candidate.state === "resolved").sort(byResolvedAt)) {
+    if (bytes <= BOARD_COMMENTS_MAX_BYTES) break
+    aged.add(comment)
+    bytes -= encoder.encode(JSON.stringify(comment)).length + 1
+  }
+  return {
+    live: comments.filter((comment) => !aged.has(comment)),
+    aged: [...aged],
+    bytes,
+  }
+}
 
 export const withoutDraftComments = (board: BoardRecord): BoardRecord => {
   const comments = board.comments

@@ -5,7 +5,8 @@ import { join } from "node:path"
 import {
   BOARD_COMMENT_MAX_CHARS,
   BOARD_COMMENT_MAX_REPLIES,
-  BOARD_MAX_COMMENTS,
+  BOARD_COMMENTS_MAX_BYTES,
+  boardCommentBytes,
   type BoardComment,
 } from "../../../../packages/boards/src/board-comments"
 import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
@@ -78,6 +79,7 @@ type World = {
   boards: SessionBoards
   comments: BoardComments
   daemonComments: BoardComments
+  warned: string[]
   board: (id?: string) => BoardRecord
   mail: (id: string) => readonly { from: unknown; body: string }[]
   tick: () => void
@@ -99,10 +101,12 @@ const openWorld = async (directory?: string): Promise<World> => {
   let minted = 0
   const mintId = () => `bc-${++minted}`
   const boards = createSessionBoards({ writer, now: () => at(minute), mintId, capturePages: async () => new Map() })
+  const warned: string[] = []
   const daemonComments = createBoardComments({
     writer,
     instant: () => at(minute).toISOString(),
     mintMessageId: () => `msg-${minted}`,
+    warn: (message) => { warned.push(message) },
   })
   const comments: typeof daemonComments = {
     ...daemonComments,
@@ -121,6 +125,7 @@ const openWorld = async (directory?: string): Promise<World> => {
   const find = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)
   return {
     daemonComments,
+    warned,
     directory: home,
     writer,
     boards,
@@ -614,41 +619,83 @@ describe("closing a board the person is commenting on", () => {
 })
 
 describe("the bounds", () => {
-  test("a board holds at most so many comments; the next is refused and nothing moves", async () => {
-    const world = await openWorld()
-    await world.writer.write((document: StateDocument) => ({
+  const seed = (world: World, comments: (board: BoardRecord) => BoardComment[]) =>
+    world.writer.write((document: StateDocument) => ({
       ...document,
       stations: document.stations.map((station) => ({
         ...station,
         sessions: station.sessions.map((candidate) => {
           if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
           const board = candidate.run.boards!.review!
-          const comments = Array.from({ length: BOARD_MAX_COMMENTS }, (_, index): BoardComment => ({
-            id: `bc-full-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: "n",
-            state: "draft", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z",
-          }))
-          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments } } } } as SessionRecord
+          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments: comments(board) } } } } as SessionRecord
         }),
       })),
     }))
-    expect(await refusal(world.comments.draft({ ...review, target: onNote, body: "one more" }, person))).toBe(
-      `The board "review" already holds ${BOARD_MAX_COMMENTS} comments; delete resolved ones before adding another.`,
-    )
-    expect(world.board().comments).toHaveLength(BOARD_MAX_COMMENTS)
+  const long = "y".repeat(1_300)
+  const resolvedOne = (board: BoardRecord, index: number): BoardComment => ({
+    id: `bc-old-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: long,
+    state: "resolved", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z",
+    sentAt: "2026-09-23T09:01:00.000Z", to: "sess-plan",
+    resolvedAt: `2026-09-23T09:${String(10 + Math.floor(index / 10)).padStart(2, "0")}:${String(index % 10).padStart(2, "0")}.000Z`, resolvedBy: { session: "sess-plan" },
+  })
+  const openOne = (board: BoardRecord, index: number): BoardComment => ({
+    id: `bc-open-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: long,
+    state: "sent", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z", sentAt: "2026-09-23T09:01:00.000Z", to: "sess-plan",
+  })
+
+  test("a board holding 200 comments, most resolved, takes one more; the oldest resolved move to its history and are still read", async () => {
+    const world = await openWorld()
+    await seed(world, (board) => [
+      ...Array.from({ length: 190 }, (_, index) => resolvedOne(board, index)),
+      ...Array.from({ length: 10 }, (_, index) => openOne(board, index)),
+    ])
+    expect(await world.comments.draft({ ...review, target: onNote, body: "one more" }, person)).toEqual({ comment: "bc-1" })
+    const live = world.board().comments!
+    expect(live.map((comment) => comment.body)).toContain("one more")
+    expect(live.map((comment) => comment.id)).not.toContain("bc-old-0")
+    expect(live.filter((comment) => comment.state === "sent")).toHaveLength(10)
+    expect(boardCommentBytes(live)).toBeLessThanOrEqual(BOARD_COMMENTS_MAX_BYTES)
+    const resolved = (await world.comments.list({ ...review, state: "resolved" }, own)).boards.review!.comments
+    expect(resolved.map((comment) => comment.id)).toEqual(Array.from({ length: 190 }, (_, index) => `bc-old-${index}`))
+    expect(world.warned).toEqual([])
+    await world.writer.close()
+    const reopened = await openWorld(world.directory)
+    const kept = (await reopened.comments.list({ ...review, state: "all" }, own)).boards.review!.comments
+    expect(kept).toHaveLength(200)
+    expect(kept.slice(0, 190).map((comment) => comment.id)).toEqual(resolved.map((comment) => comment.id))
+    await reopened.writer.close()
+  })
+
+  test("open comments never move to history", async () => {
+    const world = await openWorld()
+    await seed(world, (board) => [
+      ...Array.from({ length: 100 }, (_, index) => openOne(board, index)),
+      ...Array.from({ length: 100 }, (_, index) => resolvedOne(board, index)),
+    ])
+    await world.comments.draft({ ...review, target: onNote, body: "one more" }, person)
+    const open = (await world.comments.list({ ...review, state: "open" }, own)).boards.review!.comments
+    expect(open.map((comment) => comment.id)).toEqual(Array.from({ length: 100 }, (_, index) => `bc-open-${index}`))
+    expect(world.board().comments!.filter((comment) => comment.state === "sent")).toHaveLength(100)
     await world.writer.close()
   })
 
-  test("a board's comments have their own byte budget, apart from the drawing's", async () => {
+  test("a board whose open comments alone pass the budget still takes the person's comment, and the daemon log says so", async () => {
     const world = await openWorld()
-    let refused: string | undefined
-    for (let index = 0; index < 80 && refused === undefined; index += 1) {
-      try {
-        await world.comments.draft({ ...review, target: onNote, body: "y".repeat(BOARD_COMMENT_MAX_CHARS) }, person)
-      } catch (error) {
-        refused = (error as Error).message
-      }
+    await seed(world, (board) => Array.from({ length: 220 }, (_, index) => openOne(board, index)))
+    expect(await world.comments.draft({ ...review, target: onNote, body: "still lands" }, person)).toEqual({ comment: "bc-1" })
+    expect(world.board().comments).toHaveLength(221)
+    expect(world.board().comments!.at(-1)!.body).toBe("still lands")
+    expect(world.warned).toHaveLength(1)
+    expect(world.warned[0]).toMatch(/^The comments still open on the board "review" of The session "sess-plan" are \d+ bytes, past the 262144-byte budget; every one is kept\.$/)
+    await world.writer.close()
+  })
+
+  test("drafts far past the comments' budget all land; nothing refuses the person", async () => {
+    const world = await openWorld()
+    for (let index = 0; index < 80; index += 1) {
+      await world.comments.draft({ ...review, target: onNote, body: "y".repeat(BOARD_COMMENT_MAX_CHARS) }, person)
     }
-    expect(refused).toMatch(/^The comments on the board "review" would be \d+ bytes; a board's comments are at most 262144 bytes — delete resolved comments to make room\.$/)
+    expect(world.board().comments).toHaveLength(80)
     await world.boards.patch({ ...review, ops: [{ op: "add", shape: { ...note, id: "more", x: 400 } }] }, own)
     expect(world.board().shapes.map((shape) => shape.id)).toContain("more")
     await world.writer.close()
@@ -667,7 +714,7 @@ describe("the bounds", () => {
     await world.writer.close()
   })
 
-  test("a full comment list still lets an anchored drawing move, and adds no mark", async () => {
+  test("a full comment list still lets an anchored drawing move, and the person's mark lands", async () => {
     const world = await openWorld()
     await world.boards.patch({ ...review, ops: [{ op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "page", element: "title" }, placement: { x: 24, y: 12, scale: 1 } } }] }, person)
     await world.writer.write((document: StateDocument) => ({
@@ -691,7 +738,8 @@ describe("the bounds", () => {
       { op: "mark", id: "ink", part: "shape", quote: { selector: "#title", text: "First" } },
     ] }, person)
     expect(world.board().shapes.find((shape) => shape.id === "ink")).toMatchObject({ points: [{ x: 8, y: 5 }, { x: 44, y: 5 }] })
-    expect(world.board().comments).toHaveLength(held)
+    expect(world.board().comments).toHaveLength(held + 1)
+    expect(world.board().comments!.at(-1)!.marked).toEqual({ shape: "ink", selector: "#title", text: "First" })
     await world.writer.close()
   })
 

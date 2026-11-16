@@ -1,4 +1,4 @@
-import { BOARD_COMMENT_MAX_QUOTE_CHARS, BOARD_COMMENTS_MAX_BYTES, BOARD_MAX_COMMENTS, boardCommentBytes, decodeBoardComments, type BoardComment, type BoardCommentChange, type BoardCommentElement, type BoardCommentTarget } from "./board-comments"
+import { BOARD_COMMENT_MAX_QUOTE_CHARS, decodeBoardComments, type BoardComment, type BoardCommentChange, type BoardCommentElement, type BoardCommentTarget } from "./board-comments"
 import { boardElementSelector, boardArrowEnds, type BoardRecord } from "./board-geometry"
 import { boardAnchorParts, boardPageOrigin, projectedAnchorShape } from "./board-anchors"
 import { boardShapeBox } from "./board-layout"
@@ -56,10 +56,7 @@ export const personArtifact = (board: BoardRecord, op: PersonOp, at: string, id:
   if (index < 0) comments.push(comment)
   else comments[index] = comment
   const kept = comments.filter(comment => comment.edited === undefined || comment.edited.before !== comment.edited.after)
-  const bytes = boardCommentBytes(kept)
-  if (op.op === "mark" && (kept.length > BOARD_MAX_COMMENTS || bytes > BOARD_COMMENTS_MAX_BYTES)) return board
   if (kept.length > 0) decodeBoardComments(kept, "The board's comments", reason => speakably(`${reason}.`))
-  if (bytes > BOARD_COMMENTS_MAX_BYTES) speakably("The board's comments are full; send or delete drafts before making another mark.")
   const { comments: _old, ...drawing } = board
   return kept.length === 0 ? drawing : { ...drawing, comments: kept }
 }

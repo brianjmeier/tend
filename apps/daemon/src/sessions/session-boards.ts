@@ -1,6 +1,6 @@
 import { replacePageLabel } from "../boards/page-source"
 import { personArtifact } from "../../../../packages/boards/src/board-person-artifacts"
-import { decodeBoardCommentElement, BOARD_COMMENT_MAX_CHARS } from "../../../../packages/boards/src/board-comments"
+import { decodeBoardCommentElement, BOARD_COMMENT_MAX_CHARS, type BoardComment, type BoardCommentHistory } from "../../../../packages/boards/src/board-comments"
 import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoard, settleBoardAnchors, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
 import { boardPlaceProblem, geometryChanges, placeReference, settlePlaced, withoutDraggedPlace } from "../../../../packages/boards/src/board-place"
 
@@ -956,8 +956,12 @@ export type HeldBoards = {
   readonly boards: BoardsRecord
   readonly assertMayUse: (boardId: string) => void
   readonly mayUse: (boardId: string) => boolean
-  readonly withBoard: (document: StateDocument, boardId: string, board: BoardRecord) => StateDocument
+  readonly history: BoardCommentHistory
+  readonly withBoard: (document: StateDocument, boardId: string, board: BoardRecord, aged: readonly BoardComment[]) => StateDocument
 }
+
+const withAged = (history: BoardCommentHistory | undefined, boardId: string, aged: readonly BoardComment[]): { boardCommentHistory?: BoardCommentHistory } =>
+  aged.length === 0 ? {} : { boardCommentHistory: { ...history, [boardId]: [...(history?.[boardId] ?? []), ...aged] } }
 
 export const heldBoards = (document: StateDocument, holder: ResolvedHolder, caller: BoardCaller): HeldBoards => {
   const held = holder.kind === "station"
@@ -965,11 +969,14 @@ export const heldBoards = (document: StateDocument, holder: ResolvedHolder, call
         owner: { station: holder.station.id },
         name: `The station "${holder.station.id}"`,
         boards: holder.station.boards ?? {},
+        history: holder.station.boardCommentHistory ?? {},
         assertMayUse: (id: string) => assertMayDrawStationBoard(document, holder.station, id, caller),
-        withBoard: (into: StateDocument, boardId: string, board: BoardRecord): StateDocument => ({
+        withBoard: (into: StateDocument, boardId: string, board: BoardRecord, aged: readonly BoardComment[]): StateDocument => ({
           ...into,
           stations: into.stations.map((station) =>
-            station.id === holder.station.id ? { ...station, boards: { ...(station.boards ?? {}), [boardId]: board } } : station,
+            station.id === holder.station.id
+              ? { ...station, boards: { ...(station.boards ?? {}), [boardId]: board }, ...withAged(station.boardCommentHistory, boardId, aged) }
+              : station,
           ),
         }),
       }
@@ -977,9 +984,14 @@ export const heldBoards = (document: StateDocument, holder: ResolvedHolder, call
         owner: { session: holder.sessionId },
         name: `The session "${holder.sessionId}"`,
         boards: holder.run.boards ?? {},
+        history: holder.run.boardCommentHistory ?? {},
         assertMayUse: (id: string) => assertMayDraw(holder.run, holder.sessionId, id, caller),
-        withBoard: (into: StateDocument, boardId: string, board: BoardRecord): StateDocument =>
-          withSessionRun(into, holder.sessionId, { ...holder.run, boards: { ...(holder.run.boards ?? {}), [boardId]: board } }),
+        withBoard: (into: StateDocument, boardId: string, board: BoardRecord, aged: readonly BoardComment[]): StateDocument =>
+          withSessionRun(into, holder.sessionId, {
+            ...holder.run,
+            boards: { ...(holder.run.boards ?? {}), [boardId]: board },
+            ...withAged(holder.run.boardCommentHistory, boardId, aged),
+          }),
       }
   return { ...held, mayUse: (id) => passes(() => held.assertMayUse(id)) }
 }

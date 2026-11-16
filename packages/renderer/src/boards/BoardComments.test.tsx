@@ -197,7 +197,7 @@ describe("the composer", () => {
     view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)
     fireEvent.change(view.getByLabelText("Comment"), { target: { value: "Once more" } })
     fireEvent.click(view.getByRole("button", { name: "Add" }))
-    view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} error="The board already holds 200 comments." />)
+    view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} error={'The board holds no shape "note".'} />)
     view.rerender(<></>)
     expect(it.added).toEqual(["A thought, half typed", "Whole", "Once more", "Once more"])
     view.rerender(<CommentComposer place={beside} number={4} label="Good ideas need room." detail="#title" {...props} />)

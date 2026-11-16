@@ -1,3 +1,4 @@
+import { decodeBoardCommentHistory, type BoardCommentHistory } from "../../../../packages/boards/src/board-comments"
 import { cloneStationDefaults, cloneComposer, sameVisibleStation, type FrameCondition, type ConversationSummary, type WireStationDefaults, type StationActionFacts, type ComposerRecord, type WireConversationSummary, type WireSession, type WireStation, type WireMachinePin, type WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 import { IDENTITY_REVISION_MOVED } from "../../../../packages/tend/src/identity-revision"
 import { decodeIdentityRevisionMoved, wireOfIdentityRevisionMoved, type IdentityRevisionMovedWire } from "../../../../packages/protocol/src/identity-revision-wire"
@@ -223,6 +224,7 @@ export type ConversationRunRecord = {
   handoff?: ConversationHandoffRecord
   transcriptAccess?: TranscriptAccessRecord
   boards?: BoardsRecord
+  boardCommentHistory?: BoardCommentHistory
   archivedBoards?: ClosedBoardsRecord
   boardViewers?: BoardViewersRecord
   savedCode?: SavedCodeShelf
@@ -358,6 +360,7 @@ export type StationRecord = {
   conditions: FrameCondition[]
   sessions: SessionRecord[]
   boards?: BoardsRecord
+  boardCommentHistory?: BoardCommentHistory
   ownerSessionId?: string
   formerOwner?: FormerOwner
 }
@@ -1222,6 +1225,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "files",
         "skills",
         "boards",
+        "boardCommentHistory",
         "archivedBoards",
         "boardViewers",
         "savedCode",
@@ -1347,6 +1351,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
           }),
       ...(Object.hasOwn(record, "boards")
         ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse, BOARDS_MAX_PER_SESSION) }
+        : {}),
+      ...(Object.hasOwn(record, "boardCommentHistory")
+        ? { boardCommentHistory: decodeBoardCommentHistory(record.boardCommentHistory, `${where}.boardCommentHistory`, refuse) }
         : {}),
       ...(Object.hasOwn(record, "archivedBoards")
         ? {
@@ -1657,7 +1664,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
+    ["updatedRevision", "defaults", "boards", "boardCommentHistory", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1675,6 +1682,9 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       : {}),
     ...(Object.hasOwn(record, "boards")
       ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse, BOARDS_MAX_PER_STATION) }
+      : {}),
+    ...(Object.hasOwn(record, "boardCommentHistory")
+      ? { boardCommentHistory: decodeBoardCommentHistory(record.boardCommentHistory, `${where}.boardCommentHistory`, refuse) }
       : {}),
     ...(Object.hasOwn(record, "icon")
       ? { icon: expectIconName(record.icon, `${where}.icon`) }

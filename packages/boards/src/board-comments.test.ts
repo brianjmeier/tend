@@ -5,7 +5,9 @@ import {
   BOARD_COMMENT_MAX_QUOTE_CHARS,
   BOARD_COMMENT_MAX_REPLIES,
   BOARD_COMMENT_MAX_SELECTOR_CHARS,
-  BOARD_MAX_COMMENTS,
+  BOARD_COMMENTS_MAX_BYTES,
+  ageBoardComments,
+  boardCommentBytes,
   boardDrawing,
   decodeBoardComment,
   cloneBoardComment,
@@ -83,12 +85,11 @@ describe("board comments ride the board record", () => {
     }
   })
 
-  test("the bounds hold at the decoder: count, ids, body, selector, quote, thread", () => {
+  test("the bounds hold at the decoder: no count, but ids, body, selector, quote, thread", () => {
     expect(() => decode(board([]))).toThrow("non-empty")
     expect(() => decode(board([draft, draft]))).toThrow('repeats the id "bc-draft"')
-    const many = Array.from({ length: BOARD_MAX_COMMENTS + 1 }, (_, index) => ({ ...draft, id: `bc-${index}` }))
-    expect(() => decode(board(many))).toThrow(`at most ${BOARD_MAX_COMMENTS}`)
-    expect(decode(board(many.slice(0, BOARD_MAX_COMMENTS))).comments).toHaveLength(BOARD_MAX_COMMENTS)
+    const many = Array.from({ length: 201 }, (_, index) => ({ ...draft, id: `bc-${index}` }))
+    expect(decode(board(many)).comments).toHaveLength(201)
     expect(() => decode(board([{ ...draft, body: "x".repeat(BOARD_COMMENT_MAX_CHARS + 1) }]))).toThrow(`${BOARD_COMMENT_MAX_CHARS}`)
     const element = (selector: string, text: string) => ({ ...draft, target: { ...draft.target, element: { selector, text } } })
     expect(() => decode(board([element("x".repeat(BOARD_COMMENT_MAX_SELECTOR_CHARS + 1), "")]))).toThrow("selector")
@@ -127,4 +128,36 @@ test("edited labels and anchored marks keep their selector and words through dec
     expect(cloneBoardComment(read)).toEqual(input)
   }
   expect(() => decodeBoardComment({ ...edited, marked: mark.marked }, "comment", refuse)).toThrow()
+})
+
+describe("ageing resolved comments out of the live board", () => {
+  const big = "z".repeat(BOARD_COMMENT_MAX_CHARS)
+  const resolvedAt = (minute: number) => `2026-09-23T11:${String(minute).padStart(2, "0")}:00.000Z`
+  const closed = (index: number, minute: number): BoardComment => ({ ...resolved, id: `bc-r${index}`, body: big, resolvedAt: resolvedAt(minute) })
+  const open = (index: number): BoardComment => ({ ...sent, id: `bc-o${index}`, body: big })
+
+  test("a board within its budget keeps every comment", () => {
+    const comments = [open(0), closed(0, 1)]
+    expect(ageBoardComments(comments)).toEqual({ live: comments, aged: [], bytes: boardCommentBytes(comments) })
+  })
+
+  test("the oldest resolved comments leave first, until the live comments fit", () => {
+    const resolvedOnes = Array.from({ length: 60 }, (_, index) => closed(index, 59 - index))
+    const comments = [open(0), ...resolvedOnes, open(1)]
+    const { live, aged, bytes } = ageBoardComments(comments)
+    expect(bytes).toBe(boardCommentBytes(live))
+    expect(bytes).toBeLessThanOrEqual(BOARD_COMMENTS_MAX_BYTES)
+    expect(boardCommentBytes([...live, aged.at(-1)!])).toBeGreaterThan(BOARD_COMMENTS_MAX_BYTES)
+    expect(aged.map((comment) => comment.resolvedAt)).toEqual([...aged.map((comment) => comment.resolvedAt)].sort())
+    expect(aged[0]!.id).toBe("bc-r59")
+    expect(live.filter((comment) => comment.state === "sent").map((comment) => comment.id)).toEqual(["bc-o0", "bc-o1"])
+  })
+
+  test("open comments never leave, even when they alone pass the budget", () => {
+    const opens = Array.from({ length: 70 }, (_, index) => open(index))
+    const { live, aged, bytes } = ageBoardComments([...opens, closed(0, 1)])
+    expect(aged.map((comment) => comment.id)).toEqual(["bc-r0"])
+    expect(live).toEqual(opens)
+    expect(bytes).toBeGreaterThan(BOARD_COMMENTS_MAX_BYTES)
+  })
 })

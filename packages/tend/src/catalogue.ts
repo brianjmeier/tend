@@ -8,7 +8,7 @@ import {
   BOARD_COMMENT_MAX_QUOTE_CHARS,
   BOARD_COMMENT_MAX_REPLIES,
   BOARD_COMMENT_MAX_SELECTOR_CHARS,
-  BOARD_MAX_COMMENTS,
+  BOARD_COMMENTS_MAX_PER_SEND,
 } from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
 import type { MessageDelivery, SendWhen, StationChangeMessage, Tend } from "./handle"
@@ -963,7 +963,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.list",
     kind: "read",
     description:
-      `Read the person's comments on a board: {owner, boards: {<id>: {revision, comments: [{id, target: {shape, element?: {selector, text}, at: {x, y}, box?}, author, body, state, revision, createdAt, sentAt, to, resolvedAt?, resolvedBy?, replies?: [{author, body, at}]}]}}}. A comment reaches you in Messages when the person sends a batch; it names the board, the shape, the element's selector and the words it showed, and the comment's id. \`state\` is open (the default: sent and not yet resolved), resolved, or all. The board's \`revision\` is the drawing now; a comment's own \`revision\` is the drawing it was made on — when they differ, read the shape again before acting. \`board\` names one; absent reads every board you may read. Scoped like board.read: a session reads its own boards and the boards it is linked on; {"station": "workspace", "board": "notes"} reads a station's board. Reply with board.comments.reply and close with board.comments.resolve, by id.`,
+      `Read the person's comments on a board: {owner, boards: {<id>: {revision, comments: [{id, target: {shape, element?: {selector, text}, at: {x, y}, box?}, author, body, state, revision, createdAt, sentAt, to, resolvedAt?, resolvedBy?, replies?: [{author, body, at}]}]}}}. A comment reaches you in Messages when the person sends a batch; it names the board, the shape, the element's selector and the words it showed, and the comment's id. \`state\` is open (the default: sent and not yet resolved), resolved, or all; resolved and all also read the older resolved comments the board moved to its comment history, oldest first. The board's \`revision\` is the drawing now; a comment's own \`revision\` is the drawing it was made on — when they differ, read the shape again before acting. \`board\` names one; absent reads every board you may read. Scoped like board.read: a session reads its own boards and the boards it is linked on; {"station": "workspace", "board": "notes"} reads a station's board. Reply with board.comments.reply and close with board.comments.resolve, by id.`,
     input: {
       type: "object",
       additionalProperties: false,
@@ -1019,7 +1019,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.draft",
     kind: "verb",
     description:
-      `The person's hand only: start a draft comment — {session|station, board, id, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. A new draft's \`id\` is required and the client's choice, so a retry finds the draft it already made: letters, digits, _ and -, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters, unique on the board. ANSWERS {comment}: the draft's id.`,
+      `The person's hand only: start a draft comment — {session|station, board, id, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. Body at most ${BOARD_COMMENT_MAX_CHARS} characters. A new draft's \`id\` is required and the client's choice, so a retry finds the draft it already made: letters, digits, _ and -, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters, unique on the board. ANSWERS {comment}: the draft's id.`,
     input: {
       type: "object",
       additionalProperties: false,
@@ -1068,7 +1068,7 @@ export const TEND_TOOL_DEFINITIONS = [
         station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         to: nonEmptyStringToolSchema,
-        comments: { type: "array", items: nonEmptyStringToolSchema, maxItems: BOARD_MAX_COMMENTS },
+        comments: { type: "array", items: nonEmptyStringToolSchema, maxItems: BOARD_COMMENTS_MAX_PER_SEND },
       },
     },
   },
