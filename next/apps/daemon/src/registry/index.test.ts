@@ -44,6 +44,7 @@ describe("the registry", () => {
       ["fixer", 2, true],
       ["reviewer", 3, true],
       ["safety", 4, false],
+      ["safety-reviewer", 5, false],
     ])
     expect(registry.action(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
   })

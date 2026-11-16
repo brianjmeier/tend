@@ -159,7 +159,7 @@ describe("the composed daemon, over its socket", () => {
     await daemon.stop()
     const home = data.tendies.find((one) => one.parent === null)!
     const builder = data.tendies.find((one) => one.id === tendy)!
-    expect([home.role, builder.parent, builder.role, builder.board.template.id, data.roles.map((role): string => role.id)] as readonly unknown[]).toEqual([GARDENER, home.id, "builder", "garden", ["gardener", "builder", "fixer", "reviewer", "safety"]])
+    expect([home.role, builder.parent, builder.role, builder.board.template.id, data.roles.map((role): string => role.id)] as readonly unknown[]).toEqual([GARDENER, home.id, "builder", "garden", ["gardener", "builder", "fixer", "reviewer", "safety", "safety-reviewer"]])
   })
 
   test("words said reach the program; the transcript holds them once, a shelf.put row done and the agent's words once, from exactly one run", async () => {
@@ -264,14 +264,14 @@ describe("the composed daemon, over its socket", () => {
     const unknown = await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["nobody"] })
     const before = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "jam" } })
     const picked = await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["safety"] })
-    const after = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "jam" } })
+    const after = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "poison" } })
     await daemon.stop()
     expect([idle.body, unknown.body]).toEqual([
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "builder supervises nothing" } },
       { kind: "refused", refusal: { kind: { kind: "unknown", closest: expect.any(Array) }, why: "no role is called nobody" } },
     ])
     expect([(before.body as { kind: string }).kind, picked.body]).toEqual(["done", { kind: "done", done: { supervised: home } }])
-    expect(JSON.stringify(after.body)).toContain("safety would ask the person about shelf.put")
+    expect(JSON.stringify(after.body)).toContain("safety refused shelf.put: Safety keeps poison off the shelf.")
     expect(tendy).not.toBe(home)
   })
 
@@ -344,7 +344,7 @@ describe("roles.words", () => {
     await daemon.stop()
     expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "shelf.peek", "shelf.put"], listens: [], supervises: [] } })
     expect([safety.status, (safety.body as { supervises: readonly string[] }).supervises.length > 0]).toEqual([200, true])
-    expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds gardener, builder, fixer, reviewer, safety" } }])
+    expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds gardener, builder, fixer, reviewer, safety, safety-reviewer" } }])
     expect(asTendy.status).toBe(401)
   })
 })
@@ -982,6 +982,23 @@ export default defineRole({
   secrets: [],
   template: "blank",
   helpers: ["aide"],
+  supervisedBy: [],
+  worksIn: { kind: "folder" },
+})
+`
+
+const WARDEN = `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "warden",
+  tools: [],
+  listens: [],
+  supervises: [{ id: "writes-are-refused", when: async (_tend, call) => (call.gated.kind === "tool" && !call.gated.onlyReads ? call.gated : null), then: async () => ({ kind: "refuse", reason: "The warden lets nothing be written." }) }],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "blank",
+  helpers: [],
   supervisedBy: [],
   worksIn: { kind: "folder" },
 })
@@ -1726,6 +1743,7 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     await writeFile(`${code}/roles/keeper.ts`, HELPED_SUPERVISOR)
     await writeFile(`${code}/roles/aide.ts`, plainRole("aide", []))
     await writeFile(`${code}/roles/noter.ts`, plainRole("noter", ["keep.note"]))
+    await writeFile(`${code}/roles/warden.ts`, WARDEN)
     return code
   }
 
@@ -1816,7 +1834,7 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     const child = await startUnder(first, "builder", tendy)
     await rpc(first, "settings.write", first.app, { tendy: garden, id: "post.colour", path: [], value: "blue" })
     await rpc(first, "tendies.supervise", first.app, { tendy: left, supervisors: [] })
-    await rpc(first, "tendies.supervise", first.app, { tendy: garden, supervisors: ["safety"] })
+    await rpc(first, "tendies.supervise", first.app, { tendy: garden, supervisors: ["warden"] })
     const colour = async (): Promise<Json> => (await rpc(first, "tools.call", token, { call: "post.colour", input: {} })).body
     const sent = async (): Promise<string> => JSON.stringify((await rpc(first, "tools.call", token, { call: "post.send", input: { to: garden, body: "hello" } })).body)
     const before = { colour: await colour(), sent: await sent() }
@@ -1837,7 +1855,7 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     await again.stop()
     expect(moved.body).toEqual({ kind: "done", done: { parent: garden } })
     expect(lines.filter(([id]) => id === tendy || id === child)).toEqual([[tendy, garden], [child, tendy]])
-    expect([before.colour, before.sent.includes("would ask the person"), after.colour, after.sent.includes("safety would ask the person about post.send")]).toEqual([{ kind: "done", done: { colour: "grey" } }, false, { kind: "done", done: { colour: "blue" } }, true])
+    expect([before.colour, before.sent.includes("refused"), after.colour, after.sent.includes("warden refused post.send: The warden lets nothing be written.")]).toEqual([{ kind: "done", done: { colour: "grey" } }, false, { kind: "done", done: { colour: "blue" } }, true])
     expect(refusals).toEqual([
       ["invalid", `${childName} grows inside ${own}'s garden: give ${own} Home or a Tendy outside its own garden`],
       ["invalid", `${helperName} is a helper of keeper, and a helper has no Tendies under it: give ${own} Home or a Tendy outside its own garden`],

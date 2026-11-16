@@ -50,11 +50,13 @@ export const CODE_FILES = [
   "tools/crew.ts",
   "tools/shelf.ts",
   "tools/pantry.ts",
+  "tools/safety-review.ts",
   "roles/gardener.ts",
   "roles/builder.ts",
   "roles/reviewer.ts",
   "roles/fixer.ts",
   "roles/safety.ts",
+  "roles/safety-reviewer.ts",
 ] as const
 
 export const CODE: Code = { folder: CODE_FOLDER }

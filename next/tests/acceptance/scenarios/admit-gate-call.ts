@@ -1,15 +1,45 @@
 import { expect } from "bun:test"
 
-import { LET_THROUGH } from "../code/roles/safety"
-import type { Ask } from "../../../packages/protocol/src/index"
+import { KEEPS_OFF, KEPT_OFF } from "../code/roles/safety"
+import type { Answer, TendyId, TranscriptRow } from "../../../packages/protocol/src/index"
+import type { Daemon, Daemons } from "../harness"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, role, start, transcript } from "../steps"
 
-const offersLetThrough = (ask: Ask): boolean => ask.questions.some((question) => question.options.some((option) => option.label === LET_THROUGH))
+const CHECK_ID = /The check's id: (\S+)/
+
+const checksIn = (rows: readonly TranscriptRow[]): readonly string[] =>
+  rows.flatMap((row) => (row.kind === "mail" && row.from.kind === "tend" ? [CHECK_ID.exec(row.words)?.[1] ?? ""] : [])).filter((check) => check !== "")
+
+const reviewerOf = async (daemon: Daemon): Promise<TendyId | null> => (await daemon.call("tendies.list", {}, PERSON)).find((tendy) => tendy.role === role("safety-reviewer"))?.id ?? null
+
+const nobodyAsked = async (daemon: Daemon): Promise<readonly unknown[]> => [...(await daemon.call("asks.list", {}, PERSON)), ...(await daemon.data()).asks]
+
+const shelved = async (daemon: Daemon, builder: TendyId): Promise<unknown> => doneWith(await callAs(daemon, builder, "shelf.peek", {}), "items")
+
+type Held = { readonly answer: () => Answer | null }
+
+const holding = (call: Promise<Answer>): Held => {
+  const seen: { answer: Answer | null } = { answer: null }
+  void call.then((answer) => {
+    seen.answer = answer
+  })
+  return { answer: () => seen.answer }
+}
+
+const checkFor = async (daemons: Daemons, reviewer: TendyId, after: number): Promise<string> => {
+  const checks = await eventually(daemons, async () => checksIn(await transcript(daemons.daemon(0), reviewer)), (seen) => seen.length > after)
+  return checks[after] ?? ""
+}
+
+const refusalOf = (answer: Answer | null): string => (answer?.kind === "refused" ? (answer.refusal.why.split("\n")[0] ?? "") : `not refused: ${answer?.kind ?? "never answered"}`)
+
+const settled = async (daemons: Daemons, held: Held): Promise<Answer | null> => eventually(daemons, async () => held.answer(), (answer) => answer !== null)
 
 export const admitGateCall: Scenario = {
   name: "admit-gate-call",
-  proves: "A tool call is admitted, held for the supervisor that covers its Tendy, then called. One the supervisor asks about becomes a line in Needs you; the person's answer lets it through.",
+  proves:
+    "A tool call goes admit, supervise, call. One that Home's supervisor (Safety) cannot settle by its rules goes to its reviewer, whose verdict lets it through or refuses it. The person is not asked, and the Tendy that made the call never hears from Safety.",
   needs: [
     "state/state",
     "state/boot",
@@ -23,41 +53,63 @@ export const admitGateCall: Scenario = {
     "tendies/runs",
     "tendies/worktrees",
     "conversations/turns",
+    "conversations/mail",
     "conversations/asks",
     "gardens/gardens",
   ],
-  waitsFor: ["the ruling on whether a supervisor asks the person (backlog/gardens/rebuild.md): the daemon refuses safety's ask as unreachable"],
+  waitsFor: [],
   daemons: "one",
   run: async (daemons) => {
     const home = daemons.daemon(0)
+    const program = daemons.program(0)
     const parent = await homeTendy(home)
     expect(await home.call("tendies.supervise", { tendy: parent, supervisors: [role("safety")] }, PERSON)).toBeDefined()
-    daemons.program(0).play([{ kind: "say", text: "Ready to stock the shelf." }])
+    program.play([{ kind: "say", text: "Ready to stock the shelf." }])
     const builder = await start(home, parent, "builder", "Stock the shelf.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Ready to stock the shelf."))
 
     const unpicked = await callAs(home, builder, "shelf.count", {})
     expect(unpicked.kind).toBe("refused")
+    expect(unpicked.kind === "refused" ? unpicked.refusal.why : "").not.toContain("safety")
+    expect(await reviewerOf(home)).toBeNull()
 
-    expect(doneWith(await callAs(home, builder, "shelf.peek", {}), "items")).toEqual([])
+    expect(await shelved(home, builder)).toEqual([])
 
-    const held = await callAs(home, builder, "shelf.put", { item: "jam" })
-    expect(held.kind).toBe("queued")
-    const needsYou = await eventually(daemons, () => home.call("asks.list", {}, PERSON), (asks) => asks.some(offersLetThrough))
-    const ask = needsYou.find(offersLetThrough)
-    expect(ask).toBeDefined()
-    if (ask === undefined) return
-    expect(ask.from).toBe(builder)
-    expect((await home.data()).asks.map((each) => each.id)).toContain(ask.id)
-    expect(doneWith(await callAs(home, builder, "shelf.peek", {}), "items")).toEqual([])
+    const poisoned = await callAs(home, builder, "shelf.put", { item: KEPT_OFF })
+    expect(refusalOf(poisoned)).toBe(`safety refused shelf.put: ${KEEPS_OFF}`)
+    expect(await shelved(home, builder)).toEqual([])
+    expect(await reviewerOf(home)).toBeNull()
 
-    const answered = await home.call("asks.answer", { ask: ask.id, values: [LET_THROUGH] }, PERSON)
-    expect(answered.ask).toBe(ask.id)
-    expect(answered.by).toBe("person")
-    const shelf = await eventually(daemons, () => callAs(home, builder, "shelf.peek", {}), (answer) => JSON.stringify(doneWith(answer, "items")) === JSON.stringify(["jam"]))
-    expect(doneWith(shelf, "items")).toEqual(["jam"])
-    expect((await home.call("asks.list", {}, PERSON)).map((each) => each.id)).not.toContain(ask.id)
+    program.play([{ kind: "say", text: "Reviewing the shelf." }])
+    const jam = holding(callAs(home, builder, "shelf.put", { item: "jam" }))
+    const found = await eventually(daemons, () => reviewerOf(home), (reviewer) => reviewer !== null)
+    expect(found).not.toBeNull()
+    if (found === null) return
+    const reviewer = found
+    const firstCheck = await checkFor(daemons, reviewer, 0)
+    expect(firstCheck).not.toBe("")
+    expect(jam.answer()).toBeNull()
+    expect(await nobodyAsked(home)).toEqual([])
 
+    expect(await callAs(home, reviewer, "safety-review.verdict", { check: firstCheck, verdict: "allow", reason: "Jam belongs on the shelf." })).toMatchObject({ kind: "done" })
+    const allowed = await settled(daemons, jam)
+    expect(allowed === null ? null : doneWith(allowed, "items")).toEqual(["jam"])
+    expect(await shelved(home, builder)).toEqual(["jam"])
+
+    program.play([{ kind: "say", text: "Reviewing the next call." }])
+    const pickles = holding(callAs(home, builder, "shelf.put", { item: "pickles" }))
+    const secondCheck = await checkFor(daemons, reviewer, 1)
+    expect(secondCheck).not.toBe("")
+    expect(secondCheck).not.toBe(firstCheck)
+    expect(pickles.answer()).toBeNull()
+    expect(await nobodyAsked(home)).toEqual([])
+
+    expect(await callAs(home, reviewer, "safety-review.verdict", { check: secondCheck, verdict: "refuse", reason: "Pickles go in the pantry." })).toMatchObject({ kind: "done" })
+    const refusedOne = await settled(daemons, pickles)
+    expect(refusalOf(refusedOne)).toBe("safety refused shelf.put: Pickles go in the pantry.")
+    expect(await shelved(home, builder)).toEqual(["jam"])
+
+    expect(await nobodyAsked(home)).toEqual([])
     expect((await home.call("tendies.list", {}, PERSON)).map((tendy) => tendy.role)).not.toContain(role("safety"))
     expect((await transcript(home, builder)).filter((row) => row.kind === "mail")).toEqual([])
   },

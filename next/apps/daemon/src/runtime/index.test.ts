@@ -86,10 +86,10 @@ describe("the runtime's one call", () => {
   test("a supervisor picked over the Tendy rules before the action runs: it lets a read through and keeps a write from running", async () => {
     const { calls } = await composed(new Map([[HOME, [RoleId.spelled("safety")]]]))
     const read = await calls.call(BUILDER, "shelf.peek", {})
-    const write = await calls.call(BUILDER, "shelf.put", { item: "jam" })
+    const write = await calls.call(BUILDER, "shelf.put", { item: "poison" })
     const after = await calls.call(BUILDER, "shelf.peek", {})
-    expect([valueOf(read), kindOf(write), valueOf(after)]).toEqual([{ items: [] }, "unreachable", { items: [] }])
-    expect(write.kind === "refused" ? write.refusal.why : "").toContain("asking the person is not wired")
+    expect([valueOf(read), kindOf(write), valueOf(after)]).toEqual([{ items: [] }, "denied", { items: [] }])
+    expect(write.kind === "refused" ? write.refusal.why : "").toContain("safety refused shelf.put: Safety keeps poison off the shelf.")
   })
 
   test("an action's own start reaches the roster as the calling Tendy's, and its mail goes out in that Tendy's hand", async () => {
