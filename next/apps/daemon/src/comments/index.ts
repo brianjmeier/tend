@@ -202,6 +202,8 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     const seen = found(by, id, "a reply")
     if (seen.kind === "refused") return seen.answer
     const made = await changed(seen, (thread) => {
+      const last = thread.replies.at(-1)
+      if (by.kind === "person" && last !== undefined && last.from.kind === "person" && last.body === body) return thread
       const wrong = replyRefusal(thread, body)
       return wrong === null ? { ...thread, replies: [...thread.replies, { from: by, body, at: at() }] } : refused("invalid", wrong)
     })

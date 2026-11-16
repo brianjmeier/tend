@@ -231,6 +231,20 @@ describe("replying on a thread", () => {
     expect(b.mailed[1]!.key).not.toBe(b.mailed[0]!.key)
   })
 
+  test("a reply kept while its letter was not handed to mail is not added again: the same words sent again mail the kept reply once", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    b.refuseMail(1)
+    const lost = await b.comments.reply(PERSON, id, "The 20th.")
+    const again = await b.comments.reply(PERSON, id, "The 20th.")
+    expect(whyOf(lost)).toStartWith("unreachable: the reply was kept on the page, and Wren was not told of it")
+    expect(again).toEqual(done("replied", id))
+    expect(b.comments.threads(WREN)[0]!.replies.map((one) => one.body)).toEqual(["The 20th."])
+    expect(b.mailed.slice(1)).toHaveLength(1)
+    expect(await b.comments.reply(PERSON, id, "And the 27th.")).toEqual(done("replied", id))
+    expect(b.comments.threads(WREN)[0]!.replies.map((one) => one.body)).toEqual(["The 20th.", "And the 27th."])
+  })
+
   test("the page's Tendy replies on its own thread, and nobody is mailed", async () => {
     const b = await bench()
     const id = await sentOne(b, "Which Friday?")
