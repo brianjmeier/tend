@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 04:41. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 05:02. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and the first two parts of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,663 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,685 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
   pass, three runs in a row.
 - **Landed since the last update:**
@@ -33,11 +33,16 @@ built, and the first two parts of boot.
     memory and CPU that cannot take the daemon down, repeated log lines
     grouped, and a watch that says when the main thread was blocked and
     by what.
-- **Running now:** one builder, on a Tendy cut off in the middle of a
-  turn by a daemon restart. Today it keeps its conversation but stays
-  silent until you or mail reach it. The slice records that a turn was
-  running and, once the daemon is back, tells that Tendy once to carry
-  on (decision 21).
+  - A Tendy cut off in the middle of a turn by a daemon restart
+    carries on. Once the daemon is back it is launched again and told
+    once, from Tend, "Continue the interrupted work." (decision 21); a
+    resting Tendy is left resting. Checked on a throwaway daemon, with
+    a clean stop and with the daemon killed outright: each Builder that
+    was mid-turn was told once, in the order their turns started.
+- **Running now:** one builder, on the daemon's start and stop: the
+  start timed phase by phase, a stop that ends by a deadline or names
+  what held it, and diagnostics wired in so a blocked main thread is
+  reported with what was running.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -215,6 +220,9 @@ None stops the work in progress. Each has a lean I am building on.
   by itself; any other refusal waits for your "Try again".
 - A page's words are not kept across a reload of the app: every open
   page is read again.
+- A Tendy that could not be brought back after a restart shows
+  "interrupted by a restart" with no reason on the page; the reason is
+  in the daemon's log. It is told to continue when you next wake it.
 - An empty folder that other users of the machine can open is made
   yours only when a daemon is started on it, where before it was
   refused.
@@ -351,11 +359,11 @@ part built, `[ ]` is not started.
       page, and what decisions 18 and 19 rule
 - [x] Boot, handover and diagnostics mapped
 - [~] Diagnostics: built on fakes, not wired into the daemon
-- [~] A Tendy cut off by a restart carries on when the daemon is back
-      (being built)
+- [x] A Tendy cut off by a restart carries on when the daemon is back
 - [x] The guard that keeps a test daemon out of a folder it did not make
-- [ ] Boot in named phases with a stop that ends cleanly during start,
-      the build named on health, and diagnostics wired in
+- [~] Boot in named phases with a stop that ends by a deadline, and
+      diagnostics wired in (being built)
+- [ ] The build named on health, and the grouped log on the wire
 - [ ] A new Home daemon taking over from a running one (after the
       acceptance run)
 - [x] A far Tendy's call through Home, and two daemons in the harness
