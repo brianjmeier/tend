@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 04:36. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 04:41. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -148,6 +148,18 @@ None stops the work in progress. Each has a lean I am building on.
     enough for the acceptance run; the take-over comes after it.
     Nothing in step 4 installs over, replaces or restarts the app you
     use.
+23. **A long page scrolls the whole board.** When a Tendy's page is
+    longer than the window, the board scrolls as one, and the
+    conversation beside the page scrolls away with it. Lean: the page's
+    region scrolls and the rest of the board stays put. Not built: it
+    changes how every board is laid out, which you approved in the
+    shell.
+24. **An html page in dark mode sits on white.** A Tendy's html page is
+    its own document, and with no colours of its own it is black on
+    white whatever the app's theme. Making it follow the theme would
+    turn a page that sets dark text and no ground unreadable. Lean:
+    leave it white, and tell the Tendy in its board tool which ground
+    and ink the app uses, so it can write a page that fits.
 
 ## Ruled on 15 November, to build
 
