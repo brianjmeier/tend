@@ -313,7 +313,7 @@ describe("the panel", () => {
     { comment: resolved, number: 3, label: "Rename it" },
   ]
   const verbs = () => {
-    const it = { sent: [] as (readonly string[])[], opened: [] as string[], deleted: [] as string[], closed: 0, shown: [] as boolean[], chosen: [] as string[], held: [] as [string, boolean][] }
+    const it = { sent: [] as (readonly string[])[], opened: [] as string[], deleted: [] as string[], cleared: 0, closed: 0, shown: [] as boolean[], chosen: [] as string[], held: [] as [string, boolean][] }
     return {
       it,
       props: {
@@ -323,6 +323,7 @@ describe("the panel", () => {
         onExclude: (id: string, held: boolean) => { it.held.push([id, held]) },
         onOpen: (id: string) => it.opened.push(id),
         onDelete: (id: string) => it.deleted.push(id),
+        onClearResolved: () => { it.cleared += 1 },
         onRetry: () => {},
         onDiscard: () => {},
         onClose: () => { it.closed += 1 },
@@ -365,6 +366,18 @@ describe("the panel", () => {
     expect(within(panel).getByRole("region", { name: "Resolved" }).textContent).toContain("Move it left.")
     fireEvent.click(view.getByRole("button", { name: "Close comments" }))
     expect(it.closed).toBe(1)
+  })
+
+  test("Clear resolved stands only while the board holds resolved comments, and one press clears them once", () => {
+    const { it, props } = verbs()
+    const to = { to: "sess-plan", options: [{ id: "sess-plan", name: "Design agent" }] }
+    const view = render(<CommentPanel layout="side" {...props} rows={rows.slice(0, 2)} recipient={to} />)
+    expect(view.queryByRole("button", { name: "Clear resolved" })).toBeNull()
+    view.rerender(<CommentPanel layout="side" {...props} recipient={to} />)
+    fireEvent.click(view.getByRole("button", { name: "Clear resolved" }))
+    expect(it.cleared).toBe(1)
+    view.rerender(<CommentPanel layout="side" {...props} showResolved recipient={to} />)
+    expect(view.getByRole("button", { name: "Clear resolved" }).textContent).toBe("Clear resolved")
   })
 
   test("the keyboard's place in the list survives every re-render: a reply landing, a draft unticked — the rows are the same elements", () => {

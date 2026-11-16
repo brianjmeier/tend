@@ -632,6 +632,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-477 — A listed decision covers a delegated Worker's call, whatever its parent's reviewer says](upkeep/issues/477-a-listed-decision-covers-a-delegated-workers-call-whatever-its-parent-says.md) | bug | done |
 | [UPK-478 — The second-pass record and the fix lane stay in step: a re-asked pass's refile is settled, and a closed round's pass is handled](upkeep/issues/478-second-pass-record-and-fix-lane-stay-in-step.md) | bug | done |
 | [UPK-479 — A board always takes a new comment; old resolved comments move to its comment history](upkeep/issues/479-a-board-always-takes-a-new-comment.md) | bug | done |
+| [UPK-480 — One press clears a board's resolved comments into its history](upkeep/issues/480-clear-a-boards-resolved-comments-at-once.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -3527,6 +3527,7 @@ export function BoardCanvas({
   const resolveComment = (id: string, resolved: boolean) => {
     outbox.resolve(commentHolder(), { ...commentAddress(), comment: id, resolved })
   }
+  const clearResolved = () => outbox.clearResolved(commentAddress())
   const goingDrafts = drafts.filter((entry) => !heldBack.has(entry.comment.id) && !shownComments.marks.has(entry.comment.id)).map((entry) => entry.comment)
   const going = goingDrafts.map((comment) => comment.id)
   const sendDrafts = (ids: readonly string[]) => {
@@ -4001,6 +4002,7 @@ export function BoardCanvas({
             onSend={sendDrafts}
             onOpen={(id) => { setCommentList(false); openPin(id) }}
             onDelete={deleteComment}
+            onClearResolved={clearResolved}
             onRetry={outbox.retry}
             onDiscard={outbox.discard}
             onClose={docked ? closeComments : () => setCommentList(false)}

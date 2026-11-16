@@ -450,7 +450,7 @@ const PanelGroup = ({ title, count, children }: { readonly title: string; readon
 
 export const PANEL_FLOAT_PX = 360
 
-export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sent, error, sendFailure, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onRetry, onDiscard, onClose }: {
+export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sent, error, sendFailure, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onClearResolved, onRetry, onDiscard, onClose }: {
   readonly layout: "side" | "float" | "sheet"
   readonly bottom?: number
   readonly rows: readonly PanelRow[]
@@ -466,6 +466,7 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   readonly onSend: (ids: readonly string[]) => void
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
+  readonly onClearResolved: () => void
   readonly onRetry: (key: string) => void
   readonly onDiscard: (key: string) => void
   readonly onClose: () => void
@@ -518,6 +519,11 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
             ) : (
               <p data-resolved-hidden={resolved.length} className="m-0 pt-2 text-fact text-muted">{resolved.length} resolved, hidden</p>
             )
+          ) : null}
+          {resolved.length > 0 ? (
+            <div className="pt-1">
+              <Press size="sm" kind="quiet" icon="check" onClick={onClearResolved}>Clear resolved</Press>
+            </div>
           ) : null}
         </div>
         <div className="flex shrink-0 flex-col gap-2 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">

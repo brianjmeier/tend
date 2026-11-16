@@ -33,6 +33,7 @@ import type {
   AgentModel,
   AgentOverride,
   BoardCommentDeleteInput,
+  BoardCommentsClearResolvedInput,
   BoardCommentDraftInput,
   BoardCommentReplyInput,
   BoardCommentResolveInput,
@@ -464,6 +465,7 @@ export interface TendBoardCommentsPort {
   readonly send: (input: BoardCommentsSendInput, invocationId: string) => Promise<BoardCommentsSendAnswer>
   readonly reply: (input: BoardCommentReplyInput, invocationId: string) => Promise<void>
   readonly resolve: (input: BoardCommentResolveInput, invocationId: string) => Promise<void>
+  readonly clearResolved: (input: BoardCommentsClearResolvedInput, invocationId: string) => Promise<void>
   readonly delete: (input: BoardCommentDeleteInput, invocationId: string) => Promise<void>
 }
 
@@ -857,6 +859,7 @@ const boardCommentsUnavailable: TendBoardCommentsPort = {
   send: noDaemon,
   reply: noDaemon,
   resolve: noDaemon,
+  clearResolved: noDaemon,
   delete: noDaemon,
 }
 

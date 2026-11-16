@@ -854,3 +854,27 @@ test("label edits and anchored ink stay private drafts until one send delivers b
   expect(again.board().shapes.find(shape => shape.id === "page")).toEqual(source)
   await again.writer.close()
 })
+
+describe("clearing a board's resolved comments", () => {
+  test("every resolved comment moves to the board's history at once; open comments and drafts stay; a second clear changes nothing", async () => {
+    const world = await openWorld()
+    for (const body of ["one", "two", "three"]) await world.comments.draft({ ...review, target: onNote, body }, person)
+    await world.comments.send({ ...review, to: "sess-plan" }, person)
+    await world.comments.draft({ ...review, target: onNote, body: "unsent" }, person)
+    world.tick()
+    await world.comments.resolve({ ...review, comment: "bc-3" }, own)
+    world.tick()
+    await world.comments.resolve({ ...review, comment: "bc-1" }, person)
+    expect(await refusal(world.comments.clearResolved({ ...review }, worker))).toContain('"sess-worker" is neither for "review"')
+
+    await world.comments.clearResolved({ ...review }, own)
+
+    expect(world.board().comments?.map((comment) => [comment.id, comment.state])).toEqual([["bc-2", "sent"], ["bc-4", "draft"]])
+    const all = (await world.comments.list({ ...review, state: "all" }, own)).boards.review!.comments
+    expect(all.map((comment) => comment.id)).toEqual(["bc-3", "bc-1", "bc-2"])
+    const revision = world.writer.current().revision
+    await world.comments.clearResolved({ ...review }, person)
+    expect(world.writer.current().revision).toBe(revision)
+    await world.writer.close()
+  })
+})

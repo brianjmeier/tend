@@ -220,6 +220,7 @@ test("a question on a session with a board answers in one press with the answer 
     send: async (input) => { calls.push(input); return { sent: [], kept: [] } },
     reply: async () => {},
     resolve: async () => {},
+    clearResolved: async () => {},
     delete: async () => {},
   }
   const port = sessionsWith({ openAsks: async () => listing(), answerAsk: async (id, input) => { answered.push({ id, input }); open = false } })

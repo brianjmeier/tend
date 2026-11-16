@@ -29,6 +29,7 @@ const heldPort = () => {
     send: (input) => held("send", input),
     reply: (input) => held("reply", input),
     resolve: (input) => held("resolve", input),
+    clearResolved: (input) => held("clearResolved", input),
     delete: (input) => held("delete", input),
   }
   return { port, calls }

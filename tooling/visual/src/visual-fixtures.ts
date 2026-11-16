@@ -3241,6 +3241,9 @@ export function visualBoardCommentsPort(): TendBoardCommentsPort {
       return comment.state === "resolved" ? comment : { ...comment, state: "resolved", resolvedAt: new Date().toISOString(), resolvedBy: "user" }
     })))
   },
+  clearResolved: async (input) => {
+    rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).filter((comment) => comment.state !== "resolved")))
+  },
   delete: async (input) => {
     rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).filter((comment) => comment.id !== input.comment)))
   },

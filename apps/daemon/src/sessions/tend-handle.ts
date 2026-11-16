@@ -264,6 +264,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
     send: () => Promise.reject(new Error("The verb board.comments.send is not built yet.")),
     reply: () => Promise.reject(new Error("The verb board.comments.reply is not built yet.")),
     resolve: () => Promise.reject(new Error("The verb board.comments.resolve is not built yet.")),
+    clearResolved: () => Promise.reject(new Error("The verb board.comments.clearResolved is not built yet.")),
     delete: () => Promise.reject(new Error("The verb board.comments.delete is not built yet.")),
   },
 }
@@ -639,6 +640,10 @@ export const makeTendHandle = (options: {
         resolve: async (input) => {
           assertLive()
           return sessionVerbs.boardComments.resolve(input)
+        },
+        clearResolved: async (input) => {
+          assertLive()
+          return sessionVerbs.boardComments.clearResolved(input)
         },
         delete: async (input) => {
           assertLive()

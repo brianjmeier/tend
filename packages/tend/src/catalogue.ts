@@ -1016,6 +1016,23 @@ export const TEND_TOOL_DEFINITIONS = [
     agent: { omit: [] },
   },
   {
+    name: "board.comments.clearResolved",
+    kind: "verb",
+    description:
+      "Move every resolved comment on a board to its comment history at once: {session?, station?, board}. Open comments and drafts stay; with none resolved it changes nothing. The moved comments are still read by board.comments.list with state resolved or all. Scoped like board.patch.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        station: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
     name: "board.comments.draft",
     kind: "verb",
     description:

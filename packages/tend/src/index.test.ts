@@ -252,6 +252,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "board.comments.list",
     "board.comments.reply",
     "board.comments.resolve",
+    "board.comments.clearResolved",
     "board.comments.draft",
     "board.comments.send",
     "board.comments.delete",
@@ -308,14 +309,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is fifty-four writes and twenty-six reads, each wearing its kind", () => {
+test("the catalogue is fifty-five writes and twenty-six reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(54)
+  ).toHaveLength(55)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -507,12 +508,13 @@ test("the public board catalogue uses a neutral station-board example", () => {
   }
 })
 
-test("board comments: a session is served list, reply and resolve with nothing implied away; draft, send and delete are the person's", () => {
+test("board comments: a session is served list, reply, resolve and clearResolved with nothing implied away; draft, send and delete are the person's", () => {
   const comments = TEND_TOOL_DEFINITIONS.filter(({ name }) => name.startsWith("board.comments."))
   expect(comments.filter((entry) => "agent" in entry).map(({ name }) => name)).toEqual([
     "board.comments.list",
     "board.comments.reply",
     "board.comments.resolve",
+    "board.comments.clearResolved",
   ])
   for (const entry of comments) {
     if ("agent" in entry) expect(entry.agent.omit).toEqual([])

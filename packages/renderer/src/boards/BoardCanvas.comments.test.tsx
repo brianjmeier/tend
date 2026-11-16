@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-sup
 
 import type { BoardComment } from "../../../boards/src/board-comments"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
-import type { BoardCommentDeleteInput, BoardCommentDraftInput, BoardCommentReplyInput, BoardCommentResolveInput, BoardCommentsSendInput, BoardPatchInput } from "../../../tend/src/index"
+import type { BoardCommentDeleteInput, BoardCommentDraftInput, BoardCommentReplyInput, BoardCommentResolveInput, BoardCommentsClearResolvedInput, BoardCommentsSendInput, BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardCommentsPort, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
 import { machineDeadlineMessage } from "../../../protocol/src/machine-deadline"
@@ -62,16 +62,17 @@ const planner = (board: BoardRecord): TendBoardSession => ({
   mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: conversation(board),
 })
 
-type Calls = { drafts: BoardCommentDraftInput[]; sends: BoardCommentsSendInput[]; replies: BoardCommentReplyInput[]; resolves: BoardCommentResolveInput[]; deletes: BoardCommentDeleteInput[]; patches: BoardPatchInput[] }
+type Calls = { drafts: BoardCommentDraftInput[]; sends: BoardCommentsSendInput[]; replies: BoardCommentReplyInput[]; resolves: BoardCommentResolveInput[]; deletes: BoardCommentDeleteInput[]; clears: BoardCommentsClearResolvedInput[]; patches: BoardPatchInput[] }
 
 const world = (refuse?: string) => {
-  const calls: Calls = { drafts: [], sends: [], replies: [], resolves: [], deletes: [], patches: [] }
+  const calls: Calls = { drafts: [], sends: [], replies: [], resolves: [], deletes: [], clears: [], patches: [] }
   const answer = <T,>(value: T): Promise<T> => (refuse === undefined ? Promise.resolve(value) : Promise.reject(new Error(refuse)))
   const boardComments: TendBoardCommentsPort = {
     draft: (input) => { calls.drafts.push(input); return answer({ comment: "comment" in input ? input.comment : input.id }) },
     send: (input) => { calls.sends.push(input); return answer({ sent: ["bc-1"], kept: [] }) },
     reply: (input) => { calls.replies.push(input); return answer(undefined) },
     resolve: (input) => { calls.resolves.push(input); return answer(undefined) },
+    clearResolved: (input) => { calls.clears.push(input); return answer(undefined) },
     delete: (input) => { calls.deletes.push(input); return answer(undefined) },
   }
   const client = createFakeTendClient({ status: "ready" } as never, {
@@ -93,10 +94,11 @@ const heldWorld = () => {
     send: (input) => held("send", input),
     reply: (input) => held("reply", input),
     resolve: (input) => held("resolve", input),
+    clearResolved: (input) => held("clearResolved", input),
     delete: (input) => held("delete", input),
   }
   const client = createFakeTendClient({ status: "ready" } as never, { boardComments, patchBoard: () => Promise.resolve() })
-  return { client, answers, calls: { drafts: [], sends: [], replies: [], resolves: [], deletes: [], patches: [] } as Calls }
+  return { client, answers, calls: { drafts: [], sends: [], replies: [], resolves: [], deletes: [], clears: [], patches: [] } as Calls }
 }
 
 const headingAbove = (y: number): PageLayout => ({ height: 0, elementAt: (doc, at) => (at.y < y ? doc.querySelector("#t") : doc.body) })
@@ -520,6 +522,15 @@ describe("answering in a thread", () => {
     expect((view.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).value).toBe("Keep the kicker")
     expect(it.calls.replies).toEqual([])
     expect(it.calls.drafts).toEqual([])
+  })
+
+  test("Clear resolved in the list asks the board to move its resolved comments to history, once", async () => {
+    const it = world()
+    const { view } = open(it, drawing(), {})
+    fireEvent.keyDown(window, { key: "n" })
+    fireEvent.click(view.getByRole("button", { name: "Clear resolved" }))
+    await Promise.resolve()
+    expect(it.calls.clears).toEqual([{ session: "sess-plan", board: "plan" }])
   })
 
   test("a draft has no thread to answer, and a resolved comment is reopened before it is answered", () => {

@@ -5,6 +5,7 @@ import {
   BOARD_COMMENT_MAX_REPLIES,
   BOARD_COMMENTS_MAX_BYTES,
   ageBoardComments,
+  clearResolvedComments,
   carryPoint,
   cloneBoardComment,
   decodeBoardComments,
@@ -50,6 +51,7 @@ export type BoardComments = {
   send(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<BoardCommentsSendAnswer>
   reply(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<void>
   resolve(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<void>
+  clearResolved(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<void>
   delete(input: unknown, caller: BoardCaller, options?: CallOptions): Promise<void>
 }
 
@@ -380,6 +382,21 @@ export const createBoardComments = (options: {
     })
   }
 
+  const clearResolved: BoardComments["clearResolved"] = async (input, caller, callOptions) => {
+    const decoded = decodeTendToolInput("board.comments.clearResolved", input)
+    const boardId = decoded.board as string
+    await writer.writeIfChanged((document) => {
+      callOptions?.assertLive?.()
+      const { held } = holderIn(document, decoded, caller, "board.comments.clearResolved")
+      const board = boardIn(held, boardId)
+      held.assertMayUse(boardId)
+      const { live, cleared } = clearResolvedComments(board.comments ?? [])
+      if (cleared.length === 0) return undefined
+      const { comments: _standing, ...drawing } = board
+      return held.withBoard(document, boardId, live.length === 0 ? drawing : { ...drawing, comments: live }, cleared)
+    })
+  }
+
   const remove: BoardComments["delete"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.comments.delete", input)
     requirePerson(caller)
@@ -395,5 +412,5 @@ export const createBoardComments = (options: {
     })
   }
 
-  return { list, draft, send, reply, resolve, delete: remove }
+  return { list, draft, send, reply, resolve, clearResolved, delete: remove }
 }

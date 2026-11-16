@@ -78,7 +78,7 @@ const cardWorld = async () => {
 		settings: {}, draw: async (_draw: PrsDraw) => {}, manage: unavailable, isolate: { run: unavailable }, ...{ files: { give: unavailable } },
 		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations, actions: { invoke: unavailable, check: unavailable },
 		requests: requests.handle("fixers"), grants: { mint: unavailable, revoke: unavailable, calls: unavailable }, updates: { status: unavailable, install: unavailable, switch: unavailable } as Tend["updates"], permissions: { checks: unavailable, allowOnce: unavailable, judgeCommand: unavailable }, reports: { file: unavailable, list: unavailable }, code: { save: unavailable, list: unavailable, get: unavailable, remove: unavailable, run: unavailable, held: unavailable, heldList: unavailable }, logs: { groups: unavailable }, memory: { machines: unavailable, ask: unavailable, withdraw: unavailable, ...{ ahead: unavailable, settle: unavailable } },
-		board: { read: unavailable, patch: unavailable, comments: { list: unavailable, draft: unavailable, send: unavailable, reply: unavailable, resolve: unavailable, delete: unavailable } },
+		board: { read: unavailable, patch: unavailable, comments: { list: unavailable, draft: unavailable, send: unavailable, reply: unavailable, resolve: unavailable, ...{ clearResolved: unavailable }, delete: unavailable } },
 		sessions: { ...kit.sessions, withdrawMail: unavailable, ...{ compact: unavailable },
 			spawn: async (input) => {
 				if (input.conversation === undefined) throw new Error("The card world serves conversations only.");

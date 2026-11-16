@@ -4455,6 +4455,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         send: (input) => boardComments.send(input, { kind: "station", stationId }, lease),
         reply: (input) => boardComments.reply(input, { kind: "station", stationId }, lease),
         resolve: (input) => boardComments.resolve(input, { kind: "station", stationId }, lease),
+        clearResolved: (input) => boardComments.clearResolved(input, { kind: "station", stationId }, lease),
         delete: (input) => boardComments.delete(input, { kind: "station", stationId }, lease),
       },
       messages: (input) =>

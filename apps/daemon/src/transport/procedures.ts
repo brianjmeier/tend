@@ -890,6 +890,9 @@ export const buildProcedures = (options: {
     "board.comments.resolve": async (input, execution) => {
       await options.sessions.boardComments.resolve(input, callerOf(execution))
     },
+    "board.comments.clearResolved": async (input, execution) => {
+      await options.sessions.boardComments.clearResolved(input, callerOf(execution))
+    },
     "board.comments.delete": async (input, execution) => {
       await options.sessions.boardComments.delete(input, callerOf(execution))
     },

@@ -256,6 +256,7 @@ const world = (options?: {
       "board.comments.send",
       "board.comments.reply",
       "board.comments.resolve",
+      "board.comments.clearResolved",
       "board.comments.delete",
       "boards.present",
       "boards.absent",
@@ -1082,6 +1083,7 @@ test("a board's comments follow the session that holds the board, like a patch; 
     "board.comments.send",
     "board.comments.reply",
     "board.comments.resolve",
+    "board.comments.clearResolved",
     "board.comments.delete",
   ] as const
   for (const name of names) {

@@ -637,6 +637,9 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       resolve: async (input, invocationId) => {
         await actAs("board.comments.resolve", input, invocationId)
       },
+      clearResolved: async (input, invocationId) => {
+        await actAs("board.comments.clearResolved", input, invocationId)
+      },
       delete: async (input, invocationId) => {
         await actAs("board.comments.delete", input, invocationId)
       },

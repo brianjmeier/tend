@@ -300,6 +300,11 @@ export const ageBoardComments = (comments: readonly BoardComment[]): AgedBoardCo
   }
 }
 
+export const clearResolvedComments = (comments: readonly BoardComment[]): { live: BoardComment[]; cleared: BoardComment[] } => ({
+  live: comments.filter((comment) => comment.state !== "resolved"),
+  cleared: comments.filter((comment) => comment.state === "resolved").sort(byResolvedAt),
+})
+
 export const withoutDraftComments = (board: BoardRecord): BoardRecord => {
   const comments = board.comments
   if (comments === undefined || !comments.some((comment) => comment.state === "draft")) return board

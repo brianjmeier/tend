@@ -8,6 +8,7 @@ import type {
   BoardCommentRewrite,
   BoardCommentReplyInput,
   BoardCommentResolveInput,
+  BoardCommentsClearResolvedInput,
   BoardCommentsSendInput,
 } from "../../../tend/src/index"
 
@@ -46,6 +47,7 @@ export type CommentOutbox = {
   send(holder: string, input: Send["input"], at: string): Promise<readonly string[]>
   resolve(holder: string, input: Resolve["input"]): string
   remove(holder: string, input: Delete["input"]): string
+  clearResolved(input: BoardCommentsClearResolvedInput): void
   retry(key: string): void
   discard(key: string): void
   reconcile(holder: string, comments: readonly BoardComment[]): void
@@ -167,6 +169,7 @@ export const createCommentOutbox = (io: {
     },
     resolve: (holder, input) => fire(holder, () => ({ kind: "resolve", input })),
     remove: (holder, input) => fire(holder, () => ({ kind: "delete", input })),
+    clearResolved: (input) => own(io.port.clearResolved(input, io.mint())),
     retry: (key) => {
       const work = find(key)
       if (work === undefined || work.status.phase !== "failed") return

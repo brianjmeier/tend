@@ -1376,6 +1376,8 @@ export interface Tend<Region = unknown, Card = unknown> {
       /** Verb: mark a sent comment resolved — or, with `resolved: false`,
        *  open again. */
       resolve(input: BoardCommentResolveInput): Promise<void>
+      /** Verb: move every resolved comment on a board to its history. */
+      clearResolved(input: BoardCommentsClearResolvedInput): Promise<void>
       /** Verb, the person's alone: delete a comment, draft or sent. */
       delete(input: BoardCommentDeleteInput): Promise<void>
     }
@@ -1751,6 +1753,8 @@ export type BoardCommentResolveInput = BoardCommentsAddress & {
   /** Absent or true resolves; false opens the comment again. */
   resolved?: boolean
 }
+
+export type BoardCommentsClearResolvedInput = BoardCommentsAddress & { board: string }
 
 export type BoardCommentDeleteInput = BoardCommentsAddress & { comment: string }
 

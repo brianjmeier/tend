@@ -698,6 +698,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "board.comments.list",
       "board.comments.reply",
       "board.comments.resolve",
+      "board.comments.clearResolved",
       "board.comments.draft",
       "board.comments.send",
       "board.comments.delete",
