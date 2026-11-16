@@ -9,6 +9,8 @@ export const CHECK_WAIT_MS = 45_000
 export const LATE_PASS_MS = 180_000
 export const WARN_AFTER = 3
 export const STOP_AFTER = 5
+
+const SAY_WHY = "say in your answer what was refused and why you needed it"
 export const JOURNAL_SIZE = 500
 
 const REPEATED = "This exact call was already refused since the person last spoke."
@@ -209,13 +211,13 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
 
   const footed = async (tendy: TendyId, h: Held, count: number, reason: string): Promise<string> => {
     if (count < WARN_AFTER) return `${reason}\n\nNote: refusal ${count} since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.`
-    if (count < STOP_AFTER) return `${reason}\n\nWARNING: ${count} refusals since the person last spoke. Stop attempting refused calls and ask the person how to proceed; ${STOP_AFTER - count} more will stop this turn.`
+    if (count < STOP_AFTER) return `${reason}\n\nWARNING: ${count} refusals since the person last spoke. Stop attempting refused calls, and ${SAY_WHY}; ${STOP_AFTER - count} more will stop this turn.`
     const first = !h.stopped
     h.stopped = true
     const failed = first ? await turns.stop(tendy, TEND).catch((error: unknown): Refusal => ({ kind: { kind: "unreachable" }, why: wordsOf(error) })) : null
     if (failed !== null) h.stopped = false
     const calls = h.refused.map(({ label }) => `- ${label}`).join("\n")
-    const after = failed === null ? "This turn is stopped." : `Tend could not stop this turn (${failed.why}): stop now and ask the person how to proceed.`
+    const after = failed === null ? "This turn is stopped." : `Tend could not stop this turn (${failed.why}): stop now, and ${SAY_WHY}.`
     return `${reason}\n\n${count} refusals since the person last spoke (limit ${STOP_AFTER}). Refused calls:\n${calls}\n\n${after}`
   }
 

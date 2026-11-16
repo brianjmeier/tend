@@ -7,7 +7,7 @@ import { tendyCaller, type Checked, type Checker, type Gated, type GatedCall, ty
 import { fakeChecker, fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
-import { CHECK_WAIT_MS, JOURNAL_SIZE, STOP_AFTER, gate, type Safety } from "./index"
+import { CHECK_WAIT_MS, JOURNAL_SIZE, STOP_AFTER, WARN_AFTER, gate, type Safety } from "./index"
 
 const SAFETY = RoleId.spelled("safety")
 const HOME = TendyId.spelled("t-home")
@@ -189,6 +189,19 @@ describe("gate", () => {
     expect(checker.asked()).toBe(2)
   })
 
+  test("from the third refusal a Tendy is told to stop and say why in its answer, never to ask the person", async () => {
+    const { kept } = setup(refusingRm)
+    const tails: string[] = []
+    for (let n = 1; n <= WARN_AFTER; n += 1) {
+      const judged = await kept.judge(by(BUILDER, command(`rm ${n}`)), null)
+      tails.push(judged.kind === "refused" ? judged.reason.split("\n\n").at(-1)! : judged.kind)
+    }
+    expect([tails.at(-1), tails.filter((words) => words.toLowerCase().includes("ask the person"))]).toEqual([
+      `WARNING: ${WARN_AFTER} refusals since the person last spoke. Stop attempting refused calls, and say in your answer what was refused and why you needed it; ${STOP_AFTER - WARN_AFTER} more will stop this turn.`,
+      [],
+    ])
+  })
+
   test("at the refusal limit Tend stops the Tendy's turn once, and the count starts again when the person speaks", async () => {
     const { kept, stops, spoke } = setup(refusingRm)
     for (let n = 1; n < STOP_AFTER; n += 1) await kept.judge(by(BUILDER, command(`rm ${n}`)), null)
@@ -218,7 +231,7 @@ describe("gate", () => {
       const judged = await kept.judge(by(BUILDER, command(words)), null)
       tails.push(judged.kind === "refused" ? judged.reason.split("\n\n").at(-1)! : judged.kind)
     }
-    expect([tails, stops]).toEqual([["Tend could not stop this turn (the link to devbox is down): stop now and ask the person how to proceed.", "This turn is stopped.", "This turn is stopped."], 2])
+    expect([tails, stops]).toEqual([["Tend could not stop this turn (the link to devbox is down): stop now, and say in your answer what was refused and why you needed it.", "This turn is stopped.", "This turn is stopped."], 2])
   })
 
   test("the person's allow once lets that call through once in this stretch, and only the person gives it", async () => {

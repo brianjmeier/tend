@@ -1787,7 +1787,7 @@ describe("Home's gate hears the person speak to a Builder on devbox, and stops i
     const refusals = [await poison(), await poison(), await poison(), await poison(), await poison()]
     await pair.stop()
     const last = refusals.at(-1) ?? ""
-    expect(last.split("\n\n").at(-1)).toBe("Tend could not stop this turn (the link to devbox is down, so turns.stop got no answer): stop now and ask the person how to proceed.")
+    expect(last.split("\n\n").at(-1)).toBe("Tend could not stop this turn (the link to devbox is down, so turns.stop got no answer): stop now, and say in your answer what was refused and why you needed it.")
     expect(pair.reports).toEqual([])
   }, 30_000)
 })
