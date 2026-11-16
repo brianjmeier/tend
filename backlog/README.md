@@ -635,6 +635,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-480 — One press clears a board's resolved comments into its history](upkeep/issues/480-clear-a-boards-resolved-comments-at-once.md) | bug | done |
 | [UPK-481 — Safety hears Brian's board comments and ask answers, and lets any agent read Linear](upkeep/issues/481-safety-hears-brian-on-boards-and-lets-linear-reads-pass.md) | bug | done |
 | [UPK-482 — Safety revives a reviewer that is only resting instead of answering the check unavailable](upkeep/issues/482-safety-revives-a-resting-reviewer-on-demand.md) | bug | done |
+| [UPK-483 — A Lead runs every slow command and helper agent in the background, so Brian's next message never waits behind it](upkeep/issues/483-leads-never-wait-in-the-foreground.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

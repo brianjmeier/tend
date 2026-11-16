@@ -53,6 +53,13 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
     expect(configured.lead.skill).not.toContain("talk to that project lead first")
   })
 
+  test("it never waits in the foreground: slow commands and every subagent run in the background, so Brian's next message never queues", () => {
+    expect(configured.lead.skill).toContain("## Never wait in the foreground")
+    expect(configured.lead.skill).toContain("`run_in_background`")
+    expect(configured.lead.skill).toContain("Start every subagent in the background")
+    expect(configured.lead.skill).toContain("Brian's next message must never queue behind your own tool call")
+  })
+
   test("it waits by arming a watch on the facts its station publishes, never by polling, and holds the watch actions", () => {
     expect(configured.lead.skill).toContain("## Wait without polling")
     expect(configured.lead.skill).toContain("`actions." + configured.lead.spec.station + ".watch`")
