@@ -53,11 +53,10 @@ modules it needs land.
    no code changes.
 
 As it stands: the harness composes the real daemon on the fake world, and
-1, 2, 5, 6 and 8 are armed and pass. 3 waits on a far Tendy's call
+1, 2, 5, 6, 7 and 8 are armed and pass. 3 waits on a far Tendy's call
 reaching it through Home and on a second daemon in the harness. 4 waits on
-the ruling on whether a supervisor asks the person (Open, below). 7 waits
-on listeners and published values (step 3). The run against two real
-daemons is step 4.
+the ruling on whether a supervisor asks the person (Open, below). The run
+against two real daemons is step 4.
 
 ## How it differs from the Rust map
 
@@ -500,9 +499,11 @@ mail and machines are composed into the daemon.
 | Kept boards (`next/apps/daemon/src/boards`) | The daemon keeps one board per Tendy, a part of the state document of its own (`boards/<tendy>`), and serves `boards.propose`, `boards.drop`, `boards.discard` and `boards.lock` to the app. Until a board is first written it is its role's starter; once written it is what the data carries, whatever the starter becomes. Home's board is Home's Tendy's board. A region may bind to a core `garden.*` source or to what a tool some loaded role picks publishes. One write per change, and the data stream brings it to the page. A board outlives a change of role and an end, comes back with a restore, and goes with a forget. On the wire `boards.keep` is gone: Keep is a mark on the page only, as the approved shell rules | The module's tests on the fakes, the daemon's tests through its socket (a data frame follows a lock with no new request; the board stands after a stop and a start), and `board-changed-by-proposal` armed |
 | The page's layout presses (`next/apps/app/src/board`, from `packages/gardens/src/board.tsx`) | A region with waiting proposals shows one row each (who proposed it, what it changes, Keep and Drop); a board with changes shows a strip counting them beside Discard and Lock layout. A refused change shows the daemon's reasons in the page's strip | The board's and the app's tests; walked on a real page against a throwaway daemon: a proposed region drawn in place, Keep, Drop, Discard, Lock layout, and the board unchanged after a daemon restart |
 | Dropping an added region (`next/packages/protocol/src/garden-board.ts`) | Found on the real page: dropping the proposal that adds a region left a later move of it waiting with no row to drop it from, and Lock layout refused naming a proposal id. Dropping a proposal now drops the later ones that move or remove a region nothing shows any more, and a refusal names a proposal by what it does ("The proposal that moves "extra" no longer applies") | The rule's tests, and the same walk again on the fixed code |
+| Tool listeners and published values (`next/apps/daemon/src/listeners`) | On Home's daemon, the listeners and published values of every tool some loaded role picks run on the world's clock: a listener looks at each due time in Tend's tool hand standing in Home, once, over the tool's own store, and `then` runs while `when` holds. The next due time comes from the schedule, periods missed while the daemon was down are skipped, a look that falls due while `then` still runs is skipped, and the last look (or, before the first, when the listener was first seen) is kept on the state document, so a restart does not put a look off. A published value is read at start, after a reload and on its period; `tools.published` and the data carry the latest, and only a changed value sends a data frame. A reload runs the new code at the next look; a listener or tool no longer there goes quiet. A throw, a late `when` or `read`, and a look the state document cannot take are reported naming the tool and the listener, and the listener looks again at its next due time. Which tools are held is one rule in the registry, shared by endings, the boards' sources and the schedule | The module's tests on the fakes and the manual clock, the SDK's published-values contract run against it, the daemon's tests through its socket (a data frame follows a restock with no new request and no Tendy started; a linked machine's daemon runs none), `home-tool-on-a-schedule` armed, and a walk on a real page: a pantry region proposed and locked, jars taken by a Tendy's call, and the region restocked on the page by itself; the pantry and its timing unchanged after a daemon restart |
 
 | Module | Limit |
 |---|---|
+| Tool listeners and published values | A tool listener's calls are admitted to anything and judged by no supervisor (Open, below). Not built: a role's listeners (once per wearer), a supervisor's listeners, and a Tendy's own listener (`tend.listen` stays "not wired"). A linked machine's daemon runs no schedule. Published values are held in memory and read again at start. At stop a `then` still running is not cut: its calls answer that the daemon is stopping, and a store write after the state is let go fails and is reported. No tool in `next/tools` listens or publishes yet: the proof runs on the acceptance code's pantry |
 | Kept boards | Only the person changes a board, and only over the wire: the page has no way to make a proposal, and a Tendy or a role cannot propose yet. A board on another machine is refused, naming the machine. A board kept in a shape this version cannot read shows its role's starter, every change to it is refused in words, and nothing reports it. A lock is still refused while a proposal on a shown region no longer applies (the person drops it by its row). A garden cannot name a kept template as its board |
 | The page's layout presses | Keep marks are the page's own and are gone when the board is drawn afresh. Every act the view names now has a call; a new act added later falls through to the lock call until the chain names it |
 
@@ -584,9 +585,15 @@ How each slice is checked against what Brian saw:
   so far: the person only, over the wire. Leaned and not yet put to
   Brian: a Tendy proposes for its own board through a tool action, and
   the person locks.
-- **Whose listeners run.** In the SDK's bench every loaded tool's listeners
-  and published values run, whether or not a Tendy picked the tool. The
-  runtime module decides whether a tool nobody holds stays quiet.
+- **Whose listeners run.** Settled in step 3: a tool's listeners and
+  published values run when some loaded role picks the tool, once, on
+  Home's daemon; a tool no role picks stays quiet (the SDK's bench still
+  runs every loaded tool's).
+- **Who judges a tool listener's calls.** A listener runs in Tend's tool
+  hand, and the runtime's checker allows any caller that is not a Tendy,
+  so what a listener's `then` calls is judged by no supervisor. Leaned
+  and not yet put to Brian: the supervisors picked over Home hear those
+  calls, made by a listener. No listener calls anything yet.
 - **The `Checker` port.** Hearing the supervisors over a call and weighing
   their rulings is now one rule the bench and the daemon share (`hear`,
   `weigh`), and a held call names every ask. The `Checker` port still has
