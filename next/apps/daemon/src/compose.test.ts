@@ -4566,6 +4566,179 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   }, 60_000)
 })
 
+describe("the review loop, written as the Builder's own listeners, through the daemon's socket with the real roles", () => {
+  const STEP_MS = 1_000
+  const LOOK_MS = 30_000
+  const READY = "ready for review"
+  const CAME_BACK = "The review came back"
+  const CHASED = "Your turn ended with no result."
+  const CHANGED_ROLE = "Your listener review-back changed your role from builder to fixer. Your tools and skills are now the fixer's."
+
+  type Loop = Daemon & { readonly clock: ManualClock; readonly code: string; readonly home: TendyId }
+
+  const openLoop = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const repo = fakeRepo()
+    repo.serve(parseRemote(SHELF) as Remote)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  type Leave = (daemon: Daemon, skill: string, outcome: string, words: string) => Promise<Answer>
+
+  const looping = async (safety: "yolo" | "reviewing"): Promise<Loop & { readonly builder: TendyId }> => {
+    const code = await realRolesCode()
+    const clock = manualClock(FAKE_START)
+    const daemon = await openLoop(code, await scratch(), clock)
+    const home = await homeOf(daemon)
+    const rules = `${await scratch()}/rules.json`
+    await writeFile(rules, JSON.stringify({}))
+    for (const [id, value] of [["gate.safety", safety], ["builder.repository", SHELF], ["reviewer.repository", SHELF], ["safety-rules.rulesFile", rules]] as const) {
+      const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
+      if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
+    }
+    return { ...daemon, clock, code, home, builder: await startUnder(daemon, "builder", home) }
+  }
+
+  const tokenOf = (daemon: Daemon, skill: string): string => {
+    const at = daemon.program.launches().map((plan) => plan.skills.some((one) => String(one.name) === skill)).lastIndexOf(true)
+    return tendyToken(daemon, at)
+  }
+
+  const leave: Leave = async (daemon, skill, outcome, words) =>
+    (await rpc(daemon, "tools.call", tokenOf(daemon, skill), { call: "tendy.leaveResult", input: { outcome, words } })).body as unknown as Answer
+
+  const stepped = async <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => {
+    let seen = await look()
+    for (let step = 0; step < steps && !holds(seen); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(10)
+      seen = await look()
+    }
+    return seen
+  }
+
+  const reviewersOn = async (daemon: Daemon): Promise<readonly TendyLine[]> => (await linesOf(daemon)).filter((one) => one.role === "reviewer")
+
+  const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
+
+  const delivered = (daemon: Daemon, words: string): readonly string[] => daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes(words))
+
+  const reviewerStarted = async (daemon: Loop): Promise<TendyLine> => {
+    const listed = await stepped(daemon.clock, () => reviewersOn(daemon), (seen) => seen.length > 0, 2 * LOOK_MS / STEP_MS)
+    await until(async () => delivered(daemon, "left its work ready for review").length > 0 && daemon.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "reviewing")), (seen) => seen)
+    return listed[0]!
+  }
+
+  const roundOne = "https://github.test/shelf/pull/7 at abc1234: the shelf holds jars."
+  const roundTwo = "https://github.test/shelf/pull/7 at def5678: the lid stays on a full jar."
+  const findings = "abc1234\nsrc/shelf.ts:4 drops the lid when the jar is full."
+  const approval = "def5678: ran the shelf tests and the typecheck; the lid finding holds no more."
+
+  const wholeLoop = async (daemon: Loop & { readonly builder: TendyId }, leave: Leave) => {
+    const name = await nameOn(daemon, daemon.builder)
+    const firstLeft = await leave(daemon, "pull-requests", READY, roundOne)
+    const reviewer = await reviewerStarted(daemon)
+    const brief = delivered(daemon, "left its work ready for review")
+    await leave(daemon, "reviewing", "changes wanted", findings)
+    const woken = await stepped(daemon.clock, () => lettersTo(daemon, daemon.builder, CAME_BACK), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
+    await leave(daemon, "pull-requests", READY, roundTwo)
+    const toReviewer = await stepped(daemon.clock, () => lettersTo(daemon, reviewer.id, "left it ready for review again"), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
+    const reviewersMidway = await reviewersOn(daemon)
+    await leave(daemon, "reviewing", "approved", approval)
+    const fixed = await stepped(daemon.clock, () => linesOf(daemon), (lines) => lines.find((one) => one.id === daemon.builder)?.role === "fixer", 2 * LOOK_MS / STEP_MS)
+    const approvedLetter = delivered(daemon, `${CAME_BACK} approved`)
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.builder, words: "Go on." })
+    const next = await stepped(daemon.clock, async () => delivered(daemon, "Go on."), (seen) => seen.length > 0, 20)
+    return { name, firstLeft, reviewer, brief, woken, toReviewer, reviewersMidway, fixed, approvedLetter, next }
+  }
+
+  test("a Builder leaves ready for review; a Reviewer starts beside it, briefed with its name, and reads its words as its result; changes wanted wakes the Builder once; the same Reviewer hears of the second round; approved wakes the Builder, its listener then changes its role, it is told so on its next delivery in the same conversation, and Home lists it as a Fixer in its garden", async () => {
+    const daemon = await looping("yolo")
+    const seen = await wholeLoop(daemon, leave)
+    const readByReviewer = (await rpc(daemon, "tools.call", tokenOf(daemon, "reviewing"), { call: "tendy.result", input: { of: seen.name } })).body as unknown as Answer
+    const later = await stepped(daemon.clock, () => lettersTo(daemon, daemon.builder, CAME_BACK), () => false, 2 * LOOK_MS / STEP_MS)
+    const finalLines = await linesOf(daemon)
+    const plan = daemon.program.launches().at(-1)
+    await daemon.stop()
+    const builderLine = seen.fixed.find((one) => one.id === daemon.builder)
+    expect([seen.firstLeft.kind, seen.reviewer.parent, builderLine?.parent, seen.brief.length, seen.brief[0]?.includes(seen.name), seen.brief[0]?.includes(roundOne)]).toEqual(["done", daemon.home, daemon.home, 1, true, false])
+    expect(readByReviewer).toMatchObject({ kind: "done", done: { result: { outcome: READY, words: roundTwo } } })
+    expect([seen.woken.length, seen.woken[0]?.endsWith(`${CAME_BACK} changes wanted:\n\n${findings}`)]).toEqual([1, true])
+    expect([seen.toReviewer.length, seen.reviewersMidway.map((one) => one.id)]).toEqual([1, [seen.reviewer.id]])
+    expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === daemon.builder && one.parent === daemon.home)]).toEqual(["fixer", [seen.reviewer.id], true] as never)
+    expect(later.map((words) => words.slice(words.indexOf(CAME_BACK)))).toEqual([`${CAME_BACK} changes wanted:\n\n${findings}`, `${CAME_BACK} approved:\n\n${approval}`])
+    expect([seen.approvedLetter.length, seen.next, plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, [`${CHANGED_ROLE}\n\nGo on.`], ["fixing", "delegating"], "continue"])
+  }, 60_000)
+
+  test("with Safety picked over the garden and its gate reviewing, the loop runs to the end: the listeners' calls ask no check, and only the calls the test makes as a Tendy are reviewed", async () => {
+    const daemon = await looping("reviewing")
+    expect(kindOfBody((await rpc(daemon, "tendies.supervise", daemon.app, { tendy: daemon.home, supervisors: ["safety"] })).body)).toBe("done")
+    const CHECK_ID = /The check's id:\n````\n(\S+)\n/
+    const CALL_NAME = /Its name:\n````\n(\S+)\n/
+    const answered = new Set<string>()
+    const reviewerTokens = (): readonly string[] => daemon.program.launches().flatMap((plan, at) => (plan.skills.length === 0 ? [tendyToken(daemon, at)] : [])).reverse()
+    const allowChecks = async (): Promise<void> => {
+      const asked = daemon.program.deliveries().flatMap((one) => CHECK_ID.exec(one.text)?.[1] ?? []).filter((check) => !answered.has(check))
+      for (const check of asked) {
+        answered.add(check)
+        for (const token of reviewerTokens()) {
+          const verdict = await rpc(daemon, "tools.call", token, { call: "safety-rules.verdict", input: { check, verdict: "allow", reason: "The test's own call.", words: [] } })
+          if (kindOfBody(verdict.body) === "done") break
+        }
+      }
+    }
+    const judged: Leave = async (on, skill, outcome, words) => {
+      let settled = false
+      const leaving = leave(on, skill, outcome, words).finally(() => {
+        settled = true
+      })
+      while (!settled) {
+        await allowChecks()
+        daemon.clock.advance(STEP_MS)
+        await settleFor(10)
+      }
+      return leaving
+    }
+    const seen = await wholeLoop(daemon, judged)
+    const checked = daemon.program.deliveries().flatMap((one) => (CHECK_ID.test(one.text) ? [CALL_NAME.exec(one.text)?.[1] ?? one.text] : []))
+    await daemon.stop()
+    expect([seen.woken.length, seen.toReviewer.length, seen.fixed.find((one) => one.id === daemon.builder)?.role, seen.fixed.filter((one) => one.role === "reviewer").length, seen.next.length]).toEqual([1, 1, "fixer", 1, 1] as never)
+    expect(checked).toEqual(["tendy.leaveResult", "tendy.leaveResult", "tendy.leaveResult", "tendy.leaveResult"])
+  }, 60_000)
+
+  test("a Reviewer that rests with no result is chased once through messages.mail, and the result it then leaves reaches the Builder", async () => {
+    const daemon = await looping("yolo")
+    await leave(daemon, "pull-requests", READY, roundOne)
+    const reviewer = await reviewerStarted(daemon)
+    const chased = await stepped(daemon.clock, () => lettersTo(daemon, reviewer.id, CHASED), (seen) => seen.length >= 1, 3 * LOOK_MS / STEP_MS)
+    await leave(daemon, "reviewing", "changes wanted", findings)
+    const woken = await stepped(daemon.clock, () => lettersTo(daemon, daemon.builder, CAME_BACK), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
+    const later = await stepped(daemon.clock, () => lettersTo(daemon, reviewer.id, CHASED), () => false, 3 * LOOK_MS / STEP_MS)
+    await daemon.stop()
+    expect([chased.length, later.length, woken.map((words) => words.slice(words.indexOf(CAME_BACK)))]).toEqual([1, 1, [`${CAME_BACK} changes wanted:\n\n${findings}`]])
+  }, 60_000)
+
+  test("the daemon restarts between the ask and the answer, and the loop finishes with one Reviewer", async () => {
+    const first = await looping("yolo")
+    const under = first.under
+    await leave(first, "pull-requests", READY, roundOne)
+    const reviewer = await reviewerStarted(first)
+    await first.stop()
+    const second = { ...(await openLoop(first.code, under, first.clock)), clock: first.clock, code: first.code, home: first.home, builder: first.builder }
+    await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "reviewing")), (seen) => seen, 3 * LOOK_MS / STEP_MS)
+    const answered = await leave(second, "reviewing", "approved", approval)
+    const fixed = await stepped(second.clock, () => linesOf(second), (lines) => lines.find((one) => one.id === second.builder)?.role === "fixer", 2 * LOOK_MS / STEP_MS)
+    const letters = await lettersTo(second, second.builder, CAME_BACK)
+    await second.stop()
+    expect([answered.kind, fixed.find((one) => one.id === second.builder)?.role, fixed.filter((one) => one.role === "reviewer").map((one) => one.id)]).toEqual(["done", "fixer", [reviewer.id]] as never)
+    expect(letters.map((words) => words.slice(words.indexOf(CAME_BACK)))).toEqual([`${CAME_BACK} approved:\n\n${approval}`])
+  }, 60_000)
+})
+
 describe("the composed daemon carries the person's comments to a page's Tendy", () => {
   const BOARD_TOOL = resolve(import.meta.dir, "../../../tools/board/index.ts")
   const TOLD_TOOL = `import { defineTool, doneAll, refused } from "tend"
