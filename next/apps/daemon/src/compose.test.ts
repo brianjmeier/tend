@@ -3838,7 +3838,7 @@ export default defineRole({
     const rows = await rowsOf(pair.far(), watcher)
     await pair.stop()
     expect(atsOf(marks, watcher).map((at) => onItsMinute(at, started))).toEqual([true, true])
-    expect(atsOf(marks, watcher)[1]! - atsOf(marks, watcher)[0]!).toBe(MINUTE_MS)
+    expect(atsOf(marks, watcher).map((at) => Math.floor((at - started) / MINUTE_MS))).toEqual([1, 2])
     expect(data.pages as unknown as Json).toEqual([{ tendy: watcher, page: "watch", format: "markdown", revision: 1 }])
     expect(page).toEqual({ revision: 1, body: { kind: "markdown", markdown: "looked" } })
     expect(parts.map((held) => listenerPartsOf(held, watcher))).toEqual([[partKey(["listeners", "roles", watcher, "watcher", "watch"]), partKey(["listeners", "tools", watcher, "mark", "beat"])], []])
