@@ -1,6 +1,5 @@
 import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
-import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
 import { done, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Action } from "../../../../packages/tend/src/declare"
@@ -32,20 +31,20 @@ import {
   type Telling,
 } from "../../../../packages/tend/src/ports"
 import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
-import { branchRef, sleep, type Branch, type MachineId, type World } from "../../../../packages/world/src/index"
+import { sleep, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, type Check, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Writer } from "../state/index"
+import type { WorktreeActs } from "../worktrees/acts"
 import { briefRefusal, type Work } from "../../../../packages/tend/src/work"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 
 export type RuntimeOptions = {
   readonly world: World
-  readonly machine: MachineId
   readonly registry: () => Registry
   readonly lookup: TendyLookup
   readonly picks: () => Picks
@@ -53,7 +52,7 @@ export type RuntimeOptions = {
   readonly turns: TurnEvents
   readonly safety: (garden: TendyId) => Safety
   readonly writer: Writer
-  readonly repo: Repo
+  readonly worktree: WorktreeActs
   readonly report: Report
   readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: RoleId | null) => Promise<Answer>
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
@@ -92,8 +91,6 @@ export type Runtime = {
 
 type Live = { readonly line: LiveCall; readonly stop: AbortController; readonly settled: Promise<Answer> }
 
-type Worktree = { readonly kind: "worktree"; readonly at: string; readonly branch: Branch } | { readonly kind: "refused"; readonly answer: Answer }
-
 type Kept = { readonly tendy: TendyId; readonly role: string; readonly brief: string }
 
 const UNWORN = RoleId.spelled("unworn")
@@ -112,20 +109,13 @@ const NOT_ITS_TENDY = refused("denied", "a board is filled by its Tendy, in its 
 
 const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
 
-const faulted = (fault: RepoFault): Answer => {
-  if (fault.kind === "unreachable") return refused("unreachable", fault.why)
-  if (fault.kind === "missing") return refused("gone", `${fault.path} is not there`)
-  if (fault.kind === "taken") return refused("invalid", `${fault.branch} is checked out at ${fault.at}`)
-  if (fault.kind === "rejected") return refused("invalid", `${fault.to} was rejected: ${fault.why}`)
-  if (fault.kind === "dirty") return refused("invalid", `${fault.path} has changes that are not committed`)
-  return refused("denied", fault.why)
-}
+const noWorktree = (caller: Caller): Answer => refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`)
 
 const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff, comments, held } = options
+  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff, comments, held } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -230,24 +220,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   }
 
-  const worktreeOf = async (caller: Caller): Promise<Worktree> => {
-    const no = (answer: Answer): Worktree => ({ kind: "refused", answer })
-    if (caller.who.kind !== "tendy") return no(refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`))
-    const entry = getTendy(lookup.now(), caller.who.tendy)
-    if (entry === null) return no(refused({ kind: "unknown", closest: [] }, `no Tendy ${caller.who.tendy} is on the roster`))
-    if (entry.machine !== machine) return no(refused("unreachable", `pushing and squashing from a worktree is not built for a Tendy on another machine: ${entry.name} runs on ${entry.machine}`))
-    if (entry.worktree === null) return no(refused("invalid", `${entry.name} has no worktree`))
-    const clones = await repo.clones()
-    if (clones.kind !== "clones") return no(faulted(clones))
-    for (const clone of clones.clones) {
-      const listed = await repo.worktrees(clone.dir)
-      if (listed.kind !== "worktrees") return no(faulted(listed))
-      const found = listed.worktrees.find((one) => one.at === entry.worktree)
-      if (found !== undefined) return { kind: "worktree", at: found.at, branch: found.branch }
-    }
-    return no(refused("gone", `the repository lists no worktree at ${entry.worktree}, where ${entry.name}'s should be`))
-  }
-
   const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, key: string, helping: RoleId | null): Promise<Answer> => {
     const part = partKey(["starts", ...scope, key])
     const first = keptOf(writer.doc().part(part))
@@ -320,20 +292,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     listen: async () => notWired("tend.listen"),
     unlisten: async () => notWired("tend.unlisten"),
     listeners: () => [],
-    push: async (tend, push) => {
-      const from = await worktreeOf(tend.caller)
-      if (from.kind === "refused") return from.answer
-      const own = branchRef(from.branch)
-      if (push.to !== own) return refused("denied", `this worktree may push only ${own}, the branch it holds, not ${push.to}`)
-      const pushed = await repo.push(from.at, push, tend.signal)
-      return pushed.kind === "pushed" ? done("pushed", push.to) : faulted(pushed)
-    },
-    squash: async (tend, base, message) => {
-      const from = await worktreeOf(tend.caller)
-      if (from.kind === "refused") return from.answer
-      const squashed = await repo.squash(from.at, base, message)
-      return squashed.kind === "squashed" ? done("squashed", squashed.commit) : faulted(squashed)
-    },
+    push: async (tend, push) => (tend.caller.who.kind === "tendy" ? worktree.push(tend.caller.who.tendy, push, tend.signal) : noWorktree(tend.caller)),
+    squash: async (tend, base, message) => (tend.caller.who.kind === "tendy" ? worktree.squash(tend.caller.who.tendy, base, message, tend.signal) : noWorktree(tend.caller)),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),

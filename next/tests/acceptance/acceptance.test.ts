@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import type { FakeRepo } from "../../packages/repo/src/fake"
 import { composedHarness } from "./daemon"
 import { CODE_FILES, CODE_FOLDER, Daemons, type Daemon, type Fakes, type Harness } from "./harness"
 import { everyModule, type ModuleId } from "./modules"
@@ -94,23 +95,26 @@ describe("the arming rule", () => {
     expect(arm(tiny(["state/state"], "one", async () => {}), null, [])).toEqual({ kind: "waits", on: "state/state, the harness" })
   })
 
-  test("two daemons are composed devbox first, Home reaches the devbox, and they share the pipe, the repository and the clock", async () => {
+  test("two daemons are composed devbox first, Home reaches the devbox, and they share the pipe and the clock, each with a repository of its own", async () => {
     const watched = seen()
     const shared: boolean[] = []
+    const repos: FakeRepo[] = []
     const arming = arm(
       tiny([], "two", async (daemons) => {
+        repos.push(daemons.repo(1), daemons.repo(0))
         shared.push(daemons.world(0).world.clock === daemons.world(1).world.clock, daemons.clock() === daemons.world(0).clock)
-        shared.push(daemons.program(0) !== daemons.program(1), daemons.machine(0) === "local", daemons.machine(1) === "devbox")
+        shared.push(daemons.program(0) !== daemons.program(1), daemons.machine(0) === "local", daemons.machine(1) === "devbox", daemons.repo(0) !== daemons.repo(1))
       }),
       tinyHarness(watched),
       [],
     )
     if (arming.kind === "armed") await arming.run()
-    expect(shared).toEqual([true, true, true, true, true])
+    expect(shared).toEqual([true, true, true, true, true, true])
     expect(watched.composed.map((fakes) => String(fakes.machine))).toEqual(["devbox", "local"])
     expect(watched.composed.map((fakes) => fakes.reaches.map(String))).toEqual([[], ["devbox"]])
     expect(watched.composed[0]?.pipe).toBe(watched.composed[1]!.pipe)
-    expect(watched.composed[0]?.repo).toBe(watched.composed[1]!.repo)
+    expect(watched.composed[0]?.repo).not.toBe(watched.composed[1]!.repo)
+    expect([watched.composed[0]?.repo === repos[0], watched.composed[1]?.repo === repos[1]]).toEqual([true, true])
     expect(watched.stopped).toEqual(["local", "devbox"])
   })
 

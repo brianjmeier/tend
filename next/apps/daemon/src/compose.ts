@@ -27,6 +27,7 @@ import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./m
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
+import { worktreeCalls, worktreesOverLink } from "./machines/worktree-calls"
 import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
 import type { Registry } from "./registry/index"
@@ -43,8 +44,10 @@ import { holderLine, holderWords, type Holder } from "./state/holder"
 import { openWriter } from "./state/index"
 import { templates } from "./templates/index"
 import { openTendies } from "./tendies/index"
+import { placeOf as placeIn } from "./tendies/place"
 import { routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
+import { worktreeActs } from "./worktrees/acts"
 import { sweepEvery, worktrees } from "./worktrees/index"
 
 export type Composition = {
@@ -429,9 +432,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return entry !== null && entry.machine !== machine ? entry : null
   }
   const notBuiltAway = (what: string, entry: RosterEntry): string => `${what} is not built for a Tendy on another machine: ${entry.name} runs on ${entry.machine}`
+  const acts = worktreeActs(lookup, repo)
   const running = callRuntime({
     world,
-    machine,
     registry,
     lookup,
     picks: joinedPicks,
@@ -439,7 +442,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     turns: talks.events,
     safety: (garden) => safetyOf(settings.read(garden, GATE_SAFETY)),
     writer,
-    repo,
+    worktree: worktreeCalls({ host: (tendy) => hostOf(tendy), here: acts, link: (to) => machines.link(to), clock: world.clock }),
     report,
     start: async (by, parent, role, brief, helping) => {
       const far = away(parent)
@@ -533,8 +536,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const prepare = (start: TendyStart): Prepared => {
     const held = joinedRoster()
     if (getTendy(held, start.parent) === null) return { kind: "refused", refusal: { kind: { kind: "unknown", closest: closest(start.parent, held.entries.map((entry) => entry.id)) }, why: `no Tendy ${start.parent} is on the roster` } }
-    const own: readonly RoleId[] = registry().role(start.role)?.supervisedBy ?? []
-    return { kind: "ready", supervisors: [...new Set([...own, ...supervisorsOver(held, joinedPicks(), start.parent).map((picked) => picked.role)])] }
+    const role = registry().role(start.role)
+    if (role === null) return { kind: "refused", refusal: { kind: { kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, why: `no role is called ${start.role}` } }
+    const place = placeIn(role, start.parent, (garden, id) => settings.read(garden, id), (garden) => (garden === roster.home ? null : getTendy(held, garden)?.name ?? null))
+    if (place.kind === "refused") return place
+    return { kind: "ready", supervisors: [...new Set([...role.supervisedBy, ...supervisorsOver(held, joinedPicks(), start.parent).map((picked) => picked.role)])], place }
   }
 
   const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock })
@@ -552,6 +558,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         [FAR_LISTED]: async () => ({ kind: "answered", value: roster.data().tendies as unknown as Json }),
         [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
         ...overLink(verbs, roster.startFromHome),
+        ...worktreesOverLink(acts),
       }, ticksOf(changes)),
     },
     world,

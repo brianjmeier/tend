@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { RoleId, TendyId, type Answer, type Hand, type ProcedureName, type TendyStart } from "../../../../packages/protocol/src/index"
+import { RoleId, TendyId, type Answer, type Hand, type Json, type ProcedureName, type TendyStart } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
+import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
+import type { Place } from "../tendies/place"
 import { link, mintLinkCredential, serveLink, type Link } from "../link/index"
 import type { Handler } from "../serve/index"
 import { farServed } from "./far"
@@ -28,17 +30,17 @@ const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
 }
 
-type Heard = { readonly on: string; readonly verb: string; readonly by: Hand; readonly supervisors: readonly RoleId[] }
+type Heard = { readonly on: string; readonly verb: string; readonly by: Hand; readonly supervisors: readonly RoleId[]; readonly place: Place | null }
 
 const verbsHeard = (on: string, heard: Heard[]): Verbs => {
   const said = (verb: string) => async (_input: unknown, by: Hand) => {
-    heard.push({ on, verb, by, supervisors: [] })
+    heard.push({ on, verb, by, supervisors: [], place: null })
     return { kind: "read", answer: done(verb, on) } as const
   }
   return {
     ...(Object.fromEntries(TENDY_VERBS.map((verb) => [verb, said(verb)])) as unknown as Verbs),
     "tendies.transcript": async (_input, by) => {
-      heard.push({ on, verb: "tendies.transcript", by, supervisors: [] })
+      heard.push({ on, verb: "tendies.transcript", by, supervisors: [], place: null })
       return { kind: "read", answer: { rows: [], older: null, newer: null } }
     },
     "tendies.hosting": async () => ({ kind: "refused", error: "unknown", why: `no such Tendy on ${on}` }),
@@ -49,14 +51,16 @@ type Bench = { readonly heard: Heard[]; readonly handlers: ReadonlyMap<Procedure
 
 const START: TendyStart = { role: RoleId.spelled("builder"), parent: NEAR, brief: "", machine: devbox }
 
-const bench = (prepared: Prepared = { kind: "ready", supervisors: [SAFETY] }): Bench => {
+const SHELF = parseRemote("ssh://git.example/shelf.git") as Remote
+
+const bench = (prepared: Prepared = { kind: "ready", supervisors: [SAFETY], place: { kind: "folder" } }): Bench => {
   const clock = manualClock(FAKE_START)
   const credential = mintLinkCredential({ random: seededRandom(9n) })
   const pipe = fakePipe()
   const life = new AbortController()
   const heard: Heard[] = []
-  const startFromHome = async (start: TendyStart, by: Hand, supervisors: readonly RoleId[]): Promise<Answer> => {
-    heard.push({ on: devbox, verb: FAR_START, by, supervisors })
+  const startFromHome = async (start: TendyStart, by: Hand, supervisors: readonly RoleId[], place: Place): Promise<Answer> => {
+    heard.push({ on: devbox, verb: FAR_START, by, supervisors, place })
     return done("started", start.machine)
   }
   void serveLink(pipe.serve(devbox), home, credential, farServed(overLink(verbsHeard(devbox, heard), startFromHome), async function* () {}), { clock }, report, life.signal)
@@ -65,7 +69,7 @@ const bench = (prepared: Prepared = { kind: "ready", supervisors: [SAFETY] }): B
   const router = byHost({ machine: home, host: (tendy) => hosts[tendy] ?? { kind: "here" }, link: (machine) => (machine === devbox ? near : null), linked: () => [devbox], prepare: () => prepared, clock })
   const local = verbsHeard(home, heard)
   const handlers = new Map<ProcedureName, Handler>([...router.verbs(local), router.start(async (start, by) => {
-    heard.push({ on: home, verb: "tendies.start", by, supervisors: [] })
+    heard.push({ on: home, verb: "tendies.start", by, supervisors: [], place: null })
     return done("started", start.machine)
   })].map((handler) => [handler.name, handler]))
   return { heard, handlers, link: near, pipe, life }
@@ -199,6 +203,14 @@ describe("tendies.start runs on the machine it names", () => {
     b.life.abort()
   })
 
+  test("the place Home prepared for a start on devbox arrives there unchanged", async () => {
+    const b = bench({ kind: "ready", supervisors: [], place: { kind: "worktree", remote: SHELF } })
+    await settle()
+    await run(b, "tendies.start", START)
+    expect(b.heard.map((one) => [one.on, one.verb, one.place])).toEqual([[devbox, FAR_START, { kind: "worktree", remote: SHELF }]])
+    b.life.abort()
+  })
+
   test("naming a machine Home does not link is refused naming it and the closest, and what Home refuses before forwarding is not forwarded", async () => {
     const b = bench({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: "no Tendy t-near is on the roster" } })
     await settle()
@@ -214,6 +226,17 @@ describe("tendies.start runs on the machine it names", () => {
 })
 
 describe("what a machine serves of its Tendies over its link", () => {
+  test("a start sent with no place, or a place that is not one, is refused and nothing starts", async () => {
+    const heard: Heard[] = []
+    const served = farServed(overLink(verbsHeard(devbox, heard), async (_start, by, supervisors, place) => {
+      heard.push({ on: devbox, verb: FAR_START, by, supervisors, place })
+      return done("started", devbox)
+    }), async function* () {})
+    const sent = [{ start: START, supervisors: [] }, { start: START, supervisors: [], place: { kind: "worktree", remote: "" } }, { start: START, supervisors: [], place: { kind: "elsewhere" } }]
+    const answers = await Promise.all(sent.map((input) => served.call({ kind: "person" }, FAR_START, input as unknown as Json, new AbortController().signal)))
+    expect([answers.map((answer) => answer.kind === "failed" && answer.why.startsWith(`${FAR_START} was sent something it does not read`)), heard]).toEqual([[true, true, true], []])
+  })
+
   test("an input a verb does not read is refused naming the verb", async () => {
     const served = farServed(overLink(verbsHeard(devbox, []), async () => done("started", devbox)), async function* () {})
     const answer = await served.call({ kind: "person" }, "tendies.say", { tendy: 3 }, new AbortController().signal)

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { GARDENER, RoleId, TendyId, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
+import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type ListenerDeclaration, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
@@ -149,7 +150,6 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   }
   const calls = runtime({
     world: fake.world,
-    machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
     picks: () => picked,
@@ -157,7 +157,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     turns: fakeTurnEvents(),
     safety: () => setup.safety,
     writer: opened.writer,
-    repo: fakeRepo(),
+    worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report,
     start: async () => done("started", "t-none"),
     end: async (_by, tendy) => done("ended", tendy),

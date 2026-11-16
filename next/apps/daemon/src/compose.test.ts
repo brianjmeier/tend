@@ -11,7 +11,7 @@ import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
-import { parseRemote, type Remote } from "../../../packages/repo/src/index"
+import { parseRemote, type Remote, type Repo } from "../../../packages/repo/src/index"
 import { gitRepo } from "../../../packages/repo/src/real"
 import type { Data } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock, type ManualClock } from "../../../packages/world/src/fake"
@@ -1169,13 +1169,17 @@ const farStandIn = (): Reached => {
   return { aliases, life, reach: (alias) => { aliases.push(alias); return pipe } }
 }
 
-const composedAs = (machine: ThisMachine, under: string, reports: string[]) => composedWith(ACCEPTANCE, () => imported, machine, under, reports)
+type RepoOf = (world: World, under: string) => Repo
 
-const composedWith = async (code: string, build: (under: string) => Build, machine: ThisMachine, under: string, reports: string[]) => {
+const FAKE_REPO: RepoOf = () => fakeRepo()
+
+const composedAs = (machine: ThisMachine, under: string, reports: string[]) => composedWith(ACCEPTANCE, () => imported, FAKE_REPO, machine, under, reports)
+
+const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[]) => {
   const runtime = createDaemonRuntime()
   const world = helperStandIn(realWorld())
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, runtime, program, helper: HELPER, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+  const composed = await compose({ world, runtime, program, helper: HELPER, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   return { runtime, composed, program }
 }
 
@@ -1288,9 +1292,9 @@ type Pair = {
   stop(): Promise<void>
 }
 
-const linkedPair = (): Promise<Pair> => linkedPairOn(ACCEPTANCE, () => imported)
+const linkedPair = (): Promise<Pair> => linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO)
 
-const linkedPairOn = async (code: string, build: (under: string) => Build): Promise<Pair> => {
+const linkedPairOn = async (code: string, build: (under: string) => Build, repoOf: RepoOf): Promise<Pair> => {
   const homeUnder = await scratch()
   const farUnder = await scratch()
   const reports: string[] = []
@@ -1301,14 +1305,14 @@ const linkedPairOn = async (code: string, build: (under: string) => Build): Prom
     run: async (_machine, script) => {
       const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
       if (handed !== null && far === null) {
-        far = await composedWith(code, build, linkedAs(handed, () => {}), farUnder, reports)
+        far = await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports)
         farDaemon = await daemonOf(far, farUnder)
       }
       return { kind: "ran", output: DONE_OUTPUT }
     },
   }
   const told: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
-  const home = await daemonOf(await composedWith(code, build, told, homeUnder, reports), homeUnder)
+  const home = await daemonOf(await composedWith(code, build, repoOf, told, homeUnder, reports), homeUnder)
   const gardener = await homeOf(home)
   await rpc(home, "settings.write", home.app, { tendy: gardener, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
   await until(async () => (await rpc(home, "machines.links", home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind === "connected")
@@ -1547,7 +1551,7 @@ describe("a far Tendy's calls run at Home", () => {
   })
 
   test("a setting chosen at a Home garden reaches a Tendy on devbox two gardens under it, through a Tendy on devbox, by Home's chain of gardens", async () => {
-    const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK))
+    const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
     const startedAs = async (parent: TendyId, machine: string): Promise<TendyId> => {
       const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "poster", parent, brief: "", machine })).body as unknown as Answer
@@ -1566,7 +1570,7 @@ describe("a far Tendy's calls run at Home", () => {
   })
 
   test("a setting chosen at Home is the one a tool reads for a Tendy on devbox, and Home's gate.safety lets its program's command through", async () => {
-    const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK))
+    const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
     const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "poster", parent: home, brief: "", machine: "devbox" })).body as unknown as Answer
     const poster = startedBy(answer)!
@@ -1592,7 +1596,7 @@ describe("a far Tendy's calls run at Home", () => {
     expect(launches).toEqual([0, 1])
   })
   test("what a tool reads or changes of a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox: what it was told, its end, a draw, a page and a proposal on its board", async () => {
-    const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK))
+    const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const { far, token } = await farBuilder(pair)
     const name = await nameOn(pair.home, far)
     const whys: string[] = []
@@ -1626,7 +1630,7 @@ const KEEPER = `import { defineRole } from "tend"
 
 export default defineRole({
   id: "keeper",
-  tools: ["push.push"],
+  tools: ["push.push", "push.squash"],
   listens: [],
   supervises: [],
   skills: [],
@@ -1753,6 +1757,85 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     const swept = await until(async () => missing(`${daemon.root}/${orphan}`), (gone) => gone)
     await daemon.stop()
     expect(swept).toBe(true)
+  })
+})
+
+const keeperCode = async (): Promise<string> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await writeFile(`${code}/tools/push.ts`, await readFile(resolve(import.meta.dir, "../../../tools/push/index.ts"), "utf8"))
+  await writeFile(`${code}/roles/keeper.ts`, KEEPER)
+  return code
+}
+
+const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]])
+
+const keeperPair = async (): Promise<Pair> => linkedPairOn(await keeperCode(), (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS)
+
+const startKeeper = async (pair: Pair, parent: TendyId): Promise<Answer> => (await rpc(pair.home, "tendies.start", pair.home.app, { role: "keeper", parent, brief: "", machine: "devbox" })).body as unknown as Answer
+
+const clonesIn = async (under: string): Promise<number> => (await readdir(`${under}/repos`).catch(() => [])).filter((name) => name.endsWith(".git")).length
+
+describe("a role whose Tendies work in a worktree, started on devbox through Home", () => {
+  test("not chosen at Home, the start is refused at Home in Home's words and devbox launches nothing; chosen at Home, devbox launches it in a worktree on its own disk, on a branch named for it, and only devbox clones", async () => {
+    const pair = await keeperPair()
+    const home = await homeOf(pair.home)
+    const unchosen = await startKeeper(pair, home)
+    const launchedBefore = pair.far().program.launches().length
+    const remote = `file://${await bareRemote(await scratch())}`
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "keeper.repository", path: [], value: remote })
+    const tendy = startedBy(await startKeeper(pair, home))
+    const cwds = pair.far().program.launches().map((plan) => plan.cwd)
+    const branch = cwds.length === 1 ? await git(["rev-parse", "--abbrev-ref", "HEAD"], cwds[0]!) : null
+    const clones = [await clonesIn(pair.home.under), await clonesIn(pair.far().under)]
+    const homeLaunches = pair.home.program.launches().length
+    await pair.stop()
+    expect(unchosen).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is not chosen, and a keeper works in a worktree of the repository it names: choose it in Settings, under Home" } })
+    expect([launchedBefore, homeLaunches, clones]).toEqual([0, 0, [0, 1]])
+    expect([cwds, branch]).toEqual([[`${pair.far().under}/worktrees/${tendy}`], tendy])
+  })
+
+  test("chosen at a garden under Home and not at Home, a keeper started under that garden on devbox works in that garden's repository", async () => {
+    const pair = await keeperPair()
+    const home = await homeOf(pair.home)
+    const lead = await startOn(pair.home, home, "local")
+    const bare = await bareRemote(await scratch())
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "keeper.repository", path: [], value: `file://${bare}` })
+    const atHome = await startKeeper(pair, home)
+    const tendy = startedBy(await startKeeper(pair, lead))
+    const cwd = pair.far().program.launches().map((plan) => plan.cwd).find((one) => one.endsWith(`/${tendy}`)) ?? null
+    const head = cwd === null ? null : await git(["rev-parse", "HEAD"], cwd)
+    await pair.stop()
+    expect([atHome.kind, tendy !== null, cwd]).toEqual(["refused", true, `${pair.far().under}/worktrees/${tendy}`])
+    expect(head).toBe(await git(["--git-dir", bare, "rev-parse", "refs/heads/main"], pair.home.under))
+  })
+
+  test("a keeper on devbox pushes through its program: Home runs the call, devbox's git pushes its branch to the remote, another branch is refused by devbox, a squash answers its one commit, and Home never clones", async () => {
+    const pair = await keeperPair()
+    const home = await homeOf(pair.home)
+    const bare = await bareRemote(await scratch())
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "keeper.repository", path: [], value: `file://${bare}` })
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
+    const tendy = startedBy(await startKeeper(pair, home))!
+    await listedOn(pair.home, tendy)
+    const cwd = pair.far().program.launches()[0]!.cwd
+    const token = tendyToken(pair.far(), 0)
+    await writeFile(join(cwd, "shelf.txt"), "jam\n")
+    await git(["add", "shelf.txt"], cwd)
+    await git(["commit", "--quiet", "-m", "jam on the shelf"], cwd)
+    await git(["commit", "--quiet", "--allow-empty", "-m", "and a label"], cwd)
+    const first = await git(["rev-parse", "HEAD"], cwd)
+    const pushed = await rpc(pair.far(), "tools.call", token, { call: "push.push", input: { branch: tendy } })
+    const landed = await git(["--git-dir", bare, "rev-parse", `refs/heads/${tendy}`], pair.home.under)
+    const other = await rpc(pair.far(), "tools.call", token, { call: "push.push", input: { branch: "main" } })
+    const squashed = await rpc(pair.far(), "tools.call", token, { call: "push.squash", input: { base: "main", message: "the shelf, stocked" } })
+    const after = await git(["rev-parse", "HEAD"], cwd)
+    const commits = await git(["rev-list", "--count", `${await git(["--git-dir", bare, "rev-parse", "refs/heads/main"], pair.home.under)}..HEAD`], cwd)
+    const clones = [await clonesIn(pair.home.under), await clonesIn(pair.far().under)]
+    await pair.stop()
+    expect([pushed.body, landed]).toEqual([{ kind: "done", done: { pushed: `refs/heads/${tendy}` } }, first])
+    expect(other.body).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `this worktree may push only refs/heads/${tendy}, the branch it holds, not refs/heads/main` } })
+    expect([squashed.body, after !== first, commits, clones]).toEqual([{ kind: "done", done: { squashed: after } }, true, "1", [0, 1]])
   })
 })
 
@@ -3015,7 +3098,7 @@ describe("tendy.handOff, through the daemon's socket", () => {
 
 describe("a hand-off between Home's machine and the linked one", () => {
   test("a Builder on devbox hands off through devbox's daemon to a role nobody in Home's garden wears; a Fixer started on Home's machine gets it as mail from the Builder on devbox", async () => {
-    const pair = await linkedPairOn(await handCode(), (under) => realBuild(`${under}/builds`, SDK))
+    const pair = await linkedPairOn(await handCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const { home, far, token } = await farBuilder(pair)
     const handed = await rpc(pair.far(), "tools.call", token, { call: "hand.off", input: FIX })
     const fixer = await startFixer(pair.home, home, "local")
@@ -3028,7 +3111,7 @@ describe("a hand-off between Home's machine and the linked one", () => {
   })
 
   test("a Builder on Home's machine hands off to the Fixer on devbox in its garden, and the letter reaches devbox's program as mail from it", async () => {
-    const pair = await linkedPairOn(await handCode(), (under) => realBuild(`${under}/builds`, SDK))
+    const pair = await linkedPairOn(await handCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
     const near = await startUnder(pair.home, "builder", home)
     const fixer = await startFixer(pair.home, home, "devbox")

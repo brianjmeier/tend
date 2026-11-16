@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test"
 
 import { AskId, GARDENER, PageId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
-import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
-import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
@@ -13,7 +11,7 @@ import { TOOL_DEADLINE_MS, withTend, type Tend } from "../../../../packages/tend
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { localMachine, parseBranch, parseMachineId, parseRefName, type Branch, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
+import { localMachine, parseBranch, parseRefName, type MachineId, type NameRefusal, type RefName } from "../../../../packages/world/src/index"
 import { CHECK_WAIT_MS, type Safety } from "../gate/index"
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
@@ -207,7 +205,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   helping: null,
 })
 
-type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly repo: FakeRepo; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
+type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
 
 const askBy = (tend: Tend): Ask => ({
   id: AskId.spelled("ask-named"),
@@ -233,7 +231,7 @@ type Bench = Shared & {
 }
 
 const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readonly Tool[], wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
-  const { c, fake, roster, repo, starts, ends, mailed, asked } = shared
+  const { c, fake, roster, acted, starts, ends, mailed, asked } = shared
   const opened = await openWriter(fake.world, DIR, "the bench", [])
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const fixture = planted(c)
@@ -242,7 +240,6 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
   const reports: string[] = []
   const calls = runtime({
     world: fake.world,
-    machine: localMachine(),
     registry: () => registry,
     lookup: fakeLookup(roster),
     picks: () => picks,
@@ -250,7 +247,16 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     turns: fakeTurnEvents(),
     safety: () => c.safety,
     writer: opened.writer,
-    repo,
+    worktree: {
+      push: async (tendy, push, signal) => {
+        acted.push(`push ${tendy} ${push.to} lease ${push.lease} ${signal.aborted ? "cancelled" : "live"}`)
+        return done("pushed", push.to)
+      },
+      squash: async (tendy, base, message, signal) => {
+        acted.push(`squash ${tendy} onto ${base}: ${message} ${signal.aborted ? "cancelled" : "live"}`)
+        return refused("invalid", "builder-1 has no commits since it left main")
+      },
+    },
     report: (what) => reports.push(what),
     start: async (by, parent, role, brief, helping) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
@@ -327,7 +333,7 @@ const asIs = (real: Admit): Admit => real
 
 const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
   const roster = fakeRoster([entry(HOME, GARDENER, null, null, localMachine()), entry(BUILDER, "builder", HOME, WORKTREE, localMachine())])
-  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, repo: fakeRepo(), starts: [], ends: [], mailed: [], asked: [] }, (tools) => tools, wrap)
+  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, acted: [], starts: [], ends: [], mailed: [], asked: [] }, (tools) => tools, wrap)
 }
 
 const flush = async (): Promise<void> => {
@@ -721,48 +727,25 @@ describe("deadlines, crashes and cancels", () => {
 })
 
 describe("push and squash", () => {
-  const ORIGIN: Remote = kept(parseRemote("git@example.com:tend/garden.git"))
-  const OWN: Branch = kept(parseBranch("builder-1"))
-
-  const withWorktree = async (b: Bench): Promise<void> => {
-    b.repo.serve(ORIGIN)
-    const ensured = await b.repo.ensure(ORIGIN, null)
-    if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
-    await b.repo.addWorktree(ensured.dir, OWN, WORKTREE)
-    b.repo.commit(WORKTREE)
-  }
-
-  test("a push of the branch the caller's worktree holds reaches the port; any other ref is refused naming the branch it may push, and never reaches it", async () => {
+  test("a Tendy's push and squash reach the worktree port as that Tendy with what the tool sent, and the port's answer is the tool's answer", async () => {
     const b = await bench(asIs)
-    await withWorktree(b)
-    const main = b.repo.tip(ORIGIN, ref("refs/heads/main"))
-    const own = await call(b, "git.push", { to: "refs/heads/builder-1" })
-    const others = await Promise.all(["refs/heads/main", "refs/tend/builder-1", "refs/tags/v1"].map((to) => call(b, "git.push", { to })))
-    expect([own, b.repo.tip(ORIGIN, ref("refs/heads/builder-1")) !== null, b.repo.tip(ORIGIN, ref("refs/heads/main"))]).toEqual([done("pushed", "refs/heads/builder-1"), true, main])
-    expect(others.map(kindOf)).toEqual(["denied", "denied", "denied"])
-    expect(whyOf(others[0]!)).toBe("this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main")
-    expect([b.repo.tip(ORIGIN, ref("refs/tend/builder-1")), b.repo.tip(ORIGIN, ref("refs/tags/v1"))]).toEqual([null, null])
+    const pushed = await call(b, "git.push", { to: "refs/heads/builder-1" })
+    const squashed = await call(b, "git.squash", { base: "main" })
+    expect([pushed, kindOf(squashed), whyOf(squashed)]).toEqual([done("pushed", "refs/heads/builder-1"), "invalid", "builder-1 has no commits since it left main"])
+    expect(b.acted).toEqual([`push ${BUILDER} refs/heads/builder-1 lease null live`, `squash ${BUILDER} onto main: one commit live`])
   })
 
-  test("a squash goes to the port from the caller's worktree", async () => {
+  test("a tool's own hand and a supervisor hold no worktree, so their push and squash are refused naming why and never reach the port", async () => {
     const b = await bench(asIs)
-    await withWorktree(b)
-    expect(kindOf(await call(b, "git.squash", { base: "main" }))).toBe("done")
-  })
-
-  test("a caller with no worktree, or one on another machine, is refused naming why", async () => {
-    const b = await bench(asIs)
-    await withWorktree(b)
-    b.roster.put(entry(BUILDER, "builder", HOME, null, localMachine()))
-    const none = await call(b, "git.push", { to: "refs/heads/builder-1" })
-    b.roster.put(entry(BUILDER, "builder", HOME, WORKTREE, kept(parseMachineId("studio"))))
-    const away = await call(b, "git.push", { to: "refs/heads/builder-1" })
-    expect([kindOf(none), whyOf(none), kindOf(away), whyOf(away)]).toEqual([
-      "invalid",
-      `${BUILDER} has no worktree`,
-      "unreachable",
-      `pushing and squashing from a worktree is not built for a Tendy on another machine: ${BUILDER} runs on studio`,
+    const git = toolOf(CallName.spelled("git.push"))
+    const tool = await withTend(b.calls.toolHand(BUILDER, git, { kind: "caller" }), async (tend) => [await tend.push({ to: ref("refs/heads/builder-1"), lease: null }), await tend.squash(kept(parseBranch("main")), "one commit")])
+    const supervisor = await withTend(b.calls.supervisorHand({ by: HOME, role: RoleId.spelled("watch") }, { kind: "caller" }), (tend) => tend.push({ to: ref("refs/heads/builder-1"), lease: null }))
+    expect([...tool, supervisor].map((one) => [kindOf(one), whyOf(one)])).toEqual([
+      ["invalid", "a tool has no worktree of its own; only a Tendy pushes or squashes, from its worktree"],
+      ["invalid", "a tool has no worktree of its own; only a Tendy pushes or squashes, from its worktree"],
+      ["invalid", "a supervisor has no worktree of its own; only a Tendy pushes or squashes, from its worktree"],
     ])
+    expect(b.acted).toEqual([])
   })
 })
 

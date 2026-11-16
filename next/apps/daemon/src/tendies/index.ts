@@ -42,7 +42,7 @@ import type { Role } from "../../../../packages/tend/src/declare"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
-import { parseRemote, type Remote, type Worktree } from "../../../../packages/repo/src/index"
+import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
 import { boardKey, shownBoard, starterOf, type Place as BoardPlace } from "../boards/index"
@@ -60,6 +60,7 @@ import type { PartKey, Writer } from "../state/index"
 import type { Conversation, Conversations, Delivered } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
+import { placeOf, type Place, type Placing } from "./place"
 
 export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
@@ -82,7 +83,7 @@ export type TendiesOptions = {
 export type Tendies = {
   readonly home: TendyId
   start(start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer>
-  startFromHome(start: TendyStart, by: Hand, supervisors: readonly RoleId[]): Promise<Answer>
+  startFromHome(start: TendyStart, by: Hand, supervisors: readonly RoleId[], place: Place): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -176,7 +177,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly supervisors: readonly RoleId[] }
+type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly supervisors: readonly RoleId[]; readonly place: Place }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -433,19 +434,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return null
   }
 
-  type Place = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly remote: Remote } | Refused
+  const gardenName = (garden: TendyId): string | null => (garden === home ? null : find(garden)?.name ?? null)
 
-  const placeOf = (role: Role, garden: TendyId): Place => {
-    if (role.worksIn.kind === "folder") return { kind: "folder" }
-    const id = role.worksIn.repository
-    const read = setting(garden, id)
-    const value = read?.chosen ?? read?.default ?? ""
-    const parent = garden === home ? null : find(garden)
-    const where = parent === null ? "Home" : `${parent.name} or a garden above it`
-    if (value === "") return refusedWith("invalid", `${id} is not chosen, and a ${role.id} works in a worktree of the repository it names: choose it in Settings, under ${where}`)
-    const remote = typeof value === "string" ? parseRemote(value) : null
-    if (typeof remote !== "string") return refusedWith("invalid", `${id} is ${JSON.stringify(value)}, which is not a repository git can fetch: choose another in Settings, under ${where}`)
-    return { kind: "worktree", remote }
+  const placeIn = (role: Role, garden: TendyId): Placing => placeOf(role, garden, setting, gardenName)
+
+  const WORKS_IN: Readonly<Record<Place["kind"], string>> = { folder: "in its own folder", worktree: "in a worktree" }
+
+  const sentPlace = (role: Role, sent: Place): Placing => {
+    if (role.worksIn.kind === sent.kind) return sent
+    return refusedWith("invalid", `Home starts a ${role.id} ${WORKS_IN[sent.kind]}, but on ${machine} a ${role.id} works ${WORKS_IN[role.worksIn.kind]}: the two machines run different code, so nothing was started`)
   }
 
   type CheckedOut = { readonly kind: "checked-out"; readonly at: string | null } | Refused
@@ -474,7 +471,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const refusing = startRefusal(start, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const role = registry().role(start.role)!
-    const place = placeOf(role, start.parent)
+    const place = asked.kind === "home" ? sentPlace(role, asked.place) : placeIn(role, start.parent)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -541,7 +538,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const start = (start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer> => started(start, by, { kind: "here", helping })
 
-  const startFromHome = (start: TendyStart, by: Hand, supervisors: readonly RoleId[]): Promise<Answer> => started(start, by, { kind: "home", supervisors })
+  const startFromHome = (start: TendyStart, by: Hand, supervisors: readonly RoleId[], place: Place): Promise<Answer> => started(start, by, { kind: "home", supervisors, place })
 
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
@@ -715,7 +712,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (wearing !== null) return wearing
     const placed = placedUnder(record)
     if (placed.kind === "refused") return placed
-    const place = placeOf(registry().role(record.role)!, placed.parent)
+    const place = placeIn(registry().role(record.role)!, placed.parent)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(record.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }

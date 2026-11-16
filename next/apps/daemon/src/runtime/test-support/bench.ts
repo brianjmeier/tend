@@ -4,6 +4,7 @@ import { CORE_SOURCES, GARDENER, ProgramName, RoleId, startedBy, type Answer, ty
 import { fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
+import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
 import { defineRole, type Listener, type Role, type Tool } from "../../../../../packages/tend/src/declare"
@@ -202,7 +203,6 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const handOffsAsked: Asked[] = []
   const calls = runtime({
     world,
-    machine,
     registry: () => registry,
     lookup,
     picks: roster.picks,
@@ -210,7 +210,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     turns: talks.events,
     safety: () => "reviewing",
     writer,
-    repo: fakeRepo(),
+    worktree: worktreeActs(lookup, fakeRepo()),
     report,
     start: (by, parent, role, brief, helping) => roster.start({ role, parent, brief, machine }, by, helping),
     end: (by, tendy, why) => roster.end(tendy, by, why),

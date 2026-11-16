@@ -85,7 +85,7 @@ const written = async (files: Files, texts: readonly (readonly [string, Uint8Arr
   }
 }
 
-type Machine = { readonly id: MachineId; readonly world: FakeWorld; readonly install: Install; readonly program: Counted; readonly daemon: Daemon }
+type Machine = { readonly id: MachineId; readonly world: FakeWorld; readonly install: Install; readonly program: Counted; readonly repo: FakeRepo; readonly daemon: Daemon }
 
 type Counted = { readonly program: FakeProgram; readonly played: () => number }
 
@@ -117,7 +117,7 @@ export type Daemons = {
   world(at: number): FakeWorld
   machine(at: number): MachineId
   pipe(): FakePipe
-  repo(): FakeRepo
+  repo(at: number): FakeRepo
   clock(): ManualClock
   cut(at: number): void
   restore(at: number): void
@@ -135,7 +135,6 @@ const onClock = (clock: ManualClock): FakeWorld => {
 const composed = async (harness: Harness, names: readonly string[]): Promise<Daemons> => {
   const clock = manualClock(FAKE_START)
   const pipe = fakePipe()
-  const repo = fakeRepo()
   const texts = await codeTexts()
   const ids = names.map(machineNamed)
   const machines: Machine[] = []
@@ -146,8 +145,9 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
     const install = installUnder(`/machines/${id}`)
     const program = counted(fakeProgram(PROGRAM, CAN, world.world))
     const reaches = at === 0 ? ids.slice(1) : []
+    const repo = fakeRepo()
     const daemon = await harness.compose(world.world, install, { machine: id, program: program.program, pipe, repo, reaches, clock }, CODE)
-    machines.unshift({ id, world, install, program, daemon })
+    machines.unshift({ id, world, install, program, repo, daemon })
   }
   const machine = (at: number): Machine => {
     const found = machines[at]
@@ -160,7 +160,7 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
     world: (at) => machine(at).world,
     machine: (at) => machine(at).id,
     pipe: () => pipe,
-    repo: () => repo,
+    repo: (at) => machine(at).repo,
     clock: () => clock,
     cut: (at) => {
       const id = machine(at).id

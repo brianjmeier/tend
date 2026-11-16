@@ -5,6 +5,7 @@ import { GARDENER, RoleId, TendyId, type Answer, type Json } from "../../../../p
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
+import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
 import { openTend } from "../../../../packages/tend/src/tend"
 import type { Picks, RosterEntry } from "../../../../packages/tend/src/ports"
@@ -35,7 +36,6 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const runner = runtime({
     world,
-    machine: localMachine(),
     registry: () => loaded.registry,
     lookup: fakeLookup(roster),
     picks: () => picks,
@@ -43,7 +43,7 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
     turns: fakeTurnEvents(),
     safety: () => "reviewing",
     writer: opened.writer,
-    repo: fakeRepo(),
+    worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report: () => {},
     start: async (by, parent, role, brief) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
