@@ -4,8 +4,11 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { useState } from "react"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { own, RoleId, starterBoard, type Region, type TendyId, type Template } from "../../../../packages/protocol/src/index"
+import { fakeClient } from "../../../../packages/client/src/fake"
+import { own, PageId, RoleId, starterBoard, type Region, type TendyId, type Template } from "../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, ProposalView, SourceView, TendyRowView } from "../../../../packages/view/src/index"
+import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
+import { seqIds } from "../../../../packages/world/src/fake"
 import {
   BILLING,
   CALM_MOTH,
@@ -22,6 +25,7 @@ import {
   TIDAL_WREN,
   type Scene,
 } from "../../test-support/boards"
+import { CommentsGiven } from "../../test-support/comments"
 import { ListingKept, Surfacing } from "../regions/regions"
 import { GardenBoard, type Seat } from "./board"
 
@@ -622,6 +626,46 @@ describe("a garden's board", () => {
     carry({ clientX: 953, clientY: 762 })
     expect(floating().getAttribute("data-corner")).toBe("top-left")
     expect(document.querySelector("[data-chat-tray]")).not.toBeNull()
+  })
+
+  test("the foot of a page under the resting Tendy scrolls clear of it: padded by the Tendy's height, by less once it is tucked away, and by nothing once it is carried to the top or over another region", () => {
+    const notes = PageId.spelled("notes")
+    const paged = withView(gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template), "canvas", {
+      shape: "canvas",
+      view: { tendy: BILLING, drawn: { by: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, body: { kind: "markdown", markdown: "# Notes\n\nWe ship on Friday." } } } },
+    })
+    const { view } = drawnWith(
+      <CommentsGiven call={fakeClient({ reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} now={FIXTURE_NOW}>
+        <Seated board={paged} />
+      </CommentsGiven>,
+    )
+    const foot = () => (region("canvas").querySelector("[data-page]") as HTMLElement).style.paddingBottom
+    const tendy = () => floating().querySelector("button") as HTMLElement
+
+    expect(floating().getAttribute("data-corner")).toBe("bottom-left")
+    expect(foot()).toBe("112px")
+
+    fireEvent.click(tendy())
+    fireEvent.click(view.getByRole("button", { name: "Tuck away" }))
+    expect(foot()).toBe("48px")
+
+    const board = document.querySelector("[data-board]") as HTMLElement
+    board.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) })
+    const carry = (to: { readonly clientX: number; readonly clientY: number }) => {
+      fireEvent.pointerDown(tendy(), { button: 0, clientX: 40, clientY: 760 })
+      act(() => {
+        window.dispatchEvent(new PointerEvent("pointermove", to))
+        window.dispatchEvent(new PointerEvent("pointerup", to))
+      })
+    }
+
+    carry({ clientX: 120, clientY: 90 })
+    expect(floating().getAttribute("data-corner")).toBe("top-left")
+    expect(foot()).toBe("0px")
+
+    carry({ clientX: 950, clientY: 760 })
+    expect(floating().getAttribute("data-corner")).toBe("bottom-right")
+    expect(foot()).toBe("0px")
   })
 
   test("Tuck away shrinks the Tendy to a small mark that keeps saying an ask waits, and a press on it brings the Tendy back", () => {

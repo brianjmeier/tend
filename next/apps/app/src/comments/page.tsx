@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
+import { FootRoom } from "../board/foot"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
@@ -239,6 +240,7 @@ export function CommentablePage({
   readonly frame: ReactNode
 }) {
   const { drafting, threads } = useCommenting()
+  const foot = useContext(FootRoom)
   const [mode, setMode] = useState(false)
   const [composing, setComposing] = useState<Composing | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -361,7 +363,7 @@ export function CommentablePage({
           {frame}
         </>
       ) : (
-        <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" onKeyDown={onArrows}>
+        <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: foot }} onKeyDown={onArrows}>
           {whole}
           <Spot spot={WHOLE} spots={spots} />
           <div className={MARKDOWN_LOOK}>

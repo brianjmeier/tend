@@ -5,6 +5,8 @@ export type SpriteSize = "small" | "mini" | "mark" | "big"
 
 const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, mini: 0.5, mark: 0.625, big: 1.5 }
 
+export const spriteHeight = (size: SpriteSize): number => SHEET.cellHeight * SCALE[size]
+
 const SHEETS: Readonly<Record<Palette, string>> = {
   "role-1": new URL("./assets/tendy-sage.png", import.meta.url).href,
   "role-2": new URL("./assets/tendy-lavender.png", import.meta.url).href,

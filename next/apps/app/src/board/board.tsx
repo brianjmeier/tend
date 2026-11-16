@@ -3,10 +3,11 @@ import { Component, useContext, useRef, useState, type PointerEvent as ReactPoin
 
 import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
-import { Sprite } from "../face/sprite"
+import { Sprite, spriteHeight } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
+import { FootRoom } from "./foot"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
 
@@ -148,6 +149,14 @@ const cornerAt = (box: Box, x: number, y: number): Corner => {
 }
 
 const CARRY_SLOP = 8
+
+const SEAT_INSET = 16
+const TUCKED_FRAME = 8
+
+const footRoom = (seat: Seat): number => {
+  if (!isBottom(seat.corner)) return 0
+  return seat.tucked ? spriteHeight("small") + TUCKED_FRAME + SEAT_INSET : spriteHeight("big") + SEAT_INSET
+}
 
 const SEAT_PLACE: Readonly<Record<Corner, string>> = {
   "bottom-right": "bottom-4 right-5 flex-col items-end",
@@ -294,6 +303,8 @@ export function GardenBoard({ board, onAct, seat, onSeat }: { readonly board: Bo
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const lastStart = Math.max(1, ...board.regions.map(({ region }) => region.area.row))
+  const rests = seat ?? restingSeat(board.regions)
+  const under = regionAt(board.regions, rests.corner)?.region.id
   return (
     <Acting.Provider value={onAct}>
       <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper-deep" data-board={board.id}>
@@ -327,14 +338,16 @@ export function GardenBoard({ board, onAct, seat, onSeat }: { readonly board: Bo
                     data-leaving={leaving ? "" : undefined}
                     className={cx("flex min-h-0 min-w-0 flex-1 flex-col", region.component === "canvas" && view !== null ? "" : (PADDING[region.component] ?? "px-4 py-3"), leaving && "opacity-60")}
                   >
-                    <RegionBody region={region} view={view} />
+                    <FootRoom.Provider value={region.id === under ? footRoom(rests) : 0}>
+                      <RegionBody region={region} view={view} />
+                    </FootRoom.Provider>
                   </div>
                 </section>
               )
             })}
           </div>
         </div>
-        <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={seat ?? restingSeat(board.regions)} onSeat={onSeat} />
+        <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={rests} onSeat={onSeat} />
       </div>
     </Acting.Provider>
   )
