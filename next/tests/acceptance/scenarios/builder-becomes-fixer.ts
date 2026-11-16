@@ -1,7 +1,10 @@
 import { expect } from "bun:test"
 
+import type { TranscriptRow } from "../../../packages/protocol/src/index"
+
+import { FIXER_NOTE, REVIEW_LOOK_MS } from "../code/roles/fixer"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, role, start, tendyOf, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, mailFrom, role, start, tendyOf, transcript } from "../steps"
 
 export const builderBecomesFixer: Scenario = {
   name: "builder-becomes-fixer",
@@ -15,6 +18,7 @@ export const builderBecomesFixer: Scenario = {
     "runtime/loader",
     "runtime/admission",
     "runtime/gate",
+    "runtime/listeners",
     "tendies/tendies",
     "tendies/runs",
     "tendies/worktrees",
@@ -56,5 +60,15 @@ export const builderBecomesFixer: Scenario = {
     expect(agentSaid(rows, "Fixing what the review found.")).toBe(true)
     const relaunched = program.launches().slice(2)
     expect(relaunched.every((plan) => plan.resume?.kind === "continue")).toBe(true)
+
+    program.play([{ kind: "say", text: "Noted the Fixer has it." }])
+    daemons.clock().advance(REVIEW_LOOK_MS)
+    const notes = (rows: readonly TranscriptRow[]) => rows.filter((row) => row.kind === "mail" && row.words.includes(FIXER_NOTE))
+    const heard = await eventually(daemons, () => transcript(home, reviewer!), (now) => agentSaid(now, "Noted the Fixer has it."))
+    expect(notes(heard)).toHaveLength(1)
+    expect(mailFrom(heard, builder, FIXER_NOTE)).toBe(true)
+    daemons.clock().advance(3 * REVIEW_LOOK_MS)
+    expect(notes(await transcript(home, reviewer!))).toHaveLength(1)
+    expect((await transcript(home, builder)).filter((row) => row.kind === "mail" && row.words.includes("listener"))).toEqual([])
   },
 }
