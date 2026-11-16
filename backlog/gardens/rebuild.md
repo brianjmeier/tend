@@ -731,11 +731,24 @@ How each slice is checked against what Brian saw:
   on the devbox needs them:
   1. The start carries where the Tendy works (Home resolves the
      repository and sends it); each daemon of a two-daemon test gets
-     its own repository.
+     its own repository. **Landed 16 November**
+     (`tendies/place.ts`, `machines/forward.ts`): the linked daemon
+     refuses a place its own code disagrees with. Limit: a role
+     changed to one that works in a worktree keeps no worktree.
   2. What a far Tendy was told, read by Home over the link (Safety's
      reviewer runs at Home).
   3. Push and squash as their own module, run by the daemon that hosts
-     the worktree, called from Home over the link.
+     the worktree, called from Home over the link. **Landed 16
+     November** (`worktrees/acts.ts`, `machines/worktree-calls.ts`,
+     `machines/forwarded.ts`), with slice 1 proved on two real daemon
+     processes and the real Builder role
+     (`next/tests/tracer/far-worktree.test.ts`). Checked: a call resent
+     after a redial runs once, since the link joins or replays by id.
+     Limits: that record is in memory, so a squash resent after the
+     linked daemon restarted can make a second commit; the Tendy's
+     hand does not cross the link (the linked side sees Home's machine
+     hand, and the call names the Tendy); no git credentials on the
+     linked machine.
   4. A far Tendy's board, pages and comments kept at Home: `placeOf`,
      the live draws and the listing's board are what place it
      elsewhere today.

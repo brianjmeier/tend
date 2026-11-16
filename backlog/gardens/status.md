@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 06:56. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 07:22. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,715 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,746 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
   pass, three runs in a row.
 - **Landed since the last update:**
@@ -81,19 +81,17 @@ built, and most of boot.
     Tendy it places on another machine and judges by its own note, not
     by what that machine lists. About two slices, against six to eight
     for moving the whole record to Home.
-- **Running now**, two builders on separate parts of the daemon:
-  - The start: Home works out which repository a Tendy works in and
-    tells the machine that runs it, so a Builder can start on the
-    devbox. Each daemon in a two-daemon test also gets its own
-    repository, which they shared until now (so no test could say
-    which machine ran git).
-  - Push and squash: taken out of the runtime as their own part that
-    either daemon can run for a Tendy it hosts, with the call that
-    carries them from Home to the other machine. Wiring it in comes
-    after both land.
-- **Next, in this order:** what a far Tendy was told read from Home
-  (unblocks Safety's reviewer), boards, pages and comments kept at
-  Home, a far Tendy starting one under itself, Home's note of what it
+- **Landed from that map:** a Builder can now start on a linked
+  machine, push and squash there. Home works out which repository it
+  works in and sends that with the start; the other machine checks out
+  on its own disk; a push the Builder asks for runs at Home and is
+  done by the other machine's git. Proven on two real daemon processes
+  on this Mac with the real Builder role: its branch lands on a local
+  remote, a push to another branch is refused, and only the second
+  daemon clones. Not proven: a private remote (decision 26).
+- **Running now:** Home reading what a far Tendy was told, so Safety's
+  reviewer can judge its calls (decision 13).
+- **Next, in this order:** boards, pages and comments kept at Home, a far Tendy starting one under itself, Home's note of what it
   placed, listeners, the archive across machines, and the far daemon's
   leftovers.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
@@ -239,6 +237,12 @@ None stops the work in progress. Each has a lean I am building on.
     token. Lean: the agent, chosen by whoever launches the daemon
     there. Blocks the first real push from the devbox, not the tests.
 
+27. **Changing a Tendy's role to one that works in a worktree.** Today
+    it keeps its plain folder and gets no worktree, on either machine,
+    so a Tendy made a Builder this way cannot push. Lean: refuse the
+    change and say to start a new Tendy in that role. The other way is
+    to check out a worktree when the role changes.
+
 ## Ruled on 15 November, to build
 
 - **A supervisor never asks you.** Built: scenario 4 proves it, and the
@@ -306,6 +310,9 @@ None stops the work in progress. Each has a lean I am building on.
 - An empty folder that other users of the machine can open is made
   yours only when a daemon is started on it, where before it was
   refused.
+- A push or squash for a Tendy on another machine that was sent
+  twice because the link dropped runs once. If that machine's daemon
+  restarted in between, a squash can make a second commit.
 - Comments: a letter of comments reaches the Tendy as mail from Tend
   that says "The person left…", not as words in your own hand.
 - Comments: a comment is on a whole block (a paragraph, a heading, a
@@ -449,11 +456,10 @@ part built, `[ ]` is not started.
       acceptance run)
 - [x] A far Tendy's call through Home, and two daemons in the harness
 - [x] What a Tendy on another machine still cannot do, mapped
-- [ ] A start on another machine carries where the Tendy works
-      (running)
-- [ ] Push and squash for a Tendy on another machine (the two halves
-      running; wiring and the proof on two daemons after)
-- [ ] What a far Tendy was told, read from Home (Safety's reviewer)
+- [x] A start on another machine carries where the Tendy works
+- [x] Push and squash for a Tendy on another machine
+- [ ] What a far Tendy was told, read from Home (Safety's reviewer;
+      running)
 - [ ] A far Tendy's board, pages and comments kept at Home
 - [ ] A far Tendy starting one under itself, and ending it from a tool
 - [ ] Home's own note of what it placed on another machine
