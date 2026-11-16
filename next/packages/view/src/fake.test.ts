@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { STARTER_BOARDS, type WorkState } from "../../protocol/src/index"
 import { dataContract } from "./contract"
-import { CATALOGUE, FIXTURE_NOW, fixture, LEASES } from "./fake"
+import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, LEASES } from "./fake"
 import { homeOf } from "./index"
 
 dataContract("the fixture", fixture)
@@ -68,10 +68,14 @@ describe("the fixture", () => {
     const bodies = onCanvas.map((drawn) => {
       const view = drawn.view
       if (view.kind !== "page") throw new Error(`${drawn.by} drew no page on its canvas.`)
-      return data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)?.body.kind
+      return data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)?.format
     })
     expect(new Set(onCanvas.map((drawn) => drawn.by)).size).toBe(2)
     expect([...bodies].sort()).toEqual(["html", "markdown"])
+  })
+
+  test("answers the words of every page the data names, at the revision and in the format the data names", () => {
+    expect(fixtureBodies().map(({ tendy, page, revision, body }) => ({ tendy, page, format: body.kind, revision }))).toEqual([...data.pages])
   })
 
   test("holds a board with a proposal waiting and a Tendy's board with a drawn region bound to a drawing", () => {

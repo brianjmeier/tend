@@ -3,7 +3,7 @@ import {
   type Ask,
   type AskId,
   type GardenBoard,
-  type PageBody,
+  type PageFormat,
   type PageId,
   type Published,
   type Region,
@@ -28,7 +28,7 @@ export type Tendy = TendyLine & {
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View }
 
-export type DrawnPage = { readonly tendy: TendyId; readonly page: PageId; readonly body: PageBody }
+export type DrawnPage = { readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number }
 
 export type Data = {
   readonly roles: readonly RoleInfo[]
@@ -157,7 +157,7 @@ export type ListView = { readonly from: string; readonly items: readonly ListIte
 
 export type Drawing =
   | { readonly kind: "view"; readonly view: View }
-  | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId; readonly body: PageBody }
+  | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number }
   | { readonly kind: "unheld"; readonly page: PageId }
 
 export type DrawingView = { readonly by: string; readonly drawing: Drawing }

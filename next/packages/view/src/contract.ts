@@ -6,12 +6,13 @@ import {
   decodeGardenBoard,
   decodeWith,
   GARDENER,
-  pageBody,
+  pageFormat,
   published,
   regionOf,
   roleInfo,
   thread,
   view,
+  whole,
   workState,
   type Decoder,
   type GardenBoard,
@@ -64,7 +65,7 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.tendies.forEach((tendy) => expectDecodes(gardenBoard, tendy.board))
       data.asks.forEach((each) => expectDecodes(ask, each))
       data.drawn.forEach((drawn) => expectDecodes(view, drawn.view))
-      data.pages.forEach((page) => expectDecodes(pageBody, page.body))
+      data.pages.forEach((page) => expectDecodes(pageFormat, page.format))
       data.threads.forEach((each) => expectDecodes(thread, each))
       data.published.forEach((one) => expectDecodes(published, one))
     })
@@ -94,7 +95,7 @@ export const dataContract = (name: string, make: () => Data): void => {
     test("a thread on an html page is on the page as a whole: its frame runs no script, so nothing in it is named", () => {
       data.threads.forEach((each) => {
         const shown = data.pages.find((page) => page.tendy === each.tendy && page.page === each.page)
-        expect([each.id, shown?.body.kind === "html" && each.on.kind !== "page"]).toEqual([each.id, false])
+        expect([each.id, shown?.format === "html" && each.on.kind !== "page"]).toEqual([each.id, false])
       })
     })
 
@@ -102,6 +103,13 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.drawn.forEach((drawn) => {
         const region = tendyOf(drawn.by)?.board.template.regions.find((each) => each.id === drawn.region)
         expect([drawn.by, drawn.region, LEFT_TO_ITS_TENDY.has(CORE_SOURCES[region?.source.name ?? ""]?.shape ?? "list")]).toEqual([drawn.by, drawn.region, true])
+      })
+    })
+
+    test("a page in the data names its Tendy, its id, its format and a whole-number revision, and carries none of its words", () => {
+      data.pages.forEach((page) => {
+        expect(Object.keys(page).sort()).toEqual(["format", "page", "revision", "tendy"])
+        expect([page.page, decodeWith(whole, page.revision).kind]).toEqual([page.page, "decoded"])
       })
     })
 

@@ -6,9 +6,10 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { fakeAppearanceEdge } from "../../test-support/appearance"
+import { answersBodies } from "../../test-support/pages"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { keptAppearance } from "../settings/appearance"
 
@@ -22,6 +23,7 @@ const SCRIPT: Script = {
   "comments.send": () => answered({ sent: 3 }),
   "comments.reply": () => answered({ replied: 1 }),
   "comments.resolve": () => answered({ resolved: 1 }),
+  "boards.page": answersBodies(fixtureBodies()),
 }
 
 const mounted = () => {

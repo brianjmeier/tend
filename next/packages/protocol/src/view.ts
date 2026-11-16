@@ -110,6 +110,10 @@ export type PageBody = { readonly kind: "html"; readonly html: string } | { read
 
 export const pageBody = union<PageBody>({ html: { html: text }, markdown: { markdown: text } })
 
+export type PageFormat = PageBody["kind"]
+
+export const pageFormat = words<PageFormat>(["html", "markdown"])
+
 export type Fill = { readonly kind: "view"; readonly view: View } | { readonly kind: "page"; readonly page: PageId; readonly body: PageBody }
 
 export const fill = union<Fill>({ view: { view }, page: { page: PageId, body: pageBody } })

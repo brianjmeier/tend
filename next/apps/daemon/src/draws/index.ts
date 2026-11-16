@@ -1,5 +1,5 @@
-import { decodeWith, list, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, type Answer, type Decoder, type GardenBoard, type Json, type PageBody, type TendyId, type View } from "../../../../packages/protocol/src/index"
-import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
+import { decodeWith, list, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -27,21 +27,24 @@ export type Draws = {
   page(tendy: TendyId, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   drawn(): readonly Drawn[]
   pages(): readonly DrawnPage[]
+  read(tendy: TendyId, page: PageId): PageHeld
 }
+
+export type PageHeld = { readonly kind: "held"; readonly read: PageRead } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 type Fill = { readonly region: RegionId; readonly view: View }
 
-type Kept = { readonly page: PageId; readonly body: PageBody }
+type Kept = { readonly page: PageId; readonly body: PageBody; readonly revision: number }
 
-type Part = { readonly draws: readonly Fill[]; readonly pages: readonly Kept[] }
+type Part = { readonly revision: number; readonly draws: readonly Fill[]; readonly pages: readonly Kept[] }
 
 type Held = { readonly kind: "kept"; readonly part: Part } | { readonly kind: "unread" }
 
 type Change = (part: Part) => Part | Answer
 
-const partCodec: Decoder<Part> = struct<Part>({ draws: list(struct<Fill>({ region: RegionId, view: viewCodec })), pages: list(struct<Kept>({ page: PageId, body: pageBody })) })
+const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(struct<Fill>({ region: RegionId, view: viewCodec })), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
 
-const EMPTY: Part = { draws: [], pages: [] }
+const EMPTY: Part = { revision: 0, draws: [], pages: [] }
 
 export const drawsKey = (tendy: TendyId): PartKey => partKey(["draws", tendy])
 
@@ -64,6 +67,16 @@ const pruned = (tendy: TendyId, part: Part): Part => ({ ...part, pages: part.pag
 const bytesOf = (part: Part): number => new TextEncoder().encode(JSON.stringify(part)).length
 
 const isAnswer = (made: Part | Answer): made is Answer => "kind" in made
+
+const sameBody = (left: PageBody, right: PageBody): boolean => JSON.stringify(left) === JSON.stringify(right)
+
+const written = (part: Part, page: PageId, body: PageBody): Part => {
+  const kept = part.pages.find((one) => one.page === page)
+  if (kept !== undefined && sameBody(kept.body, body)) return part
+  const revision = part.revision + 1
+  const next: Kept = { page, body, revision }
+  return { revision, draws: part.draws, pages: kept === undefined ? [...part.pages, next] : part.pages.map((one) => (one.page === page ? next : one)) }
+}
 
 const unreadWords = (name: string): string => `${name}'s board keeps what it drew in a shape this version cannot read, so it is left as it is`
 
@@ -146,7 +159,7 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
       }
       const open = fillable(shown.board)
       const draws = held.part.draws.filter((one) => open.includes(one.region))
-      return [{ tendy, part: { draws, pages: held.part.pages.filter((kept) => draws.some((one) => pointsAt(one.view, tendy, kept.page))) } }]
+      return [{ tendy, part: { revision: held.part.revision, draws, pages: held.part.pages.filter((kept) => draws.some((one) => pointsAt(one.view, tendy, kept.page))) } }]
     })
   }
 
@@ -165,14 +178,24 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
       return fill(
         tendy,
         region,
-        (part) => ({
-          draws: filled(part, { region, view }),
-          pages: part.pages.some((one) => one.page === page) ? part.pages.map((one) => (one.page === page ? { page, body } : one)) : [...part.pages, { page, body }],
-        }),
+        (part) => ({ ...written(part, page, body), draws: filled(part, { region, view }) }),
         doneAll({ drawn: page, region }),
       )
     },
     drawn: () => sent().flatMap(({ tendy, part }) => part.draws.map((one) => ({ by: tendy, region: one.region, view: one.view }))),
-    pages: () => sent().flatMap(({ tendy, part }) => part.pages.map((one) => ({ tendy, page: one.page, body: one.body }))),
+    pages: () => sent().flatMap(({ tendy, part }) => part.pages.map((one) => ({ tendy, page: one.page, format: one.body.kind, revision: one.revision }))),
+    read: (tendy, page) => {
+      const placed = place(tendy)
+      if (placed.kind === "unknown") return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is listed here`) }
+      if (placed.kind === "ended") return { kind: "refused", refusal: refusal("gone", `${placed.name} has ended, so it shows no page "${page}"`) }
+      if (placed.kind === "away") return { kind: "refused", refusal: refusal("unreachable", `${placed.name} runs on ${placed.machine}, which keeps its pages`) }
+      if (heldAt(writer.doc(), tendy).kind === "unread") return { kind: "refused", refusal: refusal("invalid", unread(tendy, placed.name)) }
+      const kept = sent()
+        .filter((one) => one.tendy === tendy)
+        .flatMap((one) => one.part.pages)
+        .find((one) => one.page === page)
+      if (kept === undefined) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, `${placed.name} does not show a page "${page}" now`) }
+      return { kind: "held", read: { revision: kept.revision, body: kept.body } }
+    },
   }
 }

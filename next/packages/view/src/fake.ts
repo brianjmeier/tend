@@ -16,6 +16,8 @@ import {
   type Ask,
   type Changed,
   type GardenBoard,
+  type PageAsked,
+  type PageRead,
   type Parsed,
   type Region,
   type RoleInfo,
@@ -184,6 +186,14 @@ const asks = (): readonly Ask[] => [
   },
 ]
 
+export type FixtureBody = PageAsked & PageRead
+
+export const fixtureBodies = (): readonly FixtureBody[] => [
+  { tendy: MOSS, page: NOTES, revision: 1, body: { kind: "markdown", markdown: "# Rounding\n\nRound half to even on every invoice line." } },
+  { tendy: DUSK_OTTER, page: HANDOFF, revision: 2, body: { kind: "markdown", markdown: HANDOFF_MARKDOWN } },
+  { tendy: REED, page: PREVIEW, revision: 1, body: { kind: "html", html: PREVIEW_HTML } },
+]
+
 export const fixture = (): Data => ({
   roles: ROLES.map((role) => ({ ...role })),
   tendies: tendies(),
@@ -197,11 +207,7 @@ export const fixture = (): Data => ({
     { by: DUSK_OTTER, region: CANVAS, view: { kind: "page", tendy: DUSK_OTTER, page: HANDOFF } },
     { by: REED, region: CANVAS, view: { kind: "page", tendy: REED, page: PREVIEW } },
   ],
-  pages: [
-    { tendy: MOSS, page: NOTES, body: { kind: "markdown", markdown: "# Rounding\n\nRound half to even on every invoice line." } },
-    { tendy: DUSK_OTTER, page: HANDOFF, body: { kind: "markdown", markdown: HANDOFF_MARKDOWN } },
-    { tendy: REED, page: PREVIEW, body: { kind: "html", html: PREVIEW_HTML } },
-  ],
+  pages: fixtureBodies().map(({ tendy, page, revision, body }) => ({ tendy, page, format: body.kind, revision })),
   threads: [
     {
       id: ThreadId.spelled("th-rounding-1"),

@@ -11,7 +11,7 @@ import { machineLink, machinePress, machineReports, memoryFloor, storageLine } f
 import { listedSetting, secretGiving, settingChoice } from "./settings"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
-import { pageBody, subject, view, type Subject } from "./view"
+import { pageBody, subject, view, type PageBody, type Subject } from "./view"
 import { transcriptAt, transcriptPage } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape } from "./workflows"
 
@@ -33,6 +33,12 @@ export const checkOf = struct<CheckOf>({ check: CheckId })
 
 export type UndoOf = { readonly ask: AskId }
 export const undoOf = struct<UndoOf>({ ask: AskId })
+
+export type PageAsked = { readonly tendy: TendyId; readonly page: PageId }
+export const pageAsked = struct<PageAsked>({ tendy: TendyId, page: PageId })
+
+export type PageRead = { readonly revision: number; readonly body: PageBody }
+export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
 
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })
@@ -175,7 +181,7 @@ export const PROCEDURES = {
   "boards.look": procedure(boardOf, doneCodec),
   "boards.captureListen": procedure(boardOf, nullable(captureAsk)),
   "boards.captureAnswer": procedure(capture, doneCodec),
-  "boards.pages": procedure(boardOf, dict(PageId, pageBody)),
+  "boards.page": procedure(pageAsked, pageRead),
   "boards.press": procedure(boardPress, answer),
   "boards.propose": procedure(proposing, proposed),
   "boards.drop": procedure(dropping, boardChanged),

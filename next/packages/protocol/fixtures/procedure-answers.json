@@ -78,12 +78,9 @@
   "boards.captureAnswer": {
     "captured": "cap-1"
   },
-  "boards.pages": {
-    "report": {
-      "kind": "html",
-      "html": "<p>hi</p>"
-    },
-    "notes": {
+  "boards.page": {
+    "revision": 3,
+    "body": {
       "kind": "markdown",
       "markdown": "hi"
     }

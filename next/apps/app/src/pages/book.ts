@@ -1,0 +1,94 @@
+import { isRefused, type Call, type Refused } from "../../../../packages/client/src/index"
+import type { PageBody, PageId, PageRead, TendyId } from "../../../../packages/protocol/src/index"
+import type { DrawnPage } from "../../../../packages/view/src/index"
+
+export type PageShown =
+  | { readonly kind: "loading" }
+  | { readonly kind: "shown"; readonly body: PageBody; readonly refused: string | null }
+  | { readonly kind: "refused"; readonly why: string }
+
+export type PageBook = {
+  readonly shown: (tendy: TendyId, page: PageId) => PageShown
+  readonly want: (tendy: TendyId, page: PageId, revision: number) => void
+  readonly retry: (tendy: TendyId, page: PageId) => void
+  readonly keep: (named: readonly DrawnPage[]) => void
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+type Entry = {
+  readonly tendy: TendyId
+  readonly page: PageId
+  held: PageRead | null
+  asked: number
+  going: Set<number>
+  refused: Refused | null
+  shown: PageShown
+}
+
+const LOADING: PageShown = { kind: "loading" }
+
+const keyOf = (tendy: TendyId, page: PageId): string => `${tendy}\u0000${page}`
+
+const shownOf = (entry: Entry): PageShown => {
+  const why = entry.refused === null ? null : entry.refused.why
+  if (entry.held !== null) return { kind: "shown", body: entry.held.body, refused: why }
+  return why === null ? LOADING : { kind: "refused", why }
+}
+
+export const pageBook = (call: Call): PageBook => {
+  const entries = new Map<string, Entry>()
+  const listeners = new Set<() => void>()
+
+  const changed = (entry: Entry): void => {
+    entry.shown = shownOf(entry)
+    listeners.forEach((listener) => listener())
+  }
+
+  const fetch = (entry: Entry): void => {
+    const { tendy, page } = entry
+    const revision = entry.asked
+    entry.going.add(revision)
+    entry.refused = null
+    changed(entry)
+    void call("boards.page", { tendy, page }).then((answer) => {
+      entry.going.delete(revision)
+      if (isRefused(answer)) {
+        if (revision === entry.asked) entry.refused = answer
+        changed(entry)
+        return
+      }
+      const older = answer.revision < entry.asked || (entry.held !== null && answer.revision < entry.held.revision)
+      if (!older) entry.held = answer
+      changed(entry)
+    })
+  }
+
+  return {
+    shown: (tendy, page) => entries.get(keyOf(tendy, page))?.shown ?? LOADING,
+    want: (tendy, page, revision) => {
+      const key = keyOf(tendy, page)
+      const entry = entries.get(key) ?? { tendy, page, held: null, asked: revision, going: new Set<number>(), refused: null, shown: LOADING }
+      entries.set(key, entry)
+      if (entry.held !== null && entry.held.revision >= revision) return
+      if (entry.asked === revision && entry.going.has(revision)) return
+      entry.asked = revision
+      fetch(entry)
+    },
+    retry: (tendy, page) => {
+      const entry = entries.get(keyOf(tendy, page))
+      if (entry !== undefined) fetch(entry)
+    },
+    keep: (named) => {
+      const kept = new Set(named.map((one) => keyOf(one.tendy, one.page)))
+      const gone = [...entries.keys()].filter((key) => !kept.has(key))
+      gone.forEach((key) => entries.delete(key))
+      if (gone.length > 0) listeners.forEach((listener) => listener())
+      const unreached = [...entries.values()].filter((entry) => entry.refused !== null && entry.refused.kind === "unreachable")
+      unreached.forEach(fetch)
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}

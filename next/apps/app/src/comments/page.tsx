@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, t
 
 import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import { FootRoom } from "../board/foot"
+import type { PageBar } from "../pages/shown"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
@@ -231,12 +232,14 @@ export function CommentablePage({
   page,
   body,
   bar,
+  above,
   frame,
 }: {
   readonly tendy: TendyId
   readonly page: PageId
   readonly body: PageBody
-  readonly bar: (end: ReactNode) => ReactNode
+  readonly bar: PageBar
+  readonly above: ReactNode
   readonly frame: ReactNode
 }) {
   const { drafting, threads } = useCommenting()
@@ -350,18 +353,26 @@ export function CommentablePage({
     </>
   )
 
+  const overFrame =
+    body.kind === "html" ? (
+      <div className="flex-none" onKeyDown={onArrows}>
+        {whole}
+        <Spot spot={WHOLE} spots={spots} />
+      </div>
+    ) : null
+
   return (
     <div ref={region} tabIndex={-1} data-commentable={page} data-comment-mode={mode ? "on" : "off"} className="flex min-h-0 flex-1 flex-col outline-none" onKeyDown={onRegionKey}>
-      {bar(end)}
-      {lead}
-      {body.kind === "html" ? (
+      {bar(
+        end,
         <>
-          <div className="flex-none" onKeyDown={onArrows}>
-            {whole}
-            <Spot spot={WHOLE} spots={spots} />
-          </div>
-          {frame}
-        </>
+          {above}
+          {lead}
+          {overFrame}
+        </>,
+      )}
+      {body.kind === "html" ? (
+        frame
       ) : (
         <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: foot }} onKeyDown={onArrows}>
           {whole}

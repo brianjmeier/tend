@@ -7,7 +7,7 @@ import {
   list,
   nullable,
   PageId,
-  pageBody,
+  pageFormat,
   published,
   RegionId,
   RoleId,
@@ -75,7 +75,7 @@ export const tendy = struct<Tendy>({
 
 export const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
 
-export const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, body: pageBody })
+export const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 
 export const data = struct<Data>({
   roles: list(roleInfo),

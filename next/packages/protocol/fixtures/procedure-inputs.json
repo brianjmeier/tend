@@ -65,11 +65,9 @@
       "png": "iVBORw0KGgo="
     }
   },
-  "boards.pages": {
-    "board": {
-      "kind": "tendy",
-      "tendy": "t-quiet-heron"
-    }
+  "boards.page": {
+    "tendy": "t-quiet-heron",
+    "page": "notes"
   },
   "boards.press": {
     "board": {

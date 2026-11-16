@@ -83,6 +83,16 @@ describe("the procedures the acceptance run drives", () => {
     expect("boards.keep" in PROCEDURES).toBe(false)
   })
 
+  test("one page's words are read by its Tendy and its id, and answer with the revision they are", () => {
+    const read = PROCEDURES["boards.page"]
+    expect(decodes(decodeWith(read.input, { tendy: "t-moss", page: "notes" }))).toBe(true)
+    expect(decodes(decodeWith(read.input, { board: { kind: "home" } }))).toBe(false)
+    expect(decodes(decodeWith(read.answer, { revision: 4, body: { kind: "markdown", markdown: "# Plan" } }))).toBe(true)
+    expect(decodes(decodeWith(read.answer, { revision: -1, body: { kind: "html", html: "<p>x</p>" } }))).toBe(false)
+    expect(decodes(decodeWith(read.answer, { body: { kind: "html", html: "<p>x</p>" } }))).toBe(false)
+    expect("boards.pages" in PROCEDURES).toBe(false)
+  })
+
   test("a setting and a template are written by the person, and answer as every call does: done, or refused with why", () => {
     const refused = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no such setting" } }
     const answers = (["settings.write", "templates.write"] as const).map((name) => PROCEDURES[name].answer)

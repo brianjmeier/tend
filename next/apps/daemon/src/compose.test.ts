@@ -1513,6 +1513,15 @@ describe("a far Tendy's calls run at Home", () => {
     ])
     expect(listed).toBe(true)
   })
+
+  test("the person's boards.page for a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox", async () => {
+    const pair = await linkedPair()
+    const { far } = await farBuilder(pair)
+    const name = await nameOn(pair.home, far)
+    const read = await rpc(pair.home, "boards.page", pair.home.app, { tendy: far, page: "plan" })
+    await pair.stop()
+    expect(read.body).toEqual({ error: { kind: "machine", why: `reading a page on ${name}'s board is not built for a Tendy on another machine: ${name} runs on devbox` } })
+  })
 })
 
 const KEEPER = `import { defineRole } from "tend"
@@ -2386,11 +2395,11 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
     const reader = response.body!.getReader()
     let text = ""
-    const next = async (): Promise<{ readonly sequence: number; readonly data: Data }> => {
+    const next = async (): Promise<{ readonly sequence: number; readonly data: Data; readonly line: string }> => {
       while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
       const line = text.slice(0, text.indexOf("\n"))
       text = text.slice(text.indexOf("\n") + 1)
-      return JSON.parse(line)
+      return { ...JSON.parse(line), line }
     }
     return { next, close: () => reader.cancel() }
   }
@@ -2405,12 +2414,14 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     return { drawn: data.drawn, pages: data.pages }
   }
 
-  const PLAN = (tendy: TendyId, markdown: string) => ({
+  const PLAN = (tendy: TendyId, revision: number) => ({
     drawn: [{ by: tendy, region: "canvas", view: { kind: "page", tendy, page: "plan" } }],
-    pages: [{ tendy, page: "plan", body: { kind: "markdown", markdown } }],
+    pages: [{ tendy, page: "plan", format: "markdown", revision }],
   })
 
-  test("a Builder pages into its canvas: the data carries the draw and the page in a frame that follows with no new request, and the same page with a new body replaces it", async () => {
+  const pageOf = (daemon: Daemon, tendy: string, page: string) => rpc(daemon, "boards.page", daemon.app, { tendy, page })
+
+  test("a Builder pages into its canvas: a frame that follows with no new request names the page by its format and revision, boards.page answers its words, and a new body raises the revision in the next frame", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
@@ -2418,15 +2429,55 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const first = await stream.next()
     const answer = await paged(daemon, token, "canvas", "# Plan")
     const after = await stream.next()
+    const read = await pageOf(daemon, tendy, "plan")
     await paged(daemon, token, "canvas", "# Plan, again")
     const replaced = await stream.next()
+    const reread = await pageOf(daemon, tendy, "plan")
     await stream.close()
     await daemon.stop()
     expect([first.data.drawn, first.data.pages]).toEqual([[], []])
     expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
     expect(after.sequence).toBeGreaterThan(first.sequence)
-    expect({ drawn: after.data.drawn, pages: after.data.pages }).toEqual(PLAN(tendy, "# Plan") as never)
-    expect({ drawn: replaced.data.drawn, pages: replaced.data.pages }).toEqual(PLAN(tendy, "# Plan, again") as never)
+    expect({ drawn: after.data.drawn, pages: after.data.pages }).toEqual(PLAN(tendy, 1) as never)
+    expect(read).toEqual({ status: 200, body: { revision: 1, body: { kind: "markdown", markdown: "# Plan" } } })
+    expect({ drawn: replaced.data.drawn, pages: replaced.data.pages }).toEqual(PLAN(tendy, 2) as never)
+    expect(reread).toEqual({ status: 200, body: { revision: 2, body: { kind: "markdown", markdown: "# Plan, again" } } })
+  })
+
+  test("a frame naming a page of 100,000 characters carries none of its words, and is that much smaller than one that carried them", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const stream = await frames(daemon)
+    await stream.next()
+    const words = "lantern ".repeat(12_500)
+    await paged(daemon, tendyToken(daemon, 0), "canvas", words)
+    const after = await stream.next()
+    const read = await pageOf(daemon, tendy, "plan")
+    await stream.close()
+    await daemon.stop()
+    const sent = new TextEncoder().encode(after.line).length
+    const carried = new TextEncoder().encode(JSON.stringify({ ...JSON.parse(after.line), data: { ...after.data, pages: [{ tendy, page: "plan", body: { kind: "markdown", markdown: words } }] } })).length
+    expect(words.length).toBe(100_000)
+    expect(after.line).not.toContain("lantern")
+    expect(after.data.pages).toEqual(PLAN(tendy, 1).pages as never)
+    expect(carried - sent).toBeGreaterThan(100_000)
+    expect((read.body as { readonly body: { readonly markdown: string } }).body.markdown).toBe(words)
+  })
+
+  test("boards.page refuses in words a Tendy the daemon does not list, a page its Tendy does not show now, and one it drew over", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const name = await nameOn(daemon, tendy)
+    const never = await pageOf(daemon, tendy, "plan")
+    const unknown = await pageOf(daemon, "t-none", "plan")
+    await paged(daemon, tendyToken(daemon, 0), "canvas", "# Plan")
+    const other = await pageOf(daemon, tendy, "later")
+    const person = await rpc(daemon, "boards.page", tendyToken(daemon, 0), { tendy, page: "plan" })
+    await daemon.stop()
+    expect(never).toEqual({ status: 404, body: { error: { kind: "unknown", why: `${name} does not show a page "plan" now` } } })
+    expect(unknown).toEqual({ status: 404, body: { error: { kind: "unknown", why: "no Tendy t-none is listed here" } } })
+    expect(other).toEqual({ status: 404, body: { error: { kind: "unknown", why: `${name} does not show a page "later" now` } } })
+    expect(person.status).toBe(401)
   })
 
   test("a region not on its board is refused naming canvas; the Gardener, whose board has none, is refused saying so", async () => {
@@ -2497,9 +2548,9 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const taken = await rpc(again, "tendies.takeRole", again.app, { tendy, role: "fixer" })
     const retaken = await drawnOf(again)
     await again.stop()
-    expect(restarted).toEqual(PLAN(tendy, "# Plan") as never)
+    expect(restarted).toEqual(PLAN(tendy, 1) as never)
     expect(kindOfBody(taken.body)).toBe("done")
-    expect(retaken).toEqual(PLAN(tendy, "# Plan") as never)
+    expect(retaken).toEqual(PLAN(tendy, 1) as never)
   })
 
   test("an ended Tendy's page is not in the data, is back after a restore, and its part is gone after a forget", async () => {
@@ -2518,7 +2569,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const part = opened.writer.doc().part(partKey(["draws", tendy]))
     await opened.writer.close()
     expect(ended).toEqual({ drawn: [], pages: [] })
-    expect(restored).toEqual(PLAN(tendy, "# Plan") as never)
+    expect(restored).toEqual(PLAN(tendy, 1) as never)
     expect(kindOfBody(forgotten.body)).toBe("done")
     expect(part).toBeNull()
   })

@@ -30,6 +30,7 @@ import { Loader } from "../kit/loader"
 import { EmptyState, FOCUS_RING, pressClass, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
+import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
 
 export const Acting = createContext<Acts>(() => {})
 
@@ -672,15 +673,16 @@ function Words({ by, view }: { readonly by: string; readonly view: View }) {
   )
 }
 
-type PageDrawing = Extract<Drawing, { readonly kind: "page" }>
-
 const framed = (by: string, page: string, html: string): ReactNode => (
   <iframe title={`${page}, by ${by}`} sandbox="" srcDoc={`${PAGE_POLICY}${html}`} className="block min-h-[160px] w-full flex-1 border-0" />
 )
 
-function PageShown({ by, drawing, bar }: { readonly by: string; readonly drawing: PageDrawing; readonly bar: (end: ReactNode) => ReactNode }) {
-  const { body } = drawing
-  return <CommentablePage tendy={drawing.tendy} page={drawing.page} body={body} bar={bar} frame={body.kind === "html" ? framed(by, drawing.page, body.html) : null} />
+function PageShown({ by, drawing, bar }: { readonly by: string; readonly drawing: PageDrawing; readonly bar: PageBar }) {
+  return (
+    <PageFetched drawing={drawing} bar={bar}>
+      {(body, above) => <CommentablePage tendy={drawing.tendy} page={drawing.page} body={body} bar={bar} above={above} frame={body.kind === "html" ? framed(by, drawing.page, body.html) : null} />}
+    </PageFetched>
+  )
 }
 
 function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly drawing: Exclude<Drawing, PageDrawing> }) {
@@ -690,11 +692,14 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
 
 const drawnBy = (by: string) => <span className={cx(FACT, "truncate")}>drawn by {by}</span>
 
-const pageBar = (end: ReactNode): ReactNode => (
-  <header className="mb-1 flex h-7 flex-none items-center gap-2">
-    <span className="flex-1" />
-    {end}
-  </header>
+const pageBar: PageBar = (end, under) => (
+  <>
+    <header className="mb-1 flex h-7 flex-none items-center gap-2">
+      <span className="flex-1" />
+      {end}
+    </header>
+    {under}
+  </>
 )
 
 function Drawn({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
@@ -706,26 +711,30 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
         <NotPaged view={view} drawing={drawing} />
       </>
     )
-  const bar = (end: ReactNode): ReactNode =>
+  const bar: PageBar = (end, under) =>
     title === null ? (
       pageBar(
         <>
           {drawnBy(view.by)}
           {end}
         </>,
+        under,
       )
     ) : (
-      <RegionHeading
-        title={title}
-        count={null}
-        voice="quiet"
-        end={
-          <>
-            {drawnBy(view.by)}
-            {end}
-          </>
-        }
-      />
+      <>
+        <RegionHeading
+          title={title}
+          count={null}
+          voice="quiet"
+          end={
+            <>
+              {drawnBy(view.by)}
+              {end}
+            </>
+          }
+        />
+        {under}
+      </>
     )
   return <PageShown by={view.by} drawing={drawing} bar={bar} />
 }
@@ -761,10 +770,10 @@ function Canvas({ view }: { readonly view: CanvasView }) {
       </div>
     )
   const drawing = drawn.drawing
-  if (drawing.kind === "page" && drawing.body.kind === "html")
+  if (drawing.kind === "page" && drawing.format === "html")
     return (
       <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
-        <PageShown by={drawn.by} drawing={drawing} bar={(end) => <div className="px-4 pt-2">{pageBar(end)}</div>} />
+        <PageShown by={drawn.by} drawing={drawing} bar={(end, under) => <div className="px-4 pt-2">{pageBar(end, under)}</div>} />
       </div>
     )
   if (drawing.kind === "page")

@@ -10,6 +10,7 @@ import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
 import { useDrafting, type Drafting } from "./comments/book"
 import { CommentsContext, type Commenting } from "./comments/context"
+import { PagesContext, usePageBook } from "./pages/context"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
 import { NOTHING_HELD, Talk, type Held } from "./conversation/conversation"
@@ -135,6 +136,8 @@ export type GardenAppProps = {
 type Holds = ReadonlyMap<TendyId, Held>
 
 const NO_TENDIES: Data["tendies"] = []
+
+const NO_PAGES: Data["pages"] = []
 
 const NO_LINES: readonly ArchivedLine[] = []
 
@@ -347,6 +350,7 @@ export function GardenApp(props: GardenAppProps) {
   const [holds, setHolds] = useState<Holds>(new Map())
   const [runs, setRuns] = useState<readonly PaletteRunRecord[]>([])
   const drafting = useDrafting(props.client.call, props.ids)
+  const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
   const record = useCallback((run: PaletteRunRecord) => setRuns((held) => withRun(held, run)), [])
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
@@ -385,5 +389,9 @@ export function GardenApp(props: GardenAppProps) {
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
     return <Shell {...props} drafting={drafting} data={data} home={home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} lost={lost} />
   }
-  return <TimersContext.Provider value={props.clock}>{page()}</TimersContext.Provider>
+  return (
+    <TimersContext.Provider value={props.clock}>
+      <PagesContext.Provider value={pages}>{page()}</PagesContext.Provider>
+    </TimersContext.Provider>
+  )
 }

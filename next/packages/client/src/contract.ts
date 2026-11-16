@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, RoleId, TendyId, type InputOf } from "../../protocol/src/index"
+import { done, PageId, RoleId, TendyId, type InputOf } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
 import { answered, failed, type Scene } from "./fake"
-import { isRefused, type Client } from "./index"
+import { isRefused, lineOf, type Client } from "./index"
 
 export type Made = { readonly client: Client; readonly close: () => Promise<void> }
 
@@ -45,6 +45,25 @@ export const clientContract = (name: string, make: MakeClient): void => {
       const answer = await using(make, scene, (client) => client.call("tendies.start", START))
       expect(answer).toEqual({ kind: "done", done: done("started", MOSS) })
       expect(inputs).toEqual([START])
+    })
+
+    test("one page's words come back with the revision they are, and a page not held comes back as the daemon's refusal", async () => {
+      const notes = PageId.spelled("notes")
+      const scene = sceneOf({
+        script: {
+          "boards.page": (input) => (input.page === notes ? answered({ revision: 4, body: { kind: "markdown", markdown: "# Plan" } }) : failed(404, "unknown", `moss does not show a page "${input.page}" now`)),
+        },
+      })
+      const [held, unheld] = await using(make, scene, (client) => Promise.all([client.call("boards.page", { tendy: MOSS, page: notes }), client.call("boards.page", { tendy: MOSS, page: PageId.spelled("later") })]))
+      expect(held).toEqual({ revision: 4, body: { kind: "markdown", markdown: "# Plan" } })
+      expect(unheld).toMatchObject({ kind: "unknown", why: 'moss does not show a page "later" now' })
+    })
+
+    test("a data line names a page by its format and revision, and one that carries no revision does not decode", () => {
+      const named = { tendy: "t-moss", page: "notes", format: "markdown", revision: 2 }
+      const line = (pages: readonly unknown[]): string => JSON.stringify({ sequence: 0, data: { ...fixture(), pages } })
+      expect(lineOf(line([named]))).toMatchObject({ kind: "data", data: { pages: [named] } })
+      expect(lineOf(line([{ tendy: "t-moss", page: "notes", format: "markdown" }])).kind).toBe("broken")
     })
 
     test("an error frame comes back as a refusal value with its kind and why", async () => {

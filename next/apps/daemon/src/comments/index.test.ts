@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BODY_CHARS, PageId, REPLIES_KEPT, starterBoard, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type NewComment, type PageBody } from "../../../../packages/protocol/src/index"
+import { BODY_CHARS, PageId, REPLIES_KEPT, starterBoard, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type NewComment } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -35,7 +35,6 @@ type Bench = {
   reopen(): Promise<Bench>
 }
 
-const md = (markdown: string): PageBody => ({ kind: "markdown", markdown })
 
 const here = (name: string): Place => ({ kind: "here", name, starter: starterBoard("garden") })
 
@@ -91,9 +90,9 @@ const bench = async (): Promise<Bench> => {
     [FAR, { kind: "away", name: "Heron", machine: "devbox" }],
   ])
   return opened(fakeWorld(FAKE_START), places, [
-    { tendy: WREN, page: PLAN, body: md("# Plan\n\nShip on Friday.") },
-    { tendy: WREN, page: NOTES, body: { kind: "html", html: "<p>Notes</p>" } },
-    { tendy: FAR, page: PLAN, body: md("# Far") },
+    { tendy: WREN, page: PLAN, format: "markdown", revision: 1 },
+    { tendy: WREN, page: NOTES, format: "html", revision: 2 },
+    { tendy: FAR, page: PLAN, format: "markdown", revision: 1 },
   ], [])
 }
 
@@ -151,7 +150,7 @@ describe("delivering the person's comments", () => {
 
   test("the same key for another Tendy is another send", async () => {
     const b = await bench()
-    b.pages.push({ tendy: FINCH, page: PLAN, body: md("# Finch") })
+    b.pages.push({ tendy: FINCH, page: PLAN, format: "markdown", revision: 1 })
     await b.comments.deliver(PERSON, letterTo(WREN, [onPage(PLAN, "a")]), "draft-1")
     await b.comments.deliver(PERSON, letterTo(FINCH, [onPage(PLAN, "b")]), "draft-1")
     expect([b.comments.threads(WREN).length, b.comments.threads(FINCH).length, new Set(b.mailed.map((one) => one.key)).size]).toEqual([1, 1, 2])

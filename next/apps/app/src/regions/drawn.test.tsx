@@ -1,16 +1,17 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup } from "@testing-library/react"
+import { cleanup, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { PageId, TendyId, type View } from "../../../../packages/protocol/src/index"
+import { PageId, TendyId, type PageBody, type View } from "../../../../packages/protocol/src/index"
 import type { Drawing, DrawingView } from "../../../../packages/view/src/index"
 import { fakeClient } from "../../../../packages/client/src/fake"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
+import { answersBodies, namedBy } from "../../test-support/pages"
 import { voicesOf } from "../../test-support/voices"
 import { RENDERS } from "./regions"
 
@@ -25,40 +26,51 @@ const MARKDOWN = ["# Rounding handed to review", "", "- Line totals round once."
 
 const words: View = { kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off." }] }
 
-const markdownPage: Drawing = { kind: "page", tendy: OTTER, page: HANDOFF, body: { kind: "markdown", markdown: MARKDOWN } }
+type Paged = { readonly drawing: Drawing; readonly body: PageBody }
 
-const htmlPage: Drawing = { kind: "page", tendy: OTTER, page: HANDOFF, body: { kind: "html", html: "<h1>Invoice 1042</h1>" } }
+const paged = (body: PageBody): Paged => ({ drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: body.kind, revision: 1 }, body })
+
+const markdownPage = paged({ kind: "markdown", markdown: MARKDOWN })
+
+const htmlPage = paged({ kind: "html", html: "<h1>Invoice 1042</h1>" })
 
 const HEADINGS = ["# One", "## Two", "### Three", "#### Four", "##### Five", "###### Six"].join("\n\n")
 
-const headingsPage: Drawing = { kind: "page", tendy: OTTER, page: HANDOFF, body: { kind: "markdown", markdown: HEADINGS } }
+const headingsPage = paged({ kind: "markdown", markdown: HEADINGS })
 
-const by = (drawing: Drawing): DrawingView => ({ by: "dusk otter", drawing })
+type Shown = { readonly view: DrawingView; readonly body: PageBody | null }
 
-const shown = (ui: ReactNode) =>
-  drawnWith(
-    <CommentsGiven call={fakeClient({ reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} now={FIXTURE_NOW}>
+const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "dusk otter", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "dusk otter", drawing: drawn }, body: null })
+
+const shown = async (ui: ReactNode, body: PageBody | null) => {
+  const bodies = body === null ? [] : [{ tendy: OTTER, page: HANDOFF, revision: 1, body }]
+  const call = fakeClient({ reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call
+  const { container } = drawnWith(
+    <CommentsGiven call={call} ids={seqIds()} threads={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>
       {ui}
     </CommentsGiven>,
-  ).view.container
-
-const canvas = (drawn: DrawingView | null) => {
-  const Canvas = RENDERS.canvas
-  return shown(<Canvas title={null} view={{ tendy: OTTER, drawn }} />)
+  ).view
+  await waitFor(() => expect(container.querySelector("[data-page-fetching]")).toBeNull())
+  return container
 }
 
-const region = (drawn: DrawingView) => {
+const canvas = (drawn: Shown | null) => {
+  const Canvas = RENDERS.canvas
+  return shown(<Canvas title={null} view={{ tendy: OTTER, drawn: drawn === null ? null : drawn.view }} />, drawn === null ? null : drawn.body)
+}
+
+const region = (drawn: Shown) => {
   const Drawn = RENDERS.drawn
-  return shown(<Drawn title="Plan" view={drawn} />)
+  return shown(<Drawn title="Plan" view={drawn.view} />, drawn.body)
 }
 
 describe("a canvas", () => {
-  test("nobody drew on says it has nothing yet", () => {
-    expect(canvas(null).textContent).toBe("This Tendy has no canvas yet.")
+  test("nobody drew on says it has nothing yet", async () => {
+    expect((await canvas(null)).textContent).toBe("This Tendy has no canvas yet.")
   })
 
-  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only the Comment press", () => {
-    const shownOn = canvas(by(markdownPage))
+  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only the Comment press", async () => {
+    const shownOn = await canvas(by(markdownPage))
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
@@ -67,59 +79,59 @@ describe("a canvas", () => {
     expect(shownOn.textContent).not.toContain("This Tendy has no canvas yet.")
   })
 
-  test("with a markdown page lets no html through: a script tag in it is words", () => {
-    const shownOn = canvas(by(markdownPage))
+  test("with a markdown page lets no html through: a script tag in it is words", async () => {
+    const shownOn = await canvas(by(markdownPage))
     expect(shownOn.querySelector("script")).toBeNull()
     expect(shownOn.textContent).toContain("A <script>alert(1)</script> stays words.")
   })
 
-  test("with a markdown page gives its first three heading levels three voices, the largest first, and levels four to six the third", () => {
-    expect(voicesOf(canvas(by(headingsPage)))).toEqual(["text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
+  test("with a markdown page gives its first three heading levels three voices, the largest first, and levels four to six the third", async () => {
+    expect(voicesOf(await canvas(by(headingsPage)))).toEqual(["text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
   })
 
-  test("with an html page shows it in a frame that runs nothing and reaches nothing, filling the canvas", () => {
-    const frame = canvas(by(htmlPage)).querySelector("iframe")!
+  test("with an html page shows it in a frame that runs nothing and reaches nothing, filling the canvas", async () => {
+    const frame = (await canvas(by(htmlPage))).querySelector("iframe")!
     expect(frame.getAttribute("sandbox")).toBe("")
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
     expect(frame.getAttribute("srcdoc")!.endsWith("<h1>Invoice 1042</h1>")).toBe(true)
     expect(frame.className).toContain("flex-1")
   })
 
-  test("with a page whose body is not here says so in words", () => {
-    const shownOn = canvas(by({ kind: "unheld", page: HANDOFF }))
+  test("with a page whose body is not here says so in words", async () => {
+    const shownOn = await canvas(by({ kind: "unheld", page: HANDOFF }))
     expect(shownOn.textContent).toBe("dusk otter put the page handoff here, but its words have not arrived.")
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
-  test("with a view shows its words and who drew it", () => {
-    const shownOn = canvas(by({ kind: "view", view: words }))
+  test("with a view shows its words and who drew it", async () => {
+    const shownOn = await canvas(by({ kind: "view", view: words }))
     expect([...shownOn.querySelectorAll("[data-drawn] p")].map((each) => each.textContent)).toEqual(["Retries", "Retries back off."])
     expect(shownOn.textContent).toContain("drawn by dusk otter")
   })
 })
 
 describe("a drawing region", () => {
-  test("keeps its title and who drew it over a markdown page, and lets no html through", () => {
-    const shownOn = region(by(markdownPage))
+  test("keeps its title and who drew it over a markdown page, and lets no html through", async () => {
+    const shownOn = await region(by(markdownPage))
     expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by dusk otterComment")
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect(shownOn.querySelector("script")).toBeNull()
   })
 
-  test("shows an html page in the same locked frame", () => {
-    const frame = region(by(htmlPage)).querySelector("iframe")!
+  test("shows an html page in the same locked frame", async () => {
+    const frame = (await region(by(htmlPage))).querySelector("iframe")!
     expect(frame.getAttribute("sandbox")).toBe("")
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
   })
 
-  test("with a page whose body is not here says so under its title", () => {
-    const shownOn = region(by({ kind: "unheld", page: HANDOFF }))
+  test("with a page whose body is not here says so under its title", async () => {
+    const shownOn = await region(by({ kind: "unheld", page: HANDOFF }))
     expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by dusk otter")
     expect(shownOn.textContent).toContain("dusk otter put the page handoff here, but its words have not arrived.")
   })
 
-  test("with a view still shows its words", () => {
-    const shownOn = region(by({ kind: "view", view: words }))
+  test("with a view still shows its words", async () => {
+    const shownOn = await region(by({ kind: "view", view: words }))
     expect([...shownOn.querySelectorAll("[data-drawn] p")].map((each) => each.textContent)).toEqual(["Retries", "Retries back off."])
   })
 })

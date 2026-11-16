@@ -2,7 +2,7 @@ import { frame, openMenu } from "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { useState } from "react"
-import { act, cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { fakeClient } from "../../../../packages/client/src/fake"
 import { own, PageId, RoleId, starterBoard, type Region, type TendyId, type Template } from "../../../../packages/protocol/src/index"
@@ -26,6 +26,7 @@ import {
   type Scene,
 } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
+import { answersBodies, namedBy } from "../../test-support/pages"
 import { ListingKept, Surfacing } from "../regions/regions"
 import { GardenBoard, type Seat } from "./board"
 
@@ -628,17 +629,19 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).not.toBeNull()
   })
 
-  test("the foot of a page under the resting Tendy scrolls clear of it: padded by the Tendy's height, by less once it is tucked away, and by nothing once it is carried to the top or over another region", () => {
+  test("the foot of a page under the resting Tendy scrolls clear of it: padded by the Tendy's height, by less once it is tucked away, and by nothing once it is carried to the top or over another region", async () => {
     const notes = PageId.spelled("notes")
+    const bodies = [{ tendy: BILLING, page: notes, revision: 1, body: { kind: "markdown" as const, markdown: "# Notes\n\nWe ship on Friday." } }]
     const paged = withView(gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template), "canvas", {
       shape: "canvas",
-      view: { tendy: BILLING, drawn: { by: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, body: { kind: "markdown", markdown: "# Notes\n\nWe ship on Friday." } } } },
+      view: { tendy: BILLING, drawn: { by: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1 } } },
     })
     const { view } = drawnWith(
-      <CommentsGiven call={fakeClient({ reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} now={FIXTURE_NOW}>
+      <CommentsGiven call={fakeClient({ reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call} ids={seqIds()} threads={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>
         <Seated board={paged} />
       </CommentsGiven>,
     )
+    await waitFor(() => expect(region("canvas").querySelector("[data-page]")).not.toBeNull())
     const foot = () => (region("canvas").querySelector("[data-page]") as HTMLElement).style.paddingBottom
     const tendy = () => floating().querySelector("button") as HTMLElement
 

@@ -506,6 +506,12 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
+      reading("boards.page", "app", async (input) => {
+        const far = away(input.tendy)
+        if (far !== null) return { kind: "refused", error: "machine", why: notBuiltAway(`reading a page on ${far.name}'s board`, far) }
+        const held = drawing.read(input.tendy, input.page)
+        return held.kind === "held" ? answered(held.read) : unread(held.refusal)
+      }),
       procedure("tendies.list", "app", async () => joinedLines()),
       procedure("tendies.archived", "app", async () => roster.archived()),
       procedure("tendies.restore", "app", (input) => roster.restore(input.tendy, PERSON)),

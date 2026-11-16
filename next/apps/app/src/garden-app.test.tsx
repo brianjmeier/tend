@@ -6,13 +6,14 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, type Scene, type Script } from "../../../packages/client/src/fake"
 import { RoleId, starterBoard, TendyId } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, FIXTURE_NOW, fixture } from "../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { fakeAppearanceEdge } from "../test-support/appearance"
+import { answersBodies } from "../test-support/pages"
 import { keptAppearance } from "./settings/appearance"
 
 afterEach(cleanup)
@@ -60,7 +61,7 @@ const homeProposing = (): Data => {
   return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, board: { ...tendy.board, proposals: [proposal] } } : tendy)) }
 }
 
-const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }) }
+const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }
 
 const mounted = (scene: Partial<Scene>) => {
   const client = fakeClient({ reachable: true, script: NO_TRANSCRIPT, stream: [fixture()], ...scene })
@@ -360,7 +361,8 @@ describe("the garden shell on the daemon's data", () => {
     mounted({})
     fireEvent.click(await waitFor(() => gardenLine(TendyId.spelled("t-dusk-otter"))))
     expect(selected()).toBe("dusk otter")
-    expect(region("canvas").querySelector("[data-page] h4")!.textContent).toBe("Rounding handed to review")
+    expect(within(region("canvas")).getByRole("status").textContent).toBe("Loading the page handoff")
+    await waitFor(() => expect(region("canvas").querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
     expect(within(region("canvas")).getByRole("button", { name: /Copy/ })).toBeDefined()
   })
 

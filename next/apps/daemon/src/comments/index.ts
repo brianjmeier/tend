@@ -85,7 +85,7 @@ const tendiesKept = (doc: Doc): readonly TendyId[] =>
     .filter((key) => key.startsWith(`${PREFIX}/`))
     .map((key) => key.slice(PREFIX.length + 1) as TendyId)
 
-const heldPages = (pages: readonly DrawnPage[], tendy: TendyId): readonly HeldPage[] => pages.filter((one) => one.tendy === tendy).map((one) => ({ page: one.page, kind: one.body.kind }))
+const heldPages = (pages: readonly DrawnPage[], tendy: TendyId): readonly HeldPage[] => pages.filter((one) => one.tendy === tendy).map((one) => ({ page: one.page, kind: one.format }))
 
 const notBuiltAway = (what: string, name: string, machine: string): Answer => refused("unreachable", `${what} is not built for a Tendy on another machine: ${name} runs on ${machine}`)
 
