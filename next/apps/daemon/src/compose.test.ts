@@ -411,6 +411,47 @@ describe("where the daemon may run", () => {
     const nothingWritten = await stat(`${home}/.config/tend/daemon`).then(() => "written", () => "untouched")
     expect([refused, nothingWritten]).toEqual([["refused", "refused", "refused", "refused"], "untouched"])
   })
+
+  const composedUnder = async (under: string): Promise<{ readonly composed: Composed; stop(): Promise<void> }> => {
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
+    const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() })
+    return { composed, stop: () => runtime.dispose() }
+  }
+
+  test("refuses a folder that holds what no daemon put there, and writes nothing into it", async () => {
+    const under = await scratch()
+    await writeFile(`${under}/notes.txt`, "kept")
+    await mkdir(`${under}/state`)
+    const { composed, stop } = await composedUnder(under)
+    await stop()
+    expect([composed, (await readdir(under)).sort(), await readdir(`${under}/state`)]).toEqual([
+      { kind: "refused", why: `--under ${under} holds files no Tend daemon put there: give it a new or an empty folder` },
+      ["notes.txt", "state"],
+      [],
+    ])
+  })
+
+  test("refuses a path that is a file", async () => {
+    const under = `${await scratch()}/a-file`
+    await writeFile(under, "kept")
+    const { composed, stop } = await composedUnder(under)
+    await stop()
+    expect([composed, await readFile(under, "utf8")]).toEqual([{ kind: "refused", why: `--under ${under} is a file, not a folder` }, "kept"])
+  })
+
+  test("takes a missing folder and an empty one, and the same folder again on the next start", async () => {
+    const empty = await scratch()
+    const missing = `${await scratch()}/not/made/yet`
+    const kinds: string[] = []
+    for (const under of [empty, missing, empty, missing]) {
+      const { composed, stop } = await composedUnder(under)
+      kinds.push(composed.kind === "refused" ? composed.why : composed.kind)
+      await stop()
+    }
+    const marked = await Promise.all([empty, missing].map(async (under) => (await readdir(under)).includes("tend-daemon-folder")))
+    expect([kinds, marked]).toEqual([["running", "running", "running", "running"], [true, true]])
+  })
 })
 
 describe("the composed daemon moves a Tendy when its route is spent", () => {
@@ -1586,6 +1627,7 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
   const repo = gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]])
   const root = `${under}/worktrees`
   if (orphan !== null) {
+    await writeFile(`${under}/tend-daemon-folder`, "")
     const left = worktrees(gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]]), root)
     if ("kind" in left) throw new Error(left.why)
     const out = await left.checkout(orphan, { remote: parseRemote(remote) as Remote, branch: parseBranch(orphan) as Branch }, null)

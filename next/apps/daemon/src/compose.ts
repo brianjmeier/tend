@@ -89,6 +89,8 @@ const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
   return chain
 }
 
+const MADE_HERE = "tend-daemon-folder"
+
 const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
 const within = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`)
@@ -111,7 +113,18 @@ export const refusedUnder = async (world: World, under: string, home: string, sy
     const real = await canonicalOf(world, folder)
     if (within(trimmed(under), folder) || within(canonical, real)) return `--under ${under} is inside ${folder}, which belongs to the installed app`
   }
+  const found = await world.files.kind(canonical)
+  if (found.kind === "missing") return null
+  if (found.kind !== "folder") return `--under ${under} is a file, not a folder`
+  const held = await world.files.list(canonical)
+  if (held.length > 0 && !held.includes(`${canonical}/${MADE_HERE}`)) return `--under ${under} holds files no Tend daemon put there: give it a new or an empty folder`
   return null
+}
+
+const madeHere = async (world: World, under: string): Promise<void> => {
+  const mark = `${under}/${MADE_HERE}`
+  if ((await world.files.kind(mark)).kind !== "missing") return
+  await world.files.writePrivate(mark, new TextEncoder().encode("a Tend daemon keeps its files in this folder\n"))
 }
 
 const repositoriesOf = (registry: Registry): readonly SettingId[] =>
@@ -177,6 +190,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const machine = machineOf(here)
   const refusal = await refusedUnder(world, under, home, system)
   if (refusal !== null) return { kind: "refused", why: refusal }
+  await madeHere(world, under)
   const trees = worktrees(repo, composition.worktrees)
   if ("kind" in trees) return { kind: "refused", why: trees.why }
   const state = `${under}/state`
