@@ -1,6 +1,7 @@
 import { decodeWith, PROCEDURES, type AnswerOf, type InputOf, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, Serve, Served } from "../../../../packages/world/src/index"
+import type { Diagnostics } from "../diagnostics/index"
 import { mcpMessage, type McpDoor } from "./mcp"
 import type { Pulse } from "./pulse"
 
@@ -36,6 +37,7 @@ export type ServeOptions = {
   readonly data: () => Data
   readonly pulse: Pulse
   readonly closing: AbortSignal
+  readonly held: Diagnostics["held"]
 }
 
 export type ErrorKind = "invalid" | "unauthorized" | "unknown" | "unwired" | "gone" | "machine"
@@ -93,7 +95,7 @@ export const serve = (options: ServeOptions): Serve => {
     if (read.kind === "unread") return refusedWith("invalid", `the body of ${name} is not JSON`)
     const input = decodeWith(PROCEDURES[name].input, read.value)
     if (input.kind === "refused") return refusedWith("invalid", input.why)
-    const ran = await handler.run(input.value, caller, arrived.signal)
+    const ran = await options.held(name, () => handler.run(input.value, caller, arrived.signal))
     return ran.kind === "read" ? whole(200, ran.answer) : refusedWith(ran.error, ran.why)
   }
 

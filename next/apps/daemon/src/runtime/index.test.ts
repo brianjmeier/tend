@@ -28,6 +28,7 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const starts: string[] = []
+  const held: string[] = []
   const world = fakeWorld(FAKE_START).world
   const roster = fakeRoster([entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME), ...more])
   const opened = await openWriter(world, "/state", "the runtime test", [])
@@ -60,9 +61,13 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
     propose: async () => refused("unreachable", "no proposals in this test"),
     handOff: async () => refused("unreachable", "no hand-offs in this test"),
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
+    held: (name, work) => {
+      held.push(name)
+      return work()
+    },
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
-  return { calls, starts, runner }
+  return { calls, starts, runner, held }
 }
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -74,6 +79,14 @@ describe("the runtime's one call", () => {
     const put = await calls.call(BUILDER, "shelf.put", { item: "jam" })
     const peek = await calls.call(BUILDER, "shelf.peek", {})
     expect([valueOf(put), valueOf(peek)]).toEqual([{ items: ["jam"] }, { items: ["jam"] }])
+  })
+
+  test("an action that runs is held under its call's name, and a call refused before it runs holds nothing", async () => {
+    const { calls, held } = await composed(new Map(), [])
+    await calls.call(BUILDER, "shelf.put", { item: "jam" })
+    await calls.call(BUILDER, "shelf.count", {})
+    await calls.call(BUILDER, "shelf.put", { item: 3 })
+    expect(held).toEqual(["shelf.put"])
   })
 
   test("refuses a call the role does not pick, a name that is no call, an input of the wrong shape and a Tendy not on the roster, which answers unknown", async () => {

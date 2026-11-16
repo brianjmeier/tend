@@ -4,6 +4,7 @@ import { sourceName, toolOf, type CallName, type ToolId } from "../../../../pack
 import type { MadeBy, Picked, Picks, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening } from "../../../../packages/tend/src/tend"
 import { within, type MachineId, type World } from "../../../../packages/world/src/index"
+import type { Diagnostics } from "../diagnostics/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
@@ -28,6 +29,7 @@ export type ListenersOptions = {
   readonly report: Report
   readonly tell: (tendy: TendyId, words: string) => Promise<Answer>
   readonly touched: () => void
+  readonly held: Diagnostics["held"]
 }
 
 export type Listeners = {
@@ -125,7 +127,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, home, machine, registry, lookup, picks, hands, writer, report, tell, touched } = options
+  const { world, home, machine, registry, lookup, picks, hands, writer, report, tell, touched, held } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -225,7 +227,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return
     }
     const on = openingOf(unit)
-    const looked = await within(clock, TOOL_DEADLINE_MS, runWhen(on, unit.named, unit.listener.when).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
+    const looked = await within(clock, TOOL_DEADLINE_MS, held(`the listener ${titleOf(unit)}`, () => runWhen(on, unit.named, unit.listener.when)).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
     if (looked.kind === "late") failed(unit, "did not answer when it looked, so nothing ran", lateWords(unit.named))
     if (looked.kind === "looked" && looked.look.kind === "crashed") failed(unit, "crashed", new Error(looked.look.words))
     if (looked.kind === "looked" && looked.look.kind === "nothing") worked(unit)

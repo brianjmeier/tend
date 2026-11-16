@@ -6,14 +6,16 @@ import { lines } from "../../../packages/programs/src/claude-code/lines"
 import { gitRepo } from "../../../packages/repo/src/real"
 import { parseMachineId, type MachineId } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
-import { compose, NO_MODEL_SETTINGS } from "./compose"
+import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose"
+import { diagnostics } from "./diagnostics/index"
 import { handedLinkCredential } from "./link/index"
 import { FAR_FLAG, reachOver, readFarFile } from "./machines/far-file"
 import type { ThisMachine } from "./machines/here"
 import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start"
 import { realBuild } from "./loader/real"
 import { fileSecretStore } from "./settings/real"
-import { createDaemonRuntime } from "./scope/daemon-runtime"
+import { createDaemonRuntime, DaemonStartupInterrupted } from "./scope/daemon-runtime"
+import { daemonStop, type Ending } from "./scope/stop"
 
 const VALUED = ["--under", "--code", "--program", MACHINE_FLAG, FAR_FLAG]
 
@@ -46,20 +48,28 @@ const flagsOf = (args: readonly string[]): Flags | string => {
   return { ...flags, here: { kind: "linked", machine } }
 }
 
+const world = realWorld()
+const watching = new AbortController()
+const diagnosing = diagnostics({
+  clock: world.clock,
+  gauges: world.gauges,
+  write: (line) => {
+    process.stderr.write(`[tend] ${line}\n`)
+  },
+})
+diagnosing.watch(watching.signal)
+const report = diagnosing.report
+
 const flags = flagsOf(process.argv.slice(2))
 if (typeof flags === "string") {
   console.error(flags)
   process.exit(2)
 }
 
-const world = realWorld()
 const runtime = createDaemonRuntime()
-const report = (what: string, error: unknown): void => {
-  console.error(`[tend] ${what}:`, error)
-}
 
 const ended = (why: string): never => {
-  console.error(`[tend] the daemon did not start: ${why}`)
+  report("the daemon did not start", new Error(why))
   process.exit(2)
 }
 
@@ -87,32 +97,45 @@ const thisMachine = async (here: Here): Promise<ThisMachine> => {
 
 const machine = await thisMachine(flags.here)
 
-let stopping: Promise<void> | null = null
-const stop = (code: number): Promise<void> => {
-  stopping ??= runtime.dispose().then(
-    () => process.exit(code),
-    (error: unknown) => {
-      report("the daemon did not stop cleanly", error)
-      process.exit(1)
-    },
-  )
-  return stopping
+const stop = daemonStop({
+  timers: world.clock,
+  drain: () => {
+    watching.abort()
+    return runtime.dispose()
+  },
+  unsettled: runtime.unsettled,
+  report,
+  exit: (code) => process.exit(code),
+})
+
+const stopFor = (ending: Ending): void => {
+  void stop(ending).catch((failure: unknown) => report("the stop failed", failure))
 }
 
 process.on("unhandledRejection", (error) => {
   report("a rejection reached no owner", error)
-  void stop(1).catch((failure: unknown) => report("the stop failed", failure))
+  stopFor("failed")
 })
 process.on("uncaughtException", (error) => {
   report("an exception reached no owner", error)
-  void stop(1).catch((failure: unknown) => report("the stop failed", failure))
+  stopFor("failed")
 })
 process.on("SIGINT", () => {
-  void stop(0).catch((failure: unknown) => report("the stop failed", failure))
+  stopFor("asked")
 })
 process.on("SIGTERM", () => {
-  void stop(0).catch((failure: unknown) => report("the stop failed", failure))
+  stopFor("asked")
 })
+
+const interrupted = async (error: unknown): Promise<Composed> => {
+  if (error instanceof DaemonStartupInterrupted) {
+    await stop("asked")
+    return { kind: "refused", why: error.message }
+  }
+  report("the daemon's start failed", error)
+  await stop("failed")
+  return { kind: "refused", why: String(error) }
+}
 
 const composed = await runtime.boot(() =>
   compose({
@@ -135,12 +158,13 @@ const composed = await runtime.boot(() =>
     system: process.platform === "darwin" ? "macos" : "other",
     models: NO_MODEL_SETTINGS,
     secrets: fileSecretStore(world.files, `${resolve(flags.under)}/secrets`),
+    diagnostics: diagnosing,
   }),
-)
+).catch(interrupted)
 
 if (composed.kind === "refused") {
-  console.error(`[tend] the daemon did not start: ${composed.why}`)
-  await stop(1)
+  report("the daemon did not start", new Error(composed.why))
+  await stop("failed")
 } else if (machine.kind === "linked") {
   process.stdout.write(`${LISTENING}\n`)
 } else {

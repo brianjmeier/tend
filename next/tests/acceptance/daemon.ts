@@ -2,6 +2,7 @@ import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose"
 import { handedLinkCredential, type LinkCredential } from "../../apps/daemon/src/link/index"
 import type { ThisMachine } from "../../apps/daemon/src/machines/here"
 import { TOKEN_VARIABLE } from "../../apps/daemon/src/runs/index"
+import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
 import { fakeSecretStore } from "../../apps/daemon/src/settings/fake"
 import type { FarEnd, FarEnds } from "../../packages/pipe/src/index"
@@ -71,6 +72,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     system: "macos",
     models: NO_MODEL_SETTINGS,
     secrets: fakeSecretStore(),
+    diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }),
   })
   if (composed.kind === "refused") {
     await runtime.dispose()

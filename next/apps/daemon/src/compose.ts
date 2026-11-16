@@ -13,6 +13,7 @@ import { openAsks, type Asks } from "./asks/index"
 import { reviveCut } from "./boot/revive"
 import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
 import { comments } from "./comments/index"
+import type { Diagnostics } from "./diagnostics/index"
 import { draws } from "./draws/index"
 import { handoffs, type Handoffs } from "./handoffs/index"
 import { listeners, type Listeners } from "./listeners/index"
@@ -62,6 +63,7 @@ export type Composition = {
   readonly system: System
   readonly models: ModelSettings
   readonly secrets: SecretStore
+  readonly diagnostics: Pick<Diagnostics, "phase" | "held" | "stamps" | "log">
 }
 
 export type ModelSettings = Pick<ModelsOptions, "ladders" | "fenceOf" | "credentials">
@@ -186,15 +188,60 @@ const doneRead = (answer: Answer): Answered<Done> => {
   return { kind: "refused", error: "unknown", why: `it waits on ${answer.condition.waitsFor}` }
 }
 
+export const START_PHASES = ["the folder", "the state document", "the code", "the Tendies", "the modules", "the socket", "the revive"] as const
+
+type StartPhase = (typeof START_PHASES)[number]
+
+type Steps = {
+  next(name: StartPhase): Promise<void>
+  end(): Promise<void>
+}
+
+const stepsOf = (phase: Diagnostics["phase"]): Steps => {
+  let open: { readonly done: () => void; readonly ran: Promise<void> } | null = null
+  const end = async (): Promise<void> => {
+    const was = open
+    open = null
+    if (was === null) return
+    was.done()
+    await was.ran
+  }
+  return {
+    next: async (name) => {
+      await end()
+      const ended = Promise.withResolvers<void>()
+      open = { done: () => ended.resolve(), ran: phase(name, () => ended.promise) }
+    },
+    end,
+  }
+}
+
+const isStartPhase = (name: string): name is StartPhase => (START_PHASES as readonly string[]).includes(name)
+
 export const compose = async (composition: Composition): Promise<Composed> => {
-  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, system, models: modelSettings, secrets } = composition
+  const { diagnostics, world } = composition
+  const startedAt = world.clock.monotonic()
+  const before = diagnostics.stamps().length
+  const steps = stepsOf(diagnostics.phase)
+  const composed = await composeIn(composition, steps).finally(() => steps.end())
+  if (composed.kind === "refused") return composed
+  const stamped = diagnostics.stamps().slice(before).filter((stamp) => isStartPhase(stamp.name))
+  const words = `started in ${Math.round(world.clock.monotonic() - startedAt)} ms: ${stamped.map((stamp) => `${stamp.name} ${Math.round(stamp.ms)} ms`).join(", ")}`
+  diagnostics.log({ kind: "start", reason: "started", subject: "the daemon", words })
+  return composed
+}
+
+const composeIn = async (composition: Composition, steps: Steps): Promise<Composed> => {
+  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, system, models: modelSettings, secrets, diagnostics } = composition
   const machine = machineOf(here)
+  await steps.next("the folder")
   const refusal = await refusedUnder(world, under, home, system)
   if (refusal !== null) return { kind: "refused", why: refusal }
   await madeHere(world, under)
   const trees = worktrees(repo, composition.worktrees)
   if ("kind" in trees) return { kind: "refused", why: trees.why }
   const state = `${under}/state`
+  await steps.next("the state document")
   const opened = await openHere(here, () => openWriter(world, state, holderLine(holder), []), world.clock)
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
@@ -219,6 +266,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   })
   const loading = new AbortController()
   runtime.scope("serve").own(() => loading.abort())
+  await steps.next("the code")
   const loaded = await loadCode(world, build, code, loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
@@ -263,7 +311,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const ran = runs({
     world,
     program,
-    scope: runtime.scope("runs"),
+    scope: runtime.scope("programs"),
     report,
     under,
     socket,
@@ -272,6 +320,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       talks.open(tendy, running, can)
     },
   })
+  await steps.next("the Tendies")
   const opening = await openTendies({
     world,
     machine,
@@ -295,6 +344,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
   const roster = opening.tendies
+  await steps.next("the modules")
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const joinedRoster = (): Roster => ({ entries: joined(roster.roster().entries, farEntries()) })
   const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farListings.tendies().map(lineOf))
@@ -410,10 +460,11 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     },
     handOff: (caller, to, work) => handed.handOff(caller, to, work),
     comments: commenting,
+    held: diagnostics.held,
   })
   calls = running
   if (here.kind === "home") {
-    const looking = listeners({ world, home: roster.home, machine, registry, lookup, picks: joinedPicks, hands: { tool: running.toolHand, tendy: running.tendyHand, supervisor: running.supervisorHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch })
+    const looking = listeners({ world, home: roster.home, machine, registry, lookup, picks: joinedPicks, hands: { tool: running.toolHand, tendy: running.tendyHand, supervisor: running.supervisorHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held })
     schedule = looking
     loaded.code.watch(() => looking.reload(), loading.signal)
   }
@@ -553,7 +604,9 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     data: joinedData,
     pulse: changes,
     closing: closing.signal,
+    held: diagnostics.held,
   })
+  await steps.next("the socket")
   const listening = await world.sockets.listen(socket, door)
   if (listening.kind === "refused") return { kind: "refused", why: listening.why }
   runtime.scope("serve").own(async () => {
@@ -562,6 +615,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   })
   await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
   asks.resume()
+  await steps.next("the revive")
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, world.clock, report, signal))
   return { kind: "running", socket, credential }
 }

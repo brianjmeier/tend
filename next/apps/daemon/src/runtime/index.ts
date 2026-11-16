@@ -34,6 +34,7 @@ import {
 import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { branchRef, sleep, type Branch, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
+import type { Diagnostics } from "../diagnostics/index"
 import { gate, type Check, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
@@ -67,6 +68,7 @@ export type RuntimeOptions = {
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
   readonly handOff: (caller: Caller, to: RoleId, work: Work) => Promise<Answer>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
+  readonly held: Diagnostics["held"]
 }
 
 export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId }
@@ -123,7 +125,7 @@ const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff, comments } = options
+  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff, comments, held } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -174,7 +176,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       () => new Promise<Answer>(() => {}),
     )
     const calling = Promise.resolve()
-      .then(() => action.call(opened.tend, decoded.input as never))
+      .then(() => held(call, () => action.call(opened.tend, decoded.input as never)))
       .catch((error: unknown) => {
         if (!opened.tend.signal.aborted) report(`${call} crashed`, error)
         return refused("unreachable", `${call} failed: ${wordsOf(error)}`)

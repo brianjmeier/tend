@@ -22,6 +22,7 @@ const made = () => {
   const calls: string[] = []
   const signals: AbortSignal[] = []
   const door = serve({
+    held: (_name, work) => work(),
     instance: "instance-1",
     app: APP,
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),

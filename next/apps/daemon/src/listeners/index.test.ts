@@ -172,6 +172,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     propose: async () => refused("unreachable", "no board is changed in this test"),
     handOff: async () => refused("unreachable", "no work is handed off in this test"),
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
+    held: (_name, work) => work(),
   })
   const schedule = listeners({
     world: fake.world,
@@ -190,6 +191,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     touched: () => {
       touches += 1
     },
+    held: (_name, work) => work(),
   })
   await settle()
   return {

@@ -228,6 +228,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
       return handed.handOff(caller, to, work)
     },
     comments: commenting,
+    held: (_name, work) => work(),
   })
   const looking = listeners({
     world,
@@ -241,6 +242,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     report,
     tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
     touched: changes.touch,
+    held: (_name, work) => work(),
   })
   stops.push(async () => {
     looking.stop()
