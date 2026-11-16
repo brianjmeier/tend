@@ -1,38 +1,30 @@
 # The rebuild in `next/`: status
 
-Updated 15 November 2026, 23:47. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 00:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
 ## Where it stands
 
 Steps 0, 1 and 2 are built except the parts listed under "Waiting on
-you". Step 3 is about half built. Step 4 has not started.
+you". Step 3 is more than half built. Step 4 has not started.
 
-- **Acceptance run: 7 of 8 scenarios pass** on the real daemon over a
-  fake world. Scenario 3 waits on Home running a far Tendy's tool
-  calls, which you ruled on 15 November and is being built.
-- **Tests:** 2,423 pass outside the app, 421 in the app and the view, 0
-  fail; the four checks are clean.
-- **Landed since the last update:** a Tendy writes a page onto its
-  canvas and the page shows it, markdown or html, kept across a restart
-  (walked on a real page against a throwaway daemon). Scenario 4 is
-  rewritten around the reviewer's verdict and passes: Safety allows,
-  refuses, or sends a call to its reviewer, and you are never asked.
-  Every listener is now one Tendy's own, like a monitor: a role's
-  listeners and the listeners of the tools its role picks run as that
-  Tendy, and it is told once when one fails. Nothing listens in Home's
-  name.
-  Toward Home running every Tendy's tool calls: the link now carries
-  calls from the other machine to Home, and the test harness composes
-  two linked daemons. Neither is used by the product yet.
-  The ask a supervisor could rule is gone: a rule that asks no longer
-  compiles, and a reviewer that never answers refuses the call after
-  40 s in its own words, before the gate stops waiting at 45 s.
-- **Running now:** one builder on the far daemon passing a Tendy's
-  calls to Home, which arms scenario 3 (eight of eight). Its work is
-  in the tree, not handed back, not reviewed and not committed. Next in line,
-  briefed: a Tendy proposing a change to its own board.
+- **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
+  fake world. The second-machine one runs on two daemons linked over a
+  fake pipe, not on two real machines.
+- **Tests:** 2,439 pass outside the app, three runs in a row; 0 fail;
+  the four checks are clean. The app and the view were not run again
+  (421 at their last run; nothing of theirs changed).
+- **Landed since the last update:** Home runs the tool calls of a Tendy
+  on another machine. That machine's daemon checks the Tendy's
+  credential and passes its tool calls, its tool list and the checks of
+  its program's own commands to Home, and runs none itself. Home runs
+  them only for a Tendy it lists on that machine, under Home's
+  supervisors, settings and the one copy of each tool's store. With the
+  link down, a call says Home is unreachable and when Home tries again;
+  a call Home had already been sent says it may have run.
+- **Running now:** one builder on a Tendy proposing a change to its own
+  board. Its work is in the tree, not handed back or reviewed.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -74,6 +66,18 @@ None stops the work in progress. Each has a lean I am building on.
     socket, with Home starting the Mac's daemon over ssh as it starts
     the devbox's today. The other way (the Mac dials Home) reverses the
     whole link.
+12. **How much Home trusts the other machine's daemon.** Home takes a far
+    Tendy's role, parent and supervisors from that daemon's listing, so
+    a daemon that lied could run Home's tools, with Home's secrets,
+    under any role and no supervisor. Lean: settle it with decision 7,
+    by Home keeping every Tendy's record and the other machine only
+    running programs. Not blocking: the other machine is yours and Home
+    starts its daemon itself.
+13. **Safety's reviewer for a far Tendy's call is not built.** The
+    reviewer reads what the Tendy was told, and for a far Tendy that is
+    on the other machine, so the read is refused. Reported by the
+    builder; no test covers what the far Tendy then hears. Follows
+    decision 9.
 
 ## Ruled on 15 November, to build
 
@@ -88,10 +92,10 @@ None stops the work in progress. Each has a lean I am building on.
   Builder. Built.
 - **Home runs every Tendy's tool calls, wherever the Tendy runs** (you
   chose B on 15 November), and Home may be the daemon on the devbox.
-  Two of three pieces are in (the link carries calls both ways; the
-  test harness has a second daemon). The third, the far daemon passing
-  a Tendy's calls to Home, is being built and arms scenario 3 on fakes. A
-  real two-machine proof still needs the devbox run.
+  Built on fakes: scenario 3 passes on two linked daemons. A real
+  two-machine proof still needs the devbox run. Not built: what needs
+  the Tendy's own machine from Home (push, its board, starting a Tendy
+  under it), each refused in words.
 - **A Tendy proposes a change to its own board through a tool action, and
   you lock.** To build.
 - **Delete leaves the commits a Tendy archived on the remote.** As built.
@@ -128,8 +132,8 @@ part built, `[ ]` is not started.
 
 - [x] 1. From Home, a Builder is started in a garden; its rows come back
 - [x] 2. The Builder starts a Reviewer; they mail each other
-- [ ] 3. The same on a second machine (ruled: Home runs the call; the
-      harness has its second daemon, the far call is being built)
+- [x] 3. The same on a second machine: Home runs a far Tendy's calls (on
+      two daemons over a fake pipe)
 - [x] 4. A call goes admit, supervise, call; what Safety's rules cannot
       settle goes to its reviewer, and you are not asked
 - [x] 5. A role's code is edited on disk and served without a restart
@@ -214,7 +218,7 @@ part built, `[ ]` is not started.
 - [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
-- [ ] A Tendy proposes a change to its own board (ruled; to build)
+- [~] A Tendy proposes a change to its own board (ruled; being built)
 - [x] The supervisors over a listener's Tendy judge its calls, and the
       Tendy is told when it fails
 - [x] A supervisor's ruling is allow or refuse: the ask is out of the
@@ -228,9 +232,10 @@ part built, `[ ]` is not started.
 
 - [ ] Comments on a board's pages (threads, reply, resolve)
 - [ ] Boot, handover and diagnostics
-- [~] A far Tendy's call through Home: the link carries calls both
-      ways and the harness has two daemons; the far daemon passing a
-      Tendy's calls to Home is being built
+- [x] A far Tendy's call through Home, and two daemons in the harness
+- [ ] What needs a far Tendy's own machine from Home: push and squash,
+      its board and pages, starting a Tendy under it, what it was told,
+      its listeners; and the far daemon's leftover stores and Gardener
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire
 - [ ] The acceptance run on the Mac and the devbox
