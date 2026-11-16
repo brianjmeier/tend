@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 01:40. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 01:45. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,7 +12,7 @@ you". Step 3 is more than half built. Step 4 has not started.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,494 pass outside the app, four runs in a row; 0 fail;
+- **Tests:** 2,515 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app and the view were not run again
   (421 at their last run; nothing of theirs changed).
 - **Landed since the last update:** Home runs the tool calls of a Tendy
@@ -30,12 +30,12 @@ you". Step 3 is more than half built. Step 4 has not started.
   gets one letter, and work handed before anyone wears the role waits
   and is delivered when one does, across a restart and across machines.
   No role uses it yet.
-- **Running now:** two builders on separate paths. One: the Fixer role
-  (its tools and its fixing skill, no listener) and a tool action that
-  lets an agent hand work to a role. Two: running the SDK's whole
-  contract against the daemon; today the daemon is checked against four
-  of its eleven suites, and its start does not refuse a brief the test
-  bench refuses.
+  And the Fixer role exists (its tools and its fixing skill from the
+  old fix brief, no listener), with a tool action that lets an agent
+  hand work to a role. Nothing starts a Fixer or uses the action yet.
+- **Running now:** one builder running the SDK's whole contract against
+  the daemon; today the daemon is checked against four of its eleven
+  suites, and its start does not refuse a brief the test bench refuses.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -250,7 +250,8 @@ part built, `[ ]` is not started.
 - [x] A tool's listeners run for each Tendy whose role picks the tool,
       not in Home
 - [x] `tend.handOff`: work handed to a role, kept while nobody wears it
-- [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
+- [~] The PR roles: the Fixer role is built (no listener, nothing
+      starts it); the Reviewer waits on decisions 2 to 4 and 15
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
 - [x] A Tendy proposes a change to its own board
