@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 15 November 2026, 23:05. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 01:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,15 +12,16 @@ you". Step 3 is about half built. Step 4 has not started.
 - **Acceptance run: 6 of 8 scenarios pass** on the real daemon over a
   fake world. Scenario 4 is ruled and waits to be built; scenario 3
   waits on decision 1 below.
-- **Tests:** 2,352 pass outside the app, 403 in the app and the view, 0
+- **Tests:** 2,384 pass outside the app, 421 in the app and the view, 0
   fail; the four checks are clean.
-- **Landed since the last update:** a garden's board is kept and changed
-  by proposing, dropping, discarding and locking; the page shows
-  proposals and the layout strip; a tool's listeners run on their
-  schedule and what it publishes fills a board region by itself.
-- **Running now:** two builders on a Tendy's canvas: the daemon keeps the
-  page a Tendy writes to its board, and the page shows it. Next in line:
-  a role's listeners and hand-offs in the daemon.
+- **Landed since the last update:** a Tendy writes a page onto its
+  canvas and the page shows it, markdown or html, kept across a restart.
+  Walked on a real page against a throwaway daemon.
+- **Running now:** two builders. One rewrites scenario 4 around the
+  reviewer's verdict. The other makes a role's listeners run once per
+  Tendy wearing the role, with your ruling on who judges a listener.
+  Next in line: taking the ask out of the SDK and the daemon, then a
+  Tendy proposing a change to its own board.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -48,6 +49,13 @@ None stops the work in progress. Each has a lean I am building on.
    started as a Fixer gets its own branch and cannot push to the pull
    request; a Builder that becomes a Fixer is already on the branch.
    Lean: a role the Builder takes.
+5. **What a Tendy is told after repeated refusals.** After three and
+   five refusals the gate tells it to "ask the person how to proceed",
+   which makes you the blocker. Lean: it says to stop and say why in its
+   answer.
+6. **May a refusal name Safety?** A refused call answers "safety refused
+   shelf.put: reason". Lean: yes; "the Tendy never hears from Safety"
+   means it gets no mail from it.
 
 ## Ruled on 15 November, to build
 
@@ -166,11 +174,14 @@ part built, `[ ]` is not started.
 - [x] Kept boards: one per Tendy, changed by propose, drop, discard, lock
 - [x] The page's proposals, Keep, Drop, Discard and Lock layout
 - [x] A tool's listeners on their schedule, and its published values
-- [~] What a Tendy puts on its board: a page on its canvas (mapped; two
-      builders running; every garden's canvas is empty until this lands)
+- [x] What a Tendy puts on its board: a page on its canvas, markdown or
+      html in a locked frame, kept across a restart
+- [ ] The canvas page's rough edges: headings at one small size, page
+      bodies sent in every data frame, the floating Tendy over a long
+      page's corner
 - [ ] A renderer for structured views and their presses (nothing draws
       one yet)
-- [ ] Role listeners, once per Tendy wearing the role (mapped; next)
+- [~] Role listeners, once per Tendy wearing the role (builder running)
 - [ ] `tend.handOff` (mapped; next)
 - [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
