@@ -594,6 +594,23 @@ How each slice is checked against what Brian saw:
   so what a listener's `then` calls is judged by no supervisor. Leaned
   and not yet put to Brian: the supervisors picked over Home hear those
   calls, made by a listener. No listener calls anything yet.
+- **The PR roles' flow.** The Fixer and the Reviewer replace the old PR
+  station's two sides, and three things about them are workflow rulings
+  nobody has made for gardens. Leaned and not yet put to Brian:
+  - *Who starts a Reviewer and a Fixer for a pull request, and where.* A
+    listener on the Builder role, in the Builder's own garden, judged by
+    its supervisors. A listener on the `pr` tool stands in Home and could
+    only hand work to Home's garden.
+  - *Whether a Reviewer posts to GitHub by itself.* A self-review never
+    posts: its findings go to the Builder. Reviewing someone else's pull
+    request posts only under a setting the person turns on.
+  - *How a Fixer reaches the pull request's branch.* A Tendy started as a
+    Fixer gets a worktree on a branch of its own, from the default
+    branch, so it cannot push to the pull request. A Builder that becomes
+    a Fixer keeps its worktree and is already on the branch. So the Fixer
+    is a role the Builder takes, not a second Tendy.
+  Not waiting on him: a role's listeners running once per Tendy that
+  wears it, and `tend.handOff`, which the SDK's contract already fixes.
 - **The `Checker` port.** Hearing the supervisors over a call and weighing
   their rulings is now one rule the bench and the daemon share (`hear`,
   `weigh`), and a held call names every ask. The `Checker` port still has
