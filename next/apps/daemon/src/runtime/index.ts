@@ -1,4 +1,4 @@
-import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type AskId, type At, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
@@ -27,7 +27,7 @@ import {
   type TendyLookup,
   type Telling,
 } from "../../../../packages/tend/src/ports"
-import { hear, openTend, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { branchRef, sleep, type Branch, type MachineId, type World } from "../../../../packages/world/src/index"
 import { gate, type Check, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
@@ -57,6 +57,7 @@ export type RuntimeOptions = {
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
   readonly draw: (tendy: TendyId, region: RegionId, view: View) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
+  readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
 }
 
 export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId }
@@ -112,7 +113,7 @@ const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page } = options
+  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -283,6 +284,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     mail: (tend, to, body) => mail(tend.caller.who, to, body),
     draw: async (tend, region, view) => (tend.caller.kind === "tendy" ? draw(tend.caller.who.tendy, region, view) : NOT_ITS_TENDY),
     page: async (tend, region, id, body) => (tend.caller.kind === "tendy" ? page(tend.caller.who.tendy, region, id, body) : NOT_ITS_TENDY),
+    propose: async (tend, edit) => (tend.caller.kind === "tendy" ? propose(tend.caller.who.tendy, edit) : refused("denied", PROPOSED_BY_ITS_TENDY)),
     reply: async () => notWired("tend.reply"),
     resolve: async () => notWired("tend.resolve"),
     listen: async () => notWired("tend.listen"),

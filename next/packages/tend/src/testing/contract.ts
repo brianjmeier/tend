@@ -10,6 +10,7 @@ import {
   type Answer,
   type Ask,
   type AskId,
+  type BoardEdit,
   type Hand,
   type Json,
   type ListenerDeclaration,
@@ -25,7 +26,9 @@ import {
   type ToolDeclaration,
   type Work,
 } from "../index"
+import type { GardenBoard } from "../../../protocol/src/index"
 import { peersOf } from "../ports"
+import { PROPOSED_BY_ITS_TENDY } from "../tend"
 import type { Taught } from "./fakes"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
@@ -48,6 +51,15 @@ export type Bench = {
   asks(): readonly Ask[]
   handOffs(): readonly HandedOff[]
 }
+
+export type ProposingBench = {
+  readonly home: TendyId
+  wear(role: string): Tend
+  press(call: string, input: Json): Promise<Answer>
+  board(tendy: TendyId): GardenBoard
+}
+
+export type MakeProposingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<ProposingBench>
 
 export type MakeBench = (tools: readonly Tool[], roles: readonly Role[]) => Bench
 
@@ -614,6 +626,54 @@ export const asks = (make: MakeBench): void => {
       expect(await raiser.withdraw(id, "found it")).toEqual(done("withdrawn", id))
       expect(kindOf(await raiser.withdraw(id, "again"))).toBe("gone")
       expect(kindOf(await raiser.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
+    })
+  })
+}
+
+export const proposals = (make: MakeProposingBench): void => {
+  describe("a Tendy proposes a change to its own board", () => {
+    const RUNNING: BoardEdit = { kind: "add", region: { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } } }
+    const plan = tool(
+      "plan",
+      {
+        add: { says: "Proposes an always-running region.", input: {}, onlyReads: false, call: async (tend) => tend.propose(RUNNING) },
+        still: { says: "Proposes moving the always-running region to where it is.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "move", region: "running", area: RUNNING.region.area }) },
+        torn: { says: "Proposes an edit no board takes.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "grow", region: "running" } as unknown as BoardEdit) },
+      },
+      [],
+    )
+    const planned = () => make([plan], [plain("planner", ["plan.add", "plan.still", "plan.torn"])])
+
+    test("the proposal waits on the Tendy's own board, stamped as the Tendy's own, and its id is the answer", async () => {
+      const b = await planned()
+      const planner = b.wear("planner")
+      const answer = await planner.call("plan.add", {})
+      const waiting = b.board(tendyOf(planner)).proposals
+      expect(waiting.map((one) => [one.id, one.by, one.edit])).toEqual([[field(answer, "proposed") as string, { kind: "tendy", tendy: tendyOf(planner) }, RUNNING]])
+      expect(b.board(b.home).proposals).toEqual([])
+    })
+
+    test("a proposal that would leave the board as it is with what waits is refused naming the region, and nothing more waits", async () => {
+      const b = await planned()
+      const planner = b.wear("planner")
+      await planner.call("plan.add", {})
+      expect(await planner.call("plan.still", {})).toEqual(refused("invalid", 'The proposal changes nothing: the board already shows "running" that way.'))
+      expect(b.board(tendyOf(planner)).proposals).toHaveLength(1)
+    })
+
+    test("the person's hand is refused in words, and nothing waits on any board", async () => {
+      const b = await planned()
+      const answer = await b.press("plan.add", {})
+      expect(answer).toEqual(refused("denied", PROPOSED_BY_ITS_TENDY))
+      expect(b.board(b.home).proposals).toEqual([])
+    })
+
+    test("an edit that does not read as one is refused before it reaches a board", async () => {
+      const b = await planned()
+      const planner = b.wear("planner")
+      const answer = await planner.call("plan.torn", {})
+      expect(kindOf(answer)).toBe("invalid")
+      expect(b.board(tendyOf(planner)).proposals).toEqual([])
     })
   })
 }

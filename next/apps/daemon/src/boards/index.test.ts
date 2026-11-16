@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { CORE_SOURCES, GARDENER, shownRegions, starterBoard, TendyId, type GardenBoard, type Json, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { CORE_SOURCES, GARDENER, PROPOSALS_PER_BOARD, shownRegions, starterBoard, TendyId, type GardenBoard, type Json, type Proposer, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
 import { defineRole, defineTool } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
 import { loadRegistry, type Registry } from "../registry/index"
@@ -76,8 +76,11 @@ const reopened = async (old: Bench): Promise<Bench> => {
   return opened(old.fake, old.places)
 }
 
-const proposalOf = async (on: Bench, board: Subject, region: Region): Promise<string> => {
-  const answer = await on.boards.propose(board, { kind: "add", region })
+const PERSON: Proposer = { kind: "person" }
+const BY_FERN: Proposer = { kind: "tendy", tendy: FERN }
+
+const proposalOf = async (on: Bench, board: Subject, region: Region, by: Proposer): Promise<string> => {
+  const answer = await on.boards.propose(board, { kind: "add", region }, by)
   if (answer.kind !== "proposed") throw new Error(answer.reasons.join(" "))
   return answer.proposal
 }
@@ -89,7 +92,7 @@ const boardParts = (writer: Writer): readonly string[] => writer.doc().keys().fi
 describe("a kept board", () => {
   test("a proposal waits on the board by the person, stamped from the world's clock with an id minted from its ids, and the template is left as it was", async () => {
     const on = await bench()
-    const id = await proposalOf(on, HOME_BOARD, running)
+    const id = await proposalOf(on, HOME_BOARD, running, PERSON)
     const board = on.board(HOME)
     expect(ids(board.template.regions)).toEqual(["gardens", "asks"])
     expect(board.proposals).toEqual([{ id, edit: { kind: "add", region: running }, by: { kind: "person" }, at: new Date(FAKE_START).toISOString() }])
@@ -100,15 +103,15 @@ describe("a kept board", () => {
 
   test("two proposals get two ids", async () => {
     const on = await bench()
-    const first = await proposalOf(on, HOME_BOARD, running)
-    const second = await proposalOf(on, HOME_BOARD, pantry)
+    const first = await proposalOf(on, HOME_BOARD, running, PERSON)
+    const second = await proposalOf(on, HOME_BOARD, pantry, PERSON)
     expect(first).not.toBe(second)
   })
 
   test("Home's subject and the tendy subject naming Home's Tendy change the same board", async () => {
     const on = await bench()
-    const first = await proposalOf(on, HOME_BOARD, running)
-    const second = await proposalOf(on, { kind: "tendy", tendy: HOME }, pantry)
+    const first = await proposalOf(on, HOME_BOARD, running, PERSON)
+    const second = await proposalOf(on, { kind: "tendy", tendy: HOME }, pantry, PERSON)
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([first, second])
     expect(await on.boards.lock({ kind: "tendy", tendy: HOME })).toEqual({ kind: "changed" })
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running", "pantry"])
@@ -116,8 +119,8 @@ describe("a kept board", () => {
 
   test("lock applies every waiting proposal to the template and leaves none", async () => {
     const on = await bench()
-    await proposalOf(on, HOME_BOARD, running)
-    await proposalOf(on, HOME_BOARD, pantry)
+    await proposalOf(on, HOME_BOARD, running, PERSON)
+    await proposalOf(on, HOME_BOARD, pantry, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
     const board = on.board(HOME)
     expect(board.template.regions).toContainEqual(running)
@@ -127,7 +130,7 @@ describe("a kept board", () => {
 
   test("lock is refused while a proposal no longer applies, in the helper's words, and the board is left as it was", async () => {
     const on = await bench()
-    const id = await proposalOf(on, HOME_BOARD, pantry)
+    const id = await proposalOf(on, HOME_BOARD, pantry, PERSON)
     on.catalogue = CORE_SOURCES
     const answer = await on.boards.lock(HOME_BOARD)
     expect(answer.kind).toBe("refused")
@@ -138,7 +141,7 @@ describe("a kept board", () => {
 
   test("a locked region whose tool is later dropped still loads", async () => {
     const on = await bench()
-    await proposalOf(on, HOME_BOARD, pantry)
+    await proposalOf(on, HOME_BOARD, pantry, PERSON)
     await on.boards.lock(HOME_BOARD)
     on.catalogue = CORE_SOURCES
     const again = await reopened(on)
@@ -147,7 +150,7 @@ describe("a kept board", () => {
 
   test("a proposal that does not apply is refused in the helper's words and nothing is written", async () => {
     const on = await bench()
-    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: overlapping })
+    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: overlapping }, PERSON)
     expect(answer).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Regions "gardens" and "over" overlap.'] })
     expect(boardParts(on.writer)).toEqual([])
     expect(on.touches()).toBe(0)
@@ -155,8 +158,8 @@ describe("a kept board", () => {
 
   test("drop removes one proposal by its id; a gone one is refused in the helper's words", async () => {
     const on = await bench()
-    const first = await proposalOf(on, HOME_BOARD, running)
-    const second = await proposalOf(on, HOME_BOARD, pantry)
+    const first = await proposalOf(on, HOME_BOARD, running, PERSON)
+    const second = await proposalOf(on, HOME_BOARD, pantry, PERSON)
     expect(await on.boards.drop(HOME_BOARD, first)).toEqual({ kind: "changed" })
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([second])
     expect(await on.boards.drop(HOME_BOARD, first)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
@@ -166,9 +169,9 @@ describe("a kept board", () => {
 
   test("discard removes every proposal and leaves the template", async () => {
     const on = await bench()
-    await proposalOf(on, HOME_BOARD, running)
+    await proposalOf(on, HOME_BOARD, running, PERSON)
     await on.boards.lock(HOME_BOARD)
-    await proposalOf(on, HOME_BOARD, pantry)
+    await proposalOf(on, HOME_BOARD, pantry, PERSON)
     expect(await on.boards.discard(HOME_BOARD)).toEqual({ kind: "changed" })
     const board = on.board(HOME)
     expect(ids(board.template.regions)).toEqual(["gardens", "asks", "running"])
@@ -177,7 +180,7 @@ describe("a kept board", () => {
 
   test("a Tendy's own board changes the same way, apart from Home's", async () => {
     const on = await bench()
-    await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } })
+    await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }, PERSON)
     await on.boards.lock(FERN_BOARD)
     expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "asks", "conversation", "running"])
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
@@ -186,19 +189,19 @@ describe("a kept board", () => {
   test("the settings and archive pages, an unknown Tendy, an ended one and one on another machine are refused in words, naming the Tendy and the machine", async () => {
     const on = await bench()
     const edit = { kind: "add", region: running } as const
-    expect(await on.boards.propose({ kind: "settings" }, edit)).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
+    expect(await on.boards.propose({ kind: "settings" }, edit, PERSON)).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
     expect(await on.boards.lock({ kind: "archive" })).toEqual({ kind: "refused", reasons: ["The archive has no board to change: a board is Home's or a Tendy's."] })
     expect(await on.boards.discard({ kind: "tendy", tendy: GONE })).toEqual({ kind: "refused", reasons: ["No Tendy t-gone is kept here, so it has no board to change."] })
     expect(await on.boards.drop({ kind: "tendy", tendy: REED }, "proposal-1")).toEqual({ kind: "refused", reasons: ["reed has ended, so its board is not changed: restore reed first."] })
-    expect(await on.boards.propose({ kind: "tendy", tendy: MOSS }, edit)).toEqual({ kind: "refused", reasons: ["moss runs on devbox, which keeps its board: change it there."] })
+    expect(await on.boards.propose({ kind: "tendy", tendy: MOSS }, edit, PERSON)).toEqual({ kind: "refused", reasons: ["moss runs on devbox, which keeps its board: change it there."] })
     expect(boardParts(on.writer)).toEqual([])
   })
 
   test("a board kept before the daemon stops reads the same after it opens again", async () => {
     const on = await bench()
-    await proposalOf(on, HOME_BOARD, running)
+    await proposalOf(on, HOME_BOARD, running, PERSON)
     await on.boards.lock(HOME_BOARD)
-    const waiting = await proposalOf(on, HOME_BOARD, pantry)
+    const waiting = await proposalOf(on, HOME_BOARD, pantry, PERSON)
     const before = on.board(HOME)
     const again = await reopened(on)
     expect(again.board(HOME)).toEqual(before)
@@ -212,7 +215,7 @@ describe("a kept board", () => {
     expect(boardParts(on.writer)).toEqual([])
     on.places.set(FERN, { kind: "here", name: "fern", starter: starterBoard("blank") })
     expect(on.board(FERN).template.id).toBe("blank")
-    await proposalOf(on, FERN_BOARD, running)
+    await proposalOf(on, FERN_BOARD, running, PERSON)
     await on.boards.lock(FERN_BOARD)
     on.places.set(FERN, { kind: "here", name: "fern", starter: starterBoard("home") })
     expect(ids(on.board(FERN).template.regions)).toEqual(["running"])
@@ -231,15 +234,63 @@ describe("a kept board", () => {
     const on = await bench()
     await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), { template: "torn" }]]))
     expect(on.board(HOME)).toEqual(starterBoard("home"))
-    expect(await on.boards.propose(HOME_BOARD, { kind: "add", region: running })).toEqual({ kind: "refused", reasons: ["home's board is kept in a shape this version cannot read, so it is left as it is."] })
+    expect(await on.boards.propose(HOME_BOARD, { kind: "add", region: running }, PERSON)).toEqual({ kind: "refused", reasons: ["home's board is kept in a shape this version cannot read, so it is left as it is."] })
   })
 
   test("a board the state document cannot take is refused in words", async () => {
     const on = await bench()
     await on.writer.close()
-    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: running })
+    const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: running }, PERSON)
     expect(answer.kind).toBe("refused")
     expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith("home's board could not be written: ")
+    expect(on.touches()).toBe(0)
+  })
+})
+
+describe("a Tendy's proposal", () => {
+  const lowRunning: Region = { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }
+  const ownRegion = (index: number): Region => ({ ...running, id: `r${index}`, area: { column: 1, row: 4 + index, columns: 12, rows: 1 } })
+
+  test("waits on its board stamped by the Tendy who made it, not the person", async () => {
+    const on = await bench()
+    const id = await proposalOf(on, FERN_BOARD, lowRunning, BY_FERN)
+    expect(on.board(FERN).proposals).toEqual([{ id, edit: { kind: "add", region: lowRunning }, by: BY_FERN, at: new Date(FAKE_START).toISOString() }])
+    expect(on.touches()).toBe(1)
+  })
+
+  test("the person drops one Tendy's proposal and locks another into the template, as their own", async () => {
+    const on = await bench()
+    const dropped = await proposalOf(on, FERN_BOARD, lowRunning, BY_FERN)
+    await proposalOf(on, FERN_BOARD, { ...pantry, area: { column: 1, row: 4, columns: 12, rows: 1 } }, BY_FERN)
+    expect(await on.boards.drop(FERN_BOARD, dropped)).toEqual({ kind: "changed" })
+    expect(await on.boards.lock(FERN_BOARD)).toEqual({ kind: "changed" })
+    expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "asks", "conversation", "pantry"])
+    expect(on.board(FERN).proposals).toEqual([])
+  })
+
+  test("is held to the same cap on waiting proposals, in the rule's words, and nothing is written", async () => {
+    const on = await bench()
+    for (const index of Array.from({ length: PROPOSALS_PER_BOARD }, (_, at) => at)) await proposalOf(on, FERN_BOARD, ownRegion(index), BY_FERN)
+    const answer = await on.boards.propose(FERN_BOARD, { kind: "add", region: lowRunning }, BY_FERN)
+    expect(answer).toEqual({ kind: "refused", reasons: [`The board already holds ${PROPOSALS_PER_BOARD} waiting proposals, the most it takes. Drop or lock some first.`] })
+    expect(on.board(FERN).proposals.length).toBe(PROPOSALS_PER_BOARD)
+  })
+
+  test("a proposal to take a region off its board waits, and the person's lock takes the region off", async () => {
+    const on = await bench()
+    expect((await on.boards.propose(FERN_BOARD, { kind: "remove", region: "asks" }, BY_FERN)).kind).toBe("proposed")
+    expect(await on.boards.lock(FERN_BOARD)).toEqual({ kind: "changed" })
+    expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "conversation"])
+  })
+
+  test("a proposal that changes nothing on the board is refused, for the Tendy as for the person, and nothing is written", async () => {
+    const on = await bench()
+    const canvas = on.board(FERN).template.regions.find((region) => region.id === "canvas")!
+    const still = { kind: "move", region: "canvas", area: canvas.area } as const
+    const why = { kind: "refused", reasons: ['The proposal changes nothing: the board already shows "canvas" that way.'] } as const
+    expect(await on.boards.propose(FERN_BOARD, still, BY_FERN)).toEqual(why)
+    expect(await on.boards.propose(FERN_BOARD, still, PERSON)).toEqual(why)
+    expect(boardParts(on.writer)).toEqual([])
     expect(on.touches()).toBe(0)
   })
 })

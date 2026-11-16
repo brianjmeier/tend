@@ -141,6 +141,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(AskId.spelled(input.ask), "answered in the thread", "hourly") },
       page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
       draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }) },
+      propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
     },
     listens: [],
     publishes: {},
@@ -172,7 +173,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   }
   const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
     defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git, safetyRulesTool],
     roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek", "safety-rules.review"], [look]), helpers: [RoleId.spelled("fixer")] }],
@@ -282,6 +283,10 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     page: async (tendy, region, page, body) => {
       c.events.push(`page ${tendy} ${region} ${page} ${body.kind}`)
       return done("drawn", page)
+    },
+    propose: async (tendy, edit) => {
+      c.events.push(`propose ${tendy} ${edit.kind} ${edit.kind === "add" ? edit.region.id : edit.region}`)
+      return done("proposed", "proposal-1")
     },
   })
   return {
@@ -831,6 +836,29 @@ describe("the person's press", () => {
     const answers = [await press(b, HOME, "git.push", { to: "refs/heads/builder-1" }), await press(b, HOME, "git.squash", { base: "main" })]
     expect(answers.map(kindOf)).toEqual(["invalid", "invalid"])
     expect(whyOf(answers[0]!)).toBe("the person holds no worktree: a Tendy pushes and squashes, from its own")
+  })
+})
+
+describe("a Tendy proposes a change to its own board", () => {
+  test("a Tendy's proposal reaches the boards with the Tendy and the edit", async () => {
+    const b = await bench(asIs)
+    expect(await call(b, "probe.propose", { region: "asks" })).toEqual(done("proposed", "proposal-1"))
+    expect(b.c.events).toEqual([`propose ${BUILDER} remove asks`])
+  })
+
+  test("the person's press, a tool's own hand and a supervisor are refused in words, and nothing reaches the boards", async () => {
+    const b = await bench(asIs)
+    const pressed = await b.calls.press(BUILDER, "probe.propose", { region: "asks" }, null)
+    const tool = await withTend(b.calls.toolHand(BUILDER, toolOf(CallName.spelled("probe.propose")), { kind: "caller" }), (tend) => tend.propose({ kind: "remove", region: "asks" }))
+    const supervised: Answer[] = []
+    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.c.bySupervisor = async (tend) => {
+      supervised.push(await tend.propose({ kind: "remove", region: "asks" }))
+    }
+    await call(b, "shelf.put", { item: "jam" })
+    const words = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
+    expect([pressed, tool, ...supervised]).toEqual([refused("denied", words), refused("denied", words), refused("denied", words)])
+    expect(b.c.events.filter((one) => one.startsWith("propose"))).toEqual([])
   })
 })
 

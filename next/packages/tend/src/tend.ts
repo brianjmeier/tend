@@ -1,5 +1,6 @@
 import {
   askerOf,
+  decodeEdit,
   decodeWith,
   idRefusalWords,
   PageId,
@@ -9,6 +10,7 @@ import {
   type Answer,
   type Ask,
   type AskId,
+  type BoardEdit,
   type Decoder,
   type IdKind,
   type Json,
@@ -59,6 +61,7 @@ export type Tend = {
   mail(to: TendyId, body: string): Promise<Answer>
   draw(region: string, view: View): Promise<Answer>
   page(region: string, page: string, body: PageBody): Promise<Answer>
+  propose(edit: BoardEdit): Promise<Answer>
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId): Promise<Answer>
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>
@@ -85,6 +88,7 @@ export type Host = {
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
   draw(tend: Tend, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
+  propose(tend: Tend, edit: BoardEdit): Promise<Answer>
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId): Promise<Answer>
   listen(tend: Tend, listener: ListenerSource): Promise<Answer>
@@ -117,6 +121,10 @@ const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool woul
 const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own"
 
 const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
+
+export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
+
+const editCodec: Decoder<BoardEdit> = { decode: (value, _where, refuse) => decodeEdit(value, "edit", refuse) }
 
 const closedStore = (store: Store, ended: AbortSignal): Store => {
   const closed: Promise<Written> = Promise.resolve({ kind: "closed" })
@@ -180,6 +188,11 @@ export const openTend = (opening: Opening): Opened => {
     mail: (to, body) => act(() => host.mail(tend, to, body)),
     draw: (region, view) => spelled(RegionId, region, (id) => host.draw(tend, id, view)),
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, id, pageId, body))),
+    propose: (edit) => {
+      if (caller.kind !== "tendy") return Promise.resolve(refused("denied", PROPOSED_BY_ITS_TENDY))
+      const read = decodeWith(editCodec, edit)
+      return read.kind === "decoded" ? act(() => host.propose(tend, read.value)) : Promise.resolve(refused("invalid", `a board does not take this edit: ${read.why}`))
+    },
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread) => act(() => host.resolve(tend, thread)),
     setting: (id, as) => {

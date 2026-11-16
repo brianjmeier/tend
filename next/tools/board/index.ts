@@ -1,9 +1,22 @@
-import { defineTool, refused, type Answer, type PageBody, type ThreadId } from "tend"
+import { COMPONENTS, defineTool, refused, type Answer, type ComponentName, type PageBody, type ThreadId } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
   if (markdown !== undefined && html === undefined) return { kind: "markdown", markdown }
   return null
+}
+
+const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
+
+const AREA = { column: "number", row: "number", columns: "number", rows: "number" } as const
+
+type Params = { readonly kind: "params"; readonly params: Readonly<Record<string, string>> } | { readonly kind: "twice"; readonly name: string }
+
+const paramsOf = (written: string): Params => {
+  const pairs = [...new URLSearchParams(written)]
+  const names = pairs.map(([name]) => name)
+  const twice = names.find((name, at) => names.indexOf(name) !== at)
+  return twice === undefined ? { kind: "params", params: Object.fromEntries(pairs) } : { kind: "twice", name: twice }
 }
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
@@ -21,6 +34,29 @@ export default defineTool({
         const body = bodyOf(input.html, input.markdown)
         return body === null ? oneBody() : tend.page(input.region, input.page, body)
       },
+    },
+    add: {
+      says: "Proposes adding a region to your board: an id, an optional title, the component that shows it, the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. The person locks or drops it.",
+      input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const read = paramsOf(input.params ?? "")
+        if (read.kind === "twice") return refused("invalid", `params names ${read.name} twice: give each parameter once, as name=value pairs joined by &`)
+        const area = { column: input.column, row: input.row, columns: input.columns, rows: input.rows }
+        return tend.propose({ kind: "add", region: { id: input.region, title: input.title ?? null, area, component: input.component, source: { name: input.source, params: read.params } } })
+      },
+    },
+    move: {
+      says: "Proposes moving a region of your board to a new area on the 12-column grid. The person locks or drops it.",
+      input: { region: "string", ...AREA },
+      onlyReads: false,
+      call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),
+    },
+    remove: {
+      says: "Proposes taking a region off your board. The person locks or drops it.",
+      input: { region: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),
     },
     reply: {
       says: "Replies on a comment thread of your board, by the thread id the comment's message names.",

@@ -7,6 +7,7 @@ import {
   starterBoard,
   withoutProposal,
   withProposal,
+  type Answer,
   type BoardChanged,
   type BoardEdit,
   type Changed,
@@ -14,10 +15,12 @@ import {
   type GardenBoard,
   type Json,
   type Proposed,
+  type Proposer,
   type SourceCatalogue,
   type Subject,
   type TendyId,
 } from "../../../../packages/protocol/src/index"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/declare"
 import { sourceName } from "../../../../packages/tend/src/ids"
 import type { World } from "../../../../packages/world/src/index"
@@ -41,11 +44,13 @@ export type BoardsOptions = {
 }
 
 export type Boards = {
-  propose(board: Subject, edit: BoardEdit): Promise<Proposed>
+  propose(board: Subject, edit: BoardEdit, by: Proposer): Promise<Proposed>
   drop(board: Subject, proposal: string): Promise<BoardChanged>
   discard(board: Subject): Promise<BoardChanged>
   lock(board: Subject): Promise<BoardChanged>
 }
+
+export const answerOf = (proposed: Proposed): Answer => (proposed.kind === "proposed" ? done("proposed", proposed.proposal) : refused("invalid", proposed.reasons.join(" ")))
 
 export const boardKey = (tendy: TendyId): PartKey => partKey(["boards", tendy])
 
@@ -122,8 +127,8 @@ export const boards = ({ writer, world, home, place, catalogue, touched }: Board
   const answered = (reasons: readonly string[] | null): BoardChanged => (reasons === null ? { kind: "changed" } : { kind: "refused", reasons })
 
   return {
-    propose: async (board, edit) => {
-      const made = { id: `proposal-${world.ids.mint()}`, by: { kind: "person" } as const, at: new Date(world.clock.now()).toISOString() }
+    propose: async (board, edit, by) => {
+      const made = { id: `proposal-${world.ids.mint()}`, by, at: new Date(world.clock.now()).toISOString() }
       const reasons = await changing(board, (held) => withProposal(held, edit, made, catalogue()))
       return reasons === null ? { kind: "proposed", proposal: made.id } : { kind: "refused", reasons }
     },

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path"
 
 import { GARDENER, ModelId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
-import { doneAll } from "../../../packages/tend/src/answers"
+import { done, doneAll } from "../../../packages/tend/src/answers"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../packages/pipe/src/index"
@@ -1387,6 +1387,7 @@ export default defineTool({
     end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(input.tendy as never, "done") },
     draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }) },
     page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
+    propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
   },
   listens: [],
   publishes: {},
@@ -1399,7 +1400,7 @@ const reachCode = async (): Promise<string> => {
   await cp(ACCEPTANCE, code, { recursive: true })
   await writeFile(`${code}/tools/reach.ts`, REACH_TOOL)
   const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.draw", "reach.page"]`))
+  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.draw", "reach.page", "reach.propose"]`))
   return code
 }
 
@@ -1492,12 +1493,12 @@ describe("a far Tendy's calls run at Home", () => {
     expect(started.body).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `starting a Tendy under ${name} is not built for a Tendy on another machine: ${name} runs on devbox` } })
     expect(launches).toEqual([0, 1])
   })
-  test("what a tool reads or changes of a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox: what it was told, its end, a draw and a page on its board", async () => {
+  test("what a tool reads or changes of a Tendy on devbox is refused at Home as not built for a Tendy on another machine, naming it and devbox: what it was told, its end, a draw, a page and a proposal on its board", async () => {
     const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK))
     const { far, token } = await farBuilder(pair)
     const name = await nameOn(pair.home, far)
     const whys: string[] = []
-    for (const [call, input] of [["reach.told", { tendy: far }], ["reach.end", { tendy: far }], ["reach.draw", {}], ["reach.page", {}]] as const) {
+    for (const [call, input] of [["reach.told", { tendy: far }], ["reach.end", { tendy: far }], ["reach.draw", {}], ["reach.page", {}], ["reach.propose", {}]] as const) {
       const answer = (await rpc(pair.far(), "tools.call", token, { call, input })).body as unknown as Answer
       whys.push(answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
     }
@@ -1508,6 +1509,7 @@ describe("a far Tendy's calls run at Home", () => {
       `unreachable: ending ${name} from a tool is not built for a Tendy on another machine: ${name} runs on devbox`,
       `unreachable: drawing on ${name}'s board is not built for a Tendy on another machine: ${name} runs on devbox`,
       `unreachable: a page on ${name}'s board is not built for a Tendy on another machine: ${name} runs on devbox`,
+      `unreachable: proposing a change to ${name}'s board is not built for a Tendy on another machine: ${name} runs on devbox`,
     ])
     expect(listed).toBe(true)
   })
@@ -2365,7 +2367,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     await cp(ACCEPTANCE, code, { recursive: true })
     await cp(BOARD_TOOL, `${code}/tools/board.ts`)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "board.page"]`))
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "board.page", "board.add"]`))
     const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8")
     await writeFile(`${code}/roles/gardener.ts`, gardener.replace(`"pantry.take"]`, `"pantry.take", "board.page"]`))
     return code
@@ -2443,6 +2445,44 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     expect(whyOf(missing)).toBe(`${name}'s board has no region "plan" left to ${name} to fill: ${name} can fill canvas`)
     expect(whyOf(gardener)).toBe(`${homeName}'s board leaves no region to ${homeName} to fill, so "canvas" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`)
     expect(kept).toEqual({ drawn: [], pages: [] })
+  })
+
+  const RUNNING_INPUT = { region: "running", title: "Always running", component: "always-running", source: "garden.running", column: 1, row: 3, columns: 12, rows: 1 }
+
+  test("a Builder's board.add proposes a region on its own board: a data frame follows with the proposal by the Builder, and the person's lock puts it on the template", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const stream = await frames(daemon)
+    const first = await stream.next()
+    const answer = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "board.add", input: RUNNING_INPUT })).body as unknown as Answer
+    const waiting = await stream.next()
+    const locked = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy } })
+    const after = await stream.next()
+    await stream.close()
+    await daemon.stop()
+    const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
+    const proposals = boardIn(waiting.data).proposals
+    expect(boardIn(first.data).proposals).toEqual([])
+    expect(answer).toEqual(done("proposed", proposals[0]!.id))
+    expect(waiting.sequence).toBeGreaterThan(first.sequence)
+    expect(proposals.map((one) => [one.by, one.edit.kind])).toEqual([[{ kind: "tendy", tendy }, "add"]])
+    expect(locked.body).toEqual({ kind: "changed" })
+    expect(boardIn(after.data).template.regions.map((one) => one.id)).toContain("running")
+    expect(boardIn(after.data).proposals).toEqual([])
+  })
+
+  test("a Builder cannot name Home's board, or any board, in its proposal, and the person's credential on tools.call is refused; nothing waits on Home's board", async () => {
+    const daemon = await openedAt(await drawingCode(), await scratch())
+    await startBuilder(daemon)
+    const home = await homeOf(daemon)
+    const forHome = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "board.add", input: { ...RUNNING_INPUT, board: "home" } })).body as unknown as Answer
+    const person = await rpc(daemon, "tools.call", daemon.app, { call: "board.add", input: RUNNING_INPUT })
+    const { data } = await firstData(daemon)
+    await daemon.stop()
+    expect(kindOfBody(forHome as unknown as Json)).toBe("refused invalid")
+    expect(whyOf(forHome)).toStartWith('board.add: The input carries an unknown key "board".')
+    expect(person.status).toBe(401)
+    expect(data.tendies.find((one) => one.id === home)!.board.proposals).toEqual([])
   })
 
   test("the page stands after the daemon is stopped and opened again, and after the Builder becomes a Fixer", async () => {

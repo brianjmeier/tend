@@ -26,7 +26,7 @@ export type { Got, Outcome, Refusing, Waiting } from "./answers"
 export type { ActionInputSchema, InferActionInput, SchemaNode, ToolJsonSchema } from "./action-schema"
 export { expandToJsonSchema } from "./action-schema"
 export type { Host, ListenerText, Look, Opening, Opened, SettingRead, SettingValue, Store, Tend, Written } from "./tend"
-export { hear, openTend, refusedBy, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
+export { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
 export { ActionName, CallName, callName, ListenerId, PublishedName, sourceName, ToolId, toolOf } from "./ids"
 export { briefNames, report, REPORT_CHARS } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
@@ -70,13 +70,15 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { closest, decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
+export { closest, COMPONENTS, decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
   Ask,
   AskId,
   At,
+  BoardEdit,
+  ComponentName,
   CheckId,
   Condition,
   Control,

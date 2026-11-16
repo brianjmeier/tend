@@ -1,4 +1,4 @@
-import { contract, garden, type Bench, type MakeBench } from "tend/testing"
+import { contract, garden, type Bench, type MakeBench, type MakeProposingBench } from "tend/testing"
 
 const fake: MakeBench = (tools, roles): Bench => {
   const g = garden({ tools, roles })
@@ -26,3 +26,10 @@ contract.handOffs(fake)
 contract.briefs(fake)
 contract.tendies(fake)
 contract.asks(fake)
+
+const proposing: MakeProposingBench = async (tools, roles) => {
+  const g = garden({ tools, roles })
+  return { home: g.home, wear: g.wear, press: (call, input) => g.press(g.home).call(call, input), board: g.board }
+}
+
+contract.proposals(proposing)

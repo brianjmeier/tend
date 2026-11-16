@@ -2,7 +2,10 @@ import {
   askerOf,
   canWrite,
   closest,
+  CORE_SOURCES,
   GARDENER,
+  starterBoard,
+  withProposal,
   TendyId,
   writeAt,
   type Answer,
@@ -10,6 +13,7 @@ import {
   type AskId,
   type CheckId,
   type Control,
+  type GardenBoard,
   type Hand,
   type Json,
   type PageBody,
@@ -48,7 +52,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, openTend, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
+import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
 import { briefNames, type ListenerSource, type Work } from "../work"
 import type { Acted, HandedOff, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -93,6 +97,7 @@ export type Garden = RoleBook & {
   wear(role: string): Tend
   tendOf(tendy: TendyId): Tend
   press(garden: TendyId): Tend
+  board(tendy: TendyId): GardenBoard
   supervise(tendy: TendyId, role: string): void
   advance(ms: number): Promise<readonly Looked[]>
   acted(): Promise<readonly Acted[]>
@@ -207,6 +212,7 @@ export const garden = (planted: Planted): Garden => {
   const running = new Map<string, Promise<void>>()
   const published = new Map<string, Json>()
   const kept = emptyRecord()
+  const boards = new Map<TendyId, GardenBoard>()
   const keyed = new Map<string, Started>()
   const acts: Acted[] = []
   let minted = 0
@@ -355,6 +361,9 @@ export const garden = (planted: Planted): Garden => {
     return supervisorsOver(roster.roster(), picks, to).some((picked) => picked.role === role) ? role : null
   }
 
+  const toolSources = (): SourceCatalogue =>
+    Object.fromEntries([...tools.values()].flatMap((tool) => tool.publishes.map((one) => [sourceName(tool.id, one.name), { shape: one.shape, params: [] }] as const)))
+  const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? starterBoard(roles.get(entryOf(tendy).role)?.template ?? "blank")
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
     roles: () => [...roles.keys()].sort(),
@@ -426,6 +435,15 @@ export const garden = (planted: Planted): Garden => {
     page: async (tend, region, page, body) => {
       kept.pages.push({ by: tend.caller.who, region, page, body })
       return doneAll({ drawn: page, region })
+    },
+    propose: async (tend, edit) => {
+      const who = tend.caller.who
+      if (who.kind !== "tendy") return refused("denied", PROPOSED_BY_ITS_TENDY)
+      const held = boardOf(who.tendy)
+      const changed = withProposal(held, edit, { id: `proposal-${mint()}`, by: { kind: "tendy", tendy: who.tendy }, at: at() }, { ...toolSources(), ...CORE_SOURCES })
+      if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
+      boards.set(who.tendy, changed.board)
+      return done("proposed", changed.board.proposals.at(-1)!.id)
     },
     reply: async (tend, thread, body) => {
       kept.replies.push({ by: tend.caller.who, thread, body })
@@ -653,6 +671,7 @@ export const garden = (planted: Planted): Garden => {
     },
     tendOf,
     press,
+    board: boardOf,
     supervise: (tendy, role) => {
       const worn = roleOf(role)
       if (worn.supervises.length === 0 && worn.listens.length === 0) throw new Error(`${role} neither supervises nor listens, so picking it as a supervisor does nothing`)
@@ -666,8 +685,7 @@ export const garden = (planted: Planted): Garden => {
     acted,
     answer,
     published: (name) => published.get(name) ?? null,
-    sources: () =>
-      Object.fromEntries([...tools.values()].flatMap((tool) => tool.publishes.map((one) => [sourceName(tool.id, one.name), { shape: one.shape, params: [] }] as const))),
+    sources: toolSources,
     choose,
     write: (field, value) => {
       const declared = settings.get(field.id)

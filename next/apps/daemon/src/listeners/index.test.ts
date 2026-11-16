@@ -168,6 +168,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     close: async () => done("closed", null),
     draw: async () => refused("unreachable", "no board is filled in this test"),
     page: async () => refused("unreachable", "no board is filled in this test"),
+    propose: async () => refused("unreachable", "no board is changed in this test"),
   })
   const schedule = listeners({
     world: fake.world,

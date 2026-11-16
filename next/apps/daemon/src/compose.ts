@@ -10,7 +10,7 @@ import { installForHome, type System } from "../../../packages/world/src/install
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
-import { boards, catalogueOf, type Place } from "./boards/index"
+import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
 import { draws } from "./draws/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { loadCode, type Build } from "./loader/index"
@@ -367,6 +367,10 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       const far = away(tendy)
       return far === null ? drawing.page(tendy, region, page, body) : refused("unreachable", notBuiltAway(`a page on ${far.name}'s board`, far))
     },
+    propose: async (tendy, edit) => {
+      const far = away(tendy)
+      return far === null ? answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })) : refused("unreachable", notBuiltAway(`proposing a change to ${far.name}'s board`, far))
+    },
   })
   calls = running
   if (here.kind === "home") {
@@ -474,7 +478,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       procedure("machines.press", "app", (input) => machines.press(input)),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
-      procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit)),
+      procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),
       procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
