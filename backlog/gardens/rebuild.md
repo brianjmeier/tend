@@ -483,6 +483,69 @@ each means for that design:
 - To build now, on one machine: a `pr` action that opens a pull
   request, and the Builder's skill pointing at it.
 
+## The one interface between Tendies: proposed 2026-11-16, not built
+
+From the decisions in `README.md`, "Machines" 1 to 11. Each daemon
+owns the Tendies that run on its machine, whole: record, conversation,
+board, pages, comments, asks, its garden's settings, its tools' calls
+and memory, its listeners, Safety and its reviewer, and the secrets
+given there. The daemons are peers.
+
+**The interface is the socket's own table.** The procedures the app
+already calls (`next/packages/protocol/src/procedures.ts`) are the one
+interface. Nothing new is invented for the link:
+
+1. Each procedure says what it addresses: one Tendy (the input field
+   that names it), one machine, or the daemon it is asked of.
+2. A daemon answers a procedure about a Tendy it owns. One about a
+   Tendy a peer owns it forwards over the link, unchanged, and passes
+   the answer back. One router does this for every procedure, in the
+   place the socket is served. Today sixteen places in `compose.ts`
+   branch on where a Tendy lives.
+3. The hand crosses with the call: the person, or the Tendy that made
+   it. Today only "the person, yes or no" crosses. A daemon believes
+   the hand a peer states: both are the person's machines and the link
+   is opened with a credential the person's own daemon minted.
+4. What a Tendy's code does to another Tendy goes the same way. Mail
+   becomes a procedure like the rest; the sender's daemon keeps a
+   letter it could not deliver and sends it when the link is back, as
+   the courier does today.
+5. The tree spans machines: a Tendy's parent may live on a peer. Each
+   daemon lists its own Tendies and keeps the last listing it read
+   from each peer, so the tree, `tendy.peers` and names answer with
+   the link down, marked as last read.
+6. A setting is read up the chain of gardens. Where a garden above
+   lives on a peer, the daemon asks that peer and keeps what it last
+   read (decided). A secret is never asked for across the link.
+7. A Tendy started by a Tendy runs on its starter's machine (decided),
+   so that start is always local, with a parent that may be elsewhere.
+   A start by the person names its machine and is forwarded there.
+8. The app talks to the daemon of the machine the person sits at. That
+   daemon joins its own data with each peer's stream. Pages and
+   transcripts are read by forwarded procedures when opened.
+9. The machine the person sits at is a peer like any other, so a
+   procedure addressed to a machine reaches it: a tunnel opens there
+   by asking that machine's daemon.
+10. With the link down: reads answer what was last read and say so; a
+    write to a peer's Tendy is refused in words; mail waits.
+
+**What goes.** Home's note of what it placed elsewhere; a far Tendy's
+tool calls, gate and listeners run at Home; a far Tendy's board,
+pages, comments, asks and settings kept at Home; the fourteen
+forwarded verbs and the four `…FromHome` calls; `tendies.told`,
+`worktrees.push`, `worktrees.squash` and `turns.stop` as link calls of
+their own; the rule that only Home may ask; the hand `machine`.
+
+**Order.** (1) Each procedure declares what it addresses, the hand
+crosses, and one router forwards: the fourteen verbs and the four
+`…FromHome` calls collapse into it. (2) A daemon that is not Home runs
+its own runtime, gate, tools, listeners and Safety, and keeps its own
+board, pages, comments, asks and settings. (3) Listings and data join
+both ways, and the app works against either daemon. (4) Settings read
+up the gardens across the link, with the last-read copy. (5) Home's
+note and what it kept for far Tendies are deleted. (6) Procedures
+addressed to a machine, and tunnels on the person's machine.
+
 ## Decided on 2026-11-16: Safety
 
 The decisions are in `README.md`, "Safety". Safety as built is a role
