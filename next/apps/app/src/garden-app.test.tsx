@@ -7,7 +7,7 @@ import { answered, failed, fakeClient, type Scene, type Script } from "../../../
 import { RoleId, starterBoard, TendyId } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, FIXTURE_NOW, fixture } from "../../../packages/view/src/fake"
-import { manualClock } from "../../../packages/world/src/fake"
+import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { TOAST_MS } from "./kit/refusal"
@@ -76,6 +76,7 @@ const mounted = (scene: Partial<Scene>) => {
       outside={{ open: () => {}, copy: async () => {} }}
       leaves={{ random: () => 0, still: () => false }}
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      ids={seqIds()}
     />,
   )
   return { view, client, clock, ticks }
@@ -123,6 +124,7 @@ describe("the Settings tab", () => {
         outside={{ open: () => {}, copy: async () => {} }}
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        ids={seqIds()}
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -171,6 +173,7 @@ describe("the Archive tab", () => {
         outside={{ open: () => {}, copy: async () => {} }}
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        ids={seqIds()}
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement

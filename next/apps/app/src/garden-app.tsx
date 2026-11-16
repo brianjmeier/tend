@@ -6,8 +6,10 @@ import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
-import type { Clock } from "../../../packages/world/src/index"
+import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
+import { useDrafting, type Drafting } from "./comments/book"
+import { CommentsContext, type Commenting } from "./comments/context"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
 import { NOTHING_HELD, Talk, type Held } from "./conversation/conversation"
@@ -127,6 +129,7 @@ export type GardenAppProps = {
   readonly outside: Outside
   readonly leaves: Leaves
   readonly appearance: Appearances
+  readonly ids: Ids
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -157,7 +160,8 @@ const useArchivedWhileOpen = (client: Client, open: boolean): readonly ArchivedL
 
 type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
 
-type ShellProps = Omit<GardenAppProps, "opening"> & {
+type ShellProps = Omit<GardenAppProps, "opening" | "ids"> & {
+  readonly drafting: Drafting
   readonly data: Data
   readonly home: Tendy
   readonly tabs: HeldTabs
@@ -167,7 +171,16 @@ type ShellProps = Omit<GardenAppProps, "opening"> & {
   readonly lost: Lost | null
 }
 
-function Shell({ client, clock, every, viewer, outside, leaves, appearance, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+const whoIn =
+  (data: Data): Commenting["whoOf"] =>
+  (hand) => {
+    if (hand.kind === "person") return "you"
+    if (hand.kind === "tend") return "Tend"
+    if (hand.kind === "machine") return hand.machine
+    return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
+  }
+
+function Shell({ client, clock, every, viewer, outside, leaves, appearance, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
@@ -284,15 +297,17 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, data
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
       <WordsContext.Provider value={{ ...outside, notice: setNotice }}>
-        <GardenShell
-          tabs={tabs.tabs}
-          board={board}
-          onScreen={onScreen}
-          onAct={onAct}
-          surfaces={{ conversation }}
-          settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} />}
-          archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
-        />
+        <CommentsContext.Provider value={{ drafting, threads: data.threads, whoOf: whoIn(data), call: client.call, now, viewer }}>
+          <GardenShell
+            tabs={tabs.tabs}
+            board={board}
+            onScreen={onScreen}
+            onAct={onAct}
+            surfaces={{ conversation }}
+            settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} />}
+            archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
+          />
+        </CommentsContext.Provider>
       </WordsContext.Provider>
       {jumping === null ? null : (
         <JumpPalette
@@ -331,6 +346,7 @@ export function GardenApp(props: GardenAppProps) {
   const tabs = useTabs(props.opening, nameOf)
   const [holds, setHolds] = useState<Holds>(new Map())
   const [runs, setRuns] = useState<readonly PaletteRunRecord[]>([])
+  const drafting = useDrafting(props.client.call, props.ids)
   const record = useCallback((run: PaletteRunRecord) => setRuns((held) => withRun(held, run)), [])
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
@@ -367,7 +383,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} data={data} home={home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} lost={lost} />
+    return <Shell {...props} drafting={drafting} data={data} home={home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} lost={lost} />
   }
   return <TimersContext.Provider value={props.clock}>{page()}</TimersContext.Provider>
 }

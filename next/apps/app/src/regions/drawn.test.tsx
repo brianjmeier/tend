@@ -6,9 +6,12 @@ import type { ReactNode } from "react"
 
 import { PageId, TendyId, type View } from "../../../../packages/protocol/src/index"
 import type { Drawing, DrawingView } from "../../../../packages/view/src/index"
+import { fakeClient } from "../../../../packages/client/src/fake"
+import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
+import { seqIds } from "../../../../packages/world/src/fake"
 import { drawnWith } from "../../test-support/boards"
+import { CommentsGiven } from "../../test-support/comments"
 import { voicesOf } from "../../test-support/voices"
-import { WordsContext } from "../transcript/markdown"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)
@@ -22,18 +25,22 @@ const MARKDOWN = ["# Rounding handed to review", "", "- Line totals round once."
 
 const words: View = { kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off." }] }
 
-const markdownPage: Drawing = { kind: "page", page: HANDOFF, body: { kind: "markdown", markdown: MARKDOWN } }
+const markdownPage: Drawing = { kind: "page", tendy: OTTER, page: HANDOFF, body: { kind: "markdown", markdown: MARKDOWN } }
 
-const htmlPage: Drawing = { kind: "page", page: HANDOFF, body: { kind: "html", html: "<h1>Invoice 1042</h1>" } }
+const htmlPage: Drawing = { kind: "page", tendy: OTTER, page: HANDOFF, body: { kind: "html", html: "<h1>Invoice 1042</h1>" } }
 
 const HEADINGS = ["# One", "## Two", "### Three", "#### Four", "##### Five", "###### Six"].join("\n\n")
 
-const headingsPage: Drawing = { kind: "page", page: HANDOFF, body: { kind: "markdown", markdown: HEADINGS } }
+const headingsPage: Drawing = { kind: "page", tendy: OTTER, page: HANDOFF, body: { kind: "markdown", markdown: HEADINGS } }
 
 const by = (drawing: Drawing): DrawingView => ({ by: "dusk otter", drawing })
 
 const shown = (ui: ReactNode) =>
-  drawnWith(<WordsContext.Provider value={{ open: () => {}, copy: async () => {}, notice: () => {} }}>{ui}</WordsContext.Provider>).view.container
+  drawnWith(
+    <CommentsGiven call={fakeClient({ reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} now={FIXTURE_NOW}>
+      {ui}
+    </CommentsGiven>,
+  ).view.container
 
 const canvas = (drawn: DrawingView | null) => {
   const Canvas = RENDERS.canvas
@@ -50,12 +57,13 @@ describe("a canvas", () => {
     expect(canvas(null).textContent).toBe("This Tendy has no canvas yet.")
   })
 
-  test("with a markdown page shows its heading, list and code as elements, with no heading of the canvas's own", () => {
+  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only the Comment press", () => {
     const shownOn = canvas(by(markdownPage))
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
-    expect(shownOn.querySelector("header")).toBeNull()
+    expect(shownOn.querySelector("h3")).toBeNull()
+    expect(shownOn.querySelector("header")!.textContent).toBe("Comment")
     expect(shownOn.textContent).not.toContain("This Tendy has no canvas yet.")
   })
 
@@ -93,7 +101,7 @@ describe("a canvas", () => {
 describe("a drawing region", () => {
   test("keeps its title and who drew it over a markdown page, and lets no html through", () => {
     const shownOn = region(by(markdownPage))
-    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by dusk otter")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by dusk otterComment")
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect(shownOn.querySelector("script")).toBeNull()
   })

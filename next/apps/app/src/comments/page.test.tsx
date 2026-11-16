@@ -1,0 +1,564 @@
+import "../../test-support/dom"
+
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+
+import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { PageId, TendyId, ThreadId, type On, type PageBody, type Thread } from "../../../../packages/protocol/src/index"
+import type { DrawingView } from "../../../../packages/view/src/index"
+import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
+import { seqIds } from "../../../../packages/world/src/fake"
+import { drawnWith } from "../../test-support/boards"
+import { CommentsGiven } from "../../test-support/comments"
+import { RENDERS } from "../regions/regions"
+
+const OTTER = TendyId.spelled("t-dusk-otter")
+const HANDOFF = PageId.spelled("handoff")
+
+const MARKDOWN = ["# Rounding handed to review", "", "The invoice lines now round **half to even**.", "", "- Line totals round once, at the end.", "- Credits use the same rule.", "", "Ask finance before you change it."].join("\n")
+
+const markdown: PageBody = { kind: "markdown", markdown: MARKDOWN }
+
+const html: PageBody = { kind: "html", html: "<h1>Invoice 1042</h1>" }
+
+const focusAsked: unknown[] = []
+const focusOf = HTMLElement.prototype.focus
+
+beforeEach(() => {
+  focusAsked.length = 0
+  HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+    focusAsked.push(options)
+    focusOf.call(this, options)
+  }
+})
+
+afterEach(() => {
+  HTMLElement.prototype.focus = focusOf
+  document.getSelection()?.removeAllRanges()
+  cleanup()
+})
+
+const threadOf = (id: string, on: On, more: Partial<Thread>): Thread => ({
+  id: ThreadId.spelled(id),
+  tendy: OTTER,
+  page: HANDOFF,
+  on,
+  body: `words of ${id}`,
+  at: "2026-11-11T11:20:00.000Z",
+  replies: [],
+  resolved: null,
+  mark: null,
+  ...more,
+})
+
+const on = (selector: string, quote: string): On => ({ kind: "element", selector, quote })
+
+const DONE: Script = {
+  "comments.send": () => answered({ sent: 1 }),
+  "comments.reply": () => answered({ replied: 1 }),
+  "comments.resolve": () => answered({ resolved: 1 }),
+}
+
+const drawingOf = (body: PageBody): DrawingView => ({ by: "dusk otter", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, body } })
+
+const mounted = (body: PageBody, threads: readonly Thread[], script: Script) => {
+  const client = fakeClient({ reachable: true, script, stream: [] })
+  const ids = seqIds()
+  const Drawn = RENDERS.drawn
+  const ui = (shownBody: PageBody, shownThreads: readonly Thread[]) => (
+    <CommentsGiven call={client.call} ids={ids} threads={shownThreads} now={FIXTURE_NOW}>
+      <Drawn title="Handoff" view={drawingOf(shownBody)} />
+    </CommentsGiven>
+  )
+  const { view } = drawnWith(ui(body, threads))
+  const region = () => view.container.querySelector("[data-commentable]") as HTMLElement
+  return {
+    client,
+    region,
+    redraw: (shownBody: PageBody, shownThreads: readonly Thread[]) => view.rerender(ui(shownBody, shownThreads)),
+    sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input),
+  }
+}
+
+const press = (region: HTMLElement) => within(region).getByRole("button", { name: "Comment" })
+const target = (region: HTMLElement, spot: string) => region.querySelector(`[data-comment-target="${spot}"]`) as HTMLElement
+const composer = (region: HTMLElement) => within(region).queryByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement | null
+const type = (box: HTMLTextAreaElement, words: string) => fireEvent.change(box, { target: { value: words } })
+const commit = (box: HTMLTextAreaElement) => fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+const drafts = (region: HTMLElement) => [...region.querySelectorAll("[data-draft]")].map((draft) => draft.querySelector("p")!.textContent)
+const sendLine = (region: HTMLElement) => region.querySelector("[data-send-line]") as HTMLElement | null
+
+const drafted = (region: HTMLElement, spot: string, words: string) => {
+  fireEvent.click(target(region, spot))
+  const box = composer(region)!
+  type(box, words)
+  commit(box)
+}
+
+const selectIn = (element: Element, words: string) => {
+  const walker = document.createTreeWalker(element, document.defaultView!.NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node !== null && !(node.textContent ?? "").includes(words)) node = walker.nextNode()
+  const start = node!.textContent!.indexOf(words)
+  const range = document.createRange()
+  range.setStart(node!, start)
+  range.setEnd(node!, start + words.length)
+  document.getSelection()!.removeAllRanges()
+  document.getSelection()!.addRange(range)
+}
+
+describe("comment mode", () => {
+  test("the Comment press says whether it is on and carries a glyph; N turns it on and Esc off while the region is focused", () => {
+    const { region } = mounted(markdown, [], DONE)
+    expect(press(region()).getAttribute("aria-pressed")).toBe("false")
+    expect(press(region()).querySelector("svg")).not.toBeNull()
+    fireEvent.click(press(region()))
+    expect(press(region()).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(press(region()))
+    expect(press(region()).getAttribute("aria-pressed")).toBe("false")
+    fireEvent.keyDown(region(), { key: "n" })
+    expect(region().getAttribute("data-comment-mode")).toBe("on")
+    fireEvent.keyDown(region(), { key: "Escape" })
+    expect(region().getAttribute("data-comment-mode")).toBe("off")
+  })
+
+  test("N typed into a text field, or with ⌘ held, does not turn it on", () => {
+    const { region } = mounted(markdown, [threadOf("th-1", { kind: "page" }, {})], DONE)
+    fireEvent.keyDown(within(region()).getByRole("textbox", { name: "Reply" }), { key: "n" })
+    fireEvent.keyDown(region(), { key: "n", metaKey: true })
+    expect(region().getAttribute("data-comment-mode")).toBe("off")
+  })
+
+  test("off, a press on a block opens nothing and no block is a control", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(region().querySelector('[data-block="p:nth-of-type(1)"] p')!)
+    expect(composer(region())).toBeNull()
+    expect(region().querySelector("[data-comment-target]")).toBeNull()
+  })
+
+  test("on, a drag that selects words in a block opens nothing", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    selectIn(target(region(), "p:nth-of-type(1)"), "half to even")
+    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    expect(composer(region())).toBeNull()
+  })
+  test("Esc with the mode off is left to the page", () => {
+    const { region } = mounted(markdown, [], DONE)
+    expect(fireEvent.keyDown(region(), { key: "Escape" })).toBe(true)
+  })
+
+  test("a page with no comments draws no thread space and no Resolved fold", () => {
+    const { region } = mounted(markdown, [], DONE)
+    expect(region().querySelector("[data-comments-on]")).toBeNull()
+    expect(region().querySelector("[data-resolved-fold]")).toBeNull()
+  })
+})
+
+describe("a comment on a markdown block", () => {
+  test("opens its composer under the block, and ⌘↵ makes a draft quoting the block's words", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    const box = composer(region())!
+    expect(box.closest('[data-block="p:nth-of-type(1)"]')).not.toBeNull()
+    expect(within(region()).getByText('On the words "The invoice lines now round half to even."')).toBeDefined()
+    type(box, "Who asked for this?")
+    commit(box)
+    expect(composer(region())).toBeNull()
+    expect(drafts(region())).toEqual(["Who asked for this?"])
+    expect(region().querySelector('[data-block="p:nth-of-type(1)"] [data-draft]')!.textContent).toContain("Not sent")
+  })
+
+  test("quotes the words selected inside the block when Enter opens it", () => {
+    const { region, sent } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    const block = target(region(), "p:nth-of-type(1)")
+    selectIn(block, "half to even")
+    fireEvent.keyDown(block, { key: "Enter" })
+    expect(within(region()).getByText('On the words "half to even"')).toBeDefined()
+    type(composer(region())!, "Banker's rounding?")
+    commit(composer(region())!)
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    expect(sent("comments.send")).toEqual([
+      { letter: { kind: "comments", to: OTTER, comments: [{ page: HANDOFF, on: on("p:nth-of-type(1)", "half to even"), body: "Banker's rounding?", mark: null }] }, key: "id-2" },
+    ])
+  })
+
+  test("a selection in another block is not this block's quote", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    selectIn(target(region(), "p:nth-of-type(2)"), "finance")
+    fireEvent.click(target(region(), "h1:nth-of-type(1)"))
+    expect(within(region()).getByText('On the words "Rounding handed to review"')).toBeDefined()
+  })
+
+  test("blank words commit nothing and keep the composer open", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    type(composer(region())!, "   ")
+    commit(composer(region())!)
+    fireEvent.click(within(region()).getByRole("button", { name: "Add comment" }))
+    expect(drafts(region())).toEqual([])
+    expect(composer(region())).not.toBeNull()
+  })
+
+  test("only Enter or Space on the block itself opens it: another key, or Enter on a press inside it, opens nothing", () => {
+    const { region } = mounted({ kind: "markdown", markdown: "```ts\nconst rounded = 1\n```" }, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.keyDown(target(region(), "pre:nth-of-type(1)"), { key: "a" })
+    fireEvent.keyDown(within(target(region(), "pre:nth-of-type(1)")).getByRole("button", { name: /Copy/ }), { key: "Enter" })
+    expect(composer(region())).toBeNull()
+    fireEvent.keyDown(target(region(), "pre:nth-of-type(1)"), { key: " " })
+    expect(within(region()).getByText('On the words "const rounded = 1"')).toBeDefined()
+  })
+
+  test("Esc closes the composer and keeps what was typed for the next time it opens on that block", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.click(target(region(), "ul:nth-of-type(1)"))
+    type(composer(region())!, "half a thought")
+    fireEvent.keyDown(composer(region())!, { key: "Escape" })
+    expect(composer(region())).toBeNull()
+    expect(region().getAttribute("data-comment-mode")).toBe("on")
+    fireEvent.click(target(region(), "ul:nth-of-type(1)"))
+    expect(composer(region())!.value).toBe("half a thought")
+    expect(drafts(region())).toEqual([])
+  })
+
+  test("Tab and the arrow keys move between the page as a whole and every block, in page order", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    const order = [...region().querySelectorAll("[data-comment-target]")].map((each) => each.getAttribute("data-comment-target"))
+    expect(order).toEqual(["page", "h1:nth-of-type(1)", "p:nth-of-type(1)", "ul:nth-of-type(1)", "p:nth-of-type(2)"])
+    expect([...region().querySelectorAll("[data-comment-target]")].every((each) => (each as HTMLElement).tabIndex === 0)).toBe(true)
+    target(region(), "page").focus({ preventScroll: true })
+    fireEvent.keyDown(target(region(), "page"), { key: "ArrowDown" })
+    expect(document.activeElement).toBe(target(region(), "h1:nth-of-type(1)"))
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" })
+    expect(document.activeElement).toBe(target(region(), "h1:nth-of-type(1)"))
+    target(region(), "p:nth-of-type(2)").focus({ preventScroll: true })
+    expect(fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })).toBe(true)
+    expect(document.activeElement).toBe(target(region(), "p:nth-of-type(2)"))
+  })
+
+  test("an arrow key typed in a box under a block moves nothing", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    expect(fireEvent.keyDown(composer(region())!, { key: "ArrowDown" })).toBe(true)
+    expect(document.activeElement).toBe(composer(region()))
+  })
+
+  test("rewording a draft leaves the block's unsent words as they were", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    drafted(region(), "p:nth-of-type(2)", "first words")
+    fireEvent.click(target(region(), "p:nth-of-type(2)"))
+    type(composer(region())!, "unsent words")
+    fireEvent.keyDown(composer(region())!, { key: "Escape" })
+    fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Edit" }))
+    type(composer(region())!, "reworded")
+    fireEvent.keyDown(composer(region())!, { key: "Escape" })
+    fireEvent.click(target(region(), "p:nth-of-type(2)"))
+    expect(composer(region())!.value).toBe("unsent words")
+    expect(drafts(region())).toEqual(["first words"])
+  })
+
+  test("turning Comment off closes an open composer", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    fireEvent.click(press(region()))
+    expect(composer(region())).toBeNull()
+  })
+
+  test("a draft is reworded and deleted from its own presses", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    drafted(region(), "p:nth-of-type(2)", "first words")
+    fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Edit" }))
+    expect(composer(region())!.value).toBe("first words")
+    type(composer(region())!, "better words")
+    commit(composer(region())!)
+    expect(drafts(region())).toEqual(["better words"])
+    fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Delete" }))
+    expect(drafts(region())).toEqual([])
+    expect(sendLine(region())).toBeNull()
+  })
+})
+
+describe("a comment on the page as a whole", () => {
+  test("on markdown opens from the first control, under the heading", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.click(within(region()).getByRole("button", { name: "The page as a whole" }))
+    expect(within(region()).getByText("On the page as a whole")).toBeDefined()
+    expect(composer(region())!.closest("[data-block]")).toBeNull()
+    type(composer(region())!, "Good handoff.")
+    commit(composer(region())!)
+    expect(region().querySelector('[data-comments-on="page"] [data-draft]')).not.toBeNull()
+  })
+
+  test("on html is what the Comment press opens at once, and the page offers nothing else", () => {
+    const { region, sent } = mounted(html, [], DONE)
+    fireEvent.click(press(region()))
+    expect(within(region()).getByText("On the page as a whole")).toBeDefined()
+    expect([...region().querySelectorAll("[data-comment-target]")].map((each) => each.getAttribute("data-comment-target"))).toEqual(["page"])
+    expect(region().querySelector("iframe")!.getAttribute("sandbox")).toBe("")
+    type(composer(region())!, "The total is right.")
+    commit(composer(region())!)
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: OTTER, comments: [{ page: HANDOFF, on: { kind: "page" }, body: "The total is right.", mark: null }] }, key: "id-2" }])
+  })
+})
+
+describe("Send", () => {
+  const three = (region: HTMLElement) => {
+    fireEvent.click(press(region))
+    drafted(region, "h1:nth-of-type(1)", "one")
+    drafted(region, "p:nth-of-type(2)", "two")
+    fireEvent.click(within(region).getByRole("button", { name: "The page as a whole" }))
+    type(composer(region)!, "three")
+    commit(composer(region)!)
+  }
+
+  test("puts every draft in one comments.send to the page's Tendy under a key from the ids handed in", () => {
+    const { region, sent } = mounted(markdown, [], DONE)
+    three(region())
+    expect(within(sendLine(region())!).getByText("3 comments not sent")).toBeDefined()
+    expect(within(sendLine(region())!).getByRole("button", { name: "Send" }).querySelector("svg")).not.toBeNull()
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    expect(sent("comments.send")).toEqual([
+      {
+        letter: {
+          kind: "comments",
+          to: OTTER,
+          comments: [
+            { page: HANDOFF, on: on("h1:nth-of-type(1)", "Rounding handed to review"), body: "one", mark: null },
+            { page: HANDOFF, on: on("p:nth-of-type(2)", "Ask finance before you change it."), body: "two", mark: null },
+            { page: HANDOFF, on: { kind: "page" }, body: "three", mark: null },
+          ],
+        },
+        key: "id-4",
+      },
+    ])
+  })
+
+  test("says it is going and cannot be pressed twice; done clears the drafts", async () => {
+    const { region, client, sent } = mounted(markdown, [], DONE)
+    three(region())
+    const letGo = client.holds()
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    const going = within(sendLine(region())!).getByRole("button", { name: "Sending" }) as HTMLButtonElement
+    expect(going.disabled).toBe(true)
+    fireEvent.click(going)
+    await act(async () => letGo())
+    await waitFor(() => expect(sendLine(region())).toBeNull())
+    expect(sent("comments.send")).toHaveLength(1)
+    expect(drafts(region())).toEqual([])
+  })
+
+  test("a draft made while a send is going stays when it is done", async () => {
+    const { region, client } = mounted(markdown, [], DONE)
+    three(region())
+    const letGo = client.holds()
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    drafted(region(), "ul:nth-of-type(1)", "four")
+    await act(async () => letGo())
+    await waitFor(() => expect(drafts(region())).toEqual(["four"]))
+    expect(within(sendLine(region())!).getByText("1 comment not sent")).toBeDefined()
+  })
+
+  test("refused keeps the drafts and shows why, and Try again sends the same letter under the same key", async () => {
+    let answer = failed(409, "refused", "dusk otter is not running")
+    const { region, sent } = mounted(markdown, [], { ...DONE, "comments.send": () => answer })
+    three(region())
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("dusk otter is not running")
+    expect(drafts(region())).toEqual(["three", "one", "two"])
+    answer = answered({ sent: 3 })
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(sendLine(region())).toBeNull())
+    const [first, again] = sent("comments.send")
+    expect(again).toEqual(first)
+  })
+
+  test("Try again sends the drafts as they are now, under the same key", async () => {
+    let answer = failed(409, "refused", "a comment holds at most 4000 characters")
+    const { region, sent } = mounted(markdown, [], { ...DONE, "comments.send": () => answer })
+    three(region())
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    await within(sendLine(region())!).findByRole("alert")
+    fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Delete" }))
+    answer = answered({ sent: 2 })
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(sendLine(region())).toBeNull())
+    const [first, again] = sent("comments.send") as readonly { readonly key: string; readonly letter: { readonly comments: readonly unknown[] } }[]
+    expect([first!.letter.comments.length, again!.letter.comments.length]).toEqual([3, 2])
+    expect(again!.key).toBe(first!.key)
+    expect(drafts(region())).toEqual([])
+  })
+
+  test("the line goes, and the next draft offers Send without the old refusal", async () => {
+    const { region } = mounted(markdown, [], { ...DONE, "comments.send": () => failed(409, "refused", "dusk otter is not running") })
+    fireEvent.click(press(region()))
+    drafted(region(), "h1:nth-of-type(1)", "one")
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    await within(sendLine(region())!).findByRole("alert")
+    fireEvent.click(within(region().querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Delete" }))
+    expect(sendLine(region())).toBeNull()
+    drafted(region(), "p:nth-of-type(2)", "two")
+    expect(within(sendLine(region())!).queryByRole("alert")).toBeNull()
+    expect(within(sendLine(region())!).getByRole("button", { name: "Send" })).toBeDefined()
+  })
+})
+
+describe("threads from the data", () => {
+  const onEven = threadOf("th-even", on("p:nth-of-type(1)", "half to even"), {
+    replies: [{ from: { kind: "tendy", tendy: OTTER }, body: "Finance asked for it.", at: "2026-11-11T11:24:00.000Z" }],
+  })
+
+  test("a thread shows on its block behind a pin, with what it is on, who said what and when", () => {
+    const { region } = mounted(markdown, [onEven], DONE)
+    const pin = within(region().querySelector('[data-block="p:nth-of-type(1)"]') as HTMLElement).getByRole("button", { name: "Comments 1" })
+    expect(region().querySelector("[data-thread]")).toBeNull()
+    fireEvent.click(pin)
+    const thread = region().querySelector('[data-block="p:nth-of-type(1)"] [data-thread="th-even"]') as HTMLElement
+    expect(within(thread).getByText('On the words "half to even"')).toBeDefined()
+    expect([...thread.querySelectorAll("[data-said-by]")].map((said) => said.textContent)).toEqual(["you11:20 AMwords of th-even", "dusk otter11:24 AMFinance asked for it."])
+  })
+
+  test("is placed again by its quote when the page is redrawn with a block added above", () => {
+    const { region, redraw } = mounted(markdown, [onEven], DONE)
+    redraw({ kind: "markdown", markdown: `A new first line.\n\n${MARKDOWN}` }, [onEven])
+    expect(region().querySelector('[data-block="p:nth-of-type(2)"] [data-pin]')).not.toBeNull()
+    expect(region().querySelector('[data-block="p:nth-of-type(1)"] [data-pin]')).toBeNull()
+  })
+
+  test("whose words are gone shows with the page-level threads and says the words changed", () => {
+    const { region } = mounted(markdown, [threadOf("th-gone", on("p:nth-of-type(1)", "half up"), {})], DONE)
+    const thread = region().querySelector('[data-comments-on="page"] [data-thread="th-gone"]') as HTMLElement
+    expect(within(thread).getByText("The words it was on have changed.")).toBeDefined()
+    expect(region().querySelector("[data-pin]")).toBeNull()
+  })
+
+  test("the heading counts the open ones; resolved ones stay out of the flow and are listed in the Resolved fold with who resolved them", () => {
+    const resolved = threadOf("th-done", on("ul:nth-of-type(1)", "Credits"), { resolved: { by: { kind: "tendy", tendy: OTTER }, at: "2026-11-11T11:25:00.000Z" } })
+    const { region } = mounted(markdown, [onEven, resolved, threadOf("th-page", { kind: "page" }, {})], DONE)
+    expect(region().querySelector("header")!.textContent).toContain("2 open threads")
+    expect(region().querySelector('[data-thread="th-done"]')).toBeNull()
+    expect(region().querySelector('[data-block="ul:nth-of-type(1)"] [data-pin]')).toBeNull()
+    const fold = within(region().querySelector("[data-resolved-fold]") as HTMLElement).getByRole("button", { name: /Resolved/ })
+    expect(fold.getAttribute("aria-expanded")).toBe("false")
+    fireEvent.click(fold)
+    const row = region().querySelector('[data-resolved-thread="th-done"]') as HTMLElement
+    expect(row.textContent).toContain("words of th-done")
+    expect(row.textContent).toContain("Resolved by dusk otter at 11:25 AM")
+    expect(within(row).getByRole("button", { name: "Reopen" })).toBeDefined()
+  })
+
+  test("pins are numbered down the page and drawn inside their block's own box, counting drafts too", () => {
+    const later = threadOf("th-later", on("p:nth-of-type(2)", "finance"), {})
+    const { region } = mounted(markdown, [later, onEven], DONE)
+    fireEvent.click(press(region()))
+    drafted(region(), "ul:nth-of-type(1)", "a draft")
+    const pins = [...region().querySelectorAll("[data-pin]")].map((pin) => [pin.closest("[data-block]")!.getAttribute("data-block"), pin.textContent])
+    expect(pins).toEqual([
+      ["p:nth-of-type(1)", "1"],
+      ["ul:nth-of-type(1)", "2"],
+      ["p:nth-of-type(2)", "3"],
+    ])
+  })
+})
+
+describe("answering a thread", () => {
+  const pageThread = threadOf("th-page", { kind: "page" }, {})
+
+  test("Reply sends comments.reply with the words, by ⌘↵ or its press, and empties the box when done", async () => {
+    const { region, sent } = mounted(markdown, [pageThread], DONE)
+    const box = within(region()).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+    type(box, "Thanks.")
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
+    await waitFor(() => expect(box.value).toBe(""))
+    type(box, "One more.")
+    fireEvent.click(within(region()).getByRole("button", { name: "Reply" }))
+    await waitFor(() => expect(sent("comments.reply")).toEqual([{ thread: "th-page", body: "Thanks." }, { thread: "th-page", body: "One more." }]))
+  })
+
+  test("a blank reply sends nothing", () => {
+    const { region, sent } = mounted(markdown, [pageThread], DONE)
+    fireEvent.change(within(region()).getByRole("textbox", { name: "Reply" }), { target: { value: "  " } })
+    fireEvent.click(within(region()).getByRole("button", { name: "Reply" }))
+    expect(sent("comments.reply")).toEqual([])
+  })
+
+  test("Resolve pressed while a reply is going still sends, and the going press cannot be pressed twice", async () => {
+    const { region, client, sent } = mounted(markdown, [pageThread], DONE)
+    const letGo = client.holds()
+    fireEvent.change(within(region()).getByRole("textbox", { name: "Reply" }), { target: { value: "Thanks." } })
+    fireEvent.click(within(region()).getByRole("button", { name: "Reply" }))
+    fireEvent.click(within(region()).getByRole("button", { name: "Reply" }))
+    fireEvent.click(within(region()).getByRole("button", { name: "Resolve" }))
+    await act(async () => letGo())
+    await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-page", resolved: true }]))
+    expect(sent("comments.reply")).toEqual([{ thread: "th-page", body: "Thanks." }])
+  })
+
+  test("a refused reply keeps the words, shows why, and Try again sends them again", async () => {
+    let answer = failed(409, "refused", "the thread is resolved")
+    const { region, sent } = mounted(markdown, [pageThread], { ...DONE, "comments.reply": () => answer })
+    const box = within(region()).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+    type(box, "Still here?")
+    fireEvent.click(within(region()).getByRole("button", { name: "Reply" }))
+    expect((await within(region()).findByRole("alert")).textContent).toBe("the thread is resolved")
+    expect(box.value).toBe("Still here?")
+    answer = answered({ replied: 1 })
+    fireEvent.click(within(region()).getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(box.value).toBe(""))
+    expect(sent("comments.reply")).toEqual([
+      { thread: "th-page", body: "Still here?" },
+      { thread: "th-page", body: "Still here?" },
+    ])
+  })
+
+  test("Resolve and Reopen send comments.resolve, and a refusal shows with Try again", async () => {
+    let answer = failed(409, "refused", "not yours to resolve")
+    const resolved = threadOf("th-done", { kind: "page" }, { resolved: { by: { kind: "person" }, at: "2026-11-11T11:25:00.000Z" } })
+    const { region, sent } = mounted(markdown, [pageThread, resolved], { ...DONE, "comments.resolve": () => answer })
+    fireEvent.click(within(region()).getByRole("button", { name: "Resolve" }))
+    expect((await within(region()).findByRole("alert")).textContent).toBe("not yours to resolve")
+    answer = answered({ resolved: 1 })
+    fireEvent.click(within(region()).getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(within(region()).queryByRole("alert")).toBeNull())
+    fireEvent.click(within(region()).getByRole("button", { name: /Resolved/ }))
+    expect(region().querySelector('[data-resolved-thread="th-done"]')!.textContent).toContain("Resolved by you at 11:25 AM")
+    fireEvent.click(within(region().querySelector('[data-resolved-thread="th-done"]') as HTMLElement).getByRole("button", { name: "Reopen" }))
+    await waitFor(() =>
+      expect(sent("comments.resolve")).toEqual([
+        { thread: "th-page", resolved: true },
+        { thread: "th-page", resolved: true },
+        { thread: "th-done", resolved: false },
+      ]),
+    )
+  })
+})
+
+describe("focus", () => {
+  test("opening, committing and closing ask every focus not to scroll", () => {
+    const { region } = mounted(markdown, [], DONE)
+    fireEvent.click(press(region()))
+    fireEvent.click(target(region(), "p:nth-of-type(1)"))
+    expect(document.activeElement).toBe(composer(region()))
+    type(composer(region())!, "words")
+    commit(composer(region())!)
+    expect(document.activeElement).toBe(target(region(), "p:nth-of-type(1)"))
+    fireEvent.click(target(region(), "ul:nth-of-type(1)"))
+    fireEvent.keyDown(composer(region())!, { key: "Escape" })
+    expect(document.activeElement).toBe(target(region(), "ul:nth-of-type(1)"))
+    expect(focusAsked.length).toBeGreaterThanOrEqual(4)
+    expect(focusAsked.every((asked) => JSON.stringify(asked) === JSON.stringify({ preventScroll: true }))).toBe(true)
+  })
+})

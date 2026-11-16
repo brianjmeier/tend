@@ -1,0 +1,132 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import { fakeAppearanceEdge } from "../../test-support/appearance"
+import { GardenApp, HOME_OPENING } from "../garden-app"
+import { keptAppearance } from "../settings/appearance"
+
+afterEach(cleanup)
+
+const OTTER = TendyId.spelled("t-dusk-otter")
+const HANDOFF = PageId.spelled("handoff")
+
+const SCRIPT: Script = {
+  "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
+  "comments.send": () => answered({ sent: 3 }),
+  "comments.reply": () => answered({ replied: 1 }),
+  "comments.resolve": () => answered({ resolved: 1 }),
+}
+
+const mounted = () => {
+  const client = fakeClient({ reachable: true, script: SCRIPT, stream: [fixture()] })
+  render(
+    <GardenApp
+      client={client}
+      clock={manualClock(FIXTURE_NOW)}
+      every={() => () => {}}
+      opening={HOME_OPENING}
+      viewer={{ timeZone: "UTC", locale: "en-US" }}
+      outside={{ open: () => {}, copy: async () => {} }}
+      leaves={{ random: () => 0, still: () => false }}
+      appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      ids={seqIds()}
+    />,
+  )
+  return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
+}
+
+const canvas = (): HTMLElement => document.querySelector('[data-region="canvas"] [data-commentable]') as HTMLElement
+
+const openOtter = async () => {
+  fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
+  await waitFor(() => expect(canvas()).not.toBeNull())
+}
+
+const box = (name: string) => within(canvas()).getByRole("textbox", { name }) as HTMLTextAreaElement
+
+const keyed = (words: string, name: string) => {
+  fireEvent.change(box(name), { target: { value: words } })
+  fireEvent.keyDown(box(name), { key: "Enter", metaKey: true })
+}
+
+const draftWords = () => [...canvas().querySelectorAll("[data-draft] p")].map((each) => each.textContent)
+
+const threadsAfter = (data: Data, threads: readonly Thread[]): Data => ({ ...data, threads: [...data.threads, ...threads] })
+
+const sentThread = (id: string, resolved: Thread["resolved"], replies: Thread["replies"]): Thread => ({
+  id: ThreadId.spelled(id),
+  tendy: OTTER,
+  page: HANDOFF,
+  on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." },
+  body: "Who asked?",
+  at: "2026-11-11T11:28:00.000Z",
+  replies,
+  resolved,
+  mark: null,
+})
+
+describe("comments on a Tendy's page, on the fake's data", () => {
+  test("by keyboard alone: comment on two blocks and the page, send them as one letter, then answer, resolve and reopen the thread", async () => {
+    const { client, sent } = mounted()
+    await openOtter()
+    const comment = within(canvas()).getByRole("button", { name: "Comment" })
+    comment.focus({ preventScroll: true })
+    fireEvent.keyDown(comment, { key: "n" })
+    const targets = () => [...canvas().querySelectorAll<HTMLElement>("[data-comment-target]")]
+    targets()[0]!.focus({ preventScroll: true })
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" })
+    keyed("Who asked?", "Comment")
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" })
+    keyed("Credits too?", "Comment")
+    targets()[0]!.focus({ preventScroll: true })
+    fireEvent.click(document.activeElement!)
+    keyed("Clear handoff.", "Comment")
+    expect(draftWords()).toEqual(["Clear handoff.", "Who asked?", "Credits too?"])
+    fireEvent.click(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
+    const letters = sent("comments.send") as readonly { readonly letter: { readonly to: string; readonly comments: readonly unknown[] } }[]
+    expect(letters.map(({ letter }) => [letter.to, letter.comments.length])).toEqual([[OTTER, 3]])
+    await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", null, [
+            { from: { kind: "tendy", tendy: OTTER }, body: "Finance did.", at: "2026-11-11T11:29:00.000Z" },
+            { from: { kind: "tend" }, body: "Delivered.", at: "2026-11-11T11:29:00.000Z" },
+            { from: { kind: "machine", machine: "devbox" }, body: "Seen there.", at: "2026-11-11T11:29:00.000Z" },
+          ])])))
+    expect(within(canvas()).getByRole("button", { name: "Comments 1" }).getAttribute("aria-expanded")).toBe("true")
+    expect([...canvas().querySelectorAll("[data-said-by]")].map((said) => said.getAttribute("data-said-by"))).toEqual(["you", "dusk otter", "Tend", "devbox"])
+    keyed("Thanks.", "Reply")
+    fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
+    await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))
+    await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])])))
+    fireEvent.click(within(canvas()).getByRole("button", { name: /Resolved/ }))
+    expect(canvas().querySelector('[data-resolved-thread="th-sent"]')!.textContent).toContain("Resolved by you at 11:30 AM")
+    fireEvent.click(within(canvas()).getByRole("button", { name: "Reopen" }))
+    await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }, { thread: "th-sent", resolved: false }]))
+    expect(sent("comments.reply")).toEqual([{ thread: "th-sent", body: "Thanks." }])
+  })
+
+  test("drafts survive a change of tab and a lost connection, and nothing is sent", async () => {
+    const { client, sent } = mounted()
+    await openOtter()
+    fireEvent.click(within(canvas()).getByRole("button", { name: "Comment" }))
+    fireEvent.click(within(canvas()).getByRole("button", { name: "The page as a whole" }))
+    keyed("Kept for later.", "Comment")
+    fireEvent.click(within(document.body).getByRole("tab", { name: "Home" }))
+    await waitFor(() => expect(canvas()).toBeNull())
+    client.reaches(false)
+    await act(async () => client.breaks("the daemon ended the data stream"))
+    fireEvent.click(within(document.body).getByRole("tab", { name: "dusk otter" }))
+    await waitFor(() => expect(draftWords()).toEqual(["Kept for later."]))
+    expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment not sent")).toBeDefined()
+    expect(sent("comments.send")).toEqual([])
+  })
+})

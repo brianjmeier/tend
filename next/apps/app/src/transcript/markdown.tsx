@@ -137,11 +137,14 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: Dra
   }
 }
 
+export const MARKDOWN_LOOK = "min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]"
+
+export function MarkdownBlockShown({ block, index, drawnIn }: { readonly block: MarkdownBlock; readonly index: number; readonly drawnIn: DrawnIn }) {
+  const { open } = useWords()
+  return blockOf(block, `b${index}`, open, drawnIn)
+}
+
 export function Markdown({ text, drawnIn }: { readonly text: string; readonly drawnIn: DrawnIn }) {
   const { open } = useWords()
-  return (
-    <div className="min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]">
-      {parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, open, drawnIn))}
-    </div>
-  )
+  return <div className={MARKDOWN_LOOK}>{parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, open, drawnIn))}</div>
 }

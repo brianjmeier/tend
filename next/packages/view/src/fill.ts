@@ -185,7 +185,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const drawingOf = (view: View): Drawing => {
     if (view.kind !== "page") return { kind: "view", view }
     const held = data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)
-    return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", page: view.page, body: held.body }
+    return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", tendy: view.tendy, page: view.page, body: held.body }
   }
 
   const drawnOn = (region: Region): DrawingView | null => {

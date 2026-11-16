@@ -1,0 +1,166 @@
+import { useState, type KeyboardEvent, type ReactNode } from "react"
+
+import { isRefused } from "../../../../packages/client/src/index"
+import { onWords, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
+import { cx, Icon } from "../kit/icons"
+import { Loader } from "../kit/loader"
+import { pressClass, Press } from "../kit/primitives"
+import { instantWords } from "../transcript/turn-time"
+import { useCommenting, type Commenting } from "./context"
+
+type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean }
+
+type Trying = { readonly kind: "idle" } | { readonly kind: "going"; readonly attempt: Attempt } | { readonly kind: "refused"; readonly attempt: Attempt; readonly why: string }
+
+const IDLE: Trying = { kind: "idle" }
+
+type Tried = { readonly trying: Trying; readonly run: (attempt: Attempt) => void; readonly retry: () => void; readonly going: boolean }
+
+const useAttempt = (thread: ThreadId, done: () => void): Tried => {
+  const { call } = useCommenting()
+  const [trying, setTrying] = useState<Trying>(IDLE)
+  const run = (attempt: Attempt): void => {
+    setTrying({ kind: "going", attempt })
+    const answer = attempt.kind === "reply" ? call("comments.reply", { thread, body: attempt.body }) : call("comments.resolve", { thread, resolved: attempt.resolved })
+    void answer.then((answered) => {
+      if (isRefused(answered)) return setTrying({ kind: "refused", attempt, why: answered.why })
+      setTrying(IDLE)
+      done()
+    })
+  }
+  const retry = (): void => {
+    if (trying.kind === "refused") run(trying.attempt)
+  }
+  return { trying, run, retry, going: trying.kind === "going" }
+}
+
+const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
+
+export const timeOf = (commenting: Commenting, at: string): string => instantWords(Date.parse(at), commenting.now, commenting.viewer)
+
+function Said({ who, at, body }: { readonly who: string; readonly at: string; readonly body: string }) {
+  const commenting = useCommenting()
+  return (
+    <div data-said-by={who}>
+      <div className="flex items-center gap-2 text-meta text-muted">
+        <span className="font-medium text-ink">{who}</span>
+        <span className="font-mono text-fact">{timeOf(commenting, at)}</span>
+      </div>
+      <p className="m-0 whitespace-pre-wrap text-ui text-ink">{body}</p>
+    </div>
+  )
+}
+
+function Refused({ tried }: { readonly tried: Tried }) {
+  const { trying } = tried
+  if (trying.kind !== "refused") return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span role="alert" className="min-w-0 text-meta text-red">
+        {trying.why}
+      </span>
+      <Press kind="quiet" icon="retry" onClick={tried.retry}>
+        Try again
+      </Press>
+    </div>
+  )
+}
+
+function Going({ going, icon, children, onClick }: { readonly going: boolean; readonly icon: "send" | "check" | "undo"; readonly children: ReactNode; readonly onClick: () => void }) {
+  return (
+    <button type="button" aria-busy={going || undefined} disabled={going} className={pressClass("quiet")} onClick={onClick}>
+      {going ? <Loader /> : <Icon name={icon} size={14} />}
+      {children}
+    </button>
+  )
+}
+
+const onLine = (thread: Thread): string => `On ${onWords(thread.on)}`
+
+export function ThreadShown({ thread, changed }: { readonly thread: Thread; readonly changed: boolean }) {
+  const commenting = useCommenting()
+  const [reply, setReply] = useState("")
+  const replying = useAttempt(thread.id, () => setReply(""))
+  const resolving = useAttempt(thread.id, () => {})
+  const sendReply = (): void => {
+    if (reply.trim() === "") return
+    replying.run({ kind: "reply", body: reply })
+  }
+  return (
+    <article data-thread={thread.id} aria-label={onLine(thread)} className="flex flex-col gap-2 rounded-card border border-line bg-card px-3 py-2">
+      <p className="m-0 text-meta text-muted">{onLine(thread)}</p>
+      {changed ? <p className="m-0 text-meta text-amber">The words it was on have changed.</p> : null}
+      <Said who="you" at={thread.at} body={thread.body} />
+      {thread.replies.map((one, index) => (
+        <Said key={index} who={commenting.whoOf(one.from)} at={one.at} body={one.body} />
+      ))}
+      <textarea
+        aria-label="Reply"
+        rows={1}
+        value={reply}
+        className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink"
+        onChange={(event) => setReply(event.target.value)}
+        onKeyDown={(event) => {
+          if (!isCommit(event)) return
+          event.preventDefault()
+          sendReply()
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-1">
+        <Going going={replying.going} icon="send" onClick={sendReply}>
+          Reply
+        </Going>
+        <Going going={resolving.going} icon="check" onClick={() => resolving.run({ kind: "resolve", resolved: true })}>
+          Resolve
+        </Going>
+      </div>
+      <Refused tried={replying} />
+      <Refused tried={resolving} />
+    </article>
+  )
+}
+
+export function ResolvedRow({ thread }: { readonly thread: Thread }) {
+  const commenting = useCommenting()
+  const reopening = useAttempt(thread.id, () => {})
+  const resolved = thread.resolved
+  return (
+    <div data-resolved-thread={thread.id} className="flex flex-col gap-1 border-t border-line py-2 first:border-t-0">
+      <p className="m-0 text-meta text-muted">{onLine(thread)}</p>
+      <p className="m-0 whitespace-pre-wrap text-ui text-ink">{thread.body}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {resolved === null ? null : (
+          <span className="text-meta text-muted">
+            Resolved by {commenting.whoOf(resolved.by)} at {timeOf(commenting, resolved.at)}
+          </span>
+        )}
+        <span className="flex-1" />
+        <Going going={reopening.going} icon="undo" onClick={() => reopening.run({ kind: "resolve", resolved: false })}>
+          Reopen
+        </Going>
+      </div>
+      <Refused tried={reopening} />
+    </div>
+  )
+}
+
+export function ResolvedFold({ threads }: { readonly threads: readonly Thread[] }) {
+  const [open, setOpen] = useState(false)
+  if (threads.length === 0) return null
+  return (
+    <div data-resolved-fold="" className="flex-none">
+      <button type="button" aria-expanded={open} className={cx(pressClass("ghost"), "-ml-2")} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "chevron_d" : "chevron_r"} size={14} />
+        Resolved
+        <span className="font-mono text-fact text-faint">{threads.length}</span>
+      </button>
+      {open ? (
+        <div className="mb-2 rounded-card border border-line bg-paper px-3">
+          {threads.map((thread) => (
+            <ResolvedRow key={thread.id} thread={thread} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}

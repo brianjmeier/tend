@@ -204,7 +204,7 @@ describe("what a Tendy drew on its board", () => {
   test("a canvas shows the page its own Tendy paged into it, and a canvas nobody drew on stays empty", () => {
     const pages = [{ tendy: MOSS, page: NOTES, body: { kind: "markdown" as const, markdown: "# Rounding" } }]
     const moss = filled(drawnOn([paged(MOSS, CANVAS, NOTES)], pages), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "moss", drawing: { kind: "page", page: NOTES, body: { kind: "markdown", markdown: "# Rounding" } } } })
+    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, body: { kind: "markdown", markdown: "# Rounding" } } } })
     expect(viewOf(filled(drawnOn([], pages), opened(MOSS)), "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
   })
 
@@ -214,13 +214,13 @@ describe("what a Tendy drew on its board", () => {
     const moss = filled(others, opened(MOSS))
     expect(viewOf(moss, "canvas", "canvas").drawn).toBeNull()
     expect(pairedOf(moss, "plan").view).toBeNull()
-    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "reed", drawing: { kind: "page", page: NOTES, body: html } })
+    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "reed", drawing: { kind: "page", tendy: REED, page: NOTES, body: html } })
   })
 
   test("a drawing region shows a page its Tendy paged into it, with the page's body", () => {
     const body = { kind: "markdown" as const, markdown: "- one\n- two" }
     const moss = filled(drawnOn([paged(MOSS, PLAN, NOTES)], [{ tendy: MOSS, page: NOTES, body }]), opened(MOSS))
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", drawing: { kind: "page", page: NOTES, body } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, body } })
   })
 
   test("a page drawn whose body the data does not hold is shown as missing, not as nothing", () => {

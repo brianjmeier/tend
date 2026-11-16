@@ -13,7 +13,9 @@ import {
   Inbox,
   Leaf,
   List,
+  MessageSquare,
   Paperclip,
+  Pencil,
   Pin,
   PinOff,
   Plus,
@@ -60,6 +62,8 @@ const ICONS = {
   archive: Archive,
   restore: ArchiveRestore,
   trash: Trash2,
+  comment: MessageSquare,
+  pencil: Pencil,
 } as const
 
 export type IconName = keyof typeof ICONS

@@ -4,7 +4,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
 import { realClient } from "../../../packages/client/src/real"
-import type { Clock } from "../../../packages/world/src/index"
+import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING } from "./garden-app"
 import { keptAppearance } from "./settings/appearance"
@@ -18,6 +18,8 @@ const clock: Clock = {
   setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
   clearTimeout: (handle) => window.clearTimeout(handle as number),
 }
+
+const ids: Ids = { mint: () => crypto.randomUUID() }
 
 const every: Every = (ms, act) => {
   const timer = window.setInterval(act, ms)
@@ -53,6 +55,6 @@ const appearance = keptAppearance({
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={HOME_OPENING} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} />
+    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={HOME_OPENING} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} />
   </StrictMode>,
 )

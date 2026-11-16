@@ -1,0 +1,26 @@
+import type { ReactNode } from "react"
+
+import type { Call } from "../../../packages/client/src/index"
+import type { Hand, Thread } from "../../../packages/protocol/src/index"
+import type { Ids } from "../../../packages/world/src/index"
+import { useDrafting } from "../src/comments/book"
+import { CommentsContext } from "../src/comments/context"
+import { WordsContext } from "../src/transcript/markdown"
+
+export const VIEWER = { timeZone: "UTC", locale: "en-US" } as const
+
+export type Commented = { readonly call: Call; readonly ids: Ids; readonly threads: readonly Thread[]; readonly now: number; readonly children: ReactNode }
+
+const whoOf = (hand: Hand): string => {
+  if (hand.kind === "person") return "you"
+  return hand.kind === "tendy" ? hand.tendy.slice("t-".length).replaceAll("-", " ") : hand.kind
+}
+
+export function CommentsGiven({ call, ids, threads, now, children }: Commented) {
+  const drafting = useDrafting(call, ids)
+  return (
+    <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, notice: () => {} }}>
+      <CommentsContext.Provider value={{ drafting, threads, whoOf, call, now, viewer: VIEWER }}>{children}</CommentsContext.Provider>
+    </WordsContext.Provider>
+  )
+}
