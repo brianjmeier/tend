@@ -403,7 +403,11 @@ To build from both:
 
 1. A Tendy's start says where: in its own garden, or beside it in the
    garden it stands in. Code places it; nobody is asked. Home's Tendy
-   has nothing to stand beside.
+   has nothing to stand beside. **Landed 16 November**: `tend.start`
+   and `tend.startOnce` take a required place, `inside` or `beside`.
+   Not built: a Tendy on another machine that starts one beside itself
+   gets it on the machine of the garden it stands in, not its own
+   (`compose.test.ts` holds what happens today).
 2. A Tendy writes a listener for itself while it runs (`tend.listen`,
    which answers "not wired" today).
 3. A listener, and a Tendy by a tool call, change that Tendy's own
@@ -418,8 +422,9 @@ To build from both:
    on GitHub's checks.
 8. The person names a garden when starting it. A Tendy proposes a name
    for its own garden and the person keeps it or not.
-9. Scenario 2 starts the Reviewer beside the Builder.
-10. `RoleInfo.base`, which nothing reads, goes.
+9. Scenario 2 starts the Reviewer beside the Builder. **Landed 16
+   November.**
+10. `RoleInfo.base`, which nothing reads, goes. **Landed 16 November.**
 
 ## Decided on 2026-11-16: machines
 

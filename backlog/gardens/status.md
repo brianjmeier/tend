@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 14:04. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 14:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,11 +13,20 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** not run again since the last update, because nothing new
-  is committed. The last counts stand for what is committed: 2,884
-  pass outside the app, three full runs in a row; 530 in the app, the
-  view and the client; the four checks clean.
+- **Tests:** run on what is committed: 2,909 pass outside the app,
+  three full runs in a row; 530 in the app, the view and the client;
+  the four checks clean.
 - **Landed since the last update:**
+  - A Tendy starts another beside itself. A start now says where:
+    inside the starter's own garden, or beside it, on its level, in
+    the garden it stands in. Code places it at once and nobody is
+    asked. The two list and mail each other, and the starter can end
+    what it started. Home's Tendy has nothing to stand beside and is
+    told so. The second acceptance scenario now starts its Reviewer
+    beside the Builder. One case is left wrong on purpose and held by
+    a test: a Builder on another machine that starts one beside itself
+    gets it on Home's machine. That belongs to the second machine's
+    rebuild.
   - A page's words are no longer sent in every update. The update
     names the page; the app reads its words when the board is open and
     again when the Tendy redraws it. An update naming a
@@ -172,9 +181,9 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** a builder on the first one-machine slice from those
-  decisions, a Tendy starting another beside itself. It needs none of
-  the open answers.
+- **Running now:** a builder taking the handing of work to a role,
+  and its waiting queue, out of core. It needs none of the open
+  answers.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -375,7 +384,6 @@ Also decided that day:
 
 Not built yet, from both sets of decisions:
 
-- A Tendy starting another beside itself.
 - A Tendy writing a listener for itself while it runs.
 - A listener or a Tendy changing that Tendy's own role.
 - A result a Tendy leaves and a listener reads.
@@ -383,8 +391,6 @@ Not built yet, from both sets of decisions:
 - Handing work to a role taken out of core.
 - The review loop built from these, with a Reviewer role.
 - You naming a garden when you start it, and a Tendy proposing a name.
-- The second acceptance scenario starting its Reviewer beside the
-  Builder; today it starts it inside the Builder's own garden.
 
 ## Ruled on 15 November, to build
 
@@ -414,6 +420,11 @@ Not built yet, from both sets of decisions:
   real pull request in a proof.
 
 ## Calls I made that you may want to overrule
+
+- A supervisor picked on one Tendy's own garden does not cover a
+  Tendy it starts beside itself, which stands outside that garden.
+  Home's Safety still covers it and the start itself is judged. I
+  added nothing for it: Safety in every role removes picks on gardens.
 
 - A waiting hand-off whose letter is refused is dropped and its hander
   told, not kept and tried again.
@@ -496,7 +507,7 @@ part built, `[ ]` is not started.
 ### The acceptance run (the finish line)
 
 - [x] 1. From Home, a Builder is started in a garden; its rows come back
-- [x] 2. The Builder starts a Reviewer; they mail each other
+- [x] 2. The Builder starts a Reviewer beside itself; they mail each other
 - [x] 3. The same on a second machine: Home runs a far Tendy's calls (on
       two daemons over a fake pipe)
 - [x] 4. A call goes admit, supervise, call; what Safety's rules cannot
@@ -583,7 +594,7 @@ part built, `[ ]` is not started.
 - [x] `tend.handOff`: work handed to a role, kept while nobody wears it
 - [~] The PR roles: the Fixer role is built (no listener, nothing
       starts it); the Reviewer is not built
-- [ ] A Tendy starts another beside itself, in the garden it stands in
+- [x] A Tendy starts another beside itself, in the garden it stands in
 - [ ] A Tendy writes a listener for itself while it runs
 - [ ] A listener or a Tendy changes that Tendy's own role
 - [ ] A result a Tendy leaves and a listener reads
