@@ -791,16 +791,41 @@ How each slice is checked against what Brian saw:
      on the far machine that Home lists nowhere and only reports; the
      far machine still names its Tendies and says their state.
   6b. Home's gate hears the person speak to a far Tendy and stops its
-     turn. Found by slice 6: the gate hears only Home's own
+     turn. Found by slice 6: the gate heard only Home's own
      conversations, so a far Tendy's refusals never reset and the stop
-     at the limit reaches nothing.
+     at the limit reached nothing. **Landed 16 November**
+     (`machines/turns.ts`): `tools.call` and `gate.judge` from a
+     linked machine carry `spoken`, the count of `person-said` events
+     of that Tendy's conversation; Home turns a count that differs
+     into the event, heard before the call is judged; `turns.stop`
+     crosses with the hand. A stop that fails at the limit is tried
+     again. Limit: a restart of either daemon resets the refusals.
   7. Listeners for a far Tendy. **Landed 16 November**: the machine
      filter is gone from `listeners`; Home runs them. Limits: a look
      that fails while the link is down is reported once and not told
      later; an ended far Tendy keeps being looked at until the link
      carries its end.
-  8. The archive across machines (restore and forget are not routed).
-  9. The far daemon stops composing the stores nothing reads.
+  8. The archive across machines. **Landed 16 November**: a linked
+     machine lists `{ live, archived }` and Home keeps it, so an end
+     is read, not guessed; Home's archive is every machine's, with
+     role and garden from Home's note; `tendies.restoreFromHome`
+     carries the place Home resolved and the far record keeps its
+     parent; `tendies.forgetFromHome`, answered done, drops Home's
+     note with the parts `keptFor` names, in one commit. Limits: a
+     far Tendy whose garden was forgotten at Home is not restored;
+     the whole archive travels with every listing; `hostOf` still
+     answers "has ended" for a Tendy the other machine started and
+     ended on its own.
+  9. The far daemon's leftovers. Mapped 16 November
+     (`.cache/step4-far-leftovers-map.md`, not committed), in three:
+     9a. A far garden's settings are Home's. Found by the map:
+     `tendies.settings` and `settings.write` are routed to the Tendy's
+     machine, so a choice on a far Tendy's own garden is written
+     there, where Home's gate and tool calls do not read it.
+     9b. A linked daemon stops composing the Home-only parts (the call
+     runtime, boards, draws, comments, asks, hand-offs, templates) and
+     serving their procedures; one branch in the one composition root.
+     9c. A linked daemon opens without a root Tendy.
   Found on the way, 16 November, by 20 loaded runs of
   `compose.test.ts`: a relaunch read a Tendy's record before the
   conversation its program named had been written to it, and launched

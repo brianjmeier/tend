@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 09:46. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 10:32. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,822 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,874 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
   pass.
 - **Landed since the last update:**
@@ -128,18 +128,24 @@ built, and most of boot.
   refused, and it is reported once. In review I closed one more hole:
   a machine could answer a start with the id of a Tendy Home already
   holds and have that Tendy's note overwritten.
-- **Found while building that:** Home's gate counts a Tendy's
-  refusals "since the person last spoke", and for a Tendy on another
-  machine it never hears you speak. A call refused once stays refused
-  after you say go ahead, and at the limit the stop reaches nothing.
-  A Builder on the devbox would be stuck after a few refusals.
-- **Running now**, two builders on separate parts of the daemon:
-  - The fix for that: each call the other machine sends Home says how
-    often you have spoken to that Tendy, and Home's stop crosses to
-    its machine.
-  - The archive across machines: a Tendy that ended on another
-    machine is listed, restored and deleted from Home, and deleting
-    it clears what Home kept for it.
+- **Home's gate now hears you speak to a Tendy on another machine.**
+  It counts a Tendy's refusals "since the person last spoke", and for
+  a far Tendy it never heard you: a call refused once stayed refused
+  after you said go ahead, and the stop at the limit reached nothing.
+  Now each call the other machine sends Home says how often you have
+  spoken to that Tendy, and Home's stop crosses to its machine. Proven
+  through two daemons: a repeat is refused, your words reset it, five
+  refusals stop the Builder's turn there. Also fixed: when a stop at
+  the limit failed, the Tendy was still told "This turn is stopped."
+- **The archive works across machines.** A Tendy that ended on
+  another machine is in Home's archive, with the link cut and after
+  Home restarts too; restored from Home it runs there again in the
+  same garden with its board and page as they were; deleted from Home
+  it leaves both archives and Home drops everything it kept for it.
+  Proven through two daemons on real git.
+- **One test that failed once in three full runs is fixed at its
+  cause** (in the test: it wanted two looks exactly a minute apart on
+  a stepped clock). Then 12 runs under load, clean.
 - **Mapped since the last update** (read-only, done): what a daemon
   on another machine still builds that nothing reads. One finding is
   a defect, read in the code and not yet run: the settings of a far
@@ -152,10 +158,11 @@ built, and most of boot.
   pages, comments, asks and hand-offs and never uses them, makes a
   root Tendy nobody sees, and serves about twenty procedures for
   nobody.
-- **Next, in this order:** a garden's settings kept at Home for every
-  Tendy (it starts with a test that shows what happens today); then
-  the far daemon stops building the Home-only parts; then it opens
-  without a root Tendy.
+- **Running now**, one builder: a garden's settings kept at Home for
+  every Tendy (decision 28). It starts with a test that shows what
+  happens today.
+- **Next:** the far daemon stops building the Home-only parts; then
+  it opens without a root Tendy.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -382,9 +389,6 @@ None stops the work in progress. Each has a lean I am building on.
 - A push or squash for a Tendy on another machine that was sent
   twice because the link dropped runs once. If that machine's daemon
   restarted in between, a squash can make a second commit.
-- When a Tendy on another machine ends or is deleted there, Home
-  keeps its board, pages and comments. Nothing clears them until
-  delete works across machines.
 - A listener's look at a Tendy on another machine that fails while
   the link is down is reported once, by the Tendy's name, and is not
   told again later: there is no queue of missed looks.
@@ -392,8 +396,14 @@ None stops the work in progress. Each has a lean I am building on.
   Tendy ended meanwhile, may not be ended by itself.
 - A refusal that names the garden of a Tendy on another machine may
   call that garden "Home".
-- Home's note of a Tendy it placed elsewhere is never dropped yet,
-  also after the Tendy ends (the archive slice drops it on delete).
+- Home's note of a Tendy it placed elsewhere is dropped only when
+  you delete that Tendy from Home. One that vanishes from the other
+  machine's list keeps its note, board, pages and comments at Home.
+- A Tendy on another machine whose garden you deleted at Home cannot
+  be restored; a Tendy here would come back under Home instead.
+- A restart of either daemon resets a far Tendy's count of refusals.
+- The other machine sends its whole archive with every listing. Fine
+  at today's sizes; a very large archive would make listings heavy.
 - If Home cannot write its note of a Tendy another machine just
   started, Home ends that Tendy there and says so.
 - Another machine can still rename the Tendies Home placed on it and
@@ -550,13 +560,12 @@ part built, `[ ]` is not started.
 - [x] A far Tendy starting one under itself, and ending it from a tool
 - [x] Home's own note of what it placed on another machine
       (decision 12, the middle way)
-- [ ] Home's gate hearing the person speak to a far Tendy, and
-      stopping its turn (running)
+- [x] Home's gate hearing the person speak to a far Tendy, and
+      stopping its turn
 - [x] Listeners for a far Tendy
-- [ ] The archive across machines: restore and forget a far Tendy
-      (running)
+- [x] The archive across machines: restore and forget a far Tendy
 - [x] What a far daemon builds that nothing reads, mapped
-- [ ] A far garden's settings kept at Home (decision 28)
+- [ ] A far garden's settings kept at Home (decision 28, running)
 - [ ] The far daemon stops building the Home-only parts
 - [ ] The far daemon opens without a root Tendy
 - [ ] The phone gateway (on the module map; the plan names no step for it)
