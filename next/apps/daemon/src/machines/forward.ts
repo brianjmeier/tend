@@ -48,8 +48,6 @@ export const TENDY_VERBS = [
   "tendies.takeRole",
   "tendies.adopt",
   "tendies.hosting",
-  "tendies.settings",
-  "settings.write",
 ] as const
 
 export type TendyVerb = (typeof TENDY_VERBS)[number]
@@ -109,6 +107,7 @@ export type RouterOptions = {
   readonly own: (tendy: TendyId) => string | null
   readonly supervisedBy: (role: RoleId) => readonly RoleId[]
   readonly garden: (tendy: TendyId) => GardenPlace
+  readonly endedAway: (tendy: TendyId) => Promise<void>
   readonly report: Report
 }
 
@@ -145,7 +144,7 @@ const notedOf = (name: TendyVerb, input: unknown, supervisedBy: (role: RoleId) =
 
 const isDone = (read: Read<unknown>): boolean => read.kind === "read" && (read.answer as Answer).kind === "done"
 
-const IN_ANSWER: ReadonlySet<string> = new Set<TendyVerb>(["tendies.say", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.supervise", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "settings.write"])
+const IN_ANSWER: ReadonlySet<string> = new Set<TendyVerb>(["tendies.say", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.supervise", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt"])
 
 const errorOf = (refusing: Refusal): ReadError => {
   if (refusing.kind.kind === "gone") return "gone"
@@ -160,7 +159,7 @@ export const refusedAs = <N extends TendyVerb>(name: N, refusing: Refusal): Read
 const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine", "invalid"]), why: text } })
 
 export const byHost = (options: RouterOptions): Router => {
-  const { machine, host, link, linked, prepare, clock, placed, own, supervisedBy, garden, report } = options
+  const { machine, host, link, linked, prepare, clock, placed, own, supervisedBy, garden, endedAway, report } = options
   const starting = new Map<MachineId, number>()
   const letGo = new Set<TendyId>()
 
@@ -168,13 +167,29 @@ export const byHost = (options: RouterOptions): Router => {
 
   const routed = <N extends TendyVerb>(name: N, here: Verb<N>): Handler =>
     reading(name, "app", async (input, _as, signal) => {
-      const at = host((input as { readonly tendy: TendyId }).tendy)
+      const tendy = (input as { readonly tendy: TendyId }).tendy
+      const at = host(tendy)
       if (at.kind === "here") return here(input, PERSON, signal)
       if (at.kind === "ended") return refusedAs(name, endedRefusal(at.name, at.machine))
+      const named = nameOf(tendy)
       const sent = await forwarded(at.machine, name, input as Json, PERSON, signal, readOf(PROCEDURES[name].answer as Decoder<AnswerOf<N>>))
       if (sent.kind !== "answered") return refusedAs(name, sent.refusal)
+      if (name === "tendies.end" && isDone(sent.value)) await gardenGone(tendy, at.machine, named)
       return noting(name, input, at.machine, sent.value)
     })
+
+  const nameOf = (tendy: TendyId): string => {
+    const grown = garden(tendy)
+    return grown.kind === "unknown" ? "a Tendy" : grown.name
+  }
+
+  const gardenGone = async (tendy: TendyId, to: MachineId, name: string): Promise<void> => {
+    try {
+      await endedAway(tendy)
+    } catch (error) {
+      report(`${name} ended on ${to}, and Home still keeps its garden's settings`, error)
+    }
+  }
 
   const noting = async <N extends TendyVerb>(name: N, input: unknown, to: MachineId, read: Read<AnswerOf<N>>): Promise<Read<AnswerOf<N>>> => {
     const noted = notedOf(name, input, supervisedBy)
@@ -257,6 +272,7 @@ export const byHost = (options: RouterOptions): Router => {
   const forgetAway = async ({ to, name, noted }: Away, signal: AbortSignal): Promise<Answer> => {
     const answer = await answered(to, FAR_FORGET, { tendy: noted.tendy, by: PERSON }, PERSON, signal)
     if (answer.kind !== "done") return answer
+    await gardenGone(noted.tendy, to, name)
     try {
       await placed.drop(noted.tendy, (doc) => keptFor(doc, noted.tendy))
       return answer
@@ -288,7 +304,12 @@ export const byHost = (options: RouterOptions): Router => {
         return { kind: "read", answer: await startAway(to, input, PERSON, signal) }
       }),
     startAway,
-    endAway: (to, tendy, by, why, signal) => answered(to, FAR_END, { tendy, why, by }, by, signal),
+    endAway: async (to, tendy, by, why, signal) => {
+      const named = nameOf(tendy)
+      const answer = await answered(to, FAR_END, { tendy, why, by }, by, signal)
+      if (answer.kind === "done") await gardenGone(tendy, to, named)
+      return answer
+    },
     verbs: (verbs) => TENDY_VERBS.map((name) => routed(name, verbs[name] as Verb<typeof name>)),
     archive: (here) => [archived("tendies.restore", "restored", here.restore, restoreAway), archived("tendies.forget", "forgotten", here.forget, forgetAway)],
     settling: (to, tendy) => (starting.get(to) ?? 0) > 0 || letGo.has(tendy),

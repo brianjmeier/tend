@@ -570,13 +570,22 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       if (read.kind === "hosting") return answered(read.hosting)
       return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
     },
-    "tendies.settings": async (input) => answered(getTendy(roster.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)),
-    "settings.write": async (input) => {
-      const listed = roster.roster().entries
-      if (getTendy(roster.roster(), input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, listed.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
-      return answered(await writeSetting(input.tendy === roster.home ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.path, input.value))
-    },
   }
+
+  const gardenSettings: readonly Handler[] = [
+    reading("tendies.settings", "app", async (input) => {
+      const at = hostOf(input.tendy)
+      if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
+      return answered(getTendy(joinedRoster(), input.tendy) === null ? [] : settings.listed(input.tendy))
+    }),
+    reading("settings.write", "app", async (input) => {
+      const at = hostOf(input.tendy)
+      if (at.kind === "ended") return answered({ kind: "refused", refusal: endedRefusal(at.name, at.machine) })
+      const held = joinedRoster()
+      if (getTendy(held, input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
+      return answered(await writeSetting(input.tendy === roster.home ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.path, input.value))
+    }),
+  ]
 
   const hostOf = (tendy: TendyId): Host => {
     const entry = getTendy(joinedRoster(), tendy)
@@ -595,7 +604,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return { kind: "ready", place }
   }
 
-  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: (role) => registry().role(role)?.supervisedBy ?? [], garden: placeOf, report })
+  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: (role) => registry().role(role)?.supervisedBy ?? [], garden: placeOf, endedAway: (tendy) => settings.forget(tendy), report })
   const told = new Set<TendyId>()
   const straysTold = async (): Promise<void> => {
     const strays = farStrays()
@@ -687,6 +696,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       router.start((input, by) => roster.start(input, by, null)),
       ...router.verbs(verbs).map(supervisedAtHome),
+      ...gardenSettings,
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? calling.judge(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),
       procedure("tools.published", "app", async () => (schedule === null ? [] : schedule.published())),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? calling.call(as.tendy, input, signal) : refused("denied", "a tool is called by a Tendy"))),
