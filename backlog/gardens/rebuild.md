@@ -54,11 +54,13 @@ modules it needs land.
    no code changes.
 
 As it stands: the harness composes the real daemon on the fake world, and
-1, 2, 5, 6, 7 and 8 are armed and pass. 3 waits on a far Tendy's call
-reaching it through Home and on a second daemon in the harness. 4 waits on
-the build of the ruling of 15 November: a supervisor never asks the
-person, so the scenario is rewritten around the reviewer's verdict. The
-run against two real daemons is step 4.
+1, 2, 4, 5, 6, 7 and 8 are armed and pass. 3 waits on a far Tendy's call
+reaching it through Home and on a second daemon in the harness. 4 was
+rewritten around the reviewer's verdict after the ruling of 15 November:
+the acceptance code's Safety allows a read, refuses one write by a rule,
+and sends every other write to a reviewer helper whose verdict the
+scenario plays with the reviewer's own credential. The run against two
+real daemons is step 4.
 
 ## How it differs from the Rust map
 
@@ -399,9 +401,9 @@ Brian's answers to what "Open" held, in his words where quoted.
   4 is rewritten around the reviewer's verdict." This replaces "`then`
   allows, refuses, or asks the person" above: a supervisor allows or
   refuses, and what its rules cannot settle goes to its reviewer. Goal 4
-  of the acceptance run is rewritten. Not built yet: the `ask` ruling is
-  still in the SDK and refused by the daemon, and `admit-gate-call` still
-  holds a call for the person's answer.
+  of the acceptance run is rewritten and `admit-gate-call` is armed on
+  it. Not built yet: the `ask` ruling is still in the SDK's types and its
+  bench, and refused by the daemon; nothing under `next/roles` rules it.
 - **Who judges a listener's calls.** "the supervisors picked over the
   agent setting the listener hear them, if it fails, it reports to that
   agent." Read as: a role's listener is set by the Tendy wearing the

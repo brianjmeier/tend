@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 01:40. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 02:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -9,19 +9,19 @@ and nothing is installed over the daily app.
 Steps 0, 1 and 2 are built except the parts listed under "Waiting on
 you". Step 3 is about half built. Step 4 has not started.
 
-- **Acceptance run: 6 of 8 scenarios pass** on the real daemon over a
-  fake world. Scenario 4 is ruled and waits to be built; scenario 3
-  waits on decision 1 below.
+- **Acceptance run: 7 of 8 scenarios pass** on the real daemon over a
+  fake world. Scenario 3 waits on decision 1 below.
 - **Tests:** 2,384 pass outside the app, 421 in the app and the view, 0
   fail; the four checks are clean.
 - **Landed since the last update:** a Tendy writes a page onto its
-  canvas and the page shows it, markdown or html, kept across a restart.
-  Walked on a real page against a throwaway daemon.
-- **Running now:** two builders. One rewrites scenario 4 around the
-  reviewer's verdict. The other makes a role's listeners run once per
+  canvas and the page shows it, markdown or html, kept across a restart
+  (walked on a real page against a throwaway daemon). Scenario 4 is
+  rewritten around the reviewer's verdict and passes: Safety allows,
+  refuses, or sends a call to its reviewer, and you are never asked.
+- **Running now:** one builder makes a role's listeners run once per
   Tendy wearing the role, with your ruling on who judges a listener.
-  Next in line: taking the ask out of the SDK and the daemon, then a
-  Tendy proposing a change to its own board.
+  Next in line: taking the dead ask out of the SDK and the daemon, then
+  a Tendy proposing a change to its own board.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -59,9 +59,9 @@ None stops the work in progress. Each has a lean I am building on.
 
 ## Ruled on 15 November, to build
 
-- **A supervisor never asks you.** Goal 4 is rewritten around the
-  reviewer's verdict. To build: take the ask out of the SDK and the
-  daemon, rewrite the scenario. This arms scenario 4.
+- **A supervisor never asks you.** Scenario 4 proves it and passes. Left
+  to build: take the ask, which nothing uses now, out of the SDK and
+  the daemon.
 - **A listener's calls are judged by the supervisors over the Tendy that
   set it, and that Tendy is told when it fails.** For a tool's listener
   that is Home's Tendy. To build, with role listeners.
@@ -104,8 +104,8 @@ part built, `[ ]` is not started.
 - [x] 2. The Builder starts a Reviewer; they mail each other
 - [ ] 3. The same on a second machine (decision 1; a second daemon in
       the harness)
-- [ ] 4. A call goes admit, supervise, call; what Safety's rules cannot
-      settle goes to its reviewer, and you are not asked (ruled; to build)
+- [x] 4. A call goes admit, supervise, call; what Safety's rules cannot
+      settle goes to its reviewer, and you are not asked
 - [x] 5. A role's code is edited on disk and served without a restart
 - [x] 6. A Builder becomes a Fixer and keeps its conversation and garden
 - [x] 7. A tool Home holds listens on its schedule and feeds a region
