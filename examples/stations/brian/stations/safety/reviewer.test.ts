@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { BUDGET_WINDOW, CHECK_PATIENCE_MS, type AgentChoice, type GatedCall, type ReportInput, type SessionRef, type TurnEnd, type UsageLimit } from "tend";
+import { BUDGET_WINDOW, CHECK_PATIENCE_MS, SessionResting, type AgentChoice, type GatedCall, type ReportInput, type SessionRef, type TurnEnd, type UsageLimit } from "tend";
 import { conversationTestKit } from "tend/testing";
 
 import piBudgetRefusal from "./fixtures/pi-budget-refusal.json";
@@ -66,7 +66,9 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 			board.push({ id, alive: true, refs: input.refs ?? [] });
 			return { id };
 		},
-		prompt: async (input) => { prompts.push({ id: input.id, message: input.message }); return { turn: "started" }; },
+		prompt: async (input) => {
+			if (board.find((session) => session.id === input.id)?.alive === false) throw new SessionResting(input.id);
+			prompts.push({ id: input.id, message: input.message }); return { turn: "started" }; },
 		delete: async (id) => { deleted.push(id); const at = board.findIndex((session) => session.id === id); if (at >= 0) board.splice(at, 1); },
 		revive: async (id) => { revived.push(id); const session = board.find((candidate) => candidate.id === id)!; session.alive = true; delete session.conversation; },
 		peers: async (ref) => {
@@ -836,6 +838,65 @@ describe("a reviewer the daemon stopped is not a failure", () => {
 		made.answer("reviewer-2", "chk-1");
 		made.answer("reviewer-2", "chk-2");
 		expect(await held).toEqual({ allow: true, reason: "ok" });
+		expect(await next).toEqual({ allow: true, reason: "ok" });
+	});
+});
+
+describe("a woken reviewer back at rest before any pass saw it alive", () => {
+	const wokenThenRested = async (made: ReturnType<typeof world>) => {
+		const first = made.review(A);
+		await settle();
+		made.answer("reviewer-7", "chk-1");
+		expect(await first).toEqual({ allow: true, reason: "ok" });
+		made.board.find((session) => session.id === "reviewer-7")!.alive = false;
+	};
+
+	test("its next check revives it once and is delivered, so the check gets its verdict, not unavailable", async () => {
+		const made = world({}, { maxReviews: 50, board: [reviewerOn("reviewer-7", A, false)] });
+		await wokenThenRested(made);
+		const next = made.review(A);
+		await settle();
+		expect(made.revived).toEqual(["reviewer-7", "reviewer-7"]);
+		expect(made.prompts.at(-1)).toMatchObject({ id: "reviewer-7" });
+		expect(made.prompts.at(-1)!.message).toContain("Check chk-2");
+		made.answer("reviewer-7", "chk-2", false, "no");
+		expect(await next).toEqual({ allow: false, reason: "no" });
+		expect(made.spawned).toEqual([]);
+	});
+
+	test("two checks arriving together revive it once and both are delivered", async () => {
+		const made = world({}, { maxReviews: 50, board: [reviewerOn("reviewer-7", A, false)] });
+		await wokenThenRested(made);
+		const one = made.review(A);
+		const two = made.review(A, "git push origin feature");
+		await settle();
+		await settle();
+		expect(made.revived).toEqual(["reviewer-7", "reviewer-7"]);
+		const delivered = made.prompts.filter((prompt) => prompt.id === "reviewer-7").map((prompt) => prompt.message).join("\n");
+		expect(delivered).toContain("Check chk-2");
+		expect(delivered).toContain("Check chk-3");
+		made.answer("reviewer-7", "chk-2");
+		made.answer("reviewer-7", "chk-3");
+		expect(await one).toEqual({ allow: true, reason: "ok" });
+		expect(await two).toEqual({ allow: true, reason: "ok" });
+	});
+
+	test("when that revive fails, a fresh reviewer starts with the check", async () => {
+		let revives = 0;
+		const board = [reviewerOn("reviewer-7", A, false)];
+		const made = world({
+			revive: async (id) => {
+				if (++revives > 1) throw new Error("no recorded launch");
+				board.find((session) => session.id === id)!.alive = true;
+			},
+		}, { maxReviews: 50, board });
+		await wokenThenRested(made);
+		const next = made.review(A);
+		await settle();
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1"]);
+		expect(made.spawned[0]!.prompt).toContain("Check chk-2");
+		expect(made.deleted).toEqual(["reviewer-7"]);
+		made.answer("reviewer-1", "chk-2");
 		expect(await next).toEqual({ allow: true, reason: "ok" });
 	});
 });

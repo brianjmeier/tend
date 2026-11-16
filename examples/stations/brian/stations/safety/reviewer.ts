@@ -1,4 +1,4 @@
-import type { AgentModel, CallVerdict, ConversationTranscriptRow, GatedCall, SessionRef, Tend, TurnEnd } from "tend";
+import { isSessionResting, isTurnNotRunning, type AgentModel, type CallVerdict, type ConversationTranscriptRow, type GatedCall, type SessionRef, type Tend, type TurnEnd } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { checkPrompt, readyCheck } from "./brief";
@@ -400,6 +400,15 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return spawning;
 	};
 
+	const wokenAgain = async (sessions: ReviewerSessions, ahead: Ahead, caller: string, standing: Assigned, words: string): Promise<string> => {
+		revived.delete(standing.id);
+		const already = waking.get(caller);
+		if (already === undefined) return wake(sessions, ahead, caller, standing, [words]);
+		const id = await already;
+		await promptWith(sessions, caller, id, false, words);
+		return id;
+	};
+
 	const conversationFor = async (sessions: ReviewerSessions, ahead: Ahead, onBoard: readonly Standing[], caller: string, words: string): Promise<string> => {
 		for (let waiting = starting.get(caller) ?? waking.get(caller); waiting !== undefined; waiting = starting.get(caller) ?? waking.get(caller)) await waiting.catch(() => undefined);
 		const standing = standingFor(caller, onBoard);
@@ -407,8 +416,13 @@ export const createReviewer = (options: ReviewerOptions) => {
 		if (standing !== null && (isAnswering || standing.reviews < options.maxReviews)) {
 			assigned.set(caller, { id: standing.id, reviews: standing.reviews + 1, briefed: true });
 			if (standing.resting) return wake(sessions, ahead, caller, standing, [words]);
-			await promptWith(sessions, caller, standing.id, !standing.briefed, words);
-			return standing.id;
+			try {
+				await promptWith(sessions, caller, standing.id, !standing.briefed, words);
+				return standing.id;
+			} catch (error) {
+				if (!isSessionResting(error) && !isTurnNotRunning(error)) throw error;
+				return wokenAgain(sessions, ahead, caller, standing, words);
+			}
 		}
 		return (await start(sessions, ahead, caller, words, 1, standing?.id ?? null)).id;
 	};
