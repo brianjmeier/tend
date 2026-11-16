@@ -174,6 +174,18 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     expect(there.slice(-2)).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(near) }, words }, { kind: "agent", words: `I heard: ${words}` }])
   }, 60_000)
 
+  test("a tool call the Builder on devbox makes through its program runs at Home: what it shelves is read by a Builder on Home, and devbox keeps no shelf", async () => {
+    expect(((await running().send("tendies.say", { tendy: farTendy, words: "put jam on the shelf" })) as Answer).kind).toBe("done")
+    const there = await answeredBy(farTendy, (seen) => seen.at(-1)?.kind === "agent" && seen.some((row) => row.kind === "person" && row.words === "put jam on the shelf"))
+    const near = await builderOn("local")
+    const nearToken = await tokenOf(homeUnder(), near)
+    const peek = (await sender(`${homeUnder()}/tend.sock`)("POST", "/v1/rpc/tools.call", nearToken, { call: "shelf.peek", input: {} })).body
+    const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer
+    const keptOn = async (under: string): Promise<boolean> => Object.keys((JSON.parse(await readFile(`${under}/state/state.json`, "utf8")) as { readonly parts: Readonly<Record<string, string>> }).parts).some((key) => key.includes("shelf"))
+    expect([there.at(-1), peek, ended.kind]).toEqual([{ kind: "agent", words: "I put jam on the shelf." }, { kind: "done", done: { items: ["jam"] } }, "done"])
+    expect([await keptOn(homeUnder()), await keptOn(farUnder())]).toEqual([true, false])
+  }, 60_000)
+
   test("tendies.end through Home ends the Builder on devbox, and words to it later read gone", async () => {
     expect(((await running().send("tendies.end", { tendy: farTendy, why: "done" })) as Answer).kind).toBe("done")
     const later = (await running().send("tendies.say", { tendy: farTendy, words: "still there?" })) as Answer
