@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 05:43. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 06:41. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 2,701 pass outside the app, three runs in a row; 0 fail;
+- **Tests:** 2,715 pass outside the app, three runs in a row; 0 fail;
   the four checks are clean. The app, the view and the client: 530
   pass, three runs in a row.
 - **Landed since the last update:**
@@ -51,11 +51,16 @@ built, and most of boot.
     daemon shelves an item through its program, Home runs the call, a
     Builder on Home reads it, and only Home keeps the shelf. Before it
     was proven over a fake pipe only.
-- **Running now:** one builder. Each daemon will say which build it
-  runs, Home will name a linked machine's build and log it when the
-  two differ, and one call will read a daemon's start phases and
-  grouped log. This is so a devbox run cannot fail on two checkouts
-  nobody can tell apart.
+  - Each daemon says which build it runs, Home names a linked
+    machine's build and logs one line when the two differ, and one call
+    reads a daemon's start phases and grouped log. Proven on two real
+    daemons on this Mac given different builds. This is so a devbox run
+    cannot fail on two checkouts nobody can tell apart.
+  - Four tests that failed now and then when the machine was busy are
+    fixed at their cause (all in the tests, none in the daemon). The
+    daemon's main test file then passed 40 runs in a row, four at a
+    time.
+- **Running now:** nothing.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -233,6 +238,8 @@ None stops the work in progress. Each has a lean I am building on.
   by itself; any other refusal waits for your "Try again".
 - A page's words are not kept across a reload of the app: every open
   page is read again.
+- The daemon must be launched with `--build <name>`; without it, it
+  ends on its usage line. The name is whatever the launcher says.
 - A blocked main thread names a call only for the time it blocks
   before its first wait. Naming the code inside a longer freeze needs
   the sampler, which is not carried over yet.
@@ -380,8 +387,9 @@ part built, `[ ]` is not started.
 - [x] A Tendy cut off by a restart carries on when the daemon is back
 - [x] The guard that keeps a test daemon out of a folder it did not make
 - [x] The start in named phases and a stop that ends by a deadline
-- [~] The build named on health, and the grouped log on the wire
-      (being built)
+- [x] The build named on health, the grouped log readable in one call,
+      and a linked daemon's build named by Home
+- [ ] A page that shows a daemon's health and log
 - [ ] A new Home daemon taking over from a running one (after the
       acceptance run)
 - [x] A far Tendy's call through Home, and two daemons in the harness
