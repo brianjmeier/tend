@@ -11,6 +11,7 @@ import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
 import { boards, catalogueOf, type Place } from "./boards/index"
+import { listeners, type Listeners } from "./listeners/index"
 import { loadCode, type Build } from "./loader/index"
 import { farServed, serveFar, ticksOf } from "./machines/far"
 import { byHost, overLink, type Host, type Prepared, type Verbs } from "./machines/forward"
@@ -173,6 +174,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
   const writer = opened.writer
   let calls: Runtime | null = null
+  let schedule: Listeners | null = null
   let asking: Asks | null = null
   let followed: Promise<void> = Promise.resolve()
   let carried: Promise<void> = Promise.resolve()
@@ -181,6 +183,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     unrouting.abort()
     await followed
     await carried
+    schedule?.stop()
     await calls?.stop()
     await asking?.stop()
     await writer.close()
@@ -257,7 +260,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   const joinedLines = (): readonly TendyLine[] => joined(roster.lines(), farListings.tendies().map(lineOf))
   const joinedData = (): Data => {
     const own = roster.data()
-    return { ...own, tendies: joined(own.tendies, farListings.tendies()), asks: asking === null ? [] : asking.open() }
+    return { ...own, tendies: joined(own.tendies, farListings.tendies()), asks: asking === null ? [] : asking.open(), published: schedule === null ? [] : schedule.published() }
   }
   const joinedPicks = (): Picks => new Map([...roster.picks(), ...farListings.tendies().filter((one) => one.supervisors.length > 0).map((one) => [one.id, one.supervisors] as const)])
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(roster.roster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY] })
@@ -328,6 +331,11 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
   })
   calls = running
+  if (here.kind === "home") {
+    const looking = listeners({ world, home: roster.home, registry, hand: running.toolHand, writer, report, touched: changes.touch })
+    schedule = looking
+    loaded.code.watch(() => looking.reload(), loading.signal)
+  }
 
   const writeSetting = async (at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
     if (repositoriesOf(registry()).includes(id)) {
@@ -447,6 +455,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
         const read = gatedOf(input)
         return read.kind === "refused" ? read.answer : running.judge(as.tendy, read.gated, signal)
       }),
+      procedure("tools.published", "app", async () => (schedule === null ? [] : schedule.published())),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
     ],
     mcp: {

@@ -2100,3 +2100,80 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     expect(part).toBeNull()
   })
 })
+
+describe("the composed daemon runs the schedules of the tools its roles pick", () => {
+  type PublishedLine = { readonly name: string; readonly value: { readonly from: string; readonly items: readonly Json[] }; readonly at: string }
+
+  const STOCKED = "pantry.stocked"
+  const HOUR_MS = 3_600_000
+  const MINUTE_MS = 60_000
+
+  const onManualClock = async (): Promise<Daemon & { readonly clock: ManualClock }> => {
+    const under = await scratch()
+    const clock = manualClock(Date.now())
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore() }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }
+  }
+
+  const publishedOn = async (daemon: Daemon): Promise<readonly PublishedLine[]> => (await rpc(daemon, "tools.published", daemon.app, {})).body as unknown as readonly PublishedLine[]
+
+  const jarsOn = async (daemon: Daemon): Promise<number | null> => (await publishedOn(daemon)).find((one) => one.name === STOCKED)?.value.items.length ?? null
+
+  test("what a picked tool publishes is read when the daemon starts: tools.published answers it to the app and the data carries it", async () => {
+    const daemon = await onManualClock()
+    const jars = await until(() => jarsOn(daemon), (seen) => seen !== null)
+    const data = (await firstData(daemon)).data
+    await daemon.stop()
+    expect(jars).toBe(0)
+    expect(data.published.map((one) => [one.name, one.value])).toEqual([[STOCKED, { from: "pantry", items: [] }]])
+  })
+
+  test("after an hour the pantry's listener has stocked a jar with no Tendy started, and a data frame carries the new list with no new request", async () => {
+    const daemon = await onManualClock()
+    await until(() => jarsOn(daemon), (seen) => seen !== null)
+    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
+    const reader = response.body!.getReader()
+    const frames = { text: "" }
+    const next = async (): Promise<Data> => {
+      while (!frames.text.includes("\n")) frames.text += new TextDecoder().decode((await reader.read()).value)
+      const line = frames.text.slice(0, frames.text.indexOf("\n"))
+      frames.text = frames.text.slice(frames.text.indexOf("\n") + 1)
+      return (JSON.parse(line) as { readonly data: Data }).data
+    }
+    const first = await next()
+    daemon.clock.advance(HOUR_MS)
+    const jars = await until(
+      async () => {
+        daemon.clock.advance(MINUTE_MS)
+        return jarsOn(daemon)
+      },
+      (seen) => seen !== null && seen > 0,
+    )
+    const after = await next()
+    await reader.cancel()
+    const launches = daemon.program.launches().length
+    await daemon.stop()
+    expect(first.published.map((one) => one.name)).toEqual([STOCKED])
+    expect(jars).toBeGreaterThan(0)
+    expect((after.published.find((one) => one.name === STOCKED)?.value as PublishedLine["value"]).items.length).toBeGreaterThan(0)
+    expect(launches).toBe(0)
+  })
+
+  test("a daemon on a linked machine runs no tool's schedule: a tool's listeners run once, in Home", async () => {
+    const under = await scratch()
+    const daemon = await daemonOf(await composedAs(linkedAs(mintLinkCredential(realWorld()), () => {}), under, []), under)
+    const waited = { tries: 0, published: await publishedOn(daemon) }
+    while (waited.tries < 40 && waited.published.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      waited.published = await publishedOn(daemon)
+      waited.tries += 1
+    }
+    const data = (await firstData(daemon)).data
+    await daemon.stop()
+    expect([waited.published, data.published]).toEqual([[], []])
+  })
+})
