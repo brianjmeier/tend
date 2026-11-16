@@ -13,6 +13,7 @@ import {
   type Env,
   type FileErrorKind,
   type Files,
+  type Gauges,
   type Group,
   type GroupId,
   type Http,
@@ -629,3 +630,23 @@ const nextWire = async (wires: ReadableStreamDefaultReader<Wire>): Promise<Wire>
 }
 
 const heardAll = async (wire: Wire): Promise<string> => text(await new Response(wire.incoming).bytes())
+
+const isReading = (value: number | null): boolean => value === null || (Number.isFinite(value) && value >= 0)
+
+export const gaugesContract = (adapter: string, make: () => Gauges): void => {
+  describe(`${adapter} gauges`, () => {
+    test("the heap in use reads as bytes or as unknown, and never throws", () => {
+      const gauges = make()
+      const read = gauges.heapBytes()
+      expect(isReading(read)).toBe(true)
+    })
+
+    test("the main thread's CPU time reads as milliseconds or as unknown, never throws, and never runs backwards", () => {
+      const gauges = make()
+      const first = gauges.cpuMs()
+      const second = gauges.cpuMs()
+      expect([isReading(first), isReading(second)]).toEqual([true, true])
+      if (first !== null && second !== null) expect(second).toBeGreaterThanOrEqual(first)
+    })
+  })
+}

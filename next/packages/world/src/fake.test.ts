@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { fakeEnv, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds, type Script } from "./fake"
+import { fakeEnv, fakeGauges, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds, type Script } from "./fake"
 import { ERRORS_KEPT, KILLED, command, groupIdText, sleep, type Group, type Output } from "./index"
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
@@ -69,6 +69,36 @@ describe("a manual clock", () => {
     expect(clock.pending()).toEqual([100])
     clock.advance(100)
     await kept
+  })
+})
+
+describe("a manual clock held", () => {
+  test("moves on without running what came due, which runs late on the next advance", () => {
+    const clock = manualClock(0)
+    const ran: number[] = []
+    clock.setTimeout(() => ran.push(clock.now()), 250)
+    clock.hold(1_500)
+    expect([ran, clock.now(), clock.monotonic()]).toEqual([[], 1_500, 1_500])
+    clock.advance(0)
+    expect(ran).toEqual([1_500])
+  })
+})
+
+describe("fake gauges", () => {
+  test("read what the test set, and count the heap's reads", () => {
+    const gauges = fakeGauges()
+    gauges.heap({ kind: "reads", value: 2_000_000 })
+    gauges.cpu({ kind: "reads", value: 12 })
+    expect([gauges.heapBytes(), gauges.heapBytes(), gauges.cpuMs(), gauges.heapReads()]).toEqual([2_000_000, 2_000_000, 12, 2])
+  })
+
+  test("set to fail, answer unknown instead of throwing, and read again once set back", () => {
+    const gauges = fakeGauges()
+    gauges.heap({ kind: "fails", why: "Failed to get memory usage" })
+    gauges.cpu({ kind: "fails", why: "no thread time" })
+    const failed = [gauges.heapBytes(), gauges.cpuMs()]
+    gauges.heap({ kind: "reads", value: 5 })
+    expect([...failed, gauges.heapBytes()]).toEqual([null, null, 5])
   })
 })
 
@@ -240,6 +270,7 @@ describe("the fake world", () => {
     const fake = fakeWorld(FAKE_START)
     fake.env.set("SEEN", "yes")
     fake.clock.advance(5)
-    expect([fake.world.env.var("SEEN"), fake.world.clock.now()]).toEqual(["yes", FAKE_START + 5])
+    fake.gauges.heap({ kind: "reads", value: 9 })
+    expect([fake.world.env.var("SEEN"), fake.world.clock.now(), fake.world.gauges.heapBytes()]).toEqual(["yes", FAKE_START + 5, 9])
   })
 })

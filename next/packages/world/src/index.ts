@@ -248,8 +248,23 @@ export type Sockets = {
   dial(socket: string): Promise<Dialed>
 }
 
+export type Gauges = {
+  heapBytes(): number | null
+  cpuMs(): number | null
+}
+
+export const gauge = (read: () => number): (() => number | null) => () => {
+  try {
+    const value = read()
+    return Number.isFinite(value) && value >= 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
 export type World = {
   readonly clock: Clock
+  readonly gauges: Gauges
   readonly ids: Ids
   readonly random: Random
   readonly env: Env

@@ -3,8 +3,8 @@ import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { NOISY, envContract, filesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
-import { fakeEnv, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
+import { NOISY, envContract, filesContract, gaugesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
+import { fakeEnv, fakeGauges, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
 import { command, sleep, type Command } from "./index"
 import { realWorld } from "./real"
 
@@ -18,6 +18,7 @@ timeContract("fake", () => {
   return { clock, pass: async (ms) => { clock.advance(ms) } }
 })
 idsContract("fake", seqIds)
+gaugesContract("fake", fakeGauges)
 randomContract("fake", () => seededRandom(0n))
 envContract("fake", () => {
   const env = fakeEnv()
@@ -90,6 +91,7 @@ delete process.env.TEND_WORLD_UNSET
 
 timeContract("real", () => ({ clock: real.clock, pass: (ms) => sleep(real.clock, ms + 2, null) }))
 idsContract("real", () => real.ids)
+gaugesContract("real", () => real.gauges)
 randomContract("real", () => real.random)
 envContract("real", () => ({ env: real.env, set: ["TEND_WORLD_SET", "set"], unset: "TEND_WORLD_UNSET" }))
 processesContract("real", async () => {

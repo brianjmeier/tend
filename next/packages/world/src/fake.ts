@@ -1,6 +1,7 @@
 import {
   FileError,
   KILLED,
+  gauge,
   groupIdText,
   mintGroupId,
   type Clock,
@@ -9,6 +10,7 @@ import {
   type Exit,
   type FileKind,
   type Files,
+  type Gauges,
   type Group,
   type GroupId,
   type Http,
@@ -35,6 +37,7 @@ export const FAKE_START = 1_767_603_600_000
 
 export type ManualClock = Clock & {
   advance(ms: number): void
+  hold(ms: number): void
   pending(): number[]
 }
 
@@ -74,7 +77,38 @@ export const manualClock = (startsAt: number): ManualClock => {
       }
       now = target
     },
+    hold: (ms) => { now += delayOf(ms) },
     pending: () => [...armed.values()].map((entry) => entry.at - now).sort((a, b) => a - b),
+  }
+}
+
+export type Reading = { readonly kind: "reads"; readonly value: number } | { readonly kind: "fails"; readonly why: string }
+
+export type FakeGauges = Gauges & {
+  heap(reading: Reading): void
+  cpu(reading: Reading): void
+  heapReads(): number
+}
+
+const readingOf = (reading: Reading): number => {
+  if (reading.kind === "fails") throw new Error(reading.why)
+  return reading.value
+}
+
+export const fakeGauges = (): FakeGauges => {
+  let heap: Reading = { kind: "reads", value: 0 }
+  let cpu: Reading = { kind: "reads", value: 0 }
+  let heapReads = 0
+  const heapBytes = gauge(() => {
+    heapReads += 1
+    return readingOf(heap)
+  })
+  return {
+    heapBytes,
+    cpuMs: gauge(() => readingOf(cpu)),
+    heap: (reading) => { heap = reading },
+    cpu: (reading) => { cpu = reading },
+    heapReads: () => heapReads,
   }
 }
 
@@ -631,6 +665,7 @@ export const fakeSockets = (): FakeSockets => {
 export type FakeWorld = {
   readonly world: World
   readonly clock: ManualClock
+  readonly gauges: FakeGauges
   readonly env: FakeEnv
   readonly processes: FakeProcesses
   readonly files: MemFiles
@@ -640,6 +675,7 @@ export type FakeWorld = {
 
 export const fakeWorld = (startsAt: number): FakeWorld => {
   const clock = manualClock(startsAt)
+  const gauges = fakeGauges()
   const env = fakeEnv()
   const processes = fakeProcesses()
   const files = memFiles()
@@ -647,8 +683,9 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const sockets = fakeSockets()
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { clock, ids: seqIds(), random: seededRandom(0n), env, processes, files, http, sockets },
+    world: { clock, gauges, ids: seqIds(), random: seededRandom(0n), env, processes, files, http, sockets },
     clock,
+    gauges,
     env,
     processes,
     files,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { branchRef, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, within, type Timers } from "./index"
+import { branchRef, gauge, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, within, type Timers } from "./index"
 
 const refusedAs = (parsed: unknown): string | null =>
   typeof parsed === "object" && parsed !== null && "kind" in parsed && parsed.kind === "refused" && "name" in parsed ? String(parsed.name) : null
@@ -67,5 +67,16 @@ describe("work held to a limit", () => {
     const answer = within(timers, 250, new Promise<string>(() => {}), () => "late")
     fire()
     expect(await answer).toBe("late")
+  })
+})
+
+describe("a gauge", () => {
+  test("answers what its reading answers", () => {
+    expect(gauge(() => 42)()).toBe(42)
+  })
+
+  test("answers unknown when its reading throws or is no number, and never throws", () => {
+    const throwing = gauge(() => { throw new Error("Failed to get memory usage") })
+    expect([throwing(), gauge(() => Number.NaN)(), gauge(() => Number.POSITIVE_INFINITY)(), gauge(() => -1)()]).toEqual([null, null, null, null])
   })
 })

@@ -8,6 +8,7 @@ import type { Readable } from "node:stream"
 
 import {
   FileError,
+  gauge,
   keptErrors,
   mintGroupId,
   type Clock,
@@ -17,6 +18,7 @@ import {
   type FileErrorKind,
   type FileKind,
   type Files,
+  type Gauges,
   type Group,
   type GroupId,
   type Http,
@@ -37,6 +39,30 @@ const realClock: Clock = {
   monotonic: () => performance.now(),
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
   clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
+}
+
+type CpuUsage = { readonly user: number; readonly system: number }
+
+type ProcessCpu = {
+  readonly cpuUsage: () => CpuUsage
+  readonly threadCpuUsage: (() => CpuUsage) | undefined
+}
+
+const cpuOf = (cpu: ProcessCpu): (() => CpuUsage) => {
+  const { threadCpuUsage } = cpu
+  if (threadCpuUsage === undefined) return () => cpu.cpuUsage()
+  return () => threadCpuUsage.call(cpu)
+}
+
+const realGauges = (cpu: ProcessCpu): Gauges => {
+  const used = cpuOf(cpu)
+  return {
+    heapBytes: gauge(() => process.memoryUsage().heapUsed),
+    cpuMs: gauge(() => {
+      const { user, system } = used()
+      return (user + system) / 1_000
+    }),
+  }
 }
 
 const realIds: Ids = { mint: () => crypto.randomUUID() }
@@ -409,6 +435,7 @@ const realHttp: Http = {
 
 export const realWorld = (): World => ({
   clock: realClock,
+  gauges: realGauges(process),
   ids: realIds,
   random: realRandom,
   env: realEnv,
