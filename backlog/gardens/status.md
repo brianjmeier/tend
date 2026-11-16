@@ -59,7 +59,8 @@ you". Step 3 is more than half built. Step 4 has begun: comments are built.
   over it, so it no longer covers a thread's Reply and Resolve there.
   Measured on a real page.
 - **Running now:** one read-only map of boot, handover and diagnostics
-  (the next part of step 4). Nothing is being built.
+  (the next part of step 4), and one builder taking a page's words out
+  of the data frame: the page fetches them when its board is open.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
