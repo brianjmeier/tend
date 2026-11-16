@@ -88,7 +88,7 @@ const busyLine = (busy: number, windowMs: number, tallies: ReadonlyMap<string, n
   return `the main thread was busy ${percent(busy)} of the last ${WINDOW_MS / 1_000} s; ${who}`
 }
 
-export const diagnostics = ({ clock, gauges, write }: DiagnosticsWorld): Diagnostics => {
+export const diagnostics = ({ clock, gauges, write: sink }: DiagnosticsWorld): Diagnostics => {
   const kept = new Map<string, Kept>()
   const unwritten = new Set<string>()
   const finished: Stamp[] = []
@@ -96,6 +96,15 @@ export const diagnostics = ({ clock, gauges, write }: DiagnosticsWorld): Diagnos
   let heldSinceBeat = new Map<string, number>()
   let heldInWindow = new Map<string, number>()
   const warnedAt = new Map<keyof typeof UNREADABLE, number>()
+  let beating = false
+
+  const write = (line: string): void => {
+    try {
+      sink(line)
+    } catch {
+      return
+    }
+  }
 
   const drop = (key: string): void => {
     kept.delete(key)
@@ -176,7 +185,8 @@ export const diagnostics = ({ clock, gauges, write }: DiagnosticsWorld): Diagnos
     longest(new Map([...phases].map((running) => [running.name, Math.min(blockedMs, (running.endedAt ?? now) - Math.max(armedAt, running.startedAt))])))
 
   const watch = (signal: AbortSignal): void => {
-    if (signal.aborted) return
+    if (signal.aborted || beating) return
+    beating = true
     let heapBefore = read("heap", gauges.heapBytes)
     let windowAt = clock.monotonic()
     let windowCpu = read("cpu", gauges.cpuMs)
@@ -216,7 +226,10 @@ export const diagnostics = ({ clock, gauges, write }: DiagnosticsWorld): Diagnos
       handle = clock.setTimeout(() => { beat(armedAt) }, BEAT_MS)
     }
 
-    signal.addEventListener("abort", () => { clock.clearTimeout(handle) }, { once: true })
+    signal.addEventListener("abort", () => {
+      clock.clearTimeout(handle)
+      beating = false
+    }, { once: true })
     arm(clock.monotonic())
   }
 

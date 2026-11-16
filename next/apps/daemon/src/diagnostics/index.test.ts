@@ -193,6 +193,38 @@ describe("the beat", () => {
     watch.watch(stopped.signal)
     expect([armedAfterStop, fake.clock.pending(), lines]).toEqual([[], [], []])
   })
+
+  test("a second watch while one runs starts no second beat, and one after it stopped beats again", () => {
+    const { fake, watch } = watched()
+    const first = new AbortController()
+    watch.watch(first.signal)
+    watch.watch(new AbortController().signal)
+    const whileOneRuns = fake.clock.pending()
+    first.abort()
+    watch.watch(new AbortController().signal)
+    expect([whileOneRuns, fake.clock.pending()]).toEqual([[250], [250]])
+  })
+})
+
+describe("a sink that throws", () => {
+  test("never reaches the caller of log, and the entry is still grouped", () => {
+    const fake = fakeWorld(FAKE_START)
+    const watch = diagnostics({ clock: fake.clock, gauges: fake.gauges, write: () => { throw new Error("stderr is closed") } })
+    watch.log(entry("the archive", "fatal: bad object"))
+    fake.clock.advance(61_000)
+    watch.log(entry("the archive", "fatal: bad object"))
+    watch.report("the sweep", new Error("no worktree"))
+    expect(watch.groups().map((group) => [group.subject, group.count])).toEqual([["the sweep", 1], ["the archive", 2]])
+  })
+
+  test("never reaches the beat, which keeps beating", () => {
+    const fake = fakeWorld(FAKE_START)
+    const watch = diagnostics({ clock: fake.clock, gauges: fake.gauges, write: () => { throw new Error("stderr is closed") } })
+    watch.watch(new AbortController().signal)
+    fake.clock.hold(1_500)
+    fake.clock.advance(0)
+    expect([watch.groups().map((group) => group.kind), fake.clock.pending()]).toEqual([["blocked"], [250]])
+  })
 })
 
 describe("the busy minute", () => {
