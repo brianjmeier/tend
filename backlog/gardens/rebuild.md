@@ -41,8 +41,9 @@ modules it needs land.
 3. The same on a second machine. The Tendy runs there; calls reach it by
    Tendy, with no other address.
 4. A tool call goes admit, supervise, call. One that Home's supervisor
-   (Safety) holds becomes a line in Needs you; the answer lets it through,
-   and the Tendy that made the call never hears from Safety.
+   (Safety) cannot settle by its rules goes to its reviewer, whose verdict
+   lets it through or refuses it. The person is not asked, and the Tendy
+   that made the call never hears from Safety.
 5. A role's code is edited on disk. The running daemon serves the new code
    without restarting and without losing a Tendy.
 6. A Builder becomes a Fixer. It keeps its conversation, its garden and the
@@ -55,8 +56,9 @@ modules it needs land.
 As it stands: the harness composes the real daemon on the fake world, and
 1, 2, 5, 6, 7 and 8 are armed and pass. 3 waits on a far Tendy's call
 reaching it through Home and on a second daemon in the harness. 4 waits on
-the ruling on whether a supervisor asks the person (Open, below). The run
-against two real daemons is step 4.
+the build of the ruling of 15 November: a supervisor never asks the
+person, so the scenario is rewritten around the reviewer's verdict. The
+run against two real daemons is step 4.
 
 ## How it differs from the Rust map
 
@@ -389,6 +391,35 @@ said to fix them. Each has one spelling now:
 | Turn events were keyed by Tendy | Each event names its run, so a replaced run's late events close only what that run left open |
 | A roster entry said `host` | It says `machine`, as the wire does |
 
+## Ruled on 2026-11-15
+
+Brian's answers to what "Open" held, in his words where quoted.
+
+- **A supervisor never asks the person.** "supervisors never ask, and goal
+  4 is rewritten around the reviewer's verdict." This replaces "`then`
+  allows, refuses, or asks the person" above: a supervisor allows or
+  refuses, and what its rules cannot settle goes to its reviewer. Goal 4
+  of the acceptance run is rewritten. Not built yet: the `ask` ruling is
+  still in the SDK and refused by the daemon, and `admit-gate-call` still
+  holds a call for the person's answer.
+- **Who judges a listener's calls.** "the supervisors picked over the
+  agent setting the listener hear them, if it fails, it reports to that
+  agent." Read as: a role's listener is set by the Tendy wearing the
+  role, so that Tendy's supervisors judge its calls and that Tendy is
+  told when it fails; a tool's listener stands in Home, so the
+  supervisors picked over Home's Tendy judge its calls and Home's Tendy
+  is told. Told once when a listener starts failing, and not again until
+  it has worked and fails again, so a listener that fails every minute
+  does not wake its Tendy every minute (that last rule is the builder's
+  lean, not his words). Not built yet.
+- **Who proposes a board change.** "a Tendy proposes for its own board
+  through a tool action, and you lock." Not built yet: only the person
+  proposes, over the wire.
+- **Delete leaves the commits a Tendy archived on the remote.** "leave
+  them." As built.
+- **An ended Tendy is kept until the person deletes it**, with Restore
+  and no window. "agreed." As built.
+
 ## Step 1 as it stands
 
 Updated 14 November. Each module was decided in a brief, built test-first by
@@ -487,7 +518,7 @@ mail and machines are composed into the daemon.
 | The Builder role | A tool reads a token the person gave, but no call has been run with a real one: with none given the pull request calls answer "github.token is not given yet" in the GitHub tool's own words. It picks `github.pulls` only so that `github.token` is listed, because the `pr` tool reads that token without declaring it. Not picked, because the runtime does not carry them yet: asking and withdrawing, listening, and the board calls. The old guidance about Fixers, filing a fix round and the callsign line is left out until those roles and calls exist. |
 | The first roles | Under Safety a Tendy's every call needs a rule: the shared rules file has to allow Claude Code's own `Skill` call for a Tendy to read its role's skills, and each of Tend's tools a role picks. With no rules file chosen Safety refuses everything, naming the setting. A call the rules leave to judgment waits on a reviewer, which is a model: with none answering it is refused after 55 s. A line the rules cannot read plainly (a subshell, `eval`, `bash -c`, `sudo`) is refused in code, and no saved decision covers it. A reviewer request through a program's own GitHub tools, a `gh` alias or a GraphQL call read from a file is not caught: the rule is a courtesy, and the token's reach is the boundary. The Gardener picks only `tendy.start`, `tendy.peers` and `messages.mail`, and no role exists for it to start until the Builder lands. Pi is handed skill files with the same opening lines; whether a real Pi lists them is not checked. A program's own call that is not a command (a Skill read) shows in the transcript as "command". A state document written before this change is refused: its Tendy records carry skills. |
 | The Safety reviewer | Never run with a real model: the stand-in program answers by a fixed rule. A reviewer is routed as any Tendy is, so the keeper's rules (never the base account, never a model with no price) are not built, and nothing ends a reviewer when its garden goes to yolo. A reviewer holds one check at a time: a newer check of the same Tendy refuses the older one still waiting. The wait reads the tool's store every 250 ms, because a store has no watch. A check waiting when the daemon stops is refused, and its place in the store stays until that reviewer's next check. The reviewer replaced at 50 checks is ended while a late check may still wait on it. The verdict's `words` is a list of none or one, because an action's input cannot say "or nothing". A quote is confirmed inside one typed line, of any length; it does not run across lines. A Tendy on another machine is checked by a reviewer there, and what a Tendy above it on Home was told reads as "cannot be read". The app lists a reviewer as any Tendy under the garden that picked Safety, named "safety-reviewer 2", with a settings section of its own, and no wire shape says it is a helper; a check's mail row shows closed, as mail does. Not carried: telling a Tendy once about an outage, off-hours sends, proposals and the decisions board, asking another Tendy's reviewer. |
-| Asks | A supervisor still does not ask the person: its `ask` ruling is refused as before, and whether it ever asks is open (see Open). `asks.undo` is served and always refused: an answer goes at once. `answerBy` informs only; nothing lapses. Asks of a Tendy on another machine are not shown on Home. Nothing on the person's words to a Tendy names its open asks. Long labels are not clipped into `whole`. No secret or sign-in ask. The card answers an ask of one choice question; an ask with more questions, or one that is not a choice, shows its question and opens its asker. The approved card's read states are not copied. The stand-in program names only the first value it heard. |
+| Asks | A supervisor does not ask the person: its `ask` ruling is refused, and the ruling of 15 November takes it out of the SDK (not built yet). `asks.undo` is served and always refused: an answer goes at once. `answerBy` informs only; nothing lapses. Asks of a Tendy on another machine are not shown on Home. Nothing on the person's words to a Tendy names its open asks. Long labels are not clipped into `whole`. No secret or sign-in ask. The card answers an ask of one choice question; an ask with more questions, or one that is not a choice, shows its question and opens its asker. The approved card's read states are not copied. The stand-in program names only the first value it heard. |
 | The machines module | Never run against a real machine. Home started without `--far` links nothing and refuses a `machines.linked` that names a machine. A Tendy on another machine: its supervisors are fixed when it is started, so a later pick on Home does not reach it. Each daemon reads its own settings: under Safety a far Tendy has every gated call refused until a rules file is chosen for its garden through Home (a path on that machine), and its `gate.safety` is read at a garden the far daemon never holds, so it is always "reviewing" and cannot be made yolo from Home (read from the code, not run). A Tendy's own tool calls reach only its own daemon. With the test code folder a far Tendy cannot mail a Home Tendy by name, because that folder's mail tool looks the name up on its own daemon first. A role the far code folder has and Home's does not would break the view. Every change of a far Tendy, its working state included, writes Home's state document. Tendies that ended on another machine are remembered only until Home restarts. No worktree, starter rules file or copied settings there. Taking a folder over stops the daemon there and its running turns, which resume on their next words: a live take-over waits for step 4. Unlinking a machine leaves its daemon running there. A start that fails is reported each time, so a machine that is off is reported once a minute. Not carried: provision, update, downgrade, update holds, files, downloads, the memory floor; slow, busy and updating link states. Where Bun and Tend live on a linked machine is in the `--far` file, and decided with the install in step 4. The two-daemon tracer takes about 34 s, because it waits the real ten seconds. |
 | The ssh pipe | Never run against a real machine or gcloud: the sign-in phrases are the Rust adapter's list, matched on text gcloud prints. Who is on the other end of the lane socket is not checked, because Bun cannot read it: the owner-only folder and socket keep others out. The contract's quiet spell is lived through only by the fake. A gcloud still writing after ssh exits could lose its last words, and a sign-in fault would read as unreachable. The link sends its credential and the far daemon checks it, so the pipe carries none. |
 | `settings` | Any tool's action may read any declared secret: the pull request tool reads the token the GitHub tool declares. Given secrets are read from the store when the daemon opens and held in memory, so a file changed behind the daemon is not seen until it restarts, and a given secret that cannot be read stops the daemon at start, saying which. A Tendy on a linked machine reads that machine's own store, which nothing fills from the app, so its GitHub and Linear calls say the token is not given even when Home has it. The store on disk is a file per secret that only its owner reads, not the keychain. Which settings are Home-alone or garden-alone is passed in as two lists, because a declaration has no field for it yet. A tool no role picks has its settings unseen, because the registry lists roles, not tools. A secret is kept in the store before Tend records that it was given, so a failed record leaves a secret that works and shows as not given until it is kept again. A listed setting says where its value comes from (`from`), where it would come from without the garden's own choice (`above`), and its declared default; a setting only Home may hold, secrets among them, is listed at Home alone. A secret is given through `settings.secret`, the person's own; its words are in no answer, report or state file, only in the store. A reload whose settings are refused keeps the ones before it and reports the refusal. |
@@ -503,7 +534,7 @@ mail and machines are composed into the daemon.
 
 | Module | Limit |
 |---|---|
-| Tool listeners and published values | A tool listener's calls are admitted to anything and judged by no supervisor (Open, below). Not built: a role's listeners (once per wearer), a supervisor's listeners, and a Tendy's own listener (`tend.listen` stays "not wired"). A linked machine's daemon runs no schedule. Published values are held in memory and read again at start. At stop a `then` still running is not cut: its calls answer that the daemon is stopping, and a store write after the state is let go fails and is reported. No tool in `next/tools` listens or publishes yet: the proof runs on the acceptance code's pantry |
+| Tool listeners and published values | A tool listener's calls are admitted to anything and judged by no supervisor: ruled on 15 November (the supervisors over Home's Tendy judge them), not built yet. Not built: a role's listeners (once per wearer), a supervisor's listeners, and a Tendy's own listener (`tend.listen` stays "not wired"). A linked machine's daemon runs no schedule. Published values are held in memory and read again at start. At stop a `then` still running is not cut: its calls answer that the daemon is stopping, and a store write after the state is let go fails and is reported. No tool in `next/tools` listens or publishes yet: the proof runs on the acceptance code's pantry |
 | Kept boards | Only the person changes a board, and only over the wire: the page has no way to make a proposal, and a Tendy or a role cannot propose yet. A board on another machine is refused, naming the machine. A board kept in a shape this version cannot read shows its role's starter, every change to it is refused in words, and nothing reports it. A lock is still refused while a proposal on a shown region no longer applies (the person drops it by its row). A garden cannot name a kept template as its board |
 | The page's layout presses | Keep marks are the page's own and are gone when the board is drawn afresh. Every act the view names now has a call; a new act added later falls through to the lock call until the chain names it |
 
@@ -563,37 +594,24 @@ How each slice is checked against what Brian saw:
   waits on it. A reviewer that ends without a verdict refuses the call and
   the next check starts another (R-571, R-640). Its spend limit waits on
   the reviewer's model rules.
-- **Whether a supervisor asks the person.** Brian's ruling says Safety never
-  asks the person and he is never a blocker; goal 4 of the gardens and the
-  acceptance scenario `admit-gate-call` still have a supervisor's ask held
-  for his answer. Leaned and not yet put to him: take the `ask` ruling from
-  supervisors, and rewrite goal 4 and the scenario around a reviewer's
-  verdict. Until he rules, a supervisor's ask is refused as it was, and the
-  asks module holds no call.
-- **How long an ended Tendy is kept, and whether it comes back.** The
-  approved shell has an archive page with search, Restore, Delete and
-  Clear all; the Rust port had a seven-day window, an hourly sweep and no
-  restore; nothing rules on a window. Leaned and not yet put to Brian: an
-  ended Tendy is kept until the person deletes it, with Restore, and no
-  window. Built on that lean, because the approved shell has both presses:
-  the daemon keeps the whole record, the Archive tab lists it, and Restore
-  and Delete work. A window or a sweep would be added on top if Brian
-  rules for one.
-- **Who proposes a board change.** The gardens goals say "Tendy or the
-  person proposes a change"; the old tree let a Tendy propose for its own
-  garden and those inside it, and a role for the Tendies it holds. Built
-  so far: the person only, over the wire. Leaned and not yet put to
-  Brian: a Tendy proposes for its own board through a tool action, and
-  the person locks.
 - **Whose listeners run.** Settled in step 3: a tool's listeners and
   published values run when some loaded role picks the tool, once, on
   Home's daemon; a tool no role picks stays quiet (the SDK's bench still
   runs every loaded tool's).
-- **Who judges a tool listener's calls.** A listener runs in Tend's tool
-  hand, and the runtime's checker allows any caller that is not a Tendy,
-  so what a listener's `then` calls is judged by no supervisor. Leaned
-  and not yet put to Brian: the supervisors picked over Home hear those
-  calls, made by a listener. No listener calls anything yet.
+- **Which daemon runs a tool call made by a Tendy on another machine.**
+  Today the Tendy's own machine runs it, over that machine's own copy of
+  every tool's state and its own settings, and Home refuses a call made
+  with that Tendy's credential. So a Tendy on the devbox has its own
+  pantry, its own pull request claims and its own GitHub cache, is not
+  judged under Home's settings (it cannot be made yolo from Home, and
+  under Safety it needs a rules file chosen on that machine), and the
+  second-machine scenario, which makes the same call at both daemons,
+  cannot pass. Put to Brian on 15 November, who asked what the question
+  means; restated to him as two options. Leaned: the far daemon checks
+  the Tendy's credential and passes the call to Home over the link, and
+  Home runs it (one state, one set of settings and supervisors); what
+  must touch the Tendy's files still runs on its machine. The cost: a far
+  Tendy's tools stop while the link to Home is down.
 - **The PR roles' flow.** The Fixer and the Reviewer replace the old PR
   station's two sides, and three things about them are workflow rulings
   nobody has made for gardens. Leaned and not yet put to Brian:

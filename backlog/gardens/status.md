@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 15 November 2026, 22:40. Branch `t3/gardens-next`, draft
+Updated 15 November 2026, 23:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -10,7 +10,8 @@ Steps 0, 1 and 2 are built except the parts listed under "Waiting on
 you". Step 3 is about half built. Step 4 has not started.
 
 - **Acceptance run: 6 of 8 scenarios pass** on the real daemon over a
-  fake world. The two left wait on a decision each (1 and 2 below).
+  fake world. Scenario 4 is ruled and waits to be built; scenario 3
+  waits on decision 1 below.
 - **Tests:** 2,352 pass outside the app, 403 in the app and the view, 0
   fail; the four checks are clean.
 - **Landed since the last update:** a garden's board is kept and changed
@@ -28,31 +29,38 @@ you". Step 3 is about half built. Step 4 has not started.
 
 None stops the work in progress. Each has a lean I am building on.
 
-1. **Does a supervisor ever ask you?** Your ruling says Safety never asks
-   the person; goal 4 and the scenario `admit-gate-call` still hold a call
-   for your answer. Lean: supervisors never ask, and goal 4 is rewritten
-   around the reviewer's verdict. Blocks scenario 4.
-2. **How a far Tendy's call reaches it through Home.** Needs a credential
-   design across machines. Blocks scenario 3, with the devbox run.
-3. **Who judges a tool listener's calls.** Today nobody: a listener may
-   call anything. Lean: the supervisors picked over Home hear them.
-4. **Who proposes a board change.** Built: only you, over the wire (the
-   page has no way to propose). Lean: a Tendy proposes for its own board
-   through a tool action, and you lock.
-5. **Does Delete remove the commits a Tendy archived on the remote?**
-   Lean: leave them.
-6. **An ended Tendy is kept until you delete it**, with Restore. Built on
-   that lean; a time window can be added if you want one.
-7. **Who starts a Reviewer and a Fixer for a pull request, and where.**
+1. **Which daemon runs a tool call made by a Tendy on another machine**
+   (asked before as "how a far Tendy's call reaches it through Home").
+   Today the Tendy's own machine runs it, with its own copy of every
+   tool's state and its own settings; Home refuses the call. Option A:
+   keep that, and each machine has its own pantry, pull request claims
+   and Safety settings. Option B: the far daemon passes the call to Home
+   and Home runs it, so there is one state and one set of supervisors,
+   and a far Tendy's tools stop while the link to Home is down. Lean: B.
+   Blocks scenario 3, with the devbox run.
+2. **Who starts a Reviewer and a Fixer for a pull request, and where.**
    Lean: a listener on the Builder role, in the Builder's own garden.
-   Blocks the PR roles' listeners, not the roles themselves.
-8. **Does a Reviewer post to GitHub by itself?** Lean: a self-review never
+   Blocks the PR roles' listeners.
+3. **Does a Reviewer post to GitHub by itself?** Lean: a self-review never
    posts (its findings go to the Builder); reviewing someone else's pull
    request posts only under a setting you turn on.
-9. **Is the Fixer a second Tendy or a role the Builder takes?** A Tendy
+4. **Is the Fixer a second Tendy or a role the Builder takes?** A Tendy
    started as a Fixer gets its own branch and cannot push to the pull
    request; a Builder that becomes a Fixer is already on the branch.
    Lean: a role the Builder takes.
+
+## Ruled on 15 November, to build
+
+- **A supervisor never asks you.** Goal 4 is rewritten around the
+  reviewer's verdict. To build: take the ask out of the SDK and the
+  daemon, rewrite the scenario. This arms scenario 4.
+- **A listener's calls are judged by the supervisors over the Tendy that
+  set it, and that Tendy is told when it fails.** For a tool's listener
+  that is Home's Tendy. To build, with role listeners.
+- **A Tendy proposes a change to its own board through a tool action, and
+  you lock.** To build.
+- **Delete leaves the commits a Tendy archived on the remote.** As built.
+- **An ended Tendy is kept until you delete it.** As built.
 
 ## Waiting on you to unblock
 
@@ -86,10 +94,10 @@ part built, `[ ]` is not started.
 
 - [x] 1. From Home, a Builder is started in a garden; its rows come back
 - [x] 2. The Builder starts a Reviewer; they mail each other
-- [ ] 3. The same on a second machine (decision 2; a second daemon in
+- [ ] 3. The same on a second machine (decision 1; a second daemon in
       the harness)
-- [ ] 4. A call goes admit, supervise, call; a held one becomes a line in
-      Needs you (decision 1)
+- [ ] 4. A call goes admit, supervise, call; what Safety's rules cannot
+      settle goes to its reviewer, and you are not asked (ruled; to build)
 - [x] 5. A role's code is edited on disk and served without a restart
 - [x] 6. A Builder becomes a Fixer and keeps its conversation and garden
 - [x] 7. A tool Home holds listens on its schedule and feeds a region
@@ -164,11 +172,12 @@ part built, `[ ]` is not started.
       one yet)
 - [ ] Role listeners, once per Tendy wearing the role (mapped; next)
 - [ ] `tend.handOff` (mapped; next)
-- [ ] The PR roles: Fixer and Reviewer (mapped; decisions 7 to 9)
-- [ ] The `pr` tool's listener that keeps a pull request's rules (waits
-      on decision 3: it writes to pull requests and nobody judges it)
-- [ ] A Tendy proposes a board change (decision 4)
-- [ ] A supervisor judging a listener's calls (decision 3)
+- [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
+- [ ] The `pr` tool's listener that keeps a pull request's rules (after
+      a listener's calls are judged: it writes to pull requests)
+- [ ] A Tendy proposes a change to its own board (ruled; to build)
+- [ ] The supervisors over a listener's Tendy judge its calls, and the
+      Tendy is told when it fails (ruled; to build)
 - [ ] A garden naming a kept template as its board
 - [ ] The other roles the map names: Plan, Spec writer, Upkeep
 - [ ] A real tool in `next/tools` that listens or publishes (today only
