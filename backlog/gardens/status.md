@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 09:32. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 09:46. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -140,8 +140,22 @@ built, and most of boot.
   - The archive across machines: a Tendy that ended on another
     machine is listed, restored and deleted from Home, and deleting
     it clears what Home kept for it.
-- **Next:** the far daemon's leftovers (the stores and the Gardener
-  it still makes and nobody reads).
+- **Mapped since the last update** (read-only, done): what a daemon
+  on another machine still builds that nothing reads. One finding is
+  a defect, read in the code and not yet run: the settings of a far
+  Tendy's own garden are written on its machine, while Home's gate
+  and Home's tool calls read Home's settings. Safety set to "yolo" on
+  a far Builder's own garden through Home would show as chosen and
+  Home would still review (decision 28). A setting chosen at a garden
+  above it, at Home, works and is tested. The rest is weight, not
+  wrong behaviour: that daemon builds the whole call runtime, boards,
+  pages, comments, asks and hand-offs and never uses them, makes a
+  root Tendy nobody sees, and serves about twenty procedures for
+  nobody.
+- **Next, in this order:** a garden's settings kept at Home for every
+  Tendy (it starts with a test that shows what happens today); then
+  the far daemon stops building the Home-only parts; then it opens
+  without a root Tendy.
 - **Stopped short of, on purpose:** the Reviewer role and who starts a
   Fixer or a Reviewer. They rest on decisions 2 to 4 and 15, which shape
   your pull-request flow, so I am not building them on my leans.
@@ -293,6 +307,12 @@ None stops the work in progress. Each has a lean I am building on.
     so a Tendy made a Builder this way cannot push. Lean: refuse the
     change and say to start a new Tendy in that role. The other way is
     to check out a worktree when the role changes.
+28. **Where the settings of a far Tendy's own garden are kept.** Today
+    on its machine, where Home's gate and tool calls do not read them.
+    Lean, and what I build next: at Home, like every other garden's,
+    so what you choose through Home is what Home judges by. It flips
+    one test that pinned my earlier build, not a ruling of yours.
+    Blocks nothing; say if you want them kept on the Tendy's machine.
 
 ## Ruled on 15 November, to build
 
@@ -535,7 +555,10 @@ part built, `[ ]` is not started.
 - [x] Listeners for a far Tendy
 - [ ] The archive across machines: restore and forget a far Tendy
       (running)
-- [ ] The far daemon's leftover stores and Gardener
+- [x] What a far daemon builds that nothing reads, mapped
+- [ ] A far garden's settings kept at Home (decision 28)
+- [ ] The far daemon stops building the Home-only parts
+- [ ] The far daemon opens without a root Tendy
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire
 - [ ] The acceptance run on the Mac and the devbox
