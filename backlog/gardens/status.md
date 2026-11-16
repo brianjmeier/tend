@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 04:10. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 04:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -12,21 +12,22 @@ you". Step 3 is about half built. Step 4 has not started.
 - **Acceptance run: 7 of 8 scenarios pass** on the real daemon over a
   fake world. Scenario 3 waits on Home running a far Tendy's tool
   calls, which you ruled on 16 November and is being mapped.
-- **Tests:** 2,398 pass outside the app, 421 in the app and the view, 0
+- **Tests:** 2,407 pass outside the app, 421 in the app and the view, 0
   fail; the four checks are clean.
 - **Landed since the last update:** a Tendy writes a page onto its
   canvas and the page shows it, markdown or html, kept across a restart
   (walked on a real page against a throwaway daemon). Scenario 4 is
   rewritten around the reviewer's verdict and passes: Safety allows,
   refuses, or sends a call to its reviewer, and you are never asked.
-  A role's listeners run once per Tendy wearing the role, as that Tendy,
-  and it is told once when one fails.
-- **Running now:** one builder moves a tool's listeners from Home to
-  each Tendy whose role picks the tool, as you corrected; two more on
-  Home running every Tendy's tool calls (the link both ways, a second
-  daemon in the test harness). Next in line: taking
-  the dead ask out of the SDK and the daemon, then a Tendy proposing a
-  change to its own board.
+  Every listener is now one Tendy's own, like a monitor: a role's
+  listeners and the listeners of the tools its role picks run as that
+  Tendy, and it is told once when one fails. Nothing listens in Home's
+  name.
+- **Running now:** three builders. Two on Home running every Tendy's
+  tool calls (the link both ways, a second daemon in the test harness);
+  one taking the dead ask out of the SDK and the daemon. Next in line:
+  the far daemon passing a Tendy's calls to Home, then a Tendy
+  proposing a change to its own board.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -80,8 +81,7 @@ None stops the work in progress. Each has a lean I am building on.
   its own. So a tool's listener belongs to each Tendy whose role picks
   the tool. A listener works like a monitor: one Tendy's own, and a
   tool five Builders pick runs five times, each result to its own
-  Builder. Role listeners are being built now; tool listeners move to
-  their Tendies in the slice after.
+  Builder. Built.
 - **Home runs every Tendy's tool calls, wherever the Tendy runs** (you
   chose B on 16 November), and Home may be the daemon on the devbox.
   Mapped; two builders started (the link carries calls both ways; the
@@ -204,8 +204,8 @@ part built, `[ ]` is not started.
 - [ ] A renderer for structured views and their presses (nothing draws
       one yet)
 - [x] Role listeners, once per Tendy wearing the role
-- [~] A tool's listeners run for each Tendy whose role picks the tool,
-      not in Home (builder running)
+- [x] A tool's listeners run for each Tendy whose role picks the tool,
+      not in Home
 - [ ] `tend.handOff` (mapped; next)
 - [ ] The PR roles: Fixer and Reviewer (mapped; decisions 2 to 4)
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
