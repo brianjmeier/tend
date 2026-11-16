@@ -1,13 +1,15 @@
 import type { Answer, Json, Published as PublishedLine, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener, Published } from "../../../../packages/tend/src/declare"
 import { sourceName, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
-import type { MadeBy, Picked, Picks, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
-import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening } from "../../../../packages/tend/src/tend"
+import type { Isolate, MadeBy, Picked, Picks, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
+import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
+import type { ListenerSource } from "../../../../packages/tend/src/work"
 import { within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
+import { lookPart, writtenBy } from "../runtime/written"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
 
@@ -29,11 +31,13 @@ export type ListenersOptions = {
   readonly tell: (tendy: TendyId, words: string) => Promise<Answer>
   readonly touched: () => void
   readonly held: Diagnostics["held"]
+  readonly isolate: Isolate
 }
 
 export type Listeners = {
   published(): readonly PublishedLine[]
   reload(): void
+  changed(): void
   stop(): void
 }
 
@@ -53,16 +57,16 @@ type Read = { readonly kind: "read"; readonly value: Json } | { readonly kind: "
 
 type Refused = { readonly call: CallName; readonly why: string }
 
-const KINDS = ["roles", "tools", "picks"]
+const KINDS = ["roles", "tools", "picks", "written", "looks", "store"]
 
-const idOf = (from: From): string => (from.kind === "role" ? from.role : from.tool)
+const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.tool)
 
 export const listenerParts = (doc: Doc, tendy: TendyId): readonly PartKey[] => {
   const prefixes = KINDS.map((kind) => `${partKey(["listeners", kind, tendy])}/`)
   return doc.keys().filter((part) => prefixes.some((prefix) => part.startsWith(prefix)))
 }
 
-const listening = (entry: RosterEntry, from: From, listener: Listener): Listening => ({
+const listening = (entry: RosterEntry, from: Exclude<From, { readonly kind: "written" }>, listener: Listener): Listening => ({
   kind: "listener",
   key: `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`,
   named: `${idOf(from)}.${listener.id}`,
@@ -72,6 +76,33 @@ const listening = (entry: RosterEntry, from: From, listener: Listener): Listenin
   part: partKey(["listeners", `${from.kind}s`, entry.id, idOf(from), listener.id]),
   retired: from.kind === "tool" ? partKey(["listeners", from.tool, listener.id]) : null,
 })
+
+const isolated = async (isolate: Isolate, source: string, tend: Tend, args: readonly Json[]): Promise<Json> => {
+  const ran = await isolate.run(source, tend, args, TOOL_DEADLINE_MS)
+  if (ran.kind === "refused") throw new Error(ran.refusal.why)
+  return ran.value
+}
+
+const writing = (entry: RosterEntry, source: ListenerSource, isolate: Isolate): Listening => ({
+  kind: "listener",
+  key: `written:${entry.id}:${source.id}:${JSON.stringify([source.every, source.when, source.then])}`,
+  named: source.id,
+  looker: { kind: "tendy", entry, from: { kind: "written" } },
+  every: source.every,
+  listener: {
+    id: source.id,
+    every: source.every,
+    when: (tend) => isolated(isolate, source.when, tend, []),
+    then: async (tend, seen) => {
+      await isolated(isolate, source.then, tend, [seen as Json])
+      return { kind: "settled" }
+    },
+  },
+  part: lookPart(entry.id, source.id),
+  retired: null,
+})
+
+const writtenUnits = (doc: Doc, entries: readonly RosterEntry[], isolate: Isolate): readonly Listening[] => entries.flatMap((entry) => writtenBy(doc, entry.id).map((source) => writing(entry, source, isolate)))
 
 const supervising = (picker: RosterEntry, role: RoleId, listener: Listener): Listening => ({
   kind: "listener",
@@ -108,8 +139,11 @@ const lateWords = (named: string): Error => new Error(`${named} ran past its ${T
 const titleOf = (unit: Listening): string =>
   unit.looker.kind === "tendy" ? `${unit.named} looking as ${unit.looker.entry.name}` : `${unit.named} looking as ${unit.looker.role}, the supervisor ${unit.looker.picker.name} picked,`
 
-const toldWords = (from: From, named: string, what: string, error: unknown): string =>
-  from.kind === "tool" ? `The listener ${named} of the tool ${from.tool}, which your role picks, ${what}: ${wordsOf(error)}` : `Your role's listener ${named} ${what}: ${wordsOf(error)}`
+const toldWords = (from: From, named: string, what: string, error: unknown): string => {
+  if (from.kind === "tool") return `The listener ${named} of the tool ${from.tool}, which your role picks, ${what}: ${wordsOf(error)}`
+  if (from.kind === "written") return `Your listener ${named}, which you wrote with tendy.listen, ${what}: ${wordsOf(error)}`
+  return `Your role's listener ${named} ${what}: ${wordsOf(error)}`
+}
 
 const watched = (on: Opening, refusals: Refused[]): Opening => ({
   ...on,
@@ -124,7 +158,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, home, registry, lookup, picks, hands, writer, report, tell, touched, held } = options
+  const { world, home, registry, lookup, picks, hands, writer, report, tell, touched, held, isolate } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -268,7 +302,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (stopped) return
     const code = registry()
     const entries = lookup.now().entries
-    const next = [...wearingUnits(code, entries), ...supervisingUnits(code, entries, picks())]
+    const next = [...wearingUnits(code, entries), ...writtenUnits(writer.doc(), entries, isolate), ...supervisingUnits(code, entries, picks())]
     const keys = new Set(next.map((unit) => unit.key))
     const gone = [...units.values()].filter((unit): unit is Listening => unit.kind === "listener" && !keys.has(unit.key))
     const fresh = next.filter((unit) => !units.has(unit.key))
@@ -306,6 +340,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   return {
     published: () => [...values.values()].map((held) => held.line),
     reload: rebuild,
+    changed: follow,
     stop: () => {
       stopped = true
       life.abort()

@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
+import { ISOLATE_FLAG, type IsolateCommand } from "./isolate/index"
 import { existsSync } from "node:fs"
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -42,6 +43,7 @@ const NEXT_ROOT = resolve(import.meta.dir, "../../..")
 const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }
 const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
+const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "main.ts"), ISOLATE_FLAG] }
 const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" } }
 const folders: string[] = []
 const HOLDER = { pid: 1, words: "the compose test" }
@@ -102,7 +104,7 @@ const startedOn = async (world: World, code: string, build: (under: string) => B
   const under = await scratch()
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), can, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: build(under), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: build(under), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
 }
@@ -332,7 +334,7 @@ describe("the daemon's account of itself", () => {
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const watched = diagnosed(world).diagnostics
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: watched.report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: watched }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: watched.report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: watched }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { daemon: { under, socket: composed.socket, app, program, stop: () => runtime.dispose() } satisfies Daemon, watched }
   }
@@ -464,7 +466,7 @@ describe("where the daemon may run", () => {
       [`${home}/.config/tend/daemon`, `${support}/next`, `${elsewhere}/looks-fine/under`, "relative/folder"].map(async (under) => {
         const runtime = createDaemonRuntime()
         const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(realWorld()).diagnostics })
+        const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(realWorld()).diagnostics })
         await runtime.dispose()
         return composed.kind
       }),
@@ -476,7 +478,7 @@ describe("where the daemon may run", () => {
   const composedUnder = async (under: string): Promise<{ readonly composed: Composed; stop(): Promise<void> }> => {
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-    const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(realWorld()).diagnostics })
+    const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(realWorld()).diagnostics })
     return { composed, stop: () => runtime.dispose() }
   }
 
@@ -536,7 +538,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(STAND_IN, NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }
   }
@@ -633,7 +635,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const world = { ...helperStandIn(realWorld()), clock: manualClock(FAKE_START) }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(STAND_IN, NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: settings, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -769,7 +771,7 @@ const composedOn = async (code: string, reports: string[]) => {
   const world = { ...helperStandIn(realWorld()), clock }
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+  const composed = await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   return { under, clock, world, runtime, program, composed }
 }
 
@@ -1097,7 +1099,7 @@ const buildersAtHome = async (): Promise<Builders> => {
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
   const repo = fakeRepo()
   repo.serve(parseRemote(SHELF) as Remote)
-  const composed = await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+  const composed = await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   const opened = running(composed)
   const app = new TextDecoder().decode(await world.files.read(opened.credential))
   const daemon: Posted = { under, socket: opened.socket, app, program, code: "", clock, reports, stop: () => runtime.dispose() }
@@ -1302,7 +1304,7 @@ const composedWith = async (code: string, build: (under: string) => Build, repoO
   const runtime = createDaemonRuntime()
   const world = helperStandIn(realWorld())
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, runtime, program, helper: HELPER, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+  const composed = await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   return { runtime, composed, program }
 }
 
@@ -1590,7 +1592,10 @@ describe("a Tendy on another machine, started and worked with through Home", () 
   })
 })
 
-const partsOf = async (daemon: Daemon): Promise<readonly string[]> => Object.keys((JSON.parse(await readFile(join(daemon.under, "state/state.json"), "utf8")) as { readonly parts: Readonly<Record<string, string>> }).parts)
+const partsOf = async (daemon: Daemon): Promise<readonly string[]> => {
+  const document = await until(() => readFile(join(daemon.under, "state/state.json"), "utf8").catch(() => null), (read) => read !== null)
+  return Object.keys((JSON.parse(document ?? "{}") as { readonly parts: Readonly<Record<string, string>> }).parts)
+}
 
 const farBuilder = async (pair: Pair): Promise<{ readonly home: TendyId; readonly far: TendyId; readonly token: string }> => {
   const home = await homeOf(pair.home)
@@ -2433,7 +2438,7 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
   }
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: root, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: root, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { under, socket: composed.socket, app, program, remote, bare, root, stop: () => runtime.dispose() }
 }
@@ -2482,7 +2487,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     const under = await scratch()
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, realWorld())
-    const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/.hidden/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(realWorld()).diagnostics })
+    const composed = await compose({ world: realWorld(), runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/.hidden/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(realWorld()).diagnostics })
     await runtime.dispose()
     expect(composed).toEqual({ kind: "refused", why: `the worktree root ${JSON.stringify(`${under}/.hidden/worktrees`)} has a dot-folder segment, so ignore rules a repository writes for its own tree (.local/, .cache/) would match its worktrees' paths` })
     expect(await missing(`${under}/state`)).toBe(true)
@@ -2755,7 +2760,7 @@ const askingOn = async (code: string, under: string): Promise<Asking> => {
   const world = { ...helperStandIn(realWorld()), clock: manualClock(FAKE_START) }
   const runtime = createDaemonRuntime()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-  const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+  const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   const stop = () => runtime.dispose()
   return { under, socket: composed.socket, app, program, stop, restart: async () => { await stop(); return askingOn(code, under) } }
@@ -2901,7 +2906,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -2993,7 +2998,7 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -3112,7 +3117,7 @@ describe("the archive of ended Tendies, through the daemon's socket", () => {
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -3151,7 +3156,7 @@ describe("restoring and forgetting an ended Tendy, through the daemon's socket",
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -3226,7 +3231,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -3375,7 +3380,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }
   }
@@ -3457,7 +3462,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -3708,7 +3713,7 @@ export default defineRole({
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -3819,7 +3824,7 @@ export default defineRole({
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -3947,6 +3952,8 @@ export default defineRole({
     await writeFile(`${code}/roles/watcher.ts`, roleOf("watcher", ["mark.here", "board.page"], WATCH))
     await writeFile(`${code}/roles/breaker.ts`, roleOf("breaker", [], BREAK))
     await writeFile(`${code}/roles/drummer.ts`, roleOf("drummer", ["mark.here"], "[]"))
+    await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
+    await writeFile(`${code}/roles/lister.ts`, roleOf("lister", ["tendy.listen", "tendy.listeners"], "[]"))
     return code
   }
 
@@ -3968,7 +3975,7 @@ export default defineRole({
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const told: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
-    const composed = await compose({ world, runtime, program, helper: HELPER, build: build(homeUnder), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: fakeRepo(), worktrees: `${homeUnder}/worktrees`, holder: HOLDER, machine: told, under: homeUnder, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+    const composed = await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: build(homeUnder), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: fakeRepo(), worktrees: `${homeUnder}/worktrees`, holder: HOLDER, machine: told, under: homeUnder, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
     const home = await daemonOf({ runtime, composed, program }, homeUnder)
     await rpc(home, "settings.write", home.app, { tendy: await homeOf(home), id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
     await until(
@@ -4074,6 +4081,28 @@ export default defineRole({
     expect(pair.reports).toEqual([`the listener breaker.break looking as ${name} crashed: breaker.break crashed: the shelf is gone`, `the listener breaker.break looking as ${name} crashed: breaker.break crashed: the shelf is gone`])
   }, 30_000)
 
+  test("a lister on devbox writes a listener through devbox's daemon; Home keeps it and looks, and its then wakes the lister on devbox with a letter", async () => {
+    const clock = manualClock(FAKE_START)
+    const pair = await clockedPair(await farCode(), clock)
+    const lister = await startFar(pair, "lister")
+    const token = tendyToken(pair.far(), 0)
+    const LETTER = "Home looked for you."
+    const listener = { id: "wake", every: 60000, when: "async () => true", then: `async (tend) => tend.mail(tend.caller.who.tendy, ${JSON.stringify(LETTER)})` }
+    const added = (await rpc(pair.far(), "tools.call", token, { call: "tendy.listen", input: listener })).body
+    const listed = (await rpc(pair.far(), "tools.call", token, { call: "tendy.listeners", input: {} })).body
+    for (let step = 0; step < 150 && !pair.far().program.deliveries().some((one) => one.text.includes(LETTER)); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(10)
+    }
+    const told = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(LETTER)))
+    const parts = [await partsOf(pair.home), await partsOf(pair.far())].map((held) => held.filter((part) => part.startsWith(`listeners/written/${lister}`)))
+    await pair.stop()
+    expect([added, listed]).toEqual([done("listening", "wake") as unknown as Json, done("listeners", [listener]) as unknown as Json])
+    expect(told.filter((text) => text.includes(LETTER)).length).toBeGreaterThanOrEqual(1)
+    expect(parts).toEqual([[`listeners/written/${lister}/wake`], []])
+    expect(pair.reports).toEqual([])
+  }, 60_000)
+
   test("with the link cut, a watcher on devbox stays on Home's list and Home goes on looking; a breaker's failure that cannot be told is reported once by its name", async () => {
     const clock = manualClock(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
@@ -4112,6 +4141,121 @@ describe("work is not handed to a role, through the daemon's socket", () => {
     expect(handOff).toEqual(JSON.parse(JSON.stringify(nothing).replaceAll("tendy.nothing", "tendy.handOff")))
     expect(handOff).toEqual(refused("denied", "builder does not pick tendy.handOff") as unknown as Json)
   })
+})
+
+describe("a Builder writes a listener for itself, run in the real isolate, through the daemon's socket", () => {
+  const STEP_MS = 1_000
+  const MINUTE_MS = 60_000
+  const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners"]`
+  const WHEN = `async (tend) => {
+    const looks = ((await tend.store.get("looks")) ?? 0) + 1
+    await tend.store.put("looks", looks)
+    return looks >= 2 ? looks : null
+  }`
+  const THEN = `async (tend, looks) => tend.mail(tend.caller.who.tendy, "Looked " + looks + " times: time to merge the branch.")`
+  const LISTENER = { id: "ci-green", every: MINUTE_MS, when: WHEN, then: THEN }
+
+  const listeningCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, PICKS))
+    return code
+  }
+
+  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
+    const world = { ...helperStandIn(realWorld()), clock }
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
+  }
+
+  const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call, input })).body as unknown as Answer
+
+  const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
+
+  const steppedUntil = async <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => {
+    let seen = await look()
+    for (let step = 0; step < steps && !holds(seen); step += 1) {
+      clock.advance(STEP_MS)
+      await settleFor(10)
+      seen = await look()
+    }
+    return seen
+  }
+
+  const lastToken = (daemon: Daemon): string => tendyToken(daemon, daemon.program.launches().length - 1)
+
+  test("its when reads the Builder's store and its then mails the Builder, so a later look wakes it with a letter in its transcript; after a restart it is there and looks on; tendy.unlisten stops it", async () => {
+    const clock = manualClock(FAKE_START)
+    const code = await listeningCode()
+    const under = await scratch()
+    const first = await openedOn(code, under, clock)
+    const builder = await startUnder(first, "builder", await homeOf(first))
+    const token = tendyToken(first, 0)
+    const added = await tool(first, token, "tendy.listen", LISTENER)
+    const listed = await tool(first, token, "tendy.listeners", {})
+    const woken = await steppedUntil(clock, () => lettersTo(first, builder, "time to merge"), (seen) => seen.length >= 1, 3 * 60)
+    await first.stop()
+    const second = await openedOn(code, under, clock)
+    const after = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), (seen) => seen.length >= 2, 2 * 60)
+    const removed = await tool(second, lastToken(second), "tendy.unlisten", { id: "ci-green" })
+    const kept = (await lettersTo(second, builder, "time to merge")).length
+    const quiet = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), () => false, 3 * 60)
+    const listedAfter = await tool(second, lastToken(second), "tendy.listeners", {})
+    await second.stop()
+    expect([added, listed]).toEqual([done("listening", "ci-green"), done("listeners", [LISTENER])])
+    expect(woken).toHaveLength(1)
+    expect(woken[0]).toEndWith("Looked 2 times: time to merge the branch.")
+    expect(after[1]).toEndWith("Looked 3 times: time to merge the branch.")
+    expect([removed, quiet.length, listedAfter]).toEqual([done("unlistened", "ci-green"), kept, done("listeners", [])])
+  }, 60_000)
+
+  test("a Tendy that is ended and forgotten leaves no listener part behind", async () => {
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(await listeningCode(), await scratch(), clock)
+    const builder = await startUnder(daemon, "builder", await homeOf(daemon))
+    await tool(daemon, tendyToken(daemon, 0), "tendy.listen", LISTENER)
+    await steppedUntil(clock, () => lettersTo(daemon, builder, "time to merge"), (seen) => seen.length >= 1, 3 * 60)
+    const listenerParts = async (): Promise<readonly string[]> => (await partsOf(daemon)).filter((part) => part.startsWith("listeners/") && part.includes(builder)).sort()
+    const kept = [`listeners/looks/${builder}/ci-green`, `listeners/store/${builder}/looks`, `listeners/written/${builder}/ci-green`]
+    const before = await until(listenerParts, (seen) => kept.every((part) => seen.includes(part)))
+    const ended = await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done with it" })
+    const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy: builder })
+    const left = await until(listenerParts, (seen) => seen.length === 0)
+    await daemon.stop()
+    expect(before).toEqual(kept)
+    expect([kindOfBody(ended.body), kindOfBody(forgotten.body), left]).toEqual(["done", "done", []])
+  }, 60_000)
+
+  test("a call its role does not pick, made from the source, is refused as the Builder's, it is told once, and the listener goes on", async () => {
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(await listeningCode(), await scratch(), clock)
+    const builder = await startUnder(daemon, "builder", await homeOf(daemon))
+    const counting = { id: "counting", every: MINUTE_MS, when: "async () => true", then: `async (tend) => { const counted = await tend.call("shelf.count", {}); return tend.mail(tend.caller.who.tendy, "Counted: " + (counted.kind === "refused" ? counted.refusal.why : counted.kind)) }` }
+    await tool(daemon, tendyToken(daemon, 0), "tendy.listen", counting)
+    const counted = await steppedUntil(clock, () => lettersTo(daemon, builder, "Counted: "), (seen) => seen.length >= 2, 3 * 60)
+    const told = await until(() => lettersTo(daemon, builder, "which you wrote with tendy.listen"), (seen) => seen.length > 0)
+    await daemon.stop()
+    expect(counted.map((words) => words.slice(words.indexOf("Counted: ")))).toEqual(["Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count"])
+    expect(told).toEqual(["Mail from Tend:\n\nYour listener counting, which you wrote with tendy.listen, was refused shelf.count: builder does not pick shelf.count"])
+  }, 60_000)
+
+  test("with Safety picked over Home's garden after the listener was written, a call from the source that Safety's rules refuse is refused, and one they allow runs", async () => {
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(await listeningCode(), await scratch(), clock)
+    const home = await homeOf(daemon)
+    const builder = await startUnder(daemon, "builder", home)
+    const shelving = { id: "shelving", every: MINUTE_MS, when: "async () => true", then: `async (tend) => { const put = await tend.call("shelf.put", { item: "poison" }); const peeked = await tend.call("shelf.peek", {}); return tend.mail(tend.caller.who.tendy, "Shelved: " + (put.kind === "refused" ? put.refusal.why : put.kind) + " / " + peeked.kind) }` }
+    await tool(daemon, tendyToken(daemon, 0), "tendy.listen", shelving)
+    expect(kindOfBody((await rpc(daemon, "tendies.supervise", daemon.app, { tendy: home, supervisors: ["safety"] })).body)).toBe("done")
+    const shelved = await steppedUntil(clock, () => lettersTo(daemon, builder, "Shelved: "), (seen) => seen.length >= 1, 3 * 60)
+    await daemon.stop()
+    expect(shelved[0]?.slice(shelved[0].indexOf("Shelved: "))).toBe("Shelved: safety refused shelf.put: Safety keeps poison off the shelf. / done")
+  }, 60_000)
 })
 
 describe("the composed daemon carries the person's comments to a page's Tendy", () => {
@@ -4154,7 +4298,7 @@ export default defineTool({
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, stop: () => runtime.dispose() }
   }
@@ -4268,7 +4412,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const report = (what: string, error: unknown): void => {
       reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
     }
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return { under, socket: composed.socket, app, program, reports, stop: () => runtime.dispose() }
   }
@@ -4382,7 +4526,7 @@ const START_LINE = /^started in \d+ ms: the folder \d+ ms, the state document \d
 type Diagnosed = ReturnType<typeof diagnosed>
 
 const composedBy = async (world: World, runtime: DaemonRuntime, under: string, code: string, build: Build, watched: Diagnosed["diagnostics"]): Promise<Composed> =>
-  compose({ world, runtime, program: fakeProgram(ProgramName.spelled("stand-in"), NONE, world), helper: HELPER, build, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: watched })
+  compose({ world, runtime, program: fakeProgram(ProgramName.spelled("stand-in"), NONE, world), helper: HELPER, isolate: ISOLATE, build, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: watched })
 
 describe("the daemon's start, measured, through its socket", () => {
   test("stamps the start's phases in order and writes one line once the socket listens; a refused start writes none", async () => {
@@ -4473,7 +4617,7 @@ describe("the daemon's start, measured, through its socket", () => {
       told.push(signal)
       return fake.launch(plan, signal)
     } }
-    const composed = running(await compose({ world, runtime, program, helper: HELPER, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const daemon: Daemon = { under, socket: composed.socket, app: new TextDecoder().decode(await world.files.read(composed.credential)), program: fake, stop: () => runtime.dispose() }
     await startBuilder(daemon)
     await until(async () => told.length, (launched) => launched > 0)

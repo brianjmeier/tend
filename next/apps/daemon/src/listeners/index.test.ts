@@ -10,7 +10,7 @@ import { defineRole, defineTool, type ListenerDeclaration, type Role, type Super
 import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
 import { supervisorCaller, tendyCaller, type Caller, type GatedCall, type MadeBy, type Picks, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { openTend, TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
-import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
+import { fakeIsolate, fakeLookup, fakeRoster, type FakeIsolate, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { localMachine, type MachineId } from "../../../../packages/world/src/index"
 import gardener from "../../../../tests/acceptance/code/roles/gardener"
@@ -19,6 +19,7 @@ import type { Registry } from "../registry/index"
 import type { Safety } from "../gate/index"
 import { runtime, type Runtime } from "../runtime/index"
 import { partKey } from "../runtime/stores"
+import { lookPart, writtenPart } from "../runtime/written"
 import { roleBookOf } from "../runtime/ports"
 import { openWriter, type Writer } from "../state/index"
 import { listenerParts, listeners, type Listeners } from "./index"
@@ -111,6 +112,7 @@ type Daemon = {
   readonly roster: FakeRoster
   readonly calls: Runtime
   readonly schedule: Listeners
+  readonly isolate: FakeIsolate
   readonly writer: Writer
   readonly reports: string[]
   readonly told: Told[]
@@ -148,6 +150,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   const report = (what: string, error: unknown): void => {
     reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
   }
+  const isolate = fakeIsolate()
   const calls = runtime({
     world: fake.world,
     registry: () => code,
@@ -172,6 +175,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     propose: async () => refused("unreachable", "no board is changed in this test"),
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
     held: (_name, work) => work(),
+    listened: () => schedule.changed(),
   })
   const schedule = listeners({
     world: fake.world,
@@ -190,6 +194,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
       touches += 1
     },
     held: (_name, work) => work(),
+    isolate,
   })
   await settle()
   return {
@@ -197,6 +202,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     roster,
     calls,
     schedule,
+    isolate,
     writer: opened.writer,
     reports,
     told,
@@ -641,10 +647,12 @@ const storeOf = (d: Daemon, wearer: RosterEntry): Tend => openTend(d.calls.tendy
 
 const lookedBy = (w: Watch): readonly (TendyId | null)[] => w.looks.map((one) => one.tendy)
 
-const wornOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(d.writer.doc(), tendy)
+const STORED = `${partKey(["listeners", "store"])}/`
+
+const wornOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(d.writer.doc(), tendy).filter((part) => !part.startsWith(STORED))
 
 describe("a role's listeners, once for each Tendy here that wears the role", () => {
-  test("two wearers each look as themselves, made by the listener, one period after they were first seen, over the role's store in their own garden", async () => {
+  test("two wearers each look as themselves, made by the listener, one period after they were first seen, each over its own store", async () => {
     const w = watched()
     const d = await wearing(wornCode(w, [], []), [fern, moss, oak], YOLO)
     await stepped(d, MINUTE - STEP)
@@ -654,8 +662,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     expect(w.looks.find((one) => one.tendy === FERN)).toEqual({ tendy: FERN, caller: tendyCaller(fern), madeBy: { kind: "listener", listener: "note" as never }, at: FAKE_START + MINUTE })
     await stepped(d, MINUTE)
     expect(w.looks).toHaveLength(6)
-    expect(await storeOf(d, fern).store.get("looks")).toBe(4)
-    expect(await storeOf(d, oak).store.get("looks")).toBe(2)
+    expect(await Promise.all([fern, moss, oak].map((one) => storeOf(d, one).store.get("looks")))).toEqual([2, 2, 2])
     expect(d.reports).toEqual([])
     await d.stop()
   })
@@ -1109,6 +1116,209 @@ describe("a supervisor's listeners, once for each pick, on Home's daemon", () =>
     const d = await wearing(lookoutCode(l, []), [far, farLeaf], { safety: "yolo", picks: new Map([[FAR, [RoleId.spelled(LOOKOUT)]]]) })
     await stepped(d, MINUTE)
     expect(l.glances.map((one) => [one.caller, one.covered])).toEqual([[asLookout(FAR, LOOKOUT), [FAR, FAR_LEAF]]])
+    await d.stop()
+  })
+})
+
+describe("a listener a Tendy writes for itself", () => {
+  const WHEN = "async (tend) => tend.store.get('ci')"
+  const THEN = "async (tend, seen) => tend.store.put('seen', seen)"
+  const LISTENER = { id: "ci", every: MINUTE, when: WHEN, then: THEN }
+  const ONLY = "only a Tendy adds a listener, for itself: a tool and a role declare their own in listens"
+
+  type Ran = { readonly whens: { readonly who: TendyId | null; readonly madeBy: MadeBy; readonly at: number }[]; readonly thens: Json[] }
+
+  const ran = (): Ran => ({ whens: [], thens: [] })
+
+  const quietCode = (): Registry => registryOf([tally("v1", tallied(), "look")], [picking(GARDENER, []), picking(WATCHER, [])])
+
+  const own = (d: Daemon, wearer: RosterEntry): Tend => openTend(d.calls.tendyHand(wearer, { kind: "written" }, { kind: "caller" })).tend
+
+  const teach = (d: Daemon, r: Ran, when: string, answer: (tend: Tend) => Promise<Json>, then: (tend: Tend, seen: Json) => Promise<Json>): void => {
+    d.isolate.teach(when, async (tend) => {
+      r.whens.push({ who: tendyIn(tend), madeBy: tend.madeBy, at: tend.world.clock.now() })
+      return answer(tend)
+    })
+    d.isolate.teach(THEN, async (tend, [seen]) => {
+      r.thens.push(seen ?? null)
+      return then(tend, seen ?? null)
+    })
+  }
+
+  const storing = (d: Daemon, r: Ran): void =>
+    teach(
+      d,
+      r,
+      WHEN,
+      (tend) => tend.store.get("ci"),
+      async (tend, seen) => (await tend.store.put("seen", seen)).kind,
+    )
+
+  test("it looks one period after it was written, as its Tendy and made by the listener, and while when answers, then runs with that answer over the Tendy's own store", async () => {
+    const d = await wearing(quietCode(), [fern, moss], YOLO)
+    const r = ran()
+    storing(d, r)
+    await stepped(d, MINUTE / 2)
+    expect(await own(d, fern).listen(LISTENER)).toEqual(done("listening", "ci"))
+    expect(own(d, fern).listeners()).toEqual([{ ...LISTENER, id: LISTENER.id as never }])
+    await stepped(d, MINUTE - STEP)
+    expect(r.whens).toEqual([])
+    await stepped(d, STEP)
+    expect([r.whens, r.thens]).toEqual([[{ who: FERN, madeBy: { kind: "listener", listener: "ci" as never }, at: FAKE_START + MINUTE + MINUTE / 2 }], []])
+    await own(d, fern).store.put("ci", "green")
+    await stepped(d, 2 * MINUTE)
+    expect(r.thens).toEqual(["green", "green"])
+    expect([await own(d, fern).store.get("seen"), await own(d, moss).store.keys()]).toEqual(["green", []])
+    expect([d.told, d.reports]).toEqual([[], []])
+    await d.stop()
+  })
+
+  test("it is kept under its Tendy: after a stop and a start it looks on, on its old timing, and its source, look and store are the Tendy's parts", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([entry(HOME, GARDENER, null), fern])
+    const r = ran()
+    const first = await startOn(fake, roster, quietCode(), YOLO)
+    storing(first, r)
+    await own(first, fern).listen(LISTENER)
+    await own(first, fern).store.put("ci", "green")
+    await stepped(first, MINUTE + MINUTE / 2)
+    await first.stop()
+    fake.clock.advance(MINUTE / 4)
+    const second = await startOn(fake, roster, quietCode(), YOLO)
+    storing(second, r)
+    await stepped(second, MINUTE / 4 - STEP)
+    expect(r.whens).toHaveLength(1)
+    await stepped(second, STEP)
+    expect(r.whens.map((one) => one.at)).toEqual([FAKE_START + MINUTE, FAKE_START + 2 * MINUTE])
+    expect(listenerParts(second.writer.doc(), FERN)).toEqual(expect.arrayContaining([lookPart(FERN, "ci" as never), writtenPart(FERN, "ci" as never), partKey(["listeners", "store", FERN, "ci"]), partKey(["listeners", "store", FERN, "seen"])]))
+    expect(listenerParts(second.writer.doc(), FERN)).toHaveLength(4)
+    await second.stop()
+  })
+
+  test("it runs while its Tendy is on the list: ended, it stops and its look goes while its source stays; restored, it is first seen at the restore", async () => {
+    const d = await wearing(quietCode(), [fern], YOLO)
+    const r = ran()
+    storing(d, r)
+    await own(d, fern).listen(LISTENER)
+    await stepped(d, MINUTE)
+    d.roster.remove(FERN)
+    await settle()
+    await stepped(d, 2 * MINUTE)
+    expect([r.whens.length, wornOn(d, FERN)]).toEqual([1, [writtenPart(FERN, "ci" as never)]])
+    const restoredAt = d.fake.clock.now()
+    d.roster.put(fern)
+    await settle()
+    await stepped(d, MINUTE)
+    expect(r.whens.map((one) => one.at)).toEqual([FAKE_START + MINUTE, restoredAt + MINUTE])
+    await d.stop()
+  })
+
+  test("only its own Tendy holds it: another Tendy neither lists nor removes it, a tool's or a supervisor's hand adds none, and unlisten ends it and its parts", async () => {
+    const d = await wearing(quietCode(), [fern, moss], YOLO)
+    const r = ran()
+    storing(d, r)
+    await own(d, fern).listen(LISTENER)
+    const tool = openTend(d.calls.toolHand(HOME, "tally" as never, { kind: "caller" })).tend
+    const supervisor = openTend(d.calls.supervisorHand({ role: RoleId.spelled(WATCHER), by: FERN }, { kind: "caller" })).tend
+    expect(own(d, moss).listeners()).toEqual([])
+    expect(await own(d, moss).unlisten("ci")).toEqual(refused({ kind: "unknown", closest: [] }, "no listener of yours is called ci"))
+    expect([await tool.listen(LISTENER), await supervisor.listen(LISTENER), await tool.unlisten("ci")]).toEqual([refused("denied", ONLY), refused("denied", ONLY), refused("denied", ONLY)])
+    await stepped(d, MINUTE)
+    expect(await own(d, fern).unlisten("ci")).toEqual(done("unlistened", "ci"))
+    await stepped(d, 2 * MINUTE)
+    expect([r.whens.length, wornOn(d, FERN), own(d, fern).listeners(), d.fake.clock.pending()]).toEqual([1, [], [], []])
+    await d.stop()
+  })
+
+  test("written again under its id, it is replaced: the new source runs from then on, first seen at the change", async () => {
+    const d = await wearing(quietCode(), [fern], YOLO)
+    const r = ran()
+    const NEWER = "async (tend) => 'newer'"
+    storing(d, r)
+    teach(d, r, NEWER, async () => null, async () => null)
+    await own(d, fern).listen(LISTENER)
+    await stepped(d, MINUTE / 2)
+    const replacedAt = d.fake.clock.now()
+    expect(await own(d, fern).listen({ ...LISTENER, when: NEWER })).toEqual(done("listening", "ci"))
+    await stepped(d, MINUTE)
+    expect([r.whens.map((one) => one.at), own(d, fern).listeners().map((one) => one.when)]).toEqual([[replacedAt + MINUTE], [NEWER]])
+    await d.stop()
+  })
+
+  test("a Tendy holds at most 16, and every is at least a second: each refused in words that name the limit", async () => {
+    const d = await wearing(quietCode(), [fern], YOLO)
+    const fernOwn = own(d, fern)
+    const answers = await Promise.all(Array.from({ length: 17 }, (_, at) => fernOwn.listen({ ...LISTENER, id: `l-${String(at).padStart(2, "0")}` })))
+    const refusedOnes = answers.filter((answer) => answer.kind === "refused")
+    expect([answers.filter((answer) => answer.kind === "done").length, refusedOnes.length]).toEqual([16, 1])
+    expect(refusedOnes[0]?.kind === "refused" && refusedOnes[0].refusal.why).toMatch(/^a Tendy holds at most 16 listeners, and you hold 16: remove one with unlisten before you add l-\d\d$/)
+    expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 2 * MINUTE })).toEqual(done("listening", "l-00"))
+    expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 999 })).toEqual(refused("invalid", "l-00: every is at least 1000 ms, the shortest a listener may wait between looks, and this one is 999 ms"))
+    expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 1_000 })).toEqual(done("listening", "l-00"))
+    expect(fernOwn.listeners()).toHaveLength(16)
+    await d.stop()
+  })
+
+  test("a listener that fails tells its Tendy once, naming it as one it wrote, and again only after it has worked and fails again", async () => {
+    const d = await wearing(quietCode(), [fern], YOLO)
+    const r = ran()
+    let failing = true
+    teach(
+      d,
+      r,
+      WHEN,
+      async () => {
+        if (failing) throw new Error("the shelf is gone")
+        return null
+      },
+      async () => null,
+    )
+    await own(d, fern).listen(LISTENER)
+    await stepped(d, 3 * MINUTE)
+    expect(d.told).toEqual([{ tendy: FERN, words: "Your listener ci, which you wrote with tendy.listen, crashed: ci crashed while it looked: the source failed: the shelf is gone" }])
+    failing = false
+    await stepped(d, MINUTE)
+    failing = true
+    await stepped(d, MINUTE)
+    expect([d.told.length, r.whens.length]).toEqual([2, 5])
+    await d.stop()
+  })
+
+  test("a when that never answers is cut at its deadline and told; a then still running when the next look is due is not started twice", async () => {
+    const d = await wearing(quietCode(), [fern, moss], YOLO)
+    const r = ran()
+    const slow = gate()
+    const HANGS = "async () => new Promise(() => {})"
+    teach(d, r, HANGS, () => new Promise<Json>(() => {}), async () => null)
+    teach(d, r, WHEN, async () => true, async () => {
+      await slow.wait
+      return null
+    })
+    await own(d, fern).listen({ ...LISTENER, when: HANGS })
+    await own(d, moss).listen({ ...LISTENER, every: MINUTE / 2 })
+    await stepped(d, MINUTE + MINUTE / 6)
+    expect([r.whens.filter((one) => one.who === MOSS).length, r.thens.length]).toEqual([1, 1])
+    slow.open()
+    await stepped(d, MINUTE / 3)
+    expect(r.thens).toHaveLength(2)
+    await stepped(d, 2 * MINUTE)
+    expect(d.told.map((one) => [one.tendy, one.words])).toEqual([[FERN, `Your listener ci, which you wrote with tendy.listen, did not answer when it looked, so nothing ran: ci ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`]])
+    await d.stop()
+  })
+
+  test("a call its role does not pick, made from its source, is refused as the Tendy's own, the Tendy is told, and the listener goes on", async () => {
+    const d = await wearing(quietCode(), [fern], YOLO)
+    const r = ran()
+    const said: string[] = []
+    teach(d, r, WHEN, async () => true, async (tend) => {
+      const answer = await tend.call("tally.count", {})
+      said.push(answer.kind === "refused" ? answer.refusal.why : answer.kind)
+      return null
+    })
+    await own(d, fern).listen(LISTENER)
+    await stepped(d, 3 * MINUTE)
+    expect(said).toEqual(["watcher does not pick tally.count", "watcher does not pick tally.count", "watcher does not pick tally.count"])
+    expect(d.told).toEqual([{ tendy: FERN, words: "Your listener ci, which you wrote with tendy.listen, was refused tally.count: watcher does not pick tally.count" }])
     await d.stop()
   })
 })

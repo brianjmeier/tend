@@ -11,7 +11,7 @@ const unhex = (text: string): string => new TextDecoder().decode(Uint8Array.from
 
 const segment = (text: string): string => (SEGMENT.test(text) && !text.includes("..") && !text.startsWith("x.") ? text : `${ENCODED}${hex(text)}`)
 
-const unsegment = (text: string): string => (text.startsWith(ENCODED) ? unhex(text.slice(ENCODED.length)) : text)
+export const unsegment = (text: string): string => (text.startsWith(ENCODED) ? unhex(text.slice(ENCODED.length)) : text)
 
 export const partKey = (path: readonly string[]): PartKey => {
   const found = parsePartKey(path.map(segment).join("/"))

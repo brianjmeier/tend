@@ -37,6 +37,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   test("every call it picks is an action of a real tool", async () => {
     const code = await registry()
     expect(builder.tools.filter((call) => code.action(callOf(call)) === null)).toEqual([])
+    expect(["tendy.listen", "tendy.unlisten", "tendy.listeners"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
   })
 
   test("it is judged by what its garden picks, starts Builders as helpers, and draws a garden's board", () => {

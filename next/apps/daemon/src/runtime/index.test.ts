@@ -64,6 +64,7 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
       held.push(name)
       return work()
     },
+    listened: () => {},
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner, held }

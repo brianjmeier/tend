@@ -152,6 +152,11 @@ describe("its actions", () => {
 })
 
 describe("onlyReads", () => {
+  test("listen says what its source is handed and its limits, so an agent can write one from the words alone", () => {
+    const says = tendy.actions.listen.says
+    for (const word of ["async (tend) =>", "async (tend, seen) =>", "null or false", "call(name, input)", "mail(caller.who.tendy, body) to wake yourself", "store.get, put, remove and keys", "1000", "16"]) expect(says).toContain(word)
+  })
+
   test("only listeners and peers say they only read", () => {
     const reads = Object.entries(tendy.actions).filter(([, action]) => action.onlyReads).map(([name]) => name)
     expect(reads.sort()).toEqual(["listeners", "peers"])

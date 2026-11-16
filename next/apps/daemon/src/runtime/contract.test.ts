@@ -4,6 +4,7 @@ import { commentingDaemon, daemonBench, proposingDaemon } from "./test-support/b
 contract.calls(daemonBench)
 contract.stores(daemonBench)
 contract.listeners(daemonBench)
+contract.taughtListeners(daemonBench)
 contract.published(daemonBench)
 contract.supervisors(daemonBench)
 contract.supervisorListeners(daemonBench)

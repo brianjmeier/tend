@@ -3,7 +3,7 @@ import { InputShapeRefused, validateActionInput } from "../../../../packages/ten
 import { done, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Action } from "../../../../packages/tend/src/declare"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
-import { CallName, toolOf, type ToolId } from "../../../../packages/tend/src/ids"
+import { CallName, toolOf, type ListenerId, type ToolId } from "../../../../packages/tend/src/ids"
 import {
   coveredFor,
   getTendy,
@@ -36,11 +36,12 @@ import type { Diagnostics } from "../diagnostics/index"
 import { gate, type Check, type GateTurns, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
-import type { Writer } from "../state/index"
+import type { PartKey, Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
-import { briefRefusal } from "../../../../packages/tend/src/work"
+import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
+import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
 export type RuntimeOptions = {
   readonly world: World
@@ -66,9 +67,10 @@ export type RuntimeOptions = {
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
+  readonly listened: () => void
 }
 
-export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId }
+export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId } | { readonly kind: "written" }
 
 export type LiveCall = { readonly check: CheckId; readonly caller: Caller; readonly call: string; readonly since: At }
 
@@ -107,6 +109,8 @@ const NOT_ITS_TENDY = refused("denied", "a board is filled by its Tendy, in its 
 
 const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
 
+const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a tool and a role declare their own in listens"
+
 const noWorktree = (caller: Caller): Answer => refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`)
 
 const keptOf = (part: Json | null): Kept | null => {
@@ -116,7 +120,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held } = options
+  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -125,6 +129,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const toolStore = (tool: ToolId): Store => storeOver(writer, ["tools", tool])
   const roleStore = (garden: TendyId, role: RoleId): Store => storeOver(writer, ["roles", garden, role])
+  const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world, store, allowed })
   const supervisorHand = (picked: Picked, madeBy: MadeBy): Opening => opening(supervisorCaller(picked), madeBy, roleStore(picked.by, picked.role), [])
 
@@ -266,6 +271,31 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return refused("denied", unheardWords(roster, caller.role, to))
   }
 
+  const listen = async (caller: Caller, source: ListenerSource): Promise<Answer> => {
+    if (caller.kind !== "tendy") return refused("denied", ONLY_A_TENDY_LISTENS)
+    const tendy = caller.who.tendy
+    if (source.every < LOOKS_AT_LEAST_MS) return refused("invalid", `${source.id}: every is at least ${LOOKS_AT_LEAST_MS} ms, the shortest a listener may wait between looks, and this one is ${source.every} ms`)
+    let answer = done("listening", source.id)
+    await writer.commit((doc) => {
+      const own = writtenBy(doc, tendy)
+      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), null]])
+      answer = refused("invalid", `a Tendy holds at most ${LISTENERS_AT_MOST} listeners, and you hold ${own.length}: remove one with unlisten before you add ${source.id}`)
+      return new Map()
+    })
+    if (answer.kind === "done") listened()
+    return answer
+  }
+
+  const unlisten = async (caller: Caller, id: ListenerId): Promise<Answer> => {
+    if (caller.kind !== "tendy") return refused("denied", ONLY_A_TENDY_LISTENS)
+    const tendy = caller.who.tendy
+    const own = writtenBy(writer.doc(), tendy)
+    if (!own.some((one) => one.id === id)) return refused({ kind: "unknown", closest: closest(id, own.map((one) => one.id)) }, `no listener of yours is called ${id}`)
+    await writer.commit(() => new Map<PartKey, Json | null>([[writtenPart(tendy, id), null], [lookPart(tendy, id), null]]))
+    listened()
+    return done("unlistened", id)
+  }
+
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     start: async (tend, role, brief, place, once) => {
@@ -290,9 +320,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
     resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),
     threads: (tend) => (tend.caller.kind === "tendy" ? comments.threads(tend.caller.who.tendy) : []),
-    listen: async () => notWired("tend.listen"),
-    unlisten: async () => notWired("tend.unlisten"),
-    listeners: () => [],
+    listen: (tend, source) => listen(tend.caller, source),
+    unlisten: (tend, id) => unlisten(tend.caller, id),
+    listeners: (tend) => (tend.caller.kind === "tendy" ? writtenBy(writer.doc(), tend.caller.who.tendy) : []),
     push: async (tend, push) => (tend.caller.who.kind === "tendy" ? worktree.push(tend.caller.who.tendy, push, tend.signal) : noWorktree(tend.caller)),
     squash: async (tend, base, message) => (tend.caller.who.kind === "tendy" ? worktree.squash(tend.caller.who.tendy, base, message, tend.signal) : noWorktree(tend.caller)),
     step: (_tend, _name, work) => work(),
@@ -363,7 +393,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     dismiss: (check, by) => judged.dismiss(check, by),
     toolHand: (garden, tool, madeBy) => opening(toolCaller(garden), madeBy, toolStore(tool), []),
     supervisorHand,
-    tendyHand: (entry, from, madeBy) => opening(tendyCaller(entry), madeBy, from.kind === "role" ? roleStore(standsIn(entry), from.role) : toolStore(from.tool), []),
+    tendyHand: (entry, from, madeBy) => opening(tendyCaller(entry), madeBy, from.kind === "tool" ? toolStore(from.tool) : tendyStore(entry.id), []),
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))
       await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])

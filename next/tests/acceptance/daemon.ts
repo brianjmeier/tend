@@ -16,6 +16,7 @@ import type { Code, Daemon, Fakes, Harness } from "./harness"
 import { DRIVEN_MS, driven, PERSON } from "./steps"
 
 const HELPER = { command: "/acceptance/helper", args: [] }
+const ISOLATE = { program: "/acceptance/bun", args: ["/acceptance/daemon/main.ts", "--tend-isolate"] }
 const HOLDER = { pid: 1, words: "the acceptance run" }
 const HOME_FOLDER = "/home/person"
 const DATA_STREAM = "/v1/data/stream"
@@ -60,6 +61,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     runtime,
     program: fakes.program,
     helper: HELPER,
+    isolate: ISOLATE,
     build: filesBuild(world.files),
     report: () => {},
     repo: fakes.repo,

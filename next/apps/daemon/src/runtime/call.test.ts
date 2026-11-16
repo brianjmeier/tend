@@ -309,6 +309,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       threads: (tendy) => [{ id: ThreadId.spelled(`th-of-${tendy}`), tendy, page: PageId.spelled("notes"), on: { kind: "page" }, body: "Why?", at: "2026-01-05T09:00:00.000Z", replies: [], resolved: null, mark: null }],
     },
     held: (_name, work) => work(),
+    listened: () => {},
   })
   return {
     ...shared,

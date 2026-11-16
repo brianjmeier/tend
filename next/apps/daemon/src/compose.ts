@@ -15,6 +15,7 @@ import { answerOf, boards, catalogueOf, shownBoard, starterOf, type Place } from
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { draws } from "./draws/index"
+import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { loadCode, type Build } from "./loader/index"
 import { homeServes, toHome, type TendyCalls } from "./machines/calls"
@@ -58,6 +59,7 @@ export type Composition = {
   readonly runtime: DaemonRuntime
   readonly program: Program
   readonly helper: Helper
+  readonly isolate: IsolateCommand
   readonly build: Build
   readonly report: Report
   readonly repo: Repo
@@ -513,10 +515,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     comments: commenting,
     held: diagnostics.held,
+    listened: () => schedule?.changed(),
   })
   calls = running
   if (here.kind === "home") {
-    const looking = listeners({ world, home: roster.home, registry, lookup, picks: joinedPicks, hands: { tool: running.toolHand, tendy: running.tendyHand, supervisor: running.supervisorHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held })
+    const looking = listeners({ world, home: roster.home, registry, lookup, picks: joinedPicks, hands: { tool: running.toolHand, tendy: running.tendyHand, supervisor: running.supervisorHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate) })
     schedule = looking
     loaded.code.watch(() => looking.reload(), loading.signal)
   }

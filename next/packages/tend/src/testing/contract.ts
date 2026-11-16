@@ -189,10 +189,13 @@ export const stores = (make: MakeBench): void => {
       expect(await visitor.call("count.peek", {})).toEqual(done("count", 2))
     })
 
-    test("a role's store is shared by every Tendy wearing it, and no other role reads it", async () => {
+    test("a Tendy's store is its own: another Tendy wearing the same role does not read it, nor does one wearing another", async () => {
       const b = await bench()
-      await (await b.wear("holder")).store.put("plan", { step: 2 })
-      expect(await (await b.wear("holder")).store.get("plan")).toEqual({ step: 2 })
+      const holder = await b.wear("holder")
+      await holder.store.put("plan", { step: 2 })
+      expect(await holder.store.get("plan")).toEqual({ step: 2 })
+      expect(await (await b.tendOf(tendyOf(holder))).store.get("plan")).toEqual({ step: 2 })
+      expect(await (await b.wear("holder")).store.keys()).toEqual([])
       expect(await (await b.wear("visitor")).store.keys()).toEqual([])
     })
   })
@@ -272,7 +275,7 @@ export const listeners = (make: MakeBench): void => {
       expect((await b.advance(MINUTE)).map((look) => look.seen)).toEqual(["acting"])
     })
 
-    test("a role's listener runs once for each Tendy wearing the role, as that Tendy, over the role's store", async () => {
+    test("a role's listener runs once for each Tendy wearing the role, as that Tendy, over that Tendy's own store", async () => {
       const watch = role("watcher", [], {
         listens: [
           {
@@ -294,7 +297,7 @@ export const listeners = (make: MakeBench): void => {
       await b.acted()
       expect(looks.map((look) => look.for)).toEqual(expect.arrayContaining([first.caller.who, second.caller.who]))
       expect(looks).toHaveLength(2)
-      expect(await first.store.get("looks")).toBe(2)
+      expect([await first.store.get("looks"), await second.store.get("looks")]).toEqual([1, 1])
     })
 
     test("a then that throws has crashed, with its words, and the listener looks again on its next turn", async () => {
@@ -346,6 +349,33 @@ export const taughtListeners = (make: MakeBench): void => {
       expect(await b.advance(MINUTE)).toEqual([])
       expect(kindOf(await builder.unlisten("ci-green"))).toBe("unknown")
       expect(kindOf(await builder.listen({ id: "ci-green", every: 0, when, then }))).toBe("invalid")
+    })
+
+    test("a Tendy's listeners, the one it wrote and its role's, are handed that Tendy's store alone: two Tendies wearing one role keep apart what each remembers", async () => {
+      const keeper = role("keeper", [], {
+        listens: [
+          {
+            id: "count",
+            every: MINUTE,
+            when: async () => true,
+            then: async (tend: Tend) => {
+              await tend.store.update("looks", bump)
+              return settled
+            },
+          },
+        ],
+        supervises: [],
+      })
+      const b = await make([], [keeper])
+      const first = await b.wear("keeper")
+      const second = await b.wear("keeper")
+      const source = "async (tend) => (await tend.store.put('mine', tend.caller.who.tendy)).kind"
+      b.teach(source, async (tend) => (await tend.store.put("mine", tendyOf(tend))).kind)
+      expect(await first.listen({ id: "mark", every: MINUTE, when: source, then: source })).toEqual(done("listening", "mark"))
+      await b.advance(MINUTE)
+      await b.acted()
+      expect([await first.store.get("looks"), await second.store.get("looks")]).toEqual([1, 1])
+      expect([await first.store.get("mine"), await second.store.get("mine")]).toEqual([tendyOf(first), null])
     })
 
     test("a listener's source calls as its Tendy, so a call its role does not pick is refused", async () => {

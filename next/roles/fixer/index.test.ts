@@ -32,6 +32,9 @@ const PICKS = [
   "messages.withdraw",
   "tendy.start",
   "tendy.peers",
+  "tendy.listen",
+  "tendy.unlisten",
+  "tendy.listeners",
 ]
 
 const NOT_PICKED = [

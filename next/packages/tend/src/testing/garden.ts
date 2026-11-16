@@ -233,6 +233,7 @@ export const garden = (planted: Planted): Garden => {
   }
   const toolStore = (tool: ToolId): Store => storeOf(`tool:${tool}`)
   const roleStore = (role: RoleId): Store => storeOf(`role:${role}`)
+  const tendyStore = (tendy: TendyId): Store => storeOf(`tendy:${tendy}`)
   const calls = (): CallName[] => [...tools.values()].flatMap((tool) => Object.keys(tool.actions).map((action) => callName(tool.id, action as ActionName)))
   const actionAt = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
   const ownSources = (who: Hand): Listened[] => [...sources.values()].filter((source) => who.kind === "tendy" && source.by === who.tendy)
@@ -241,6 +242,7 @@ export const garden = (planted: Planted): Garden => {
   const forget = (tendy: TendyId): void => {
     picks.delete(tendy)
     since.delete(`tendy:${tendy}`)
+    stores.delete(`tendy:${tendy}`)
     dropKeys(sources, [`${tendy}:`])
     dropKeys(since, [`picked:${tendy}:`, `source:${tendy}:`])
     dropKeys(lastLook, [`role:${tendy}:`, `tool:${tendy}:`, `picked:${tendy}:`, `source:${tendy}:`])
@@ -512,7 +514,7 @@ export const garden = (planted: Planted): Garden => {
 
   const tendOf = (tendy: TendyId): Tend => {
     const entry = entryOf(tendy)
-    return openTend(opening(tendyCaller(entry), { kind: "caller" }, roleStore(entry.role), [])).tend
+    return openTend(opening(tendyCaller(entry), { kind: "caller" }, tendyStore(entry.id), [])).tend
   }
 
   const press = (garden: TendyId): Tend => {
@@ -542,7 +544,7 @@ export const garden = (planted: Planted): Garden => {
     const entry = getTendy(roster.roster(), source.by)
     if (entry === null) return null
     const { id, every, when, then } = source.listener
-    const on = opening(tendyCaller(entry), { kind: "listener", listener: id }, roleStore(entry.role), [])
+    const on = opening(tendyCaller(entry), { kind: "listener", listener: id }, tendyStore(entry.id), [])
     return {
       kind: "listener",
       key: `source:${key}`,
@@ -576,7 +578,7 @@ export const garden = (planted: Planted): Garden => {
     )
     const ofWearers = entries.flatMap((entry) =>
       (roles.get(entry.role)?.listens ?? []).map((listener) =>
-        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${entry.role}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, roleStore(entry.role), [])),
+        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${entry.role}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, tendyStore(entry.id), [])),
       ),
     )
     const ofPicked = entries.flatMap((entry) =>

@@ -8,8 +8,10 @@ import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
 import { defineRole, type Listener, type Role, type Tool } from "../../../../../packages/tend/src/declare"
-import { actionOf, toolOf } from "../../../../../packages/tend/src/ids"
-import { getTendy, supervisorCaller, tendyCaller, type Caller, type Picks, type RosterEntry } from "../../../../../packages/tend/src/ports"
+import { actionOf, ListenerId, toolOf } from "../../../../../packages/tend/src/ids"
+import { getTendy, supervisorCaller, tendyCaller, type Caller, type Isolate, type Picks, type RosterEntry } from "../../../../../packages/tend/src/ports"
+import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
+import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, Bench, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeProposingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
@@ -52,11 +54,7 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   }
 }
 
-const unbuilt = (what: string) => (): never => {
-  throw new Error(`${what} is not on the daemon's bench`)
-}
-
-type Seat = { readonly key: string; readonly every: number; readonly since: number; readonly listener: Listener; readonly for: Hand }
+type Seat = { readonly key: string; readonly every: number; readonly since: number; readonly listener: ListenerId; readonly for: Hand }
 
 type Glance = { readonly key: string; readonly at: number; readonly seen: Seen }
 
@@ -99,14 +97,36 @@ const watchedTool = (tool: Tool, w: Watching): Tool => ({ ...tool, listens: tool
 
 const watchedRole = (role: Role, w: Watching): Role => ({ ...role, listens: role.listens.map((listener) => observed(listener, w)) })
 
-const seatsOf = (registry: Registry, entries: readonly RosterEntry[], picks: Picks): readonly Omit<Seat, "since">[] =>
+type Seated = { readonly id: ListenerId; readonly every: number }
+
+const seatsOf = (registry: Registry, entries: readonly RosterEntry[], picks: Picks, written: (tendy: TendyId) => readonly Seated[]): readonly Omit<Seat, "since">[] =>
   entries.flatMap((entry) => {
     const role = registry.role(entry.role)
     const caller = tendyCaller(entry)
-    const worn = role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolOf))].flatMap((tool) => registry.tool(tool)?.listens ?? [])]
-    const picked = (picks.get(entry.id) ?? []).flatMap((id) => (registry.role(id)?.listens ?? []).map((listener) => ({ listener, caller: supervisorCaller({ role: id, by: entry.id }) })))
-    return [...worn.map((listener) => ({ listener, caller })), ...picked].map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener, for: one.caller.who }))
+    const worn: readonly Seated[] = role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolOf))].flatMap((tool) => registry.tool(tool)?.listens ?? [])]
+    const picked = (picks.get(entry.id) ?? []).flatMap((id) => (registry.role(id)?.listens ?? []).map((listener) => ({ listener: listener as Seated, caller: supervisorCaller({ role: id, by: entry.id }) })))
+    return [...[...worn, ...written(entry.id)].map((listener) => ({ listener, caller })), ...picked].map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener.id, for: one.caller.who }))
   })
+
+const watchedIsolate = (inner: FakeIsolate, w: Watching): Isolate => ({
+  run: async (source, tend, args, limitMs) => {
+    const listener = tend.madeBy.kind === "listener" ? tend.madeBy.listener : ListenerId.spelled("unmade")
+    if (args.length === 0) {
+      const at = w.now()
+      const ran = await inner.run(source, tend, args, limitMs)
+      const seen: Seen = ran.kind === "refused" ? "crashed" : ran.value === null || ran.value === false ? "nothing" : "acting"
+      w.glances.push({ key: seatKey(listener, tend.caller), at, seen })
+      return ran
+    }
+    const running = inner.run(source, tend, args, limitMs).then((ran) => {
+      w.acts.push({ listener, for: tend.caller.who, outcome: ran.kind === "refused" ? { kind: "crashed", words: `${listener} crashed: ${ran.refusal.why}` } : { kind: "settled" } })
+      return ran
+    })
+    w.thens.add(running)
+    void running.finally(() => w.thens.delete(running)).catch(() => undefined)
+    return running
+  },
+})
 
 const settle = async (): Promise<void> => {
   for (let flush = 0; flush < 200; flush += 1) await Promise.resolve()
@@ -133,6 +153,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const world = fake.world
   const machine = localMachine()
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
+  const taught = fakeIsolate()
   const registry = registryOf(tools.map((tool) => watchedTool(tool, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
@@ -210,6 +231,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     comments: commenting,
     held: (_name, work) => work(),
+    listened: () => looking.changed(),
   })
   const looking = listeners({
     world,
@@ -223,6 +245,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
     touched: changes.touch,
     held: (_name, work) => work(),
+    isolate: watchedIsolate(taught, w),
   })
   stops.push(async () => {
     looking.stop()
@@ -242,7 +265,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const seated = async (): Promise<void> => {
     await settle()
     const since = fake.clock.now()
-    seats = new Map(seatsOf(registry, roster.roster().entries, roster.picks()).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
+    seats = new Map(seatsOf(registry, roster.roster().entries, roster.picks(), (tendy) => writtenBy(writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
   }
   const looksIn = (from: number, to: number): readonly Looked[] =>
     [...seats.values()]
@@ -253,7 +276,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
           .filter((due) => due > from)
           .map((due) => {
             const glance = w.glances.find((one) => one.key === seat.key && one.at >= due && one.at < due + seat.every)
-            return { due, looked: { listener: seat.listener.id, for: seat.for, seen: glance === undefined ? "skipped" : glance.seen } satisfies Looked }
+            return { due, looked: { listener: seat.listener, for: seat.for, seen: glance === undefined ? "skipped" : glance.seen } satisfies Looked }
           })
       })
       .sort((a, b) => a.due - b.due)
@@ -297,7 +320,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
     published: (name): Json | null => looking.published().find((one) => one.name === name)?.value ?? null,
-    teach: unbuilt("teach"),
+    teach: taught.teach,
     asks: () => asks.open(),
     press: (call, input) => calls.press(roster.home, call, input, null),
     board: (tendy) => shownBoard(writer.doc(), tendy, starter(tendy)),
