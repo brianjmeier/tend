@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 17:59. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 18:52. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,11 +13,28 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 2,974 pass outside the app,
+- **Tests:** run on what is committed: 3,006 pass outside the app,
   three full runs in a row; 528 in the app, the view and the client
   (two tests went with the "done" state);
   the four checks clean.
 - **Landed since the last update:**
+  - The review loop, inside Tend, as the first workflow made only of
+    the pieces: a result, a start beside, mail and a role change. It
+    is the Builder role's own two listeners and a new Reviewer role;
+    nothing in the daemon knows of it. A Builder that leaves the
+    result "ready for review" gets one Reviewer started beside it,
+    told to read that result. The Reviewer leaves "approved" or
+    "changes wanted" and tells nobody; the Builder is sent the
+    findings once. A second round goes to the same Reviewer. On
+    "approved" the Builder becomes a Fixer, in the same conversation
+    and garden. A Reviewer that rests with no result is told to leave
+    one. Proven through the daemon's socket with the real roles,
+    across a restart, and with Safety reviewing.
+  - The Reviewer holds no call that writes to GitHub and none that
+    pushes.
+  - One call was missing and is added: a start made at most once for
+    a key, so a listener that starts a Tendy and looks again cannot
+    start two.
   - A Tendy leaves a result: a short label that code can branch on
     ("approved", "changes wanted"), its words, and when. A new one
     replaces the one before and nothing clears it. It is kept with the
@@ -236,12 +253,21 @@ built, and most of boot.
   The fourth changes how Safety is built on every machine. Nothing for
   a second machine or for Safety is built until the open questions
   below are answered.
-- **Running now:** a builder on the review loop inside Tend, written
-  as the Builder role's own two listeners with a new Reviewer role,
-  and nothing changed outside the roles. A Builder that leaves "ready
-  for review" gets a Reviewer started beside it, is sent the findings,
-  is reviewed again by the same Reviewer, and on approval becomes a
-  Fixer. It builds on the lean of question 1 below.
+- **Running now:** a builder on the Fixer's own listener: it reads
+  what the Fixer's pull request owes (a failing check, a review, a
+  thread waiting, a conflict) and wakes the Fixer once per new debt.
+  The pull request is the one the Tendy's own last result names.
+- **What the first workflow showed about the pieces** (none blocks,
+  each is a small addition if you want it):
+  - A listener cannot tell that a turn ended, only that a Tendy rests.
+    The loop waits for two looks in a row before it reminds a
+    Reviewer. A count of turns on each Tendy would replace that.
+  - Results are told apart by their time alone.
+  - A list shows a result's label and time; its words take a second
+    read.
+  - With Safety reviewing, every read a Tendy makes itself goes to
+    its reviewer, including reading a result. A role's own listeners
+    are not reviewed.
 - **Not proved anywhere real yet:** two machines (no devbox run is
   allowed yet), a real model behind the Safety reviewer, a write to a
   real pull request.
@@ -442,9 +468,9 @@ Also decided that day:
 
 Not built yet, from both sets of decisions:
 
-- The review loop built from these, with a Reviewer role (being
-  built). After it: the Fixer's listener on GitHub's checks, comments
-  and conflicts, and a review of someone else's pull request.
+- The Fixer's listener on GitHub's checks, comments and conflicts
+  (being built). After it: a review of someone else's pull request,
+  which posts only under a setting you turn on.
 - You naming a garden when you start it, and a Tendy proposing a name.
 
 ## Ruled on 15 November, to build
@@ -486,12 +512,18 @@ Not built yet, from both sets of decisions:
   machines yet.
 - You, a supervisor and a tool read any Tendy's result; only a Tendy
   leaves one.
-- The review loop being built, where I chose: the Builder asks for a
-  review by leaving the result "ready for review", not by Tend
-  watching GitHub; one Reviewer per Builder, kept across rounds;
-  after three rounds no more start by themselves and the Builder is
-  told; nobody is ended, the Reviewer rests until you end it; the
-  Reviewer has no call that writes to GitHub.
+- The review loop, where I chose: the Builder asks for a review by
+  leaving the result "ready for review", not by Tend watching GitHub;
+  one Reviewer per Builder, kept across rounds; after three rounds no
+  more start by themselves and the Builder is told; nobody is ended,
+  the Reviewer rests until you end it.
+- On approval the Builder is woken with the approval while still a
+  Builder, then becomes a Fixer, and reads that its role changed on
+  its next wake, not at once. Waking it only to say so costs a turn.
+- A Tendy's pull request is the one its last result names by its
+  link. Nothing else ties a Tendy to a pull request.
+- Unlike the old app, a self-review can run a second and third round,
+  and it does not include the simplify pass.
 - The code of a listener a Tendy writes reaches only `call`, mail to
   its own Tendy (to wake it) and its own store. Anything more it does
   through a tool its role picks, so it is judged.
@@ -673,15 +705,15 @@ part built, `[ ]` is not started.
 - [x] Role listeners, once per Tendy wearing the role
 - [x] A tool's listeners run for each Tendy whose role picks the tool,
       not in Home
-- [~] The PR roles: the Fixer role is built (no listener, nothing
-      starts it); the Reviewer is not built
+- [~] The PR roles: the Reviewer and the Fixer are built; the Fixer's
+      listener on its pull request is being built
 - [x] A Tendy starts another beside itself, in the garden it stands in
 - [x] A Tendy writes a listener for itself while it runs
 - [x] A listener or a Tendy changes that Tendy's own role
 - [x] A result a Tendy leaves and a listener reads
 - [x] A listener keeps what it knows per Tendy
 - [x] Handing work to a role and its waiting queue are out of core
-- [ ] The review loop built from messages, listeners, roles and results
+- [x] The review loop built from messages, listeners, roles and results
 - [ ] You name a garden when you start it; a Tendy proposes a name
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
