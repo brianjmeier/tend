@@ -59,7 +59,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -321,6 +321,20 @@ export const garden = (planted: Planted): Garden => {
     kept.ends.push({ tendy, why })
   }
 
+  const takeRoleNow = (tend: Tend, role: RoleId): Answer => {
+    const who = tend.caller.who
+    if (who.kind !== "tendy") return refused("denied", ROLE_TAKEN_BY_ITS_TENDY)
+    const entry = entryOf(who.tendy)
+    if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
+    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
+    if (role === entry.role) return done("role", role)
+    const can = [...roles.values()].filter((one) => one.id !== GARDENER && one.supervises.length === 0 && startersOf(roles.values(), one.id).length === 0).map((one) => one.id).sort()
+    if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, can) }, `no role is called ${role}: ${entry.name} can take ${can.join(", ")}`)
+    if (!can.includes(role)) return refused("denied", `${role} cannot be worn: ${entry.name} can take ${can.join(", ")}`)
+    roster.put({ ...entry, role })
+    return done("role", role)
+  }
+
   const withdrawNow = (tend: Tend, ask: AskId): Answer => {
     const raiser = openAsks.get(ask)
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
@@ -380,6 +394,7 @@ export const garden = (planted: Planted): Garden => {
       endNow(tendy, why)
       return done("ended", tendy)
     },
+    takeRole: async (tend, role) => takeRoleNow(tend, role),
     ask: async (tend, ask) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")

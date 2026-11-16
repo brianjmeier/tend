@@ -67,6 +67,7 @@ export type Tend = {
   start(role: string, brief: string, place: Place): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
+  takeRole(role: string): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -94,6 +95,7 @@ export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
   start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
+  takeRole(tend: Tend, role: RoleId): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -134,6 +136,8 @@ const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool woul
 const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own"
 
 const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
+
+export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy, for itself alone: the person changes a Tendy's role from the list, and a supervisor and a tool's own hand change none"
 
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
 
@@ -197,6 +201,7 @@ export const openTend = (opening: Opening): Opened => {
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null))),
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
+    takeRole: (role) => spelled(RoleId, role, (id) => host.takeRole(tend, id)),
     ask: (ask) =>
       notThePerson(PERSON_ASKS_NOBODY, () =>
         askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),

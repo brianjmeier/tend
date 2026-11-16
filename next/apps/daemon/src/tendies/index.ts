@@ -40,7 +40,8 @@ import { CredentialName, Effort, resumeToken, type Credential, type Route } from
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/declare"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
-import { supervisorsOver, tendiesNamed, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import type { ListenerId } from "../../../../packages/tend/src/ids"
+import { supervisorsOver, tendiesNamed, type MadeBy, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -93,7 +94,7 @@ export type Tendies = {
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
   rename(renaming: Renaming, by: Hand): Promise<Answer>
   startOver(tendy: TendyId, by: Hand): Promise<Answer>
-  takeRole(taking: RoleTaking, by: Hand): Promise<Answer>
+  takeRole(taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer>
   adopt(adopting: Adopting, by: Hand): Promise<Answer>
   told(tendy: TendyId): Promise<Telling>
   supervise(picking: Supervising): Promise<Answer>
@@ -273,7 +274,21 @@ const TEND: Hand = { kind: "tend" }
 
 const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
 
-export const roleChangedWords = (from: RoleId, to: RoleId): string => `The person changed your role from ${from} to ${to}. Your tools and skills are now the ${to}'s.`
+export type RoleChanger = { readonly kind: "person" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId }
+
+const changerWords = (changer: RoleChanger): string => {
+  if (changer.kind === "person") return "The person"
+  if (changer.kind === "itself") return "You"
+  return `Your listener ${changer.listener}`
+}
+
+export const roleChangedWords = (changer: RoleChanger, from: RoleId, to: RoleId): string => `${changerWords(changer)} changed your role from ${from} to ${to}. Your tools and skills are now the ${to}'s.`
+
+const changerOf = (tendy: TendyId, by: Hand, madeBy: MadeBy): RoleChanger | null => {
+  if (by.kind === "person") return { kind: "person" }
+  if (by.kind !== "tendy" || by.tendy !== tendy) return null
+  return madeBy.kind === "caller" ? { kind: "itself" } : { kind: "listener", listener: madeBy.listener }
+}
 
 const refusedWith = (kind: Parameters<typeof refusal>[0], why: string): Refused => ({ kind: "refused", refusal: refusal(kind, why) })
 
@@ -874,10 +889,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (resting) await left
   }
 
-  const takeRole = async (taking: RoleTaking, by: Hand): Promise<Answer> => {
+  const takeRole = async (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
     const entry = live(taking.tendy)
     if (!isLive(entry)) return entry
-    if (by.kind !== "person") return refused("denied", `${entry.name}'s role is changed by the person alone`)
+    const changer = changerOf(entry.id, by, madeBy)
+    if (changer === null) return refused("denied", `${entry.name}'s role is changed by the person or by ${entry.name} itself`)
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: change its role once it has started`)
@@ -896,7 +912,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${whyOf(error)})`)
     }
     if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on the ladder ${dropped}: the role ${taking.role} may not take it.`)
-    await conversations.notify(entry.id, roleChangedWords(entry.role, taking.role))
+    await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role))
     await retire(entry.id)
     return done("role", taking.role)
   }

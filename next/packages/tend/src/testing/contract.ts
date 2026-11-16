@@ -27,7 +27,7 @@ import {
 } from "../index"
 import { PageId, type GardenBoard, type Letter } from "../../../protocol/src/index"
 import { getTendy, peersOf } from "../ports"
-import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY } from "../tend"
+import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
 import type { Taught } from "./fakes"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
@@ -617,6 +617,69 @@ export const tendies = (make: MakeBench): void => {
       expect(kindOf(await (await b.wear("planner")).end(tendy, "not mine"))).toBe("denied")
       expect(await lead.end(tendy, "planned")).toEqual(done("ended", tendy))
       expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
+    })
+  })
+}
+
+export const roles = (make: MakeBench): void => {
+  describe("a Tendy takes a role for itself", () => {
+    const turning = tool(
+      "turn",
+      {
+        take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.takeRole(input.role) },
+        build: { says: "Builds.", input: {}, onlyReads: false, call: async () => done("built", true) },
+        fix: { says: "Fixes.", input: {}, onlyReads: false, call: async () => done("fixed", true) },
+      },
+      [],
+    )
+    const quiet = role("watcher", [], { listens: [], supervises: [] })
+    const bench = (watcher: Role): Bench | Promise<Bench> => make([turning], [plain("builder", ["turn.take", "turn.build"]), plain("fixer", ["turn.fix"]), plain("bystander", []), watcher])
+    const roleOf = (tend: Tend): RoleId | null => getTendy(tend.roster(), tendyOf(tend))?.role ?? null
+
+    test("a Tendy takes another role, and its next call is admitted by the new role's picks", async () => {
+      const builder = await wearOn(bench(quiet), "builder")
+      expect(await builder.call("turn.take", { role: "fixer" })).toEqual(done("role", "fixer"))
+      expect([roleOf(builder), await builder.call("turn.fix", {}), kindOf(await builder.call("turn.build", {})), kindOf(await builder.call("turn.take", { role: "builder" }))]).toEqual(["fixer" as RoleId, done("fixed", true), "denied", "denied"])
+    })
+
+    test("the role it wears answers done; the Gardener and a supervising role are denied, and one no role is called is unknown; the role stays", async () => {
+      const builder = await wearOn(bench(role("watcher", [], { listens: [], supervises: [allowReads] })), "builder")
+      const answers: Answer[] = []
+      for (const one of ["builder", "gardener", "watcher", "fixr"]) answers.push(await builder.call("turn.take", { role: one }))
+      expect([answers[0], ...answers.slice(1).map(kindOf), roleOf(builder)]).toEqual([done("role", "builder"), "denied", "denied", "unknown", "builder" as RoleId])
+    })
+
+    test("a role that does not pick the call is denied it, and its role stays", async () => {
+      const bystander = await wearOn(bench(quiet), "bystander")
+      expect([ownWords(await bystander.call("turn.take", { role: "fixer" })), roleOf(bystander)]).toEqual(["bystander does not pick turn.take", "bystander" as RoleId])
+    })
+
+    test("the person, a supervisor and a tool's own hand take no role: each is refused in words", async () => {
+      const answers: Answer[] = []
+      const taking: SupervisorDeclaration<unknown> = {
+        id: "take",
+        when: async () => true,
+        then: async (tend): Promise<Ruling> => {
+          answers.push(await tend.takeRole("fixer"))
+          return { kind: "allow", reason: "seen", words: null }
+        },
+      }
+      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, ended: async () => {} })
+      const b = await make([turning, own], [plain("builder", ["turn.take", "turn.build", "own.nothing"]), plain("fixer", ["turn.fix"]), role("watcher", [], { listens: [], supervises: [taking] })])
+      const builder = await b.wear("builder")
+      await b.supervise(tendyOf(builder), "watcher")
+      expect(await builder.call("turn.build", {})).toEqual(done("built", true))
+      await b.advance(MINUTE)
+      const pressed = await b.press("turn.take", { role: "fixer" })
+      expect([kindOf(pressed), ownWords(pressed), kindOf(answers[0]!), ownWords(answers[0]!), b.published("own.taken"), roleOf(builder)]).toEqual(["denied", ROLE_TAKEN_BY_ITS_TENDY, "denied", ROLE_TAKEN_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, "builder" as RoleId])
+    })
+
+    test("the supervisors over it hear the call: one that refuses it keeps the role", async () => {
+      const b = await bench(role("watcher", [], { listens: [], supervises: [heardBy("no-turning", [], { kind: "refuse", reason: "not today" })] }))
+      const builder = await b.wear("builder")
+      await b.supervise(tendyOf(builder), "watcher")
+      const answer = await builder.call("turn.take", { role: "fixer" })
+      expect([kindOf(answer), ownWords(answer), roleOf(builder)]).toEqual(["denied", "watcher refused turn.take: not today", "builder" as RoleId])
     })
   })
 }

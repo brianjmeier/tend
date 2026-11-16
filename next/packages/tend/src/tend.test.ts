@@ -25,6 +25,13 @@ describe("a start's place", () => {
 })
 
 describe("a Tend", () => {
+  test("takes a role for its caller alone: takeRole names a role and no Tendy", () => {
+    const another = (tend: Tend) =>
+      // @ts-expect-error
+      tend.takeRole("fixer", "t-other")
+    expect(typeof another).toBe("function")
+  })
+
   test("hands no work to a role: there is no handOff to call", () => {
     const handing = (tend: Tend) =>
       // @ts-expect-error

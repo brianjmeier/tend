@@ -504,6 +504,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
       return at.kind === "here" ? roster.end(tendy, by, why) : router.endAway(at.machine, tendy, by, why, unrouting.signal)
     },
+    takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
     told: toldCalls({ host: (tendy) => hostOf(tendy), here: roster, link: (to) => machines.link(to), clock: world.clock, signal: unrouting.signal }).told,
@@ -551,7 +552,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     "tendies.supervise": async (input) => answered(await roster.supervise(input)),
     "tendies.rename": async (input, by) => answered(await roster.rename(input, by)),
     "tendies.startOver": async (input, by) => answered(await roster.startOver(input.tendy, by)),
-    "tendies.takeRole": async (input, by) => answered(await roster.takeRole(input, by)),
+    "tendies.takeRole": async (input, by) => answered(await roster.takeRole(input, by, { kind: "caller" })),
     "tendies.adopt": async (input, by) => answered(await roster.adopt(input, by)),
     "tendies.hosting": async (input) => {
       const read = roster.hosting(input.tendy)

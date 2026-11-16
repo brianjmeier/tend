@@ -267,6 +267,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       ends.push(`${handWords(by)} ended ${tendy}: ${why}`)
       return done("ended", tendy)
     },
+    takeRole: async () => refused("unreachable", "no role is taken on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
     mail: async (from, to, body) => {
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)

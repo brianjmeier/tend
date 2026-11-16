@@ -8,6 +8,7 @@ import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
 import { defineRole, type Listener, type Role, type Tool } from "../../../../../packages/tend/src/declare"
+import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { actionOf, ListenerId, toolOf } from "../../../../../packages/tend/src/ids"
 import { getTendy, supervisorCaller, tendyCaller, type Caller, type Isolate, type Picks, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
@@ -47,7 +48,7 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.supervises.length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.id !== GARDENER && role.supervises.length === 0 && startersOf(roles, role.id).length === 0 })),
     tool: (id) => byTool.get(id) ?? null,
     action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
     listing: () => [],
@@ -110,7 +111,7 @@ const seatsOf = (registry: Registry, entries: readonly RosterEntry[], picks: Pic
 
 const watchedIsolate = (inner: FakeIsolate, w: Watching): Isolate => ({
   run: async (source, tend, args, limitMs) => {
-    const listener = tend.madeBy.kind === "listener" ? tend.madeBy.listener : ListenerId.spelled("unmade")
+    const listener = tend.madeBy.kind === "caller" ? ListenerId.spelled("unmade") : tend.madeBy.listener
     if (args.length === 0) {
       const at = w.now()
       const ran = await inner.run(source, tend, args, limitMs)
@@ -220,6 +221,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     report,
     start: (by, parent, role, brief, helping) => roster.start({ role, parent, brief, machine }, by, helping),
     end: (by, tendy, why) => roster.end(tendy, by, why),
+    takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     setting: () => null,
     mail: (from, to, body) => send(from, to, body, null),
     told: (tendy) => roster.told(tendy),
