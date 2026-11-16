@@ -111,6 +111,8 @@ export type Picks = ReadonlyMap<TendyId, readonly RoleId[]>
 
 export const seenBy = (roster: Roster, who: Hand): Roster => (who.kind === "tendy" ? { entries: roster.entries.filter((entry) => entry.helping === null || entry.id === who.tendy) } : roster)
 
+export const unheardWords = (roster: Roster, supervisor: RoleId, to: TendyId): string => `${supervisor} supervises ${getTendy(roster, to)?.name ?? to}, and a Tendy never hears from its supervisor`
+
 export const supervisorsOver = (roster: Roster, picks: Picks, tendy: TendyId): Picked[] => {
   const picked: Picked[] = []
   const seen = new Set<TendyId>()

@@ -177,7 +177,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.hand", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git, safetyRulesTool],
-    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek", "safety-rules.review"], [look]), helpers: [RoleId.spelled("fixer")] }],
+    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict"], []), { ...role("watch", ["shelf.peek", "safety-rules.review"], [look]), helpers: [RoleId.spelled("fixer")] }],
   }
 }
 
@@ -252,7 +252,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     start: async (by, parent, role, brief, helping) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)
-      roster.put(entry(id, role, parent, null, localMachine()))
+      roster.put({ ...entry(id, role, parent, null, localMachine()), helping })
       return done("started", id)
     },
     end: async (by, tendy, why) => {

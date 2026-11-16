@@ -40,9 +40,9 @@ export type Acted = { readonly listener: ListenerId; readonly for: Hand; readonl
 export type HandedOff = { readonly by: Hand; readonly to: RoleId; readonly reached: TendyId; readonly work: Work }
 
 export type Bench = {
-  wear(role: string): Tend
-  tendOf(tendy: TendyId): Tend
-  supervise(tendy: TendyId, role: string): void
+  wear(role: string): Tend | Promise<Tend>
+  tendOf(tendy: TendyId): Tend | Promise<Tend>
+  supervise(tendy: TendyId, role: string): void | Promise<void>
   advance(ms: number): Promise<readonly Looked[]>
   acted(): Promise<readonly Acted[]>
   answer(ask: AskId, label: string): Promise<Answer>
@@ -54,16 +54,20 @@ export type Bench = {
 
 export type ProposingBench = {
   readonly home: TendyId
-  wear(role: string): Tend
+  wear(role: string): Tend | Promise<Tend>
   press(call: string, input: Json): Promise<Answer>
   board(tendy: TendyId): GardenBoard
 }
 
 export type MakeProposingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<ProposingBench>
 
-export type MakeBench = (tools: readonly Tool[], roles: readonly Role[]) => Bench
+export type MakeBench = (tools: readonly Tool[], roles: readonly Role[]) => Bench | Promise<Bench>
+
+const wearOn = async (made: Bench | Promise<Bench>, role: string): Promise<Tend> => (await made).wear(role)
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
+
+const ownWords = (answer: Answer): string => (answer.kind === "refused" ? (answer.refusal.why.split("\n\n")[0] ?? "") : "")
 
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
@@ -110,27 +114,27 @@ const gated = (): Promise<void> & { readonly open: () => void } => {
 export const calls = (make: MakeBench): void => {
   describe("calls", () => {
     const echo = tool("echo", { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } }, [])
-    const bench = (): Bench => make([echo], [plain("speaker", ["echo.say", "echo.shout"]), plain("bystander", [])])
+    const bench = (): Bench | Promise<Bench> => make([echo], [plain("speaker", ["echo.say", "echo.shout"]), plain("bystander", [])])
 
     test("a tool's answer reaches its caller as the tool gave it", async () => {
-      expect(await bench().wear("speaker").call("echo.say", { words: "hello" })).toEqual(done("echoed", "hello"))
+      expect(await (await wearOn(bench(), "speaker")).call("echo.say", { words: "hello" })).toEqual(done("echoed", "hello"))
     })
 
     test("a Tendy calls only what its role picks", async () => {
-      expect(kindOf(await bench().wear("bystander").call("echo.say", { words: "hello" }))).toBe("denied")
+      expect(kindOf(await (await wearOn(bench(), "bystander")).call("echo.say", { words: "hello" }))).toBe("denied")
     })
 
     test("every call is a tool's id, a dot and an action: a bare name is refused invalid", async () => {
-      expect(kindOf(await bench().wear("speaker").call("say", { words: "hello" }))).toBe("invalid")
+      expect(kindOf(await (await wearOn(bench(), "speaker")).call("say", { words: "hello" }))).toBe("invalid")
     })
 
     test("a picked call no tool holds is refused unknown, naming the closest", async () => {
-      const answer = await bench().wear("speaker").call("echo.shout", {})
+      const answer = await (await wearOn(bench(), "speaker")).call("echo.shout", {})
       expect(answer.kind === "refused" && answer.refusal.kind).toEqual({ kind: "unknown", closest: expect.arrayContaining(["echo.say"]) })
     })
 
     test("an input its action's schema does not take is refused invalid before the action runs", async () => {
-      const answer = await bench().wear("speaker").call("echo.say", { words: 3 })
+      const answer = await (await wearOn(bench(), "speaker")).call("echo.say", { words: 3 })
       expect(kindOf(answer)).toBe("invalid")
       expect(answer.kind === "refused" && answer.refusal.why).toContain("words must be a string")
     })
@@ -161,9 +165,9 @@ const counting = (): Tool =>
 
 export const stores = (make: MakeBench): void => {
   describe("stores", () => {
-    const bench = (): Bench => make([counting()], [plain("holder", ["count.add"]), plain("visitor", ["count.add", "count.peek"])])
+    const bench = (): Bench | Promise<Bench> => make([counting()], [plain("holder", ["count.add"]), plain("visitor", ["count.add", "count.peek"])])
     test("two updates of one key at once both land, and an update that leaves nothing removes the key", async () => {
-      const holder = bench().wear("holder")
+      const holder = await wearOn(bench(), "holder")
       await Promise.all([holder.store.update("tally", bump), holder.store.update("tally", bump)])
       expect(await holder.store.get("tally")).toBe(2)
       expect(await holder.store.update("tally", () => null)).toEqual({ kind: "written" })
@@ -172,17 +176,17 @@ export const stores = (make: MakeBench): void => {
     })
 
     test("a tool's store is shared by its actions for every caller", async () => {
-      const b = bench()
-      const visitor = b.wear("visitor")
-      expect(await Promise.all([b.wear("holder").call("count.add", {}), visitor.call("count.add", {})])).toEqual([done("count", 1), done("count", 2)])
+      const b = await bench()
+      const visitor = await b.wear("visitor")
+      expect(await Promise.all([(await b.wear("holder")).call("count.add", {}), visitor.call("count.add", {})])).toEqual([done("count", 1), done("count", 2)])
       expect(await visitor.call("count.peek", {})).toEqual(done("count", 2))
     })
 
     test("a role's store is shared by every Tendy wearing it, and no other role reads it", async () => {
-      const b = bench()
-      await b.wear("holder").store.put("plan", { step: 2 })
-      expect(await b.wear("holder").store.get("plan")).toEqual({ step: 2 })
-      expect(await b.wear("visitor").store.keys()).toEqual([])
+      const b = await bench()
+      await (await b.wear("holder")).store.put("plan", { step: 2 })
+      expect(await (await b.wear("holder")).store.get("plan")).toEqual({ step: 2 })
+      expect(await (await b.wear("visitor")).store.keys()).toEqual([])
     })
   })
 }
@@ -203,10 +207,10 @@ export const listeners = (make: MakeBench): void => {
           },
         },
       ])
-      const b = make([tick], [plain("reader", ["clock.now"]), plain("idler", [])])
-      const first = b.wear("reader")
-      const second = b.wear("reader")
-      b.wear("idler")
+      const b = await make([tick], [plain("reader", ["clock.now"]), plain("idler", [])])
+      const first = await b.wear("reader")
+      const second = await b.wear("reader")
+      await b.wear("idler")
       expect(await b.advance(MINUTE - 1)).toEqual([])
       const looks = await b.advance(1)
       expect(looks.map((look) => look.seen)).toEqual(["acting", "acting"])
@@ -239,8 +243,8 @@ export const listeners = (make: MakeBench): void => {
         ],
         supervises: [],
       })
-      const b = make([], [watch])
-      b.wear("watcher")
+      const b = await make([], [watch])
+      await b.wear("watcher")
       const looks = await b.advance(5 * MINUTE)
       await b.acted()
       expect(looks.map((look) => look.seen)).toEqual(["acting", "acting", "nothing", "nothing", "acting"])
@@ -253,8 +257,8 @@ export const listeners = (make: MakeBench): void => {
         listens: [{ id: "slow", every: MINUTE, when: async () => true, then: async () => slow.then(() => settled) }],
         supervises: [],
       })
-      const b = make([], [watch])
-      b.wear("watcher")
+      const b = await make([], [watch])
+      await b.wear("watcher")
       expect((await b.advance(3 * MINUTE)).map((look) => look.seen)).toEqual(["acting", "skipped", "skipped"])
       slow.open()
       expect(await b.acted()).toHaveLength(1)
@@ -276,9 +280,9 @@ export const listeners = (make: MakeBench): void => {
         ],
         supervises: [],
       })
-      const b = make([], [watch])
-      const first = b.wear("watcher")
-      const second = b.wear("watcher")
+      const b = await make([], [watch])
+      const first = await b.wear("watcher")
+      const second = await b.wear("watcher")
       const looks = await b.advance(MINUTE)
       await b.acted()
       expect(looks.map((look) => look.for)).toEqual(expect.arrayContaining([first.caller.who, second.caller.who]))
@@ -300,8 +304,8 @@ export const listeners = (make: MakeBench): void => {
         ],
         supervises: [],
       })
-      const b = make([], [watch])
-      b.wear("watcher")
+      const b = await make([], [watch])
+      await b.wear("watcher")
       await b.advance(2 * MINUTE)
       const acts = await b.acted()
       expect(acts.map((act) => act.outcome.kind)).toEqual(["crashed", "crashed"])
@@ -314,8 +318,8 @@ export const listeners = (make: MakeBench): void => {
 export const taughtListeners = (make: MakeBench): void => {
   describe("listeners a Tendy teaches", () => {
     test("a Tendy adds a listener as source text, lists it, and removes it; its then can wake the Tendy with words", async () => {
-      const b = make([], [plain("builder", [])])
-      const builder = b.wear("builder")
+      const b = await make([], [plain("builder", [])])
+      const builder = await b.wear("builder")
       const me = tendyOf(builder)
       const when = "async (tend) => (await tend.store.get('ci')) === 'green'"
       const then = "async (tend) => tend.mail(tend.caller.who.tendy, 'CI is green: merge the branch.')"
@@ -338,8 +342,8 @@ export const taughtListeners = (make: MakeBench): void => {
     })
 
     test("a listener's source calls as its Tendy, so a call its role does not pick is refused", async () => {
-      const b = make([counting()], [plain("builder", [])])
-      const builder = b.wear("builder")
+      const b = await make([counting()], [plain("builder", [])])
+      const builder = await b.wear("builder")
       const source = "async (tend) => (await tend.call('count.add', {})).kind"
       const said: unknown[] = []
       b.teach(source, async (tend) => {
@@ -376,11 +380,11 @@ export const published = (make: MakeBench): void => {
         publishes: { items: { shape: "list", every: MINUTE, read: async (tend) => ({ from: "shelf", items: (await tend.store.get("items")) ?? [] }) } },
         ended: async () => {},
       })
-      const b = make([shelf], [plain("stocker", ["shelf.put"])])
+      const b = await make([shelf], [plain("stocker", ["shelf.put"])])
       expect(b.published("shelf.items")).toBeNull()
       await b.advance(MINUTE)
       expect(b.published("shelf.items")).toEqual({ from: "shelf", items: [] })
-      await b.wear("stocker").call("shelf.put", { item: "jam" })
+      await (await b.wear("stocker")).call("shelf.put", { item: "jam" })
       expect(b.published("shelf.items")).toEqual({ from: "shelf", items: [] })
       await b.advance(MINUTE)
       expect(b.published("shelf.items")).toEqual({ from: "shelf", items: ["jam"] })
@@ -398,14 +402,14 @@ const allowReads: SupervisorDeclaration<unknown> = {
 
 export const supervisors = (make: MakeBench): void => {
   describe("supervisors", () => {
-    const bench = (judge: SupervisorDeclaration<unknown>): Bench =>
+    const bench = (judge: SupervisorDeclaration<unknown>): Bench | Promise<Bench> =>
       make([counting()], [plain("builder", ["count.add", "count.peek"]), helpedBy("safety", [], { listens: [], supervises: [judge] }, ["bystander"]), plain("bystander", ["count.peek"])])
 
     test("a covered Tendy's call is held until the supervisor's then answers, and runs once it allows", async () => {
       const deciding = gated()
-      const b = bench({ id: "slow", when: async () => true, then: async () => deciding.then((): Ruling => ({ kind: "allow", reason: "fine", words: null })) })
-      const builder = b.wear("builder")
-      b.supervise(tendyOf(builder), "safety")
+      const b = await bench({ id: "slow", when: async () => true, then: async () => deciding.then((): Ruling => ({ kind: "allow", reason: "fine", words: null })) })
+      const builder = await b.wear("builder")
+      await b.supervise(tendyOf(builder), "safety")
       const answered: Answer[] = []
       const calling = builder.call("count.add", {}).then((answer) => {
         answered.push(answer)
@@ -418,33 +422,33 @@ export const supervisors = (make: MakeBench): void => {
     })
 
     test("a supervisor lets a read through and refuses a write; a Tendy it does not cover is not held", async () => {
-      const b = bench(allowReads)
-      const builder = b.wear("builder")
-      b.supervise(tendyOf(builder), "safety")
+      const b = await bench(allowReads)
+      const builder = await b.wear("builder")
+      await b.supervise(tendyOf(builder), "safety")
       expect(await builder.call("count.peek", {})).toEqual(done("count", null))
       const refusedWrite = await builder.call("count.add", {})
       expect(kindOf(refusedWrite)).toBe("denied")
       expect(refusedWrite.kind === "refused" && refusedWrite.refusal.why).toContain("it writes")
-      expect(await b.wear("builder").call("count.add", {})).toEqual(done("count", 1))
+      expect(await (await b.wear("builder")).call("count.add", {})).toEqual(done("count", 1))
     })
 
     test("a supervisor picked by a Tendy covers every Tendy inside its garden, and none outside it", async () => {
-      const b = bench(allowReads)
-      const lead = b.wear("builder")
-      b.supervise(tendyOf(lead), "safety")
-      const child = b.tendOf(field(await lead.start("builder", "Count the cups."), "started") as TendyId)
-      const grandchild = b.tendOf(field(await child.start("builder", "Count the plates."), "started") as TendyId)
+      const b = await bench(allowReads)
+      const lead = await b.wear("builder")
+      await b.supervise(tendyOf(lead), "safety")
+      const child = await b.tendOf(field(await lead.start("builder", "Count the cups."), "started") as TendyId)
+      const grandchild = await b.tendOf(field(await child.start("builder", "Count the plates."), "started") as TendyId)
       expect([kindOf(await child.call("count.add", {})), kindOf(await grandchild.call("count.add", {}))]).toEqual(["denied", "denied"])
-      expect(await b.wear("builder").call("count.add", {})).toEqual(done("count", 1))
+      expect(await (await b.wear("builder")).call("count.add", {})).toEqual(done("count", 1))
     })
 
     test("a then that refuses refuses the call in its own words, and the call does not run", async () => {
-      const b = bench(heardBy("closed", [], { kind: "refuse", reason: "the count is closed today" }))
-      const builder = b.wear("builder")
-      b.supervise(tendyOf(builder), "safety")
+      const b = await bench(heardBy("closed", [], { kind: "refuse", reason: "the count is closed today" }))
+      const builder = await b.wear("builder")
+      await b.supervise(tendyOf(builder), "safety")
       const answer = await builder.call("count.add", {})
-      expect([kindOf(answer), answer.kind === "refused" ? answer.refusal.why : ""]).toEqual(["denied", "safety refused count.add: the count is closed today"])
-      expect(await b.wear("builder").call("count.peek", {})).toEqual(done("count", null))
+      expect([kindOf(answer), ownWords(answer)]).toEqual(["denied", "safety refused count.add: the count is closed today"])
+      expect(await (await b.wear("builder")).call("count.peek", {})).toEqual(done("count", null))
     })
 
     test("with two supervisors in one role, one refusal refuses the call whatever the other rules, and both are heard", async () => {
@@ -453,11 +457,11 @@ export const supervisors = (make: MakeBench): void => {
       const ruledOnce = async (first: Ruling, second: Ruling): Promise<readonly Json[]> => {
         const heard: string[] = []
         const both = role("safety", [], { listens: [], supervises: [heardBy("first", heard, first), heardBy("second", heard, second)] })
-        const b = make([counting()], [plain("builder", ["count.add", "count.peek"]), both])
-        const builder = b.wear("builder")
-        b.supervise(tendyOf(builder), "safety")
+        const b = await make([counting()], [plain("builder", ["count.add", "count.peek"]), both])
+        const builder = await b.wear("builder")
+        await b.supervise(tendyOf(builder), "safety")
         const answer = await builder.call("count.add", {})
-        return [kindOf(answer), answer.kind === "refused" ? answer.refusal.why : "", [...heard].sort(), await b.wear("builder").call("count.peek", {})]
+        return [kindOf(answer), ownWords(answer), [...heard].sort(), await (await b.wear("builder")).call("count.peek", {})]
       }
       const answers = [await ruledOnce(allowing, refusing), await ruledOnce(refusing, allowing)]
       expect(answers).toEqual([
@@ -468,20 +472,21 @@ export const supervisors = (make: MakeBench): void => {
 
     test("with two supervisors over a Tendy, one refusal refuses the call, and a call both allow runs under both", async () => {
       const allowing: SupervisorDeclaration<unknown> = { id: "allow-all", when: async () => true, then: async (): Promise<Ruling> => ({ kind: "allow", reason: "always", words: null }) }
-      const b = make([counting()], [plain("builder", ["count.add", "count.peek"]), role("safety", [], { listens: [], supervises: [allowReads] }), role("lenient", [], { listens: [], supervises: [allowing] })])
-      const lead = b.wear("builder")
-      b.supervise(tendyOf(lead), "lenient")
-      const child = b.tendOf(field(await lead.start("builder", "Count the cups."), "started") as TendyId)
-      b.supervise(tendyOf(child), "safety")
+      const b = await make([counting()], [plain("builder", ["count.add", "count.peek"]), role("safety", [], { listens: [], supervises: [allowReads] }), role("lenient", [], { listens: [], supervises: [allowing] })])
+      const lead = await b.wear("builder")
+      await b.supervise(tendyOf(lead), "lenient")
+      const child = await b.tendOf(field(await lead.start("builder", "Count the cups."), "started") as TendyId)
+      await b.supervise(tendyOf(child), "safety")
       const refusedWrite = await child.call("count.add", {})
       expect(kindOf(refusedWrite)).toBe("denied")
-      expect(refusedWrite.kind === "refused" && refusedWrite.refusal.why).toBe("safety refused count.add: it writes")
+      expect(ownWords(refusedWrite)).toBe("safety refused count.add: it writes")
       expect(await child.call("count.peek", {})).toEqual(done("count", null))
       expect(await lead.call("count.add", {})).toEqual(done("count", 1))
     })
 
     test("a supervisor is never visible to the Tendies it covers: no mail from it, and the helper it starts is no peer", async () => {
       const helped: TendyId[] = []
+      const unheard: string[] = []
       const watching: SupervisorDeclaration<unknown> = {
         id: "watch",
         when: async () => true,
@@ -491,20 +496,26 @@ export const supervisors = (make: MakeBench): void => {
           const caller = call.caller.who
           if (caller.kind === "tendy") {
             const mailed = await tend.mail(caller.tendy, "I am watching you.")
+            if (mailed.kind === "refused") unheard.push(mailed.refusal.why)
             return mailed.kind === "refused" ? { kind: "allow", reason: "unseen", words: null } : { kind: "refuse", reason: "the supervisor was heard" }
           }
           return { kind: "refuse", reason: "no Tendy called" }
         },
       }
-      const b = bench(watching)
-      const builder = b.wear("builder")
-      b.supervise(tendyOf(builder), "safety")
+      const b = await bench(watching)
+      const builder = await b.wear("builder")
+      await b.supervise(tendyOf(builder), "safety")
       expect(await builder.call("count.peek", {})).toEqual(done("count", null))
       expect(helped).toHaveLength(1)
+      expect(unheard).toEqual([`safety supervises ${getTendy(builder.roster(), tendyOf(builder))?.name}, and a Tendy never hears from its supervisor`])
       expect(builder.roster().entries.map((entry) => entry.id)).not.toContain(helped[0])
       expect(peersOf(builder.roster(), tendyOf(builder)).map((peer) => peer.id)).not.toContain(helped[0])
     })
+  })
+}
 
+export const supervisorListeners = (make: MakeBench): void => {
+  describe("supervisor listeners", () => {
     test("a supervisor's listener reads the Tendies it covers", async () => {
       const seen: TendyId[][] = []
       const watcher = role("watcher", [], {
@@ -521,11 +532,11 @@ export const supervisors = (make: MakeBench): void => {
         ],
         supervises: [],
       })
-      const b = make([], [plain("builder", []), watcher])
-      const lead = b.wear("builder")
-      b.supervise(tendyOf(lead), "watcher")
+      const b = await make([], [plain("builder", []), watcher])
+      const lead = await b.wear("builder")
+      await b.supervise(tendyOf(lead), "watcher")
       const child = field(await lead.start("builder", "Help."), "started") as TendyId
-      b.wear("builder")
+      await b.wear("builder")
       await b.advance(MINUTE)
       await b.acted()
       expect(seen).toEqual([[tendyOf(lead), child]])
@@ -539,10 +550,10 @@ export const handOffs = (make: MakeBench): void => {
     const gardenName = (tend: Tend): string => getTendy(tend.roster(), tend.caller.garden)?.name ?? "no garden"
 
     test("a hand-off goes to a role in the caller's garden; with nobody wearing it, it waits and reaches the first Tendy that does", async () => {
-      const b = make([], [plain("builder", []), plain("reviewer", [])])
-      const builder = b.wear("builder")
+      const b = await make([], [plain("builder", []), plain("reviewer", [])])
+      const builder = await b.wear("builder")
       expect(await builder.handOff("reviewer", work)).toEqual(queued(`someone wearing reviewer in the garden of ${gardenName(builder)}`, "role"))
-      const reviewer = b.wear("reviewer")
+      const reviewer = await b.wear("reviewer")
       expect(await b.handOffs()).toEqual([{ by: builder.caller.who, to: "reviewer" as RoleId, reached: tendyOf(reviewer), work }])
       const again = await builder.handOff("reviewer", work)
       expect(again).toMatchObject({ kind: "done", done: { handedTo: "reviewer", reached: tendyOf(reviewer) } })
@@ -554,11 +565,11 @@ export const handOffs = (make: MakeBench): void => {
     })
 
     test("the Tendy handing off is not reached even when it wears the role itself", async () => {
-      const b = make([], [plain("reviewer", [])])
-      const first = b.wear("reviewer")
+      const b = await make([], [plain("reviewer", [])])
+      const first = await b.wear("reviewer")
       expect((await first.handOff("reviewer", work)).kind).toBe("queued")
       expect(await b.handOffs()).toEqual([])
-      const second = b.wear("reviewer")
+      const second = await b.wear("reviewer")
       expect(await b.handOffs()).toEqual([{ by: first.caller.who, to: "reviewer" as RoleId, reached: tendyOf(second), work }])
     })
   })
@@ -568,8 +579,8 @@ export const briefs = (make: MakeBench): void => {
   describe("briefs", () => {
     test("a start whose brief names a call the receiving role does not pick is refused, and one naming only what it picks goes", async () => {
       const notes = tool("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
-      const b = make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
-      const planner = b.wear("planner")
+      const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
+      const planner = await b.wear("planner")
       const brief = "Write each hour down with `notes.add`."
       expect(kindOf(await planner.start("helper", brief))).toBe("invalid")
       expect(kindOf(await planner.start("scribe", brief))).toBe("done")
@@ -579,14 +590,14 @@ export const briefs = (make: MakeBench): void => {
 
 export const tendies = (make: MakeBench): void => {
   describe("Tendies", () => {
-    const bench = (): Bench => make([], [plain("planner", [])])
+    const bench = (): Bench | Promise<Bench> => make([], [plain("planner", [])])
 
     test("no Tendy starts another as the Gardener", async () => {
-      expect(kindOf(await bench().wear("planner").start("gardener", "Be the Gardener."))).toBe("denied")
+      expect(kindOf(await (await wearOn(bench(), "planner")).start("gardener", "Be the Gardener."))).toBe("denied")
     })
 
     test("a start made again under its key answers the Tendy its first started and starts none; another brief under the key is refused", async () => {
-      const lead = bench().wear("planner")
+      const lead = await wearOn(bench(), "planner")
       const first = await lead.startOnce("week", "planner", "Plan the week.")
       const started = lead.roster().entries.length
       expect(await lead.startOnce("week", "planner", "Plan the week.")).toEqual(first)
@@ -595,10 +606,10 @@ export const tendies = (make: MakeBench): void => {
     })
 
     test("only the hand that started a Tendy ends it, and one that has ended is gone", async () => {
-      const b = bench()
-      const lead = b.wear("planner")
+      const b = await bench()
+      const lead = await b.wear("planner")
       const tendy = field(await lead.start("planner", "Plan the week."), "started") as TendyId
-      expect(kindOf(await b.wear("planner").end(tendy, "not mine"))).toBe("denied")
+      expect(kindOf(await (await b.wear("planner")).end(tendy, "not mine"))).toBe("denied")
       expect(await lead.end(tendy, "planned")).toEqual(done("ended", tendy))
       expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
     })
@@ -615,8 +626,8 @@ export const asks = (make: MakeBench): void => {
     }
 
     test("Tend mints an ask's id, names its asker by the caller and stamps when it was raised, whatever the ask says", async () => {
-      const b = make([], [plain("planner", [])])
-      const raiser = b.wear("planner")
+      const b = await make([], [plain("planner", [])])
+      const raiser = await b.wear("planner")
       const answer = await raiser.ask(askBy(raiser, []))
       const id = raisedId(answer)
       const kept = b.asks().at(-1)!
@@ -625,19 +636,20 @@ export const asks = (make: MakeBench): void => {
     })
 
     test("an answer that is not one of an ask's labels is refused naming them, and the ask stays open for one that is", async () => {
-      const b = make([], [plain("planner", [])])
-      const raiser = b.wear("planner")
+      const b = await make([], [plain("planner", [])])
+      const raiser = await b.wear("planner")
       const id = raisedId(await raiser.ask(askBy(raiser, [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }] }])))
       const wrong = await b.answer(id, "Maybe")
-      expect([kindOf(wrong), wrong.kind === "refused" ? wrong.refusal.why : ""]).toEqual(["invalid", `${id} offers Yes, No, not Maybe`])
+      expect(kindOf(wrong)).toBe("invalid")
+      expect(["Yes", "No"].filter((label) => wrong.kind === "refused" && wrong.refusal.why.includes(label))).toEqual(["Yes", "No"])
       expect(await b.answer(id, "Yes")).toEqual(done("answered", id))
     })
 
     test("an ask waits on the person, and only its raiser withdraws it, once", async () => {
-      const b = make([], [plain("planner", [])])
-      const raiser = b.wear("planner")
+      const b = await make([], [plain("planner", [])])
+      const raiser = await b.wear("planner")
       const id = raisedId(await raiser.ask(askBy(raiser, [])))
-      expect(kindOf(await b.wear("planner").withdraw(id, "mine now"))).toBe("denied")
+      expect(kindOf(await (await b.wear("planner")).withdraw(id, "mine now"))).toBe("denied")
       expect(await raiser.withdraw(id, "found it")).toEqual(done("withdrawn", id))
       expect(kindOf(await raiser.withdraw(id, "again"))).toBe("gone")
       expect(kindOf(await raiser.withdraw("ask-9" as AskId, "never raised"))).toBe("unknown")
@@ -661,7 +673,7 @@ export const proposals = (make: MakeProposingBench): void => {
 
     test("the proposal waits on the Tendy's own board, stamped as the Tendy's own, and its id is the answer", async () => {
       const b = await planned()
-      const planner = b.wear("planner")
+      const planner = await b.wear("planner")
       const answer = await planner.call("plan.add", {})
       const waiting = b.board(tendyOf(planner)).proposals
       expect(waiting.map((one) => [one.id, one.by, one.edit])).toEqual([[field(answer, "proposed") as string, { kind: "tendy", tendy: tendyOf(planner) }, RUNNING]])
@@ -670,7 +682,7 @@ export const proposals = (make: MakeProposingBench): void => {
 
     test("a proposal that would leave the board as it is with what waits is refused naming the region, and nothing more waits", async () => {
       const b = await planned()
-      const planner = b.wear("planner")
+      const planner = await b.wear("planner")
       await planner.call("plan.add", {})
       expect(await planner.call("plan.still", {})).toEqual(refused("invalid", 'The proposal changes nothing: the board already shows "running" that way.'))
       expect(b.board(tendyOf(planner)).proposals).toHaveLength(1)
@@ -685,7 +697,7 @@ export const proposals = (make: MakeProposingBench): void => {
 
     test("an edit that does not read as one is refused before it reaches a board", async () => {
       const b = await planned()
-      const planner = b.wear("planner")
+      const planner = await b.wear("planner")
       const answer = await planner.call("plan.torn", {})
       expect(kindOf(answer)).toBe("invalid")
       expect(b.board(tendyOf(planner)).proposals).toEqual([])

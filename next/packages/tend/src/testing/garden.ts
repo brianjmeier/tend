@@ -41,6 +41,7 @@ import {
   standsIn,
   supervisorCaller,
   supervisorsOver,
+  unheardWords,
   tendyCaller,
   toolCaller,
   weigh,
@@ -419,7 +420,7 @@ export const garden = (planted: Planted): Garden => {
       if (refusing !== null) return { kind: "refused", refusal: refusing }
       const supervisor = supervisorOf(tend, to)
       const ownHelper = getTendy(roster.roster(), to)?.helping === supervisor
-      if (supervisor !== null && !ownHelper) return refused("denied", `${supervisor} supervises ${to}, and a Tendy never hears from its supervisor`)
+      if (supervisor !== null && !ownHelper) return refused("denied", unheardWords(roster.roster(), supervisor, to))
       kept.mails.push({ by: tend.caller.who, to, body })
       return done("mailed", to)
     },

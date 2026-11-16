@@ -9,11 +9,13 @@ import { CallName, toolOf, type ToolId } from "../../../../packages/tend/src/ids
 import {
   getTendy,
   personCaller,
+  seenBy,
   standsIn,
   supervisorCaller,
   supervisorsOver,
   tendyCaller,
   toolCaller,
+  unheardWords,
   weigh,
   type Admit,
   type Allowed,
@@ -33,7 +35,8 @@ import { gate, type Check, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Writer } from "../state/index"
-import type { Work } from "../../../../packages/tend/src/work"
+import { briefRefusal, type Work } from "../../../../packages/tend/src/work"
+import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 
 export type RuntimeOptions = {
@@ -268,11 +271,27 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return startOnce(["supervisor", garden, supervisor], TEND, garden, role, brief, once, supervisor)
   }
 
+  const briefed = (role: RoleId, brief: string): Answer | null => {
+    const code = registry()
+    const worn = code.role(role)
+    return worn === null ? null : briefRefusal(callsPicked(code), worn.tools, role, brief)
+  }
+
+  const unheard = (caller: Caller, to: TendyId): Answer | null => {
+    if (caller.kind !== "supervisor") return null
+    const roster = lookup.now()
+    if (getTendy(roster, to)?.helping === caller.role) return null
+    if (!supervisorsOver(roster, picks(), to).some((picked) => picked.role === caller.role)) return null
+    return refused("denied", unheardWords(roster, caller.role, to))
+  }
+
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     handOff: (tend, to, work) => handOff(tend.caller, to, work),
     start: async (tend, role, brief, once) => {
       const caller = tend.caller
+      const refusing = briefed(role, brief)
+      if (refusing !== null) return refusing
       if (caller.kind === "supervisor") return startHelper(caller.role, caller.garden, role, brief, once)
       if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, once, null)
       if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy, a supervisor or the person")
@@ -283,7 +302,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     ask: (tend, raised) => ask(tend.caller.who, raised),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
-    mail: (tend, to, body) => mail(tend.caller.who, to, body),
+    mail: async (tend, to, body) => unheard(tend.caller, to) ?? mail(tend.caller.who, to, body),
     draw: async (tend, region, view) => (tend.caller.kind === "tendy" ? draw(tend.caller.who.tendy, region, view) : NOT_ITS_TENDY),
     page: async (tend, region, id, body) => (tend.caller.kind === "tendy" ? page(tend.caller.who.tendy, region, id, body) : NOT_ITS_TENDY),
     propose: async (tend, edit) => (tend.caller.kind === "tendy" ? propose(tend.caller.who.tendy, edit) : refused("denied", PROPOSED_BY_ITS_TENDY)),
@@ -308,7 +327,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     },
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
-    roster: () => lookup.now(),
+    roster: (tend) => seenBy(lookup.now(), tend.caller.who),
     covered: () => [],
     told: (tendy) => told(tendy),
   }

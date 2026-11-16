@@ -1,6 +1,7 @@
 import { expandToJsonSchema } from "../../../../packages/tend/src/action-schema"
+import { callName, type ActionName, type CallName } from "../../../../packages/tend/src/ids"
 import { ambiguousTendy, findTendy, getTendy, type RoleBook, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
-import type { Registry } from "../registry/index"
+import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Pulse } from "../serve/pulse"
 
@@ -12,6 +13,9 @@ export const roleBookOf = (registry: Registry): RoleBook => ({
     return action === null ? null : expandToJsonSchema(action.input)
   },
 })
+
+export const callsPicked = (registry: Registry): readonly CallName[] =>
+  toolsPicked(registry).flatMap((id) => Object.keys(registry.tool(id)?.actions ?? {}).map((action) => callName(id, action as ActionName)))
 
 export const rosterLookup = (roster: () => Roster, ended: (ref: string) => boolean, changes: Pick<Pulse, "sequence" | "after">, report: Report): TendyLookup => ({
   find: (ref) => findTendy(roster(), ref),

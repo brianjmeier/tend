@@ -4,7 +4,6 @@ import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { refusal as refusalOf, refused } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
-import { callName, type ActionName, type CallName } from "../../../packages/tend/src/ids"
 import { getTendy, supervisorsOver, type Gated, type Picks, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installForHome, type System } from "../../../packages/world/src/install"
@@ -26,11 +25,11 @@ import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { openHere } from "./machines/take-over"
 import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
-import { toolsPicked, type Registry } from "./registry/index"
+import type { Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
-import { roleBookOf, rosterLookup } from "./runtime/ports"
+import { callsPicked, roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { procedure, reading, serve, type Read as Answered, type ReadError } from "./serve/index"
@@ -125,9 +124,6 @@ export const repositoryRefusal = (id: SettingId, value: Json | null): string | n
   if (typeof value === "string" && typeof parseRemote(value) === "string") return null
   return `${id} names the repository a Tendy's worktree is checked out from, and ${JSON.stringify(value)} is not a repository git can fetch`
 }
-
-const callsOf = (registry: Registry): readonly CallName[] =>
-  toolsPicked(registry).flatMap((id) => Object.keys(registry.tool(id)?.actions ?? {}).map((action) => callName(id, action as ActionName)))
 
 const callOf =
   (registry: () => Registry): ((programTool: string) => string) =>
@@ -319,7 +315,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     writer,
     lookup,
     roles: { role: (id) => registry().role(id), roles: () => registry().roles().map((info) => info.id) },
-    calls: () => callsOf(registry()),
+    calls: () => callsPicked(registry()),
     send: (from, to, body, key) => letters.send(from, to, body, key),
     report,
     life: unrouting.signal,
