@@ -960,6 +960,13 @@ export type HeldBoards = {
   readonly withBoard: (document: StateDocument, boardId: string, board: BoardRecord, aged: readonly BoardComment[]) => StateDocument
 }
 
+const withoutCommentHistory = <Holder extends { boardCommentHistory?: BoardCommentHistory }>(holder: Holder, boardId: string): Holder => {
+  if (holder.boardCommentHistory?.[boardId] === undefined) return holder
+  const { [boardId]: _gone, ...kept } = holder.boardCommentHistory
+  const { boardCommentHistory: _old, ...rest } = holder
+  return (Object.keys(kept).length === 0 ? rest : { ...rest, boardCommentHistory: kept }) as Holder
+}
+
 const withAged = (history: BoardCommentHistory | undefined, boardId: string, aged: readonly BoardComment[]): { boardCommentHistory?: BoardCommentHistory } =>
   aged.length === 0 ? {} : { boardCommentHistory: { ...history, [boardId]: [...(history?.[boardId] ?? []), ...aged] } }
 
@@ -1115,7 +1122,8 @@ export const createSessionBoards = (options: {
             artifacts,
           },
         )
-        const { boards: _old, ...rest } = station
+        const { boards: _old, ...standing } = station
+        const rest = boards?.[boardId] === undefined ? withoutCommentHistory(standing, boardId) : standing
         return {
           answer: paged,
           keeps: [],
@@ -1325,7 +1333,7 @@ export const createSessionBoards = (options: {
       if (ownClosed(run.archivedBoards, boardId) === undefined) {
         speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
       }
-      return withSessionRun(document, sessionId, withoutClosedBoard(run, boardId))
+      return withSessionRun(document, sessionId, withoutCommentHistory(withoutClosedBoard(run, boardId), boardId))
     })
   }
 

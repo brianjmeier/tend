@@ -17,6 +17,8 @@ R-696 (report 344). Brian's comment on the Lead's board was refused: "Comment no
 - If the open comments alone pass the budget, the comment still lands and the daemon log carries a warning.
 - `board.comments.list` with `resolved` or `all` reads the history first, oldest first, then the live comments.
 - The state document accepts `boardCommentHistory` on runs and stations; documents without it decode unchanged.
+- Past the budget, a reply from a session or station is refused (agents cannot grow the open comments without bound); the person's own reply lands, and resolving still works and ages the comment out.
+- A board's comment history goes with it: dropping a station board, or deleting a closed session board, removes its history, so a board made again under that id reads none of the old. Closing and restoring a session board keeps it.
 - A mark made through `board.patch` no longer ages comments itself (marks are drafts, which never move); the next comment write ages resolved ones out.
 
 Not in this slice: the keeper's follow-up, one "Clear resolved" press on a board that moves every resolved comment to history (Brian, 16 Nov). It is its own case.

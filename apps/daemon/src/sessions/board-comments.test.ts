@@ -616,6 +616,43 @@ describe("closing a board the person is commenting on", () => {
     expect(standing()).toBeUndefined()
     await world.writer.close()
   })
+
+  test("a board's comment history goes with it: a station board made again under its id, or a closed session board deleted, reads none of the old", async () => {
+    const world = await openWorld()
+    const notes = { station: "planner", board: "notes" }
+    const old: BoardComment = {
+      id: "bc-gone", target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: "from the old board",
+      state: "resolved", revision: 0, createdAt: "2026-09-23T09:00:00.000Z", sentAt: "2026-09-23T09:01:00.000Z", to: "sess-plan",
+      resolvedAt: "2026-09-23T09:02:00.000Z", resolvedBy: { session: "sess-plan" },
+    }
+    await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
+    await world.writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => station.id !== "planner" ? station : { ...station, boardCommentHistory: { notes: [old] } }),
+    }))
+    await world.writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) => candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation"
+          ? candidate
+          : { ...candidate, run: { ...candidate.run, boardCommentHistory: { review: [old] } } } as SessionRecord),
+      })),
+    }))
+    expect((await world.comments.list({ ...notes, state: "resolved" }, worker)).boards.notes!.comments).toHaveLength(1)
+    await world.boards.patch({ ...notes, ops: [{ op: "drop" }] }, worker)
+    await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
+    expect((await world.comments.list({ ...notes, state: "resolved" }, worker)).boards.notes!.comments).toEqual([])
+
+    await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, own)
+    await world.boards.patch({ ...review, ops: [{ op: "restore" }] }, own)
+    expect((await world.comments.list({ ...review, state: "resolved" }, own)).boards.review!.comments.map((comment) => comment.id)).toEqual(["bc-gone"])
+    await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, own)
+    await world.boards.deleteClosed({ session: "sess-plan", board: "review" }, person)
+    await world.boards.patch({ ...review, create: true, ops: [{ op: "add", shape: note }] }, own)
+    expect((await world.comments.list({ ...review, state: "resolved" }, own)).boards.review!.comments).toEqual([])
+    await world.writer.close()
+  })
 })
 
 describe("the bounds", () => {
@@ -687,6 +724,21 @@ describe("the bounds", () => {
     expect(world.board().comments!.at(-1)!.body).toBe("still lands")
     expect(world.warned).toHaveLength(1)
     expect(world.warned[0]).toMatch(/^The comments still open on the board "review" of The session "sess-plan" are \d+ bytes, past the 262144-byte budget; every one is kept\.$/)
+    await world.writer.close()
+  })
+
+  test("past the budget, a session's reply is refused, and the person's own reply still lands", async () => {
+    const world = await openWorld()
+    await seed(world, (board) => Array.from({ length: 220 }, (_, index) => openOne(board, index)))
+    const thread = { ...review, comment: "bc-open-0" }
+    expect(await refusal(world.comments.reply({ ...thread, body: "z".repeat(BOARD_COMMENT_MAX_CHARS) }, own))).toMatch(
+      /^The comments still open on the board "review" would be \d+ bytes, past their 262144-byte budget; resolve some before replying\.$/,
+    )
+    expect(world.board().comments!.find((comment) => comment.id === "bc-open-0")!.replies).toBeUndefined()
+    await world.comments.reply({ ...thread, body: "mine" }, person)
+    expect(world.board().comments!.find((comment) => comment.id === "bc-open-0")!.replies!.map((reply) => reply.body)).toEqual(["mine"])
+    await world.comments.resolve(thread, own)
+    expect(world.board().comments!.find((comment) => comment.id === "bc-open-0")).toBeUndefined()
     await world.writer.close()
   })
 

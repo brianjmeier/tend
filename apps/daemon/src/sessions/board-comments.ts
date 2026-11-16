@@ -69,11 +69,15 @@ const withComments = (
   comments: readonly BoardComment[],
   boardId: string,
   warn: Report,
+  overflow: "kept" | "refused",
 ): StateDocument => {
   const { comments: _standing, ...drawing } = board
   if (comments.length === 0) return held.withBoard(into, boardId, drawing, [])
   decodeBoardComments(comments, `The board "${boardId}" comments`, (detail) => speakably(`${detail}.`))
   const { live, aged, bytes } = ageBoardComments(comments)
+  if (bytes > BOARD_COMMENTS_MAX_BYTES && overflow === "refused") {
+    speakably(`The comments still open on the board "${boardId}" would be ${bytes} bytes, past their ${BOARD_COMMENTS_MAX_BYTES}-byte budget; resolve some before replying.`)
+  }
   if (bytes > BOARD_COMMENTS_MAX_BYTES) {
     warn(`The comments still open on the board "${boardId}" of ${held.name} are ${bytes} bytes, past the ${BOARD_COMMENTS_MAX_BYTES}-byte budget; every one is kept.`)
   }
@@ -207,7 +211,7 @@ export const createBoardComments = (options: {
         if (standing.state !== "draft") {
           speakably(`The comment "${rewriting}" was already sent; a sent comment is replied to, resolved or deleted — never rewritten.`)
         }
-        return withComments(held, document, board, replaceComment(board, { ...standing, body }), boardId, warn)
+        return withComments(held, document, board, replaceComment(board, { ...standing, body }), boardId, warn, "kept")
       }
       const aimed = target!
       const named = chosen === undefined ? undefined : board.comments?.find((comment) => comment.id === chosen)
@@ -216,7 +220,7 @@ export const createBoardComments = (options: {
           speakably(`The comment id "${chosen}" already names another comment on the board "${boardId}".`)
         }
         if (named.state !== "draft" || named.body === body) return undefined
-        return withComments(held, document, board, replaceComment(board, { ...named, body }), boardId, warn)
+        return withComments(held, document, board, replaceComment(board, { ...named, body }), boardId, warn, "kept")
       }
       if (!Number.isFinite(aimed.at.x) || !Number.isFinite(aimed.at.y)) {
         speakably("A comment's point must be finite board coordinates.")
@@ -258,7 +262,7 @@ export const createBoardComments = (options: {
         revision: board.revision,
         createdAt: instant(),
       }
-      return withComments(held, document, board, [...standing, comment], boardId, warn)
+      return withComments(held, document, board, [...standing, comment], boardId, warn, "kept")
     })
     return { comment: id }
   }
@@ -314,7 +318,7 @@ export const createBoardComments = (options: {
       sent = batch.map((comment) => comment.id)
       answering = holder.kind === "session" && answers.length > 0 ? { session: holder.sessionId, comments: answers.map((comment) => comment.id) } : undefined
       const flipped = (board.comments ?? []).map((comment): BoardComment => (sent.includes(comment.id) ? { ...comment, state: "sent", sentAt: at, to } : comment))
-      return withComments(held, next, board, flipped, boardId, warn)
+      return withComments(held, next, board, flipped, boardId, warn, "kept")
     })
     if (answering !== undefined) await options.answers?.take(answering.session, boardId, answering.comments)
     return { sent, kept: [] }
@@ -345,7 +349,7 @@ export const createBoardComments = (options: {
         ...comment,
         replies: [...replies, { author: authorOf(caller), body, at }],
       }
-      const drawn = withComments(held, document, board, replaceComment(board, next), boardId, warn)
+      const drawn = withComments(held, document, board, replaceComment(board, next), boardId, warn, isPerson(caller) ? "kept" : "refused")
       const to = comment.to
       if (!isPerson(caller) || to === undefined || findLive(document, to) === undefined) return drawn
       const message = commentReplyMessage({ owner: held.owner, boardId, board, comment, body })
@@ -372,7 +376,7 @@ export const createBoardComments = (options: {
       const next: BoardComment = resolved
         ? { ...open, state: "resolved", resolvedAt: instant(), resolvedBy: authorOf(caller) }
         : { ...open, state: "sent" }
-      return withComments(held, document, board, replaceComment(board, next), boardId, warn)
+      return withComments(held, document, board, replaceComment(board, next), boardId, warn, "kept")
     })
   }
 
@@ -387,7 +391,7 @@ export const createBoardComments = (options: {
       const board = boardIn(held, boardId)
       commentIn(board, boardId, id, caller)
       const kept = (board.comments ?? []).filter((comment) => comment.id !== id)
-      return withComments(held, document, board, kept, boardId, warn)
+      return withComments(held, document, board, kept, boardId, warn, "kept")
     })
   }
 
