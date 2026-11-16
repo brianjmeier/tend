@@ -12,7 +12,7 @@ const fake: MakeBench = (tools, roles): Bench => {
     published: g.published,
     teach: g.isolate.teach,
     asks: () => g.record().asks,
-    handOffs: () => g.record().handOffs,
+    handOffs: async () => g.record().handOffs,
   }
 }
 

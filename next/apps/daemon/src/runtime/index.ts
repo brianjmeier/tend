@@ -33,6 +33,7 @@ import { gate, type Check, type Safety } from "../gate/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Writer } from "../state/index"
+import type { Work } from "../../../../packages/tend/src/work"
 import { partKey, storeOver } from "./stores"
 
 export type RuntimeOptions = {
@@ -58,6 +59,7 @@ export type RuntimeOptions = {
   readonly draw: (tendy: TendyId, region: RegionId, view: View) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
+  readonly handOff: (caller: Caller, to: RoleId, work: Work) => Promise<Answer>
 }
 
 export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId }
@@ -113,7 +115,7 @@ const keptOf = (part: Json | null): Kept | null =>
   isRecord(part) && typeof part.tendy === "string" && typeof part.role === "string" && typeof part.brief === "string" ? { tendy: part.tendy as TendyId, role: part.role, brief: part.brief } : null
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose } = options
+  const { world, machine, registry, lookup, picks, admit, turns, safety, writer, repo, report, start, end, setting, mail, told, ask, withdraw, close, draw, page, propose, handOff } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -268,7 +270,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
-    handOff: async () => notWired("tend.handOff"),
+    handOff: (tend, to, work) => handOff(tend.caller, to, work),
     start: async (tend, role, brief, once) => {
       const caller = tend.caller
       if (caller.kind === "supervisor") return startHelper(caller.role, caller.garden, role, brief, once)

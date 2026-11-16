@@ -78,6 +78,7 @@ const proposing: MakeProposingBench = async (tools, roles) => {
     draw: unused,
     page: unused,
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
+    handOff: unused,
   })
   let worn = 0
   return {

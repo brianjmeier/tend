@@ -53,7 +53,7 @@ import {
   type RosterEntry,
 } from "../ports"
 import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Store, type Tend, type Written } from "../tend"
-import { briefNames, type ListenerSource, type Work } from "../work"
+import { briefRefusal, type ListenerSource, type Work } from "../work"
 import type { Acted, HandedOff, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { helperStartWords, notAHelperWords, startersOf } from "../helpers"
@@ -255,12 +255,7 @@ export const garden = (planted: Planted): Garden => {
     return found
   }
 
-  const briefFor = (to: RoleId, brief: string): Answer | null => {
-    const picked = roles.get(to)?.tools ?? []
-    const foreign = calls().filter((call) => !picked.includes(call) && briefNames(brief, call))
-    if (foreign.length === 0) return null
-    return refused("invalid", `the brief names ${foreign.map((call) => `\`${call}\``).join(", ")}, which ${to} does not pick`)
-  }
+  const briefFor = (to: RoleId, brief: string): Answer | null => briefRefusal(calls(), roles.get(to)?.tools ?? [], to, brief)
 
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world: fake.world, store, allowed })
 
@@ -389,7 +384,7 @@ export const garden = (planted: Planted): Garden => {
       const holder = wearerIn(roster.roster(), garden, to, tend.caller.who)
       if (holder === null) {
         pending.push({ by: tend.caller.who, garden, to, work })
-        return queued(`someone wearing ${to} in the garden of ${garden}`, "role")
+        return queued(`someone wearing ${to} in the garden of ${entryOf(garden).name}`, "role")
       }
       kept.handOffs.push({ by: tend.caller.who, to, reached: holder.id, work })
       return doneAll({ handedTo: to, reached: holder.id })

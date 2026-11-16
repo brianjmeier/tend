@@ -12,6 +12,7 @@ import { realWorld } from "../../../../packages/world/src/real"
 import { ANYTHING, LadderName, models, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
 import { runs, type Runs } from "../runs/index"
+import { handoffPart } from "../handoffs/index"
 import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
@@ -2093,6 +2094,19 @@ describe("the person forgets an ended Tendy", () => {
     const before = b.writer.doc().revision
     expect(kindOf(await b.roster.forget(tendy, PERSON))).toBe("done")
     expect([b.writer.doc().revision - before, b.writer.doc().part(left), b.writer.doc().part(leftTool), b.writer.doc().part(kept)]).toEqual([1, null, null, FAKE_START])
+    await b.stop()
+  })
+
+  test("the hand-offs waiting in an ended Tendy's garden go in the forget's one write, and another garden's stay", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.home)
+    const other = await builderUnder(b, b.roster.home)
+    await endedNow(b, tendy)
+    const waiting = (garden: string) => ({ garden, waiting: [] })
+    await b.writer.commit(() => new Map([[handoffPart(tendy), waiting(tendy)], [handoffPart(other), waiting(other)]]))
+    const before = b.writer.doc().revision
+    expect(kindOf(await b.roster.forget(tendy, PERSON))).toBe("done")
+    expect([b.writer.doc().revision - before, b.writer.doc().part(handoffPart(tendy)), b.writer.doc().part(handoffPart(other))]).toEqual([1, null, waiting(other)])
     await b.stop()
   })
 

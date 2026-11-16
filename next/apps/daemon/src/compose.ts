@@ -4,6 +4,7 @@ import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { refusal as refusalOf, refused } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
+import { callName, type ActionName, type CallName } from "../../../packages/tend/src/ids"
 import { getTendy, supervisorsOver, type Gated, type Picks, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installForHome, type System } from "../../../packages/world/src/install"
@@ -12,6 +13,7 @@ import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
 import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
 import { draws } from "./draws/index"
+import { handoffs, type Handoffs } from "./handoffs/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { loadCode, type Build } from "./loader/index"
 import { homeServes, toHome, type TendyCalls } from "./machines/calls"
@@ -24,7 +26,7 @@ import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { openHere } from "./machines/take-over"
 import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
-import type { Registry } from "./registry/index"
+import { toolsPicked, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
@@ -124,6 +126,9 @@ export const repositoryRefusal = (id: SettingId, value: Json | null): string | n
   return `${id} names the repository a Tendy's worktree is checked out from, and ${JSON.stringify(value)} is not a repository git can fetch`
 }
 
+const callsOf = (registry: Registry): readonly CallName[] =>
+  toolsPicked(registry).flatMap((id) => Object.keys(registry.tool(id)?.actions ?? {}).map((action) => callName(id, action as ActionName)))
+
 const callOf =
   (registry: () => Registry): ((programTool: string) => string) =>
   (programTool) => {
@@ -180,11 +185,13 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let asking: Asks | null = null
+  let handing: Handoffs | null = null
   let followed: Promise<void> = Promise.resolve()
   let carried: Promise<void> = Promise.resolve()
   const unrouting = new AbortController()
   runtime.scope("serve").own(async () => {
     unrouting.abort()
+    await handing?.look()
     await followed
     await carried
     schedule?.stop()
@@ -307,6 +314,17 @@ export const compose = async (composition: Composition): Promise<Composed> => {
     life: life.signal,
     report,
   })
+  const handed = handoffs({
+    world,
+    writer,
+    lookup,
+    roles: { role: (id) => registry().role(id), roles: () => registry().roles().map((info) => info.id) },
+    calls: () => callsOf(registry()),
+    send: (from, to, body, key) => letters.send(from, to, body, key),
+    report,
+    life: unrouting.signal,
+  })
+  handing = handed
   const askOpening = await openAsks({ world, writer, lookup, mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report, life: life.signal })
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
@@ -371,6 +389,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
       const far = away(tendy)
       return far === null ? answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })) : refused("unreachable", notBuiltAway(`proposing a change to ${far.name}'s board`, far))
     },
+    handOff: (caller, to, work) => handed.handOff(caller, to, work),
   })
   calls = running
   if (here.kind === "home") {

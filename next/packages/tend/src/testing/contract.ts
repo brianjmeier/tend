@@ -27,7 +27,7 @@ import {
   type Work,
 } from "../index"
 import type { GardenBoard } from "../../../protocol/src/index"
-import { peersOf } from "../ports"
+import { getTendy, peersOf } from "../ports"
 import { PROPOSED_BY_ITS_TENDY } from "../tend"
 import type { Taught } from "./fakes"
 
@@ -49,7 +49,7 @@ export type Bench = {
   published(name: string): Json | null
   teach(source: string, runs: Taught): void
   asks(): readonly Ask[]
-  handOffs(): readonly HandedOff[]
+  handOffs(): Promise<readonly HandedOff[]>
 }
 
 export type ProposingBench = {
@@ -535,16 +535,31 @@ export const supervisors = (make: MakeBench): void => {
 
 export const handOffs = (make: MakeBench): void => {
   describe("hand-offs", () => {
+    const work = { title: "Review the checkout", brief: "Read the change.", report: null }
+    const gardenName = (tend: Tend): string => getTendy(tend.roster(), tend.caller.garden)?.name ?? "no garden"
+
     test("a hand-off goes to a role in the caller's garden; with nobody wearing it, it waits and reaches the first Tendy that does", async () => {
       const b = make([], [plain("builder", []), plain("reviewer", [])])
       const builder = b.wear("builder")
-      const work = { title: "Review the checkout", brief: "Read the change.", report: null }
-      expect(await builder.handOff("reviewer", work)).toEqual(queued(`someone wearing reviewer in the garden of ${builder.caller.garden}`, "role"))
+      expect(await builder.handOff("reviewer", work)).toEqual(queued(`someone wearing reviewer in the garden of ${gardenName(builder)}`, "role"))
       const reviewer = b.wear("reviewer")
-      expect(b.handOffs()).toEqual([{ by: builder.caller.who, to: "reviewer" as RoleId, reached: tendyOf(reviewer), work }])
+      expect(await b.handOffs()).toEqual([{ by: builder.caller.who, to: "reviewer" as RoleId, reached: tendyOf(reviewer), work }])
       const again = await builder.handOff("reviewer", work)
       expect(again).toMatchObject({ kind: "done", done: { handedTo: "reviewer", reached: tendyOf(reviewer) } })
+      expect(await b.handOffs()).toEqual([
+        { by: builder.caller.who, to: "reviewer" as RoleId, reached: tendyOf(reviewer), work },
+        { by: builder.caller.who, to: "reviewer" as RoleId, reached: tendyOf(reviewer), work },
+      ])
       expect(kindOf(await builder.handOff("nobody", work))).toBe("unknown")
+    })
+
+    test("the Tendy handing off is not reached even when it wears the role itself", async () => {
+      const b = make([], [plain("reviewer", [])])
+      const first = b.wear("reviewer")
+      expect((await first.handOff("reviewer", work)).kind).toBe("queued")
+      expect(await b.handOffs()).toEqual([])
+      const second = b.wear("reviewer")
+      expect(await b.handOffs()).toEqual([{ by: first.caller.who, to: "reviewer" as RoleId, reached: tendyOf(second), work }])
     })
   })
 }

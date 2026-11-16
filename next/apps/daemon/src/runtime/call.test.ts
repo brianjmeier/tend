@@ -142,6 +142,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
       draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }) },
       propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
+      hand: { says: "Hands work to a role.", input: { to: "string" }, onlyReads: false, call: async (tend, input) => tend.handOff(input.to, { title: "Review the shelf", brief: "Read it.", report: null }) },
     },
     listens: [],
     publishes: {},
@@ -173,7 +174,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
   }
   const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
     defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.hand", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git, safetyRulesTool],
     roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold"], []), { ...role("watch", ["shelf.peek", "safety-rules.review"], [look]), helpers: [RoleId.spelled("fixer")] }],
@@ -287,6 +288,10 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     propose: async (tendy, edit) => {
       c.events.push(`propose ${tendy} ${edit.kind} ${edit.kind === "add" ? edit.region.id : edit.region}`)
       return done("proposed", "proposal-1")
+    },
+    handOff: async (caller, to, work) => {
+      c.events.push(`handOff ${caller.who.kind === "tendy" ? caller.who.tendy : caller.who.kind} ${to} ${work.title}`)
+      return done("handedTo", to)
     },
   })
   return {
@@ -859,6 +864,14 @@ describe("a Tendy proposes a change to its own board", () => {
     const words = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
     expect([pressed, tool, ...supervised]).toEqual([refused("denied", words), refused("denied", words), refused("denied", words)])
     expect(b.c.events.filter((one) => one.startsWith("propose"))).toEqual([])
+  })
+})
+
+describe("a Tendy hands work to a role", () => {
+  test("a tool action's hand-off reaches the runtime's hand-off with the Tendy as caller, the role and the work, and its answer comes back", async () => {
+    const b = await bench(asIs)
+    expect(await call(b, "probe.hand", { to: "fixer" })).toEqual(done("handedTo", "fixer"))
+    expect(b.c.events).toEqual([`handOff ${BUILDER} fixer Review the shelf`])
   })
 })
 

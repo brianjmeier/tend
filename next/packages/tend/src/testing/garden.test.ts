@@ -4,6 +4,7 @@ import { defineRole, defineTool, done, doneAll, json, queued, whole, type Answer
 import { fixtureRole, fixtureTool, garden } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
+import { getTendy } from "../ports"
 
 const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -289,8 +290,8 @@ describe("hand-offs", () => {
     const lead = g.wear("planner")
     const work = { title: "Lease a database", brief: "Use `databases.lease`.", report: null }
     const below = await startedBy(lead, "counter", "Count.")
-    expect(await lead.handOff("counter", work)).toEqual(queued(`someone wearing counter in the garden of ${g.home}`, "role"))
-    expect(await g.tendOf(below).handOff("counter", work)).toEqual(queued(`someone wearing counter in the garden of ${tendyOf(lead)}`, "role"))
+    expect(await lead.handOff("counter", work)).toEqual(queued("someone wearing counter in the garden of home", "role"))
+    expect(await g.tendOf(below).handOff("counter", work)).toEqual(queued(`someone wearing counter in the garden of ${getTendy(lead.roster(), tendyOf(lead))!.name}`, "role"))
     const holder = tendyOf(g.wear("counter"))
     expect(g.record().handOffs).toEqual([{ by: lead.caller.who, to: "counter" as never, reached: holder, work }])
     const handed = await lead.handOff("counter", work)
