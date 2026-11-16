@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 13:40. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 13:46. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -176,10 +176,36 @@ built, and most of boot.
 
 ## Decisions waiting on you
 
-The open questions on machines and reach are in my last message in the
-thread. One older one:
+Seven gaps I see in the machines model, put to you in the thread. They
+block the design of the one interface between Tendies, and so the
+rebuild of the second machine. They do not block the garden and
+workflow work on one machine. Then one older question.
 
-1. **Who opens a pull request for a Builder on another machine.** No
+1. **What a Tendy may do outside its own garden.** A Reviewer started
+   beside a Builder is not inside the Builder's garden, yet the
+   Builder's listener must read its result. Lean: a Tendy sees,
+   messages and reads the results of the Tendies in the garden it
+   stands in; it ends or reviews only inside its own.
+2. **Is reviewing general, or Safety's alone?** Lean: general. A lead's
+   tool may review the calls of the Tendies in its garden, under
+   Safety, and any refusal refuses.
+3. **Safety out of reach.** Safety on one machine reviews a Tendy's
+   call on another through the link. Lean: with the link down those
+   calls are refused in words; only "yolo" keeps that Tendy working.
+4. **Settings and secrets across machines.** Lean: a setting is read
+   up the chain of gardens through the same interface, so a secret
+   given at Home crosses the link when a tool needs it and is not
+   stored on the other machine.
+5. **Are daemons peers?** Today one daemon dials and only it may ask.
+   Lean: peers; either side reaches a Tendy on the other, and "Home on
+   the devbox" only means the root Tendy runs there.
+6. **A tool's memory.** Lean: it is its owner's, on its owner's
+   machine; two Builders with one tool keep two. Sharing is an
+   optimisation inside one daemon.
+7. **The machine you sit at is not a Tendy.** A tunnel opens where you
+   sit, but a Builder's tunnels tool runs where the Builder does. Lean:
+   your machine is one more thing reached through the same interface.
+8. **Who opens a pull request for a Builder on another machine.** No
    tool opens one today: a Builder runs `gh pr create` in its own
    shell, signed in on its machine. Lean: leave it so.
 
