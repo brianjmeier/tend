@@ -4576,6 +4576,8 @@ const GITHUB_GRAPHQL = "https://api.github.com/graphql"
 
 const PR_LINK = "https://github.com/acme/shelf/pull/7"
 
+const GITHUB_CHECK_RUNS = "https://api.github.com/repos/acme/shelf/commits/"
+
 const PR_HEAD = "a".repeat(40)
 
 type GitHubStandIn = { shown: Json; readonly asked: Json[] }
@@ -4584,7 +4586,9 @@ const githubStandIn = (world: World, github: GitHubStandIn): World => ({
   ...world,
   http: {
     send: async (request, signal) => {
-      if (request.url !== GITHUB_GRAPHQL) return world.http.send(request, signal)
+      if (request.url.startsWith(GITHUB_CHECK_RUNS) && request.url.includes("/check-runs?")) return { kind: "response", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify({ total_count: 0, check_runs: [] })) }
+      if (request.socket !== null) return world.http.send(request, signal)
+      if (request.url !== GITHUB_GRAPHQL) throw new Error(`the composed tests reach no network: ${request.method} ${request.url} has no stand-in`)
       github.asked.push((JSON.parse(new TextDecoder().decode(request.body)) as { readonly variables: Json }).variables)
       const data = { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: "tend-agent" }, repository: { defaultBranchRef: { name: "main" }, pullRequest: github.shown } }
       return { kind: "response", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify({ data })) }
@@ -4867,6 +4871,63 @@ describe("the review loop, written as the Builder's own listeners, through the d
     const letters = await lettersTo(second, first.fixer, OWES)
     await second.stop()
     expect([told.length, looked >= 2, retold, letters.length]).toEqual([1, true, [], 1])
+  }, 60_000)
+
+  const STAYS = `Your pull request ${PR_LINK} stays a draft: `
+  const STACKED_WHY = "#7 does not leave draft, so it stays one: it is stacked on robin/base: it stays a draft until its base is main"
+  const draftPull = (ci: "SUCCESS" | "PENDING", base: string): Json => ({ ...(shownPull("SUCCESS", [APPROVAL], []) as { readonly [field: string]: Json }), id: "PR_shelf_7", isDraft: true, baseRefName: base, commits: { nodes: [{ commit: { statusCheckRollup: { state: ci } } }] } })
+  const readiesSent = (github: GitHubStandIn): number => github.asked.filter((asked) => JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" })).length
+
+  const approvedFixer = async (shown: Json): Promise<Loop & { readonly builder: TendyId }> => {
+    const daemon = await looping("yolo")
+    daemon.github.shown = shown
+    await leave(daemon, "pull-requests", READY, `${PR_LINK} at abc1234: the shelf holds jars.`)
+    await reviewerStarted(daemon)
+    await leave(daemon, "reviewing", "approved", approval)
+    await stepped(daemon.clock, () => linesOf(daemon), (lines) => lines.find((one) => one.id === daemon.builder)?.role === "fixer", 2 * LOOK_MS / STEP_MS)
+    return daemon
+  }
+
+  test("the join with the review loop: an approved Builder becomes a Fixer whose draft pull request is not marked ready while its check runs, and is marked ready exactly once when it is green", async () => {
+    const daemon = await approvedFixer(draftPull("PENDING", "main"))
+    const askedBefore = daemon.github.asked.length
+    await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 4, 3 * OWED_LOOK_MS / STEP_MS)
+    const whileRunning = readiesSent(daemon.github)
+    daemon.github.shown = draftPull("SUCCESS", "main")
+    const once = await stepped(daemon.clock, async () => readiesSent(daemon.github), (sent) => sent > 0, 2 * OWED_LOOK_MS / STEP_MS)
+    await stepped(daemon.clock, async () => readiesSent(daemon.github), () => false, 2 * OWED_LOOK_MS / STEP_MS)
+    const role = (await linesOf(daemon)).find((one) => one.id === daemon.builder)?.role
+    const letters = await lettersTo(daemon, daemon.builder, STAYS)
+    await daemon.stop()
+    expect([role, daemon.github.asked.length - askedBefore >= 4, whileRunning, once, readiesSent(daemon.github), letters]).toEqual(["fixer", true, 0, 1, 1, []] as never)
+  }, 60_000)
+
+  test("an approved Fixer's stacked draft stays a draft: it is woken once with why, in the refusal's words, and a restart of the daemon tells it nothing again", async () => {
+    const first = await approvedFixer(draftPull("SUCCESS", "robin/base"))
+    const woken = await stepped(first.clock, async () => delivered(first, STAYS), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
+    const later = await stepped(first.clock, async () => delivered(first, STAYS), () => false, 2 * OWED_LOOK_MS / STEP_MS)
+    await first.stop()
+    const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github)
+    await tokenGiven(second)
+    const askedBefore = first.github.asked.length
+    await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 3 * OWED_LOOK_MS / STEP_MS)
+    const looked = first.github.asked.length - askedBefore
+    const retold = delivered(second, STAYS)
+    const letters = await lettersTo(second, first.builder, STAYS)
+    await second.stop()
+    expect([woken.length, later.length, woken[0]?.includes(`${STAYS}${STACKED_WHY}`), looked >= 4, retold, letters.length, readiesSent(first.github)]).toEqual([1, 1, true, true, [], 1, 0])
+  }, 60_000)
+
+  test("a Fixer the person started, with no review behind it, is never marked ready", async () => {
+    const daemon = await fixing()
+    daemon.github.shown = draftPull("SUCCESS", "main")
+    await leave(daemon, "fixing", "fixed", `${PR_LINK} at abc1234: the loop is gone.`)
+    const askedBefore = daemon.github.asked.length
+    await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 3, 4 * OWED_LOOK_MS / STEP_MS)
+    await stepped(daemon.clock, async () => readiesSent(daemon.github), () => false, OWED_LOOK_MS / STEP_MS)
+    const letters = await lettersTo(daemon, daemon.fixer, STAYS)
+    await daemon.stop()
+    expect([daemon.github.asked.length - askedBefore >= 3, readiesSent(daemon.github), letters]).toEqual([true, 0, []])
   }, 60_000)
 })
 
