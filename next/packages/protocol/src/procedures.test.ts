@@ -308,14 +308,10 @@ describe("what a link that gives no answer means", () => {
     "settings.write",
     "boards.propose",
     "boards.drop",
-    "boards.discard",
-    "boards.lock",
     "tendies.end",
     "tendies.say",
     "tendies.takeRole",
     "tendies.rename",
-    "tendies.keepName",
-    "tendies.dropName",
     "tendies.adopt",
     "tendies.pin",
     "tendies.unpin",
@@ -326,7 +322,7 @@ describe("what a link that gives no answer means", () => {
     "mail.deliver",
   ]
 
-  test("every entry says refused or kept, and the nineteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
+  test("every entry says refused or kept, and the fifteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
     const said = names.map((name) => [name, PROCEDURES[name].silent] as const)
     expect(said.filter(([, silent]) => silent !== "refused" && silent !== "kept")).toEqual([])
     expect(said.filter(([, silent]) => silent === "kept").map(([name]) => name)).toEqual([...KEPT])
@@ -336,6 +332,11 @@ describe("what a link that gives no answer means", () => {
   test("what acts on the turn that runs now, wipes a conversation, starts, restores or forgets, or drops what waits, is refused with the link down", () => {
     const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.restore", "tendies.forget", "waiting.drop"]
     expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(refusedOnes.map((name) => [name, "refused"]))
+  })
+
+  test("a press that judges what is proposed at the moment it lands, and names none of it, is refused with the link down: asked again later it would keep a name or take proposals the person never saw", () => {
+    const judging: readonly ProcedureName[] = ["tendies.keepName", "tendies.dropName", "boards.discard", "boards.lock"]
+    expect(judging.map((name) => [name, PROCEDURES[name].silent])).toEqual(judging.map((name) => [name, "refused"]))
   })
 })
 
