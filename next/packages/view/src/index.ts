@@ -3,6 +3,7 @@ import {
   type Ask,
   type AskId,
   type GardenBoard,
+  type MachineEntry,
   type PageFormat,
   type PageId,
   type Published,
@@ -40,6 +41,7 @@ export type Data = {
   readonly threads: readonly Thread[]
   readonly published: readonly Published[]
   readonly waiting: readonly WaitingCall[]
+  readonly machines: readonly MachineEntry[]
 }
 
 export const HOME_NAME = "Home"
@@ -106,6 +108,7 @@ export type TendyHeaderView = {
   readonly palette: Palette
   readonly role: string | null
   readonly facts: readonly string[]
+  readonly heard: string | null
   readonly said: string
 }
 
@@ -146,6 +149,7 @@ export type TendyRowView = {
   readonly age: string
   readonly state: FaceState
   readonly machine: string | null
+  readonly heard: string | null
   readonly waiting: readonly string[]
   readonly moves: Moves
   readonly started: readonly TendyRowView[]
@@ -194,6 +198,7 @@ export type FloatingTendy = {
   readonly palette: Palette
   readonly role: string | null
   readonly facts: readonly string[]
+  readonly heard: string | null
   readonly bubble: string | null
   readonly talk: Talk | null
   readonly canSpawn: boolean

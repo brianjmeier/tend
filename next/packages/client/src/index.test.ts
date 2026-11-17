@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId } from "../../protocol/src/index"
-import { answerOf, isRefused, isWaits, refusal, waits } from "./index"
+import { answerOf, isRefused, isWaits, lineOf, refusal, waits } from "./index"
 
 describe("what a call's status and body come back as", () => {
   test("a 202 with a waits frame is a marked wait with its id and machine, and no other value is one", () => {
@@ -15,5 +15,23 @@ describe("what a call's status and body come back as", () => {
     const answers = bodies.map((body) => answerOf("tendies.say", 202, body))
     expect(answers.map((one) => [isRefused(one), isWaits(one)])).toEqual([[true, false], [true, false], [true, false]])
     expect(answers.map((one) => (isRefused(one) ? one : null))).toEqual(bodies.map(() => ({ kind: "undecodable", why: "tendies.say answered 202 without a waits frame" }) as never))
+  })
+})
+
+describe("a line of the data stream", () => {
+  const frame = (data: unknown): string => JSON.stringify({ sequence: 3, data })
+  const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [] }
+  const machines = [
+    { kind: "here", machine: "devbox" },
+    { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z" },
+  ]
+
+  test("decodes the machines the daemon knows, each with its link's state", () => {
+    const line = lineOf(frame({ ...empty, machines }))
+    expect(line.kind === "data" ? line.data.machines : line.why).toEqual(machines as never)
+  })
+
+  test("is broken when it does not name the machines", () => {
+    expect(lineOf(frame(empty)).kind).toBe("broken")
   })
 })

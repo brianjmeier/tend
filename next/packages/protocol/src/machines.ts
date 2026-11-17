@@ -6,6 +6,13 @@ export type MachineLink = { readonly machine: string; readonly link: LinkState; 
 
 export const machineLink = struct<MachineLink>({ machine: text, link: linkState, seen: nullable(at), build: nullable(BuildId) })
 
+export type MachineEntry =
+  | { readonly kind: "here"; readonly machine: string }
+  | { readonly kind: "connected"; readonly machine: string }
+  | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null }
+
+export const machineEntry = union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at) } })
+
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 
 const storageSizes = union<StorageSizes>({ measured: { heldBytes: whole, diskBytes: whole }, unmeasured: { why: text } })

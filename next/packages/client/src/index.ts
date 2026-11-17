@@ -5,6 +5,7 @@ import {
   at,
   decodeGardenBoard,
   list,
+  machineEntry,
   nullable,
   PageId,
   pageFormat,
@@ -108,6 +109,7 @@ export const data = struct<Data>({
   threads: list(thread),
   published: list(published),
   waiting: list(waitingCall),
+  machines: list(machineEntry),
 })
 
 export type StreamLine = { readonly sequence: number; readonly data: Data }
