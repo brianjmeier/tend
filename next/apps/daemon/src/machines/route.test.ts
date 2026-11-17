@@ -6,7 +6,7 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, serveLink, type Served } from "../link/index"
-import { reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
+import { handOf, reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
 import type { Host } from "./forward"
 import { forPeers, route } from "./route"
 
@@ -402,6 +402,30 @@ describe("what a daemon answers a peer", () => {
         ["tendies.state", "settings.write", "boards.page"].map((name) => `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`),
         [],
       ])
+    })
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: its root is answered to a peer only in a Tendy's hand, at the runtime's door, and refused in the person's at the app's door and in Tend's at the runtime's`, async () => {
+      const ran: string[] = []
+      const ROOTS_CHILD = TendyId.spelled("t-roots-child")
+      const handlers = forPeers([
+        reading("tendies.state", "app", async () => {
+          ran.push("tendies.state")
+          return { kind: "read", answer: HERE_ANSWERS["tendies.state"] as never }
+        }),
+        reading("tendies.end", "runtime", async (_input, as) => {
+          ran.push(`tendies.end in ${handOf(as).kind}'s hand`)
+          return { kind: "read", answer: done("ended", ROOT) }
+        }),
+      ], { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: ROOT, keptFor: () => null })
+      const [state, end] = handlers
+      const signal = new AbortController().signal
+      const inTendys = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tendy", tendy: ROOTS_CHILD } }, signal)
+      const inTends = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tend" } }, signal)
+      const inPersons = await state!.run({ tendy: ROOT }, APP, signal)
+      expect([inTendys, ran]).toEqual([{ kind: "read", answer: done("ended", ROOT) }, ["tendies.end in tendy's hand"]])
+      expect([whyOf(inTends), whyOf(inPersons)]).toEqual(["tendies.end", "tendies.state"].map((name) => `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`))
     })
   }
 
