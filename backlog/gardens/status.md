@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 06:24. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 07:37. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,30 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,179 pass outside the app,
+- **Tests:** run on what is committed: 3,145 pass outside the app
+  (34 fewer: the tests of three deleted modules went with them),
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - The flip. A Tendy on the second machine is now run whole by that
+    machine: its tool calls, the gate, Safety's reviewer beside it,
+    its listeners, and its board, pages, asks, comment threads and
+    its tools' memory. With the link cut it keeps working: a call
+    still runs and is judged, with the Safety setting it last read.
+    Home shows it and reaches it through the same calls as any
+    Tendy, and shows the role and garden its machine lists. It can
+    now change its own role, leave a result a Tendy at Home reads,
+    and propose a name; before, those were refused across machines.
+    Six calls of the link's own are gone, with three modules: about
+    1,500 lines deleted for 460 added. Everything below in this list
+    that says Home runs, judges or keeps something for a Tendy on
+    another machine describes what this replaced. Proven on two
+    daemons over a fake pipe and on two real daemon processes on
+    this Mac, not on two real machines.
+  - Fixed in my review of the flip: a Tendy on the second machine
+    was refused when it started another beside itself under a parent
+    at Home. That is how a Builder there starts its Reviewer. It
+    starts now, on its starter's machine, as decided.
   - The first half of the flip. Each machine now shows what the other
     keeps for the Tendies it hosts: their boards, asks, drawn
     regions, pages and comment threads. Through the second machine's
@@ -248,8 +268,8 @@ built, and most of boot.
     resting Tendy is left resting. Checked on a throwaway daemon, with
     a clean stop and with the daemon killed outright: each Builder that
     was mid-turn was told once, in the order their turns started.
-  - Two real daemons on this Mac now prove the ruling "Home runs every
-    Tendy's tool calls" with real processes: a Builder on the second
+  - Two real daemons on this Mac proved the earlier ruling "Home runs every
+    Tendy's tool calls" with real processes (replaced by the flip of 17 November, at the top of this list): a Builder on the second
     daemon shelves an item through its program, Home runs the call, a
     Builder on Home reads it, and only Home keeps the shelf. Before it
     was proven over a fake pipe only.
@@ -300,7 +320,7 @@ built, and most of boot.
   the far Tendy and then read the copy back as the Tendy's own. Now a
   garden's picks are read at Home and never copied, and Home says
   whether a Tendy is supervised.
-- **A far Tendy's board, pages and comments are kept at Home**, by the
+- **A far Tendy's board, pages and comments were kept at Home** (replaced by the flip of 17 November, at the top of this list), by the
   same code as every other board. Seen for real: two daemons on this
   Mac, a Builder on the second one put a page on its board with its
   own credential, and Home's app showed the page beside its
@@ -309,7 +329,7 @@ built, and most of boot.
   starts a Tendy under itself, on its own machine, and ends it, from
   its tools. Safety picked on a far Builder itself, by
   you or by its role's code, now gets its reviewer, which runs at Home; when the Builder ends, Home ends that reviewer.
-- **Home runs the listeners of a Tendy on another machine**, as it
+- **Home ran the listeners of a Tendy on another machine** (replaced by the flip of 17 November, at the top of this list), as it
   runs its tool calls. The listeners module no longer knows machines.
 - **A real bug found by running the daemon's main test file 20 times
   under load, and fixed:** a Tendy whose program had just named its
@@ -319,7 +339,7 @@ built, and most of boot.
   runs. Reproduced exactly in a test that holds the write, then fixed:
   a relaunch waits for the record. The two new slices never failed in
   those 20 runs.
-- **Home judges a Tendy on another machine by its own note** of
+- **Home judged a Tendy on another machine by its own note** (replaced by the flip of 17 November, at the top of this list) of
   where it placed it: the machine, role, garden and supervisor picks. The other machine's listing no longer
   carries any of those. A machine that changes a Tendy's role, garden
   or picks in its own record is still judged as Home placed it; a
@@ -327,7 +347,7 @@ built, and most of boot.
   refused, and it is reported once. In review I closed one more hole:
   a machine could answer a start with the id of a Tendy Home already
   holds and have that Tendy's note overwritten.
-- **Home's gate now hears you speak to a Tendy on another machine.**
+- **Home's gate heard you speak to a Tendy on another machine** (replaced by the flip of 17 November, at the top of this list).
   It counts a Tendy's refusals "since the person last spoke", and for
   a far Tendy it never heard you: a call refused once stayed refused
   after you said go ahead, and the stop at the limit reached nothing.
@@ -352,7 +372,7 @@ built, and most of boot.
   pages, comments, asks and hand-offs and never uses them, makes a
   root Tendy nobody sees, and serves about twenty procedures for
   nobody.
-- **A garden's settings are kept at Home for every Tendy** (decision
+- **A garden's settings were kept at Home for every Tendy** (replaced by the flip of 17 November, at the top of this list) (decision
   28, built on the lean). The defect was real: a test on two daemons
   set Safety to "yolo" on a far Builder's own garden through Home, you
   were told it was done, and a Builder inside that garden was still
@@ -381,16 +401,15 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the flip itself: each machine runs
-  its own Tendies' tools, gate, Safety reviewer and listeners, and
-  keeps their boards, pages, asks and threads. Not committed, not
-  checked.
+- **Running now:** nothing. Next is the last slice of step two: mail
+  between Tendies as a call like the rest, with the rule that a
+  Tendy's name is believed only from the machine that runs it. I am
+  designing it; not started.
 - **What the first half showed:** every change on one machine makes
   the other read its whole list again and save it if it differs. A
   list with one Tendy is one to two kilobytes. Kept as it is; sending
   only what changed can come later if it is slow on a real link.
-- **What the flip changes for a Tendy on the second machine, from a
-  map of the code:** its tools remember on that machine, so two
+- **What the flip changed for a Tendy on the second machine:** its tools remember on that machine, so two
   Builders on two machines no longer see each other's pull request
   claims; it uses the secrets given on that machine, and the app
   cannot give one there yet (that comes with calls addressed to a
@@ -411,10 +430,10 @@ built, and most of boot.
   to the second machine, and Home's Tendies appear there under a
   parent it does not know. This has to be settled before the app can
   run against either daemon; it does not block the next two slices.
-- **Step 2 is planned in four slices** (in the plan file): lists both
-  ways; a garden's settings kept where its Tendy runs; then the flip,
-  where each daemon runs its own Tendies' tools, gate, Safety and
-  listeners; then mail as a call like the rest.
+- **Step 2 has one slice left** (in the plan file). Built: lists both
+  ways; a garden's settings kept where its Tendy runs; each machine
+  shows what the other keeps; the flip. Left: mail as a call like the
+  rest.
 - **Seen once, not explained:** in one of a builder's full runs the
   test of stopping a running turn timed out after 5 s. It passed
   alone five times and in my three full runs after. Its code did not
@@ -464,6 +483,10 @@ lean.
    should be believed only from the machine that Tendy runs on, is
    not reachable today (no forwarded call runs as a Tendy) and
    becomes a rule when the first one does.
+   Since the flip Home also shows a Tendy the second machine lists
+   under one of Home's, though Home never placed it: Tendies there
+   start their own children and reviewers. Home runs and judges
+   nothing for it.
    The choice for you: (a) as built, both machines speak for you,
    except about each other's root; (b) also, Safety for a garden is
    changed only from the machine you sit at, so a second machine
@@ -723,11 +746,22 @@ Not built yet, from both sets of decisions:
 - The third slice of step two is cut in two: what a machine keeps
   for its Tendies is shown by the other first, then the flip. So the
   app never loses a board or an ask between the two.
-- After the flip Home shows a Tendy on the second machine with the
-  role and garden that machine lists, no longer by Home's own note:
-  the Tendy changes its own role there, and its own machine judges
-  it. Home's note still decides whether a listed Tendy is one Home
-  placed.
+- Home shows a Tendy on the second machine with the role and garden
+  that machine lists, no longer by Home's own note: the Tendy
+  changes its own role there, and its own machine judges it.
+- Home no longer keeps a Tendy off its list because Home never
+  placed it. One the second machine lists is shown when it stands
+  under something on Home's list, since Tendies there start their
+  own children and reviewers. Only one that stands under nothing
+  Home knows, or that Home placed on a different machine, is left
+  out and reported. The earlier rule guarded Home against running
+  calls for a made-up Tendy; Home runs none now.
+- A Tendy's result, words included, is in the list a machine sends
+  the other, so a Tendy at Home reads the result of one elsewhere
+  from the last list read.
+- A Tendy on the second machine cannot end a Tendy at Home that
+  stands in its garden; it is refused in words until mail and the
+  Tendy's own hand cross the link, in the next slice.
 - What a tool publishes stays the machine's own for now: two machines
   publish under the same names, and joining them is not designed.
 - Step two of the one interface is cut in four slices, with settings
@@ -880,8 +914,8 @@ part built, `[ ]` is not started.
 
 - [x] 1. From Home, a Builder is started in a garden; its rows come back
 - [x] 2. The Builder starts a Reviewer beside itself; they mail each other
-- [x] 3. The same on a second machine: Home runs a far Tendy's calls (on
-      two daemons over a fake pipe)
+- [x] 3. The same on a second machine: the second machine runs its own
+      Tendy's calls (on two daemons over a fake pipe)
 - [x] 4. A call goes admit, supervise, call; what Safety's rules cannot
       settle goes to its reviewer, and you are not asked
 - [x] 5. A role's code is edited on disk and served without a restart
@@ -1015,35 +1049,36 @@ part built, `[ ]` is not started.
 - [x] What a Tendy on another machine still cannot do, mapped
 - [x] A start on another machine carries where the Tendy works
 - [x] Push and squash for a Tendy on another machine
-- [x] What a far Tendy was told, read from Home (Safety's reviewer)
-- [x] A garden's supervisor picks read at Home, never copied onto a
-      far Tendy
-- [x] A far Tendy's board, pages and comments kept at Home
-- [x] A far Tendy starting one under itself, and ending it from a tool
-- [x] Home's own note of what it placed on another machine
-- [x] Home's gate hearing the person speak to a far Tendy, and
-      stopping its turn
-- [x] Listeners for a far Tendy
+- [x] What a Tendy on the other machine was told, read across the
+      link (Safety's reviewer)
+- [x] A far Tendy starting one under itself or beside itself, and
+      ending it from a tool
+- [x] Home's own note of what it placed on another machine (now only
+      for the archive and for a Tendy listed on the wrong machine)
+- [x] Built to the earlier design and replaced by the flip: a far
+      Tendy's board, pages and comments kept at Home; Home's gate
+      hearing the person speak to a far Tendy; Home running a far
+      Tendy's listeners; a garden's picks read at Home
 - [x] The archive across machines: restore and forget a far Tendy
 - [x] What a far daemon builds that nothing reads, mapped
-- [x] A far garden's settings kept at Home
+- [x] A garden's settings kept by the machine its Tendy runs on
 - [~] One interface for what one Tendy does to another, here and over
       the link, and the second machine rebuilt on it ("Decided on
       16 November: machines"). The boxes above this one that speak of a
       far Tendy are built to the earlier design.
   - [x] 1. Each call says what it addresses, one router forwards,
         and who made the call crosses the link
-  - [ ] 2. A daemon that is not Home runs its own tools, gate,
+  - [~] 2. A daemon that is not Home runs its own tools, gate,
         listeners and Safety, and keeps its own boards, pages,
         comments, asks and settings. In slices: lists both ways
         (built); settings where the Tendy runs (built); each shows
-        what the other keeps (built); the flip; mail as a call
+        what the other keeps (built); the flip (built); mail as a call
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link
   - [ ] 5. Home's note and what it kept for far Tendies deleted
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
-- [~] Safety in every role (built: supervising declared by a tool, over every role by construction, the setting read up the gardens, a supervising tool says what it covers, picks deleted; left: the reviewer on its Tendy's machine, your saved decisions and the rules file as settings): supervising declared by a tool, the
+- [~] Safety in every role (built: supervising declared by a tool, over every role by construction, the setting read up the gardens, a supervising tool says what it covers, picks deleted, the reviewer on its Tendy's machine; left: your saved decisions and the rules file as settings): supervising declared by a tool, the
       Safety tool on every role by construction, a garden's picks
       gone, the reviewer beside its Tendy on that Tendy's machine,
       your saved decisions and the rules file as settings on gardens

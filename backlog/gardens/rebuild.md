@@ -56,8 +56,9 @@ modules it needs land.
 As it stands: the harness composes the real daemon on the fake world, and
 all eight are armed and pass. 3 runs on two composed daemons linked over
 the fake pipe: a Builder on the second machine puts an item on the shelf
-through its own daemon, Home's Tendy sees it, and the second machine's
-state holds no shelf. 4 was
+through its own daemon, the second machine's state holds that shelf,
+and a Builder at Home peeks Home's own shelf, which is empty (a tool
+keeps one memory per daemon). 4 was
 rewritten around the reviewer's verdict after the ruling of 15 November:
 the acceptance code's Safety allows a read, refuses one write by a rule,
 and sends every other write to a reviewer helper whose verdict the
@@ -622,7 +623,7 @@ pages, threads) is the shape a peer reads.
     and one commit if it differs; a listing with one Tendy is 1 to
     2 KB. `farShown` in `compose.ts` is the one place where Home
     still shows a far Tendy's board from its own document.
-  - 2.3b A daemon runs its own Tendies' tool calls, gate, Safety
+  - 2.3b (landed 17 November) A daemon runs its own Tendies' tool calls, gate, Safety
     reviewer, listeners and memory, and keeps their boards, pages,
     asks and threads. The kept-at-Home list empties. The calls a
     linked daemon sends up for its Tendies' tools and gate go, with
@@ -634,7 +635,30 @@ pages, threads) is the shape a peer reads.
     machine as that machine lists it, role and parent included,
     since a Tendy there now changes its own role; Home's note still
     says whether Home placed it and what an archived one was.
-  What a map of the code showed for 2.3b: tool memory splits per
+  What 2.3b left on the link, checked against the code:
+  `tendies.listed` and its frames, `daemon.build`, the four
+  `…FromHome`, `tendies.told`, `mail.deliver`, `mail.collect`.
+  `machines/calls.ts`, `turns.ts` and `worktree-calls.ts` are gone,
+  with `ToHome` and the lists in `route.ts`. What it showed:
+  - A far Tendy with no note at Home is on Home's roster when its
+    parent chain reaches Home's roster (`joined`): children and
+    reviewers started on a linked daemon have no note. A stray is
+    now one whose chain reaches nothing, or that Home's note places
+    on another machine (`misplacedWhy` in `compose.ts`).
+  - A start made by a hosted Tendy beside itself, or a helper beside
+    one, is accepted under a parent the peer hosts, listed or not
+    (`parentRefusal` in `tendies/index.ts`, the `beside` flag). The
+    unlisted case is the peer's root: part of the one-root question.
+  - The listing carries each Tendy's whole result, so `resultOf` a
+    Tendy on the peer answers from the last listing.
+  - `compose.ts` still branches on Home or linked in five places:
+    the note's filter on the far list, `joined` against `beside`,
+    who links out, who reports strays, and what each serves
+    (mail, `daemon.build` and the `…FromHome` calls on a linked
+    daemon alone). Steps 2.4 and 5 take them.
+  - From a linked daemon, ending a Tendy the peer hosts is refused
+    in words until 2.4.
+  What a map of the code showed before 2.3b: tool memory splits per
   daemon (the `pr` tool's claims, the pulls cache, filed tickets);
   each daemon reads its own secrets, and the app cannot give one to
   a linked daemon until a procedure can name a machine (step 6);
@@ -678,7 +702,7 @@ Home's note and the listing, `TendyHosting.supervised` and
 `forward.ts`'s `supervisedBy` are gone. A record or note written
 before still reads, with the field dropped (`withoutPicks` in
 `tendies/index.ts`, and the same in `machines/placed.ts`).
-Item 3 (the reviewer on its Tendy's machine) lands with step 2.3 of
+Item 3 (the reviewer on its Tendy's machine) landed with step 2.3b of
 the one interface. Item 5 is not started.
 
 1. Supervising is declared by a tool: `supervises` leaves the role's
