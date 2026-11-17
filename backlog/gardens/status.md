@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 11:59. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 12:15. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,11 +20,11 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,188 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
-- **Running now:** my check of one fix (below, a refusal read as
-  a success). Next, in two parts, is the end of step 2: first a
-  call asked twice is applied once, then every change waits while
-  the link is down and you see what waits. The first is mapped and
-  its brief is written.
+- **Running now:** a builder on the first of the two parts left of
+  step 2: a call asked twice is applied once. A call that timed out
+  may have landed, so asking it again could run it twice; the
+  machine that receives it will remember what it applied. Not
+  committed, not checked.
 - **The one interface between machines, step 2 of 6, has one slice
   left** (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
@@ -81,13 +81,6 @@ weigh when it comes up.
   so mail addressed to "home" by name is answered "which one?". By
   id it works. This has to be settled before the app can run against
   either daemon; it does not block mail.
-- **A refusal that read as a success: found, fix written, being
-  checked.** Sending or answering a comment for a Tendy on the other
-  machine while the link is down was refused by the daemon, but the
-  refusal reached the app in a shape it reads as "done". The app
-  would have dropped your draft as sent. A test had pinned the wrong
-  shape. Fixed where a "done" answer is read: one that says it was
-  refused is no done answer. Not committed until the full runs pass.
 - **What the mail slice left open.** Every letter now writes a small
   receipt file on the machine that receives it, so a letter that
   arrives twice is delivered once, and those files are never
@@ -400,6 +393,13 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A refusal that read as a success, found and fixed. Sending or
+  answering a comment for a Tendy on the other machine while the
+  link is down was refused by the daemon, but the refusal reached
+  the app in a shape it reads as "done", so the app would have
+  dropped your draft as sent. A test had pinned the wrong shape.
+  Fixed where a "done" answer is read: one that says it was refused
+  is no done answer.
 - The fourth part: the leftover kind of caller is deleted. A call
   was once made in the name of "the machine on the other end of the
   link"; nothing acts in that name any more. A call over the link
