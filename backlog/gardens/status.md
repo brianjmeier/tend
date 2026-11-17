@@ -401,10 +401,13 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** nothing. Next is the last slice of step two: mail
-  between Tendies as a call like the rest, with the rule that a
-  Tendy's name is believed only from the machine that runs it. I am
-  designing it; not started.
+- **Running now:** a builder on the first of three parts of the last
+  slice of step two. What a machine's own runtime does to a Tendy on
+  the other (read what it was told, end it) goes through the same
+  calls as everything else, in the name of whoever acts. With it
+  comes the rule that one machine cannot speak as a Tendy the other
+  runs. Mail follows on the same footing, then one leftover kind of
+  caller is deleted. Not committed, not checked.
 - **What the first half showed:** every change on one machine makes
   the other read its whole list again and save it if it differs. A
   list with one Tendy is one to two kilobytes. Kept as it is; sending
