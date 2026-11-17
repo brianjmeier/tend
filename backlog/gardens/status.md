@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 09:53. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 10:13. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -41,28 +41,35 @@ built, and most of boot.
 
 1. **How every program is tested under the one shared interface.**
    You ruled out both readings of "screen recording" for a test
-   that runs many times, and asked for another way. Lean: run the
-   real program (Claude Code, `codex`, `opencode`, Pi) against a
-   scripted model on this machine. The scripted model is a local
-   stand-in that speaks the provider's wire format and answers from
-   a script: say these words, call this tool, stop. Each program
-   then runs the same shared suite the fake program passes today.
-   No key, no sign-in, no personal setup (a fresh settings folder
-   per run), no recording, and the same result every run. It also
-   fails the day a program's update breaks its adapter, which a
-   recording never shows.
-   What it changes: your rule "never a real agent program in a
-   test" becomes "a real program only against the scripted model,
-   never a real model or a key". The programs have to be installed
-   where the tests run, so it is its own test command, and it fails
-   when a program is missing.
-   Not checked yet: that each program can be pointed at a local
-   address with a throwaway token. Claude Code already runs through
-   a local proxy here; the other three I have to try, which I do
-   not do before you say yes.
+   that runs many times, and asked to see what T3 Code does. Read
+   from its public source on 17 November: it replays recorded
+   transcripts. One list of scenarios shared by every program; per
+   scenario one transcript per program, holding what was sent and
+   what came back, with the program's version; the transcript
+   stands in for the program, and everything above it runs for
+   real. It has 87 scenarios and the simple one has ten programs.
+   Transcripts are made by hand, by a script run against the real
+   signed-in program in a throwaway folder, with paths and the user
+   scrubbed. I found no test there that runs a real program on
+   every run.
+   That is what `next/` already has: the same shape of recording, a
+   shared list of scenarios, and Pi's six replayed. What is missing
+   is only the recordings of the other programs, and what stops
+   them is our own demand that Claude Code be recorded with your
+   settings off, which signs it out.
+   Lean, replacing my scripted-model idea: do as T3 Code does. Keep
+   replay as the test that runs many times. Make a recording by
+   hand, once per scenario and program, under a real sign-in, in a
+   throwaway folder with an empty settings folder that carries the
+   sign-in alone, and keep the check that refuses a recording with
+   anything personal in it.
+   What I need from you: your word that the recording step may use
+   your sign-in for Claude Code, and which sign-in `codex` and
+   `opencode` may record under. Your rule says tests run on the
+   Claude subscription only; a recording is one run by hand, not a
+   test, but it spends on an account.
    Blocks: the Claude Code proof and the `codex` and `opencode`
-   adapters. Nothing else. I do not start it until you answer,
-   because it changes a rule of yours.
+   adapters. Nothing else.
 
 ### Waiting on you to unblock
 
@@ -156,9 +163,8 @@ Then, in this order:
 
 Waits on decision 1 (how every program is tested):
 
-- Claude Code proved under the shared suite. The recording lane is
-  built and no recording was made (sign-in here is a local proxy);
-  it goes if the scripted model replaces it.
+- Claude Code recorded and replayed. The recording lane is built
+  and no recording was made (sign-in here is a local proxy).
 - `codex` and `opencode` adapters.
 
 Not started, nothing blocks:
