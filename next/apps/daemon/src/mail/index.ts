@@ -4,15 +4,12 @@ import {
   decodeWith,
   hand as handCodec,
   list,
-  PROCEDURES,
   struct,
   TendyId,
   text,
   type Answer,
-  type At,
   type Decoder,
   type Hand,
-  type Json,
   type Mailing,
   type Refusal,
 } from "../../../../packages/protocol/src/index"
@@ -48,7 +45,6 @@ export type Mail = {
   address(to: string): Addressed
   send(from: Hand, to: string, body: string, key: string | null): Promise<Answer>
   deliver(by: Hand, letter: Mailing): Promise<Answer>
-  untold(by: Hand, letter: Json, machine: MachineId, since: At, why: Refusal): Promise<void>
 }
 
 type Receipt = { readonly body: string; readonly answer: Answer }
@@ -240,21 +236,5 @@ export const mail = (options: MailOptions): Mail => {
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 
-  const untold = async (by: Hand, input: Json, on: MachineId, since: At, why: Refusal): Promise<void> => {
-    const read = decodeWith(PROCEDURES["mail.deliver"].input, input)
-    if (read.kind === "refused") {
-      report(`mail kept for ${on} was refused, and it no longer reads to tell whose it was`, new Error(read.why))
-      return
-    }
-    const { to, key } = read.value
-    const words = `Your mail to ${to}, kept since ${since} because the link to ${on} gave no answer, was not delivered: ${why.why}.`
-    if (by.kind !== "tendy") {
-      report(`${senderName(by)}'s mail to ${to}, kept since ${since} for ${on}, was not delivered`, new Error(why.why))
-      return
-    }
-    const told = await send(TEND, by.tendy, words, key === null ? null : `undelivered-${key}`)
-    if (told.kind === "refused") report(`${by.tendy} could not hear that its mail was not delivered`, told.refusal.why)
-  }
-
-  return { address, send, deliver, untold }
+  return { address, send, deliver }
 }

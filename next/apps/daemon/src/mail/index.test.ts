@@ -456,24 +456,3 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     expect([away, ended.kind === "refused" && ended.refusal.kind.kind]).toEqual([{ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${REED.id} is not hosted on ${HOME}, so mail to it is not delivered here` } }, "gone"])
   })
 })
-
-describe("a kept letter refused when it was asked again is told to whoever sent it", () => {
-  const since = new Date(FAKE_START).toISOString()
-  const gone = { kind: { kind: "gone" as const }, why: `${MOSS.id} has ended on devbox` }
-
-  test("a Tendy hears it once as mail from Tend, saying to whom, since when it waited and why", async () => {
-    const { home } = await oneMachine([FERN, MOSS])
-    await home.open(FERN)
-    await home.mail.untold(by(FERN), letter(MOSS, "the shelf is ready", "k-4"), DEVBOX, since, gone)
-    await home.mail.untold(by(FERN), letter(MOSS, "the shelf is ready", "k-4"), DEVBOX, since, gone)
-    await settle()
-    expect(mailRows(await home.rows(FERN))).toEqual([{ kind: "mail", from: TEND, words: `Mail from Tend:\n\nYour mail to ${MOSS.id}, kept since ${since} because the link to devbox gave no answer, was not delivered: ${MOSS.id} has ended on devbox.` }])
-  })
-
-  test("Tend's own letter is reported, since nobody reads Tend's mail", async () => {
-    const { home } = await oneMachine([FERN, MOSS])
-    await home.mail.untold(TEND, letter(MOSS, "your ask was answered", "k-5"), DEVBOX, since, gone)
-    expect(reported).toEqual([`Tend's mail to ${MOSS.id}, kept since ${since} for devbox, was not delivered`])
-    reported.length = 0
-  })
-})
