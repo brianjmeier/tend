@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { TendyId, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, TendyId, type Address, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
+import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { link, mintLinkCredential, serveLink, type Served } from "../link/index"
+import { link, mintLinkCredential, serveLink, type Link, type Served } from "../link/index"
 import { handOf, reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
 import type { Host } from "./forward"
+import { openWriter } from "../state/index"
 import { forPeers, route } from "./route"
+import { openWaits } from "./waiting"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -59,7 +61,7 @@ const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
   "settings.write": done("written", "here"),
 }
 
-const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (one: Answered) => Read<unknown> }) => {
+const bench = async (options: { readonly reachable: boolean; readonly bookkeeping: (one: Answered) => Read<unknown> }) => {
   const clock = manualClock(FAKE_START)
   const credential = mintLinkCredential({ random: seededRandom(9n) })
   const pipe = fakePipe()
@@ -103,21 +105,26 @@ const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (on
     waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } },
   })
   const run = (name: ProcedureName, input: unknown, as: Caller = APP) => handlers.find((one) => one.name === name && one.opens === (as.kind === "runtime" ? "runtime" : "app"))!.run(input, as, new AbortController().signal)
+  await connected(near)
   return { here, away, answered, run, life, handlers, sentUnder }
+}
+
+const connected = async (reached: Link): Promise<void> => {
+  for (let tick = 0; tick < 30 && reached.state().kind !== "connected"; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
 }
 
 const asIs = (one: Answered): Read<unknown> => one.read
 
 describe("a procedure about a Tendy runs on the machine that hosts it", () => {
   test("a Tendy here: the handler here answers in the caller's hand, and nothing is sent", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     expect(await b.run("tendies.state", { tendy: NEAR })).toEqual({ kind: "read", answer: { kind: "working", verb: "here" } })
     b.life.abort()
     expect([b.here, b.away, b.answered]).toEqual([[{ name: "tendies.state", as: APP }], [], []])
   })
 
   test("a Tendy away: the same name and the same input go to its machine, and its answer comes back through Home's bookkeeping", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     const said = await b.run("tendies.say", { tendy: FAR, words: "hello" })
     const state = await b.run("tendies.state", { tendy: FAR })
     b.life.abort()
@@ -131,7 +138,7 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
   })
 
   test("a garden's settings, read or written, are sent to the machine that hosts its Tendy like any procedure about a Tendy", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     const written = await b.run("settings.write", { tendy: FAR, id: "agents.sound", path: [], value: true })
     const listed = await b.run("tendies.settings", { tendy: FAR })
     await b.run("tendies.settings", { tendy: NEAR })
@@ -141,7 +148,7 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
   })
 
   test("a Tendy that ended on another machine is refused as gone without asking it: in the answer where the answer can refuse, else as the read's refusal", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     const said = await b.run("tendies.say", { tendy: GONE, words: "hello" })
     const state = await b.run("tendies.state", { tendy: GONE })
     b.life.abort()
@@ -153,7 +160,7 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
   })
 
   test("a link that cannot reach the machine answers the machine refusal naming it and the procedure, and Home's bookkeeping does not run", async () => {
-    const b = bench({ reachable: false, bookkeeping: asIs })
+    const b = await bench({ reachable: false, bookkeeping: asIs })
     const said = await b.run("tendies.say", { tendy: FAR, words: "hello" })
     const state = await b.run("tendies.state", { tendy: FAR })
     b.life.abort()
@@ -166,7 +173,7 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
 
 describe("a procedure about a kept ask or thread runs on the daemon that keeps it", () => {
   test("one this daemon keeps runs here, in the caller's hand, and nothing is sent", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     await b.run("asks.answer", { ask: "ask-here", values: ["yes"] })
     await b.run("comments.reply", { thread: "th-here", body: "The 20th." }, { kind: "tendy", tendy: ASKER })
     b.life.abort()
@@ -174,7 +181,7 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
   })
 
   test("one a peer last listed goes to that peer unchanged, in the caller's hand, and its answer is the caller's without Home's bookkeeping", async () => {
-    const b = bench({ reachable: true, bookkeeping: () => ({ kind: "refused", error: "unknown", why: "bookkeeping ran" }) })
+    const b = await bench({ reachable: true, bookkeeping: () => ({ kind: "refused", error: "unknown", why: "bookkeeping ran" }) })
     const answered = await b.run("asks.answer", { ask: "ask-far", values: ["yes"] })
     const replied = await b.run("comments.reply", { thread: "th-far", body: "The 20th." }, { kind: "tendy", tendy: ASKER })
     b.life.abort()
@@ -187,7 +194,7 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
   })
 
   test("one nobody keeps runs here, where the handler refuses it in its own words", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     await b.run("asks.answer", { ask: "ask-nowhere", values: ["yes"] })
     await b.run("comments.reply", { thread: "th-nowhere", body: "The 20th." })
     b.life.abort()
@@ -195,7 +202,7 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
   })
 
   test("with the link to the peer that keeps it down, it is refused in the machine's words naming the peer and the procedure, and nothing runs here", async () => {
-    const b = bench({ reachable: false, bookkeeping: asIs })
+    const b = await bench({ reachable: false, bookkeeping: asIs })
     const answered = await b.run("asks.answer", { ask: "ask-far", values: ["yes"] })
     const replied = await b.run("comments.reply", { thread: "th-far", body: "The 20th." })
     b.life.abort()
@@ -207,7 +214,7 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
 
 describe("the id a forwarded call is sent under", () => {
   test("is the router's, one per call it forwards, from the ids it was given", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     await b.run("tendies.state", { tendy: FAR })
     await b.run("tendies.say", { tendy: FAR, words: "hello" })
     await b.run("tendies.state", { tendy: NEAR })
@@ -218,7 +225,7 @@ describe("the id a forwarded call is sent under", () => {
 
 describe("the hand that crosses", () => {
   test("the app's call is sent in the person's hand, and a Tendy's call in that Tendy's", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     await b.run("tendies.state", { tendy: FAR })
     await b.run("tendies.state", { tendy: FAR }, { kind: "tendy", tendy: ASKER })
     b.life.abort()
@@ -228,7 +235,7 @@ describe("the hand that crosses", () => {
 
 describe("the runtime's door", () => {
   test("a call at the runtime's door about a Tendy away is sent in the hand it acts in, a Tendy's or Tend's, and one about a Tendy here runs here in that hand", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tendy", tendy: ASKER } })
     await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" } })
     await b.run("tendies.end", { tendy: NEAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" } })
@@ -240,7 +247,7 @@ describe("the runtime's door", () => {
   })
 
   test("Home's bookkeeping runs after a forwarded end at the runtime's door as after one at the app's", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     await b.run("tendies.end", { tendy: FAR, why: "shipped" })
     await b.run("tendies.end", { tendy: FAR, why: "by its garden" }, { kind: "runtime", hand: { kind: "tendy", tendy: ASKER } })
     b.life.abort()
@@ -254,7 +261,7 @@ describe("the runtime's door", () => {
 describe("Home's bookkeeping after a forwarded answer", () => {
   test("runs after a forwarded end and after a forwarded change of role, with the name, the input, the machine and the answer, and its read is what the caller gets", async () => {
     const noted: Read<unknown> = { kind: "refused", error: "unknown", why: "Home could not note it" }
-    const b = bench({ reachable: true, bookkeeping: (one) => (one.name === "tendies.takeRole" ? noted : one.read) })
+    const b = await bench({ reachable: true, bookkeeping: (one) => (one.name === "tendies.takeRole" ? noted : one.read) })
     const ended = await b.run("tendies.end", { tendy: FAR, why: "shipped" })
     const taken = await b.run("tendies.takeRole", { tendy: FAR, role: "fixer" })
     await b.run("tendies.end", { tendy: NEAR, why: "shipped" })
@@ -269,7 +276,7 @@ describe("Home's bookkeeping after a forwarded answer", () => {
 
 describe("a board and a page go to the daemon that hosts their Tendy", () => {
   test("a page and a board change about a Tendy that lives away are sent to its machine, and about one here are answered here", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     const page = await b.run("boards.page", { tendy: FAR, page: "notes" })
     const lock = await b.run("boards.lock", { board: { kind: "tendy", tendy: FAR } })
     await b.run("boards.lock", { board: { kind: "tendy", tendy: NEAR } })
@@ -281,7 +288,7 @@ describe("a board and a page go to the daemon that hosts their Tendy", () => {
 
 describe("what is never sent", () => {
   test("one that addresses the daemon, a machine, the caller or a kept thing runs here, whatever its input names", async () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     await b.run("tendies.list", {})
     await b.run("machines.press", { machine: "devbox", verb: "reconnect" })
     await b.run("tools.call", { call: "crew.mail", input: { to: FAR } }, { kind: "tendy", tendy: FAR })
@@ -290,8 +297,8 @@ describe("what is never sent", () => {
     expect([b.here.map((one) => one.name), b.away, b.answered]).toEqual([["tendies.list", "machines.press", "tools.call", "asks.answer"], [], []])
   })
 
-  test("a handler keeps its name and whom it opens to", () => {
-    const b = bench({ reachable: true, bookkeeping: asIs })
+  test("a handler keeps its name and whom it opens to", async () => {
+    const b = await bench({ reachable: true, bookkeeping: asIs })
     b.life.abort()
     expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime"))
   })
@@ -299,7 +306,7 @@ describe("what is never sent", () => {
 
 describe("on a daemon that is not Home", () => {
   const AT_HOME = TendyId.spelled("t-at-home")
-  const linkedBench = () => {
+  const linkedBench = async () => {
     const clock = manualClock(FAKE_START)
     const credential = mintLinkCredential({ random: seededRandom(10n) })
     const pipe = fakePipe()
@@ -330,11 +337,12 @@ describe("on a daemon that is not Home", () => {
     })
     const byName = new Map(handlers.map((one) => [one.name, one]))
     const run = (name: ProcedureName, input: unknown, as: Caller = APP) => byName.get(name)!.run(input, as, new AbortController().signal)
+    await connected(up)
     return { atHome, here, run, life }
   }
 
   test("a board change about a Tendy this daemon hosts runs here; one about a Tendy at Home goes to Home in the caller's hand, and Home's answer is the caller's", async () => {
-    const b = linkedBench()
+    const b = await linkedBench()
     const here = await b.run("boards.lock", { board: { kind: "tendy", tendy: NEAR } }, { kind: "tendy", tendy: ASKER })
     const locked = await b.run("boards.lock", { board: { kind: "tendy", tendy: AT_HOME } }, { kind: "tendy", tendy: ASKER })
     b.life.abort()
@@ -343,7 +351,7 @@ describe("on a daemon that is not Home", () => {
   })
 
   test("a garden's settings are written here for a Tendy this daemon hosts, and at Home for one Home hosts", async () => {
-    const b = linkedBench()
+    const b = await linkedBench()
     const here = await b.run("settings.write", { tendy: NEAR, id: "gate.safety", path: [], value: "yolo" })
     const atHome = await b.run("settings.write", { tendy: AT_HOME, id: "gate.safety", path: [], value: "yolo" })
     b.life.abort()
@@ -352,7 +360,7 @@ describe("on a daemon that is not Home", () => {
   })
 
   test("a procedure about a Tendy at Home goes there by the same router, and restore and forget run here as before", async () => {
-    const b = linkedBench()
+    const b = await linkedBench()
     await b.run("tendies.say", { tendy: AT_HOME, words: "hello" })
     await b.run("tendies.restore", { tendy: NEAR })
     await b.run("tendies.forget", { tendy: AT_HOME })
@@ -488,7 +496,54 @@ describe("what a daemon answers a peer", () => {
     })
   }
 
-  test("a handler keeps its name and whom it opens to", () => {
+  test("a handler keeps its name and whom it opens to", async () => {
     expect(peerBench(home).handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer", "comments.reply"].map((name) => `${name} opens to the app`))
+  })
+})
+
+describe("with the link down, what each entry of the table says", () => {
+  const ALL = Object.keys(PROCEDURES) as ProcedureName[]
+  const REFUSED_AS: Readonly<Record<string, string>> = { "boards.drawn": "answered" }
+  const STARTED_ON_THEIR_OWN: readonly ProcedureName[] = ["tendies.start", "tendies.restore", "tendies.forget"]
+  const outcomeOf = (read: Read<unknown>): string => {
+    if (read.kind !== "read") return read.kind === "refused" ? read.error : read.kind
+    return (read.answer as { readonly refusal?: { readonly kind: { readonly kind: string } } }).refusal?.kind.kind ?? "answered"
+  }
+  const ON_A_TENDY: Readonly<Record<string, object>> = { "boards.propose": { board: { kind: "tendy", tendy: FAR } }, "boards.drop": { board: { kind: "tendy", tendy: FAR } }, "boards.discard": { board: { kind: "tendy", tendy: FAR } }, "boards.lock": { board: { kind: "tendy", tendy: FAR } }, "boards.press": { board: { kind: "tendy", tendy: FAR } } }
+
+  test("every entry that says kept, about a Tendy on a machine whose link is down, answers that it waits and is on the list; every entry that says refused is refused in the machine's words and is not", async () => {
+    const fixtures = JSON.parse(await Bun.file(new URL("../../../../packages/protocol/fixtures/procedure-inputs.json", import.meta.url)).text()) as Record<string, Record<string, unknown>>
+    const w = fakeWorld(FAKE_START)
+    const opened = await openWriter(w.world, "/tend/state", "the route test", [])
+    if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
+    const pipe = fakePipe()
+    pipe.refuse(devbox, { kind: "unreachable" })
+    const life = new AbortController()
+    const down = link(devbox, pipe, mintLinkCredential({ random: seededRandom(9n) }), { clock: w.clock }, report, life.signal)
+    const waits = openWaits({ writer: opened.writer, clock: w.clock, link: () => down, tell: async () => {}, touched: () => {}, report })
+    const handlers = route(ALL.map((name) => reading(name, "app", async () => { throw new Error(`${name} ran here`) })), {
+      machine: home,
+      host: () => ({ kind: "away", machine: devbox }),
+      keeps: () => devbox,
+      link: () => down,
+      clock: w.clock,
+      ids: seqIds(),
+      answered: async (_name, _input, _machine, read) => read,
+      waits,
+    })
+    const inputOf = (name: ProcedureName): unknown => {
+      const read = decodeWith(PROCEDURES[name].input as Decoder<unknown>, { ...fixtures[name], ...ON_A_TENDY[name] })
+      if (read.kind !== "decoded") throw new Error(`${name}: ${read.why}`)
+      return read.value
+    }
+    const forwarded = (address: Address): boolean => address.kind === "tendy" || (address.kind === "kept" && (address.what === "ask" || address.what === "thread"))
+    const away = ALL.filter((name) => !STARTED_ON_THEIR_OWN.includes(name) && forwarded((PROCEDURES[name].addresses as (input: unknown) => Address)(inputOf(name))))
+    const answers: (readonly [ProcedureName, string])[] = []
+    for (const name of away) answers.push([name, outcomeOf(await handlers.find((one) => one.name === name)!.run(inputOf(name), APP, life.signal))])
+    life.abort()
+    const kept = away.filter((name) => PROCEDURES[name].silent === "kept")
+    expect(kept.length).toBe(19)
+    expect(answers).toEqual(away.map((name) => [name, PROCEDURES[name].silent === "kept" ? "waits" : REFUSED_AS[name] ?? "machine"]))
+    expect(waits.listed().map((one) => [one.procedure, one.machine, one.hand])).toEqual(kept.map((name) => [name, devbox, { kind: "person" }]))
   })
 })

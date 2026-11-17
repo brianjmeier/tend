@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { decodeWith, TendyId, type Hand, type Json, type Refusal } from "../../../../packages/protocol/src/index"
+import { decodeWith, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
-import { done } from "../../../../packages/tend/src/answers"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, seededRandom, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, PING_AFTER_MS, PING_WAIT_MS, serveLink, type Link, type Served } from "../link/index"
@@ -10,7 +10,7 @@ import { reading, type Handler } from "../serve/index"
 import { openWriter, type Writer } from "../state/index"
 import type { Host } from "./forward"
 import { askedAgain, route, type RouteOptions } from "./route"
-import { ASK_AGAIN_MS, openWaits, WAITING, waitingCalls, type Waiting, type Waits } from "./waiting"
+import { ASK_AGAIN_MS, openWaits, WAITING, WAITING_AT_MOST, waitingCalls, type Waits } from "./waiting"
 
 const devbox = "devbox" as MachineId
 const laptop = "laptop" as MachineId
@@ -23,8 +23,10 @@ const STATE = "/tend/state"
 const reported: string[] = []
 const report = (what: string, error: unknown): void => { reported.push(`${what}: ${String(error)}`) }
 const lives: AbortController[] = []
+const cancelled: string[] = []
 
 afterEach(() => {
+  cancelled.length = 0
   lives.splice(0).forEach((life) => life.abort())
   expect(reported).toEqual([])
   reported.length = 0
@@ -38,13 +40,16 @@ type How = "answer" | "refuse" | "fail" | "hang"
 
 type Heard = { readonly id: string; readonly name: string; readonly by: Hand; readonly body: string }
 
-type Told = { readonly body: string; readonly refusal: Refusal }
+type Told = { readonly tendy: TendyId; readonly words: string; readonly key: string }
 
 const HOSTS: Readonly<Record<string, Host>> = { [FAR]: { kind: "away", machine: devbox }, [ASTRAY]: { kind: "away", machine: laptop }, [NEAR]: { kind: "here" } }
 
 const waitsUnder = (id: string) => ({ kind: "waits", id, machine: devbox })
 
-const bodyOf = (input: Json): string => String((input as { readonly body?: unknown }).body)
+const bodyOf = (input: Json): string => {
+  const { body, words } = input as { readonly body?: unknown; readonly words?: unknown }
+  return String(body ?? words)
+}
 
 const MAILED = { kind: "answered", value: { kind: "read", answer: done("mailed", FAR) } as unknown as Json } as const
 
@@ -57,7 +62,10 @@ const servedBy = (heard: Heard[], plan: How[], held: (() => void)[]): Served => 
     if (how === "fail") return { kind: "failed", why: `local spoke in the hand of ${FERN}, which runs on devbox` }
     return new Promise((resolve) => {
       held.push(() => resolve(MAILED))
-      signal.addEventListener("abort", () => resolve({ kind: "failed", why: "stopped" }), { once: true })
+      signal.addEventListener("abort", () => {
+        cancelled.push(id)
+        resolve({ kind: "failed", why: "stopped" })
+      }, { once: true })
     })
   },
   frames: async function* () {},
@@ -71,13 +79,16 @@ type Bench = {
   readonly heard: Heard[]
   readonly here: string[]
   readonly told: Told[]
+  readonly touches: number[]
   readonly plan: How[]
   readonly held: (() => void)[]
   linkNow: Link | null
   waits: Waits
   writer: Writer
   mail(to: TendyId, body: string): Promise<unknown>
-  say(to: TendyId): Promise<unknown>
+  mailAs(by: Hand, to: TendyId, body: string): Promise<unknown>
+  say(to: TendyId, words: string): Promise<unknown>
+  stop(to: TendyId): Promise<unknown>
   follow(): void
   restart(): Promise<void>
   kept(): readonly string[]
@@ -102,15 +113,17 @@ const bench = async (start: Start): Promise<Bench> => {
   if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
   const here: string[] = []
   const told: Told[] = []
+  const touches: number[] = []
   const ids = seqIds()
-  const tellers = { "mail.deliver": async (call: Waiting, refusal: Refusal) => { told.push({ body: bodyOf(call.input), refusal }) } }
-  const waitsOn = (writer: Writer): Waits => openWaits({ writer, clock: w.clock, link: (machine) => (machine === devbox ? b.linkNow : null), tellers, report })
+  const tell = async (tendy: TendyId, words: string, key: string): Promise<void> => { told.push({ tendy, words, key }) }
+  const waitsOn = (writer: Writer): Waits => openWaits({ writer, clock: w.clock, link: (machine) => (machine === devbox ? b.linkNow : null), tell, touched: () => touches.push(touches.length), report })
   const table: readonly Handler[] = [
     reading("mail.deliver", "runtime", async (input) => {
       here.push(input.body)
       return { kind: "read", answer: done("mailed", input.to) }
     }),
     reading("tendies.say", "app", async () => ({ kind: "read", answer: done("said", "here") })),
+    reading("tendies.stop", "app", async () => ({ kind: "read", answer: { kind: "stopped" as const, stopping: true, withdrawn: [] } })),
   ]
   const options = (): RouteOptions => ({
     machine: home,
@@ -129,16 +142,19 @@ const bench = async (start: Start): Promise<Bench> => {
     heard,
     here,
     told,
+    touches,
     plan,
     held,
     linkNow: null,
     waits: waitsOn(opened.writer),
     writer: opened.writer,
-    mail: (to, body) => {
+    mail: (to, body) => b.mailAs({ kind: "tendy", tendy: FERN }, to, body),
+    mailAs: (by, to, body) => {
       const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
-      return handler.run({ to, body, key: `key-${body}` }, { kind: "runtime", hand: { kind: "tendy", tendy: FERN } }, life.signal)
+      return handler.run({ to, body, key: `key-${body}` }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }> }, life.signal)
     },
-    say: (to) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words: "hello" }, { kind: "app" }, life.signal),
+    say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words }, { kind: "app" }, life.signal),
+    stop: (to) => route(table, options()).find((one) => one.name === "tendies.stop")!.run({ tendy: to }, { kind: "app" }, life.signal),
     follow: () => {
       const stop = new AbortController()
       lives.push(stop)
@@ -155,7 +171,7 @@ const bench = async (start: Start): Promise<Bench> => {
     },
     kept: () => {
       const read = decodeWith(waitingCalls, b.writer.doc().part(WAITING) ?? [])
-      return read.kind === "decoded" ? read.value.map((one) => `${one.procedure} ${one.machine} ${bodyOf(one.input)} ${one.at}`) : [read.why]
+      return read.kind === "decoded" ? read.value.map((one) => `${one.procedure} ${one.machine} ${bodyOf(one.input)} ${one.at}${one.refused === null ? "" : ` refused: ${one.refused.why}`}`) : [read.why]
     },
     keptIds: () => {
       const read = decodeWith(waitingCalls, b.writer.doc().part(WAITING) ?? [])
@@ -225,9 +241,9 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
   test("an entry that says refused is refused in the machine's words as today, and nothing is kept or asked again", async () => {
     const b = await bench("down")
     b.follow()
-    const said = (await b.say(FAR)) as { readonly answer: { readonly refusal: { readonly why: string } } }
+    const stopped = (await b.stop(FAR)) as { readonly answer: { readonly refusal: { readonly why: string } } }
     await mend(b)
-    expect([said.answer.refusal.why, b.kept(), b.heard]).toEqual(["the link to devbox is down, so tendies.say got no answer", [], []])
+    expect([stopped.answer.refusal.why, b.kept(), b.heard]).toEqual(["the link to devbox is down, so tendies.stop got no answer", [], []])
   })
 
   test("a Tendy on a machine this daemon has no link to is refused as today, and nothing is kept", async () => {
@@ -351,22 +367,110 @@ describe("a kept call is asked again, in order, through the same routed handler"
     expect(new Set(b.heard.map((one) => one.id)).size).toBe(2)
   })
 
-  test("one refused when it is asked again is handed to its procedure's teller once, with the refusal, and leaves the list", async () => {
-    const b = await bench("down")
-    await b.mail(FAR, "first")
+})
+
+const GONE = `${FAR} has ended on devbox`
+
+const refusedLate = async (by: "person" | "tendy" | "tend"): Promise<Bench> => {
+  const b = await bench("down")
+  if (by === "person") await b.say(FAR, "first")
+  if (by === "tendy") await b.mail(FAR, "first")
+  if (by === "tend") await b.mailAs({ kind: "tend" }, FAR, "first")
+  await b.mail(FAR, "second")
+  b.follow()
+  b.plan.push("refuse")
+  await mend(b)
+  b.w.clock.advance(ASK_AGAIN_MS * 2)
+  await settle()
+  return b
+}
+
+describe("one rule tells what became of a call refused when it was asked again", () => {
+  test("made in the person's hand, it stays on the list marked refused with why; it is not asked again and the calls behind it go on", async () => {
+    const b = await refusedLate("person")
+    expect([b.heard.map((one) => one.body), b.kept(), b.told]).toEqual([["first", "second"], [`tendies.say devbox first ${AT} refused: ${GONE}`], []])
+    expect([b.waits.holds(devbox), b.waits.listed().map((one) => [one.id, one.refused])]).toEqual([false, [["id-1", { kind: { kind: "gone" }, why: GONE }]]])
+  })
+
+  test("refused, it is still on the list after the daemon starts again, and is still not asked", async () => {
+    const b = await refusedLate("person")
+    await b.restart()
     b.follow()
-    b.plan.push("refuse")
-    await mend(b)
     b.w.clock.advance(ASK_AGAIN_MS * 2)
     await settle()
-    expect([b.told, b.kept()]).toEqual([[{ body: "first", refusal: { kind: { kind: "gone" }, why: `${FAR} has ended on devbox` } }], []])
+    expect([b.heard.map((one) => one.body), b.kept()]).toEqual([["first", "second"], [`tendies.say devbox first ${AT} refused: ${GONE}`]])
+  })
+
+  test("made in a Tendy's hand, that Tendy is told once as mail from Tend, naming the procedure, what it is about, the machine, since when and why, under a key made from the call's id; then it is dropped", async () => {
+    const b = await refusedLate("tendy")
+    expect([b.told, b.kept()]).toEqual([[{ tendy: FERN, words: `mail.deliver about ${FAR}, waiting since ${AT} for the link to devbox, was refused when it was asked again: ${GONE}`, key: "refused-id-1" }], []])
+  })
+
+  test("made in Tend's hand, it is reported, then dropped", async () => {
+    const b = await refusedLate("tend")
+    const said = reported.splice(0)
+    expect([said, b.told, b.kept()]).toEqual([[`mail.deliver made in Tend's hand about ${FAR}, waiting since ${AT} for the link to devbox, was refused when it was asked again: Error: ${GONE}`], [], []])
   })
 })
 
-describe("a list kept before calls had ids", () => {
+describe("the person drops a call that waits by its id", () => {
+  test("a call still waiting is dropped and never asked; the one behind it is", async () => {
+    const b = await bench("down")
+    await b.say(FAR, "first")
+    await b.say(FAR, "second")
+    const dropped = await b.waits.drop("id-1")
+    b.follow()
+    await mend(b)
+    expect([dropped, b.heard.map((one) => one.body), b.kept()]).toEqual([done("dropped", "id-1"), ["second"], []])
+  })
+
+  test("a call refused when it landed late leaves the list", async () => {
+    const b = await refusedLate("person")
+    expect([await b.waits.drop("id-1"), b.waits.listed(), b.kept()]).toEqual([done("dropped", "id-1"), [], []])
+  })
+
+  test("the call being asked is stopped, the link cancels it at the other end, and the next one goes", async () => {
+    const b = await bench("down")
+    await b.say(FAR, "first")
+    await b.say(FAR, "second")
+    b.follow()
+    b.plan.push("hang")
+    await mend(b)
+    const before = b.heard.map((one) => one.body)
+    const dropped = await b.waits.drop("id-1")
+    await settle()
+    expect([before, dropped, cancelled, b.heard.map((one) => one.body), b.kept()]).toEqual([["first"], done("dropped", "id-1"), [b.heard[0]!.id], ["first", "second"], []])
+  })
+
+  test("an id the list does not hold is refused as unknown, naming the closest it holds", async () => {
+    const b = await bench("down")
+    await b.say(FAR, "first")
+    expect([await b.waits.drop("id-9"), b.waits.listed().length]).toEqual([refused({ kind: "unknown", closest: ["id-1"] }, "no call waits under id-9 on this daemon"), 1])
+  })
+})
+
+describe("the list", () => {
+  test("lists each call with its id, procedure, what it is about, machine, since when, hand and why it was refused, never its input, and each change is told", async () => {
+    const b = await bench("down")
+    const before = b.touches.length
+    await b.say(FAR, "the secret words")
+    expect(b.waits.listed()).toEqual([{ id: "id-1", procedure: "tendies.say", about: { kind: "tendy", tendy: FAR }, machine: devbox, at: AT, hand: { kind: "person" }, refused: null }])
+    expect([JSON.stringify(b.waits.listed()).includes("secret"), b.touches.length > before]).toEqual([false, true])
+  })
+
+  test(`holds at most ${WAITING_AT_MOST} calls for a machine: past it a kept call is refused in words that say how many wait, and nothing is dropped`, async () => {
+    const b = await bench("down")
+    for (let n = 0; n < WAITING_AT_MOST; n += 1) await b.mail(FAR, `letter ${n}`)
+    const past = (await b.mail(FAR, "one too many")) as { readonly answer: { readonly refusal: { readonly why: string } } }
+    expect(past.answer.refusal.why).toBe(`the link to devbox gave no answer, and ${WAITING_AT_MOST} calls already wait for devbox, as many as this daemon keeps for one machine, so mail.deliver is not kept`)
+    expect([b.keptIds().length, b.keptIds()[0], b.kept().at(-1)]).toEqual([WAITING_AT_MOST, "id-1", `mail.deliver devbox letter ${WAITING_AT_MOST - 1} ${AT}`])
+  })
+})
+
+describe("a list of an older shape", () => {
   test("does not read: it is reported, and the daemon starts with an empty list that it writes over", async () => {
     const b = await bench("down")
-    await b.writer.commit(() => new Map([[WAITING, [{ procedure: "mail.deliver", input: { to: FAR, body: "old", key: null }, hand: { kind: "tendy", tendy: FERN }, machine: devbox, at: AT }] as unknown as Json]]))
+    await b.writer.commit(() => new Map([[WAITING, [{ id: "id-0", procedure: "mail.deliver", input: { to: FAR, body: "old", key: null }, hand: { kind: "tendy", tendy: FERN }, machine: devbox, at: AT }] as unknown as Json]]))
     await b.restart()
     const said = [...reported]
     reported.length = 0

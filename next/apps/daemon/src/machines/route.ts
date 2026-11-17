@@ -7,7 +7,7 @@ import { callerOf } from "./far"
 import type { Host } from "./forward"
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded"
 import type { KeptByTendy } from "./listings"
-import type { AskAgain, Tried, Waits } from "./waiting"
+import type { AskAgain, Asked, Keeping, Tried, Waits } from "./waiting"
 
 const STARTED_FROM_HOME: readonly ProcedureName[] = ["tendies.start", "tendies.restore", "tendies.forget"]
 
@@ -62,12 +62,20 @@ const tried = async (handler: Handler, target: Target, id: string, input: unknow
   return reached !== null && unanswered(sent.refusal) ? { kind: "silent", refusal: sent.refusal } : answeredAs(handler.name, sent.refusal)
 }
 
-const kept = async (name: KeptName, id: string, input: unknown, as: Caller, machine: MachineId, options: RouteOptions): Promise<Read<unknown>> => {
+type KeptIn = Keeping | { readonly kind: "unwritten"; readonly why: string }
+
+const keptIn = async (call: Asked, options: RouteOptions): Promise<KeptIn> => {
   try {
-    await options.waits.keep({ id, procedure: name, input: input as Json, hand: handOf(as), machine })
+    return await options.waits.keep(call)
   } catch (error) {
-    return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and this daemon's state document did not keep ${name} to ask again: ${String(error)}`))
+    return { kind: "unwritten", why: String(error) }
   }
+}
+
+const kept = async (name: KeptName, id: string, input: unknown, as: Caller, machine: MachineId, options: RouteOptions): Promise<Read<unknown>> => {
+  const keeping = await keptIn({ id, procedure: name, about: addressOf(name, input), input: input as Json, hand: handOf(as), machine }, options)
+  if (keeping.kind === "unwritten") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and this daemon's state document did not keep ${name} to ask again: ${keeping.why}`))
+  if (keeping.kind === "full") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and ${keeping.waiting} calls already wait for ${machine}, as many as this daemon keeps for one machine, so ${name} is not kept`))
   return { kind: "waits", id, machine }
 }
 
