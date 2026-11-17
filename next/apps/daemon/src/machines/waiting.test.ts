@@ -129,6 +129,7 @@ const bench = async (start: Start): Promise<Bench> => {
     machine: home,
     host: (tendy) => HOSTS[tendy]!,
     keeps: () => null,
+    root: () => null,
     link: (machine) => (machine === devbox ? b.linkNow : null),
     clock: w.clock,
     ids,

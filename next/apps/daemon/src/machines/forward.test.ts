@@ -152,7 +152,7 @@ const bench = async (setup: Setup = AS_IS): Promise<Bench> => {
   const routed = route([...local, ...router.archive(archive), router.start(async (start, by) => {
     heard.push({ on: home, verb: "tendies.start", by, sent: null })
     return done("started", start.machine)
-  })], { machine: home, host, keeps: () => null, link: reach, clock, ids: seqIds(), answered: router.answered, waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } } })
+  })], { machine: home, host, keeps: () => null, root: () => null, link: reach, clock, ids: seqIds(), answered: router.answered, waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } } })
   const handlers = new Map<ProcedureName, Handler>(routed.map((handler) => [handler.name, handler]))
   return { heard, kept, gone, failGone: () => { goneFails = true }, prepared, handlers, router, link: near, pipe, life, placed, writer: noting.writer, failNoting: noting.fail }
 }

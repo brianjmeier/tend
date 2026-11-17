@@ -2,6 +2,7 @@ import { expect } from "bun:test"
 
 import type { TendyId } from "../../../packages/protocol/src/index"
 import { prompt } from "../../../packages/programs/src/index"
+import type { Data } from "../../../packages/view/src/index"
 import type { Daemons } from "../harness"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, safetyAt, start, transcript, yoloAt } from "../steps"
@@ -66,5 +67,10 @@ export const onASecondMachine: Scenario = {
     expect(doneWith(await callAs(home, atHome, "shelf.peek", {}), "items")).toEqual([])
     expect((await daemons.daemon(0).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual([])
     expect((await daemons.daemon(1).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual(["tools/shelf/items"])
+
+    const treeOf = (data: Data): readonly string[] => data.tendies.map((one) => JSON.stringify([one.id, one.parent, one.machine, one.name, one.role])).sort()
+    const trees = await eventually(daemons, async () => [treeOf(await home.data()), treeOf(await daemons.daemon(1).data())], ([atHome, onDevbox]) => JSON.stringify(atHome) === JSON.stringify(onDevbox))
+    expect(trees[1]).toEqual(trees[0])
+    expect(trees[0]).toHaveLength(3)
   },
 }

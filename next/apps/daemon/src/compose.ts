@@ -23,8 +23,8 @@ import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { byHost, fromHomeOverLink, type Host, type Prepared } from "./machines/forward"
 import { endedRefusal } from "./machines/forwarded"
-import { beside, joined } from "./machines/joined"
-import { FAR_LISTED, listingOf, listings, type FarArchived, type FarArchivedOn, type FarRoot, type FarTendy, type KeptByTendy } from "./machines/listings"
+import { joined } from "./machines/joined"
+import { FAR_LISTED, listingOf, listings, type FarArchived, type FarArchivedOn, type FarTendy, type KeptByTendy } from "./machines/listings"
 import { placedOn, type PlacedTendy } from "./machines/placed"
 import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
@@ -189,7 +189,7 @@ const resultIn = (answer: Answer): TendyResult | null => {
   return read.kind === "decoded" ? read.value : null
 }
 
-const believedEntry = (one: FarRoot): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, result: markOf(one.result) })
+const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, result: markOf(one.result) })
 
 const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, result: markOf(one.result), proposedName: one.proposedName })
 
@@ -340,12 +340,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const changes = pulse()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: changes.touch, stopping: unrouting.signal })
+  const hostsRoot = here.kind === "home"
+  const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: changes.touch, stopping: unrouting.signal, hostsRoot })
   const notes = placedOn({ writer, report, touched: changes.touch })
   const farLive = (): readonly FarTendy[] => (here.kind === "home" ? farListings.tendies().filter((one) => misplacedWhy(one, notes.of(one.id)) === null) : farListings.tendies())
-  const onRosterNotInData = (): readonly FarRoot[] => [...farListings.roots(), ...farLive()]
-  const farEntries = (): readonly RosterEntry[] => onRosterNotInData().map(believedEntry)
-  const joinedOf = <T extends { readonly id: TendyId; readonly parent: TendyId | null }>(own: readonly T[], far: readonly T[]): readonly T[] => (here.kind === "home" ? joined(own, far) : beside(own, far))
+  const farEntries = (): readonly RosterEntry[] => farLive().map(believedEntry)
+  const joinedOf = <T extends { readonly id: TendyId; readonly parent: TendyId | null }>(own: readonly T[], far: readonly T[]): readonly T[] => joined(roster.root(), own, far)
   const notedOn = (tendy: TendyId, machine: MachineId): PlacedTendy | null => {
     const placed = notes.of(tendy)
     return placed !== null && placed.machine === machine ? placed : null
@@ -388,6 +388,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const opening = await openTendies({
     world,
     machine,
+    hostsRoot,
     writer,
     registry,
     program: program.name,
@@ -439,11 +440,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       waiting: waits.listed(),
     }
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
   const kept = templates({ writer, catalogue: CORE_SOURCES })
-  const layouts = boards({ writer, world, home: roster.home, place: placeOf, catalogue: () => catalogueOf(registry()), touched: changes.touch })
+  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry()), touched: changes.touch })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report })
   const lookup = rosterLookup(joinedRoster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({
@@ -524,22 +525,23 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     listened: () => schedule?.changed(),
   })
   calls = running
-  const looking = listeners({ world, home: roster.home, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate) })
+  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate) })
   schedule = looking
   loaded.code.watch(() => looking.reload(), loading.signal)
 
-  const writeSetting = async (at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+  const writeSetting = async (garden: TendyId, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+    const at: Scope = garden === roster.root() ? { kind: "home" } : { kind: "garden", garden }
     if (repositoriesOf(registry()).includes(id)) {
-      const refusing = repositoryRefusal(id, writtenValue(settings.read(at.kind === "home" ? roster.home : at.garden, id), path, value))
+      const refusing = repositoryRefusal(id, writtenValue(settings.read(garden, id), path, value))
       if (refusing !== null) return refused("invalid", refusing)
     }
     if (id !== MACHINES_LINKED || at.kind !== "home") return settings.write(at, id, path, value)
-    const whole = writtenValue(settings.read(roster.home, id), path, value)
+    const whole = writtenValue(settings.read(garden, id), path, value)
     const refusal = whole === null ? null : machines.refusal(whole)
     if (refusal !== null) return refused("invalid", refusal)
     const written = await settings.write(at, id, path, value)
     if (written.kind !== "done") return written
-    const followed = await machines.follow(valueOf(settings.read(roster.home, id)))
+    const followed = await machines.follow(valueOf(settings.read(garden, id)))
     return followed.kind === "refused" ? followed : written
   }
 
@@ -578,7 +580,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       if (at.kind === "ended") return answered({ kind: "refused", refusal: endedRefusal(at.name, at.machine) })
       const held = joinedRoster()
       if (getTendy(held, input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
-      return answered(await writeSetting(input.tendy === roster.home ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.path, input.value))
+      return answered(await writeSetting(input.tendy, input.id, input.path, input.value))
     }),
   ]
 
@@ -594,7 +596,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (getTendy(held, start.parent) === null) return { kind: "refused", refusal: { kind: { kind: "unknown", closest: closest(start.parent, held.entries.map((entry) => entry.id)) }, why: `no Tendy ${start.parent} is on the roster` } }
     const role = registry().role(start.role)
     if (role === null) return { kind: "refused", refusal: { kind: { kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, why: `no role is called ${start.role}` } }
-    const place = placeIn(role, start.parent, (garden, id) => settings.read(garden, id), (garden) => (garden === roster.home ? null : getTendy(held, garden)?.name ?? null))
+    const place = placeIn(role, start.parent, (garden, id) => settings.read(garden, id), (garden) => (garden === roster.root() ? null : getTendy(held, garden)?.name ?? null))
     if (place.kind === "refused") return place
     return { kind: "ready", place }
   }
@@ -604,16 +606,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
 
   const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, ids: world.ids, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, garden: gardenOf, endedAway: async () => {}, report })
   const told = new Set<TendyId>()
-  const strayWhy = (one: FarTendy): string => misplacedWhy(one, notes.of(one.id)) ?? "nothing it stands under is on Home's roster"
+  const rosterWords = hostsRoot ? "Home's roster" : `${machine}'s roster`
+  const strayWhy = (one: FarTendy): string => misplacedWhy(one, notes.of(one.id)) ?? `nothing it stands under is on ${rosterWords}`
   const straysTold = async (): Promise<void> => {
     const held = joinedRoster()
-    const strays = here.kind === "home" ? farListings.tendies().filter((one) => getTendy(held, one.id) === null) : []
+    const strays = farListings.tendies().filter((one) => getTendy(held, one.id) === null)
     ;[...told].filter((id) => !strays.some((one) => one.id === id)).forEach((id) => told.delete(id))
     strays
       .filter((one) => !told.has(one.id) && !router.settling(one.machine as MachineId, one.id))
       .forEach((one) => {
         told.add(one.id)
-        report(`${one.name} is listed on ${one.machine}, but it is not on Home's roster, so Home does not show it`, new Error(strayWhy(one)))
+        report(`${one.name} is listed on ${one.machine}, but it is not on ${rosterWords}, so ${hostsRoot ? "Home" : machine} does not show it`, new Error(strayWhy(one)))
       })
   }
   strayed = onEachChange(straysTold, unrouting.signal).catch((error: unknown) => report("telling of Tendies another machine lists that are not on Home's roster", error))
@@ -625,7 +628,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         if (role === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}: the code folder holds ${registry().roles().map((one) => one.id).join(", ")}` }
         return answered({ tools: role.tools, listens: role.listens.map((one) => one.id) })
       }),
-      procedure("settings.list", "app", async () => settings.listed(roster.home)),
+      procedure("settings.list", "app", async () => {
+        const root = roster.root()
+        return root === null ? [] : settings.listed(root)
+      }),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
       procedure("machines.links", "app", async () => machines.links()),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), diagnostics)),
@@ -661,7 +667,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
       procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
   ]
-  const tableRoute: RouteOptions = { machine, host: hostOf, keeps, link: machines.link, clock: world.clock, ids: world.ids, answered: router.answered, waits }
+  const tableRoute: RouteOptions = { machine, host: hostOf, keeps, root: roster.root, link: machines.link, clock: world.clock, ids: world.ids, answered: router.answered, waits }
   const handlers = route(table, tableRoute)
 
   const asked = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => {
@@ -671,14 +677,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return { kind: "refused", error: "invalid", why: door.kind === "closed" ? door.why : `${name} is not served by this daemon` }
   }
 
-  const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.home }
+  const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.root }
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LISTED]: async () => {
-      const lines = roster.data().tendies.map((one) => ({ ...one, result: resultIn(roster.resultOf(one.id)) }))
-      const { board: _board, ...root } = lines.find((one) => one.id === roster.home)!
-      const live = lines.filter((one) => one.parent !== null)
+      const live = roster.data().tendies.map((one) => ({ ...one, result: resultIn(roster.resultOf(one.id)) }))
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ root, live, archived: roster.archived().map(farArchivedOf), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown() })
+      const listing = listingOf({ live, archived: roster.archived().map(farArchivedOf), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown() })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }
@@ -690,7 +694,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
           ...fromHomeOverLink(roster),
           ...servedBoth,
         }
-  const listedOn = (tendy: TendyId): readonly MachineId[] => [...farListings.roots(), ...farListings.tendies()].filter((one) => one.id === tendy).map((one) => one.machine as MachineId)
+  const listedOn = (tendy: TendyId): readonly MachineId[] => farListings.tendies().filter((one) => one.id === tendy).map((one) => one.machine as MachineId)
   const runsOn = (tendy: TendyId): readonly MachineId[] => [...(roster.known(tendy) ? [machine] : []), ...listedOn(tendy)]
   const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, appliedOn({ files: world.files, under: `${under}/applied`, report })), () => started)
 
@@ -710,7 +714,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (far.kind === "refused") return { kind: "refused", why: `the link socket ${under}/link.sock: ${far.why}` }
   if (here.kind === "linked" && far.kind !== "serving") return { kind: "refused", why: `${machine} serves no link to Home, so Home cannot reach it or the Tendies it hosts: ${far.why}` }
   if (far.kind === "serving") upward = far.link
-  await machines.start(valueOf(settings.read(roster.home, MACHINES_LINKED)))
+  const top = roster.root()
+  await machines.start(valueOf(top === null ? null : settings.read(top, MACHINES_LINKED)))
 
   await steps.next("the socket")
   const startedAt = stampAt(world.clock.now())
