@@ -325,9 +325,10 @@ const PUSH_WORD = /\b(?:push|send-pack)\b/;
 const PUSH_COMMAND_WORD = /(?<![\w./:@~^-])(?:push|send-pack)(?![\w./:@~^-])/;
 const RUNS_A_COMMAND_LONG: readonly string[] = ["--upload-pack", "--receive-pack", "--exec", "--open-files-in-pager"];
 const RUNS_A_COMMAND_SHORT = /^-[^-]*[Ou]/;
-const runsACommand = (word: string): boolean => {
+const runsACommand = (quoted: string): boolean => {
+	const word = quoted.replace(/["'\\]/g, "");
 	const name = word.split("=")[0]!;
-	return RUNS_A_COMMAND_SHORT.test(word) || (name.length > 2 && RUNS_A_COMMAND_LONG.some((option) => option.startsWith(name)));
+	return /[$`]/.test(word) || RUNS_A_COMMAND_SHORT.test(word) || (name.length > 2 && RUNS_A_COMMAND_LONG.some((option) => option.startsWith(name)));
 };
 const NEVER_PUSHES: ReadonlySet<string> = new Set([
 	"add", "blame", "branch", "cat-file", "checkout", "cherry", "commit", "count-objects", "describe", "diff", "fetch", "for-each-ref", "grep", "log",

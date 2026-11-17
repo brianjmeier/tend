@@ -24,3 +24,4 @@ Size: reload.
 
 - Landed in 3b82ed9a; a follow-up commit closes three bypasses the security review found in it (`-c` values, command-running options on NEVER_PUSHES subcommands, `${IFS}` before push).
 - A third commit reads abbreviated long options (`--upload-p=`) and bundled short ones (`ls-remote -qu`) as command-running, after a second security review.
+- A fourth commit reads those options through shell quoting (`"--upload-pack=…"`, `--'upload-pack'=…`, `\-u`) and reads every argument when one holds a variable, after a third security review.
