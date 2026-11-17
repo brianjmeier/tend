@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
 import { TendyId } from "./ids"
-import { PROCEDURES, startedBy, type Address, type InputOf, type KeptName, type ProcedureName } from "./procedures"
+import { about, KEPT_NAMES, PROCEDURES, startedBy, type Address, type InputOf, type KeptName, type ProcedureName } from "./procedures"
 import type { Subject } from "./view"
 
 const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind === "decoded"
@@ -258,6 +258,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Address>> = {
   "tools.published": DAEMON,
   "daemon.report": DAEMON,
   "mail.deliver": tendy("t-quiet-heron"),
+  "waiting.drop": DAEMON,
 }
 
 describe("what each procedure addresses", () => {
@@ -303,11 +304,59 @@ describe("mail is a procedure of the table", () => {
 
 describe("what a link that gives no answer means", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[]
-  const KEPT: readonly KeptName[] = ["mail.deliver"]
+  const KEPT: readonly KeptName[] = [
+    "settings.write",
+    "boards.propose",
+    "boards.drop",
+    "boards.discard",
+    "boards.lock",
+    "tendies.end",
+    "tendies.say",
+    "tendies.takeRole",
+    "tendies.rename",
+    "tendies.keepName",
+    "tendies.dropName",
+    "tendies.adopt",
+    "tendies.pin",
+    "tendies.unpin",
+    "asks.answer",
+    "comments.send",
+    "comments.reply",
+    "comments.resolve",
+    "mail.deliver",
+  ]
 
-  test("every entry says refused or kept, and only mail.deliver is kept: a kept call that timed out may have landed, so it is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
+  test("every entry says refused or kept, and the nineteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
     const said = names.map((name) => [name, PROCEDURES[name].silent] as const)
     expect(said.filter(([, silent]) => silent !== "refused" && silent !== "kept")).toEqual([])
     expect(said.filter(([, silent]) => silent === "kept").map(([name]) => name)).toEqual([...KEPT])
+    expect(KEPT_NAMES).toEqual(KEPT)
+  })
+
+  test("what acts on the turn that runs now, wipes a conversation, starts, restores or forgets, or drops what waits, is refused with the link down", () => {
+    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.restore", "tendies.forget", "waiting.drop"]
+    expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(refusedOnes.map((name) => [name, "refused"]))
+  })
+})
+
+describe("a call that waits is dropped by its id", () => {
+  const drop = PROCEDURES["waiting.drop"]
+
+  test("it names the call by the id it waits under, and nothing else", () => {
+    expect(decodeWith(drop.input, { id: "call-7" })).toEqual({ kind: "decoded", value: { id: "call-7" } })
+    expect([decodeWith(drop.input, {}).kind, decodeWith(drop.input, { id: "call-7", machine: "devbox" }).kind]).toEqual(["refused", "refused"])
+  })
+
+  test("it answers as every call does: done, or refused with why", () => {
+    const answers = [{ kind: "done", done: { dropped: "call-7" } }, { kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: "no call waits under call-7" } }]
+    expect(answers.map((one) => decodeWith(drop.answer, one).kind)).toEqual(["decoded", "decoded"])
+  })
+})
+
+describe("what a call addresses reads back as it was written", () => {
+  test("each kind of address decodes, and one of no kind the table gives is refused", () => {
+    const written: readonly Address[] = [DAEMON, CALLER, tendy("t-moss"), machine("devbox"), kept("thread", "th-1")]
+    expect(written.map((one) => decodeWith(about, one))).toEqual(written.map((one) => ({ kind: "decoded", value: one })))
+    expect([decodeWith(about, { kind: "garden", garden: "x" }).kind, decodeWith(about, { kind: "kept", what: "letter", id: "x" }).kind]).toEqual(["refused", "refused"])
   })
 })

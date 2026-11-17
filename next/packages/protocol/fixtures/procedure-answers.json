@@ -526,5 +526,11 @@
     "done": {
       "mailed": "t-quiet-heron"
     }
+  },
+  "waiting.drop": {
+    "kind": "done",
+    "done": {
+      "dropped": "call-7"
+    }
   }
 }

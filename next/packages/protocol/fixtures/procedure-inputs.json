@@ -313,5 +313,8 @@
     "to": "t-quiet-heron",
     "body": "The shelf is ready.",
     "key": "k-7"
+  },
+  "waiting.drop": {
+    "id": "call-7"
   }
 }

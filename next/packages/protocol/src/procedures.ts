@@ -178,6 +178,10 @@ export type Address =
   | { readonly kind: "caller" }
   | { readonly kind: "kept"; readonly what: Kept; readonly id: string }
 
+export const keptWhat = words<Kept>(["ask", "thread", "run", "check", "capture"])
+
+export const about = union<Address>({ daemon: {}, tendy: { tendy: TendyId }, machine: { machine: text }, caller: {}, kept: { what: keptWhat, id: text } })
+
 export type Silent = "refused" | "kept"
 
 export type Procedure<I, A, S extends Silent> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Address; readonly silent: S }
@@ -188,6 +192,9 @@ const unkept = "refused"
 
 export type Mailing = { readonly to: TendyId; readonly body: string; readonly key: string | null }
 export const mailing = struct<Mailing>({ to: TendyId, body: text, key: nullable(text) })
+
+export type WaitingOf = { readonly id: string }
+export const waitingOf = struct<WaitingOf>({ id: text })
 
 const daemon = (): Address => ({ kind: "daemon" })
 
@@ -205,7 +212,7 @@ const keptBy =
 
 export const PROCEDURES = {
   "settings.list": procedure(noInput, list(listedSetting), daemon, unkept),
-  "settings.write": procedure(settingChoice, answer, itsTendy, unkept),
+  "settings.write": procedure(settingChoice, answer, itsTendy, "kept"),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
   "machines.press": procedure(machinePress, answer, itsMachine, unkept),
@@ -219,10 +226,10 @@ export const PROCEDURES = {
   "boards.captureAnswer": procedure(capture, doneCodec, keptBy("capture", (input: Capture) => input.ask), unkept),
   "boards.page": procedure(pageAsked, pageRead, itsTendy, unkept),
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
-  "boards.propose": procedure(proposing, proposed, itsBoard, unkept),
-  "boards.drop": procedure(dropping, boardChanged, itsBoard, unkept),
-  "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
-  "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),
+  "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
+  "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
+  "boards.discard": procedure(boardOf, boardChanged, itsBoard, "kept"),
+  "boards.lock": procedure(boardOf, boardChanged, itsBoard, "kept"),
   "templates.list": procedure(noInput, list(template), daemon, unkept),
   "templates.write": procedure(templateWriting, answer, daemon, unkept),
   "roles.list": procedure(noInput, list(roleInfo), daemon, unkept),
@@ -232,17 +239,17 @@ export const PROCEDURES = {
   "tendies.restore": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.forget": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.start": procedure(tendyStart, answer, itsMachine, unkept),
-  "tendies.end": procedure(tendyEnding, answer, itsTendy, unkept),
-  "tendies.say": procedure(saying, answer, itsTendy, unkept),
+  "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),
+  "tendies.say": procedure(saying, answer, itsTendy, "kept"),
   "tendies.transcript": procedure(transcriptAt, transcriptPage, itsTendy, unkept),
-  "tendies.takeRole": procedure(roleTaking, answer, itsTendy, unkept),
-  "tendies.rename": procedure(renaming, answer, itsTendy, unkept),
-  "tendies.keepName": procedure(tendyOf, answer, itsTendy, unkept),
-  "tendies.dropName": procedure(tendyOf, answer, itsTendy, unkept),
-  "tendies.adopt": procedure(adopting, answer, itsTendy, unkept),
+  "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),
+  "tendies.rename": procedure(renaming, answer, itsTendy, "kept"),
+  "tendies.keepName": procedure(tendyOf, answer, itsTendy, "kept"),
+  "tendies.dropName": procedure(tendyOf, answer, itsTendy, "kept"),
+  "tendies.adopt": procedure(adopting, answer, itsTendy, "kept"),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
-  "tendies.pin": procedure(pinning, answer, itsTendy, unkept),
-  "tendies.unpin": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.pin": procedure(pinning, answer, itsTendy, "kept"),
+  "tendies.unpin": procedure(tendyOf, answer, itsTendy, "kept"),
   "tendies.stop": procedure(tendyOf, stopping, itsTendy, unkept),
   "tendies.resume": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.state": procedure(tendyOf, workState, itsTendy, unkept),
@@ -255,7 +262,7 @@ export const PROCEDURES = {
   "tendies.storage": procedure(noInput, list(storageLine), daemon, unkept),
   "reports.kept": procedure(noInput, list(machineReports), daemon, unkept),
   "asks.list": procedure(noInput, list(ask), daemon, unkept),
-  "asks.answer": procedure(answering, answered, keptBy("ask", (input: Answering) => input.ask), unkept),
+  "asks.answer": procedure(answering, answered, keptBy("ask", (input: Answering) => input.ask), "kept"),
   "asks.undo": procedure(undoOf, doneCodec, keptBy("ask", (input: UndoOf) => input.ask), unkept),
   "refusals.list": procedure(noInput, list(refusalRecord), daemon, unkept),
   "refusals.dismiss": procedure(checkOf, doneCodec, keptBy("check", (input: CheckOf) => input.check), unkept),
@@ -264,19 +271,26 @@ export const PROCEDURES = {
   "runs.cancel": procedure(runOf, doneCodec, keptBy("run", (input: RunOf) => input.run), unkept),
   "workflows.run": procedure(workflowRun, answer, daemon, unkept),
   "workflows.view": procedure(runOf, workflowShape, keptBy("run", (input: RunOf) => input.run), unkept),
-  "comments.send": procedure(sending, doneCodec, (input: Sending): Address => ({ kind: "tendy", tendy: input.letter.to }), unkept),
-  "comments.reply": procedure(replyOn, doneCodec, keptBy("thread", (input: ReplyOn) => input.thread), unkept),
-  "comments.resolve": procedure(resolving, doneCodec, keptBy("thread", (input: Resolving) => input.thread), unkept),
+  "comments.send": procedure(sending, doneCodec, (input: Sending): Address => ({ kind: "tendy", tendy: input.letter.to }), "kept"),
+  "comments.reply": procedure(replyOn, doneCodec, keptBy("thread", (input: ReplyOn) => input.thread), "kept"),
+  "comments.resolve": procedure(resolving, doneCodec, keptBy("thread", (input: Resolving) => input.thread), "kept"),
   "tools.call": procedure(toolCall, answer, caller, unkept),
   "gate.judge": procedure(programCall, gateAnswer, caller, unkept),
   "tools.published": procedure(noInput, list(published), daemon, unkept),
   "daemon.report": procedure(noInput, daemonReport, daemon, unkept),
   "mail.deliver": procedure(mailing, answer, (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }), "kept"),
+  "waiting.drop": procedure(waitingOf, answer, daemon, unkept),
 } as const
 
 export type ProcedureName = keyof typeof PROCEDURES
 
 export type KeptName = { readonly [N in ProcedureName]: (typeof PROCEDURES)[N]["silent"] extends "kept" ? N : never }[ProcedureName]
+
+export const KEPT_NAMES: readonly KeptName[] = (Object.keys(PROCEDURES) as ProcedureName[]).filter((name): name is KeptName => PROCEDURES[name].silent === "kept")
+
+export type WaitingCall = { readonly id: string; readonly procedure: KeptName; readonly about: Address; readonly machine: string; readonly at: At; readonly hand: Hand; readonly refused: Refusal | null }
+
+export const waitingCall = struct<WaitingCall>({ id: text, procedure: words<KeptName>(KEPT_NAMES), about, machine: text, at, hand, refused: nullable(refusal) })
 
 export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Decoder<infer I> } ? I : never
 
