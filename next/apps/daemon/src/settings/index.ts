@@ -28,6 +28,10 @@ export type SecretStore = {
   remove(id: SettingId): Promise<void>
 }
 
+export type GardenValue = { readonly id: SettingId; readonly value: Json; readonly from: From }
+
+export type GardenValues = { readonly garden: TendyId; readonly values: readonly GardenValue[] }
+
 export type SettingsOptions = {
   readonly writer: Writer
   readonly declarations: () => Declarations
@@ -36,12 +40,16 @@ export type SettingsOptions = {
   readonly secrets: SecretStore
   readonly homeAlone: readonly SettingId[]
   readonly gardenAlone: readonly SettingId[]
+  readonly hosts: (garden: TendyId) => boolean
+  readonly far: (garden: TendyId) => readonly GardenValue[] | null
+  readonly touched: () => void
 }
 
 export type Settings = {
   read(garden: TendyId, id: SettingId): SettingValue | null
   secret(id: SettingId): SettingValue | null
   listed(garden: TendyId): readonly ListedSetting[]
+  listing(gardens: readonly TendyId[]): readonly GardenValues[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
   keepSecret(id: SettingId, value: string | null): Promise<Answer>
   forget(garden: TendyId): Promise<void>
@@ -89,6 +97,8 @@ type Reach = "inherited" | "homeAlone" | "gardenAlone"
 
 type Part = { readonly key: PartKey; readonly at: TendyId }
 
+type Seen = { readonly value: Json; readonly from: From }
+
 type Choices = { readonly [id: string]: Json }
 
 const HOME_PART = partKey(["settings", "home"])
@@ -134,26 +144,33 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     return "inherited"
   }
 
-  const looked = (garden: TendyId, reach: Reach): readonly Part[] => {
-    if (reach === "homeAlone") return [partOf(home)]
-    if (reach === "gardenAlone") return [partOf(garden)]
+  const wayUp = (garden: TendyId, reach: Reach): readonly TendyId[] => {
+    if (reach === "homeAlone") return [home]
+    if (reach === "gardenAlone") return [garden]
     const way = [garden, ...options.above(garden), home]
-    return way.filter((one, index) => way.indexOf(one) === index).map(partOf)
+    return way.filter((one, index) => way.indexOf(one) === index)
   }
 
   const declarationsNow = (): ReadonlyMap<SettingId, Declared> => options.declarations()[opaque]
 
   const given = (): readonly string[] => givenIn(writer.doc().part(GIVEN_PART))
 
-  type Seen = { readonly value: Json; readonly from: From }
+  const fallen = (declared: Declared): Seen => ({ value: declared.default, from: { kind: "default" } })
 
-  const seenIn = (part: (key: PartKey) => Json | null, parts: readonly Part[], id: SettingId, declared: Declared): Seen => {
-    const found = parts.find((one) => Object.hasOwn(choicesIn(part(one.key)), id))
-    if (found === undefined) return { value: declared.default, from: { kind: "default" } }
-    return { value: choicesIn(part(found.key))[id]!, from: { kind: "chosen", at: found.at } }
+  const listedFor = (garden: TendyId, id: SettingId, declared: Declared): Seen => {
+    const found = options.far(garden)?.find((one) => one.id === id)
+    return found === undefined ? fallen(declared) : { value: found.value, from: found.from }
   }
 
-  const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => seenIn(part, looked(garden, reachOf(id, declared)), id, declared)
+  const walked = (part: (key: PartKey) => Json | null, way: readonly TendyId[], id: SettingId, declared: Declared): Seen => {
+    const [at, ...rest] = way
+    if (at === undefined) return fallen(declared)
+    if (!options.hosts(at)) return listedFor(at, id, declared)
+    const choices = choicesIn(part(partOf(at).key))
+    return Object.hasOwn(choices, id) ? { value: choices[id]!, from: { kind: "chosen", at } } : walked(part, rest, id, declared)
+  }
+
+  const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => walked(part, wayUp(garden, reachOf(id, declared)), id, declared)
 
   const listedOne = (garden: TendyId, id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc()
@@ -164,13 +181,14 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       return { setting: { ...setting, value: null }, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null }
     }
     const read = seen(part, garden, id, declared)
-    const above = seenIn(part, looked(garden, reachOf(id, declared)).filter((one) => one.at !== garden), id, declared).from
+    const above = walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared).from
     return { setting: { ...setting, value: read.value }, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default }
   }
 
   const committed = async (failing: string, change: (doc: Doc) => Change): Promise<Answer | null> => {
     try {
       await writer.commit(change)
+      options.touched()
       return null
     } catch (error) {
       return refused("unreachable", `${failing}: ${whyOf(error)}`)
@@ -194,6 +212,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     if (declared === undefined) return refused("invalid", `nothing declares the setting ${id}`)
     if (declared.control.kind === "secret") return refused("invalid", `${id} is a secret: keep it through keepSecret, never as a setting's value`)
     const part = scopePart(at)
+    if (!options.hosts(part.at)) return refused("unreachable", `${id} is chosen for ${part.at} on the machine that hosts it, and this daemon does not`)
     if (reachOf(id, declared) === "homeAlone" && part.at !== home) return refused("invalid", `${id} is chosen once, in Home's settings, for every garden`)
     let answer: Answer = done("written", id)
     const failed = await committed(`${id} was not written`, (doc) => {
@@ -230,6 +249,11 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       if (declared === undefined || declared.control.kind !== "secret") return null
       return { chosen: held.get(id) ?? null, default: null }
     },
+    listing: (gardens) => {
+      const doc = writer.doc()
+      const values = [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) !== "homeAlone")
+      return gardens.map((garden) => ({ garden, values: values.map(([id, declared]) => ({ id, ...seen((key) => doc.part(key), garden, id, declared) })) }))
+    },
     listed: (garden) => [...declarationsNow()].filter(([id, declared]) => garden === home || reachOf(id, declared) !== "homeAlone").map(([id, declared]) => listedOne(garden, id, declared)),
     write: writeOne,
     keepSecret: async (id, value) => {
@@ -247,6 +271,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       if (garden === home) return
       const part = partOf(garden)
       await writer.commit(() => new Map([[part.key, null]]))
+      options.touched()
     },
   }
   return { kind: "opened", settings }
