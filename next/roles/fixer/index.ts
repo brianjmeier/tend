@@ -120,9 +120,10 @@ const draftsToldOf = async (tend: Tend): Promise<{ readonly [link: string]: stri
 }
 
 const approvedPullRequest = async (tend: Tend): Promise<PullRequest | null> => {
-  if (typeof (await tend.store.get(REVIEW_APPROVED)) !== "string") return null
+  const approved = await tend.store.get(REVIEW_APPROVED)
+  if (typeof approved !== "string") return null
   const pull = await ownPullRequest(tend)
-  if (pull === null) return null
+  if (pull === null || pullRequestIn(approved)?.link !== pull.link) return null
   return (await settledOf(tend)).includes(pull.link) ? null : pull
 }
 

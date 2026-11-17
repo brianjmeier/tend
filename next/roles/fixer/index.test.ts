@@ -390,7 +390,7 @@ const stackedRead = detailOf({ ...pull(1, 1), id: `${NODE}_1`, isDraft: true, ba
 
 const READIED = graphqlOk({ markPullRequestReadyForReview: { pullRequest: { number: 1 } } })
 
-const APPROVED_AT = "2026-01-04T09:00:00.000Z"
+const APPROVED_WORK = `${LINK} at abc1234: the lid stays on.`
 
 const STACKED_WORDS = "#1 does not leave draft, so it stays one: it is stacked on robin/base: it stays a draft until its base is main"
 
@@ -420,7 +420,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a Fixer with an approval kept and no result asks GitHub nothing", async () => {
     const { tend, look, reads, readied, letters } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await look()
     await look()
     expect([reads(), readied(), letters()]).toEqual([0, [], []])
@@ -436,7 +436,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a pull request already ready is kept as settled: nothing is sent to GitHub, and on the next looks it reads no gate", async () => {
     const { tend, look, reads, readied, letters } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     await look(shownAs(1), shownAs(1))
     const first = reads()
@@ -447,7 +447,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("while its check runs nothing is sent and nobody is told; once green it is marked ready once, and never again", async () => {
     const { tend, look, readied, letters, reads } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     await look(shownAs(1, DRAFT, RUNNING), shownAs(1, DRAFT, RUNNING))
     await look(shownAs(1, DRAFT, RUNNING), shownAs(1, DRAFT, RUNNING))
@@ -462,7 +462,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a red check sends nothing, and this listener writes no letter: what fails is owed's to tell", async () => {
     const { tend, look, readied, drafts, reads } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     await look(shownAs(1, DRAFT, FAILING), shownAs(1, DRAFT, FAILING))
     await look(shownAs(1, DRAFT, FAILING), shownAs(1, DRAFT, FAILING))
@@ -471,7 +471,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a stacked draft is told once in the refusal's own words, not on the next looks, and once its base is the default branch it is marked ready", async () => {
     const { tend, look, readied, drafts } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     const stacked = stackedRead
     await look(stacked, stacked, stacked)
@@ -485,7 +485,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a new reason it stays a draft is told once, after the first", async () => {
     const { tend, look, drafts } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     const stacked = stackedRead
     const adr = shownAs(1, DRAFT, ADR)
@@ -497,7 +497,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a draft with the adr label is told once and stays a draft", async () => {
     const { tend, look, readied, drafts } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     const adr = shownAs(1, DRAFT, ADR)
     await look(adr, adr, adr)
@@ -508,7 +508,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
   test("a pull request the pr tool answers as gone, because GitHub has none or it is closed or merged, is settled: nothing is sent, nobody is told, and it is not read again", async () => {
     const goneAs = async (...shown: readonly Answered[]): Promise<Json> => {
       const { g, tend, look, readied, drafts, reads } = readyGarden("fixer")
-      await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+      await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
       await tend.leaveResult("fixed", `${LINK} at abc1234.`)
       await look(...shown)
       const outcomes = (await g.acted()).filter((one) => one.listener === "ready").map((one) => one.outcome.kind)
@@ -526,7 +526,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a pull request closed between the gates read and the ready press is settled too: nothing is sent and it is not read again", async () => {
     const { g, tend, look, readied, drafts, reads } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT, { state: "CLOSED" }))
     const outcomes = (await g.acted()).filter((one) => one.listener === "ready").map((one) => one.outcome.kind)
@@ -538,7 +538,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
   test("a refused pr.gates marks nothing, and the next look readies it", async () => {
     const { g, tend, look, readied, reads } = readyGarden("fixer")
     g.supervise(g.home, "warden")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     refusing.calls = ["pr.gates"]
     await look(shownAs(1, DRAFT))
@@ -551,7 +551,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
   test("a refused mail keeps no told words, and the next look tells it once", async () => {
     const { g, tend, look, drafts } = readyGarden("fixer")
     g.supervise(g.home, "warden")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     const stacked = stackedRead
     refusing.calls = ["messages.mail"]
@@ -565,7 +565,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a pr.ready GitHub does not answer marks nothing, and the next look sends it again", async () => {
     const { tend, look, readied, drafts } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), status(502, [], ""))
     const whileLost = readied().length
@@ -574,22 +574,23 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
     expect([whileLost, readied().length, drafts()]).toEqual([1, 2, []])
   })
 
-  test("a result that names a second pull request is handled on its own: settled and told are kept by link", async () => {
-    const { tend, look, readied } = readyGarden("fixer")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+  test("the approval is of one pull request: a result that names another later reads no gate and marks nothing ready, and what was approved names no pull request marks none", async () => {
+    const { tend, look, readied, reads } = readyGarden("fixer")
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
     await tend.leaveResult("fixed", "https://github.com/o/r/pull/2 at def5678.")
-    await look(shownAs(2, DRAFT), shownAs(2, DRAFT), shownAs(2, DRAFT), READIED)
-    await look(shownAs(2))
-    const kept = await tend.store.keys()
-    expect([readied(), kept.filter((key) => key.startsWith("fixer."))]).toEqual([[{ id: `${NODE}_1` }, { id: `${NODE}_2` }], ["fixer.settled"]])
-    expect(await tend.store.get("fixer.settled")).toEqual([LINK, "https://github.com/o/r/pull/2"])
+    const before = reads()
+    await look(shownAs(2, DRAFT))
+    const another = [readied(), reads() - before, await tend.store.get(SETTLED_PULLS)]
+    await tend.store.put(REVIEW_APPROVED, "The shelf holds jars; no pull request yet.")
+    await look(shownAs(2, DRAFT))
+    expect([another, readied(), reads() - before]).toEqual([[[{ id: `${NODE}_1` }], 1, [LINK]], [{ id: `${NODE}_1` }], 2])
   })
 
   test("a Builder in the same garden with the same store and result reads no gate and readies nothing: the listener is the Fixer's", async () => {
     const { tend, look, reads, readied, drafts } = readyGarden("builder")
-    await tend.store.put(REVIEW_APPROVED, APPROVED_AT)
+    await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("done", `${LINK} at abc1234.`)
     await look(shownAs(1, DRAFT))
     await look(shownAs(1, DRAFT))

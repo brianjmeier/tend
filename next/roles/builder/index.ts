@@ -154,7 +154,9 @@ const answerBack = async (tend: Tend, back: Back): Promise<Outcome> => {
     await tend.store.put(KEPT.read, read.value.at)
   }
   if (read.value.outcome !== APPROVED) return SETTLED
-  const kept = await tend.store.put(REVIEW_APPROVED, read.value.at)
+  const work = await resultOf(tend, me.id)
+  if (work.kind !== "value") return outcomeOf(work)
+  const kept = await tend.store.put(REVIEW_APPROVED, work.value.words)
   if (kept.kind !== "written") return { kind: "failed", refusal: refusal("unreachable", "the review's approval was not kept, so the role stays until the next look") }
   return outcomeOf(await tend.call("tendy.takeRole", { role: "fixer" }))
 }

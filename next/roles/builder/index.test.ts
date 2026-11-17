@@ -264,14 +264,13 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
     expect([mailsTo(me), entry(me)?.role, entry(me)?.parent]).toEqual([[cameBackLetter(APPROVED, "abc123: ran the shelf tests and the typecheck.")], "fixer", parent] as never)
   })
 
-  test("approved keeps in the Builder's own store, under the key the loop shares, when the Reviewer left that result, and then the role becomes fixer", async () => {
-    const { tend, me, entry, reviewers, reviewerTend, look } = loop()
-    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+  test("approved keeps in the Builder's own store, under the key the loop shares, what was approved: the words of the Builder's own result; and then the role becomes fixer", async () => {
+    const { tend, me, entry, reviewerTend, look } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "https://github.com/o/r/pull/1 at abc123: the shelf holds jars.")
     await look(1)
     await reviewerTend().leaveResult(APPROVED, "abc123: ran the shelf tests.")
-    const left = entry(reviewers()[0]!.tendy)?.result?.at
     await look(3)
-    expect([typeof left, await tend.store.get(REVIEW_APPROVED), entry(me)?.role]).toEqual(["string", left, "fixer"] as never)
+    expect([await tend.store.get(REVIEW_APPROVED), entry(me)?.role]).toEqual(["https://github.com/o/r/pull/1 at abc123: the shelf holds jars.", "fixer"] as never)
   })
 
   test("a keep that fails takes no role, and the next look keeps the value and takes the role", async () => {
