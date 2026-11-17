@@ -50,6 +50,8 @@ const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
 const archivedOne = (id: string, endedAt: string = ENDED_AT): FarArchived => ({
   id: TendyId.spelled(id),
   name: id.slice(2),
+  role: RoleId.spelled("builder"),
+  parent: TendyId.spelled("t-home"),
   startedAt: new Date(FAKE_START).toISOString(),
   endedAt,
   endedBy: { kind: "person" },
@@ -296,18 +298,20 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
-  test("an archived line that carries a role or a parent is not read, and the last listing read is kept", async () => {
+  test("an archived line carries its role and its parent; one that lacks either is not read, and the last listing read is kept", async () => {
     const b = await bench()
     b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
-    const carried: readonly Readonly<Record<string, Json>>[] = [{ role: "fixer" }, { parent: "t-home" }]
-    for (const field of carried) {
-      b.far.listed = { live: [], archived: [{ ...archivedOne("t-b"), ...field } as unknown as FarArchived], settings: [], ...NOTHING_KEPT }
+    const read = b.listings.archived().map((one) => [one.id, String(one.role), one.parent])
+    const lacking: readonly string[] = ["role", "parent"]
+    for (const field of lacking) {
+      b.far.listed = { live: [], archived: [Object.fromEntries(Object.entries(archivedOne("t-b")).filter(([key]) => key !== field)) as unknown as FarArchived], settings: [], ...NOTHING_KEPT }
       b.far.moved.touch()
       await settle()
     }
-    expect([archivedIds(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["devbox:t-a"], carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
+    expect(read).toEqual([["t-a", "builder", "t-home"]])
+    expect([archivedIds(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["devbox:t-a"], lacking.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
     b.life.abort()
   })
 

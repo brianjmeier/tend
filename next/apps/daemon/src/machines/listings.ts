@@ -14,7 +14,7 @@ export const READ_AGAIN_MS = 5_000
 
 export type FarTendy = Tendy & { readonly result: TendyResult | null }
 
-export type FarArchived = Omit<ArchivedLine, "role" | "parent">
+export type FarArchived = ArchivedLine
 
 export type FarListing = {
   readonly live: readonly FarTendy[]
@@ -82,6 +82,8 @@ export const farTendy = struct<FarTendy>({ ...lineFields, board: { decode: decod
 export const farArchived = struct<FarArchived>({
   id: TendyId,
   name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
   startedAt: at,
   endedAt: at,
   endedBy: hand,
