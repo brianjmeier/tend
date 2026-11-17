@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 21:55. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 22:15. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,25 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,066 pass outside the app,
+- **Tests:** run on what is committed: 3,090 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - The Fixer marks its draft pull request ready. When a review
+    approves, the Builder keeps that before it becomes a Fixer. The
+    Fixer's own listener then looks every two minutes: nothing while
+    the check is not green, ready once it is, and no look after that.
+    A stacked or ADR pull request stays a draft and the Fixer gets one
+    letter with the reason, in the tool's own words. A Fixer you
+    started yourself, with no review in Tend behind it, is never
+    marked ready. Proven through the daemon's socket with the real
+    roles and GitHub stood in.
+  - Found on the way and fixed: a closed pull request could be told
+    it "lands", and a closed draft could be sent a ready press. Both
+    reads now say it is closed or merged and stop there.
+  - Found on the way and fixed: the stand-in for GitHub in the
+    daemon's tests let any request it had no answer for through to
+    the real GitHub. It now fails the test.
   - A Tendy ends only Tendies inside its own garden. One it started
     beside itself, such as a Builder's Reviewer, is refused in words
     and stays; only you end it.
@@ -283,8 +298,8 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the Fixer marking its draft pull
-  request ready once its review approved and its check is green.
+- **Running now:** a builder on a `pr` action that opens a draft
+  pull request, picked by the Builder.
 - **What the first workflow showed about the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
@@ -538,6 +553,16 @@ Not built yet, from both sets of decisions:
   since the brief is the one field a start needs.
 - A Tendy is not told whether you kept or dropped the name it
   proposed.
+- "The review approved" means the Reviewer inside Tend, not GitHub's
+  reviews.
+- The Fixer's role now holds the call that marks a pull request
+  ready, because its listener calls it as the Fixer. So a Fixer's
+  agent could call it too; the tool refuses on the same grounds, and
+  the Fixer's skill tells it not to.
+- A red check is not told by the listener that marks ready: the
+  listener on what the pull request owes tells it.
+- A pull request found closed or merged is not looked at again by the
+  listener that marks ready, also if it is reopened later.
 - A supervisor picked on one Tendy's own garden does not cover a
   Tendy it starts beside itself, which stands outside that garden.
   Home's Safety still covers it and the start itself is judged. I
@@ -747,9 +772,10 @@ part built, `[ ]` is not started.
 - [x] Role listeners, once per Tendy wearing the role
 - [x] A tool's listeners run for each Tendy whose role picks the tool,
       not in Home
-- [~] The PR roles: the Reviewer and the Fixer are built, and the
-      Fixer's listener on what its pull request owes; left: marking a
-      draft ready on approval, a review of someone else's pull request
+- [~] The PR roles: the Reviewer and the Fixer are built, the
+      Fixer's listener on what its pull request owes, and the one
+      that marks its draft ready on approval; left: a review of
+      someone else's pull request
 - [x] A Tendy starts another beside itself, in the garden it stands in
 - [x] A Tendy writes a listener for itself while it runs
 - [x] A listener or a Tendy changes that Tendy's own role
@@ -758,7 +784,7 @@ part built, `[ ]` is not started.
 - [x] Handing work to a role and its waiting queue are out of core
 - [x] The review loop built from messages, listeners, roles and results
 - [x] A Tendy ends only Tendies inside its own garden
-- [ ] The Fixer's listener marks its draft ready once the review
+- [x] The Fixer's listener marks its draft ready once the review
       approved
 - [ ] A `pr` action opens a pull request
 - [x] You name a garden when you start it; a Tendy proposes a name

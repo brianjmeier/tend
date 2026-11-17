@@ -452,7 +452,9 @@ To build from both:
 12. The Fixer's listener marks its draft pull request ready once the
     review approved, trying again every two minutes while a check
     runs; a stacked or ADR pull request stays a draft and the Fixer is
-    told once (answered later that day). Not built.
+    told once (answered later that day). **Landed 16 November**, as
+    the Fixer role's listener `ready`; the Builder keeps the approval
+    in the Tendy's own store before it takes the Fixer role.
 8. The person names a garden when starting it. A Tendy proposes a name
    for its own garden and the person keeps it or not. **Landed 16
    November**, on one machine: across machines a proposal is refused
