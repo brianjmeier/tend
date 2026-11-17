@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 09:03. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 09:08. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -10,8 +10,8 @@ its boxes.
 
 ## At a glance
 
-Steps 0, 1 and 2 are built except the parts listed under "Waiting on
-you to unblock". Step 3 is more than half built. Step 4 has begun: comments are
+Steps 0, 1 and 2 are built except the parts listed under "Not built
+yet, from the plan". Step 3 is more than half built. Step 4 has begun: comments are
 built, and most of boot.
 
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
@@ -32,9 +32,10 @@ built, and most of boot.
   ways; a garden's settings kept where its Tendy runs; each machine
   shows what the other keeps; the flip. Left: mail as a call like the
   rest.
-- **Not proved anywhere real yet:** two machines (no devbox run is
-  allowed yet), a real model behind the Safety reviewer, a write to a
-  real pull request.
+- **Not proved anywhere real yet:** two machines (the devbox run
+  comes last, with you present), a real model behind the Safety
+  reviewer, a write to a real pull request (to be proved on the tend
+  repository; not done yet).
 
 ## What is pending
 
@@ -47,14 +48,17 @@ folded in the tree.
 
 ### Waiting on you to unblock
 
-- **A devbox run** (step 4 and scenario 3 need two real daemons).
-- **CI on #556** fails in seconds: GitHub billing.
-- **The `databases` tool** needs Docker and the Supabase CLI checked for
-  real.
-- **Claude Code clean recordings** cannot run: sign-in here is a local
-  proxy. `codex` and `opencode` have no recordings at all.
-- **Push credentials** for a real remote, and whether Tend may write to a
-  real pull request in a proof.
+Nothing blocks. You answered all five on 17 November (under "What you
+decided"). One answer I read two ways, and it stops no work:
+
+- **"Screen recording is best and more general"**, on the recordings
+  of Claude Code, `codex` and `opencode`. Today a recording is the
+  stream of events a program writes, kept as a test's input. Either
+  you mean a real program is proved by a video of the screen with it
+  running in the app, under your own sign-in, for any program; or
+  you mean Tend should read a program from its terminal screen, so
+  one way works for every program and none needs its own recorded
+  stream. I build nothing on either until you say which.
 
 ### Decided by you, not built yet
 
@@ -142,16 +146,18 @@ Then, in this order:
   settings on gardens.
 - A reviewer shown folded under the Tendy it reviews.
 
-Waits on something under "Waiting on you to unblock":
+Waits on your one answer about screen recording:
 
-- All eight scenarios against two real daemons, and the acceptance run
-  on the Mac and the devbox (a devbox run).
-- The `databases` tool (Docker and the Supabase CLI).
 - `claude-code` recordings on a clean setup; the lane is built, no
   recording made (sign-in here is a local proxy).
 - `codex` and `opencode` adapters (no recordings).
 
 Not started, nothing blocks:
+
+- The `databases` tool. You allowed starting Docker; it answers here
+  through Kiri, and the Supabase CLI is installed.
+- A push to a real remote and a write to a real pull request, proved
+  on the tend repository.
 
 - `models`, second half: sign-in, Pi's catalog, trying a spent
   account again.
@@ -173,7 +179,13 @@ Not started, nothing blocks:
 - The phone gateway (the plan names no step for it).
 - The native shell pointed at the new wire.
 
-Last, after the acceptance run:
+Last, with you present:
+
+- All eight scenarios against two real daemons, and the acceptance
+  run on the Mac and the devbox. Automations off on that run, so no
+  review or fix starts by itself: the old Tend still runs there.
+
+After that:
 
 - A new Home daemon taking over from a running one.
 - Delete the old tree and the Rust port, and move `next/` to the
@@ -818,6 +830,23 @@ describes what the flip of 17 November replaced.
    one reviewer per reviewed Tendy, each a Tendy of its own; the tree
    shows it folded, opened on demand. Not built.
 
+### 17 November: what was waiting on you
+
+1. **The devbox run comes at the end, semi-supervised, with
+   automations off.** No review or fix runs by itself there, because
+   the old Tend is still running on the devbox.
+2. **CI on #556 is not going to be fixed.** The checks run here are
+   the gate, as they have been: the full suites three times in a row
+   and the four checks.
+3. **The `databases` tool: I may start Docker.** This machine uses
+   Kiri. Checked: Docker answers through Kiri, and the Supabase CLI
+   is installed.
+4. **Recordings: "screenrecording is best and more general."** Read
+   two ways; see "Waiting on you to unblock".
+5. **A push and a write to a real pull request are tested on the
+   tend repository.** The test suites still never reach the real
+   GitHub; this is a proof run by hand.
+
 ### Decided on 16 November: the eight gaps
 
 1. **Outside its own garden** a Tendy sees, messages and reads the
@@ -1073,7 +1102,8 @@ part built, `[ ]` is not started.
       `messages`, `board`, `tendy`, `pr`
 - [x] `models` routing (ladders, fences, spent marks, retries, pins)
 - [x] `pi` adapter (replays its recordings; composed nowhere yet)
-- [ ] Tool: `databases` (waits on Docker and the Supabase CLI)
+- [ ] Tool: `databases` (allowed 17 November: Docker answers here
+      through Kiri, the Supabase CLI is installed)
 - [ ] `claude-code` recordings on a clean setup (the lane is built, no
       recording made)
 - [ ] `codex` and `opencode` adapters (no recordings)
