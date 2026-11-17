@@ -572,7 +572,7 @@ describe("a garden's board", () => {
 
   test("a long name in a header a board draws carries the whole name in its title", () => {
     const long = "Rewrite the billing service so every endpoint caps its retries per plan and per endpoint alike"
-    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: long, palette: "home", role: null, facts: [], said: "" } }))
+    drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: long, palette: "home", role: null, facts: [], heard: null, said: "" } }))
 
     expect(within(region("tendy")).getByRole("heading", { name: long }).getAttribute("title")).toBe(long)
     expect(within(region("tendy")).queryByRole("button")).toBeNull()
@@ -795,5 +795,42 @@ describe("a garden's board", () => {
       { kind: "lock", tendy: HOME },
       { kind: "discard", tendy: HOME },
     ])
+  })
+})
+
+describe("a Tendy on a machine whose link is down", () => {
+  const LAST = "last heard 5m ago"
+  const heardIn = (inside: Element | null): readonly (string | boolean)[] => {
+    const shown = inside?.querySelector("[data-heard]") ?? null
+    return shown === null ? [] : [shown.textContent ?? "", shown.querySelector("svg") !== null]
+  }
+  const rowsIn = (board: Board, id: string, change: (row: TendyRowView) => TendyRowView): Board => {
+    const each = (rows: readonly TendyRowView[]): readonly TendyRowView[] => rows.map((row) => change({ ...row, started: each(row.started) }))
+    return { ...board, regions: board.regions.map((one) => (one.region.id === id && one.view?.shape === "tendies" ? { ...one, view: { shape: "tendies", view: { tendies: each(one.view.view.tendies) } } } : one)) }
+  }
+
+  test("a line in the gardens list says it in its tip beside its machine, or alone where no machine is shown", () => {
+    drawn(rowsIn(homeOn(STARTER_HOME), "gardens", (row) => (row.id === BILLING ? { ...row, machine: "devbox", heard: LAST } : { ...row, heard: row.id === PAIRING ? LAST : null })))
+    expect([gardenLine("billing").getAttribute("title"), gardenLine("pairing").getAttribute("title")]).toEqual(["Leads · 2 of 6 shipped · started 4 · on devbox · last heard 5m ago", "Leads · 1 of 4 shipped · last heard 5m ago"])
+  })
+
+  test("a row of Tendies, with its details shown, says it in words with a glyph, and a row heard from says nothing new", () => {
+    drawn(rowsIn(BILLING_BOARD, "tendies", (row) => ({ ...row, heard: row.id === TIDAL_WREN ? LAST : null })))
+    unfold(region("tendies"))
+    const line = (id: string) => region("tendies").querySelector(`[data-tendy="${id}"]`)
+    expect([heardIn(line(TIDAL_WREN)), heardIn(line(DUSK_OTTER))]).toEqual([[LAST, true], []])
+  })
+
+  test("its header and its floating Tendy say it in words with a glyph", () => {
+    const board: Board = { ...withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: LAST, said: "" } }), tendy: { ...HOME_BOARD.tendy, heard: LAST } }
+    const { view } = drawnWith(<Seated board={board} />)
+    fireEvent.click(view.getByRole("button", { name: "Talk to juniper" }))
+    expect([heardIn(region("tendy")), heardIn(document.querySelector("[data-tendy-card]"))]).toEqual([[LAST, true], [LAST, true]])
+  })
+
+  test("with the link connected, neither the header nor the floating Tendy says anything new", () => {
+    const { view } = drawnWith(<Seated board={HOME_BOARD} />)
+    fireEvent.click(view.getByRole("button", { name: "Talk to juniper" }))
+    expect([heardIn(region("tendy")), heardIn(document.querySelector("[data-tendy-card]"))]).toEqual([[], []])
   })
 })

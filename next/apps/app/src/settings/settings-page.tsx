@@ -3,6 +3,7 @@ import { useCallback, useState } from "react"
 import type { Client } from "../../../../packages/client/src/index"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME } from "../../../../packages/view/src/fill"
+import { LastHeard } from "../kit/heard"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import type { Appearances } from "./appearance"
@@ -32,11 +33,13 @@ export function SettingsPage({
   home,
   gardens,
   appearance,
+  heard,
 }: {
   readonly client: Client
   readonly home: TendyId
   readonly gardens: readonly Garden[]
   readonly appearance: Appearances
+  readonly heard: string | null
 }) {
   const [chosen, setChosen] = useState<string>("appearance")
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
@@ -79,7 +82,16 @@ export function SettingsPage({
         <div className="min-h-0 overflow-y-auto px-2 py-3" data-settings-section={keyOf(section)}>
           <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
             {section.kind === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
-            {section.kind === "home" ? <DeclaredSettings settings={homeSettings} place={placeOf(home, HOME_NAME)} /> : null}
+            {section.kind === "home" ? (
+              <>
+                {heard === null ? null : (
+                  <p role="status" className="m-0 px-[10px] pb-2">
+                    <LastHeard words={heard} className="" />
+                  </p>
+                )}
+                <DeclaredSettings settings={homeSettings} place={placeOf(home, HOME_NAME)} />
+              </>
+            ) : null}
             {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={placeOf(section.garden.id, section.garden.name)} /> : null}
           </div>
         </div>

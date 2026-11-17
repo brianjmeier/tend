@@ -4,6 +4,7 @@ import { Component, useContext, useRef, useState, type PointerEvent as ReactPoin
 import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
 import { Sprite, spriteHeight } from "../face/sprite"
+import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
@@ -260,6 +261,7 @@ function Floating({
               </span>
               {tendy.role === null ? null : <RoleChip role={tendy.role} palette={tendy.palette} />}
               <span className="min-w-0 flex-1 truncate text-meta text-muted">{tendy.facts.join(" · ")}</span>
+              <LastHeard words={tendy.heard} className="" />
             </div>
             <div className="flex flex-wrap gap-1">
               {tendy.canSpawn ? (

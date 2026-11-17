@@ -14,23 +14,33 @@ const roles = (...names: readonly string[]): readonly Choice<RoleId>[] => names.
 
 type Start = { readonly role: RoleId; readonly name: string | null; readonly brief: string }
 
-const dialogWith = (offered: readonly Choice<RoleId>[], answer: Spawned) => {
+const ONE_MACHINE: readonly Choice<string>[] = [{ value: "local", label: "Home's machine · this machine" }]
+
+const TWO_MACHINES: readonly Choice<string>[] = [...ONE_MACHINE, { value: "devbox", label: "devbox · last heard 5m ago" }]
+
+const dialogOn = (offered: readonly Choice<RoleId>[], answer: Spawned, machines: readonly Choice<string>[], machine: string) => {
   const started: Start[] = []
+  const placed: string[] = []
   const cancelled: string[] = []
   const shown = (held: readonly Choice<RoleId>[]) => (
     <SpawnTendyDialog
       garden="Home"
       roles={held}
-      onStart={async (role, name, brief) => {
+      machines={machines}
+      machine={machine}
+      onStart={async (role, name, brief, on) => {
         started.push({ role, name, brief })
+        placed.push(on)
         return answer
       }}
       onCancel={() => cancelled.push("cancel")}
     />
   )
   const view = render(shown(offered))
-  return { view, started, cancelled, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Spawn a Tendy in Home" }) }
+  return { view, started, placed, cancelled, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Spawn a Tendy in Home" }) }
 }
+
+const dialogWith = (offered: readonly Choice<RoleId>[], answer: Spawned) => dialogOn(offered, answer, ONE_MACHINE, "local")
 
 const typed = (dialog: HTMLElement, words: string) => fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: words } })
 
@@ -122,5 +132,34 @@ describe("the Spawn a Tendy dialog", () => {
     typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect(started.map((each) => each.role)).toEqual([RoleId.spelled("builder")])
+  })
+})
+
+describe("where the new Tendy runs", () => {
+  test("with one machine, the dialog offers no choice of where, and the start goes to it", async () => {
+    const { placed, dialog } = dialogWith(roles("Builder"), { kind: "started" })
+    expect(within(dialog()).queryByText("Runs on")).toBeNull()
+    typed(dialog(), "Tidy the README")
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    expect(placed).toEqual(["local"])
+  })
+
+  test("with two, it offers each machine, the one it was opened with chosen at first, and the start goes to the machine chosen", async () => {
+    const { placed, dialog, view } = dialogOn(roles("Builder"), { kind: "started" }, TWO_MACHINES, "devbox")
+    expect(within(dialog()).getByText("Runs on")).toBeDefined()
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "devbox · last heard 5m ago" })))
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Home's machine · this machine", "devbox · last heard 5m ago"])
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Home's machine · this machine" })))
+    typed(dialog(), "Tidy the README")
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    expect(placed).toEqual(["local"])
+  })
+
+  test("a start on a machine whose link is down is answered by the daemon's refusal, shown in the dialog", async () => {
+    const why = "the link to devbox is down, so tendies.start got no answer"
+    const { placed, dialog } = dialogOn(roles("Builder"), { kind: "refused", why }, TWO_MACHINES, "devbox")
+    typed(dialog(), "Tidy the README")
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
+    expect([placed, within(dialog()).getByText(why) !== null]).toEqual([["devbox"], true])
   })
 })

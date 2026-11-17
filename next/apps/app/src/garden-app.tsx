@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, type Answer, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
-import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
+import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
@@ -271,8 +271,8 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
     throw new Error(outcome.why)
   }
 
-  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string): Promise<Spawned> => {
-    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine: parent.machine }))
+  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string): Promise<Spawned> => {
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine }))
     if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
     setStarting(null)
@@ -328,7 +328,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
             onScreen={onScreen}
             onAct={onAct}
             surfaces={{ conversation }}
-            settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} />}
+            settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} />}
             archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
           />
         </CommentsContext.Provider>
@@ -347,7 +347,9 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
           key={startingIn.id}
           garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
           roles={roles}
-          onStart={(role, name, brief) => start(startingIn, role, name, brief)}
+          machines={machineChoices(data, now)}
+          machine={startingIn.machine}
+          onStart={(role, name, brief, machine) => start(startingIn, role, name, brief, machine)}
           onCancel={() => setStarting(null)}
         />
       )}

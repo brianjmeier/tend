@@ -26,6 +26,7 @@ import type {
   WaitingLine,
 } from "../../../../packages/view/src/index"
 import { Sprite } from "../face/sprite"
+import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry } from "../kit/menu"
 import { Loader } from "../kit/loader"
@@ -90,6 +91,7 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       </h1>
       {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <RoleChip role={view.role} palette={view.palette} />}
       {view.facts.length === 0 ? null : <span className="flex-none whitespace-nowrap text-meta text-muted">{view.facts.join(" · ")}</span>}
+      <LastHeard words={view.heard} className="" />
       <span className="min-w-0 flex-1 truncate text-ui text-ink" title={line}>
         {line}
       </span>
@@ -367,7 +369,7 @@ function WaitingCount({ row }: { readonly row: TendyRowView }) {
   )
 }
 
-const withWaiting = (row: TendyRowView, words: string): string => [words, ...row.waiting].filter((part) => part !== "").join(" · ")
+const tipWords = (row: TendyRowView, words: readonly string[]): string => [...words, row.heard ?? "", ...row.waiting].filter((part) => part !== "").join(" · ")
 
 function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonly depth: number; readonly placed: boolean }) {
   const act = useAct()
@@ -378,7 +380,7 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
       tabIndex={0}
       data-tendy={row.id}
       data-depth={depth}
-      title={withWaiting(row, row.line)}
+      title={tipWords(row, [row.line])}
       className={cx("flex h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover", FOCUS_RING)}
       style={{ paddingLeft: 6 + depth * LINE_STEP }}
       onClick={open}
@@ -399,6 +401,7 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
           on {row.machine}
         </span>
       )}
+      <LastHeard words={row.heard} className="hidden @[560px]:inline-flex" />
       <WaitingCount row={row} />
       <span className={cx(FACT, "flex-none")}>{row.age}</span>
       <span className="flex flex-none" onClick={keep} onKeyDown={keep}>
@@ -605,7 +608,7 @@ const stepOf = (lines: readonly ListedLine[], at: number, key: string): Step | n
 
 const WORDS_VOICE: Readonly<Record<FaceState, string>> = { needs: "text-amber", working: "text-ink", idle: "text-muted" }
 
-const tipOf = (row: TendyRowView): string => withWaiting(row, row.machine === null ? saidOf(row) : `${saidOf(row)} · on ${row.machine}`)
+const tipOf = (row: TendyRowView): string => tipWords(row, [saidOf(row), row.machine === null ? "" : `on ${row.machine}`])
 
 type Shown = {
   readonly words: string

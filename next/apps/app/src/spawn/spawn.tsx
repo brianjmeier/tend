@@ -10,16 +10,22 @@ export type Spawned = { readonly kind: "started" } | { readonly kind: "refused";
 export function SpawnTendyDialog({
   garden,
   roles,
+  machines,
+  machine,
   onStart,
   onCancel,
 }: {
   readonly garden: string
   readonly roles: readonly Choice<RoleId>[]
-  readonly onStart: (role: RoleId, name: string | null, brief: string) => Promise<Spawned>
+  readonly machines: readonly Choice<string>[]
+  readonly machine: string
+  readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string) => Promise<Spawned>
   readonly onCancel: () => void
 }) {
   const [chosen, setChosen] = useState<RoleId | null>(roles[0]?.value ?? null)
   const role = roles.find((each) => each.value === chosen) ?? roles[0] ?? null
+  const [on, setOn] = useState(machine)
+  const place = machines.find((each) => each.value === on) ?? null
   const [name, setName] = useState("")
   const [brief, setBrief] = useState("")
   const [busy, setBusy] = useState(false)
@@ -31,7 +37,7 @@ export function SpawnTendyDialog({
     if (busy || role === null || purpose === "") return
     setBusy(true)
     setRefusal(null)
-    const spawned = await onStart(role.value, name.trim() === "" ? null : name, purpose)
+    const spawned = await onStart(role.value, name.trim() === "" ? null : name, purpose, on)
     if (spawned.kind === "started") return
     setRefusal(spawned.why)
     setBusy(false)
@@ -77,6 +83,11 @@ export function SpawnTendyDialog({
               <IntakeChoice value={role.label} icon="users" options={roles} onChoose={setChosen} />
             )}
           </IntakeLine>
+          {machines.length > 1 ? (
+            <IntakeLine label="Runs on">
+              <IntakeChoice value={place === null ? on : place.label} icon="square" options={machines} onChoose={setOn} />
+            </IntakeLine>
+          ) : null}
           <IntakeField label="Name">
             <IntakeOneLine value={name} placeholder="Left empty, Tend picks a name" onInput={setName} />
           </IntakeField>

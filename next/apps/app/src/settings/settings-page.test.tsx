@@ -103,7 +103,7 @@ const atHome = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
 
 const page = async (client: Client) => {
   const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
-  const view = await act(async () => render(<SettingsPage client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} />))
+  const view = await act(async () => render(<SettingsPage client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} />))
   return { view, edge }
 }
 

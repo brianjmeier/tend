@@ -60,6 +60,7 @@ const rowsUnder = (scene: Scene, parent: TendyId): readonly TendyRowView[] =>
     age: seed.age,
     state: seed.state,
     machine: null,
+    heard: null,
     waiting: [],
     moves: { role: seed.role.id, roles: ROLES, parent: seed.parent, parents: PARENTS },
     started: rowsUnder(scene, seed.id),
@@ -108,26 +109,26 @@ const regionsOf = (scene: Scene, of: TendyId, template: Template, header: Source
 const talkOn = (regions: readonly BoardRegion[], of: TendyId): FloatingTendy["talk"] => (regions.some(({ view }) => view?.shape === "conversation") ? null : { kind: "tendy", tendy: of })
 
 export const homeBoard = (scene: Scene, template: Template): Board => {
-  const regions = regionsOf(scene, HOME, template, { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], said: "" } })
+  const regions = regionsOf(scene, HOME, template, { shape: "tendy", view: { tendy: HOME, name: "Home", palette: "home", role: null, facts: ["6 Tendies"], heard: null, said: "" } })
   return {
     of: HOME,
     id: template.id,
     regions,
     layout: { kind: "locked" },
-    tendy: { name: "juniper", palette: "home", role: null, facts: ["6 Tendies"], bubble: "1 ask waits on you.", talk: talkOn(regions, HOME), canSpawn: true },
+    tendy: { name: "juniper", palette: "home", role: null, facts: ["6 Tendies"], heard: null, bubble: "1 ask waits on you.", talk: talkOn(regions, HOME), canSpawn: true },
   }
 }
 
 export const gardenBoard = (scene: Scene, of: TendyId, template: Template): Board => {
   const seed = SEEDS.find((each) => each.id === of)!
   const facts = ["idle", `in ${seed.place}`, ...(of === BILLING ? ["4 Tendies"] : [])]
-  const regions = regionsOf(scene, of, template, { shape: "tendy", view: { tendy: of, name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, said: seed.line } })
+  const regions = regionsOf(scene, of, template, { shape: "tendy", view: { tendy: of, name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, heard: null, said: seed.line } })
   return {
     of,
     id: template.id,
     regions,
     layout: { kind: "locked" },
-    tendy: { name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, bubble: null, talk: talkOn(regions, of), canSpawn: true },
+    tendy: { name: seed.name, palette: seed.role.palette, role: seed.role.name, facts, heard: null, bubble: null, talk: talkOn(regions, of), canSpawn: true },
   }
 }
 

@@ -6,10 +6,11 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { RoleId, starterBoard, TendyId, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies } from "../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
+import type { Opening } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { fakeAppearanceEdge } from "../test-support/appearance"
@@ -64,7 +65,9 @@ const homeProposing = (): Data => {
 
 const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }
 
-const mounted = (scene: Partial<Scene>) => {
+const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING)
+
+const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
   const client = fakeClient({ reachable: true, script: NO_TRANSCRIPT, stream: [fixture()], ...scene })
   const clock = manualClock(FIXTURE_NOW)
   const ticks = manualEvery()
@@ -73,7 +76,7 @@ const mounted = (scene: Partial<Scene>) => {
       client={client}
       clock={clock}
       every={ticks.every}
-      opening={HOME_OPENING}
+      opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {} }}
       leaves={{ random: () => 0, still: () => false }}
@@ -871,5 +874,90 @@ describe("the garden shell on the daemon's data", () => {
       await waitFor(() => expect(lostLine()).toBeNull())
       expect((within(region("conversation")).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half a thought")
     })
+  })
+})
+
+describe("where a new Tendy runs, and what is as last heard", () => {
+  const EMBER = TendyId.spelled("t-ember")
+  const STARTED = { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) }
+  const LAST = "last heard 5m ago"
+  const connectedFromDevbox = (): Data => ({ ...fromDevboxFixture(), machines: [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local" }] })
+  const spawnOnHome = async (): Promise<HTMLElement> => {
+    await waitFor(() => gardenLine(MOSS))
+    fromTheBoardTendy("Spawn a Tendy")
+    return body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
+  }
+  const startWith = async (dialog: HTMLElement) => {
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
+  }
+  const choose = async (dialog: HTMLElement, from: string, to: string) => {
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: from })))
+    const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
+    await act(async () => fireEvent.click(body().getByRole("menuitem", { name: to })))
+    return offered
+  }
+
+  test("with one machine the dialog offers no choice of where, and starts on the parent's machine", async () => {
+    const { client } = mounted({ script: STARTED, stream: [{ ...fixture(), machines: [{ kind: "here", machine: "local" }] }] })
+    const dialog = await spawnOnHome()
+    expect(within(dialog).queryByText("Runs on")).toBeNull()
+    await startWith(dialog)
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local" }])
+  })
+
+  test("with two it offers each machine, the parent's chosen at first, and the start goes to the machine chosen", async () => {
+    const { client } = mounted({ script: STARTED })
+    const dialog = await spawnOnHome()
+    expect(await choose(dialog, "Home's machine · this machine", "devbox")).toEqual(["Home's machine · this machine", "devbox"])
+    await startWith(dialog)
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox" }])
+  })
+
+  test("a Tendy spawned under one on devbox has devbox chosen at first", async () => {
+    const { client } = mountedOn({ script: STARTED }, { open: [{ kind: "tendy", tendy: EMBER }], active: { kind: "tendy", tendy: EMBER } })
+    await waitFor(() => expect(selected()).toBe("ember"))
+    fireEvent.click(within(body().getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
+    const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in ember" })
+    expect(within(dialog).getByRole("button", { name: "devbox" })).toBeDefined()
+    await startWith(dialog)
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: EMBER, name: null, brief: "Add the products test", machine: "devbox" }])
+  })
+
+  test("a machine whose link is down is still offered and says so, and choosing it is answered by the daemon's refusal, in the dialog", async () => {
+    const why = "the link to devbox is down, so tendies.start got no answer"
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [linkDownFixture()] })
+    const dialog = await spawnOnHome()
+    expect(await choose(dialog, "Home's machine · this machine", `devbox · ${LAST}`)).toEqual(["Home's machine · this machine", `devbox · ${LAST}`])
+    await startWith(dialog)
+    expect(within(dialog).getByText(why)).toBeDefined()
+  })
+
+  test("from devbox with the link to Home down, Home's Tendies say they are as last heard, and a frame in which the link is back removes the words", async () => {
+    const { client } = mounted({ stream: [fromDevboxFixture()] })
+    await waitFor(() => gardenLine(MOSS))
+    fireEvent.click(document.querySelector("[data-board-tendy] button") as HTMLElement)
+    const card = () => document.querySelector("[data-tendy-card] [data-heard]")
+    expect([gardenLine(MOSS).getAttribute("title"), card()?.textContent]).toEqual([`Builder · Slice 3 is up; the rounding cap waits on you. · started 5 · ${LAST}`, LAST])
+    act(() => client.show(connectedFromDevbox()))
+    await waitFor(() => expect(card()).toBeNull())
+    expect(gardenLine(MOSS).getAttribute("title")).toBe("Builder · Slice 3 is up; the rounding cap waits on you. · started 5")
+  })
+
+  test("the settings page read from devbox says above Home's settings that they are as last heard, and when, until the link is back", async () => {
+    const { client } = mountedOn({ stream: [fromDevboxFixture()] }, { open: [{ kind: "settings" }], active: { kind: "settings" } })
+    const panel = await body().findByRole("tabpanel", { name: "Settings" })
+    fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
+    const line = () => panel.querySelector("[data-heard]")
+    expect([line()?.textContent, line()?.querySelector("svg") !== null]).toEqual(["Home's settings as last heard 5m ago.", true])
+    act(() => client.show(connectedFromDevbox()))
+    await waitFor(() => expect(line()).toBeNull())
+  })
+
+  test("the settings page at Home says nothing new while a link to another machine is down", async () => {
+    mountedOn({ stream: [linkDownFixture()] }, { open: [{ kind: "settings" }], active: { kind: "settings" } })
+    const panel = await body().findByRole("tabpanel", { name: "Settings" })
+    fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
+    expect(panel.querySelector("[data-heard]")).toBeNull()
   })
 })
