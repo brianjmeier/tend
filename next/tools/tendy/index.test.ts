@@ -178,8 +178,8 @@ describe("tendy.peers", () => {
 })
 
 describe("its actions", () => {
-  test("are start, startOnce, takeRole, leaveResult, result, listen, unlisten, listeners and peers, and a hand-off is answered as any action the tool lacks", async () => {
-    expect(Object.keys(tendy.actions).sort()).toEqual(["leaveResult", "listen", "listeners", "peers", "result", "start", "startOnce", "takeRole", "unlisten"])
+  test("are start, startOnce, takeRole, leaveResult, result, proposeName, listen, unlisten, listeners and peers, and a hand-off is answered as any action the tool lacks", async () => {
+    expect(Object.keys(tendy.actions).sort()).toEqual(["leaveResult", "listen", "listeners", "peers", "proposeName", "result", "start", "startOnce", "takeRole", "unlisten"])
     const builder = planted().wear("builder")
     const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
     expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))
@@ -284,5 +284,44 @@ describe("a result", () => {
     const leave = tendy.actions.leaveResult.says
     const read = tendy.actions.result.says
     expect([["your own", "outcome", "40", "words", "replaces"].filter((words) => !leave.includes(words)), ["tendy.peers", "only reads"].filter((words) => !read.includes(words))]).toEqual([[], []])
+  })
+})
+
+describe("tendy.proposeName", () => {
+  const namers = () => garden({ tools: [tendy], roles: [role("builder", [...ALL, "tendy.proposeName"]), role("bare", ["tendy.peers"])] })
+
+  test("proposes a name for the caller's own garden and renames nothing; a second replaces the first", async () => {
+    const g = namers()
+    const builder = g.wear("builder")
+    expect(await builder.call("tendy.proposeName", { name: "shelf keeper" })).toEqual(done("proposed", "shelf keeper"))
+    expect(await builder.call("tendy.proposeName", { name: "jam shelf" })).toEqual(done("proposed", "jam shelf"))
+    expect([g.proposedName(tendyOf(builder)), g.roster.roster().entries.find((entry) => entry.id === tendyOf(builder))?.name]).toEqual(["jam shelf", "sprout 1"])
+  })
+
+  test("takes the one input name and names no Tendy: another's name cannot be proposed", async () => {
+    const g = namers()
+    const builder = g.wear("builder")
+    const other = g.wear("builder")
+    expect(Object.keys(tendy.actions.proposeName.input)).toEqual(["name"])
+    expect(kindOf(await builder.call("tendy.proposeName", { name: "keeper", tendy: tendyOf(other) }))).toBe("invalid")
+    expect([g.proposedName(tendyOf(builder)), g.proposedName(tendyOf(other))]).toEqual([null, null])
+  })
+
+  test("a name another Tendy goes by is refused in words", async () => {
+    const g = namers()
+    const builder = g.wear("builder")
+    g.wear("builder")
+    expect(await builder.call("tendy.proposeName", { name: "Sprout 2" })).toEqual(refused("invalid", "Sprout 2 is taken by sprout 2: type a name no other Tendy here goes by."))
+  })
+
+  test("a role that does not pick it is denied, and nothing is proposed", async () => {
+    const g = namers()
+    const bare = g.wear("bare")
+    expect([await bare.call("tendy.proposeName", { name: "keeper" }), g.proposedName(tendyOf(bare))]).toEqual([refused("denied", "bare does not pick tendy.proposeName"), null])
+  })
+
+  test("its words say what it is for: a name for your own garden that the person keeps or drops, which renames nothing by itself, within the name's rules", () => {
+    const says = tendy.actions.proposeName.says
+    expect([["your own garden", "The person keeps it", "keeps", "drops", "renames nothing", "64", "no other Tendy", "replaces"].filter((words) => !says.includes(words)), tendy.actions.proposeName.onlyReads]).toEqual([[], false])
   })
 })

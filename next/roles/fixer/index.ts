@@ -120,6 +120,7 @@ export default defineRole({
     "tendy.listeners",
     "tendy.leaveResult",
     "tendy.result",
+    "tendy.proposeName",
   ],
   listens: [{ id: "owed", every: OWED_LOOK_MS, when: ownPullRequest, then: tellOwed }],
   supervises: [],

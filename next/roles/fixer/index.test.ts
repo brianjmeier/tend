@@ -48,6 +48,7 @@ const PICKS = [
   "tendy.listeners",
   "tendy.leaveResult",
   "tendy.result",
+  "tendy.proposeName",
 ]
 
 const NOT_PICKED = [

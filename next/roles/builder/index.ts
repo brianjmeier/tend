@@ -186,6 +186,7 @@ export default defineRole({
     "tendy.takeRole",
     "tendy.leaveResult",
     "tendy.result",
+    "tendy.proposeName",
     "tickets.rows",
     "board.page",
     "board.threads",
