@@ -158,7 +158,8 @@
       "state": {
         "kind": "idle"
       },
-      "result": null
+      "result": null,
+      "proposedName": null
     },
     {
       "id": "t-quiet-heron",
@@ -175,7 +176,8 @@
       "result": {
         "outcome": "changes wanted",
         "at": "2026-10-28T10:02:00Z"
-      }
+      },
+      "proposedName": "checkout speed"
     }
   ],
   "tendies.archived": [
@@ -291,6 +293,18 @@
     "kind": "done",
     "done": {
       "name": "billing fix"
+    }
+  },
+  "tendies.keepName": {
+    "kind": "done",
+    "done": {
+      "name": "checkout speed"
+    }
+  },
+  "tendies.dropName": {
+    "kind": "done",
+    "done": {
+      "dropped": "checkout speed"
     }
   },
   "tendies.adopt": {

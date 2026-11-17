@@ -6,10 +6,12 @@ import {
   GARDENER,
   letterRefusal,
   letterWords,
+  nameRefusal,
   replyRefusal,
   replyWords,
   starterBoard,
   ThreadId,
+  tidiedName,
   withProposal,
   TendyId,
   writeAt,
@@ -48,6 +50,7 @@ import {
   seenBy,
   standsIn,
   supervisorCaller,
+  tendiesNamed,
   supervisorsOver,
   unheardWords,
   tendyCaller,
@@ -60,7 +63,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -102,6 +105,7 @@ export type Garden = RoleBook & {
   tendOf(tendy: TendyId): Tend
   press(garden: TendyId): Tend
   board(tendy: TendyId): GardenBoard
+  proposedName(tendy: TendyId): string | null
   supervise(tendy: TendyId, role: string): void
   advance(ms: number): Promise<readonly Looked[]>
   acted(): Promise<readonly Acted[]>
@@ -347,6 +351,24 @@ export const garden = (planted: Planted): Garden => {
     return done("left", { outcome, at: result.at })
   }
 
+  const proposals = new Map<TendyId, string>()
+
+  const proposeNow = (tend: Tend, asked: string): Answer => {
+    const who = tend.caller.who
+    if (who.kind !== "tendy") return refused("denied", NAME_PROPOSED_BY_ITS_TENDY)
+    const entry = entryOf(who.tendy)
+    if (entry.parent === null) return refused("denied", "Home's Tendy keeps its name and proposes none")
+    const name = tidiedName(asked)
+    const others = roster.roster().entries.filter((one) => one.id !== entry.id)
+    const holder = tendiesNamed(name, others)[0]
+    const held = holder === undefined ? null : getTendy(roster.roster(), holder)
+    const refusing = nameRefusal(name, entry.name, held === null ? null : { name: held.name, ended: false })
+    if (refusing !== null) return refused("invalid", refusing)
+    if (name === entry.name) return done("name", name)
+    proposals.set(entry.id, name)
+    return done("proposed", name)
+  }
+
   const resultNow = (tendy: TendyId): Answer => {
     const result = results.get(tendy)
     return result === undefined ? done("none", `${entryOf(tendy).name} has left no result`) : done("result", result)
@@ -414,6 +436,7 @@ export const garden = (planted: Planted): Garden => {
     takeRole: async (tend, role) => takeRoleNow(tend, role),
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
     resultOf: async (_tend, tendy) => resultNow(tendy),
+    proposeName: async (tend, name) => proposeNow(tend, name),
     ask: async (tend, ask) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
@@ -722,6 +745,7 @@ export const garden = (planted: Planted): Garden => {
     tendOf,
     press,
     board: boardOf,
+    proposedName: (tendy) => proposals.get(tendy) ?? null,
     supervise: (tendy, role) => {
       const worn = roleOf(role)
       if (worn.supervises.length === 0 && worn.listens.length === 0) throw new Error(`${role} neither supervises nor listens, so picking it as a supervisor does nothing`)

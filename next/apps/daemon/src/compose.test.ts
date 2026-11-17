@@ -150,7 +150,7 @@ const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Pr
 const startBuilder = async (daemon: Daemon): Promise<TendyId> => {
   const listed = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
   const home = listed.find((tendy) => tendy.parent === null)!
-  const answer = await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: home.id, brief: "", machine: "local" })
+  const answer = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home.id, brief: "", machine: "local" })
   const started = startedBy(answer.body as Answer)
   if (started === null) throw new Error(JSON.stringify(answer.body))
   return started
@@ -377,7 +377,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
   test("the app starts a Builder with a brief: its transcript holds the person's words and the program's answer, with no tendies.say", async () => {
     const daemon = await started()
     daemon.program.play([{ kind: "say", text: "the shelf is next" }])
-    const answer = await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: await homeOf(daemon), brief: "build the shelf", machine: "local" })
+    const answer = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "build the shelf", machine: "local" })
     const tendy = startedBy(answer.body as Answer)!
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     await daemon.stop()
@@ -787,7 +787,7 @@ const posted = async (tool: string): Promise<Posted> => {
 const homeOf = async (daemon: Daemon): Promise<TendyId> => ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).find((one) => one.parent === null)!.id
 
 const startUnder = async (daemon: Daemon, role: string, parent: TendyId): Promise<TendyId> => {
-  const answer = await rpc(daemon, "tendies.start", daemon.app, { role, parent, brief: "", machine: "local" })
+  const answer = await rpc(daemon, "tendies.start", daemon.app, { name: null, role, parent, brief: "", machine: "local" })
   const started = startedBy(answer.body as Answer)
   if (started === null) throw new Error(JSON.stringify(answer.body))
   return started
@@ -1257,7 +1257,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
     const looked = JSON.parse(await note("look")) as Json
     const listed = (await linesOf(daemon)).find((one) => one.id === helper)
     const words = "aide is a helper keeper starts for the Tendies it supervises, so a Tendy or the person never starts it"
-    const byPerson = (await rpc(daemon, "tendies.start", daemon.app, { role: "aide", parent: lead, brief: "", machine: "local" })).body
+    const byPerson = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "aide", parent: lead, brief: "", machine: "local" })).body
     const byTendy = (await rpc(daemon, "tools.call", token, { call: "crew.start", input: { role: "aide", brief: "", place: "inside" } })).body
     const notAHelper = JSON.parse(await note("start-other")) as Answer
     const ended = JSON.parse(await note("end")) as Json
@@ -1472,7 +1472,7 @@ const linesOf = async (daemon: Daemon): Promise<readonly TendyLine[]> => (await 
 const nameOn = async (daemon: Daemon, tendy: TendyId): Promise<string> => (await linesOf(daemon)).find((one) => one.id === tendy)!.name
 
 const startOn = async (daemon: Daemon, parent: TendyId, machine: string): Promise<TendyId> => {
-  const answer = (await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent, brief: "", machine })).body as unknown as Answer
+  const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent, brief: "", machine })).body as unknown as Answer
   const started = startedBy(answer)
   if (started === null) throw new Error(JSON.stringify(answer))
   return started
@@ -1584,7 +1584,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
   test("a start naming a machine Home does not link is refused naming it and the closest, and nothing is started", async () => {
     const pair = await linkedPair()
     const home = await homeOf(pair.home)
-    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "builder", parent: home, brief: "", machine: "devbx" })).body as unknown as Answer
+    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: home, brief: "", machine: "devbx" })).body as unknown as Answer
     const launches = pair.far().program.launches().length
     await pair.stop()
     expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["devbox", "local"] }, why: "Tend links no machine devbx, so no Tendy is started there" } })
@@ -1627,6 +1627,7 @@ export default defineTool({
     draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }) },
     page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
     propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
+    name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.proposeName("jam shelf") },
   },
   listens: [],
   publishes: {},
@@ -1639,12 +1640,12 @@ const reachCode = async (): Promise<string> => {
   await cp(ACCEPTANCE, code, { recursive: true })
   await writeFile(`${code}/tools/reach.ts`, REACH_TOOL)
   const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose"]`))
+  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.name"]`))
   return code
 }
 
 const briefedOn = async (pair: Pair, parent: TendyId, brief: string): Promise<TendyId> => {
-  const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "builder", parent, brief, machine: "devbox" })).body as unknown as Answer
+  const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent, brief, machine: "devbox" })).body as unknown as Answer
   const started = startedBy(answer)
   if (started === null) throw new Error(JSON.stringify(answer))
   await listedOn(pair.home, started)
@@ -1840,7 +1841,7 @@ describe("a far Tendy's calls run at Home", () => {
     const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
     const startedAs = async (parent: TendyId, machine: string): Promise<TendyId> => {
-      const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "poster", parent, brief: "", machine })).body as unknown as Answer
+      const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "poster", parent, brief: "", machine })).body as unknown as Answer
       const tendy = startedBy(answer)
       if (tendy === null) throw new Error(JSON.stringify(answer))
       await listedOn(pair.home, tendy)
@@ -1858,7 +1859,7 @@ describe("a far Tendy's calls run at Home", () => {
   test("a setting chosen at Home is the one a tool reads for a Tendy on devbox, and Home's gate.safety lets its program's command through", async () => {
     const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
-    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "poster", parent: home, brief: "", machine: "devbox" })).body as unknown as Answer
+    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "poster", parent: home, brief: "", machine: "devbox" })).body as unknown as Answer
     const poster = startedBy(answer)!
     await listedOn(pair.home, poster)
     const token = tendyToken(pair.far(), 0)
@@ -1894,7 +1895,7 @@ describe("a far Tendy's calls run at Home", () => {
     const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
     const startedAs = async (parent: TendyId, machine: string): Promise<TendyId> => {
-      const tendy = startedBy((await rpc(pair.home, "tendies.start", pair.home.app, { role: "poster", parent, brief: "", machine })).body as unknown as Answer)
+      const tendy = startedBy((await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "poster", parent, brief: "", machine })).body as unknown as Answer)
       if (tendy === null) throw new Error("not started")
       await listedOn(pair.home, tendy)
       return tendy
@@ -2265,7 +2266,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     const { far } = await farBuilder(pair)
     await pair.stopFar()
     await until(async () => (await rpc(pair.home, "machines.links", pair.home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
-    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role: "builder", parent: far, brief: "", machine: "devbox" })).body as unknown as Answer
+    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: far, brief: "", machine: "devbox" })).body as unknown as Answer
     const launches = pair.home.program.launches().length
     await pair.home.stop()
     expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, answer.kind === "refused" ? answer.refusal.why : "", launches]).toEqual(["machine", "the link to devbox is down, so tendies.startFromHome got no answer", 0])
@@ -2282,7 +2283,7 @@ describe("a Tendy on devbox keeps its board, its pages and its comment threads a
     const code = await reachCode()
     await cp(BOARD_TOOL, `${code}/tools/board.ts`)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"reach.propose"]`, `"reach.propose", "board.page", "board.threads", "board.reply", "board.resolve"]`))
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"reach.name"]`, `"reach.name", "board.page", "board.threads", "board.reply", "board.resolve"]`))
     return code
   }
 
@@ -2449,7 +2450,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
   test("not chosen, a start is refused naming the setting; a value that is not a remote is refused before it is kept, and empty text is kept", async () => {
     const daemon = await keeperDaemon(null)
     const home = await homeOf(daemon)
-    const start = await rpc(daemon, "tendies.start", daemon.app, { role: "keeper", parent: home, brief: "", machine: "local" })
+    const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "keeper", parent: home, brief: "", machine: "local" })
     const typo = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "keeper.repository", path: [], value: "the shelf" })
     const cleared = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "keeper.repository", path: [], value: "" })
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
@@ -2514,7 +2515,7 @@ const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, [["
 
 const keeperPair = async (): Promise<Pair> => linkedPairOn(await keeperCode(), (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS)
 
-const startKeeper = async (pair: Pair, parent: TendyId): Promise<Answer> => (await rpc(pair.home, "tendies.start", pair.home.app, { role: "keeper", parent, brief: "", machine: "devbox" })).body as unknown as Answer
+const startKeeper = async (pair: Pair, parent: TendyId): Promise<Answer> => (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "keeper", parent, brief: "", machine: "devbox" })).body as unknown as Answer
 
 const clonesIn = async (under: string): Promise<number> => (await readdir(`${under}/repos`).catch(() => [])).filter((name) => name.endsWith(".git")).length
 
@@ -2959,7 +2960,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
   test("a start over leaves a note in the transcript; the next words launch with no conversation to continue and with the brief, and the launch after that continues the new conversation", async () => {
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)
-    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { role: "builder", parent: home, brief: "build the shelf", machine: "local" })).body as Answer)!
+    const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "build the shelf", machine: "local" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "on it" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it" })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
@@ -4023,7 +4024,7 @@ export default defineRole({
   }
 
   const startFar = async (pair: Pair, role: string): Promise<TendyId> => {
-    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { role, parent: await homeOf(pair.home), brief: "", machine: "devbox" })).body as unknown as Answer
+    const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role, parent: await homeOf(pair.home), brief: "", machine: "devbox" })).body as unknown as Answer
     const started = startedBy(answer)
     if (started === null) throw new Error(JSON.stringify(answer))
     await listedOn(pair.home, started)
@@ -5268,5 +5269,53 @@ describe("the daemon's start, measured, through its socket", () => {
     await next.dispose()
     expect([reported, exits]).toEqual([["the daemon did not stop within 5 s: the start, serving, the programs it started and its background work had not stopped"], [1]])
     expect([again.kind, health?.status]).toEqual(["running", 200])
+  })
+})
+
+describe("a Tendy's name, through the daemon's socket, with the real Builder role", () => {
+  test("the person starts a Builder with a name; the Builder proposes another for its garden; the person keeps it and then drops the next, and the Builder hears nothing of either", async () => {
+    const daemon = await buildersAtHome()
+    const started = (await rpc(daemon, "tendies.start", daemon.app, { name: "shelf keeper", role: "builder", parent: daemon.home, brief: "", machine: "local" })).body as unknown as Answer
+    const named = startedBy(started)!
+    await launched(daemon, 2)
+    const token = tendyToken(daemon, 1)
+    const startedAs = await nameOn(daemon, named)
+    const lineOf = async (): Promise<TendyLine> => (await linesOf(daemon)).find((one) => one.id === named)!
+    const proposed = (await rpc(daemon, "tools.call", token, { call: "tendy.proposeName", input: { name: "jam shelf" } })).body
+    const carried = [(await lineOf()).proposedName, (await firstData(daemon)).data.tendies.find((one) => one.id === named)?.proposedName]
+    const byTendy = await rpc(daemon, "tendies.keepName", token, { tendy: named })
+    const kept = (await rpc(daemon, "tendies.keepName", daemon.app, { tendy: named })).body
+    const afterKeep = await lineOf()
+    await rpc(daemon, "tools.call", token, { call: "tendy.proposeName", input: { name: "pickle shelf" } })
+    const dropped = (await rpc(daemon, "tendies.dropName", daemon.app, { tendy: named })).body
+    const afterDrop = await lineOf()
+    const heard = daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("shelf"))
+    await daemon.stop()
+    expect([startedAs, proposed, carried]).toEqual(["shelf keeper", { kind: "done", done: { proposed: "jam shelf" } }, ["jam shelf", "jam shelf"]])
+    expect([byTendy.status === 200, kept, [afterKeep.name, afterKeep.proposedName]]).toEqual([false, { kind: "done", done: { name: "jam shelf" } }, ["jam shelf", null]])
+    expect([dropped, [afterDrop.name, afterDrop.proposedName], heard]).toEqual([{ kind: "done", done: { dropped: "pickle shelf" } }, ["jam shelf", null], []])
+  })
+
+  test("a start under a name another Tendy goes by starts nothing and says why", async () => {
+    const daemon = await buildersAtHome()
+    const taken = await nameOn(daemon, daemon.builder)
+    const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: taken, role: "builder", parent: daemon.home, brief: "", machine: "local" })).body
+    const lines = await linesOf(daemon)
+    await daemon.stop()
+    expect([answer, lines.length]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${taken} is taken by ${taken}: type a name no other Tendy here goes by.` } }, 2])
+  })
+})
+
+describe("a Tendy on devbox and its name", () => {
+  test("its proposal is refused as not built across machines, and Keep and Drop at Home for it say the same, naming it and its machine", async () => {
+    const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const { far, token } = await farBuilder(pair)
+    const name = await nameOn(pair.home, far)
+    const proposed = (await rpc(pair.far(), "tools.call", token, { call: "reach.name", input: {} })).body
+    const kept = (await rpc(pair.home, "tendies.keepName", pair.home.app, { tendy: far })).body
+    const dropped = (await rpc(pair.home, "tendies.dropName", pair.home.app, { tendy: far })).body
+    await pair.stop()
+    expect(proposed).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${name} runs on devbox, and a name is not proposed across machines yet` } })
+    expect([kept, dropped]).toEqual([0, 1].map(() => ({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${name} runs on devbox, and a proposed name is not kept or dropped across machines yet` } })))
   })
 })

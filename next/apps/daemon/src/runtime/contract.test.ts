@@ -1,5 +1,5 @@
 import { contract } from "../../../../packages/tend/src/testing/index"
-import { commentingDaemon, daemonBench, proposingDaemon } from "./test-support/bench"
+import { commentingDaemon, daemonBench, namingDaemon, proposingDaemon } from "./test-support/bench"
 
 contract.calls(daemonBench)
 contract.stores(daemonBench)
@@ -14,5 +14,6 @@ contract.places(daemonBench)
 contract.roles(daemonBench)
 contract.results(daemonBench)
 contract.asks(daemonBench)
+contract.naming(namingDaemon)
 contract.proposals(proposingDaemon)
 contract.comments(commentingDaemon)

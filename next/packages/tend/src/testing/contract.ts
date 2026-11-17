@@ -27,7 +27,7 @@ import {
 } from "../index"
 import { PageId, type GardenBoard, type Letter } from "../../../protocol/src/index"
 import { getTendy, peersOf } from "../ports"
-import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
+import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
 import type { Taught } from "./fakes"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
@@ -69,6 +69,10 @@ export type MakeCommentingBench = (tools: readonly Tool[], roles: readonly Role[
 export type MakeProposingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<ProposingBench>
 
 export type MakeBench = (tools: readonly Tool[], roles: readonly Role[]) => Bench | Promise<Bench>
+
+export type NamingBench = Bench & { proposedName(tendy: TendyId): string | null }
+
+export type MakeNamingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<NamingBench>
 
 const wearOn = async (made: Bench | Promise<Bench>, role: string): Promise<Tend> => (await made).wear(role)
 
@@ -786,6 +790,66 @@ export const results = (make: MakeBench): void => {
       const peer = await b.wear("worker")
       const name = getTendy(peer.roster(), tendyOf(builder))!.name
       expect(await peer.resultOf(tendyOf(builder))).toEqual(done("none", `${name} has left no result`))
+    })
+  })
+}
+
+export const naming = (make: MakeNamingBench): void => {
+  describe("a Tendy proposes a name for its own garden", () => {
+    const proposing = tool("own", { name: { says: "Proposes a name.", input: { name: "string" }, onlyReads: false, call: async (tend, input) => tend.proposeName(input.name) } }, [])
+    const bench = (): Promise<NamingBench> => make([proposing], [plain("worker", ["own.name"])])
+    const nameOf = (tend: Tend): string => getTendy(tend.roster(), tendyOf(tend))!.name
+
+    test("a Tendy proposes a tidied name and is not renamed; a second replaces the first", async () => {
+      const b = await bench()
+      const worker = await b.wear("worker")
+      const was = nameOf(worker)
+      expect(await worker.call("own.name", { name: "  shelf \t keeper " })).toEqual(done("proposed", "shelf keeper"))
+      expect([b.proposedName(tendyOf(worker)), nameOf(worker)]).toEqual(["shelf keeper", was])
+      expect(await worker.proposeName("jam shelf")).toEqual(done("proposed", "jam shelf"))
+      expect(b.proposedName(tendyOf(worker))).toBe("jam shelf")
+    })
+
+    test("the name it has answers done and keeps nothing; an empty name, one over 64 and one a peer holds are refused in words, and nothing is kept", async () => {
+      const b = await bench()
+      const worker = await b.wear("worker")
+      const peer = await b.wear("worker")
+      const [own, peers] = [nameOf(worker), nameOf(peer)]
+      expect(await worker.proposeName(own)).toEqual(done("name", own))
+      const answers = [await worker.proposeName(" "), await worker.proposeName("x".repeat(65)), await worker.proposeName(peers.toUpperCase())]
+      expect(answers.map((one) => [kindOf(one), ownWords(one)])).toEqual([
+        ["invalid", `A name cannot be empty: type the name ${own} should go by.`],
+        ["invalid", "A name is at most 64 characters, and this one has 65: type a shorter one."],
+        ["invalid", `${peers.toUpperCase()} is taken by ${peers}: type a name no other Tendy here goes by.`],
+      ])
+      expect(b.proposedName(tendyOf(worker))).toBe(null)
+    })
+
+    test("Home's Tendy proposes none", async () => {
+      const b = await bench()
+      const home = await b.tendOf(b.home)
+      expect([ownWords(await home.proposeName("garden")), b.proposedName(b.home)]).toEqual(["Home's Tendy keeps its name and proposes none", null])
+    })
+
+    test("the person, a supervisor and a tool's own hand propose no name: each is refused in words", async () => {
+      const answers: Answer[] = []
+      const naming: SupervisorDeclaration<unknown> = {
+        id: "name",
+        when: async () => true,
+        then: async (tend): Promise<Ruling> => {
+          answers.push(await tend.proposeName("from a supervisor"))
+          return { kind: "allow", reason: "seen", words: null }
+        },
+      }
+      const own = defineTool({ id: "hand", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a tool")) } }, ended: async () => {} })
+      const b = await make([proposing, own], [plain("worker", ["own.name", "hand.nothing"]), role("watcher", [], { listens: [], supervises: [naming] })])
+      const worker = await b.wear("worker")
+      await b.supervise(tendyOf(worker), "watcher")
+      expect(await worker.call("hand.nothing", {})).toEqual(done("nothing", null))
+      await b.advance(MINUTE)
+      const pressed = await b.press("own.name", { name: "from the person" })
+      expect([kindOf(pressed), ownWords(pressed), kindOf(answers[0]!), ownWords(answers[0]!), b.published("hand.named")]).toEqual(["denied", NAME_PROPOSED_BY_ITS_TENDY, "denied", NAME_PROPOSED_BY_ITS_TENDY, NAME_PROPOSED_BY_ITS_TENDY])
+      expect([b.proposedName(tendyOf(worker)), b.proposedName(b.home)]).toEqual([null, null])
     })
   })
 }

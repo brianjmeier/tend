@@ -155,6 +155,7 @@
   "tendies.start": {
     "role": "builder",
     "parent": "t-juniper",
+    "name": "checkout speed",
     "brief": "Make the checkout page load faster.",
     "machine": "mac"
   },
@@ -180,6 +181,12 @@
   "tendies.rename": {
     "tendy": "t-builder-1",
     "name": "billing fix"
+  },
+  "tendies.keepName": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.dropName": {
+    "tendy": "t-builder-1"
   },
   "tendies.adopt": {
     "tendy": "t-builder-1",

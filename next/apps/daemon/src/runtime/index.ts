@@ -29,7 +29,7 @@ import {
   type TendyLookup,
   type Telling,
 } from "../../../../packages/tend/src/ports"
-import { hear, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { sleep, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -59,6 +59,7 @@ export type RuntimeOptions = {
   readonly takeRole: (tendy: TendyId, role: RoleId, madeBy: MadeBy) => Promise<Answer>
   readonly leaveResult: (tendy: TendyId, outcome: string, words: string) => Promise<Answer>
   readonly resultOf: (tendy: TendyId) => Promise<Answer>
+  readonly proposeName: (tendy: TendyId, name: string) => Promise<Answer>
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
@@ -123,7 +124,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened } = options
+  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -316,6 +317,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     takeRole: async (tend, role) => (tend.caller.kind === "tendy" ? takeRole(tend.caller.who.tendy, role, tend.madeBy) : refused("denied", ROLE_TAKEN_BY_ITS_TENDY)),
     leaveResult: async (tend, outcome, words) => (tend.caller.kind === "tendy" ? leaveResult(tend.caller.who.tendy, outcome, words) : refused("denied", RESULT_LEFT_BY_ITS_TENDY)),
     resultOf: (_tend, tendy) => resultOf(tendy),
+    proposeName: async (tend, name) => (tend.caller.kind === "tendy" ? proposeName(tend.caller.who.tendy, name) : refused("denied", NAME_PROPOSED_BY_ITS_TENDY)),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),

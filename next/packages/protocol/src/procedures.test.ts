@@ -16,7 +16,7 @@ const region = {
 describe("the procedures the acceptance run drives", () => {
   test("a Tendy is started with a role under a parent Tendy on a machine, and it answers as every call does: done names the Tendy it started", () => {
     const start = PROCEDURES["tendies.start"]
-    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go.", machine: "devbox" }))).toBe(true)
+    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", name: null, brief: "Go.", machine: "devbox" }))).toBe(true)
     expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go." }))).toBe(false)
     expect(decodes(decodeWith(start.input, { role: "builder", garden: "payments", brief: "Go.", machine: "devbox" }))).toBe(false)
     const done = decodeWith(start.answer, { kind: "done", done: { started: "t-1" } })
@@ -24,6 +24,27 @@ describe("the procedures the acceptance run drives", () => {
     expect([decodes(done), decodes(refused), decodes(decodeWith(start.answer, { kind: "started", tendy: "t-1" }))]).toEqual([true, true, false])
     expect([done.kind === "decoded" && startedBy(done.value), refused.kind === "decoded" && startedBy(refused.value)]).toEqual(["t-1" as never, null])
     expect(Object.hasOwn(PROCEDURES, "home.tendy")).toBe(false)
+  })
+
+  test("a start carries a name the person gave or null for Tend to pick one, and a start without the field is refused", () => {
+    const start = PROCEDURES["tendies.start"].input
+    const given = { role: "builder", parent: "t-home", brief: "Go.", machine: "mac" }
+    expect([
+      decodeWith(start, { ...given, name: "checkout speed" }),
+      decodeWith(start, { ...given, name: null }),
+    ]).toEqual([
+      { kind: "decoded", value: { ...given, name: "checkout speed" } as never },
+      { kind: "decoded", value: { ...given, name: null } as never },
+    ])
+    expect([decodes(decodeWith(start, given)), decodes(decodeWith(start, { ...given, name: 7 }))]).toEqual([false, false])
+  })
+
+  test("the person keeps or drops a Tendy's proposed name by the Tendy alone, and either answers as every call does", () => {
+    for (const name of ["tendies.keepName", "tendies.dropName"] as const) {
+      const procedure = PROCEDURES[name]
+      expect([name, decodes(decodeWith(procedure.input, { tendy: "t-1" })), decodes(decodeWith(procedure.input, { tendy: "t-1", name: "x" })), decodes(decodeWith(procedure.input, {}))]).toEqual([name, true, false, false])
+      expect([name, decodes(decodeWith(procedure.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "taken" } }))]).toEqual([name, true])
+    }
   })
 
   test("the person's words reach a Tendy by the Tendy alone", () => {

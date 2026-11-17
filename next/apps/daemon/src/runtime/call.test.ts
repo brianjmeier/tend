@@ -270,6 +270,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     },
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
     leaveResult: async () => refused("unreachable", "no result is left on this bench"),
+    proposeName: async () => refused("unreachable", "no name is proposed on this bench"),
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
     mail: async (from, to, body) => {

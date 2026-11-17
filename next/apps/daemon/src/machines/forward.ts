@@ -264,7 +264,7 @@ export const byHost = (options: RouterOptions): Router => {
     const grown = garden(noted.parent)
     if (grown.kind === "ended") return refused("invalid", `${name} grew in ${grown.name}, which has ended: restore ${grown.name} first`)
     if (grown.kind === "unknown") return refused("invalid", `${name} grew in a garden Home no longer keeps, so it is not restored`)
-    const ready = prepare({ role: noted.role, parent: noted.parent, brief: "", machine: to })
+    const ready = prepare({ name: null, role: noted.role, parent: noted.parent, brief: "", machine: to })
     if (ready.kind === "refused") return { kind: "refused", refusal: ready.refusal }
     return answered(to, FAR_RESTORE, { tendy: noted.tendy, place: ready.place, by: PERSON }, PERSON, signal)
   }

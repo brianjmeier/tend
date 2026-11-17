@@ -60,7 +60,7 @@ const gated = async (root: string): Promise<Seen> => {
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
-    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, brief: "", machine: "local" })).body as Answer
+    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local" })).body as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
     const picked = await send("POST", "/v1/rpc/tendies.supervise", app, { tendy: home.id, supervisors: ["gatekeeper"] })

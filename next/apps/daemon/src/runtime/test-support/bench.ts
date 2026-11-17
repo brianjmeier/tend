@@ -14,7 +14,7 @@ import { getTendy, supervisorCaller, tendyCaller, type Caller, type Isolate, typ
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Acted, Bench, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeProposingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
+import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakeProposingBench, NamingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine } from "../../../../../packages/world/src/index"
 import { openAsks, type Asks } from "../../asks/index"
@@ -135,7 +135,7 @@ const settle = async (): Promise<void> => {
 
 type Letter = { readonly from: Hand; readonly to: TendyId; readonly body: string; readonly key: string | null }
 
-type DaemonBench = Bench & ProposingBench & CommentingBench
+type DaemonBench = NamingBench & ProposingBench & CommentingBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -219,11 +219,12 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
     report,
-    start: (by, parent, role, brief, helping) => roster.start({ role, parent, brief, machine }, by, helping),
+    start: (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine }, by, helping),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     resultOf: async (tendy) => roster.resultOf(tendy),
+    proposeName: (tendy, name) => roster.proposeName(tendy, name),
     setting: () => null,
     mail: (from, to, body) => send(from, to, body, null),
     told: (tendy) => roster.told(tendy),
@@ -302,7 +303,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   return {
     home: roster.home,
     wear: async (role) => {
-      const tendy = startedOrThrown(await roster.start({ role: RoleId.spelled(role), parent: roster.home, brief: "", machine }, PERSON, null), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: roster.home, brief: "", machine }, PERSON, null), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },
@@ -328,12 +329,15 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     asks: () => asks.open(),
     press: (call, input) => calls.press(roster.home, call, input, null),
     board: (tendy) => shownBoard(writer.doc(), tendy, starter(tendy)),
+    proposedName: (tendy) => roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
     comment: (letter, key) => commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
   }
 }
 
 export const daemonBench: MakeBench = (tools, roles) => daemon(tools, roles)
+
+export const namingDaemon: MakeNamingBench = (tools, roles) => daemon(tools, roles)
 
 export const proposingDaemon: MakeProposingBench = (tools, roles) => daemon(tools, roles)
 

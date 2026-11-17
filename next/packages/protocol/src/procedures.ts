@@ -79,8 +79,8 @@ export type Shot = { readonly kind: "png"; readonly png: string } | { readonly k
 export type Capture = { readonly ask: string; readonly shot: Shot }
 export const capture = struct<Capture>({ ask: text, shot: union<Shot>({ png: { png: text }, refused: { why: text } }) })
 
-export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly brief: string; readonly machine: string }
-export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, brief: text, machine: text })
+export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly name: string | null; readonly brief: string; readonly machine: string }
+export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, name: nullable(text), brief: text, machine: text })
 
 export const startedBy = (answer: Answer): TendyId | null => {
   if (answer.kind !== "done") return null
@@ -202,6 +202,8 @@ export const PROCEDURES = {
   "tendies.transcript": procedure(transcriptAt, transcriptPage),
   "tendies.takeRole": procedure(roleTaking, answer),
   "tendies.rename": procedure(renaming, answer),
+  "tendies.keepName": procedure(tendyOf, answer),
+  "tendies.dropName": procedure(tendyOf, answer),
   "tendies.adopt": procedure(adopting, answer),
   "tendies.startOver": procedure(tendyOf, answer),
   "tendies.supervise": procedure(supervising, answer),

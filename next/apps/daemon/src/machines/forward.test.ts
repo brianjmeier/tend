@@ -54,7 +54,7 @@ type Kept = { readonly verb: string; readonly by: Hand }
 
 type Bench = { readonly heard: Heard[]; readonly kept: Kept[]; readonly gone: TendyId[]; failGone(): void; readonly prepared: TendyStart[]; readonly router: Router; readonly handlers: ReadonlyMap<ProcedureName, Handler>; readonly link: Link; readonly pipe: ReturnType<typeof fakePipe>; readonly life: AbortController; readonly placed: Placed; readonly writer: Writer; failNoting(): void }
 
-const START: TendyStart = { role: RoleId.spelled("builder"), parent: NEAR, brief: "", machine: devbox }
+const START: TendyStart = { name: null, role: RoleId.spelled("builder"), parent: NEAR, brief: "", machine: devbox }
 
 const PERSON: Hand = { kind: "person" }
 
@@ -674,7 +674,7 @@ describe("the archive of a Tendy on another machine, through Home", () => {
     const answer = await answerOf(b, "tendies.restore", GONE)
     expect([answer, b.prepared, b.heard.map((one) => [one.on, one.verb, one.by.kind, one.sent]), b.kept]).toEqual([
       done("restored", GONE),
-      [{ role: RoleId.spelled("builder"), parent: NEAR, brief: "", machine: devbox }],
+      [{ name: null, role: RoleId.spelled("builder"), parent: NEAR, brief: "", machine: devbox }],
       [[devbox, FAR_RESTORE, "person", { tendy: GONE, place: { kind: "worktree", remote: String(SHELF) }, by: PERSON }]],
       [{ verb: FAR_RESTORE, by: PERSON }],
     ])

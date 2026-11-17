@@ -52,6 +52,7 @@ const composed = async (picks: Picks, more: readonly RosterEntry[]) => {
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
     leaveResult: async () => refused("unreachable", "no result is left on this bench"),
+    proposeName: async () => refused("unreachable", "no name is proposed on this bench"),
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: () => null,
     mail: async (from, to) => done("mailed", { from: from.kind, to }),

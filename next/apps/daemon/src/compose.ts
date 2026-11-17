@@ -195,13 +195,13 @@ export const pairedWith = (listed: readonly FarTendy[], noteOf: (tendy: TendyId)
 
 const entryOf = ({ listed, placed }: FarPlaced): RosterEntry => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, worktree: null, state: listed.state, helping: null, result: null })
 
-const listedOf = ({ board: _board, role: _role, parent: _parent, supervisors: _supervisors, helping: _helping, ...listed }: Tendy): FarTendy => listed
+const listedOf = ({ board: _board, role: _role, parent: _parent, supervisors: _supervisors, helping: _helping, proposedName: _proposed, ...listed }: Tendy): FarTendy => listed
 
 const farArchivedOf = ({ role: _role, parent: _parent, ...line }: ArchivedLine): FarArchived => line
 
 const archivedOf = ({ machine: _machine, ...line }: FarArchivedOn, placed: PlacedTendy): ArchivedLine => ({ ...line, role: placed.role, parent: placed.parent })
 
-const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, supervisors: placed.supervisors, helping: null, state: listed.state, result: null })
+const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, supervisors: placed.supervisors, helping: null, state: listed.state, result: null, proposedName: null })
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 
@@ -496,8 +496,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     start: async (by, parent, role, brief, helping) => {
       const at = hostOf(by.kind === "tendy" ? by.tendy : parent)
       if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
-      if (at.kind === "here" || helping !== null) return roster.start({ role, parent, brief, machine }, by, helping)
-      return router.startAway(at.machine, { role, parent, brief, machine: at.machine }, by, unrouting.signal)
+      if (at.kind === "here" || helping !== null) return roster.start({ name: null, role, parent, brief, machine }, by, helping)
+      return router.startAway(at.machine, { name: null, role, parent, brief, machine: at.machine }, by, unrouting.signal)
     },
     end: async (by, tendy, why) => {
       const at = hostOf(tendy)
@@ -506,6 +506,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
+    proposeName: async (tendy, name) => {
+      const at = hostOf(tendy)
+      return at.kind === "away" ? refused("unreachable", `${getTendy(joinedRoster(), tendy)?.name ?? tendy} runs on ${at.machine}, and a name is not proposed across machines yet`) : roster.proposeName(tendy, name)
+    },
     resultOf: async (tendy) => {
       const at = hostOf(tendy)
       return at.kind === "away" ? refused("unreachable", `${getTendy(joinedRoster(), tendy)?.name ?? tendy} runs on ${at.machine}, and a result is not read across machines yet`) : roster.resultOf(tendy)
@@ -612,6 +616,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   strayed = onEachChange(straysTold, unrouting.signal).catch((error: unknown) => report("telling of Tendies another machine lists that Home never placed", error))
 
+  const naming = (name: "tendies.keepName" | "tendies.dropName", act: (tendy: TendyId) => Promise<Answer>): Handler =>
+    procedure(name, "app", async (input): Promise<Answer> => {
+      const at = hostOf(input.tendy)
+      if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
+      if (at.kind === "away") return refused("unreachable", `${getTendy(joinedRoster(), input.tendy)?.name ?? input.tendy} runs on ${at.machine}, and a proposed name is not kept or dropped across machines yet`)
+      return act(input.tendy)
+    })
+
   const supervisedAtHome = (handler: Handler): Handler => {
     if (handler.name !== "tendies.hosting") return handler
     return reading("tendies.hosting", handler.opens, async (input, as, signal) => {
@@ -689,6 +701,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       router.start((input, by) => roster.start(input, by, null)),
+      naming("tendies.keepName", (tendy) => roster.keepName(tendy, PERSON)),
+      naming("tendies.dropName", (tendy) => roster.dropName(tendy, PERSON)),
       ...router.verbs(verbs).map(supervisedAtHome),
       ...gardenSettings,
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? calling.judge(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),

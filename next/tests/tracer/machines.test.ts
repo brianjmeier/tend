@@ -90,7 +90,7 @@ const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await 
 const answeredBy = (of: string, holds: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => until(() => rowsOf(of), holds, ANSWER_WAIT_MS)
 
 const builderOn = async (machine: string): Promise<string> => {
-  const answer = (await running().send("tendies.start", { role: "builder", parent: tendy, brief: "", machine })) as Answer
+  const answer = (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine })) as Answer
   const id = startedBy(answer)
   if (id === null) throw new Error(`tendies.start did not start a Builder on ${machine}: ${JSON.stringify(answer)}`)
   return id

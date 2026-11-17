@@ -11,7 +11,7 @@ export const FAR_LISTED = "tendies.listed"
 
 export const READ_AGAIN_MS = 5_000
 
-export type FarTendy = Omit<Tendy, "board" | "role" | "parent" | "supervisors" | "helping">
+export type FarTendy = Omit<Tendy, "board" | "role" | "parent" | "supervisors" | "helping" | "proposedName">
 
 export type FarArchived = Omit<ArchivedLine, "role" | "parent">
 

@@ -72,6 +72,7 @@ export type Tend = {
   takeRole(role: string): Promise<Answer>
   leaveResult(outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyRef): Promise<Answer>
+  proposeName(name: string): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -102,6 +103,7 @@ export type Host = {
   takeRole(tend: Tend, role: RoleId): Promise<Answer>
   leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
+  proposeName(tend: Tend, name: string): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
@@ -146,6 +148,8 @@ const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes a
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy, for itself alone: the person changes a Tendy's role from the list, and a supervisor and a tool's own hand change none"
 
 export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a tool's own hand leave none"
+
+export const NAME_PROPOSED_BY_ITS_TENDY = "a name is proposed by a Tendy, for its own garden alone: the person names a Tendy at its start or renames it, and a supervisor and a tool's own hand propose none"
 
 export const OUTCOME_AT_MOST = 40
 
@@ -241,6 +245,7 @@ export const openTend = (opening: Opening): Opened => {
     takeRole: (role) => spelled(RoleId, role, (id) => host.takeRole(tend, id)),
     leaveResult: leaving,
     resultOf: reading,
+    proposeName: (name) => act(() => host.proposeName(tend, name)),
     ask: (ask) =>
       notThePerson(PERSON_ASKS_NOBODY, () =>
         askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
