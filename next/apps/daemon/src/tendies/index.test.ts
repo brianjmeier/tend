@@ -2847,6 +2847,20 @@ describe("a garden that runs through the other machine", () => {
     await b.stop()
     expect([refusalOf(byAside), byAbove]).toEqual([["denied", wordsFor(name)], { kind: "done", done: { ended: below } as never }])
   })
+
+  test("an entry the peer lists under the id of a Tendy this daemon holds is not believed: it puts that Tendy in no garden of the peer's, and holds nothing under it", async () => {
+    const far: RosterEntry[] = []
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: far })
+    const lead = await builderUnder(b, b.roster.home)
+    const below = await builderUnder(b, lead)
+    const claimer = farEntry("t-claimer", "Sorrel", TendyId.spelled("t-far-home"))
+    far.push(claimer, { ...farEntry(lead, "Alder", claimer.id) }, { ...farEntry(b.roster.home, "home", below) })
+    const name = nameIn(b, lead)
+    const byClaimer = await b.roster.end(lead, { kind: "tendy", tendy: claimer.id }, "done")
+    const underSelf = await b.roster.end(below, PERSON, "done")
+    await b.stop()
+    expect([refusalOf(byClaimer), underSelf]).toEqual([["denied", wordsFor(name)], { kind: "done", done: { ended: below } as never }])
+  })
 })
 
 describe("a result a Tendy leaves is kept with it", () => {

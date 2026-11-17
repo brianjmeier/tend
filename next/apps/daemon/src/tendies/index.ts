@@ -381,7 +381,8 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, registry, program, models, runs, conversations, forget, elsewhere, touched, machine, worktrees, setting, waiting } = options
+  const { world, writer, registry, program, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting } = options
+  const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
