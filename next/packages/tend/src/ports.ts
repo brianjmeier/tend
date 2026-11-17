@@ -103,6 +103,8 @@ export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   return roster.entries.filter((entry) => entry.id !== of && entry.helping === null && reads(entry))
 }
 
+export const gardenHolds = (roster: Roster, garden: TendyId, tendy: TendyId): boolean => treeBelow(roster, garden).some((entry) => entry.id === tendy && entry.helping === null)
+
 export const inReach = (roster: Roster, who: Hand): RosterEntry[] => {
   if (who.kind !== "tendy") return [...roster.entries]
   const own = getTendy(roster, who.tendy)

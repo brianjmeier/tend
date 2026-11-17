@@ -45,6 +45,7 @@ import { defineRole, type Action, type Listener, type Role, type Tool } from "..
 import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
 import {
   coveredFor,
+  gardenHolds,
   getTendy,
   personCaller,
   seenBy,
@@ -312,8 +313,10 @@ export const garden = (planted: Planted): Garden => {
 
   const mayEnd = (tend: Tend, tendy: TendyId): boolean => {
     const helper = getTendy(roster.roster(), tendy)?.helping ?? null
-    if (helper !== null && (tend.caller.kind === "supervisor" || tend.caller.kind === "tool")) return true
-    return kept.starts.some((start) => start.tendy === tendy && sameHand(start.by, tend.caller.who))
+    if (helper !== null) return tend.caller.kind === "supervisor" || tend.caller.kind === "tool"
+    const who = tend.caller.who
+    if (who.kind === "tendy") return gardenHolds(roster.roster(), who.tendy, tendy)
+    return kept.starts.some((start) => start.tendy === tendy && sameHand(start.by, who))
   }
 
   const endNow = (tendy: TendyId, why: string): void => {
@@ -428,8 +431,8 @@ export const garden = (planted: Planted): Garden => {
     },
     start: async (tend, role, brief, place, once) => startNow(tend, role, brief, place, once),
     end: async (tend, tendy, why) => {
-      if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} is its starter's to end`)
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
+      if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} stands outside the caller's own garden`)
       endNow(tendy, why)
       return done("ended", tendy)
     },

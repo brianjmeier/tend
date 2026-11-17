@@ -1149,11 +1149,12 @@ describe("a supervisor's helpers", () => {
     await b.stop()
   })
 
-  test("Tend's hand ends a helper and no other Tendy", async () => {
+  test("Tend's hand ends a helper and no other Tendy, and the Tendy whose garden a helper stands in does not end it", async () => {
     const b = await bench(fakeWorld(FAKE_START), helped())
     const helper = await helperUnder(b, b.roster.home)
     const builder = await builderUnder(b, b.roster.home)
-    expect([kindOf(await b.roster.end(builder, TEND, "done with it")), kindOf(await b.roster.end(helper, TEND, "done with it"))]).toEqual(["denied", "done"])
+    const byItsGarden = kindOf(await b.roster.end(helper, { kind: "tendy", tendy: b.roster.home }, "done with it"))
+    expect([kindOf(await b.roster.end(builder, TEND, "done with it")), byItsGarden, kindOf(await b.roster.end(helper, TEND, "done with it"))]).toEqual(["denied", "denied", "done"])
     await b.stop()
   })
 
@@ -2810,7 +2811,7 @@ describe("a Tendy under one on another machine", () => {
     await b.stop()
   })
 
-  test("a start from Home is kept in the hand Home sent: its brief reaches it as mail from its starter, who alone among Tendies may end it", async () => {
+  test("a start from Home is kept in the hand Home sent: its brief reaches it as mail from its starter; among Tendies only one whose garden it stands inside may end it, whoever started it", async () => {
     const b = await bench(fakeWorld(FAKE_START), onDevbox(OPEN))
     const lead = startedTendy(await startHere(b, TendyId.spelled("t-on-home"), PERSON))
     const other = startedTendy(await startHere(b, TendyId.spelled("t-on-home"), PERSON))
@@ -2823,12 +2824,20 @@ describe("a Tendy under one on another machine", () => {
     const byOther = await b.roster.end(child, { kind: "tendy", tendy: other }, "done")
     const byTend = await b.roster.end(child, { kind: "tend" }, "done")
     const byHome = await b.roster.end(child, { kind: "machine", machine: "local" }, "done")
+    const beside = startedTendy(await startHere(b, TendyId.spelled("t-on-home"), starter))
+    const besideName = nameIn(b, beside)
+    const besideByStarter = await b.roster.end(beside, starter, "done")
+    const besideStays = b.roster.lines().some((one) => one.id === beside)
+    const placed = startedTendy(await startHere(b, lead, PERSON))
+    const placedByGarden = await b.roster.end(placed, starter, "done")
     const byStarter = await b.roster.end(child, starter, "done")
     await b.stop()
     expect([kept, rows]).toEqual([starter, [{ kind: "mail", from: starter, words: FAR_BRIEF }]])
-    const words = `${name} may be ended by the person or by the Tendy that started it`
+    const wordsFor = (who: string): string => `${who} may be ended by the person or by a Tendy whose garden it stands inside`
+    const words = wordsFor(name)
     expect([byOther, byTend, byHome].map(refusalOf)).toEqual([["denied", words], ["denied", words], ["denied", words]])
-    expect(byStarter).toEqual({ kind: "done", done: { ended: child } as never })
+    expect([refusalOf(besideByStarter), besideStays]).toEqual([["denied", wordsFor(besideName)], true])
+    expect([placedByGarden, byStarter]).toEqual([{ kind: "done", done: { ended: placed } as never }, { kind: "done", done: { ended: child } as never }])
   })
 })
 

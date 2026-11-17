@@ -614,13 +614,24 @@ export const tendies = (make: MakeBench): void => {
       expect(kindOf(await lead.startOnce("week", "planner", "Plan the month.", "inside"))).toBe("invalid")
     })
 
-    test("only the hand that started a Tendy ends it, and one that has ended is gone", async () => {
+    test("a Tendy ends one inside its own garden and no other Tendy does, and one that has ended is gone", async () => {
       const b = await bench()
       const lead = await b.wear("planner")
       const tendy = field(await lead.start("planner", "Plan the week.", "inside"), "started") as TendyId
       expect(kindOf(await (await b.wear("planner")).end(tendy, "not mine"))).toBe("denied")
       expect(await lead.end(tendy, "planned")).toEqual(done("ended", tendy))
       expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
+    })
+
+    test("the garden decides, not who started it: a Tendy ends one that another started deeper inside its garden, and never one it started beside itself, which stays", async () => {
+      const b = await bench()
+      const lead = await b.wear("planner")
+      const child = await b.tendOf(field(await lead.start("planner", "Plan the week.", "inside"), "started") as TendyId)
+      const deeper = field(await child.start("planner", "Plan Monday.", "inside"), "started") as TendyId
+      const beside = field(await child.start("planner", "Plan Tuesday.", "beside"), "started") as TendyId
+      const byItsStarter = kindOf(await child.end(beside, "planned"))
+      const stays = child.roster().entries.some((entry) => entry.id === beside)
+      expect([byItsStarter, stays, await lead.end(deeper, "planned"), await lead.end(beside, "planned")]).toEqual(["denied", true, done("ended", deeper), done("ended", beside)])
     })
   })
 }
@@ -939,14 +950,14 @@ export const places = (make: MakeBench): void => {
       expect(parentIn(lead, startedOf(await lead.startOnce("day", "planner", "Plan the day.", "inside")))).toBe(tendyOf(lead))
     })
 
-    test("two Tendies beside each other list each other as peers and mail each other, and the starter ends the one it started", async () => {
+    test("two Tendies beside each other list each other as peers and mail each other, and the one that started the other does not end it", async () => {
       const b = await bench(quiet)
       const lead = await b.wear("planner")
       const beside = startedOf(await lead.start("planner", "Plan the week.", "beside"))
       const other = await b.tendOf(beside)
       expect([peersOf(lead.roster(), tendyOf(lead)).map((one) => one.id), peersOf(other.roster(), beside).map((one) => one.id)]).toEqual([expect.arrayContaining([beside]), expect.arrayContaining([tendyOf(lead)])])
       expect([(await lead.mail(beside, "Plan it with me.")).kind, (await other.mail(tendyOf(lead), "Planned.")).kind]).toEqual(["done", "done"])
-      expect(await lead.end(beside, "planned")).toEqual(done("ended", beside))
+      expect(kindOf(await lead.end(beside, "planned"))).toBe("denied")
     })
   })
 }

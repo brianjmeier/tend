@@ -1122,7 +1122,7 @@ const peersSeen = async (daemon: Daemon, token: string): Promise<readonly string
 const launched = (daemon: Daemon, count: number): Promise<number> => until(async () => daemon.program.launches().length, (seen) => seen >= count)
 
 describe("a Tendy starts another inside its own garden or beside itself, through the daemon's socket, with the real Builder role", () => {
-  test("a Builder starts one beside itself: Home's list and its data stream show both under one parent; the two list each other as peers and mail each other; the starter ends it", async () => {
+  test("a Builder starts one beside itself: Home's list and its data stream show both under one parent; the two list each other as peers and mail each other; the starter does not end it, and it stays", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
     const beside = startedBy(await startAs(daemon, own, "beside"))!
@@ -1138,22 +1138,27 @@ describe("a Tendy starts another inside its own garden or beside itself, through
     ]
     const heard = await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.filter((text) => text.startsWith("Mail from")).length >= 2)
     const ended = (await rpc(daemon, "tools.call", own, { call: "ends.end", input: { tendy: beside } })).body
-    const left = await until(() => linesOf(daemon), (lines) => !lines.some((one) => one.id === beside))
+    const left = await linesOf(daemon)
     await daemon.stop()
     expect([listed.find((one) => one.id === daemon.builder)?.parent, listed.find((one) => one.id === beside)?.parent]).toEqual([daemon.home, daemon.home])
     expect([data.tendies.find((one) => one.id === daemon.builder)?.parent, data.tendies.find((one) => one.id === beside)?.parent]).toEqual([daemon.home, daemon.home])
     expect([peers[0]!.includes(beside), peers[1]!.includes(daemon.builder)]).toEqual([true, true])
     expect(mailed.map(kindOfBody)).toEqual(["done", "done"])
     expect(heard).toEqual(expect.arrayContaining([`Mail from ${builderName} (${daemon.builder}):\n\nThe first shelf is stocked.`, `Mail from ${besideName} (${beside}):\n\nThe second shelf is checked.`]))
-    expect([ended, left.some((one) => one.id === daemon.builder)]).toEqual([{ kind: "done", done: { ended: beside } }, true])
+    expect([kindOfBody(ended), whyOfBody(ended), left.some((one) => one.id === beside)]).toEqual(["refused denied", `${besideName} may be ended by the person or by a Tendy whose garden it stands inside`, true])
   })
 
-  test("a Builder starts one inside its own garden: it stands under the Builder, as before", async () => {
+  test("a Builder starts one inside its own garden: it stands under the Builder, as before, and the Builder ends it", async () => {
     const daemon = await buildersAtHome()
-    const inside = startedBy(await startAs(daemon, tendyToken(daemon, 0), "inside"))!
+    const own = tendyToken(daemon, 0)
+    const inside = startedBy(await startAs(daemon, own, "inside"))!
+    await launched(daemon, 2)
     const listed = await linesOf(daemon)
+    const ended = (await rpc(daemon, "tools.call", own, { call: "ends.end", input: { tendy: inside } })).body
+    const left = await until(() => linesOf(daemon), (lines) => !lines.some((one) => one.id === inside))
     await daemon.stop()
     expect(listed.find((one) => one.id === inside)?.parent).toBe(daemon.builder)
+    expect([ended, left.some((one) => one.id === daemon.builder)]).toEqual([{ kind: "done", done: { ended: inside } }, true])
   })
 
   test("Home's Tendy asked to start one beside itself is refused in words, and nothing starts", async () => {
@@ -2222,7 +2227,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     expect(pair.reports).toEqual([])
   })
 
-  test("the starter ends it from a tool; another Builder on devbox that did not start it is refused in today's words, and it stays", async () => {
+  test("the Builder whose garden it stands inside ends it from a tool; another Builder on devbox is refused in today's words, and it stays", async () => {
     const pair = await reachPair()
     const { home, far, token } = await farBuilder(pair)
     await listedOn(pair.home, await startOn(pair.home, home, "devbox"))
@@ -2233,7 +2238,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     const byStarter = (await rpc(pair.far(), "tools.call", token, { call: "reach.end", input: { tendy: child } })).body
     const left = await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === child))
     await pair.stop()
-    expect([kindOfBody(byOther), whyOfBody(byOther), stayed]).toEqual(["refused denied", `${name} may be ended by the person or by the Tendy that started it`, true])
+    expect([kindOfBody(byOther), whyOfBody(byOther), stayed]).toEqual(["refused denied", `${name} may be ended by the person or by a Tendy whose garden it stands inside`, true])
     expect([byStarter, left.some((one) => one.id === far)]).toEqual([{ kind: "done", done: { ended: child } }, true])
     expect(pair.reports).toEqual([])
   })

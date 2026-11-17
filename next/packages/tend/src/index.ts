@@ -32,7 +32,7 @@ export { briefNames } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
 export type { ListenerSource } from "./work"
-export { ambiguousTendy, callHash, coveredBy, findTendy, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, weigh } from "./ports"
+export { ambiguousTendy, callHash, coveredBy, findTendy, gardenHolds, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, weigh } from "./ports"
 export type {
   Admission,
   Admit,

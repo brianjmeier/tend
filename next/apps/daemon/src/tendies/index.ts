@@ -47,7 +47,7 @@ import { done, queued, refusal, refused } from "../../../../packages/tend/src/an
 import type { Role } from "../../../../packages/tend/src/declare"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId } from "../../../../packages/tend/src/ids"
-import { supervisorsOver, tendiesNamed, type MadeBy, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { gardenHolds, supervisorsOver, tendiesNamed, type MadeBy, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -685,9 +685,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended"
     if (by.kind === "person") return null
-    if (by.kind === "tendy" && entry.startedBy.kind === "tendy" && entry.startedBy.tendy === by.tendy) return null
+    if (by.kind === "tendy" && gardenHolds(rosterNow(), by.tendy, entry.id)) return null
     if (by.kind === "tend" && entry.helping !== null) return null
-    return `${entry.name} may be ended by the person or by the Tendy that started it`
+    return `${entry.name} may be ended by the person or by a Tendy whose garden it stands inside`
   }
 
   const end = async (tendy: TendyId, by: Hand, why: string): Promise<Answer> => {
