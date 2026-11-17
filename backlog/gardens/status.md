@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 22:50. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 23:47. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -310,10 +310,13 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** nothing. The three small pieces from your answers
-  are built. What is next is large: the one interface between
-  Tendies, then Safety in every role. I am reading the code for its
-  first step now.
+- **Running now:** a builder on the first of six steps of the one
+  interface between Tendies. Every call the daemon serves says which
+  Tendy or machine it is about, one router decides from that where it
+  runs, and who made the call reaches the other machine. It changes
+  no behaviour: the tests of two linked daemons must pass as they
+  are. Its work is in the tree, not committed; its test runs are
+  still going and I have not checked it yet.
 - **Seen once, not explained:** in one of a builder's full runs the
   test of stopping a running turn timed out after 5 s. It passed
   alone five times and in my three full runs after. Its code did not
