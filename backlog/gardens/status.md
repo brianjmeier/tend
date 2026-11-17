@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 11:50. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 11:59. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,22 +17,19 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,187 pass outside the app,
+- **Tests:** run on what is committed: 3,188 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
-- **Running now:** my check of the fourth of the parts. Its builder
-  handed back: the leftover kind of caller ("the machine on the
-  other end of the link") is deleted, and a call over the link that
-  does not say who makes it is refused in words. With it, the fix
-  from the security review of the mail slice. The first full run
-  passed; two more, the app's run and the four checks are going.
-  Not committed until they pass.
+- **Running now:** my check of one fix (below, a refusal read as
+  a success). Next is the last part of step 2: every change waits
+  while the link is down. Its code is mapped and I am writing its
+  brief.
 - **The one interface between machines, step 2 of 6, has one slice
   left** (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
   shows what the other keeps; the flip; mail as a call like the
-  rest. Left: the leftover kind of caller deleted (running), then
-  every change waits while the link is down.
+  rest; the leftover kind of caller deleted. Left: every change
+  waits while the link is down.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -83,16 +80,13 @@ weigh when it comes up.
   so mail addressed to "home" by name is answered "which one?". By
   id it works. This has to be settled before the app can run against
   either daemon; it does not block mail.
-- **One fix from the security review of the mail slice is written
-  and not committed yet** (it is in the check running now). A letter carries the words it shows for its sender ("Mail
-  from …"), written by the machine that sends it, so the other
-  machine could sign a letter with any name. The machine that
-  receives a letter will write those words itself, from who made
-  the call. Small; it goes in with my review of the slice running
-  now. The review's other point, that one machine can send mail as
-  Tend to a Tendy on the other, is your decision of 17 November
-  that both machines speak for you, and gives it nothing it could
-  not already say in your name.
+- **A refusal that read as a success: found, fix written, being
+  checked.** Sending or answering a comment for a Tendy on the other
+  machine while the link is down was refused by the daemon, but the
+  refusal reached the app in a shape it reads as "done". The app
+  would have dropped your draft as sent. A test had pinned the wrong
+  shape. Fixed where a "done" answer is read: one that says it was
+  refused is no done answer. Not committed until the full runs pass.
 - **What the mail slice left open.** Every letter now writes a small
   receipt file on the machine that receives it, so a letter that
   arrives twice is delivered once, and those files are never
@@ -139,8 +133,8 @@ Being built now, in this order (one interface between machines):
 1. Mail as a call like the rest, in four parts: the runtime's door
    (built), each machine names its root to the other (built), mail
    itself with the list of calls that wait for the link (built), one
-   leftover kind of caller deleted (running), then every change
-   waits and you see what is waiting.
+   leftover kind of caller deleted (built), then every change
+   waits and you see what is waiting (next).
 2. Lists and data joined both ways, and the app working against
    either daemon. One root across machines is settled here.
 3. Settings read up the gardens across the link.
@@ -389,6 +383,15 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The fourth part: the leftover kind of caller is deleted. A call
+  was once made in the name of "the machine on the other end of the
+  link"; nothing acts in that name any more. A call over the link
+  now says who makes it (you, a Tendy, or Tend), and one that does
+  not is refused in words.
+- The fix from the security review of the mail slice: the machine
+  that delivers a letter writes who it is from, from who made the
+  call. A letter no longer carries those words, and one that names
+  its own sender is refused.
 - The third part: mail is a call like the rest, either way, and a
   call the link could not carry waits. Mail between Tendies on two
   machines goes through the same table as everything else, in the
@@ -1273,8 +1276,8 @@ part built, `[ ]` is not started.
         what the other keeps (built); the flip (built); mail as a call
         in four parts: the runtime's door (built), each names its
         root to the other (built), mail with the list of calls that
-        wait (built), one leftover kind of caller deleted, every
-        change waits;
+        wait (built), one leftover kind of caller deleted (built),
+        every change waits;
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link

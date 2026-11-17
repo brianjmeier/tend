@@ -746,7 +746,17 @@ pages, threads) is the shape a peer reads.
     in Tend's hand to a peer's root is refused by the root rule, and
     only `tools/pr/landing.ts` could send such mail.
   - 2.4.4 The hand kind `machine` is deleted from the protocol, the
-    view and the app.
+    view and the app. **Landed 17 November.** As built: `Hand` is
+    the person, a Tendy or Tend; a call frame's `by` is read after
+    the frame (`heardIn` in `link/index.ts`), so one in no hand or
+    in a hand that does not read is answered `failed` in words;
+    `callerOf` is total; a call of the link's own hears the stated
+    hand. With it, from the security review of 2.4.3: `mail.deliver`
+    carries no sender words, the delivering daemon writes them from
+    the hand. What `compose.ts` still branches on, Home or linked:
+    `farLive` (Home's note), `joinedOf`, the strays report, what a
+    linked daemon alone serves (`daemon.build`, the four
+    `…FromHome`), and the refusal to start with no link to Home.
   - 2.4.5 Every procedure that changes something is kept while the
     link is down (item 10). To settle in its brief: which entries
     change something and what each answers while it waits (only an
