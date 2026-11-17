@@ -330,6 +330,11 @@ Answered on 2026-11-17:
     call, the other believes who it says is asking: the person, a
     Tendy it runs, or Tend. A daemon answers the other nothing about
     its own root, and never gives or reads a secret for it.
+    Narrowed the same day by the build, as a call open to overrule:
+    with one root across machines (7), the root is answered about
+    like any Tendy its daemon hosts, so the app works from either
+    machine. What stays closed to the other machine: writing the
+    root's own settings, and every secret.
 13. With the link down, a change waits too. A read answers what was
     last read and says so; a change to a Tendy on the other machine
     is kept and applied when the link is back, like mail.

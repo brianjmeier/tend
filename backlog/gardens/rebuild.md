@@ -892,6 +892,49 @@ up the gardens across the link, with the last-read copy. (5) Home's
 note and what it kept for far Tendies are deleted. (6) Procedures
 addressed to a machine, and tunnels on the person's machine.
 
+**Step 3, first part, landed 17 November: one root across machines.**
+From "Machines" 7 ("Home on the devbox" only means the root Tendy
+runs there): the tree has one root, the Tendy with no parent, and it
+runs on one machine. As built:
+
+- `openTendies` takes `hostsRoot` (bound from `here` in `compose.ts`).
+  A daemon that does not host the root opens an empty roster, and
+  refuses kept state that holds a parentless Tendy. The roster is the
+  one owner of which Tendy is the root: `Tendies.root(): TendyId |
+  null`, its own, else the parentless one it is told runs elsewhere,
+  else none. Settings, boards, listeners, the router and the peers'
+  refusals take `root: () => TendyId | null` and read it at use.
+- `FarListing.root`, `FarRoot` and `Listed.roots()` are gone: the
+  root is in `live` with its board. A daemon that hosts the root
+  drops and reports a parentless Tendy a peer lists.
+- One join, `joined(root, here, far)` in `machines/joined.ts`: a
+  Tendy is on the joined roster, in the lines and in `Data` when its
+  chain of parents reaches the root. `beside` is gone, and the report
+  of a listed Tendy that is not shown runs on both daemons.
+- `Addressing = Address | { kind: "root" }` in `procedures.ts`: a
+  board procedure whose `board` is `{kind:"home"}` addresses the
+  root. `addressOf` in `machines/route.ts` resolves it to the root's
+  id before anything else reads the address, so `Address`, the
+  `about` of a waiting call and the peers' refusals never see it.
+  With no root heard the call is refused as unknown, in words.
+- `aboutRefusal` refuses one thing about the root from a peer:
+  `settings.write`, in the words it had. This narrows "Machines" 12.
+- In settings the top of the chain is the root, asked at use; secrets
+  stay the daemon's own; `settings.list` on a daemon that does not
+  host the root answers the root's values from the listing and its
+  own secrets, and what is declared for Home alone is listed only by
+  the daemon that hosts the root.
+
+What it showed: a second machine that has never heard from Home has
+no root, so its data is empty, `settings.list` answers nothing and a
+secret cannot be given there until Home has connected once; a Tendy
+whose chain does not reach the root is left out on either daemon, its
+own included. Still different between the two sockets: `published`
+and `waiting` (each daemon's own), `tendies.archived` and
+`tendies.start`, `restore` and `forget` (Home's note, step 5),
+`machines.links` and `machines.press` (step 6), `asks.list` (served
+from the daemon's own asks; the app reads `Data.asks`).
+
 ## Decided on 2026-11-16: Safety
 
 The decisions are in `README.md`, "Safety". Safety as built is a role

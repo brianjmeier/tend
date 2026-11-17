@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 17:47. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 17:59. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,25 +17,23 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,251 pass outside the app,
+- **Tests:** run on what is committed: 3,286 pass outside the app,
   three full runs in a row; 588 in the app, the view and the client;
   the four checks clean.
-- **Running now:** my own checks on the first part of step 3 of the
-  one interface: one root across machines. The builder handed it
-  back with its tests passing; I have read the change and am running
-  the full suites three times, the app's tests and the four checks
-  before anything is committed. The first of the three full runs
-  passed. What it does: until now each machine's daemon made a root
-  Tendy of its own, both named "home", so the second machine's app
-  showed its own root at the top and held Home's Tendies under a
-  parent it did not have. With this part there is one root, on
-  Home's machine, and both machines hand the app the same tree. Not
-  committed, so no box is ticked for it.
+- **Running now:** nothing is being built. Next I map step 5 of the
+  one interface (Home's note of what it placed, and the calls only
+  Home can make, deleted), since that is what still keeps the second
+  machine's app from starting a Tendy under one of Home's and from
+  showing Home's archive.
 - **The one interface between machines: step 2 of 6 is built.** Each
   machine runs and keeps what belongs to its own Tendies; mail and
   every change that can wait go through the same table, wait while
   the link is down and are applied once when it is back; the app
-  shows what waits. Steps 3 to 6 are not started.
+  shows what waits. Of step 3, one root across machines is built:
+  both machines hand the app the same tree. Step 4 (settings read
+  across the link) looks covered by what is built; I have not
+  checked it line by line, so its box is not ticked. Steps 5 and 6
+  are not started.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -71,15 +69,19 @@ Nothing.
 None blocks the work running now. Each is mine to design and yours to
 weigh when it comes up.
 
-- **One root across machines.** Each daemon still has a root Tendy
-  of its own, both named "home". Since 17 November each names its
-  root to the other, so the second machine knows Home's root, sends
-  a call about it to Home and reads settings up to it. Not settled:
-  the app on the second machine still shows only that machine's own
-  root at the top, and there the name "home" now means two Tendies,
-  so mail addressed to "home" by name is answered "which one?". By
-  id it works. This has to be settled before the app can run against
-  either daemon; it does not block mail.
+- **What the two machines still answer differently**, with one
+  root built. From the second machine's app: a Tendy can be started
+  only under one that machine runs, and Home's ended Tendies are not
+  in the archive (both wait for step 5); the list of linked machines
+  is empty and its presses are refused (step 6); the settings page
+  shows Home's settings as last read, with this machine's own
+  secrets. What a tool publishes, and the calls that wait, are each
+  machine's own by design.
+- **A second machine before it first hears from Home** shows no
+  Tendy and says "This machine has not heard from Home yet". Its
+  settings page is empty until then, so a secret cannot be given
+  there before Home has connected once. After the first time it
+  keeps what Home listed, across restarts.
 - **What the mail slice left open.** Mail on the second machine to
   a Tendy at Home that its list does not hold yet is refused as
   unknown, where the courier used to queue it; the list lags a
@@ -147,7 +149,9 @@ Being built now, in this order (one interface between machines):
    every change is kept with a list you can drop from (built), and
    the app shows the list (built). All of it is built.
 2. Lists and data joined both ways, and the app working against
-   either daemon. One root across machines is settled here. Next.
+   either daemon. Built: one root across machines, the same tree
+   from both. Left, and done with item 4 below: starting a Tendy
+   under one of Home's and Home's archive from the second machine.
 3. Settings read up the gardens across the link.
 4. Home's note, and what it kept for Tendies elsewhere, deleted.
 5. Calls addressed to a machine (giving a secret there), and tunnels
@@ -207,7 +211,7 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **One root across machines, being built now.** From your line
+- **One root across machines (built 17 November).** From your line
   that "Home on the devbox" only means the root Tendy runs there:
   the tree has one root and it runs on one machine. The daemon on
   the other machine makes no root of its own. The other way was to
@@ -254,8 +258,6 @@ After that:
 - The second machine believes what Home lists about Home's Tendies.
   Home does not yet believe the second machine the same way: it still
   judges that machine's Tendies by its own note of what it placed.
-- No daemon lists its own root Tendy to the other, since each has one
-  named "home".
 - A daemon answers the other only about a Tendy it hosts, and until
   boards, pages and comments move, Home answers those for every Tendy
   from either machine's socket.
@@ -435,6 +437,27 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- One root across machines, the first part of step 3 of the one
+  interface. Home's daemon is the only one that makes a root Tendy;
+  the second machine's makes none and learns the root from what Home
+  lists. The root is listed, joined, named, spoken to and shown like
+  any other Tendy from either machine: after the lists settle both
+  hand the app the same Tendies with the same parents, the same
+  asks, drawn regions, pages and threads, with exactly one root.
+  The name "home" means one Tendy on both. From the second machine,
+  as you: words to Home's root arrive, its ask is answered, a change
+  to Home's board lands, and with the link down each waits and is
+  applied once. Writing Home's own settings from there is still
+  refused; its settings page shows Home's values and that machine's
+  own secrets. A second machine whose kept state holds a root of its
+  own refuses to start and says why (nothing real has such state).
+  The same rule on both machines decides what is shown: a Tendy
+  whose chain of parents reaches the root. The app's words when its
+  data has no root are now "This machine has not heard from Home
+  yet", since that is the only case left. Checked by tests on two
+  daemons linked over a fake pipe and by the second-machine scenario
+  of the acceptance run; not looked at in the app against a real
+  second daemon, which waits for the devbox run.
 - The last of three parts of "every change waits": the app shows
   what waits. "Needs you" lists each change that waits in plain
   words ("Words to reed", "Rename reed", "An answer to calm moth's
@@ -959,7 +982,10 @@ describes what the flip of 17 November replaced.
    end a helper there. It cannot give or read a secret, and it
    cannot touch Home's own settings (which machines Home links, and
    what is chosen for all of Home): a daemon answers the other
-   nothing about its own root. It cannot speak as a Tendy that Home
+   nothing about its own root. (Changed later that day by one root
+   across machines: the root is now answered about like any Tendy
+   at Home; writing Home's own settings and every secret stay
+   closed. See "Calls I made".) It cannot speak as a Tendy that Home
    runs. Home shows a Tendy the second machine lists under one of
    Home's, though Home never placed it (Tendies there start their own
    children and reviewers), and runs and judges nothing for it. An earlier version of this file said the second machine
@@ -1396,8 +1422,10 @@ part built, `[ ]` is not started.
         waits and you see what waits, in three parts: an answer can
         say it waits (built), every change kept with a list and a
         drop (built), the app shows the list (built)
-  - [ ] 3. Listings and data join both ways; the app works against
-        either daemon
+  - [~] 3. Listings and data join both ways; the app works against
+        either daemon (built: one root across machines, the same
+        tree from both sockets; left, with 5: starting under one of
+        Home's and Home's archive from the second machine)
   - [ ] 4. Settings read up the gardens across the link
   - [ ] 5. Home's note and what it kept for far Tendies deleted
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
