@@ -845,8 +845,25 @@ pages, threads) is the shape a peer reads.
     turn over faster; `refusedAs("boards.drawn", …)` reads a machine
     refusal as an answer (a read, pinned in the route test, not
     fixed); an entry about an ask or a thread does not name its
-    Tendy, the app joins through `asks` and `threads`. Leaned, to
-    settle in each brief:
+    Tendy, the app joins through `asks` and `threads`.
+    **(c) landed 17 November; step 2 is built.** As built: what the
+    app shows of a call that waits is read from `Data.waiting`,
+    never remembered from the answer. `packages/view/src/waiting.ts`
+    is the one place that words a kept procedure for a person;
+    `fill.ts` gives `AsksView.waiting` (the lines of "Needs you",
+    scoped as asks are, a call whose Tendy the data does not know at
+    Home), `AskView.waitsFor` and `TendyRowView.waiting`; the act
+    `dropWaiting` calls `waiting.drop`. No new region, component or
+    source. A surface that holds typed words (queued words in a
+    conversation, drafts on a page of comments) shows them while a
+    matching entry waits and lets them go with the first frame that
+    has none. What it showed: without the call's input the app
+    cannot say the new name, the role, or which way a resolve went;
+    a comment send refused late and tried again is matched by its
+    Tendy, so an old refused entry still listed can flip the line
+    back to refused; a board change to Home's own board is addressed
+    to the daemon and is listed at Home only. As leaned before each
+    brief:
     - What says "it waits" is the envelope, not each answer: a third
       outcome beside read and refused, since only an `Answer` can
       say queued and `Stopping`, `Proposed`, `BoardChanged`,

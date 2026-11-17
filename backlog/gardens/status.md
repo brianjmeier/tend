@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 15:20. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 16:24. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,20 +17,18 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,231 pass outside the app,
-  three full runs in a row; 548 in the app, the view and the client;
+- **Tests:** run on what is committed: 3,251 pass outside the app,
+  three full runs in a row; 588 in the app, the view and the client;
   the four checks clean.
-- **Running now:** a builder on the last of the three parts of the
-  last slice of step 2: the app shows what waits. The daemon keeps
-  the changes and lists them since this afternoon; the app still
-  shows a change that waits as an error until this part lands. Not
-  committed, not checked.
-- **The one interface between machines, step 2 of 6, has one slice
-  left**, cut in three (in the plan file). Built: lists both
-  ways; a garden's settings kept where its Tendy runs; each machine
-  shows what the other keeps; the flip; mail as a call like the
-  rest; the leftover kind of caller deleted; a call asked twice is
-  applied once. Left: every change waits while the link is down.
+- **Running now:** nothing is being built. Next is step 3 of the
+  one interface: the lists and the app's data joined both ways, so
+  the app works against either machine's daemon, with one root
+  across machines settled there. I am mapping the code for it.
+- **The one interface between machines: step 2 of 6 is built.** Each
+  machine runs and keeps what belongs to its own Tendies; mail and
+  every change that can wait go through the same table, wait while
+  the link is down and are applied once when it is back; the app
+  shows what waits. Steps 3 to 6 are not started.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -50,12 +48,6 @@ Nothing.
 
 ### Decided by you, not built yet
 
-- **A change waits while the link is down** (17 November). Built in
-  the daemon: fifteen kinds of change to a Tendy on the other
-  machine are kept by the machine that made them and applied once
-  when the link is back. Not built yet: the app showing it. Today
-  the app shows such a change as an error, and an ask whose answer
-  waits can be answered again. That is the part running now.
 - **Reviewers folded under the Tendy they review** (17 November). A
   change to the tree in the app; a reviewer stays one Tendy per
   reviewed Tendy.
@@ -146,9 +138,9 @@ Being built now, in this order (one interface between machines):
    applied once (built), then every change waits and you see what
    is waiting, in three parts: an answer can say "it waits" (built),
    every change is kept with a list you can drop from (built), and
-   the app shows the list (next).
+   the app shows the list (built). All of it is built.
 2. Lists and data joined both ways, and the app working against
-   either daemon. One root across machines is settled here.
+   either daemon. One root across machines is settled here. Next.
 3. Settings read up the gardens across the link.
 4. Home's note, and what it kept for Tendies elsewhere, deleted.
 5. Calls addressed to a machine (giving a secret there), and tunnels
@@ -417,6 +409,23 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The last of three parts of "every change waits": the app shows
+  what waits. "Needs you" lists each change that waits in plain
+  words ("Words to reed", "Rename reed", "An answer to calm moth's
+  ask"), which machine it waits for and since when, with a Drop
+  press on each; one refused when it landed says why and counts as
+  needing you. A Tendy's row says "1 waiting". An ask whose answer
+  waits says so and holds its presses, so it cannot be answered
+  twice. Words said that wait stay in the conversation as queued,
+  without showing the Tendy as working. Comments, a reply and a
+  resolve that wait say so, with no "Try again". A change that
+  waits is told in the informing tone, not as an error. Looked at on
+  a real page in light and dark, wide and at the app's narrowest;
+  after that I made the row's count say "waiting" (it was a bare
+  clock and number that read like a time and squeezed the name) and
+  made a line's words wrap in their own column in a narrow region.
+  Not looked at on a real page: the comments page and the
+  conversation; their tests pass.
 - The second of three parts of "every change waits": the changes
   wait. With the link to the other machine down, fifteen kinds of
   change to a Tendy there are kept and applied once when the link
@@ -1349,7 +1358,7 @@ part built, `[ ]` is not started.
       far Tendy are built to the earlier design.
   - [x] 1. Each call says what it addresses, one router forwards,
         and who made the call crosses the link
-  - [~] 2. A daemon that is not Home runs its own tools, gate,
+  - [x] 2. A daemon that is not Home runs its own tools, gate,
         listeners and Safety, and keeps its own boards, pages,
         comments, asks and settings. In slices: lists both ways
         (built); settings where the Tendy runs (built); each shows
@@ -1360,16 +1369,15 @@ part built, `[ ]` is not started.
         a call asked twice is applied once (built); every change
         waits and you see what waits, in three parts: an answer can
         say it waits (built), every change kept with a list and a
-        drop (built), the app shows the list;
+        drop (built), the app shows the list (built)
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link
   - [ ] 5. Home's note and what it kept for far Tendies deleted
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
-  - [~] A change to a Tendy on the other machine waits while the link
+  - [x] A change to a Tendy on the other machine waits while the link
         is down and is applied when it is back, like mail (ruled 17
-        November; built in the daemon with the list and the drop;
-        left: the app shows what waits)
+        November)
 - [~] Safety in every role (built: supervising declared by a tool, over every role by construction, the setting read up the gardens, a supervising tool says what it covers, picks deleted, the reviewer on its Tendy's machine; left: your saved decisions and the rules file as settings): supervising declared by a tool, the
       Safety tool on every role by construction, a garden's picks
       gone, the reviewer beside its Tendy on that Tendy's machine,
