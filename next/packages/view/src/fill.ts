@@ -23,10 +23,12 @@ import {
   type Subject,
   type TendyId,
   type View,
+  type WaitingCall,
   type WorkState,
 } from "../../protocol/src/index"
 import {
   faceOf,
+  HOME_NAME,
   homeOf,
   paletteOf,
   publishedAs,
@@ -54,9 +56,11 @@ import {
   type Tendy,
   type TendyHeaderView,
   type TendyRowView,
+  type WaitingLine,
 } from "./index"
+import { isAboutKept, isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
 
-export const HOME_NAME = "Home"
+export { HOME_NAME }
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"] as const
 
@@ -145,6 +149,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     age: ageOf(tendy.activeAt, now),
     state: faceOf(tendy.state).state,
     machine: machineOf(tendy),
+    waiting: data.waiting.filter((call) => isWaiting(call) && tendyOfCall(data, call) === tendy.id).map((call) => waitsWords(waitingWords(data, call), call.machine)),
     moves: movesOf(tendy),
     started: childrenOf(tendy.id).map(rowOf),
   })
@@ -165,13 +170,27 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     questions: ask.questions.length,
     options: optionsOf(ask),
     open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
+    waitsFor: data.waiting.find((call) => isWaiting(call) && call.procedure === "asks.answer" && isAboutKept(call, "ask", ask.id))?.machine ?? null,
   })
 
   const isHome = owner.id === homeId
   const members = isHome ? data.tendies : [owner, ...insideOf(owner.id)]
   const nameViewOf = (tendy: Tendy, proposed: string): NameView => ({ key: `name-${tendy.id}`, who: whoOf(tendy), proposed, keep: { kind: "keepName", tendy: tendy.id }, drop: { kind: "dropName", tendy: tendy.id } })
   const names: readonly NameView[] = members.flatMap((tendy) => (tendy.proposedName === null ? [] : [nameViewOf(tendy, tendy.proposedName)]))
-  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(tendy, ask))), troubles: [], names }
+  const memberIds = new Set<string>(members.map((tendy) => tendy.id))
+  const inGarden = (call: WaitingCall): boolean => {
+    const tendy = tendyOfCall(data, call)
+    return isHome || (tendy !== null && memberIds.has(tendy))
+  }
+  const lineOfCall = (call: WaitingCall): WaitingLine => ({
+    key: call.id,
+    what: waitingWords(data, call),
+    machine: call.machine,
+    since: ageOf(call.at, now),
+    refused: call.refused === null ? null : call.refused.why,
+    drop: { kind: "dropWaiting", waiting: call.id },
+  })
+  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(tendy, ask))), troubles: [], names, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
   const running: readonly RunningItem[] = data.roles.map((role) => ({ name: role.name, line: tendiesWords(data.tendies.filter((tendy) => tendy.role === role.id).length), tone: "plain" }))
   const inside = insideOf(owner.id).length
   const machine = machineOf(owner)

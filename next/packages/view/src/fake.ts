@@ -23,6 +23,7 @@ import {
   type RoleInfo,
   type SourceCatalogue,
   type Template,
+  type WaitingCall,
   type WorkState,
 } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
@@ -241,6 +242,21 @@ export const fixture = (): Data => ({
     },
   ],
 })
+
+const waitOn = (id: string, procedure: WaitingCall["procedure"], about: WaitingCall["about"], at: string): WaitingCall => ({ id, procedure, about, machine: "devbox", at, hand: { kind: "person" }, refused: null })
+
+export const waitingFixture = (): Data => {
+  const data = fixture()
+  return {
+    ...data,
+    waiting: [
+      ...data.waiting,
+      waitOn("call-3", "asks.answer", { kind: "kept", what: "ask", id: ASK_GATE }, "2026-11-11T11:27:00.000Z"),
+      waitOn("call-4", "comments.send", { kind: "tendy", tendy: DUSK_OTTER }, "2026-11-11T11:28:00.000Z"),
+      waitOn("call-5", "comments.reply", { kind: "kept", what: "thread", id: "th-rounding-1" }, "2026-11-11T11:29:00.000Z"),
+    ],
+  }
+}
 
 const CLOVER = TendyId.spelled("t-clover")
 const SORREL = TendyId.spelled("t-sorrel")

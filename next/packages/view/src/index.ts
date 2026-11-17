@@ -42,6 +42,8 @@ export type Data = {
   readonly waiting: readonly WaitingCall[]
 }
 
+export const HOME_NAME = "Home"
+
 export const homeOf = (data: Data): Tendy | null => data.tendies.find((tendy) => tendy.parent === null) ?? null
 
 export const boardOf = (data: Data, subject: Subject): GardenBoard | null => {
@@ -121,13 +123,16 @@ export type AskView = {
   readonly questions: number
   readonly options: readonly LetteredOption[]
   readonly open: Act
+  readonly waitsFor: string | null
 }
 
 export type Trouble = { readonly role: string; readonly words: string }
 
 export type NameView = { readonly key: string; readonly who: AskWho; readonly proposed: string; readonly keep: Act; readonly drop: Act }
 
-export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly names: readonly NameView[] }
+export type WaitingLine = { readonly key: string; readonly what: string; readonly machine: string; readonly since: string; readonly refused: string | null; readonly drop: Act }
+
+export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly names: readonly NameView[]; readonly waiting: readonly WaitingLine[] }
 
 export type Moves = { readonly role: RoleId; readonly roles: readonly Choice<RoleId>[]; readonly parent: TendyId; readonly parents: readonly Choice<TendyId>[] }
 
@@ -141,6 +146,7 @@ export type TendyRowView = {
   readonly age: string
   readonly state: FaceState
   readonly machine: string | null
+  readonly waiting: readonly string[]
   readonly moves: Moves
   readonly started: readonly TendyRowView[]
 }
@@ -221,6 +227,7 @@ export type Act =
   | { readonly kind: "drop"; readonly tendy: TendyId; readonly proposal: string }
   | { readonly kind: "discard"; readonly tendy: TendyId }
   | { readonly kind: "lock"; readonly tendy: TendyId }
+  | { readonly kind: "dropWaiting"; readonly waiting: string }
 
 export type Acts = (act: Act) => Promise<void> | void
 

@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test"
 
 import { STARTER_BOARDS, type WorkState } from "../../protocol/src/index"
 import { dataContract } from "./contract"
-import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, LEASES } from "./fake"
+import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, LEASES, waitingFixture } from "./fake"
 import { homeOf } from "./index"
 
 dataContract("the fixture", fixture)
+
+dataContract("the fixture with a wait of every kind", waitingFixture)
 
 const STATES: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou", "waits", "idle", "stoppedByDaemon"]
 

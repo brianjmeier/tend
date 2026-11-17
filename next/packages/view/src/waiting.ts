@@ -1,0 +1,62 @@
+import type { Address, Hand, Kept, KeptName, TendyId, WaitingCall } from "../../protocol/src/index"
+import { HOME_NAME, homeOf, type Data } from "./index"
+
+type Named = { readonly to: string; readonly from: string }
+
+const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
+  "settings.write": ({ to }) => `A setting for ${to}`,
+  "boards.propose": ({ to }) => `A change proposed to ${to}'s board`,
+  "boards.drop": ({ to }) => `A proposal dropped from ${to}'s board`,
+  "tendies.end": ({ to }) => `End ${to}`,
+  "tendies.say": ({ to }) => `Words to ${to}`,
+  "tendies.takeRole": ({ to }) => `A new role for ${to}`,
+  "tendies.rename": ({ to }) => `Rename ${to}`,
+  "tendies.adopt": ({ to }) => `Move ${to} to another garden`,
+  "tendies.pin": ({ to }) => `Pin ${to} to a ladder`,
+  "tendies.unpin": ({ to }) => `Unpin ${to}`,
+  "asks.answer": ({ to }) => `An answer to ${to}'s ask`,
+  "comments.send": ({ to }) => `Comments to ${to}`,
+  "comments.reply": ({ to }) => `A reply on a comment to ${to}`,
+  "comments.resolve": ({ to }) => `Resolve or reopen a comment to ${to}`,
+  "mail.deliver": ({ to, from }) => `Mail from ${from} to ${to}`,
+}
+
+const A_TENDY = "a Tendy"
+
+export const isWaiting = (call: WaitingCall): boolean => call.refused === null
+
+export const isAboutTendy = (call: WaitingCall, tendy: TendyId): boolean => call.about.kind === "tendy" && call.about.tendy === tendy
+
+export const isAboutKept = (call: WaitingCall, what: Kept, id: string): boolean => call.about.kind === "kept" && call.about.what === what && call.about.id === id
+
+export const tendyOfCall = (data: Data, call: WaitingCall): TendyId | null => {
+  const about: Address = call.about
+  if (about.kind === "tendy") return about.tendy
+  if (about.kind !== "kept") return null
+  if (about.what === "ask") return data.asks.find((ask) => ask.id === about.id)?.from ?? null
+  if (about.what === "thread") return data.threads.find((thread) => thread.id === about.id)?.tendy ?? null
+  return null
+}
+
+export const nameIn = (data: Data, tendy: TendyId): string => {
+  if (homeOf(data)?.id === tendy) return HOME_NAME
+  return data.tendies.find((each) => each.id === tendy)?.name ?? A_TENDY
+}
+
+const toOf = (data: Data, call: WaitingCall): string => {
+  if (call.about.kind === "daemon") return HOME_NAME
+  const tendy = tendyOfCall(data, call)
+  return tendy === null ? A_TENDY : nameIn(data, tendy)
+}
+
+const fromOf = (data: Data, hand: Hand): string => {
+  if (hand.kind === "person") return "you"
+  if (hand.kind === "tend") return "Tend"
+  return nameIn(data, hand.tendy)
+}
+
+export const waitingWords = (data: Data, call: WaitingCall): string => WORDS[call.procedure]({ to: toOf(data, call), from: fromOf(data, call.hand) })
+
+export const procedureWords = (procedure: KeptName, to: string): string => WORDS[procedure]({ to, from: "you" })
+
+export const waitsWords = (what: string, machine: string): string => `${what} waits for the link to ${machine}`

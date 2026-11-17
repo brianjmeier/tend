@@ -17,6 +17,7 @@ import {
   type Shape,
   type Subject,
   type View,
+  type WaitingCall,
 } from "../../protocol/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture, LEASES } from "./fake"
 import { fillBoard } from "./fill"
@@ -99,10 +100,12 @@ describe("the board filled for Home", () => {
             { key: "B", label: "Per plan", act: { kind: "answer", ask: AskId.spelled("ask-cap"), value: "Per plan" } },
           ],
           open: { kind: "open", subject: opened(TIDAL_WREN) },
+          waitsFor: null,
         },
         expect.objectContaining({ key: "ask-gate", who: expect.objectContaining({ id: CALM_MOTH, garden: "quiet heron" }), at: "2h" }),
       ],
       troubles: [],
+      waiting: [expect.objectContaining({ key: "call-1" }), expect.objectContaining({ key: "call-2" })],
       names: [
         {
           key: `name-${REED}`,
@@ -350,5 +353,51 @@ describe("filling is a function of its arguments", () => {
   test("a subject whose Tendy the data does not hold fills nothing it could be blamed for: it is refused", () => {
     const data = fixture()
     expect(() => fillBoard(opened(TendyId.spelled("t-gone")), starterBoard("garden"), data, FIXTURE_NOW)).toThrow("t-gone")
+  })
+})
+
+describe("calls that wait for a link", () => {
+  const data = fixture()
+  const SAY: WaitingCall = data.waiting[0]!
+  const RENAME: WaitingCall = data.waiting[1]!
+  const answering = (refused: WaitingCall["refused"]): WaitingCall => ({
+    id: "call-answer",
+    procedure: "asks.answer",
+    about: { kind: "kept", what: "ask", id: "ask-cap" },
+    machine: "devbox",
+    at: "2026-11-11T11:28:00.000Z",
+    hand: { kind: "person" },
+    refused,
+  })
+  const unknown: WaitingCall = { ...SAY, id: "call-gone", about: { kind: "tendy", tendy: TendyId.spelled("t-gone") } }
+  const waitingIn = (shown: Data, subject: Subject) => viewOf(filled(shown, subject), "asks", "asks").waiting
+  const rowIn = (shown: Data, tendy: TendyId): TendyRowView => {
+    const rows = (each: readonly TendyRowView[]): readonly TendyRowView[] => each.flatMap((row) => [row, ...rows(row.started)])
+    return rows(viewOf(filled(shown, HOME), "gardens", "tendies").tendies).find((row) => row.id === tendy)!
+  }
+
+  test("Needs you lists each call in plain words, the machine it waits for, how long, why it was refused if it was, and a press that drops it", () => {
+    expect(waitingIn(data, HOME)).toEqual([
+      { key: SAY.id, what: "Words to reed", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: SAY.id } },
+      { key: RENAME.id, what: "Rename reed", machine: "devbox", since: "4m", refused: "t-reed has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
+    ])
+  })
+
+  test("is scoped to a garden as asks are, and a call whose Tendy the data does not know is listed at Home only", () => {
+    const shown = { ...data, waiting: [...data.waiting, unknown] }
+    const keys = (subject: Subject) => waitingIn(shown, subject).map((line) => line.key)
+    expect([keys(HOME), keys(opened(MOSS)), keys(opened(REED)), keys(opened(FERN))]).toEqual([[SAY.id, RENAME.id, unknown.id], [SAY.id, RENAME.id], [SAY.id, RENAME.id], []])
+  })
+
+  test("a Tendy's row carries the words of each change that waits for it, and none for one refused", () => {
+    expect(rowIn(data, REED).waiting).toEqual(["Words to reed waits for the link to devbox"])
+    expect(rowIn({ ...data, waiting: [RENAME] }, REED).waiting).toEqual([])
+    expect(rowIn(data, MOSS).waiting).toEqual([])
+  })
+
+  test("an ask whose answer waits is marked with the machine it waits for, and not once the answer is refused", () => {
+    const askIn = (shown: Data) => viewOf(filled(shown, HOME), "asks", "asks").asks.find((ask) => ask.key === "ask-cap")!.waitsFor
+    expect([askIn({ ...data, waiting: [answering(null)] }), askIn({ ...data, waiting: [answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })] }), askIn(data)]).toEqual(["devbox", null, null])
+    expect(rowIn({ ...data, waiting: [answering(null)] }, TIDAL_WREN).waiting).toEqual(["An answer to tidal wren's ask waits for the link to devbox"])
   })
 })
