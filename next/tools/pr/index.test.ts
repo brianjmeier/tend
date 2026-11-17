@@ -258,6 +258,19 @@ describe("pr.gates", () => {
   test("a missing token is refused invalid", () => noToken("pr.gates", ONE))
 
   test("a pull request that does not exist is refused gone", () => gone("pr.gates", ONE, (g) => answer(g.world.http, missingPull)))
+
+  test("a closed or a merged pull request is refused gone, saying which: nothing lands that is no longer open", async () => {
+    const judgedAs = async (state: string): Promise<readonly string[]> => {
+      const g = planted("t0ken")
+      answer(g.world.http, detailOf({ ...pull(1, 1), state }, { login: TEND }))
+      const answered = await call(g, "pr.gates", ONE)
+      return [kindOf(answered), why(answered)]
+    }
+    expect([await judgedAs("CLOSED"), await judgedAs("MERGED")]).toEqual([
+      ["gone", "#1 is closed, so no gate is judged on it"],
+      ["gone", "#1 is merged, so no gate is judged on it"],
+    ])
+  })
 })
 
 type Owing = { readonly owed: { readonly kind: string; readonly debts: readonly { readonly owes: string; readonly to: string; readonly why: string }[] } }

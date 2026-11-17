@@ -371,6 +371,21 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
   })
 })
 
+describe("a pull request that is no longer open", () => {
+  test("a closed or a merged pull request is not marked ready: refused gone, saying which, and nothing is sent", async () => {
+    const readiedAs = async (state: string): Promise<readonly Json[]> => {
+      const { g } = planted()
+      shows(g, DRAFT, { state })
+      const answered = await call(g.press(g.home), "pr.ready", ONE)
+      return [kindOf(answered), why(answered), did(g)]
+    }
+    expect([await readiedAs("CLOSED"), await readiedAs("MERGED")]).toEqual([
+      ["gone", "#1 is closed, so it is not marked ready", []],
+      ["gone", "#1 is merged, so it is not marked ready", []],
+    ])
+  })
+})
+
 describe("facts Tend's own code passes", () => {
   const factsJson = (changes: Parameters<typeof handFacts>[0]): string => JSON.stringify(handFacts({ id: NODE, number: 1, url: "https://github.com/o/r/pull/1", ...changes }))
 

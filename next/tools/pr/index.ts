@@ -8,7 +8,7 @@ import { RULE_KINDS } from "./rules"
 import { owes } from "./owes"
 import { claim, endClaims, release } from "./claims"
 import { progress } from "./progress"
-import { diff, find, fresh, logs, type Found, type PrRef, type Refused } from "./reads"
+import { diff, find, fresh, logs, notOpen, type Found, type PrRef, type Refused } from "./reads"
 import { review, VERDICTS } from "./review"
 import { rulingsOf, SETTINGS, type Rulings } from "./rulings"
 import type { Wrote } from "./send"
@@ -88,6 +88,8 @@ export default defineTool({
       onlyReads: true,
       call: (tend, input) =>
         judged(tend, input, (found, rulings, record) => {
+          const closed = notOpen(refOf(input), found.facts.state, "no gate is judged on it")
+          if (closed !== null) return refusing(closed)
           const report = gates(found.facts, rulings)
           return doneAll({ number: found.facts.number, head: found.facts.head, lands: report.lands, gates: report.gates, held: standing(tend, record, found.facts.head) })
         }),

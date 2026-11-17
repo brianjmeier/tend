@@ -5,7 +5,7 @@ import { keptFacts, shape, tends, type PrFacts } from "../github/facts"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
 import { handOf } from "./progress"
-import { fresh, repoPath, type PrRef, type Refused } from "./reads"
+import { fresh, notOpen, repoPath, type PrRef, type Refused } from "./reads"
 import { change, NO_RULES, readRecord, type NamedGate, type PrRecord, type ProofKind, type Rule, type Rules } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import {
@@ -325,6 +325,8 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const press = await pressing(tend, github, ref)
   if (press.kind === "refused") return press
   const { facts, record } = press
+  const closed = notOpen(ref, facts.state, "it is not marked ready")
+  if (closed !== null) return closed
   if (!facts.draft) return wrote({ ready: ref.number, sent: false, why: `#${ref.number} is not a draft; nothing was sent` })
   const refusal = firstOf([
     blocksRefusal(ref, "leave draft, so it stays one", draftBlocks(facts, press.rulings, thePerson(tend)).map((one) => one.why)),

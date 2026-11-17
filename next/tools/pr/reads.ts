@@ -1,7 +1,7 @@
 import { decodeWith, flag, list, text, whole, type Decoder, type Json, type Tend } from "tend"
 
 import { client, faultWords, isTokenFault, type Client, type Fault, type Read } from "../github/client"
-import { absentOr, shape, type PrFacts } from "../github/facts"
+import { absentOr, shape, type PrFacts, type PullState } from "../github/facts"
 import { pull } from "../github/pulls"
 
 export type PrRef = { readonly owner: string; readonly repo: string; readonly number: number }
@@ -23,6 +23,8 @@ const bytesOf = (value: string): number => encoder.encode(value).length
 export const faultRefusal = (fault: Fault): Refused => ({ kind: "refused", refusing: isTokenFault(fault) ? "invalid" : "unreachable", why: faultWords(fault) })
 
 export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
+
+export const notOpen = (ref: PrRef, state: PullState, so: string): Refused | null => (state === "open" ? null : { kind: "refused", refusing: "gone", why: `#${ref.number} is ${state}, so ${so}` })
 
 export const isMissing = (fault: Fault): boolean => fault.kind === "status" && fault.status === 404
 
