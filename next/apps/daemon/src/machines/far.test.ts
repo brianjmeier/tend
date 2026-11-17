@@ -9,7 +9,7 @@ import { handedLinkCredential, mintLinkCredential } from "../link/index"
 import { reading, type Caller, type Handler } from "../serve/index"
 import { pulse } from "../serve/pulse"
 import { done } from "../../../../packages/tend/src/answers"
-import { farServed, serveFar, ticksOf, type Procedure } from "./far"
+import { farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./far"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -160,8 +160,8 @@ describe("a daemon that is not Home calls Home", () => {
     await dialed.wire.write(encoder.encode(`control\n${credential.line()}\n`))
     const reader = dialed.wire.incoming.getReader()
     const asked = serving.home.request("tools.call", { tool: "shelf" }, null)
-    const call = JSON.parse(decoder.decode((await reader.read()).value)) as { readonly kind: string; readonly id: string; readonly procedure: string; readonly input: Json }
-    expect(call).toEqual({ kind: "call", id: call.id, procedure: "tools.call", input: { tool: "shelf" } })
+    const call = JSON.parse(decoder.decode((await reader.read()).value)) as { readonly kind: string; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }
+    expect(call).toEqual({ kind: "call", id: call.id, procedure: "tools.call", input: { tool: "shelf" }, by: null })
     await dialed.wire.write(encoder.encode(`${JSON.stringify({ kind: "answer", id: call.id, value: "done" })}\n`))
     expect(await asked).toEqual({ kind: "answered", value: "done" })
     life.abort()
@@ -183,5 +183,24 @@ describe("the frames a daemon that is not Home serves", () => {
     const third = await later
     stop.abort()
     expect([first.value, second.value, third.value, (await frames.next()).done]).toEqual([{ revision: 1, body: null }, { revision: 3, body: null }, { revision: 4, body: null }, true])
+  })
+})
+
+describe("a daemon still starting", () => {
+  test("refuses every call over its link in words, its own procedures and its socket's, and runs none; once started it answers them", async () => {
+    heard.length = 0
+    ran.length = 0
+    let started = false
+    const served = onceStarted(farServed(procedures, socket, noFrames), () => started)
+    const signal = new AbortController().signal
+    const early = [await served.call({ kind: "person" }, "tendies.list", null, signal, home), await served.call({ kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home)]
+    const ranEarly = [heard.length, ran.length]
+    started = true
+    const later = await served.call({ kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home)
+    expect([early, ranEarly]).toEqual([[
+      { kind: "failed", why: "tendies.list did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet" },
+      { kind: "failed", why: "tendies.state did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet" },
+    ], [0, 0]])
+    expect(later).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "idle" } } })
   })
 })

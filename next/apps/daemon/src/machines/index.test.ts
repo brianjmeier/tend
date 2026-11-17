@@ -3,7 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { farLink, mintLinkCredential, serveLink, type Served } from "../link/index"
+import { farLink, mintLinkCredential, serveLink, servingNothing, type Served } from "../link/index"
+import { farServed } from "./far"
 import { linksServing } from "./index"
 
 const devbox = "devbox" as MachineId
@@ -31,7 +32,7 @@ const bench = () => {
   const pipe = fakePipe()
   const credential = mintLinkCredential({ random: seededRandom(5n) })
   const life = new AbortController()
-  const links = linksServing(credential, {}, { clock, ids: seqIds() }, report, life.signal)
+  const links = linksServing(credential, servingNothing(home), { clock, ids: seqIds() }, report, life.signal)
   const serve = (machine: MachineId): void => { void serveLink(pipe.serve(machine), home, credential, echoing, { clock }, report, life.signal) }
   return { clock, pipe, links, life, serve }
 }
@@ -91,9 +92,9 @@ describe("what Home serves to the machines it links", () => {
     const pipe = fakePipe()
     const credential = mintLinkCredential({ random: seededRandom(6n) })
     const life = new AbortController()
-    const links = linksServing(credential, { "machines.who": async (from) => ({ kind: "answered", value: from }) }, { clock, ids: seqIds() }, report, life.signal)
-    const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal)
-    const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal)
+    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by.kind === "machine" ? by.machine : null }) }, [], async function* () {}), { clock, ids: seqIds() }, report, life.signal)
+    const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).home
+    const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).home
     links.add(devbox, pipe)
     links.add(vm, pipe)
     await settle()

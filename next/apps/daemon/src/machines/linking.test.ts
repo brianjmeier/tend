@@ -6,7 +6,7 @@ import { BuildId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
-import { mintLinkCredential, serveLink, type LinkCredential, type Served } from "../link/index"
+import { mintLinkCredential, serveLink, servingNothing, type LinkCredential, type Served } from "../link/index"
 import type { Entry } from "../diagnostics/index"
 import { FAR_BUILD, linking, type Linking } from "./linking"
 import { START_PATIENCE_MS, type FarCommand } from "./start"
@@ -94,7 +94,7 @@ const bench = (): Bench => {
   const followed: string[] = []
   const kept: (readonly string[])[] = []
   const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
-  const machines = linking({ credential, serves: {}, reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) } })
+  const machines = linking({ credential, serves: servingNothing(devbox), reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) } })
   return {
     followed, kept, clock, credential, machines, life, host, reached, logged,
     get farBuild() { return said.farBuild },

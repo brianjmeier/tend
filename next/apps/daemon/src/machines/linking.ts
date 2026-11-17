@@ -3,7 +3,7 @@ import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
-import type { HomeServes, Link, LinkCredential, LinkState } from "../link/index"
+import type { Link, LinkCredential, LinkState, Served } from "../link/index"
 import type { Report } from "../scope/task"
 import { linksServing } from "./index"
 import type { Listings } from "./listings"
@@ -13,7 +13,7 @@ import { keepStarted, startFar, type FarCommand } from "./start"
 
 export type LinkingOptions = {
   readonly credential: LinkCredential
-  readonly serves: HomeServes
+  readonly serves: Served
   readonly reach: (alias: string) => Pipe
   readonly far: FarCommand
   readonly world: Pick<World, "clock" | "ids">

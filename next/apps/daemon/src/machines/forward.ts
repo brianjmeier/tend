@@ -261,7 +261,7 @@ export const byHost = (options: RouterOptions): Router => {
     answered: async (name, input, to, read) => {
       const tendy = (input as { readonly tendy: TendyId }).tendy
       if (name === "tendies.end" && isDone(read)) await gardenGone(tendy, to, nameOf(tendy))
-      if (name === "tendies.hosting" && read.kind === "read") return { kind: "read", answer: { ...(read.answer as TendyHosting), supervised: supervised(tendy) } }
+      if (name === "tendies.hosting" && read.kind === "read" && placed.of(tendy) !== null) return { kind: "read", answer: { ...(read.answer as TendyHosting), supervised: supervised(tendy) } }
       return noting(name, input, to, read)
     },
     archive: (here) => [archived("tendies.restore", "restored", here.restore, restoreAway), archived("tendies.forget", "forgotten", here.forget, forgetAway)],

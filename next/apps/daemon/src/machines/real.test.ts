@@ -7,7 +7,7 @@ import { sshPipe } from "../../../../packages/pipe/src/ssh"
 import { RUNS_HERE, standInSsh } from "../../../../packages/pipe/src/stand-in-ssh"
 import { within, type MachineId } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
-import { link, mintLinkCredential, type Link } from "../link/index"
+import { link, mintLinkCredential, servingNothing, type Link } from "../link/index"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import type { Entry } from "../diagnostics/index"
 import { linking, type Linking } from "./linking"
@@ -69,7 +69,7 @@ beforeAll(async () => {
   const socket = join(folder, "far", "link.sock")
   machines = linking({
     credential,
-    serves: {},
+    serves: servingNothing("devbox" as MachineId),
     reach: reach(socket),
     far: { helper: [process.execPath, HELPER], daemon: [process.execPath, join(folder, "daemon.ts"), socket], log: join(folder, "daemon.log") },
     world,

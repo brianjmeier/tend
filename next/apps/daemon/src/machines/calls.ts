@@ -1,10 +1,11 @@
-import { decodeWith, HOME_MACHINE, json, list, PROCEDURES, struct, TendyId, text, whole, type Answer, type Decoder, type GateAnswer, type Json, type ProgramCall, type ToolCall } from "../../../../packages/protocol/src/index"
+import { decodeWith, HOME_MACHINE, json, list, PROCEDURES, struct, TendyId, text, whole, type Answer, type Decoder, type GateAnswer, type Hand, type Json, type ProgramCall, type ToolCall } from "../../../../packages/protocol/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { MachineId } from "../../../../packages/world/src/index"
-import type { Answer as Served, HomeServes, MachineFault, ToHome } from "../link/index"
+import type { Answer as Served, MachineFault, ToHome } from "../link/index"
 import type { Listed } from "../registry/index"
+import type { Procedure } from "./far"
 
 export const FAR_CALL = "tools.call"
 export const FAR_JUDGE = "gate.judge"
@@ -46,7 +47,9 @@ const placed = (roster: Roster, listed: ListedName, from: MachineId, tendy: Tend
 
 const servedAs =
   <A extends Asked<unknown>>(read: Decoder<A>, roster: () => Roster, listed: ListedName, run: (entry: RosterEntry, asked: A, signal: AbortSignal) => Promise<Json>, refusing: (why: string) => Json) =>
-  async (from: MachineId, input: Json, signal: AbortSignal): Promise<Served> => {
+  async (by: Hand, input: Json, signal: AbortSignal): Promise<Served> => {
+    if (by.kind !== "machine") return { kind: "failed", why: "Home answers this only to a linked machine, in that machine's own hand" }
+    const from = by.machine as MachineId
     const sent = decodeWith(read, input)
     if (sent.kind === "refused") return { kind: "failed", why: `Home does not read what ${from} sent: ${sent.why}` }
     const at = placed(roster(), listed, from, sent.value.tendy)
@@ -54,7 +57,7 @@ const servedAs =
     return { kind: "answered", value: await run(at.entry, sent.value, signal) }
   }
 
-export const homeServes = (roster: () => Roster, here: TendyCalls, listed: ListedName, spoken: Spoken): HomeServes => ({
+export const homeServes = (roster: () => Roster, here: TendyCalls, listed: ListedName, spoken: Spoken): Readonly<Record<string, Procedure>> => ({
   [FAR_CALL]: servedAs(counted(toolCall), roster, listed, async (entry, sent, signal) => {
     await spoken(entry.id, sent.spoken)
     return (await here.call(entry.id, sent.ask, signal)) as unknown as Json
