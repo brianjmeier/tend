@@ -1,10 +1,11 @@
-import { at, decodeWith, flag, hand, list, nullable, resultMark, RoleId, struct, TendyId, text, workState, type ArchivedLine, type Hand, type Json, type ResultMark } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, flag, from, hand, json, list, nullable, resultMark, RoleId, SettingId, struct, TendyId, text, workState, type ArchivedLine, type Hand, type Json, type ResultMark } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
+import type { GardenValue, GardenValues } from "../settings/index"
 import type { PartKey, Writer } from "../state/index"
 
 export const FAR_LISTED = "tendies.listed"
@@ -15,7 +16,7 @@ export type FarTendy = Omit<Tendy, "board"> & { readonly result: ResultMark | nu
 
 export type FarArchived = Omit<ArchivedLine, "role" | "parent">
 
-export type FarListing = { readonly live: readonly FarTendy[]; readonly archived: readonly FarArchived[] }
+export type FarListing = { readonly live: readonly FarTendy[]; readonly archived: readonly FarArchived[]; readonly settings: readonly GardenValues[] }
 
 export type FarArchivedOn = FarArchived & { readonly machine: MachineId }
 
@@ -26,6 +27,7 @@ export type Listed = {
   archived(): readonly FarArchivedOn[]
   ended(tendy: TendyId): FarEnded | null
   endedNamed(ref: string): boolean
+  settings(garden: TendyId): readonly GardenValue[] | null
 }
 
 export type Listings = Listed & {
@@ -69,9 +71,11 @@ export const farArchived = struct<FarArchived>({
   kept: flag,
 })
 
-export const farListing = struct<FarListing>({ live: list(farTendy), archived: list(farArchived) })
+const gardenValues = struct<GardenValues>({ garden: TendyId, values: list(struct<GardenValue>({ id: SettingId, value: json, from })) })
 
-const keptCodec = struct<Kept>({ machine: text, live: list(farTendy), archived: list(farArchived) })
+export const farListing = struct<FarListing>({ live: list(farTendy), archived: list(farArchived), settings: list(gardenValues) })
+
+const keptCodec = struct<Kept>({ machine: text, live: list(farTendy), archived: list(farArchived), settings: list(gardenValues) })
 
 const LISTED = ["machines", "listed"]
 
@@ -88,7 +92,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const doc = writer.doc()
   doc.keys().filter((key) => key.startsWith(PREFIX)).forEach((key) => {
     const read = decodeWith(keptCodec, doc.part(key))
-    if (read.kind === "decoded") held.set(read.value.machine as MachineId, { live: read.value.live, archived: read.value.archived })
+    if (read.kind === "decoded") held.set(read.value.machine as MachineId, { live: read.value.live, archived: read.value.archived, settings: read.value.settings })
     else report(`the last listing kept at ${key} does not read, so it is not shown`, new Error(read.why))
   })
 
@@ -107,7 +111,7 @@ export const listings = (options: ListingsOptions): Listings => {
       report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))
       return false
     }
-    await keep(machine, { live: read.value.live.filter((one) => one.machine === machine), archived: read.value.archived })
+    await keep(machine, { live: read.value.live.filter((one) => one.machine === machine), archived: read.value.archived, settings: read.value.settings })
     return true
   }
 
@@ -180,6 +184,7 @@ export const listings = (options: ListingsOptions): Listings => {
       return found === undefined ? null : { machine: found.machine, name: found.name }
     },
     endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
+    settings: (garden) => [...held.values()].flatMap((listing) => listing.settings).find((one) => one.garden === garden)?.values ?? null,
     follow,
     keepOnly,
   }

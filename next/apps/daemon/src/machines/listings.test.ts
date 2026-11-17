@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { RoleId, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { RoleId, SettingId, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
@@ -53,7 +53,7 @@ const archivedOne = (id: string, endedAt: string = ENDED_AT): FarArchived => ({
   kept: true,
 })
 
-const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [] })
+const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [] })
 
 type Far = { listed: FarListing | Json; serving: boolean; readonly asked: Hand[]; readonly moved: Pulse }
 
@@ -191,7 +191,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a Tendy the machine lists in its archive has ended there, by id and by name, with what its archive says of it", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")] }
+    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     expect([ids(b.listings), b.listings.ended(TendyId.spelled("t-a")), b.listings.endedNamed("a"), b.listings.ended(TendyId.spelled("t-b")), b.listings.endedNamed("b"), b.listings.archived()]).toEqual([
@@ -219,7 +219,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a Tendy restored there leaves the archive part and is live again, and is no longer ended", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-a")] }
+    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const before = b.listings.ended(TendyId.spelled("t-a"))
@@ -232,17 +232,46 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("an archived line that carries a role or a parent is not read, and the last listing read is kept", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-a")] }
+    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const carried: readonly Readonly<Record<string, Json>>[] = [{ role: "fixer" }, { parent: "t-home" }]
     for (const field of carried) {
-      b.far.listed = { live: [], archived: [{ ...archivedOne("t-b"), ...field } as unknown as FarArchived] }
+      b.far.listed = { live: [], archived: [{ ...archivedOne("t-b"), ...field } as unknown as FarArchived], settings: [] }
       b.far.moved.touch()
       await settle()
     }
     expect([archivedIds(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["devbox:t-a"], carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
     b.life.abort()
+  })
+
+  test("a listing carries what each garden there reads for each setting and where it came from, and a garden none lists reads as nothing listed", async () => {
+    const b = await bench()
+    const values = [{ garden: TendyId.spelled("t-far-root"), values: [{ id: SettingId.spelled("gate.safety"), value: "yolo", from: { kind: "chosen", at: TendyId.spelled("t-far-root") } }] }, { garden: TendyId.spelled("t-a"), values: [{ id: SettingId.spelled("post.colour"), value: "grey", from: { kind: "default" } }] }] as const
+    b.far.listed = { live: [tendy("t-a")], archived: [], settings: values }
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.settings(TendyId.spelled("t-far-root")), b.listings.settings(TendyId.spelled("t-a")), b.listings.settings(TendyId.spelled("t-b"))]).toEqual([values[0].values, values[1].values, null])
+  })
+
+  test("a listing whose settings lack where a value came from, or carry no settings at all, is not read, and the last one read is kept", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const carried: readonly Json[] = [
+      { live: [], archived: [], settings: [{ garden: "t-a", values: [{ id: "gate.safety", value: "yolo" }] }] },
+      { live: [], archived: [], settings: [{ garden: "t-a", values: [{ id: "gate.safety", value: "yolo", from: { kind: "chosen" } }] }] },
+      { live: [], archived: [] },
+    ]
+    for (const listed of carried) {
+      b.far.listed = listed
+      b.far.moved.touch()
+      await settle()
+    }
+    b.life.abort()
+    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-a"], carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
   })
 
   test("a listing in the old shape, a bare list of live Tendies, is not read", async () => {
@@ -256,7 +285,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("the archive part is kept across a reopened state document: an ended Tendy still reads ended", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")] }
+    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -274,7 +303,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("archived lines are newest ended first", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-old", new Date(FAKE_START + 1_000).toISOString()), archivedOne("t-new", new Date(FAKE_START + 9_000).toISOString())] }
+    b.far.listed = { live: [], archived: [archivedOne("t-old", new Date(FAKE_START + 1_000).toISOString()), archivedOne("t-new", new Date(FAKE_START + 9_000).toISOString())], settings: [] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     expect(archivedIds(b.listings)).toEqual(["devbox:t-new", "devbox:t-old"])
@@ -283,7 +312,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("the last listing outlives the link and a restart of Home, and is forgotten once its machine is no longer linked", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-a")], archived: [archivedOne("t-z")] }
+    b.far.listed = { live: [tendy("t-a")], archived: [archivedOne("t-z")], settings: [] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -297,6 +326,8 @@ describe("Home keeps the last listing of each linked machine", () => {
   })
 })
 
+const HOME_VALUES = [{ id: SettingId.spelled("post.colour"), value: "blue", from: { kind: "chosen", at: TendyId.spelled("t-home-root") } }] as const
+
 describe("a linked daemon keeps the last listing of Home", () => {
   const upBench = async () => {
     const clock = manualClock(FAKE_START)
@@ -305,7 +336,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
     const life = new AbortController()
     const asked: Hand[] = []
     const moved = pulse()
-    const atHome: { listed: FarListing } = { listed: liveOnly([tendy("t-lead", home)]) }
+    const atHome: { listed: FarListing } = { listed: { ...liveOnly([tendy("t-lead", home)]), settings: [{ garden: TendyId.spelled("t-home-root"), values: HOME_VALUES }] } }
     const up = farLink(pipe.serve(devbox), home, credential, servingNothing(home), { clock, ids: seqIds() }, report, life.signal)
     linkServing(devbox, pipe, credential, {
       call: async (by, procedure) => {
@@ -339,6 +370,6 @@ describe("a linked daemon keeps the last listing of Home", () => {
     b.life.abort()
     await settle()
     const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
-    expect([b.up.link.state().kind === "connected", ids(again)]).toEqual([false, ["t-lead"]])
+    expect([b.up.link.state().kind === "connected", ids(again), again.settings(TendyId.spelled("t-home-root"))]).toEqual([false, ["t-lead"], HOME_VALUES])
   })
 })
