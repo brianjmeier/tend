@@ -35,7 +35,7 @@ export { briefNames } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
 export type { ListenerSource } from "./work"
-export { ambiguousTendy, callHash, coveredBy, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, pickedOver, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, weigh } from "./ports"
+export { ambiguousTendy, callHash, coveredBy, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, weigh } from "./ports"
 export type {
   Admission,
   Admit,
@@ -55,7 +55,6 @@ export type {
   MadeBy,
   McpTools,
   Over,
-  Picks,
   Quoted,
   Repeat,
   RoleBook,

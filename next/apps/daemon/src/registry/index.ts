@@ -83,8 +83,6 @@ const roleInfos = (roles: ReadonlyMap<string, Role>, tools: ReadonlyMap<string, 
   return [gardener, ...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, pickable: wearable(role) }))]
 }
 
-export const doesSomething = (role: Role): boolean => role.listens.length > 0
-
 export const loadRegistry = async (files: Files, load: Load, code: string): Promise<Loaded> => {
   try {
     const tools = valuesOf(await loaded(files, load, `${code}/tools`, "tool", isTool))

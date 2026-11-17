@@ -111,11 +111,7 @@ export const inReach = (roster: Roster, who: Hand): RosterEntry[] => {
   return own === null ? [] : [own, ...peersOf(roster, who.tendy)]
 }
 
-export type Picks = ReadonlyMap<TendyId, readonly RoleId[]>
-
 export type Over = { readonly tool: ToolId; readonly owner: TendyId; readonly covers: Covers }
-
-export const pickedOver = (roster: Roster, picks: Picks, tendy: TendyId): boolean => [tendy, ...gardensAbove(roster, tendy)].some((garden) => (picks.get(garden) ?? []).length > 0)
 
 export const seenBy = (roster: Roster, who: Hand): Roster => (who.kind === "tendy" ? { entries: roster.entries.filter((entry) => entry.helping === null || entry.id === who.tendy) } : roster)
 
