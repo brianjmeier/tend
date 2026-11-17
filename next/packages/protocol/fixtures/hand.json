@@ -8,9 +8,5 @@
   },
   {
     "kind": "tend"
-  },
-  {
-    "kind": "machine",
-    "machine": "devbox"
   }
 ]

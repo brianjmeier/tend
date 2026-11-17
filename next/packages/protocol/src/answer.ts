@@ -21,13 +21,11 @@ export type Hand =
   | { readonly kind: "person" }
   | { readonly kind: "tendy"; readonly tendy: TendyId }
   | { readonly kind: "tend" }
-  | { readonly kind: "machine"; readonly machine: string }
 
 export const hand = union<Hand>({
   person: {},
   tendy: { tendy: TendyId },
   tend: {},
-  machine: { machine: text },
 })
 
 export type Waits =

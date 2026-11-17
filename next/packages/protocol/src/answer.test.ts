@@ -29,9 +29,10 @@ describe("an answer", () => {
 })
 
 describe("whose hand", () => {
-  test("is the person, a Tendy, Tend or another machine, and nothing else", () => {
+  test("is the person, a Tendy or Tend, and nothing else: a machine's hand does not decode", () => {
     expect(decodeWith(hand, { kind: "person" })).toEqual({ kind: "decoded", value: { kind: "person" } })
-    expect(decodeWith(hand, { kind: "machine", machine: "devbox" })).toEqual({ kind: "decoded", value: { kind: "machine", machine: "devbox" } })
+    expect(decodeWith(hand, { kind: "tend" })).toEqual({ kind: "decoded", value: { kind: "tend" } })
+    expect(decodeWith(hand, { kind: "machine", machine: "devbox" }).kind).toBe("refused")
     expect(decodeWith(hand, { kind: "role", role: "reviewer" }).kind).toBe("refused")
     expect(decodeWith(hand, { kind: "tendy" }).kind).toBe("refused")
     expect(decodeWith(hand, { kind: "tendy", tendy: "has space" }).kind).toBe("refused")

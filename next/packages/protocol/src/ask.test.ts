@@ -34,10 +34,10 @@ describe("an ask", () => {
     expect(decodeWith(ask, { ...(anAsk([]) as object), wait: "blocks" }).kind).toBe("refused")
   })
 
-  test("is asked by a Tendy; the person, Tend and another machine ask nothing", () => {
+  test("is asked by a Tendy; the person and Tend ask nothing", () => {
     const tendy = TendyId.spelled("t-quiet-heron")
     expect(askerOf({ kind: "tendy", tendy })).toBe(tendy)
-    expect([askerOf({ kind: "person" }), askerOf({ kind: "tend" }), askerOf({ kind: "machine", machine: "devbox" })]).toEqual([null, null, null])
+    expect([askerOf({ kind: "person" }), askerOf({ kind: "tend" })]).toEqual([null, null])
   })
 
   test("a secret or sign-in field names the page it opens; a choice opens none", () => {
