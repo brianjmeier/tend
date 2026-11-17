@@ -48,6 +48,12 @@ export type Supervisor<T = unknown> = {
   then(tend: Tend, call: GatedCall, seen: T): Promise<Ruling>
 }
 
+export const COVERS = ["owner", "garden"] as const
+
+export type Covers = (typeof COVERS)[number]
+
+export type Supervising = { readonly covers: Covers; readonly supervisors: readonly Supervisor[]; readonly helpers: readonly RoleId[] }
+
 export type Published = {
   readonly name: PublishedName
   readonly shape: Shape
@@ -62,6 +68,7 @@ export type Tool<A extends Actions = Actions> = {
   readonly actions: { readonly [Name in keyof A]: Action<A[Name]> }
   readonly listens: readonly Listener[]
   readonly publishes: readonly Published[]
+  readonly supervises: Supervising | null
   ended(tend: Tend, tendy: TendyId): Promise<void>
 }
 
@@ -73,13 +80,11 @@ export type Role = {
   readonly id: RoleId
   readonly tools: readonly CallName[]
   readonly listens: readonly Listener[]
-  readonly supervises: readonly Supervisor[]
   readonly skills: readonly Skill[]
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
   readonly template: StarterBoardName
   readonly helpers: readonly RoleId[]
-  readonly supervisedBy: readonly RoleId[]
   readonly worksIn: WorksIn
 }
 
@@ -111,31 +116,32 @@ export type PublishDeclaration = { readonly shape: string; readonly every: numbe
 
 type Listening<Ls extends readonly unknown[]> = { readonly [K in keyof Ls]: ListenerDeclaration<Ls[K]> }
 
-type Supervising<Ss extends readonly unknown[]> = { readonly [K in keyof Ss]: SupervisorDeclaration<Ss[K]> }
+type Supervisors<Ss extends readonly unknown[]> = { readonly [K in keyof Ss]: SupervisorDeclaration<Ss[K]> }
 
-export type ToolDeclaration<A extends Actions, Ls extends readonly unknown[] = readonly unknown[]> = {
+export type SupervisingDeclaration<Ss extends readonly unknown[]> = { readonly covers: Covers; readonly supervisors: Supervisors<Ss>; readonly helpers: readonly string[] }
+
+export type ToolDeclaration<A extends Actions, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
   readonly id: string
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
   readonly actions: { readonly [Name in keyof A]: ActionDeclaration<A[Name]> }
   readonly listens: Listening<Ls>
   readonly publishes: { readonly [name: string]: PublishDeclaration }
+  readonly supervises: SupervisingDeclaration<Ss> | null
   readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
 
 export type SkillDeclaration = { readonly name: string; readonly description: string; readonly body: string }
 
-export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
+export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> = {
   readonly id: string
   readonly tools: readonly string[]
   readonly listens: Listening<Ls>
-  readonly supervises: Supervising<Ss>
   readonly skills: readonly SkillDeclaration[]
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
   readonly template: string
   readonly helpers: readonly string[]
-  readonly supervisedBy: readonly string[]
   readonly worksIn: WorksInDeclaration
 }
 
@@ -233,7 +239,7 @@ const actionOf = <Schema extends ActionInputSchema>(name: string, action: Action
   return { says: words(action.says, `${field}.says`, fault), input: structuredClone(action.input), onlyReads: action.onlyReads, call: fn(action.call, `${field}.call`, fault) }
 }
 
-export const defineTool = <const A extends Actions, const Ls extends readonly unknown[]>(declaration: ToolDeclaration<A, Ls>): Tool<A> =>
+export const defineTool = <const A extends Actions, const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: ToolDeclaration<A, Ls, Ss>): Tool<A> =>
   declared("tool", declaration.id, (fault) => {
     const id = spelledAs(ToolId, declaration.id, "id", fault)
     const { settings, secrets } = ownedBy(id, declaration, fault)
@@ -242,7 +248,8 @@ export const defineTool = <const A extends Actions, const Ls extends readonly un
     const actions = Object.fromEntries(names.map((name) => [name, actionOf(name, declaration.actions[name as keyof A], fault)]))
     const listens = listensOf(declaration.listens, fault)
     const publishes = publishesOf(declaration.publishes, fault)
-    return { id, settings, secrets, actions: actions as Tool<A>["actions"], listens, publishes, ended: fn(declaration.ended, "ended", fault) }
+    const supervises = supervisingOf(declaration.supervises, fault)
+    return { id, settings, secrets, actions: actions as Tool<A>["actions"], listens, publishes, supervises, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const listensOf = (declared: readonly unknown[], fault: Fault): readonly Listener[] => {
@@ -259,17 +266,33 @@ const listensOf = (declared: readonly unknown[], fault: Fault): readonly Listene
   return listens
 }
 
-const supervisesOf = (declared: readonly unknown[], fault: Fault): readonly Supervisor[] => {
-  const supervises = listed<SupervisorDeclaration<unknown>>(declared, "supervises", fault).map((supervisor, index): Supervisor => {
-    const field = `supervises[${index}]`
+const SUPERVISES_WORDS = "must be null, when the tool supervises nothing, or { covers, supervisors, helpers }"
+
+const supervisorsOf = (declared: unknown, fault: Fault): readonly Supervisor[] => {
+  const supervisors = listed<SupervisorDeclaration<unknown>>(declared, "supervises.supervisors", fault).map((supervisor, index): Supervisor => {
+    const field = `supervises.supervisors[${index}]`
     return {
       id: spelledAs(ListenerId, supervisor.id, `${field}.id`, fault),
       when: fn(supervisor.when, `${field}.when`, fault),
       then: fn(supervisor.then, `${field}.then`, fault),
     }
   })
-  once(supervises.map((supervisor) => supervisor.id), "supervises", fault)
-  return supervises
+  if (supervisors.length === 0) fault("supervises.supervisors", "must hold at least one supervisor: a tool that supervises nothing says supervises: null")
+  once(supervisors.map((supervisor) => supervisor.id), "supervises.supervisors", fault)
+  return supervisors
+}
+
+const isCovers = (covers: unknown): covers is Covers => (COVERS as readonly unknown[]).includes(covers)
+
+const supervisingOf = (declared: unknown, fault: Fault): Supervising | null => {
+  if (declared === null) return null
+  if (typeof declared !== "object") return fault("supervises", SUPERVISES_WORDS)
+  const said = declared as { readonly covers?: unknown; readonly supervisors?: unknown; readonly helpers?: unknown }
+  const covers = isCovers(said.covers) ? said.covers : fault("supervises.covers", `${JSON.stringify(said.covers)} is none of ${COVERS.join(", ")}: owner covers the Tendy whose call it is, garden that Tendy and every Tendy in its garden`)
+  const supervisors = supervisorsOf(said.supervisors, fault)
+  const helpers = listed<string>(said.helpers, "supervises.helpers", fault).map((helper, index) => spelledAs(RoleId, helper, `supervises.helpers[${index}]`, fault))
+  once(helpers, "supervises.helpers", fault)
+  return { covers, supervisors, helpers }
 }
 
 const isShape = (shape: string): shape is Shape => (SHAPES as readonly string[]).includes(shape)
@@ -299,9 +322,13 @@ const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fa
   return { kind: "worktree", repository: own.id }
 }
 
-export const defineRole = <const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: RoleDeclaration<Ls, Ss>): Role =>
+const SUPERVISING_IS_A_TOOLS = "is a tool's to declare, never a role's: a tool says what it supervises in its own supervises, and every role holds it"
+
+export const defineRole = <const Ls extends readonly unknown[]>(declaration: RoleDeclaration<Ls>): Role =>
   declared("role", declaration.id, (fault) => {
     const id = spelledAs(RoleId, declaration.id, "id", fault)
+    if ("supervises" in declaration) fault("supervises", SUPERVISING_IS_A_TOOLS)
+    if ("supervisedBy" in declaration) fault("supervisedBy", SUPERVISING_IS_A_TOOLS)
     const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
     once(tools, "tools", fault)
     const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {
@@ -312,19 +339,15 @@ export const defineRole = <const Ls extends readonly unknown[], const Ss extends
     const { settings, secrets } = ownedBy(id, declaration, fault)
     const helpers = listed<string>(declaration.helpers, "helpers", fault).map((helper, index) => spelledAs(RoleId, helper, `helpers[${index}]`, fault))
     once(helpers, "helpers", fault)
-    const supervisedBy = listed<string>(declaration.supervisedBy, "supervisedBy", fault).map((supervisor, index) => spelledAs(RoleId, supervisor, `supervisedBy[${index}]`, fault))
-    once(supervisedBy, "supervisedBy", fault)
     return {
       id,
       tools,
       listens: listensOf(declaration.listens, fault),
-      supervises: supervisesOf(declaration.supervises, fault),
       skills,
       settings,
       secrets,
       template: templateOf(declaration.template, fault),
       helpers,
-      supervisedBy,
       worksIn: worksInOf(declaration.worksIn, settings, fault),
     }
   })

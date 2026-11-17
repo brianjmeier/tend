@@ -10,7 +10,7 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
 const role = (id: string, tools: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 const hours = defineTool({
   id: "hours",
@@ -69,6 +69,7 @@ const hours = defineTool({
   },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: async (tend, tendy) => {
     await tend.store.put("ended", { tendy, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
   },
@@ -80,24 +81,21 @@ const readsAllowed = async (_tend: Tend, call: GatedCall): Promise<true | null> 
 
 const allowReads = async (): Promise<Ruling> => ({ kind: "allow", reason: "it only reads", words: null })
 
-const reads = defineRole({
+const reads = defineTool({
   id: "reads",
-  tools: [],
-  listens: [],
-  supervises: [{ id: "reads-pass", when: readsAllowed, then: allowReads }],
-  skills: [],
   settings: [],
   secrets: [],
-  template: "blank",
-  helpers: [],
-  supervisedBy: [],
-  worksIn: { kind: "folder" },
+  actions: { rules: { says: "What reads rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reads") } },
+  listens: [],
+  publishes: {},
+  supervises: { covers: "owner", supervisors: [{ id: "reads-pass", when: readsAllowed, then: allowReads }], helpers: [] },
+  ended: async () => {},
 })
 
 const planted = () =>
   garden({
     tools: [hours, fixtureTool],
-    roles: [fixtureRole, reads, role("planner", HOURS), role("counter", ["databases.lease", "databases.held"])],
+    roles: [fixtureRole, role("planner", HOURS), role("counter", ["databases.lease", "databases.held"])],
   })
 
 const askOf = (id: string, from: TendyId): Ask => ({
@@ -153,18 +151,11 @@ describe("calls", () => {
     expect(why(await tend.call("databases.lease", {}))).toBe("planner does not pick databases.lease")
   })
 
-  test("a call runs under no allow until a supervisor over its Tendy allows it", async () => {
-    const g = planted()
-    const tend = g.wear("planner")
-    expect(await tend.call("hours.checked", {})).toEqual(done("checked", []))
-    g.supervise(g.home, "reads")
+  test("a call runs under no allow until a tool that supervises is in the garden, and then under the allow its supervisor gives, with nothing picked", async () => {
+    expect(await planted().wear("planner").call("hours.checked", {})).toEqual(done("checked", []))
+    const tend = garden({ tools: [hours, reads], roles: [role("planner", HOURS)] }).wear("planner")
     expect(await tend.call("hours.checked", {})).toEqual(done("checked", [{ reason: "it only reads", by: "reads", words: null }]))
     expect(tend.checked()).toEqual([])
-  })
-
-  test("picking a role that neither supervises nor listens as a supervisor is a bug its test meets", () => {
-    const g = planted()
-    expect(() => g.supervise(g.home, "planner")).toThrow("planner neither supervises nor listens")
   })
 })
 
@@ -223,6 +214,7 @@ describe("settings", () => {
       actions: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("stray.missing", json).kind) } },
       listens: [],
       publishes: {},
+      supervises: null,
       ended: async () => {},
     })
     const g = garden({ tools: [stray], roles: [role("reader", ["stray.read"])] })
@@ -310,29 +302,15 @@ describe("listeners, draws and the repository", () => {
     expect(tend.listeners()).toEqual([])
   })
 
-  test("a Tendy that has gone takes its own listeners and the supervisors it picked with it, however it went", async () => {
-    const watcher = defineRole({
-      id: "watcher",
-      tools: [],
-      listens: [{ id: "watch", every: 60_000, when: async () => true, then: async () => ({ kind: "settled" }) }],
-      supervises: [],
-      skills: [],
-      settings: [],
-      secrets: [],
-      template: "blank",
-      helpers: [],
-      supervisedBy: [],
-      worksIn: { kind: "folder" },
-    })
+  test("a Tendy that has gone takes its own listeners with it, however it went", async () => {
     const source = "async () => true"
     const gone = async (leaves: (g: ReturnType<typeof garden>, lead: Tend, tendy: TendyId) => Promise<unknown>): Promise<readonly unknown[]> => {
-      const g = garden({ tools: [], roles: [role("planner", []), watcher] })
+      const g = garden({ tools: [], roles: [role("planner", [])] })
       g.isolate.teach(source, async () => true)
       const lead = g.wear("planner")
       const tendy = await startedBy(lead, "planner", "Plan the week.")
-      g.supervise(tendy, "watcher")
       await g.tendOf(tendy).listen({ id: "own", every: 60_000, when: source, then: source })
-      expect((await g.advance(60_000)).map((look) => look.listener)).toEqual(["watch", "own"] as never)
+      expect((await g.advance(60_000)).map((look) => look.listener)).toEqual(["own"] as never)
       await leaves(g, lead, tendy)
       return g.advance(60_000)
     }
@@ -360,7 +338,7 @@ describe("listeners, draws and the repository", () => {
 describe("the role book", () => {
   test("the garden lists each role and the JSON Schema each call's declared input shows an agent", () => {
     const g = planted()
-    expect(g.roles()).toEqual(["builder", "counter", "gardener", "planner", "reads"] as never)
+    expect(g.roles()).toEqual(["builder", "counter", "gardener", "planner"] as never)
     expect(g.role("builder" as never)?.tools).toContain("databases.lease" as never)
     expect(g.input(CallName.spelled("databases.lease"))).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
     expect(g.input(CallName.spelled("databases.nothing"))).toBeNull()
@@ -393,22 +371,20 @@ describe("the person's press", () => {
     },
     listens: [],
     publishes: {},
+    supervises: null,
     ended: async () => {},
   })
-  const refuses = defineRole({
+  const refuses = defineTool({
     id: "refuses",
-    tools: [],
-    listens: [],
-    supervises: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now" }) }],
-    skills: [],
     settings: [],
     secrets: [],
-    template: "blank",
-    helpers: [],
-    supervisedBy: [],
-    worksIn: { kind: "folder" },
+    actions: { rules: { says: "What refuses rules on.", input: {}, onlyReads: true, call: async () => done("rules", "refuses") } },
+    listens: [],
+    publishes: {},
+    supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now" }) }], helpers: [] },
+    ended: async () => {},
   })
-  const pressing = () => garden({ tools: [hours, relay, fixtureTool], roles: [fixtureRole, refuses, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
+  const pressing = () => garden({ tools: [hours, relay, fixtureTool], roles: [fixtureRole, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
 
   test("a press opens a Tend whose caller is the person in the garden it names, and a garden not on the roster is a bug its test meets", () => {
     const g = pressing()
@@ -424,8 +400,7 @@ describe("the person's press", () => {
   })
 
   test("a supervisor that refuses a Tendy's call is never asked about the person's same call, which runs under no allow", async () => {
-    const g = pressing()
-    g.supervise(g.home, "refuses")
+    const g = garden({ tools: [relay, refuses], roles: [role("planner", ["relay.who", "relay.checked"])] })
     expect(kindOf(await g.wear("planner").call("relay.who", {}))).toBe("denied")
     expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
   })
@@ -502,27 +477,28 @@ describe("the person's press", () => {
 describe("a supervisor's helpers", () => {
   type Script = (tend: Tend, call: GatedCall) => Promise<void>
   const scripted: { run: Script } = { run: async () => {} }
-  const watch = defineRole({
+  const watch = defineTool({
     id: "watch",
-    tools: [],
-    listens: [],
-    supervises: [
-      {
-        id: "acts",
-        when: async () => true,
-        then: async (tend, call) => {
-          await scripted.run(tend, call)
-          return { kind: "allow", reason: "watched", words: null }
-        },
-      },
-    ],
-    skills: [],
     settings: [],
     secrets: [],
-    template: "blank",
-    helpers: ["aide"],
-    supervisedBy: [],
-    worksIn: { kind: "folder" },
+    actions: { rules: { says: "What watch rules on.", input: {}, onlyReads: true, call: async () => done("rules", "watch") } },
+    listens: [],
+    publishes: {},
+    supervises: {
+      covers: "owner",
+      supervisors: [
+        {
+          id: "acts",
+          when: async () => true,
+          then: async (tend, call) => {
+            await scripted.run(tend, call)
+            return { kind: "allow", reason: "watched", words: null }
+          },
+        },
+      ],
+      helpers: ["aide"],
+    },
+    ended: async () => {},
   })
   const keeper = defineTool({
     id: "keeper",
@@ -531,6 +507,7 @@ describe("a supervisor's helpers", () => {
     actions: { ended: { says: "What the last ended ended.", input: {}, onlyReads: true, call: async (tend) => done("ended", await tend.store.get("ended")) } },
     listens: [],
     publishes: {},
+    supervises: null,
     ended: async (tend, tendy) => {
       const entries = tend.roster().entries
       const helpers = entries.filter((one) => one.helping !== null)
@@ -539,7 +516,7 @@ describe("a supervisor's helpers", () => {
       await tend.store.put("ended", { tendy, ended, kept: kindOf(await tend.end(plain.id, "its Tendy left")) })
     },
   })
-  const helped = () => garden({ tools: [hours, keeper], roles: [watch, role("aide", []), role("planner", [...HOURS, "keeper.ended"])] })
+  const helped = () => garden({ tools: [hours, keeper, watch], roles: [role("aide", []), role("planner", [...HOURS, "keeper.ended"])] })
   const asSupervisor = async (g: ReturnType<typeof helped>, tendy: Tend, script: (tend: Tend) => Promise<Answer>): Promise<Answer> => {
     const kept: { answer: Answer | null } = { answer: null }
     scripted.run = async (tend) => {
@@ -551,28 +528,24 @@ describe("a supervisor's helpers", () => {
     return kept.answer
   }
 
-  test("a supervisor starts a helper its role lists: it stands in the picker's garden, helping the supervisor, started by Tend's hand", async () => {
+  test("a supervisor starts a helper its tool lists: it stands beside the Tendy it judges, helping the tool, started by Tend's hand", async () => {
     const g = helped()
-    g.supervise(g.home, "watch")
     const planner = g.wear("planner")
     const aide = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.", "inside")), "started") as TendyId
     expect(g.roster.roster().entries.find((one) => one.id === aide)).toMatchObject({ role: "aide", parent: g.home, helping: "watch" })
     expect(g.record().starts.find((one) => one.tendy === aide)?.by).toEqual({ kind: "tend" })
   })
 
-  test("a supervisor's start of a role its role does not list is refused naming the list", async () => {
+  test("a supervisor's start of a role its tool does not list is refused naming the list", async () => {
     const g = helped()
-    g.supervise(g.home, "watch")
     const answer = await asSupervisor(g, g.wear("planner"), (tend) => tend.start("planner", "Plan.", "inside"))
-    expect([kindOf(answer), why(answer)]).toEqual(["denied", "watch starts only the helpers its role lists, and planner is not one: it lists aide"])
+    expect([kindOf(answer), why(answer)]).toEqual(["denied", "watch starts only the helpers its supervises lists, and planner is not one: it lists aide"])
   })
 
-  test("a start kept under a key is the supervisor's in its picker's garden: the same key in another garden starts another helper", async () => {
+  test("a start kept under a key is the supervisor's in the judged Tendy's garden: the same key in another garden starts another helper", async () => {
     const g = helped()
-    g.supervise(g.home, "watch")
     const lead = g.wear("planner")
     const below = await startedBy(lead, "planner", "Plan below.")
-    g.supervise(tendyOf(lead), "watch")
     const once = (tend: Tend): Promise<Answer> => tend.startOnce("for-one", "aide", "Help watch.", "inside")
     const underHome = g.wear("planner")
     const first = await asSupervisor(g, underHome, once)
@@ -594,7 +567,6 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor mails its own helper, and never another Tendy it supervises", async () => {
     const g = helped()
-    g.supervise(g.home, "watch")
     const planner = g.wear("planner")
     const aide = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.", "inside")), "started") as TendyId
     const mailed = await asSupervisor(g, planner, (tend) => tend.mail(aide, "a check"))
@@ -604,7 +576,6 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor or a tool's ended ends a helper, and neither ends a Tendy that helps nobody", async () => {
     const g = helped()
-    g.supervise(g.home, "watch")
     const planner = g.wear("planner")
     const first = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.", "inside")), "started") as TendyId
     const second = field(await asSupervisor(g, planner, (tend) => tend.startOnce("second", "aide", "Help watch again.", "inside")), "started") as TendyId
@@ -616,11 +587,10 @@ describe("a supervisor's helpers", () => {
     expect(await planner.call("keeper.ended", {})).toEqual(done("ended", { tendy: other, ended: [second], kept: "denied" }))
   })
 
-  test("ending a Tendy first ends the helpers standing under it", async () => {
+  test("ending a Tendy first ends the helpers standing under it, the helper beside a judged child among them", async () => {
     const g = helped()
     const planner = g.wear("planner")
     const lead = await startedBy(planner, "planner", "Lead.")
-    g.supervise(lead, "watch")
     const below = await startedBy(g.tendOf(lead), "planner", "Plan below.")
     const aide = field(await asSupervisor(g, g.tendOf(below), (tend) => tend.start("aide", "Help watch.", "inside")), "started") as TendyId
     expect(await g.tendOf(lead).end(below, "planned")).toEqual(done("ended", below))

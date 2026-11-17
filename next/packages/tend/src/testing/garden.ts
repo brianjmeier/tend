@@ -107,7 +107,6 @@ export type Garden = RoleBook & {
   press(garden: TendyId): Tend
   board(tendy: TendyId): GardenBoard
   proposedName(tendy: TendyId): string | null
-  supervise(tendy: TendyId, role: string): void
   advance(ms: number): Promise<readonly Looked[]>
   acted(): Promise<readonly Acted[]>
   answer(ask: AskId, label: string): Promise<Answer>
@@ -128,7 +127,7 @@ const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
 
-const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], worksIn: { kind: "folder" } })
 
 const memStore = (): Store => {
   const values = new Map<string, Json>()
@@ -206,7 +205,6 @@ export const garden = (planted: Planted): Garden => {
     )
   let settings = declaredSettings()
   const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, result: null }])
-  const picks = new Map<TendyId, readonly RoleId[]>()
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -238,7 +236,6 @@ export const garden = (planted: Planted): Garden => {
     return made
   }
   const toolStore = (tool: ToolId): Store => storeOf(`tool:${tool}`)
-  const roleStore = (role: RoleId): Store => storeOf(`role:${role}`)
   const tendyStore = (tendy: TendyId): Store => storeOf(`tendy:${tendy}`)
   const calls = (): CallName[] => [...tools.values()].flatMap((tool) => Object.keys(tool.actions).map((action) => callName(tool.id, action as ActionName)))
   const actionAt = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
@@ -246,12 +243,11 @@ export const garden = (planted: Planted): Garden => {
   const dropKeys = (from: Map<string, unknown>, starts: readonly string[]): void =>
     [...from.keys()].filter((key) => starts.some((start) => key.startsWith(start))).forEach((key) => from.delete(key))
   const forget = (tendy: TendyId): void => {
-    picks.delete(tendy)
     since.delete(`tendy:${tendy}`)
     stores.delete(`tendy:${tendy}`)
     dropKeys(sources, [`${tendy}:`])
-    dropKeys(since, [`picked:${tendy}:`, `source:${tendy}:`])
-    dropKeys(lastLook, [`role:${tendy}:`, `tool:${tendy}:`, `picked:${tendy}:`, `source:${tendy}:`])
+    dropKeys(since, [`source:${tendy}:`])
+    dropKeys(lastLook, [`role:${tendy}:`, `tool:${tendy}:`, `source:${tendy}:`])
   }
   const roleOf = (role: string): Role => {
     const found = roles.get(role as RoleId)
@@ -268,7 +264,7 @@ export const garden = (planted: Planted): Garden => {
 
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world: fake.world, store, allowed })
 
-  const plant = (role: RoleId, parent: TendyId, helping: RoleId | null): TendyId => {
+  const plant = (role: RoleId, parent: TendyId, helping: ToolId | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
     roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping, result: null })
@@ -276,14 +272,17 @@ export const garden = (planted: Planted): Garden => {
     return tendy
   }
 
-  const scopeOf = (caller: Caller): string => (caller.kind === "supervisor" ? `supervisor:${caller.garden}:${caller.role}` : handKey(caller.who))
+  const scopeOf = (caller: Caller): string => (caller.kind === "supervisor" ? `supervisor:${caller.garden}:${caller.tool}` : handKey(caller.who))
+
+  const supervising = (): Tool[] => [...tools.values()].filter((tool) => tool.supervises !== null)
 
   const helperRefusal = (caller: Caller, role: RoleId): Answer | null => {
     if (caller.kind === "supervisor") {
-      const own = roleOf(caller.role)
-      return own.helpers.includes(role) ? null : refused("denied", notAHelperWords(own, role))
+      const own = tools.get(caller.tool)
+      if (own === undefined) return refused({ kind: "unknown", closest: [] }, `no tool is called ${caller.tool}`)
+      return own.supervises?.helpers.includes(role) === true ? null : refused("denied", notAHelperWords(own, role))
     }
-    const starters = startersOf(roles.values(), role)
+    const starters = startersOf(tools.values(), role)
     return starters.length === 0 ? null : refused("denied", helperStartWords(role, starters))
   }
 
@@ -302,7 +301,7 @@ export const garden = (planted: Planted): Garden => {
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
     const parent = place === "beside" ? tend.caller.garden : (askerOf(by) ?? tend.caller.garden)
-    const helping = tend.caller.kind === "supervisor" ? tend.caller.role : null
+    const helping = tend.caller.kind === "supervisor" ? tend.caller.tool : null
     const tendy = plant(role, parent, helping)
     words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
@@ -336,7 +335,7 @@ export const garden = (planted: Planted): Garden => {
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (role === entry.role) return done("role", role)
-    const can = [...roles.values()].filter((one) => one.id !== GARDENER && one.supervises.length === 0 && startersOf(roles.values(), one.id).length === 0).map((one) => one.id).sort()
+    const can = [...roles.values()].filter((one) => one.id !== GARDENER && startersOf(tools.values(), one.id).length === 0).map((one) => one.id).sort()
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, can) }, `no role is called ${role}: ${entry.name} can take ${can.join(", ")}`)
     if (!can.includes(role)) return refused("denied", `${role} cannot be worn: ${entry.name} can take ${can.join(", ")}`)
     roster.put({ ...entry, role })
@@ -395,18 +394,18 @@ export const garden = (planted: Planted): Garden => {
     const check = `check-${mint()}` as CheckId
     const held: Held = { check, call, action, input, caller, madeBy, allowed: [] }
     if (who.kind !== "tendy") return release(held)
-    const over = supervisorsOver(roster.roster(), picks, who.tendy)
+    const over = supervisorsOver(roster.roster(), supervising(), who.tendy)
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy }
-    const weighed = weigh(await hear(over, gated, (role) => roleOf(role).supervises, (picked) => opening(supervisorCaller(picked), { kind: "caller" }, roleStore(picked.role), [])))
+    const weighed = weigh(await hear(over, gated, (tool) => tools.get(tool)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolStore(one.tool), [])))
     if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
     return release({ ...held, allowed: weighed.allowed })
   }
 
-  const supervisorOf = (tend: Tend, to: TendyId): RoleId | null => {
+  const supervisorOf = (tend: Tend, to: TendyId): ToolId | null => {
     if (tend.caller.kind !== "supervisor") return null
-    const role = tend.caller.role
-    return supervisorsOver(roster.roster(), picks, to).some((picked) => picked.role === role) ? role : null
+    const tool = tend.caller.tool
+    return supervisorsOver(roster.roster(), supervising(), to).some((one) => one.tool === tool) ? tool : null
   }
 
   const toolSources = (): SourceCatalogue =>
@@ -538,7 +537,7 @@ export const garden = (planted: Planted): Garden => {
       return { chosen: chosen.get(setting) ?? null, default: declared.default }
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
-    covered: (tend) => coveredFor(roster.roster(), picks, tend.caller),
+    covered: (tend) => coveredFor(roster.roster(), tend.caller),
     told: (tendy) => words.told(tendy),
   }
 
@@ -648,18 +647,11 @@ export const garden = (planted: Planted): Garden => {
         ),
       ),
     )
-    const ofPickers = [...picks].flatMap(([picker, chosen]) =>
-      chosen.flatMap((role) =>
-        (roles.get(role)?.listens ?? []).map((listener) =>
-          listenerUnit(`picked:${picker}:${role}:${listener.id}`, since.get(`picked:${picker}:${role}`) ?? FAKE_START, listener, `${role}.${listener.id}`, opening(supervisorCaller({ role, by: picker }), { kind: "listener", listener: listener.id }, roleStore(role), [])),
-        ),
-      ),
-    )
     const ofSources = [...sources].flatMap(([key, source]) => {
       const unit = sourceUnit(key, source)
       return unit === null ? [] : [unit]
     })
-    return [...ofTools, ...ofWearers, ...ofPicked, ...ofPickers, ...ofSources]
+    return [...ofTools, ...ofWearers, ...ofPicked, ...ofSources]
   }
 
   const dueAt = (unit: Unit): number => (lastLook.get(unit.key) ?? unit.since) + unit.every
@@ -749,15 +741,6 @@ export const garden = (planted: Planted): Garden => {
     press,
     board: boardOf,
     proposedName: (tendy) => proposals.get(tendy) ?? null,
-    supervise: (tendy, role) => {
-      const worn = roleOf(role)
-      if (worn.supervises.length === 0 && worn.listens.length === 0) throw new Error(`${role} neither supervises nor listens, so picking it as a supervisor does nothing`)
-      entryOf(tendy)
-      const chosen = picks.get(tendy) ?? []
-      if (chosen.includes(worn.id)) return
-      picks.set(tendy, [...chosen, worn.id])
-      since.set(`picked:${tendy}:${worn.id}`, now())
-    },
     advance,
     acted,
     answer,

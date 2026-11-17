@@ -6,7 +6,7 @@ import { fixtureRole, fixtureSupervisor, fixtureTool, garden } from "tend/testin
 const DAY = 86_400_000
 const HOUR = 3_600_000
 
-const planted = () => garden({ tools: [fixtureTool], roles: [fixtureRole, fixtureSupervisor] })
+const planted = () => garden({ tools: [fixtureTool], roles: [fixtureRole] })
 
 const tendyOf = (who: Hand): TendyId => {
   if (who.kind !== "tendy") throw new Error("the test wore no Tendy")
@@ -69,9 +69,8 @@ test("a builder holding a database is reminded every hour to give it back, by ma
   ])
 })
 
-test("safety lets a read through and refuses a write in its own words, without asking the person", async () => {
-  const g = planted()
-  g.supervise(g.home, "safety")
+test("safety, a supervising tool, lets a read through and refuses a write in its own words, without asking the person, with nothing picked", async () => {
+  const g = garden({ tools: [fixtureTool, fixtureSupervisor], roles: [fixtureRole] })
   const builder = g.wear("builder")
   expect(await builder.call("databases.held", {})).toEqual(done("database", null))
   const write = await builder.call("databases.lease", {})

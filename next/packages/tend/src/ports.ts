@@ -1,13 +1,13 @@
-import { type Answer, type At, type CheckId, type Hand, type Json, type Refusal, type ResultMark, type RoleId, type TendyId, type WorkState } from "../../protocol/src/index"
+import { type Answer, type At, type CheckId, type Hand, type Json, type Refusal, type ResultMark, type RoleId, type TendyId, type ToolId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
-import type { Role } from "./declare"
+import type { Covers, Role, Tool } from "./declare"
 import type { CallName, ListenerId } from "./ids"
 import type { Tend } from "./tend"
 
 export type Caller =
   | { readonly kind: "tendy"; readonly who: Extract<Hand, { readonly kind: "tendy" }>; readonly role: RoleId; readonly garden: TendyId }
-  | { readonly kind: "supervisor"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: RoleId; readonly garden: TendyId }
+  | { readonly kind: "supervisor"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly tool: ToolId; readonly owner: TendyId; readonly covers: Covers; readonly role: null; readonly garden: TendyId }
   | { readonly kind: "tool"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: null; readonly garden: TendyId }
   | { readonly kind: "person"; readonly who: Extract<Hand, { readonly kind: "person" }>; readonly role: null; readonly garden: TendyId }
 
@@ -19,7 +19,7 @@ export type RosterEntry = {
   readonly machine: MachineId
   readonly worktree: string | null
   readonly state: WorkState
-  readonly helping: RoleId | null
+  readonly helping: ToolId | null
   readonly result: ResultMark | null
 }
 
@@ -111,38 +111,51 @@ export const inReach = (roster: Roster, who: Hand): RosterEntry[] => {
   return own === null ? [] : [own, ...peersOf(roster, who.tendy)]
 }
 
-export type Picked = { readonly role: RoleId; readonly by: TendyId }
-
 export type Picks = ReadonlyMap<TendyId, readonly RoleId[]>
+
+export type Over = { readonly tool: ToolId; readonly owner: TendyId; readonly covers: Covers }
+
+export const pickedOver = (roster: Roster, picks: Picks, tendy: TendyId): boolean => [tendy, ...gardensAbove(roster, tendy)].some((garden) => (picks.get(garden) ?? []).length > 0)
 
 export const seenBy = (roster: Roster, who: Hand): Roster => (who.kind === "tendy" ? { entries: roster.entries.filter((entry) => entry.helping === null || entry.id === who.tendy) } : roster)
 
-export const unheardWords = (roster: Roster, supervisor: RoleId, to: TendyId): string => `${supervisor} supervises ${getTendy(roster, to)?.name ?? to}, and a Tendy never hears from its supervisor`
+export const unheardWords = (roster: Roster, supervisor: ToolId, to: TendyId): string => `${supervisor} supervises ${getTendy(roster, to)?.name ?? to}, and a Tendy never hears from its supervisor`
 
-export const supervisorsOver = (roster: Roster, picks: Picks, tendy: TendyId): Picked[] => {
-  const picked: Picked[] = []
-  const seen = new Set<TendyId>()
-  let at = getTendy(roster, tendy)
-  while (at !== null && !seen.has(at.id)) {
-    const by = at.id
-    seen.add(by)
-    const chosen = picks.get(by) ?? []
-    chosen.filter((role) => !picked.some((one) => one.role === role)).forEach((role) => picked.push({ role, by }))
-    at = at.parent === null ? null : getTendy(roster, at.parent)
+export const gardensAbove = (roster: Roster, tendy: TendyId): TendyId[] => {
+  const above: TendyId[] = []
+  let at = getTendy(roster, tendy)?.parent ?? null
+  while (at !== null && at !== tendy && !above.includes(at)) {
+    above.push(at)
+    at = getTendy(roster, at)?.parent ?? null
   }
-  return picked
+  return above
 }
 
-export const supervisorCaller = (picked: Picked): Caller => ({ kind: "supervisor", who: { kind: "tend" }, role: picked.role, garden: picked.by })
+export const supervisorsOver = (roster: Roster, tools: readonly Tool[], tendy: TendyId): Over[] =>
+  tools.flatMap((tool): Over[] => {
+    const supervising = tool.supervises
+    if (supervising === null) return []
+    const owners = supervising.covers === "garden" ? [tendy, ...gardensAbove(roster, tendy)] : [tendy]
+    return owners.map((owner) => ({ tool: tool.id, owner, covers: supervising.covers }))
+  })
 
-export const coveredBy = (roster: Roster, picker: TendyId): RosterEntry[] => {
-  const own = getTendy(roster, picker)
-  const tree = own === null ? [] : [own, ...treeBelow(roster, picker)]
+export const supervisorCaller = (roster: Roster, over: Over): Caller => {
+  const owner = getTendy(roster, over.owner)
+  return { kind: "supervisor", who: { kind: "tend" }, tool: over.tool, owner: over.owner, covers: over.covers, role: null, garden: owner === null ? over.owner : standsIn(owner) }
+}
+
+export const coveredBy = (roster: Roster, owner: TendyId): RosterEntry[] => {
+  const own = getTendy(roster, owner)
+  const tree = own === null ? [] : [own, ...treeBelow(roster, owner)]
   return tree.filter((entry) => entry.helping === null)
 }
 
-export const coveredFor = (roster: Roster, picks: Picks, caller: Caller): RosterEntry[] =>
-  caller.kind === "supervisor" && (picks.get(caller.garden) ?? []).includes(caller.role) ? coveredBy(roster, caller.garden) : []
+export const coveredFor = (roster: Roster, caller: Caller): RosterEntry[] => {
+  if (caller.kind !== "supervisor") return []
+  if (caller.covers === "garden") return coveredBy(roster, caller.owner)
+  const owner = getTendy(roster, caller.owner)
+  return owner === null ? [] : [owner]
+}
 
 export type TendyLookup = {
   find(ref: TendyRef): RosterEntry | null
@@ -196,11 +209,11 @@ export type Settle = { readonly kind: "allow"; readonly reason: string; readonly
 
 export type Ruling = Settle
 
-export type Allowed = { readonly reason: string; readonly by: RoleId; readonly words: Quoted | null }
+export type Allowed = { readonly reason: string; readonly by: ToolId; readonly words: Quoted | null }
 
-export type Ruled = { readonly by: RoleId; readonly ruling: Ruling }
+export type Ruled = { readonly by: ToolId; readonly ruling: Ruling }
 
-export type Weighed = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId }
+export type Weighed = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId }
 
 export const weigh = (heard: readonly Ruled[]): Weighed => {
   const refusing = heard.find(({ ruling }) => ruling.kind === "refuse")
@@ -208,7 +221,7 @@ export const weigh = (heard: readonly Ruled[]): Weighed => {
   return { kind: "allowed", allowed: heard.flatMap(({ by, ruling }): Allowed[] => (ruling.kind === "allow" ? [{ reason: ruling.reason, by, words: ruling.words }] : [])) }
 }
 
-export type Checked = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
+export type Checked = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId | null }
 
 export type Checker = {
   check(call: GatedCall): Promise<Checked>

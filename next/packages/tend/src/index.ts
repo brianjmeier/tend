@@ -1,7 +1,8 @@
-export { defineRole, defineTool } from "./declare"
+export { COVERS, defineRole, defineTool } from "./declare"
 export type {
   Action,
   ActionDeclaration,
+  Covers,
   Actions,
   Listener,
   ListenerDeclaration,
@@ -16,6 +17,8 @@ export type {
   SkillDeclaration,
   Supervisor,
   SupervisorDeclaration,
+  Supervising,
+  SupervisingDeclaration,
   Tool,
   ToolDeclaration,
   WorksIn,
@@ -32,7 +35,7 @@ export { briefNames } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
 export type { ListenerSource } from "./work"
-export { ambiguousTendy, callHash, coveredBy, findTendy, gardenHolds, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, weigh } from "./ports"
+export { ambiguousTendy, callHash, coveredBy, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, pickedOver, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, weigh } from "./ports"
 export type {
   Admission,
   Admit,
@@ -51,7 +54,7 @@ export type {
   Listed,
   MadeBy,
   McpTools,
-  Picked,
+  Over,
   Picks,
   Quoted,
   Repeat,

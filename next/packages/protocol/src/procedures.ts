@@ -103,8 +103,8 @@ export const adopting = struct<Adopting>({ tendy: TendyId, parent: TendyId })
 export type Pinning = { readonly tendy: TendyId; readonly ladder: string }
 export const pinning = struct<Pinning>({ tendy: TendyId, ladder: text })
 
-export type RoleWords = { readonly tools: readonly string[]; readonly listens: readonly string[]; readonly supervises: readonly string[] }
-export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(text), supervises: list(text) })
+export type RoleWords = { readonly tools: readonly string[]; readonly listens: readonly string[] }
+export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(text) })
 
 export type BoardPress = { readonly board: Subject; readonly action: ActionId; readonly input: Json }
 export const boardPress = struct<BoardPress>({ board: subject, action: ActionId, input: json })

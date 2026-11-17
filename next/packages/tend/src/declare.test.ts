@@ -11,6 +11,7 @@ const tool = (change: Partial<ToolDeclaration<Actions>>): ToolDeclaration<Action
   actions: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: async () => {},
   ...change,
 })
@@ -21,20 +22,53 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   id: "builder",
   tools: ["hours.now"],
   listens: [greet],
-  supervises: [],
   skills: [],
   settings: [],
   secrets: [],
   template: "garden",
   helpers: ["builder"],
-  supervisedBy: ["safety"],
   worksIn: { kind: "folder" },
   ...change,
 })
 
+const judge: SupervisorDeclaration<unknown> = { id: "judge", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }
+
 describe("defineTool checks the declaration when the file loads", () => {
   test("a good declaration loads", () => {
     expect(defineTool(tool({})).id).toBe("hours" as never)
+  })
+
+  test("a tool says what it supervises: nothing, or what it covers, its supervisors and the helpers they start", () => {
+    expect(defineTool(tool({})).supervises).toBeNull()
+    const owner = defineTool(tool({ supervises: { covers: "owner", supervisors: [judge], helpers: ["safety-reviewer"] } })).supervises
+    const wide = defineTool(tool({ supervises: { covers: "garden", supervisors: [judge], helpers: [] } })).supervises
+    expect([owner?.covers, owner?.supervisors.map((one) => one.id), owner?.helpers, wide?.covers, wide?.helpers]).toEqual(["owner", ["judge"], ["safety-reviewer"], "garden", []] as never)
+  })
+
+  test("a tool that does not say what it supervises does not load, and does not compile", () => {
+    const { supervises: _supervises, ...silent } = tool({})
+    // @ts-expect-error
+    expect(() => defineTool(silent)).toThrow('tool "hours": supervises must be null, when the tool supervises nothing, or { covers, supervisors, helpers }')
+  })
+
+  test("what a tool covers is its owner or its garden; its supervisors are named once and each then is a function; a helper is a role id named once", () => {
+    const supervising = (supervises: unknown) => () => defineTool(tool({ supervises: supervises as never }))
+    expect(supervising({ covers: "everyone", supervisors: [judge], helpers: [] })).toThrow('tool "hours": supervises.covers "everyone" is none of owner, garden')
+    expect(supervising({ covers: "owner", supervisors: [], helpers: [] })).toThrow('tool "hours": supervises.supervisors must hold at least one supervisor: a tool that supervises nothing says supervises: null')
+    expect(supervising({ covers: "owner", supervisors: [judge, judge], helpers: [] })).toThrow('tool "hours": supervises.supervisors names judge twice')
+    expect(supervising({ covers: "owner", supervisors: [{ ...judge, then: "allow" }], helpers: [] })).toThrow('tool "hours": supervises.supervisors[0].then must be a function')
+    expect(supervising({ covers: "owner", supervisors: [judge], helpers: ["Safety Reviewer"] })).toThrow('tool "hours": supervises.helpers[0] not a RoleId')
+    expect(supervising({ covers: "owner", supervisors: [judge], helpers: ["aide", "aide"] })).toThrow('tool "hours": supervises.helpers names aide twice')
+  })
+
+  test("a supervisor's then allows or refuses: a ruling that asks the person does not compile", () => {
+    const asking: SupervisorDeclaration<unknown> = {
+      id: "asking",
+      when: async () => true,
+      // @ts-expect-error
+      then: async () => ({ kind: "ask", context: "A Tendy wants to write.", question: "Let it?", options: [] }),
+    }
+    expect(() => defineTool(tool({ supervises: { covers: "owner", supervisors: [asking], helpers: [] } }))).not.toThrow()
   })
 
   test("a bad id is named with the field at fault", () => {
@@ -83,6 +117,7 @@ describe("defineTool checks the declaration when the file loads", () => {
       },
       listens: [],
       publishes: {},
+      supervises: null,
       ended: async () => {},
     })
   })
@@ -109,6 +144,7 @@ describe("defineTool checks the declaration when the file loads", () => {
         },
       ],
       publishes: {},
+      supervises: null,
       ended: async () => {},
     })
   })
@@ -149,30 +185,19 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(["home", "garden", "blank"].map((template) => defineRole(role({ template })).template)).toEqual(["home", "garden", "blank"])
   })
 
-  test("two listeners or two supervisors with one name, and a supervisor whose then is no function, are refused", () => {
+  test("two listeners with one name are refused", () => {
     expect(() => defineRole(role({ listens: [greet, greet] }))).toThrow('role "builder": listens names greet twice')
+  })
+
+  test("a role that still declares supervises or supervisedBy is refused in words: supervising is a tool's", () => {
     const judge: SupervisorDeclaration<unknown> = { id: "judge", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }
-    expect(defineRole(role({ supervises: [judge] })).supervises.map((one) => one.id)).toEqual(["judge"] as never)
-    expect(() => defineRole(role({ supervises: [judge, judge] }))).toThrow('role "builder": supervises names judge twice')
-    expect(() => defineRole(role({ supervises: [{ ...judge, then: "allow" as never }] }))).toThrow('role "builder": supervises[0].then must be a function')
-  })
-
-  test("a supervisor's then allows or refuses: a ruling that asks the person does not compile", () => {
-    const asking: SupervisorDeclaration<unknown> = {
-      id: "asking",
-      when: async () => true,
-      // @ts-expect-error
-      then: async () => ({ kind: "ask", context: "A Tendy wants to write.", question: "Let it?", options: [] }),
-    }
-    expect(() => defineRole(role({ supervises: [asking] }))).not.toThrow()
-  })
-
-  test("the roles that supervise a role's Tendies from their start are read as role ids, each named once", () => {
-    expect(defineRole(role({})).supervisedBy).toEqual(["safety"] as never)
-    expect(defineRole(role({ supervisedBy: [], worksIn: { kind: "folder" } })).supervisedBy).toEqual([])
-    expect(() => defineRole(role({ supervisedBy: ["Safety Gate"], worksIn: { kind: "folder" } }))).toThrow('role "builder": supervisedBy[0] not a RoleId')
-    expect(() => defineRole(role({ supervisedBy: ["safety", "safety"], worksIn: { kind: "folder" } }))).toThrow('role "builder": supervisedBy names safety twice')
-    expect(() => defineRole(role({ supervisedBy: "safety" as never }))).toThrow('role "builder": supervisedBy must be a list')
+    const words = "is a tool's to declare, never a role's: a tool says what it supervises in its own supervises, and every role holds it"
+    expect(() => defineRole({ ...role({}), supervises: [judge] } as never)).toThrow(`role "builder": supervises ${words}`)
+    expect(() => defineRole({ ...role({}), supervises: [] } as never)).toThrow(`role "builder": supervises ${words}`)
+    expect(() => defineRole({ ...role({}), supervisedBy: ["safety"] } as never)).toThrow(`role "builder": supervisedBy ${words}`)
+    // @ts-expect-error
+    expect(() => defineRole(role({ supervisedBy: [] }))).toThrow(`role "builder": supervisedBy ${words}`)
+    expect(Object.keys(defineRole(role({})))).not.toContain("supervises")
   })
 
   test("a role says where its Tendies work: a folder of their own, or a worktree of the repository one of its own text settings names", () => {

@@ -141,8 +141,7 @@
     ],
     "listens": [
       "nudge-unused-lease"
-    ],
-    "supervises": []
+    ]
   },
   "tendies.list": [
     {

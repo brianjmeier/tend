@@ -1,4 +1,4 @@
-import { defineRole, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
+import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
 type ToolCall = Extract<Gated, { readonly kind: "tool" }>
 
@@ -9,16 +9,13 @@ const judge = async (_tend: Tend, _call: GatedCall, tool: ToolCall): Promise<Rul
   return { kind: "refuse", reason: `${tool.call} changes something` }
 }
 
-export default defineRole({
+export default defineTool({
   id: "safety",
-  tools: [],
-  listens: [],
-  supervises: [{ id: "refuses-writes-allows-reads", when: toolCall, then: judge }],
-  skills: [],
   settings: [],
   secrets: [],
-  template: "blank",
-  helpers: [],
-  supervisedBy: [],
-  worksIn: { kind: "folder" },
+  actions: { rules: { says: "What safety rules on.", input: {}, onlyReads: true, call: async () => done("rules", "it lets reads through and refuses writes") } },
+  listens: [],
+  publishes: {},
+  supervises: { covers: "owner", supervisors: [{ id: "refuses-writes-allows-reads", when: toolCall, then: judge }], helpers: [] },
+  ended: async () => {},
 })

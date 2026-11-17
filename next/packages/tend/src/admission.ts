@@ -1,6 +1,6 @@
 import { closest, type Refusal, type RoleId, type TendyId } from "../../protocol/src/index"
 import { refusal } from "./answers"
-import type { CallName } from "./ids"
+import { toolOf, type CallName } from "./ids"
 import {
   ambiguousTendy,
   getTendy,
@@ -36,7 +36,7 @@ const byRole = (caller: Caller, role: RoleId, call: CallName, roles: RoleBook): 
 export const admit = (call: Call, roster: Roster, roles: RoleBook): Admission => {
   const claimed = call.caller
   if (claimed.kind === "tool" || claimed.kind === "person") return admitted(claimed)
-  if (claimed.kind === "supervisor") return byRole(claimed, claimed.role, call.call, roles)
+  if (claimed.kind === "supervisor") return toolOf(call.call) === claimed.tool ? admitted(claimed) : refusedWith(refusal("denied", `a supervisor of ${claimed.tool} calls only ${claimed.tool}'s own actions, and ${call.call} is not one`))
   const entry = getTendy(roster, claimed.who.tendy)
   if (entry === null) return refusedWith(notOnRoster(claimed.who.tendy, roster))
   return byRole(tendyCaller(entry), entry.role, call.call, roles)

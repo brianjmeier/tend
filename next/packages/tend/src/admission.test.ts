@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
+import { GARDENER, RoleId, TendyId, ToolId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
 import { done } from "./answers"
 import { defineRole, defineTool, type Role, type SupervisorDeclaration } from "./declare"
 import { CallName } from "./ids"
@@ -15,10 +15,10 @@ type Verdict = "admitted" | Refusal
 
 type Made = { readonly caller: Caller; readonly answers: { readonly [call: string]: Answer } }
 
-const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
-  defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const role = (id: string, tools: readonly string[]): Role =>
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const INPUTS: { readonly [call: string]: Json } = { "shelf.put": { item: "jam" }, "shelf.peek": {}, "shelf.count": {} }
+const INPUTS: { readonly [call: string]: Json } = { "shelf.put": { item: "jam" }, "shelf.peek": {}, "shelf.count": {}, "watch.seen": {} }
 
 const callAll = async (tend: Tend, calls: readonly string[]): Promise<Made> => {
   const answers: { [call: string]: Answer } = {}
@@ -40,6 +40,7 @@ const planted = () => {
     },
     listens: [],
     publishes: {},
+    supervises: null,
     ended: async (tend) => {
       byTool.push(await callAll(tend, ["shelf.put", "shelf.count"]))
     },
@@ -48,13 +49,23 @@ const planted = () => {
     id: "look",
     when: async () => true,
     then: async (tend) => {
-      bySupervisor.push(await callAll(tend, ["shelf.peek", "shelf.put"]))
+      bySupervisor.push(await callAll(tend, ["watch.seen", "shelf.put"]))
       return { kind: "allow", reason: "seen", words: null }
     },
   }
+  const watch = defineTool({
+    id: "watch",
+    settings: [],
+    secrets: [],
+    actions: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
+    listens: [],
+    publishes: {},
+    supervises: { covers: "owner", supervisors: [look], helpers: [] },
+    ended: async () => {},
+  })
   const g: Garden = garden({
-    tools: [shelf],
-    roles: [role("builder", ["shelf.put", "shelf.peek"], []), role("fixer", ["shelf.count"], []), role("lister", ["shelf.put", "shelf.peek", "ghost.haunt"], []), role("watch", ["shelf.peek"], [look])],
+    tools: [shelf, watch],
+    roles: [role("builder", ["shelf.put", "shelf.peek"]), role("fixer", ["shelf.count"]), role("lister", ["shelf.put", "shelf.peek", "ghost.haunt"])],
   })
   const port = admission(
     () => g.roster.roster(),
@@ -108,7 +119,7 @@ describe("admit, beside the fake garden", () => {
     const { g, port } = planted()
     const builder = g.wear("builder")
     expect(kindOf(ask(port, builder.caller, "shelf.count"))).toBe("denied")
-    g.swap({ kind: "role", role: role("builder", ["shelf.put", "shelf.peek", "shelf.count"], []) })
+    g.swap({ kind: "role", role: role("builder", ["shelf.put", "shelf.peek", "shelf.count"]) })
     expect(ask(port, builder.caller, "shelf.count")).toBe("admitted")
     expect(ask(port, builder.caller, "shelf.count")).toEqual(fromGarden(await builder.call("shelf.count", {})))
   })
@@ -138,16 +149,15 @@ describe("admit, beside the fake garden", () => {
     expect(admitted).toEqual({ kind: "admitted", admitted: { caller: tendyCaller(entry) } })
   })
 
-  test("a supervisor is admitted to what its own role picks and nothing more, as the garden admits it", async () => {
+  test("a supervisor is admitted to its own tool's actions and nothing more, as the garden admits it", async () => {
     const { g, port, bySupervisor } = planted()
     const builder = g.wear("builder")
-    g.supervise(tendyOf(builder), "watch")
     await builder.call("shelf.peek", {})
     const made = bySupervisor[0]!
     expect(made.caller.kind).toBe("supervisor")
-    const verdicts = ["shelf.peek", "shelf.put"].map((call) => ask(port, made.caller, call))
-    expect(verdicts).toEqual(["shelf.peek", "shelf.put"].map((call) => fromGarden(made.answers[call]!)))
-    expect(verdicts).toEqual(["admitted", { kind: { kind: "denied" }, why: "watch does not pick shelf.put" }])
+    const verdicts = ["watch.seen", "shelf.put"].map((call) => ask(port, made.caller, call))
+    expect(verdicts).toEqual(["watch.seen", "shelf.put"].map((call) => fromGarden(made.answers[call]!)))
+    expect(verdicts).toEqual(["admitted", { kind: { kind: "denied" }, why: "a supervisor of watch calls only watch's own actions, and shelf.put is not one" }])
   })
 
   test("a tool, wearing no role, is admitted to every call, as the garden admits it", async () => {
@@ -211,7 +221,7 @@ describe("reachTendy", () => {
     machine: localMachine(),
     worktree: null,
     state: { kind: "idle" },
-    helping: helping === null ? null : RoleId.spelled(helping),
+    helping: helping === null ? null : ToolId.spelled(helping),
     result: null,
   })
   const roster = fakeRoster([

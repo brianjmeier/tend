@@ -5,7 +5,6 @@ const benchOf = (g: Garden): Bench => ({
   wear: g.wear,
   press: (call, input) => g.press(g.home).call(call, input),
   tendOf: g.tendOf,
-  supervise: g.supervise,
   advance: g.advance,
   acted: g.acted,
   answer: g.answer,
@@ -22,7 +21,6 @@ contract.listeners(fake)
 contract.taughtListeners(fake)
 contract.published(fake)
 contract.supervisors(fake)
-contract.supervisorListeners(fake)
 contract.briefs(fake)
 contract.tendies(fake)
 contract.places(fake)

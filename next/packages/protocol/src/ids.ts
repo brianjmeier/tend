@@ -37,6 +37,10 @@ const passesSegment = (text: string): boolean => passes(text) && !/[A-Z:]/.test(
 
 export const GRAMMAR = "1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit"
 
+export const ONE_WORD = "1 to 128 letters, digits, '_', ':' or '-', starting with a letter or digit, and no '.'"
+
+export const isOneWord = (text: string): boolean => passes(text) && !text.includes(".")
+
 export const idKind = <T extends string>(name: string, grammar: string, check: (text: string) => boolean): IdKind<T> => {
   const parse = (text: string): ParsedId<T> => (check(text) ? { kind: "id", id: text as T } : { kind: "refused", refusal: { kind: name, text, grammar } })
   return {
@@ -74,7 +78,9 @@ export type ActionId = Id<"ActionId">
 export type SettingId = Id<"SettingId">
 export type ModelId = Id<"ModelId">
 export type SkillName = Id<"SkillName">
+export type ToolId = Id<"ToolId">
 
+export const ToolId = idKind<ToolId>("ToolId", ONE_WORD, isOneWord)
 export const ComponentId = common<ComponentId>("ComponentId")
 export const RegionId = common<RegionId>("RegionId")
 export const TendyId = common<TendyId>("TendyId")

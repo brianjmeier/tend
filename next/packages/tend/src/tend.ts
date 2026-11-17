@@ -26,9 +26,9 @@ import { inReach, tendiesNamed, type TendyRef } from "./ports"
 import { within, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
-import { CallName, ListenerId } from "./ids"
+import { CallName, ListenerId, type ToolId } from "./ids"
 import type { Action, Supervisor } from "./declare"
-import type { Allowed, Caller, GatedCall, MadeBy, Picked, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
+import type { Allowed, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
@@ -342,20 +342,20 @@ export const runRuling = async (opening: Opening, named: string, then: (tend: Te
   }
 }
 
-export const hear = async (over: readonly Picked[], gated: GatedCall, supervises: (role: RoleId) => readonly Supervisor[], open: (picked: Picked) => Opening): Promise<Ruled[]> => {
+export const hear = async (over: readonly Over[], gated: GatedCall, supervisors: (tool: ToolId) => readonly Supervisor[], open: (over: Over) => Opening): Promise<Ruled[]> => {
   const rulings = await Promise.all(
-    over.flatMap((picked) =>
-      supervises(picked.role).map(async (supervisor): Promise<Ruled | null> => {
-        const named = `${picked.role}.${supervisor.id}`
-        const on = open(picked)
+    over.flatMap((one) =>
+      supervisors(one.tool).map(async (supervisor): Promise<Ruled | null> => {
+        const named = `${one.tool}.${supervisor.id}`
+        const on = open(one)
         const look = await runWhen(on, named, (tend) => supervisor.when(tend, gated))
         if (look.kind === "nothing") return null
-        if (look.kind === "crashed") return { by: picked.role, ruling: { kind: "refuse", reason: look.words } }
-        return { by: picked.role, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
+        if (look.kind === "crashed") return { by: one.tool, ruling: { kind: "refuse", reason: look.words } }
+        return { by: one.tool, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
       }),
     ),
   )
   return rulings.filter((one): one is Ruled => one !== null)
 }
 
-export const refusedBy = (by: RoleId, call: CallName, reason: string): Answer => refused("denied", `${by} refused ${call}: ${reason}`)
+export const refusedBy = (by: ToolId, call: CallName, reason: string): Answer => refused("denied", `${by} refused ${call}: ${reason}`)

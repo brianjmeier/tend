@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { done, type CheckId, type Checked, type TendyId } from "tend"
 import { fakeAdmit, fakeChecker, fakeIsolate, fakeLookup, fakeMcpTools, fakeRoster, fakeWords, garden } from "tend/testing"
-import { RoleId } from "../../../protocol/src/index"
+import { RoleId, ToolId } from "../../../protocol/src/index"
 import type { MachineId } from "../../../world/src/index"
 import { CallName, ListenerId } from "../ids"
 import type { Caller, GatedCall, RosterEntry } from "../ports"
@@ -23,7 +23,7 @@ const tendy = (id: string): TendyId => id as TendyId
 const caller: Caller = { kind: "tendy", who: { kind: "tendy", tendy: tendy("t-1") }, role: RoleId.spelled("builder"), garden: tendy("t-home") }
 const call = CallName.spelled("hours.now")
 const gated = (check: string): GatedCall => ({ check: check as CheckId, caller, gated: { kind: "tool", call, input: {}, onlyReads: true }, at: "2026-01-05T09:00:00Z", madeBy: { kind: "caller" } })
-const allow: Checked = { kind: "allowed", allowed: [{ reason: "reads only", by: RoleId.spelled("safety"), words: null }] }
+const allow: Checked = { kind: "allowed", allowed: [{ reason: "reads only", by: ToolId.spelled("safety-rules"), words: null }] }
 
 describe("FakeRoster and FakeLookup", () => {
   test("a removed Tendy is ended for its id and name, and the roster lists it no more", () => {

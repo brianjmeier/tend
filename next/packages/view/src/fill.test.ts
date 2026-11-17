@@ -10,6 +10,7 @@ import {
   RoleId,
   starterBoard,
   TendyId,
+  ToolId,
   type GardenBoard,
   type Proposal,
   type Region,
@@ -283,7 +284,7 @@ describe("where a row may move", () => {
   })
 
   test("a helper is nobody's parent and is not moved: no row may grow under it, and its own row offers no role and no place", () => {
-    const helped = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, helping: RoleId.spelled("builder") } : tendy)) }
+    const helped = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, helping: ToolId.spelled("safety-rules") } : tendy)) }
     const all = everyRow(viewOf(filled(helped, HOME), "gardens", "tendies").tendies)
     expect(all.flatMap((row) => row.moves.parents.map((choice) => choice.value))).not.toContain(REED)
     const reed = all.find((row) => row.id === REED)!
