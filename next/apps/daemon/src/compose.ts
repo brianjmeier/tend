@@ -678,7 +678,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
           ...fromHomeOverLink(roster),
           ...servedBoth,
         }
-  const runsOn = (tendy: TendyId): MachineId | null => (roster.known(tendy) ? machine : (farListings.tendies().find((one) => one.id === tendy)?.machine as MachineId | undefined) ?? null)
+  const listedOn = (tendy: TendyId): readonly MachineId[] => [...farListings.roots(), ...farListings.tendies()].filter((one) => one.id === tendy).map((one) => one.machine as MachineId)
+  const runsOn = (tendy: TendyId): readonly MachineId[] => [...(roster.known(tendy) ? [machine] : []), ...listedOn(tendy)]
   const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn), () => started)
 
   const farLife = new AbortController()

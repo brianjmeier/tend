@@ -17,12 +17,12 @@ export const callerOf = (by: Hand): Caller | null => {
   return by.kind === "machine" ? null : { kind: "runtime", hand: by }
 }
 
-export type RunsOn = (tendy: TendyId) => MachineId | null
+export type RunsOn = (tendy: TendyId) => readonly MachineId[]
 
 const unbelieved = (by: Hand, from: MachineId, runsOn: RunsOn): string | null => {
   if (by.kind !== "tendy") return null
-  const on = runsOn(by.tendy)
-  return on === null || on === from ? null : `${from} spoke in the hand of ${by.tendy}, which runs on ${on}: a Tendy's hand is believed only from the machine that hosts it`
+  const others = runsOn(by.tendy).filter((on) => on !== from)
+  return others.length === 0 ? null : `${from} spoke in the hand of ${by.tendy}, which runs on ${others.join(" and ")}: a Tendy's hand is believed only from the machine that hosts it`
 }
 
 const answering = async (handler: Handler, as: Caller, input: Json, signal: AbortSignal): Answered => {

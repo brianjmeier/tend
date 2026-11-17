@@ -92,7 +92,7 @@ describe("what Home serves to the machines it links", () => {
     const pipe = fakePipe()
     const credential = mintLinkCredential({ random: seededRandom(6n) })
     const life = new AbortController()
-    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by.kind === "machine" ? by.machine : null }) }, [], async function* () {}, () => null), { clock, ids: seqIds() }, report, life.signal)
+    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by.kind === "machine" ? by.machine : null }) }, [], async function* () {}, () => []), { clock, ids: seqIds() }, report, life.signal)
     const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).link
     const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).link
     links.add(devbox, pipe)

@@ -59,9 +59,9 @@ const socket: readonly Handler[] = [
   }),
 ]
 
-const nobodyClaims = (): MachineId | null => null
+const nobodyClaims = (): readonly MachineId[] => []
 
-const served = (runsOn: (tendy: TendyId) => MachineId | null) => farServed(procedures, socket, noFrames, runsOn)
+const served = (runsOn: (tendy: TendyId) => readonly MachineId[]) => farServed(procedures, socket, noFrames, runsOn)
 
 const call = (by: Hand, name: string, input: Json) => served(nobodyClaims).call(by, name, input, new AbortController().signal, home)
 
@@ -98,13 +98,15 @@ describe("a procedure forwarded over the link", () => {
     ])
   })
 
-  test("a Tendy's hand is refused when that Tendy is hosted here or listed by a machine other than the sender, in words naming it and where it runs; listed by the sender or by nobody, it is believed", async () => {
+  test("a Tendy's hand is refused when that Tendy is hosted here or listed by any machine other than the sender, in words naming it and where it runs; listed by the sender alone or by nobody, it is believed", async () => {
     ran.length = 0
-    const end = (runsOn: MachineId | null) => served((tendy) => (tendy === BIRCH ? runsOn : null)).call({ kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" }, new AbortController().signal, home)
-    const answers = [await end(devbox), await end("vm" as MachineId), await end(home), await end(null)]
-    expect(answers.map((one) => one.kind)).toEqual(["failed", "failed", "answered", "answered"])
-    expect(answers.slice(0, 2)).toEqual([
+    const vm = "vm" as MachineId
+    const end = (runsOn: readonly MachineId[]) => served((tendy) => (tendy === BIRCH ? runsOn : [])).call({ kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" }, new AbortController().signal, home)
+    const answers = [await end([devbox]), await end([vm]), await end([home, vm]), await end([home]), await end([])]
+    expect(answers.map((one) => one.kind)).toEqual(["failed", "failed", "failed", "answered", "answered"])
+    expect(answers.slice(0, 3)).toEqual([
       { kind: "failed", why: "local spoke in the hand of t-birch, which runs on devbox: a Tendy's hand is believed only from the machine that hosts it" },
+      { kind: "failed", why: "local spoke in the hand of t-birch, which runs on vm: a Tendy's hand is believed only from the machine that hosts it" },
       { kind: "failed", why: "local spoke in the hand of t-birch, which runs on vm: a Tendy's hand is believed only from the machine that hosts it" },
     ])
     expect(ran.map((one) => one.as)).toEqual([{ kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }, { kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }])
