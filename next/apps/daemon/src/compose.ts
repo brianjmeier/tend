@@ -23,7 +23,7 @@ import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } f
 import { byHost, fromHomeOverLink, type Host, type Prepared } from "./machines/forward"
 import { endedRefusal } from "./machines/forwarded"
 import { beside, joined } from "./machines/joined"
-import { FAR_LISTED, listingOf, listings, type FarArchived, type FarArchivedOn, type FarTendy, type KeptByTendy } from "./machines/listings"
+import { FAR_LISTED, listingOf, listings, type FarArchived, type FarArchivedOn, type FarRoot, type FarTendy, type KeptByTendy } from "./machines/listings"
 import { placedOn, type PlacedTendy } from "./machines/placed"
 import { forPeers, route } from "./machines/route"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
@@ -187,7 +187,7 @@ const resultIn = (answer: Answer): TendyResult | null => {
   return read.kind === "decoded" ? read.value : null
 }
 
-const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, result: markOf(one.result) })
+const believedEntry = (one: FarRoot): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, result: markOf(one.result) })
 
 const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, result: markOf(one.result), proposedName: one.proposedName })
 
@@ -332,7 +332,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const farListings = listings({ writer, clock: world.clock, report, touched: changes.touch, stopping: unrouting.signal })
   const notes = placedOn({ writer, report, touched: changes.touch })
   const farLive = (): readonly FarTendy[] => (here.kind === "home" ? farListings.tendies().filter((one) => misplacedWhy(one, notes.of(one.id)) === null) : farListings.tendies())
-  const farEntries = (): readonly RosterEntry[] => farLive().map(believedEntry)
+  const onRosterNotInData = (): readonly FarRoot[] => [...farListings.roots(), ...farLive()]
+  const farEntries = (): readonly RosterEntry[] => onRosterNotInData().map(believedEntry)
   const joinedOf = <T extends { readonly id: TendyId; readonly parent: TendyId | null }>(own: readonly T[], far: readonly T[]): readonly T[] => (here.kind === "home" ? joined(own, far) : beside(own, far))
   const notedOn = (tendy: TendyId, machine: MachineId): PlacedTendy | null => {
     const placed = notes.of(tendy)
@@ -659,9 +660,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.home }
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LISTED]: async () => {
-      const live = roster.data().tendies.filter((one) => one.parent !== null).map((one) => ({ ...one, result: resultIn(roster.resultOf(one.id)) }))
+      const lines = roster.data().tendies.map((one) => ({ ...one, result: resultIn(roster.resultOf(one.id)) }))
+      const { board: _board, ...root } = lines.find((one) => one.id === roster.home)!
+      const live = lines.filter((one) => one.parent !== null)
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived().map(farArchivedOf), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown() })
+      const listing = listingOf({ root, live, archived: roster.archived().map(farArchivedOf), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown() })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }
