@@ -18,6 +18,7 @@ import {
   TendyId,
   thread,
   view,
+  waitingCall,
   whole,
   workState,
   type AnswerOf,
@@ -106,6 +107,7 @@ export const data = struct<Data>({
   pages: list(drawnPage),
   threads: list(thread),
   published: list(published),
+  waiting: list(waitingCall),
 })
 
 export type StreamLine = { readonly sequence: number; readonly data: Data }

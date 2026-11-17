@@ -16,6 +16,7 @@ import {
   type TendyLine,
   type Thread,
   type View,
+  type WaitingCall,
   type WorkState,
 } from "../../protocol/src/index"
 
@@ -38,6 +39,7 @@ export type Data = {
   readonly pages: readonly DrawnPage[]
   readonly threads: readonly Thread[]
   readonly published: readonly Published[]
+  readonly waiting: readonly WaitingCall[]
 }
 
 export const homeOf = (data: Data): Tendy | null => data.tendies.find((tendy) => tendy.parent === null) ?? null

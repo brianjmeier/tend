@@ -12,6 +12,7 @@ import {
   roleInfo,
   thread,
   view,
+  waitingCall,
   whole,
   workState,
   type Decoder,
@@ -57,6 +58,7 @@ export const dataContract = (name: string, make: () => Data): void => {
       expect(repeated(data.threads.map((each) => each.id))).toEqual([])
       expect(repeated(data.published.map((one) => one.name))).toEqual([])
       expect(repeated(data.drawn.map((drawn) => `${drawn.by} ${drawn.region}`))).toEqual([])
+      expect(repeated(data.waiting.map((one) => one.id))).toEqual([])
     })
 
     test("every record is what the wire carries", () => {
@@ -68,6 +70,11 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.pages.forEach((page) => expectDecodes(pageFormat, page.format))
       data.threads.forEach((each) => expectDecodes(thread, each))
       data.published.forEach((one) => expectDecodes(published, one))
+      data.waiting.forEach((one) => expectDecodes(waitingCall, one))
+    })
+
+    test("a call that waits names its id, procedure, what it is about, machine, since when, hand and why it was refused, and never what it carries", () => {
+      data.waiting.forEach((one) => expect(Object.keys(one).sort()).toEqual(["about", "at", "hand", "id", "machine", "procedure", "refused"]))
     })
 
     test("every Tendy wears a role held and has a parent held", () => {
