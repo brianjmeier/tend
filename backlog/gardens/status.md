@@ -126,8 +126,9 @@ Being built now, in this order (one interface between machines):
 
 1. Mail as a call like the rest, in four parts: the runtime's door
    (built), each machine names its root to the other (built), mail
-   itself together with changes that wait for the link, one leftover
-   kind of caller deleted.
+   itself with the list of calls that wait for the link (next), one
+   leftover kind of caller deleted, then every change waits and you
+   see what is waiting.
 2. Lists and data joined both ways, and the app working against
    either daemon. One root across machines is settled here.
 3. Settings read up the gardens across the link.
@@ -1236,8 +1237,9 @@ part built, `[ ]` is not started.
         (built); settings where the Tendy runs (built); each shows
         what the other keeps (built); the flip (built); mail as a call
         in four parts: the runtime's door (built), each names its
-        root to the other (built), mail with changes that wait, one
-        leftover kind of caller deleted;
+        root to the other (built), mail with the list of calls that
+        wait, one leftover kind of caller deleted, every change
+        waits;
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link

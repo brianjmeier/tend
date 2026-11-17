@@ -719,18 +719,24 @@ pages, threads) is the shape a peer reads.
     sends it when the link is back; `mail.collect` and Home's
     courier go.
     Since item 10 was ruled, keeping is the router's and not mail's:
-    one list per daemon of the changes it could not carry, each with
-    its procedure, input, hand and the time it was made, sent in
-    order when the link is back. Mail is then one change among them
-    and has no outbox of its own. Leaned, to settle in the brief: a
-    procedure declares whether it reads or changes; the caller is
-    answered that the change waits, and for which machine; a kept
-    change carries a key so one sent twice is applied once; one that
-    is refused when it lands late is told to whoever made it (the
-    person as a line in the app, a Tendy by mail from Tend); the
-    person sees what is waiting and can drop it.
+    one list per daemon of the calls its link could not carry, each
+    with its procedure, input, hand, machine and the time it was
+    made, asked again in order through the same routed handler when
+    the link connects, when the daemon starts and on a timer. Each
+    entry of the table declares what a link that gives no answer
+    means: refused, or kept with the answer the caller gets
+    meanwhile. In this slice `mail.deliver` alone is kept; mail has
+    no outbox of its own. A kept call refused when it is asked again
+    is told to whoever made it. A kept call must be safe to deliver
+    twice, which mail is by its key.
   - 2.4.4 The hand kind `machine` is deleted from the protocol, the
     view and the app.
+  - 2.4.5 Every procedure that changes something is kept while the
+    link is down (item 10). To settle in its brief: which entries
+    change something and what each answers while it waits; a key of
+    the router's own so one sent twice is applied once; the person
+    sees what waits, with when it was made, and can drop it; what a
+    change refused late tells the person.
 
 **Order.** (1) Each procedure declares what it addresses, the hand
 crosses, and one router forwards: the fourteen verbs collapse into
