@@ -1293,7 +1293,7 @@ const farStandIn = (): Reached => {
   const pipe = fakePipe()
   pipe.shell(DEVBOX, (script) => {
     const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
-    if (handed !== null) void serveLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? { live: [], archived: [] } : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
+    if (handed !== null) void serveLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? { live: [], archived: [], settings: [] } : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
     return DONE_OUTPUT
   })
   return { aliases, life, reach: (alias) => { aliases.push(alias); return pipe } }
@@ -1502,7 +1502,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(pair.reports).toEqual([])
   })
 
-  test("words, the transcript, state and hosting run on devbox through Home, in the person's hand; a garden's settings are kept at Home, and devbox's own socket lists them from Home", async () => {
+  test("words, the transcript, state and hosting run on devbox through Home, in the person's hand; a garden's settings written through Home are kept on devbox, and both sockets list them from there", async () => {
     const pair = await linkedPair()
     const home = await homeOf(pair.home)
     const far = await startOn(pair.home, home, "devbox")
@@ -1516,7 +1516,9 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const throughHome = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: far })).body)
     const onDevbox = listedOf((await rpc(pair.far(), "tendies.settings", pair.far().app, { tendy: far })).body)
     const atHome = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: home })).body).find(([id]) => id === "gate.safety")
+    const kept = [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", far])))
     await pair.stop()
+    expect(kept).toEqual([false, true])
     expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox" }, { kind: "agent", words: "heard you on devbox" }]])
     expect([(state.body as { kind: string }).kind, (hosting.body as { role: string }).role, kindOfBody(written.body)]).toEqual(["idle", "builder", "done"])
     expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true]], [["gate.safety", "yolo", true]], ["gate.safety", "reviewing", false]])
@@ -1673,13 +1675,14 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     expect([(onDevbox.body as { supervised: boolean }).supervised, onDevbox.body]).toEqual([true, atHome.body])
   })
 
-  test("a setting written on devbox for a Tendy on devbox lands in Home's store", async () => {
+  test("a setting written on devbox for a Tendy on devbox lands in devbox's store and not Home's, and Home lists it from devbox", async () => {
     const pair = await linkedPair()
     const { far } = await homeAndFar(pair)
     const written = await rpc(pair.far(), "settings.write", pair.far().app, { tendy: far, id: "gate.safety", path: [], value: "yolo" })
     const atHome = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: far })).body)
+    const kept = [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", far])))
     await pair.stop()
-    expect([kindOfBody(written.body), atHome]).toEqual(["done", [["gate.safety", "yolo", true]]])
+    expect([kindOfBody(written.body), atHome, kept]).toEqual(["done", [["gate.safety", "yolo", true]], [false, true]])
   })
 
   test("with Home's daemon gone, devbox still lists Home's Tendies, and words to one are refused in the machine's words naming Home and the procedure", async () => {
@@ -1953,7 +1956,7 @@ describe("a far Tendy's calls run at Home", () => {
     const middle = await startedAs(lead, "devbox")
     await startedAs(middle, "devbox")
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "post.colour", path: [], value: "blue" })
-    const read = await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 1), { call: "post.colour", input: {} })
+    const read = await until(() => rpc(pair.far(), "tools.call", tendyToken(pair.far(), 1), { call: "post.colour", input: {} }), (seen) => JSON.stringify(seen.body).includes("blue"))
     await pair.stop()
     expect(read.body).toEqual({ kind: "done", done: { colour: "blue" } })
   })
@@ -1968,13 +1971,13 @@ describe("a far Tendy's calls run at Home", () => {
     const before = await rpc(pair.far(), "tools.call", token, { call: "post.colour", input: {} })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "post.colour", path: [], value: "blue" })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
-    const after = await rpc(pair.far(), "tools.call", token, { call: "post.colour", input: {} })
+    const after = await until(() => rpc(pair.far(), "tools.call", token, { call: "post.colour", input: {} }), (seen) => JSON.stringify(seen.body).includes("blue"))
     const command = await rpc(pair.far(), "gate.judge", token, COMMAND)
     await pair.stop()
     expect([before.body, after.body, command.body]).toEqual([{ kind: "done", done: { colour: "grey" } }, { kind: "done", done: { colour: "blue" } }, { kind: "allow" }])
   })
 
-  test("yolo chosen through Home on a Builder's own garden on devbox lets the command of a Builder in it run unjudged; set back, it is judged again; Home keeps the choice and devbox's state holds no settings for that garden", async () => {
+  test("yolo chosen through Home on a Builder's own garden on devbox lets the command of a Builder in it run unjudged; set back, it is judged again; devbox keeps the choice, Home's gate reads it from devbox's listing, and Home's state holds no settings for that garden", async () => {
     const pair = await linkedPair()
     const { far } = await farBuilder(pair)
     const inner = await startOn(pair.home, far, "devbox")
@@ -1983,17 +1986,17 @@ describe("a far Tendy's calls run at Home", () => {
     const name = await nameOn(pair.home, inner)
     const before = (await rpc(pair.far(), "gate.judge", token, COMMAND)).body as { kind: string; reason: string }
     const written = await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: "yolo" })
-    const yolo = await rpc(pair.far(), "gate.judge", token, { ...COMMAND, input: { command: "ls" }, subject: "ls" })
+    const yolo = await until(() => rpc(pair.far(), "gate.judge", token, { ...COMMAND, input: { command: "ls" }, subject: "ls" }), (seen) => (seen.body as { kind: string }).kind === "allow")
     const parts = [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", far])))
     const cleared = await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: null })
-    const after = (await rpc(pair.far(), "gate.judge", token, { ...COMMAND, input: { command: "pwd" }, subject: "pwd" })).body as { kind: string; reason: string }
+    const after = (await until(() => rpc(pair.far(), "gate.judge", token, { ...COMMAND, input: { command: "pwd" }, subject: "pwd" }), (seen) => (seen.body as { kind: string }).kind === "refuse")).body as { kind: string; reason: string }
     await pair.stop()
     expect([before.kind, before.reason.startsWith(`no supervisor is picked over ${name}`), written.body, yolo.body]).toEqual(["refuse", true, { kind: "done", done: { written: "gate.safety" } }, { kind: "allow" }])
-    expect([parts, cleared.body, after.kind, after.reason.startsWith(`no supervisor is picked over ${name}`)]).toEqual([[true, false], { kind: "done", done: { cleared: "gate.safety" } }, "refuse", true])
+    expect([parts, cleared.body, after.kind, after.reason.startsWith(`no supervisor is picked over ${name}`)]).toEqual([[false, true], { kind: "done", done: { cleared: "gate.safety" } }, "refuse", true])
     expect(pair.reports).toEqual([])
   })
 
-  test("a tool's setting chosen two gardens up at Home is what a Poster on devbox reads, and one chosen through Home on the garden it stands in, a Poster's on devbox, wins; Home lists both and where they come from, with devbox's link cut too", async () => {
+  test("a tool's setting chosen two gardens up at Home is what a Poster on devbox reads, and one chosen through Home on the garden it stands in, a Poster's on devbox, wins; Home lists both and where they come from", async () => {
     const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const home = await homeOf(pair.home)
     const startedAs = async (parent: TendyId, machine: string): Promise<TendyId> => {
@@ -2008,34 +2011,103 @@ describe("a far Tendy's calls run at Home", () => {
     const token = tendyToken(pair.far(), 1)
     const colour = async (): Promise<Json> => (await rpc(pair.far(), "tools.call", token, { call: "post.colour", input: {} })).body
     const listing = async (): Promise<Json> => ((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: middle })).body as unknown as readonly ListedSetting[]).filter((one) => one.setting.id === "post.colour").map((one) => [one.setting.value, one.chosen, one.from] as unknown as Json)
+    const both = async (): Promise<Json> => [await colour(), await listing()]
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "post.colour", path: [], value: "blue" })
-    const inherited = [await colour(), await listing()]
+    const inherited = await until(both, (seen) => JSON.stringify(seen).includes('"colour":"blue"'))
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: middle, id: "post.colour", path: [], value: "grey" })
-    const own = [await colour(), await listing()]
-    await pair.stopFar()
-    await until(async () => (await rpc(pair.home, "machines.links", pair.home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
-    const cut = await listing()
-    await pair.home.stop()
+    const own = await until(both, (seen) => JSON.stringify(seen).includes('"colour":"grey"'))
+    await pair.stop()
     expect(inherited).toEqual([{ kind: "done", done: { colour: "blue" } }, [["blue", false, { kind: "chosen", at: lead }]]])
     expect(own).toEqual([{ kind: "done", done: { colour: "grey" } }, [["grey", true, { kind: "chosen", at: middle }]]])
-    expect(cut).toEqual([["grey", true, { kind: "chosen", at: middle }]])
   })
 
-  test("ended through Home, a Builder on devbox leaves no settings at Home for its garden, and restored it starts from the gardens above it", async () => {
+  const posterPair = async () => {
+    const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const home = await homeOf(pair.home)
+    const poster = startedBy((await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "poster", parent: home, brief: "", machine: "devbox" })).body as unknown as Answer)!
+    await listedOn(pair.home, poster)
+    return { pair, home, poster, token: tendyToken(pair.far(), 0) }
+  }
+
+  const colourIn = async (daemon: Daemon, tendy: TendyId): Promise<Json> =>
+    ((await rpc(daemon, "tendies.settings", daemon.app, { tendy })).body as unknown as readonly ListedSetting[]).filter((one) => one.setting.id === "post.colour").map((one) => [one.setting.value, one.chosen, one.from] as unknown as Json)
+
+  const blue = (seen: unknown): boolean => JSON.stringify(seen).includes("blue")
+
+  const keptListing = async (daemon: Daemon, of: string): Promise<Json> => {
+    const index = JSON.parse(await readFile(join(daemon.under, "state/state.json"), "utf8")) as { readonly parts: Readonly<Record<string, string>> }
+    const file = index.parts[partKey(["machines", "listed", of])]
+    return file === undefined ? null : (JSON.parse(await readFile(join(daemon.under, `state/parts/${file}.json`), "utf8")) as Json)
+  }
+
+  const valuesIn = (listing: Json, garden: TendyId): Json => ((listing as unknown as { readonly settings: readonly { readonly garden: string; readonly values: Json }[] } | null)?.settings.find((one) => one.garden === garden)?.values ?? null)
+
+  const cutFrom = async (daemon: Daemon): Promise<void> => {
+    await until(async () => (await rpc(daemon, "machines.links", daemon.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
+  }
+
+  test("a setting chosen in Home's settings is read for a Tendy on devbox through devbox's own socket, naming Home's garden as where it came from; what devbox keeps of Home's listing holds nothing chosen for all of Home", async () => {
+    const { pair, home, poster } = await posterPair()
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "post.colour", path: [], value: "blue" })
+    const onDevbox = await until(() => colourIn(pair.far(), poster), blue)
+    const keptOnDevbox = JSON.stringify(valuesIn(await keptListing(pair.far(), "local"), home))
+    await pair.stop()
+    expect(onDevbox).toEqual([["blue", false, { kind: "chosen", at: home }]])
+    expect([keptOnDevbox.includes("post.colour"), keptOnDevbox.includes("machines.linked"), keptOnDevbox.includes("devbox-host")]).toEqual([true, false, false])
+  })
+
+  test("a setting written from Home's socket for a Tendy on devbox lands in devbox's document and not Home's, and Home's runtime then reads it for the tool call of a Tendy in that garden", async () => {
+    const { pair, poster } = await posterPair()
+    const inner = startedBy((await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "poster", parent: poster, brief: "", machine: "devbox" })).body as unknown as Answer)!
+    await listedOn(pair.home, inner)
+    const token = tendyToken(pair.far(), 1)
+    const before = await rpc(pair.far(), "tools.call", token, { call: "post.colour", input: {} })
+    const written = await rpc(pair.home, "settings.write", pair.home.app, { tendy: poster, id: "post.colour", path: [], value: "blue" })
+    const kept = [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", poster])))
+    const after = await until(() => rpc(pair.far(), "tools.call", token, { call: "post.colour", input: {} }), (seen) => blue(seen.body))
+    await pair.stop()
+    expect([before.body, kindOfBody(written.body), kept, after.body]).toEqual([{ kind: "done", done: { colour: "grey" } }, "done", [false, true], { kind: "done", done: { colour: "blue" } }])
+  })
+
+  test("with the link cut, Home keeps what it last read of a garden on devbox", async () => {
+    const { pair, poster } = await posterPair()
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: poster, id: "post.colour", path: [], value: "blue" })
+    const colour = async (): Promise<Json> => valuesIn(await keptListing(pair.home, "devbox"), poster)
+    const linked = await until(colour, blue)
+    await pair.stopFar()
+    await cutFrom(pair.home)
+    const cut = await colour()
+    await pair.home.stop()
+    expect(linked).toEqual(cut)
+    expect(JSON.stringify(cut)).toContain(JSON.stringify({ id: "post.colour", value: "blue", from: { kind: "chosen", at: poster } }))
+  })
+
+  test("with the link cut, devbox answers for its Tendy what it last read of Home's garden above it", async () => {
+    const { pair, home, poster } = await posterPair()
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "post.colour", path: [], value: "blue" })
+    const linked = await until(() => colourIn(pair.far(), poster), blue)
+    await pair.home.stop()
+    const cut = await colourIn(pair.far(), poster)
+    await pair.stopFar()
+    expect([linked, cut]).toEqual([[["blue", false, { kind: "chosen", at: home }]], [["blue", false, { kind: "chosen", at: home }]]])
+  })
+
+  test("ended through Home, a Builder on devbox leaves no settings for its garden on devbox, where they were kept, and none at Home, and restored it starts from the gardens above it", async () => {
     const pair = await linkedPair()
     const { far } = await farBuilder(pair)
     const name = await nameOn(pair.home, far)
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: "yolo" })
-    const kept = (await partsOf(pair.home)).includes(partKey(["settings", "gardens", far]))
+    const heldBy = async (): Promise<readonly boolean[]> => [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", far])))
+    const kept = await heldBy()
     const ended = await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
-    const left = (await partsOf(pair.home)).includes(partKey(["settings", "gardens", far]))
+    const left = await heldBy()
     await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === far))
     const whileEnded = await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: "yolo" })
     const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: far })
     await listedOn(pair.home, far)
     const listed = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: far })).body)
     await pair.stop()
-    expect([kept, kindOfBody(ended.body), left, kindOfBody(restored.body), listed]).toEqual([true, "done", false, "done", [["gate.safety", "reviewing", false]]])
+    expect([kept, kindOfBody(ended.body), left, kindOfBody(restored.body), listed]).toEqual([[false, true], "done", [false, false], "done", [["gate.safety", "reviewing", false]]])
     expect([kindOfBody(whileEnded.body), whyOfBody(whileEnded.body)]).toEqual(["refused gone", `${name} has ended on devbox`])
     expect(pair.reports).toEqual([])
   })

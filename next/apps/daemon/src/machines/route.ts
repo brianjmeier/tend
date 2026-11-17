@@ -7,8 +7,6 @@ import type { Host } from "./forward"
 import { endedRefusal, forwarded, readOf, refusedAs, type Sent } from "./forwarded"
 
 export const ANSWERED_AT_HOME: readonly ProcedureName[] = [
-  "settings.write",
-  "tendies.settings",
   "boards.page",
   "boards.propose",
   "boards.drop",
