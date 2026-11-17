@@ -189,7 +189,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly kind: "here"; readonly helping: ToolId | null } | { readonly kind: "home"; readonly place: Place }
+type Asked = { readonly kind: "here"; readonly helping: ToolId | null; readonly beside: boolean } | { readonly kind: "home"; readonly place: Place }
 
 type Restoring = { readonly kind: "here" } | { readonly kind: "home"; readonly place: Place }
 
@@ -485,8 +485,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const parentRefusal = (id: TendyId, asked: Asked): Refusal | null => {
     const own = find(id)
     if (own === null && asked.kind === "home") return null
+    const stands = asked.kind === "here" && (asked.helping !== null || asked.beside)
+    const only = `on ${machine} only a Tendy that stands under it starts one beside itself, or a supervisor's helper starts`
     const far = own === null ? elsewhere().find((one) => one.id === id) : undefined
-    if (far !== undefined) return asked.kind === "here" && asked.helping !== null ? null : refusal("denied", `${far.name} runs on ${far.machine}, so a Tendy under it starts on ${far.machine}: only a supervisor's helper starts on ${machine} under it`)
+    if (far !== undefined) return stands ? null : refusal("denied", `${far.name} runs on ${far.machine}, so a Tendy under it starts on ${far.machine}: ${only}`)
+    const underPeer = own === null && alive().some((one) => one.parent === id)
+    if (underPeer) return stands ? null : refusal("denied", `${id} is hosted on another machine, so a Tendy under it starts there: ${only}`)
     const parent = live(id)
     if (!isLive(parent)) return parent.refusal
     if (parent.helping !== null) return refusal("denied", `${parent.name} is a helper of ${parent.helping}, and a helper has no Tendies under it: start it in another garden`)
@@ -599,7 +603,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
-  const start = (start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer> => started(start, by, { kind: "here", helping })
+  const start = (start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer> =>
+    started(start, by, { kind: "here", helping, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
 
   const startFromHome = (start: TendyStart, by: Hand, place: Place): Promise<Answer> => started(start, by, { kind: "home", place })
 

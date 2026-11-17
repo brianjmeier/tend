@@ -333,7 +333,7 @@ describe("the roster", () => {
     const started = startedTendy(await b.roster.startFromHome({ name: null, role: BUILDER, parent: away, brief: "", machine: devbox }, PERSON, { kind: "folder" }))
     const checked = await b.roster.start({ name: null, role: BUILDER, parent: away, brief: "", machine: devbox }, PERSON, null)
     const line = b.roster.lines().find((one) => one.id === started)!
-    expect([line.parent, line.machine, kindOf(checked)]).toEqual([away, devbox, "unknown"])
+    expect([line.parent, line.machine, kindOf(checked)]).toEqual([away, devbox, "denied"])
     await b.stop()
   })
 
@@ -2734,9 +2734,37 @@ describe("a Tendy under one on another machine", () => {
       await b.roster.start({ name: null, role: BUILDER, parent: SORREL.id, brief: "", machine: "local" }, PERSON, null),
       await b.roster.start({ name: null, role: BUILDER, parent: SORREL.id, brief: "", machine: "local" }, { kind: "tendy", tendy: lead }, null),
     ]
-    const words = "Sorrel runs on devbox, so a Tendy under it starts on devbox: only a supervisor's helper starts on local under it"
+    const words = "Sorrel runs on devbox, so a Tendy under it starts on devbox: on local only a Tendy that stands under it starts one beside itself, or a supervisor's helper starts"
     expect([answers.map(refusalOf), b.ran.all().map((run) => run.tendy), b.roster.lines().map((one) => one.id)]).toEqual([[["denied", words], ["denied", words]], [lead], [b.roster.home, lead]])
     await b.stop()
+  })
+
+  test("under a Tendy this daemon does not list but one of its own stands under, that one starts another beside itself and a supervisor's helper starts beside it; the person and a Tendy that stands elsewhere are refused in words naming the machine", async () => {
+    const b = await bench(fakeWorld(FAKE_START), onDevbox({ ...OPEN, registry: helpedBySafety(REGISTRY) }))
+    const farRoot = TendyId.spelled("t-on-home")
+    const lead = startedTendy(await startHere(b, farRoot, PERSON))
+    const inside = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: DEVBOX }, { kind: "tendy", tendy: lead }, null))
+    const helper = startedTendy(await b.roster.start({ name: null, role: REVIEWER, parent: farRoot, brief: "review it", machine: DEVBOX }, { kind: "tend" }, SAFETY))
+    const beside = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: farRoot, brief: "", machine: DEVBOX }, { kind: "tendy", tendy: lead }, null))
+    const refused = [
+      await b.roster.start({ name: null, role: BUILDER, parent: farRoot, brief: "", machine: DEVBOX }, PERSON, null),
+      await b.roster.start({ name: null, role: BUILDER, parent: farRoot, brief: "", machine: DEVBOX }, { kind: "tendy", tendy: inside }, null),
+    ]
+    const elsewhere = await b.roster.start({ name: null, role: REVIEWER, parent: TendyId.spelled("t-nowhere"), brief: "review it", machine: DEVBOX }, { kind: "tend" }, SAFETY)
+    const entries = b.roster.roster().entries
+    await b.stop()
+    const words = "t-on-home is hosted on another machine, so a Tendy under it starts there: on devbox only a Tendy that stands under it starts one beside itself, or a supervisor's helper starts"
+    expect([entries.find((one) => one.id === helper)!.parent, entries.find((one) => one.id === helper)!.helping, entries.find((one) => one.id === beside)!.parent, entries.find((one) => one.id === beside)!.machine]).toEqual([farRoot, SAFETY, farRoot, DEVBOX])
+    expect([refused.map(refusalOf), kindOf(elsewhere)]).toEqual([[["denied", words], ["denied", words]], "unknown"])
+  })
+
+  test("a Tendy that stands under a Tendy the peer lists starts one beside itself here, under that Tendy", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [SORREL] })
+    const lead = startedTendy(await b.roster.startFromHome({ name: null, role: BUILDER, parent: SORREL.id, brief: FAR_BRIEF, machine: "local" }, PERSON, { kind: "folder" }))
+    const beside = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: SORREL.id, brief: "", machine: "local" }, { kind: "tendy", tendy: lead }, null))
+    const entry = b.roster.roster().entries.find((one) => one.id === beside)!
+    await b.stop()
+    expect([entry.parent, entry.machine, entry.helping]).toEqual([SORREL.id, "local" as MachineId, null])
   })
 
   test("a start from Home under one of this daemon's own Tendies is checked here: under a live one it starts, under one that ended or a helper it is refused in today's words", async () => {
