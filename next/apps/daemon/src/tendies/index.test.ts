@@ -2814,6 +2814,41 @@ describe("a Tendy under one on another machine", () => {
   })
 })
 
+describe("a garden that runs through the other machine", () => {
+  const DEVBOX = "devbox" as MachineId
+  const farEntry = (id: string, name: string, parent: TendyId): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent, machine: DEVBOX, worktree: null, state: { kind: "idle" }, helping: null, result: null })
+  const startUnder = async (b: Bench, parent: TendyId): Promise<TendyId> => startedTendy(await b.roster.startFromHome({ name: null, role: BUILDER, parent, brief: "stock the shelf", machine: "local" }, PERSON, { kind: "folder" }))
+  const wordsFor = (who: string): string => `${who} may be ended by the person or by a Tendy whose garden it stands inside`
+
+  test("a Tendy here ends one here that stands under a Tendy the peer lists inside its garden; one beside it is refused in today's words", async () => {
+    const far: RosterEntry[] = []
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: far })
+    const lead = await builderUnder(b, b.roster.home)
+    const other = await builderUnder(b, b.roster.home)
+    const between = farEntry("t-between", "Sorrel", lead)
+    far.push(between)
+    const below = await startUnder(b, between.id)
+    const name = nameIn(b, below)
+    const byOther = await b.roster.end(below, { kind: "tendy", tendy: other }, "done")
+    const byLead = await b.roster.end(below, { kind: "tendy", tendy: lead }, "done")
+    await b.stop()
+    expect([refusalOf(byOther), byLead]).toEqual([["denied", wordsFor(name)], { kind: "done", done: { ended: below } as never }])
+  })
+
+  test("a Tendy the peer lists ends one here whose garden chain runs through another the peer lists; one the peer lists beside it is refused in today's words", async () => {
+    const above = farEntry("t-above", "Alder", TendyId.spelled("t-far-home"))
+    const between = farEntry("t-between", "Sorrel", above.id)
+    const aside = farEntry("t-aside", "Birch", TendyId.spelled("t-far-home"))
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [above, between, aside] })
+    const below = await startUnder(b, between.id)
+    const name = nameIn(b, below)
+    const byAside = await b.roster.end(below, { kind: "tendy", tendy: aside.id }, "done")
+    const byAbove = await b.roster.end(below, { kind: "tendy", tendy: above.id }, "done")
+    await b.stop()
+    expect([refusalOf(byAside), byAbove]).toEqual([["denied", wordsFor(name)], { kind: "done", done: { ended: below } as never }])
+  })
+})
+
 describe("a result a Tendy leaves is kept with it", () => {
   const atNow = (fake: FakeWorld): string => new Date(fake.clock.now()).toISOString()
   const markOf = (b: Bench, tendy: TendyId): Json => [b.roster.roster().entries.find((one) => one.id === tendy)?.result ?? null, b.roster.lines().find((one) => one.id === tendy)?.result ?? null] as unknown as Json

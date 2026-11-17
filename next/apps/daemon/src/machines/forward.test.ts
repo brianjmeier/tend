@@ -112,7 +112,7 @@ const bench = async (setup: Setup = AS_IS): Promise<Bench> => {
       return setup.refusing.includes(FAR_FORGET) ? refused("invalid", "devbox refuses the forget") : done("forgotten", tendy)
     },
   }
-  const served = farServed(fromHomeOverLink(fromHome), verbsHeard(devbox, heard, setup.refusing), async function* () {})
+  const served = farServed(fromHomeOverLink(fromHome), verbsHeard(devbox, heard, setup.refusing), async function* () {}, () => null)
   const overheard: typeof served = {
     ...served,
     call: async (by, name, input, signal, from) => {
@@ -317,7 +317,7 @@ describe("what a machine serves of its Tendies over its link", () => {
       end: async () => done("ended", devbox),
       restoreFromHome: async () => done("restored", devbox),
       forget: async () => done("forgotten", devbox),
-    }), verbsHeard(devbox, heard, []), async function* () {})
+    }), verbsHeard(devbox, heard, []), async function* () {}, () => null)
     const sent = [{ start: START, by: PERSON }, { start: START, place: { kind: "worktree", remote: "" }, by: PERSON }, { start: START, place: { kind: "elsewhere" }, by: PERSON }, { start: START, place: { kind: "folder" } }, { start: START, place: { kind: "folder" }, by: { kind: "role" } }]
     const answers = await Promise.all(sent.map((input) => served.call({ kind: "person" }, FAR_START, input as unknown as Json, new AbortController().signal, home)))
     expect([answers.map((answer) => answer.kind === "failed" && answer.why.startsWith(`${FAR_START} was sent something it does not read`)), heard]).toEqual([[true, true, true, true, true], []])
@@ -325,7 +325,7 @@ describe("what a machine serves of its Tendies over its link", () => {
 
   test("what the far side's socket does not serve, here a garden's settings, is refused over the link, and no verb hears it", async () => {
     const heard: Heard[] = []
-    const served = farServed(fromHomeOverLink({ startFromHome: async () => done("started", devbox), end: async () => done("ended", devbox), restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), verbsHeard(devbox, heard, []), async function* () {})
+    const served = farServed(fromHomeOverLink({ startFromHome: async () => done("started", devbox), end: async () => done("ended", devbox), restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), verbsHeard(devbox, heard, []), async function* () {}, () => null)
     const answers = await Promise.all([
       served.call({ kind: "person" }, "tendies.settings", { tendy: FAR } as unknown as Json, new AbortController().signal, home),
       served.call({ kind: "person" }, "settings.write", { tendy: FAR, id: "gate.safety", path: [], value: "yolo" } as unknown as Json, new AbortController().signal, home),
@@ -334,7 +334,7 @@ describe("what a machine serves of its Tendies over its link", () => {
   })
 
   test("an input a verb does not read is refused naming the verb", async () => {
-    const served = farServed(fromHomeOverLink({ startFromHome: async () => done("started", devbox), end: async () => done("ended", devbox), restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), verbsHeard(devbox, [], []), async function* () {})
+    const served = farServed(fromHomeOverLink({ startFromHome: async () => done("started", devbox), end: async () => done("ended", devbox), restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), verbsHeard(devbox, [], []), async function* () {}, () => null)
     const answer = await served.call({ kind: "person" }, "tendies.say", { tendy: 3 }, new AbortController().signal, home)
     expect(answer.kind === "failed" ? answer.why.startsWith("tendies.say was sent something it does not read") : answer).toBe(true)
   })
@@ -365,56 +365,41 @@ describe("a Tendy's own start and end, for a Tendy on another machine", () => {
     b.life.abort()
   })
 
-  test("an end from a tool goes to devbox as the Tendy, the why and the hand that ends it, and devbox ends it in that hand", async () => {
-    const b = await bench()
-    await settle()
-    const answer = await b.router.endAway(devbox, NEAR, STARTER, "the shelf is stocked", signal())
-    expect([answer, b.heard.map((one) => [one.on, one.verb, one.sent]), b.kept]).toEqual([
-      done("ended", `${NEAR}: the shelf is stocked`),
-      [[devbox, FAR_END, { tendy: NEAR, why: "the shelf is stocked", by: STARTER }]],
-      [{ verb: FAR_END, by: STARTER }],
-    ])
-    b.life.abort()
-  })
-
-  test("a link that is down answers the machine refusal for the start and the end, naming devbox and each procedure", async () => {
+  test("a link that is down answers the machine refusal for the start, naming devbox and the procedure", async () => {
     const b = await bench()
     b.pipe.cut(devbox)
     b.pipe.refuse(devbox, { kind: "unreachable" })
     await settle()
     const started = await b.router.startAway(devbox, START, STARTER, signal())
-    const ended = await b.router.endAway(devbox, NEAR, STARTER, "done", signal())
-    expect([started.kind === "refused" ? started.refusal.kind : started, whyOf(started), whyOf(ended), b.kept]).toEqual([
+    expect([started.kind === "refused" ? started.refusal.kind : started, whyOf(started), b.kept]).toEqual([
       { kind: "machine", fault: { id: devbox, procedure: FAR_START, reason: { kind: "unreachable" }, waited: 0 } },
       `the link to devbox is down, so ${FAR_START} got no answer`,
-      `the link to devbox is down, so ${FAR_END} got no answer`,
       [],
     ])
     b.life.abort()
   })
 
-  test("a machine signed out answers so for the start and the end", async () => {
+  test("a machine signed out answers so for the start", async () => {
     const b = await bench({ ...AS_IS, before: (pipe) => pipe.refuse(devbox, { kind: "signed-out" }) })
     await settle()
-    const answers = [await b.router.startAway(devbox, START, STARTER, signal()), await b.router.endAway(devbox, NEAR, STARTER, "done", signal())]
-    expect(answers.map(whyOf)).toEqual([`devbox is signed out, so ${FAR_START} did not reach it; sign in to devbox again`, `devbox is signed out, so ${FAR_END} did not reach it; sign in to devbox again`])
+    const answers = [await b.router.startAway(devbox, START, STARTER, signal())]
+    expect(answers.map(whyOf)).toEqual([`devbox is signed out, so ${FAR_START} did not reach it; sign in to devbox again`])
     b.life.abort()
   })
 
   test("an answer Home cannot read is refused naming devbox and the procedure", async () => {
     const b = await bench({ ...AS_IS, unreadable: true })
     await settle()
-    const answers = [await b.router.startAway(devbox, START, STARTER, signal()), await b.router.endAway(devbox, NEAR, STARTER, "done", signal())]
+    const answers = [await b.router.startAway(devbox, START, STARTER, signal())]
     expect(answers.map((answer) => [answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, whyOf(answer).split(":")[0]])).toEqual([
       ["invalid", `devbox answered ${FAR_START} with something this machine does not read`],
-      ["invalid", `devbox answered ${FAR_END} with something this machine does not read`],
     ])
     b.life.abort()
   })
 
   test("an end sent with no hand, no why or a hand that is not one is refused, and nothing ends", async () => {
     const ended: Hand[] = []
-    const served = farServed(fromHomeOverLink({ startFromHome: async () => done("started", devbox), end: async (_tendy, by) => { ended.push(by); return done("ended", devbox) }, restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), verbsHeard(devbox, [], []), async function* () {})
+    const served = farServed(fromHomeOverLink({ startFromHome: async () => done("started", devbox), end: async (_tendy, by) => { ended.push(by); return done("ended", devbox) }, restoreFromHome: async () => done("restored", devbox), forget: async () => done("forgotten", devbox) }), verbsHeard(devbox, [], []), async function* () {}, () => null)
     const sent = [{ tendy: NEAR, why: "done" }, { tendy: NEAR, by: STARTER }, { tendy: NEAR, why: "done", by: { kind: "role", role: "reviewer" } }]
     const answers = await Promise.all(sent.map((input) => served.call(PERSON, FAR_END, input as unknown as Json, signal(), home)))
     expect([answers.map((answer) => answer.kind === "failed" && answer.why.startsWith(`${FAR_END} was sent something it does not read`)), ended]).toEqual([[true, true, true], []])
@@ -426,7 +411,7 @@ const NOTED: PlacedTendy = { tendy: STARTED, machine: devbox, role: RoleId.spell
 const PLACED_FAR: PlacedTendy = { tendy: FAR, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR }
 
 describe("Home lets go of a far Tendy's garden when an end Home sent is answered done", () => {
-  test("the person's end of a Tendy on devbox and a tool's end of one, each answered done, let go of that Tendy's garden; the other verbs, and an end of a Tendy here, let go of nothing", async () => {
+  test("the person's end of a Tendy on devbox, answered done, lets go of that Tendy's garden; the other verbs, and an end of a Tendy here, let go of nothing", async () => {
     const b = await bench()
     await settle()
     await run(b, "tendies.say", { tendy: FAR, words: "hi" })
@@ -434,8 +419,7 @@ describe("Home lets go of a far Tendy's garden when an end Home sent is answered
     await run(b, "tendies.end", { tendy: NEAR, why: "done" })
     const before = [...b.gone]
     await run(b, "tendies.end", { tendy: FAR, why: "done" })
-    await b.router.endAway(devbox, STARTED, STARTER, "the shelf is stocked", signal())
-    expect([before, b.gone]).toEqual([[], [FAR, STARTED]])
+    expect([before, b.gone]).toEqual([[], [FAR]])
     b.life.abort()
   })
 
@@ -445,8 +429,8 @@ describe("Home lets go of a far Tendy's garden when an end Home sent is answered
     down.pipe.cut(devbox)
     down.pipe.refuse(devbox, { kind: "unreachable" })
     await settle()
-    const answers = [await run(refusing, "tendies.end", { tendy: FAR, why: "done" }), await refusing.router.endAway(devbox, STARTED, STARTER, "done", signal()), await run(down, "tendies.end", { tendy: FAR, why: "done" }), await down.router.endAway(devbox, STARTED, STARTER, "done", signal())]
-    expect([answers.map((answer) => JSON.stringify(answer).includes('"refused"')), refusing.gone, down.gone]).toEqual([[true, true, true, true], [], []])
+    const answers = [await run(refusing, "tendies.end", { tendy: FAR, why: "done" }), await run(down, "tendies.end", { tendy: FAR, why: "done" })]
+    expect([answers.map((answer) => JSON.stringify(answer).includes('"refused"')), refusing.gone, down.gone]).toEqual([[true, true], [], []])
     refusing.life.abort()
     down.life.abort()
   })
@@ -570,7 +554,7 @@ describe("Home notes what it placed on another machine, from what it sent", () =
     const ended = b.heard.filter((one) => one.verb === FAR_END).map((one) => [one.by, one.sent])
     expect([answer, ended, b.placed.of(STARTED), b.router.settling(devbox, STARTED)]).toEqual([
       { kind: "read", answer: refused("unreachable", "the builder started on devbox was ended there in Tend's hand: Home could not keep its note of where it placed it (the disk is full)") },
-      [[{ kind: "machine", machine: home }, { tendy: STARTED, why: "Home could not keep its note of where it placed it", by: { kind: "tend" } }]],
+      [[{ kind: "tend" }, { tendy: STARTED, why: "Home could not keep its note of where it placed it", by: { kind: "tend" } }]],
       null,
       true,
     ])
@@ -806,7 +790,7 @@ describe("the archive of a Tendy on another machine, through Home", () => {
       end: async () => done("ended", devbox),
       restoreFromHome: async (tendy, by, place) => { kept.push([FAR_RESTORE, { tendy, by, place } as unknown as Json]); return done("restored", tendy) },
       forget: async (tendy, by) => { kept.push([FAR_FORGET, { tendy, by } as unknown as Json]); return done("forgotten", tendy) },
-    }), verbsHeard(devbox, [], []), async function* () {})
+    }), verbsHeard(devbox, [], []), async function* () {}, () => null)
     const bad = await Promise.all([served.call(PERSON, FAR_RESTORE, { tendy: GONE, by: PERSON } as unknown as Json, signal(), home), served.call(PERSON, FAR_FORGET, { tendy: GONE } as unknown as Json, signal(), home)])
     const good = await Promise.all([served.call(PERSON, FAR_RESTORE, { tendy: GONE, by: PERSON, place: { kind: "folder" } } as unknown as Json, signal(), home), served.call(PERSON, FAR_FORGET, { tendy: GONE, by: PERSON } as unknown as Json, signal(), home)])
     expect([bad.map((answer) => answer.kind === "failed" && answer.why.includes("was sent something it does not read")), good.map((answer) => answer.kind), kept]).toEqual([[true, true], ["answered", "answered"], [[FAR_RESTORE, { tendy: GONE, by: PERSON, place: { kind: "folder" } }], [FAR_FORGET, { tendy: GONE, by: PERSON }]]])

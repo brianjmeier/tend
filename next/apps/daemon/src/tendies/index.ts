@@ -693,7 +693,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended"
     if (by.kind === "person") return null
-    if (by.kind === "tendy" && gardenHolds(rosterNow(), by.tendy, entry.id)) return null
+    if (by.kind === "tendy" && gardenHolds({ entries: [...rosterNow().entries, ...elsewhere()] }, by.tendy, entry.id)) return null
     if (by.kind === "tend" && entry.helping !== null) return null
     return `${entry.name} may be ended by the person or by a Tendy whose garden it stands inside`
   }

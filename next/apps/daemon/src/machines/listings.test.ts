@@ -110,7 +110,7 @@ const ids = (listed: Listings): readonly string[] => listed.tendies().map((one) 
 const archivedIds = (listed: Listings): readonly string[] => listed.archived().map((one) => `${one.machine}:${one.id}`)
 
 describe("Home keeps the last listing of each linked machine", () => {
-  test("it reads the machine's own Tendies in its own hand once linked, and again on each tick that its roster moved", async () => {
+  test("it reads the machine's own Tendies in Tend's hand once linked, and again on each tick that its roster moved", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-far-home"), tendy("t-a")])
     b.listings.follow(devbox, b.link, b.life.signal)
@@ -119,7 +119,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.listed = liveOnly([tendy("t-far-home"), tendy("t-a"), tendy("t-b")])
     b.far.moved.touch()
     await settle()
-    expect([first, ids(b.listings), b.far.asked.every((by) => by.kind === "machine" && by.machine === home), b.touches()]).toEqual([["t-far-home", "t-a"], ["t-far-home", "t-a", "t-b"], true, 2])
+    expect([first, ids(b.listings), b.far.asked.every((by) => by.kind === "tend"), b.touches()]).toEqual([["t-far-home", "t-a"], ["t-far-home", "t-a", "t-b"], true, 2])
     b.life.abort()
   })
 
@@ -461,7 +461,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
     return { clock, life, asked, moved, atHome, up, writer, stopping, listings: made }
   }
 
-  test("it reads Home's own Tendies over the link Home holds to it, in its machine's hand, and again each time Home's roster moves", async () => {
+  test("it reads Home's own Tendies over the link Home holds to it, in Tend's hand, and again each time Home's roster moves", async () => {
     const b = await upBench()
     b.listings.follow(home, b.up.link, b.life.signal)
     await settle()
@@ -470,7 +470,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
     b.moved.touch()
     await settle()
     b.life.abort()
-    expect([first, ids(b.listings), b.asked.every((by) => by.kind === "machine" && by.machine === devbox)]).toEqual([["t-lead"], ["t-lead", "t-keeper"], true])
+    expect([first, ids(b.listings), b.asked.every((by) => by.kind === "tend")]).toEqual([["t-lead"], ["t-lead", "t-keeper"], true])
   })
 
   test("it shows Home's listing again after a restart with the link down", async () => {

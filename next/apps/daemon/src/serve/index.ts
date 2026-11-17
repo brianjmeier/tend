@@ -5,11 +5,16 @@ import type { Diagnostics } from "../diagnostics/index"
 import { mcpMessage, type McpDoor } from "./mcp"
 import type { Pulse } from "./pulse"
 
-export type Caller = { readonly kind: "app" } | { readonly kind: "tendy"; readonly tendy: TendyId }
+export type RuntimeHand = Extract<Hand, { readonly kind: "tendy" | "tend" }>
 
-export type Opens = "app" | "tendy"
+export type Caller = { readonly kind: "app" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "runtime"; readonly hand: RuntimeHand }
 
-export const handOf = (caller: Caller): Hand => (caller.kind === "app" ? { kind: "person" } : { kind: "tendy", tendy: caller.tendy })
+export type Opens = Caller["kind"]
+
+export const handOf = (caller: Caller): Hand => {
+  if (caller.kind === "app") return { kind: "person" }
+  return caller.kind === "tendy" ? { kind: "tendy", tendy: caller.tendy } : caller.hand
+}
 
 export type ReadError = "unknown" | "gone" | "machine" | "invalid"
 
@@ -30,7 +35,24 @@ export const reading = <N extends ProcedureName>(name: N, opens: Opens, run: (in
 export const procedure = <N extends ProcedureName>(name: N, opens: Opens, run: (input: InputOf<N>, as: Caller, signal: AbortSignal) => Promise<AnswerOf<N>>): Handler =>
   reading(name, opens, async (input, as, signal) => ({ kind: "read", answer: await run(input, as, signal) }))
 
-export const unopened = (handler: Handler, caller: Caller): string | null => (handler.opens === caller.kind ? null : `${handler.name} is the ${handler.opens === "app" ? "app's" : "Tendy's"} to call, with its own credential`)
+export type Door = { readonly kind: "open"; readonly handler: Handler } | { readonly kind: "closed"; readonly why: string } | { readonly kind: "none" }
+
+const WHOSE: Readonly<Record<Opens, string>> = { app: "the app's", tendy: "the Tendy's", runtime: "the runtime's" }
+
+const HOW: Readonly<Record<Opens, string>> = { app: "with its own credential", tendy: "with its own credential", runtime: "in a Tendy's hand or Tend's" }
+
+const closedWhy = (name: string, doors: readonly Handler[]): string => {
+  const [first, ...rest] = doors.map((one) => one.opens)
+  const others = rest.map((opens) => `, or ${WHOSE[opens]}, ${HOW[opens]}`).join("")
+  return `${name} is ${WHOSE[first!]} to call, ${HOW[first!]}${others}`
+}
+
+export const doorOf = (handlers: readonly Handler[], name: string, caller: Caller): Door => {
+  const named = handlers.filter((one) => one.name === name)
+  if (named.length === 0) return { kind: "none" }
+  const handler = named.find((one) => one.opens === caller.kind)
+  return handler === undefined ? { kind: "closed", why: closedWhy(name, named) } : { kind: "open", handler }
+}
 
 export type ServeOptions = {
   readonly health: Health
@@ -70,7 +92,6 @@ const RPC = "/v1/rpc/"
 
 export const serve = (options: ServeOptions): Serve => {
   const { health, app, holder, pulse, closing } = options
-  const handlers = new Map(options.procedures.map((handler) => [handler.name, handler]))
 
   const callerOf = (arrived: Arrived): Caller | null => {
     const credential = credentialOf(arrived)
@@ -86,10 +107,10 @@ export const serve = (options: ServeOptions): Serve => {
     if (!isProcedure(name)) return refusedWith("unknown", `no procedure is called ${name}`)
     const caller = callerOf(arrived)
     if (caller === null) return unheld()
-    const handler = handlers.get(name)
-    if (handler === undefined) return refusedWith("unwired", `${name} is not served by the daemon yet`)
-    const closed = unopened(handler, caller)
-    if (closed !== null) return refusedWith("unauthorized", closed)
+    const door = doorOf(options.procedures, name, caller)
+    if (door.kind === "none") return refusedWith("unwired", `${name} is not served by the daemon yet`)
+    if (door.kind === "closed") return refusedWith("unauthorized", door.why)
+    const handler = door.handler
     const read = ((): { readonly kind: "read"; readonly value: unknown } | { readonly kind: "unread" } => {
       try {
         return { kind: "read", value: JSON.parse(new TextDecoder().decode(arrived.body)) }

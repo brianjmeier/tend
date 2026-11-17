@@ -1381,7 +1381,7 @@ describe("the composed daemon and the machines Home links", () => {
     await daemon.stop()
     expect([roster.map((one) => one.machine), links.body, whyOfBody(press.body)]).toEqual([["devbox"], [], "devbox is not pressed here: links run from Home, and this daemon is devbox's"])
     expect(collected).toEqual({ kind: "answered", value: { kind: "done", done: { letters: [] } } })
-    expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("this machine serves no tendies.start over its link")
+    expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("tendies.start is the app's to call, with its own credential")
   })
 
   test("a daemon handed a credential takes its folder over from the daemon holding it, asking that one's process to stop; Home on a held folder is refused, naming the holder", async () => {
@@ -2310,6 +2310,91 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     const launches = pair.home.program.launches().length
     await pair.home.stop()
     expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, answer.kind === "refused" ? answer.refusal.why : "", launches]).toEqual(["machine", "the link to devbox is down, so tendies.startFromHome got no answer", 0])
+  })
+})
+
+describe("the runtime asks through the table, in the hand that acts, across the link either way", () => {
+  const toldBy = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call: "reach.told", input: { tendy } })).body as unknown as Answer
+  const endBy = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Json> => (await rpc(daemon, "tools.call", token, { call: "reach.end", input: { tendy } })).body
+  const wordsFor = (name: string): string => `${name} may be ended by the person or by a Tendy whose garden it stands inside`
+
+  test("a Tendy on devbox reads through its tool what a Tendy at Home was told; what Home's root was told is refused", async () => {
+    const pair = await reachPair()
+    const { home, token } = await farBuilder(pair, "yolo")
+    const atHome = startedBy((await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: home, brief: "Stock the home shelf.", machine: "local" })).body as unknown as Answer)!
+    await listedOn(pair.far(), atHome)
+    const read = await toldBy(pair.far(), token, atHome)
+    const root = await toldBy(pair.far(), token, home)
+    await pair.stop()
+    expect(read.kind === "done" ? (read.done.told as unknown as Told).brief : read).toBe("Stock the home shelf.")
+    expect(root.kind).toBe("refused")
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a Tendy at Home ends one on devbox inside its garden from its tool; another at Home is refused in today's words, and it stays", async () => {
+    const pair = await reachPair()
+    const home = await homeOf(pair.home)
+    const lead = await startOn(pair.home, home, "local", "yolo")
+    await startOn(pair.home, home, "local", "yolo")
+    const [leadToken, otherToken] = [tendyToken(pair.home, 0), tendyToken(pair.home, 1)]
+    const child = await briefedOn(pair, lead, "Stock the devbox shelf.")
+    const name = await nameOn(pair.home, child)
+    const byOther = await endBy(pair.home, otherToken, child)
+    const stayed = (await linesOf(pair.far())).some((one) => one.id === child)
+    const byLead = await endBy(pair.home, leadToken, child)
+    const left = await until(() => linesOf(pair.far()), (seen) => !seen.some((one) => one.id === child))
+    await pair.stop()
+    expect([kindOfBody(byOther), whyOfBody(byOther), stayed]).toEqual(["refused denied", wordsFor(name), true])
+    expect([byLead, left.some((one) => one.id === child)]).toEqual([{ kind: "done", done: { ended: child } }, false])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a Tendy on devbox ending a Tendy at Home outside its garden is refused at Home in today's words, and it stays", async () => {
+    const pair = await reachPair()
+    const { home, token } = await farBuilder(pair, "yolo")
+    const atHome = await startOn(pair.home, home, "local", "yolo")
+    await listedOn(pair.far(), atHome)
+    const name = await nameOn(pair.home, atHome)
+    const ended = await endBy(pair.far(), token, atHome)
+    const stayed = (await linesOf(pair.home)).some((one) => one.id === atHome)
+    await pair.stop()
+    expect([kindOfBody(ended), whyOfBody(ended), stayed]).toEqual(["refused denied", wordsFor(name), true])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("with the link cut, a Tendy at Home ending its child on devbox is refused in the machine's words naming devbox and tendies.end", async () => {
+    const pair = await reachPair()
+    const home = await homeOf(pair.home)
+    const lead = await startOn(pair.home, home, "local", "yolo")
+    const child = await briefedOn(pair, lead, "Stock the devbox shelf.")
+    await pair.stopFar()
+    await until(async () => (await rpc(pair.home, "machines.links", pair.home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind !== "connected")
+    const ended = await endBy(pair.home, tendyToken(pair.home, 0), child)
+    await pair.home.stop()
+    expect([kindOfBody(ended), whyOfBody(ended)]).toEqual(["refused machine", "the link to devbox is down, so tendies.end got no answer"])
+  })
+
+  test("a peer stating the hand of a Tendy this daemon hosts is refused in words naming it and this machine, for tendies.end and tendies.told, and nothing ends; what a Tendy was told is read in Tend's hand and refused in a Tendy's nobody claims", async () => {
+    const under = await scratch()
+    const credential = mintLinkCredential(realWorld())
+    const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under)
+    const root = await homeOf(daemon)
+    const hosted = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: root, brief: "", machine: "devbox" })).body as unknown as Answer)!
+    const life = new AbortController()
+    const near = link(DEVBOX, socketPipe(`${under}/link.sock`), credential, realWorld(), () => {}, life.signal)
+    const by = { kind: "tendy", tendy: hosted } as const
+    const answers = [await near.request(by, "tendies.end", { tendy: hosted, why: "done" }, null), await near.request(by, "tendies.told", { tendy: hosted }, null)]
+    const stays = (await linesOf(daemon)).some((one) => one.id === hosted)
+    const inTends = await near.request({ kind: "tend" }, "tendies.told", { tendy: hosted }, null)
+    const inStrangers = await near.request({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }, "tendies.told", { tendy: hosted }, null)
+    life.abort()
+    await daemon.stop()
+    const words = `local spoke in the hand of ${hosted}, which runs on devbox: a Tendy's hand is believed only from the machine that hosts it`
+    expect([answers.map((one) => (one.kind === "fault" ? one.fault.reason : one.kind)), stays]).toEqual([[words, words], true])
+    expect([inTends, inStrangers]).toEqual([
+      { kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, said: [] } } } },
+      { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "denied" }, why: `what ${hosted} was told is read in Tend's hand alone` } } } },
+    ])
   })
 })
 

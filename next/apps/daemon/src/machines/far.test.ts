@@ -36,6 +36,7 @@ const procedures: Readonly<Record<string, Procedure>> = {
 const noFrames = async function* () {}
 
 const ASH = TendyId.spelled("t-ash")
+const BIRCH = TendyId.spelled("t-birch")
 
 const ran: { readonly name: string; readonly as: Caller; readonly input: unknown }[] = []
 
@@ -44,13 +45,25 @@ const socket: readonly Handler[] = [
     ran.push({ name: "tendies.state", as, input })
     return { kind: "read", answer: { kind: "idle" } } as const
   }),
+  reading("tendies.end", "runtime", async (input, as) => {
+    ran.push({ name: "tendies.end", as, input })
+    return { kind: "read", answer: done("ended", input.tendy) }
+  }),
+  reading("tendies.told", "runtime", async (input, as) => {
+    ran.push({ name: "tendies.told", as, input })
+    return { kind: "read", answer: { kind: "told" as const, told: { brief: null, said: [] } } }
+  }),
   reading("tools.call", "tendy", async (input, as) => {
     ran.push({ name: "tools.call", as, input })
     return { kind: "read", answer: done("called", "here") }
   }),
 ]
 
-const call = (by: Hand, name: string, input: Json) => farServed(procedures, socket, noFrames).call(by, name, input, new AbortController().signal, home)
+const nobodyClaims = (): MachineId | null => null
+
+const served = (runsOn: (tendy: TendyId) => MachineId | null) => farServed(procedures, socket, noFrames, runsOn)
+
+const call = (by: Hand, name: string, input: Json) => served(nobodyClaims).call(by, name, input, new AbortController().signal, home)
 
 describe("what a daemon that is not Home serves over its link", () => {
   test("a call names its procedure, the hand it is made in and its input, and is answered by the function handed for it", async () => {
@@ -73,14 +86,28 @@ describe("what a daemon that is not Home serves over its link", () => {
 })
 
 describe("a procedure forwarded over the link", () => {
-  test("is answered by the socket's own handler, as the caller its hand stands for: the person as the app, a Tendy as that Tendy", async () => {
+  test("is answered at the door its hand names: the person's at the app's, a Tendy's and Tend's at the runtime's, in that hand", async () => {
     ran.length = 0
     expect(await call({ kind: "person" }, "tendies.state", { tendy: "t-ash" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "idle" } } })
-    expect(await call({ kind: "tendy", tendy: ASH }, "tools.call", { call: "shelf.put", input: null })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "done", done: { called: "here" } } } })
+    expect(await call({ kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "done", done: { ended: "t-ash" } } } })
+    expect(await call({ kind: "tend" }, "tendies.told", { tendy: "t-ash" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, said: [] } } } })
     expect(ran).toEqual([
       { name: "tendies.state", as: { kind: "app" }, input: { tendy: ASH } },
-      { name: "tools.call", as: { kind: "tendy", tendy: ASH }, input: { call: "shelf.put", input: null } },
+      { name: "tendies.end", as: { kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }, input: { tendy: ASH, why: "done" } },
+      { name: "tendies.told", as: { kind: "runtime", hand: { kind: "tend" } }, input: { tendy: ASH } },
     ])
+  })
+
+  test("a Tendy's hand is refused when that Tendy is hosted here or listed by a machine other than the sender, in words naming it and where it runs; listed by the sender or by nobody, it is believed", async () => {
+    ran.length = 0
+    const end = (runsOn: MachineId | null) => served((tendy) => (tendy === BIRCH ? runsOn : null)).call({ kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" }, new AbortController().signal, home)
+    const answers = [await end(devbox), await end("vm" as MachineId), await end(home), await end(null)]
+    expect(answers.map((one) => one.kind)).toEqual(["failed", "failed", "answered", "answered"])
+    expect(answers.slice(0, 2)).toEqual([
+      { kind: "failed", why: "local spoke in the hand of t-birch, which runs on devbox: a Tendy's hand is believed only from the machine that hosts it" },
+      { kind: "failed", why: "local spoke in the hand of t-birch, which runs on vm: a Tendy's hand is believed only from the machine that hosts it" },
+    ])
+    expect(ran.map((one) => one.as)).toEqual([{ kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }, { kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }])
   })
 
   test("one the daemon does not serve is refused in words, and nothing runs", async () => {
@@ -89,16 +116,19 @@ describe("a procedure forwarded over the link", () => {
     expect(ran).toEqual([])
   })
 
-  test("one that opens to the app is refused to a Tendy's hand, one that opens to a Tendy is refused to the person's, and nothing runs", async () => {
+  test("the person's hand never reaches the runtime's door, a Tendy's or Tend's never the app's, and no hand reaches the door of a Tendy's own program; nothing runs", async () => {
     ran.length = 0
     expect(await call({ kind: "tendy", tendy: ASH }, "tendies.state", { tendy: "t-ash" })).toEqual({ kind: "failed", why: "tendies.state is the app's to call, with its own credential" })
+    expect(await call({ kind: "tend" }, "tendies.state", { tendy: "t-ash" })).toEqual({ kind: "failed", why: "tendies.state is the app's to call, with its own credential" })
+    expect(await call({ kind: "person" }, "tendies.told", { tendy: "t-ash" })).toEqual({ kind: "failed", why: "tendies.told is the runtime's to call, in a Tendy's hand or Tend's" })
     expect(await call({ kind: "person" }, "tools.call", { call: "shelf.put", input: null })).toEqual({ kind: "failed", why: "tools.call is the Tendy's to call, with its own credential" })
+    expect(await call({ kind: "tendy", tendy: ASH }, "tools.call", { call: "shelf.put", input: null })).toEqual({ kind: "failed", why: "tools.call is the Tendy's to call, with its own credential" })
     expect(ran).toEqual([])
   })
 
   test("one in a machine's own hand is run as no caller, and nothing runs", async () => {
     ran.length = 0
-    expect(await call({ kind: "machine", machine: home }, "tendies.state", { tendy: "t-ash" })).toEqual({ kind: "failed", why: "this machine serves no tendies.state over its link in a machine's own hand: a procedure runs here as the person or as a Tendy" })
+    expect(await call({ kind: "machine", machine: home }, "tendies.state", { tendy: "t-ash" })).toEqual({ kind: "failed", why: "this machine serves no tendies.state over its link in a machine's own hand: a procedure runs here in the person's hand, a Tendy's or Tend's" })
     expect(ran).toEqual([])
   })
 
@@ -115,14 +145,14 @@ describe("who serves far ends", () => {
     const { world, sockets } = fakeWorld(FAKE_START)
     const life = new AbortController()
     const credential = mintLinkCredential({ random: seededRandom(1n) })
-    expect(await serveFar({ machine: home, credential, socket: SOCKET, served: farServed(procedures, [], noFrames) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "Home serves no far ends: other machines are reached from Home, never the other way" })
+    expect(await serveFar({ machine: home, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "Home serves no far ends: other machines are reached from Home, never the other way" })
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
   })
 
   test("a daemon that was handed no credential serves no far ends", async () => {
     const { world, sockets } = fakeWorld(FAKE_START)
     const life = new AbortController()
-    expect(await serveFar({ machine: devbox, credential: null, socket: SOCKET, served: farServed(procedures, [], noFrames) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "devbox was handed no link credential when it started, so it serves no far ends" })
+    expect(await serveFar({ machine: devbox, credential: null, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "devbox was handed no link credential when it started, so it serves no far ends" })
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
   })
 
@@ -132,7 +162,7 @@ describe("who serves far ends", () => {
     const life = new AbortController()
     const credential = handedLinkCredential("cd".repeat(32))
     if (credential === null) throw new Error("not a credential")
-    expect((await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames) }, world, report, life.signal)).kind).toBe("serving")
+    expect((await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims) }, world, report, life.signal)).kind).toBe("serving")
     const dialed = await sockets.dial(SOCKET)
     if (dialed.kind !== "dialed") throw new Error(dialed.why)
     const call = JSON.stringify({ kind: "call", id: "c-1", procedure: "tendies.list", input: null, by: null })
@@ -153,7 +183,7 @@ describe("a daemon that is not Home calls Home", () => {
     const life = new AbortController()
     const credential = handedLinkCredential("ef".repeat(32))
     if (credential === null) throw new Error("not a credential")
-    const serving = await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames) }, world, report, life.signal)
+    const serving = await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims) }, world, report, life.signal)
     if (serving.kind !== "serving") throw new Error("not serving")
     const dialed = await sockets.dial(SOCKET)
     if (dialed.kind !== "dialed") throw new Error(dialed.why)
@@ -161,7 +191,7 @@ describe("a daemon that is not Home calls Home", () => {
     const reader = dialed.wire.incoming.getReader()
     const asked = serving.link.request({ kind: "tend" }, "tendies.told", { tendy: "t-near" }, null)
     const call = JSON.parse(decoder.decode((await reader.read()).value)) as { readonly kind: string; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }
-    expect(call).toEqual({ kind: "call", id: call.id, procedure: "tendies.told", input: { tendy: "t-near" }, by: null })
+    expect(call).toEqual({ kind: "call", id: call.id, procedure: "tendies.told", input: { tendy: "t-near" }, by: { kind: "tend" } })
     await dialed.wire.write(encoder.encode(`${JSON.stringify({ kind: "answer", id: call.id, value: "done" })}\n`))
     expect(await asked).toEqual({ kind: "answered", value: "done" })
     life.abort()
@@ -191,7 +221,7 @@ describe("a daemon still starting", () => {
     heard.length = 0
     ran.length = 0
     let started = false
-    const served = onceStarted(farServed(procedures, socket, noFrames), () => started)
+    const served = onceStarted(farServed(procedures, socket, noFrames, nobodyClaims), () => started)
     const signal = new AbortController().signal
     const early = [await served.call({ kind: "person" }, "tendies.list", null, signal, home), await served.call({ kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home)]
     const ranEarly = [heard.length, ran.length]

@@ -1,8 +1,8 @@
-import { closest, CORE_SOURCES, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
-import { done, refused } from "../../../packages/tend/src/answers"
+import { done, refusal as refusalWith, refused, type Refusing } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
@@ -19,7 +19,7 @@ import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import type { Link, Served } from "./link/index"
 import { loadCode, type Build } from "./loader/index"
-import { farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
+import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { byHost, fromHomeOverLink, type Host, type Prepared } from "./machines/forward"
 import { endedRefusal } from "./machines/forwarded"
 import { beside, joined } from "./machines/joined"
@@ -30,7 +30,6 @@ import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./m
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
-import { toldCalls, toldOverLink } from "./machines/told"
 import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
 import type { Listed, Registry } from "./registry/index"
@@ -40,7 +39,7 @@ import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
-import { handOf, procedure, reading, serve, type Handler, type Read as Answered, type ReadError } from "./serve/index"
+import { doorOf, handOf, procedure, reading, serve, type Handler, type Read as Answered, type ReadError } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -206,6 +205,12 @@ const errorOf = (refusing: Refusal): ReadError => {
 }
 
 const unread = <A>(refusing: Refusal): Answered<A> => ({ kind: "refused", error: errorOf(refusing), why: refusing.why })
+
+const REFUSING: Readonly<Record<ReadError, Refusing>> = { gone: "gone", invalid: "invalid", machine: "unreachable", unknown: { kind: "unknown", closest: [] } }
+
+const refusalIn = <A>(read: Answered<A>): A | { readonly kind: "refused"; readonly refusal: Refusal } => (read.kind === "read" ? read.answer : { kind: "refused", refusal: refusalWith(REFUSING[read.error], read.why) })
+
+const untold = (why: string): AnswerOf<"tendies.told"> => ({ kind: "refused", refusal: refusalWith("denied", why) })
 
 const doneRead = (answer: Answer): Answered<Done> => {
   if (answer.kind === "done") return answered(answer.done)
@@ -481,11 +486,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     worktree: worktreeActs(lookup, repo),
     report,
     start: async (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine }, by, helping),
-    end: async (by, tendy, why) => {
-      const at = hostOf(tendy)
-      if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
-      return at.kind === "here" ? roster.end(tendy, by, why) : router.endAway(at.machine, tendy, by, why, unrouting.signal)
-    },
+    end: async (by, tendy, why) => refusalIn(await asked("tendies.end", { tendy, why }, by)),
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     proposeName: async (tendy, name) => roster.proposeName(tendy, name),
@@ -496,7 +497,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
-    told: toldCalls({ host: (tendy) => hostOf(tendy), here: roster, link: (to) => machines.link(to), clock: world.clock, signal: unrouting.signal }).told,
+    told: async (tendy) => refusalIn(await asked("tendies.told", { tendy }, TEND)),
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
@@ -532,6 +533,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     reading("tendies.transcript", "app", async (input) => (roster.known(input.tendy) ? answered(await talks.pages(input.tendy).page(input.at)) : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` })),
     procedure("tendies.state", "app", async (input) => roster.state(input.tendy)),
     procedure("tendies.end", "app", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
+    procedure("tendies.end", "runtime", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
+    procedure("tendies.told", "runtime", async (input, as) => (as.kind === "runtime" && as.hand.kind === "tend" ? roster.told(input.tendy) : untold(`what ${input.tendy} was told is read in Tend's hand alone`))),
     procedure("tendies.stop", "app", (input, as) => roster.stop(input.tendy, handOf(as))),
     procedure("tendies.resume", "app", (input, as) => roster.resume(input.tendy, handOf(as))),
     procedure("tendies.pin", "app", (input, as) => roster.pin(input, handOf(as))),
@@ -645,6 +648,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     { machine, host: hostOf, keeps, link: machines.link, clock: world.clock, answered: router.answered },
   )
 
+  const asked = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => {
+    const as = callerOf(by)
+    if (as === null) return { kind: "refused", error: "invalid", why: `${name} is not asked in a machine's own hand` }
+    const door = doorOf(handlers, name, as)
+    if (door.kind === "open") return (await door.handler.run(input, as, unrouting.signal)) as Answered<AnswerOf<N>>
+    return { kind: "refused", error: "invalid", why: door.kind === "closed" ? door.why : `${name} is not served by this daemon` }
+  }
+
   const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.home }
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LISTED]: async () => {
@@ -653,7 +664,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const listing = listingOf({ live, archived: roster.archived().map(farArchivedOf), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown() })
       return { kind: "answered", value: listing as unknown as Json }
     },
-    ...toldOverLink(roster, peers),
   }
   const ownProcedures: Readonly<Record<string, Procedure>> =
     here.kind === "home"
@@ -665,7 +675,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
           ...fromHomeOverLink(roster),
           ...servedBoth,
         }
-  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes)), () => started)
+  const runsOn = (tendy: TendyId): MachineId | null => (roster.known(tendy) ? machine : (farListings.tendies().find((one) => one.id === tendy)?.machine as MachineId | undefined) ?? null)
+  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn), () => started)
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())

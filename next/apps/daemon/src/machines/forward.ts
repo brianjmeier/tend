@@ -84,7 +84,6 @@ export type RouterOptions = {
 export type Router = {
   start(here: (start: TendyStart, by: Hand) => Promise<Answer>): Handler
   startAway(to: MachineId, start: TendyStart, by: Hand, signal: AbortSignal): Promise<Answer>
-  endAway(to: MachineId, tendy: TendyId, by: Hand, why: string, signal: AbortSignal): Promise<Answer>
   answered(name: ProcedureName, input: unknown, machine: MachineId, read: Read<unknown>): Promise<Read<unknown>>
   archive(here: Archive): readonly Handler[]
   settling(machine: MachineId, tendy: TendyId): boolean
@@ -246,12 +245,6 @@ export const byHost = (options: RouterOptions): Router => {
         return { kind: "read", answer: await startAway(to, input, PERSON, signal) }
       }),
     startAway,
-    endAway: async (to, tendy, by, why, signal) => {
-      const named = nameOf(tendy)
-      const answer = await answeredAway(to, FAR_END, { tendy, why, by }, by, signal)
-      if (answer.kind === "done") await gardenGone(tendy, to, named)
-      return answer
-    },
     answered: async (name, input, to, read) => {
       const tendy = (input as { readonly tendy: TendyId }).tendy
       if (name === "tendies.end" && isDone(read)) await gardenGone(tendy, to, nameOf(tendy))

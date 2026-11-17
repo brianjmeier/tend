@@ -53,7 +53,7 @@ const routedHere = (handler: Handler, options: RouteOptions): Handler => (STARTE
 
 export const route = (handlers: readonly Handler[], options: RouteOptions): readonly Handler[] => handlers.map((handler) => routedHere(handler, options))
 
-export type Peers = {
+type Peers = {
   readonly machine: MachineId
   readonly hosts: (tendy: TendyId) => boolean
   readonly root: TendyId
@@ -65,7 +65,7 @@ export type PeerOptions = Peers & {
 
 const PEER_FORWARDS = "a peer forwards only what is about a Tendy this machine hosts"
 
-export const aboutRefusal = (name: string, about: TendyId, { machine, hosts, root }: Peers): string | null => {
+const aboutRefusal = (name: string, about: TendyId, { machine, hosts, root }: Peers): string | null => {
   if (about === root) return `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`
   return hosts(about) ? null : `${machine} hosts no Tendy ${about}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
 }

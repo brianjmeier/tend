@@ -6,7 +6,7 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, serveLink, type Served } from "../link/index"
-import { reading, type Caller, type Handler, type Read } from "../serve/index"
+import { reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
 import type { Host } from "./forward"
 import { forPeers, route } from "./route"
 
@@ -76,14 +76,14 @@ const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (on
   }
   void serveLink(pipe.serve(devbox), home, credential, served, { clock }, report, life.signal)
   const near = link(devbox, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
-  const handler = (name: ProcedureName, answer: () => unknown): Handler =>
-    reading(name, "app", async (_input, as) => {
+  const handler = (name: ProcedureName, answer: () => unknown, opens: Opens): Handler =>
+    reading(name, opens, async (_input, as) => {
       here.push({ name, as })
       return { kind: "read", answer: answer() as never }
     })
   const answering = (name: ProcedureName): unknown => HERE_ANSWERS[name] ?? done("here", name)
   const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply"]
-  const handlers = route(names.map((name) => handler(name, () => answering(name))), {
+  const handlers = route([...names.map((name) => handler(name, () => answering(name), "app")), handler("tendies.end", () => answering("tendies.end"), "runtime")], {
     machine: home,
     host: (tendy) => {
       const at = HOSTS[tendy]
@@ -98,8 +98,7 @@ const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (on
       return options.bookkeeping({ name, input, machine, read })
     },
   })
-  const byName = new Map(handlers.map((one) => [one.name, one]))
-  const run = (name: ProcedureName, input: unknown, as: Caller = APP) => byName.get(name)!.run(input, as, new AbortController().signal)
+  const run = (name: ProcedureName, input: unknown, as: Caller = APP) => handlers.find((one) => one.name === name && one.opens === (as.kind === "runtime" ? "runtime" : "app"))!.run(input, as, new AbortController().signal)
   return { here, away, answered, run, life, handlers }
 }
 
@@ -213,6 +212,31 @@ describe("the hand that crosses", () => {
   })
 })
 
+describe("the runtime's door", () => {
+  test("a call at the runtime's door about a Tendy away is sent in the hand it acts in, a Tendy's or Tend's, and one about a Tendy here runs here in that hand", async () => {
+    const b = bench({ reachable: true, bookkeeping: asIs })
+    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tendy", tendy: ASKER } })
+    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" } })
+    await b.run("tendies.end", { tendy: NEAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" } })
+    b.life.abort()
+    expect([b.away.map((one) => [one.name, one.by]), b.here]).toEqual([
+      [["tendies.end", { kind: "tendy", tendy: ASKER }], ["tendies.end", { kind: "tend" }]],
+      [{ name: "tendies.end", as: { kind: "runtime", hand: { kind: "tend" } } }],
+    ])
+  })
+
+  test("Home's bookkeeping runs after a forwarded end at the runtime's door as after one at the app's", async () => {
+    const b = bench({ reachable: true, bookkeeping: asIs })
+    await b.run("tendies.end", { tendy: FAR, why: "shipped" })
+    await b.run("tendies.end", { tendy: FAR, why: "by its garden" }, { kind: "runtime", hand: { kind: "tendy", tendy: ASKER } })
+    b.life.abort()
+    expect(b.answered.map((one) => [one.name, one.input, one.machine])).toEqual([
+      ["tendies.end", { tendy: FAR, why: "shipped" }, devbox],
+      ["tendies.end", { tendy: FAR, why: "by its garden" }, devbox],
+    ])
+  })
+})
+
 describe("Home's bookkeeping after a forwarded answer", () => {
   test("runs after a forwarded end and after a forwarded change of role, with the name, the input, the machine and the answer, and its read is what the caller gets", async () => {
     const noted: Read<unknown> = { kind: "refused", error: "unknown", why: "Home could not note it" }
@@ -255,7 +279,7 @@ describe("what is never sent", () => {
   test("a handler keeps its name and whom it opens to", () => {
     const b = bench({ reachable: true, bookkeeping: asIs })
     b.life.abort()
-    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply"].map((name) => `${name} opens to the app`))
+    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime"))
   })
 })
 
