@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 02:23. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 02:48. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,7 +13,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,170 pass outside the app,
+- **Tests:** run on what is committed: 3,172 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
@@ -25,6 +25,10 @@ built, and most of boot.
     what they last read. No secret, and no setting that belongs to
     one machine alone, is ever in a list. A new value is read by the
     other machine one round trip after it is written.
+  - Fixed, from the security review: with two linked machines, one
+    could list settings for a garden the other hosts, and so turn
+    Safety down for a Tendy there. A garden's listed settings are now
+    read only when exactly one machine speaks for it.
   - Fixed, from the security review: a daemon now answers the other
     machine nothing about its own root. Before, the second machine
     could name Home's root and so write Home's own settings, among
@@ -351,10 +355,16 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** nothing. Next is the third slice, the large one:
-  each daemon runs its own Tendies' tools, gate, Safety and
-  listeners, and the other shows the boards, pages, asks and threads
-  it reads from it.
+- **Running now:** a builder on the first slice of Safety in every
+  role: supervising is declared by a tool, every Tendy's calls are
+  judged by the Safety tool with nothing picked, a role cannot leave
+  it out, and the Safety setting is read up the gardens. Not
+  committed, not checked.
+- **Order changed:** that slice now goes before the third slice of
+  the one interface (each daemon runs its own Tendies' tools, gate
+  and listeners). The gate on the second machine would otherwise
+  need Home's Safety picks carried across the link, and the decided
+  Safety design deletes picks.
 - **What the first slice showed, not settled:** each daemon still has
   a root Tendy of its own named "home". So Home's root is not listed
   to the second machine, and Home's Tendies appear there under a
@@ -663,6 +673,14 @@ Not built yet, from both sets of decisions:
 - A daemon answers the other only about a Tendy it hosts, and until
   boards, pages and comments move, Home answers those for every Tendy
   from either machine's socket.
+- Safety's first slice is built before the third slice of the one
+  interface, so that picks are never carried across the link.
+- A supervising tool is over every role. "Only the roles that pick
+  it" is not built, since nothing asks for it.
+- The role named safety is deleted; what it ruled moves into the
+  Safety tool unchanged. The reviewer's role stays.
+- Until picks are deleted in the slice after, a pick can still be
+  written and is read by nothing.
 - Step two of the one interface is cut in four slices, with settings
   moved before tools and the gate, so that a daemon can read what the
   other keeps before it starts keeping it.
@@ -976,7 +994,7 @@ part built, `[ ]` is not started.
   - [ ] 4. Settings read up the gardens across the link
   - [ ] 5. Home's note and what it kept for far Tendies deleted
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
-- [ ] Safety in every role: supervising declared by a tool, the
+- [~] Safety in every role (first slice being built): supervising declared by a tool, the
       Safety tool on every role by construction, a garden's picks
       gone, the reviewer beside its Tendy on that Tendy's machine,
       your saved decisions and the rules file as settings on gardens

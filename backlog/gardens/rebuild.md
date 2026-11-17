@@ -597,6 +597,10 @@ pages, threads) is the shape a peer reads.
   daemon's socket a call about Home's root is answered locally,
   since no roster holds the other's root: part of the one-root
   question.
+  Before 2.3: the first slices of Safety in every role (supervising
+  declared by a tool, over every role by construction, picks
+  deleted, the setting read up the gardens). The gate on a linked
+  daemon would otherwise need Home's picks across the link.
 - 2.3 The flip: a daemon runs its own Tendies' tool calls, gate,
   Safety reviewer, listeners and memory, and its peer shows the
   boards, pages, asks and threads it reads from it. The kept-at-Home
