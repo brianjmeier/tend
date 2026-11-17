@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 16:45. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 17:47. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,13 +20,17 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,251 pass outside the app,
   three full runs in a row; 588 in the app, the view and the client;
   the four checks clean.
-- **Running now:** a builder on the first part of step 3 of the one
-  interface: one root across machines. Today each machine's daemon
-  makes a root Tendy of its own, both named "home", so the second
-  machine's app shows its own root at the top and holds Home's
-  Tendies under a parent it does not have. After this part there is
-  one root, on Home's machine, and both machines hand the app the
-  same tree. Not committed, not checked.
+- **Running now:** my own checks on the first part of step 3 of the
+  one interface: one root across machines. The builder handed it
+  back with its tests passing; I have read the change and am running
+  the full suites three times, the app's tests and the four checks
+  before anything is committed. The first of the three full runs
+  passed. What it does: until now each machine's daemon made a root
+  Tendy of its own, both named "home", so the second machine's app
+  showed its own root at the top and held Home's Tendies under a
+  parent it did not have. With this part there is one root, on
+  Home's machine, and both machines hand the app the same tree. Not
+  committed, so no box is ticked for it.
 - **The one interface between machines: step 2 of 6 is built.** Each
   machine runs and keeps what belongs to its own Tendies; mail and
   every change that can wait go through the same table, wait while
