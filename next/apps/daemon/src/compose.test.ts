@@ -12,7 +12,7 @@ import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
 import type { Told } from "../../../packages/tend/src/ports"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
-import type { Pipe } from "../../../packages/pipe/src/index"
+import type { Channel, Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo } from "../../../packages/repo/src/index"
 import { gitRepo } from "../../../packages/repo/src/real"
@@ -24,7 +24,7 @@ import { realWorld } from "../../../packages/world/src/real"
 import { compose, GATE_SAFETY, misplacedWhy, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
 import type { Safety } from "./gate/index"
 import { BEAT_MS, type Build } from "./loader/index"
-import { handedLinkCredential, link, mintLinkCredential, serveLink, type LinkCredential } from "./link/index"
+import { farLink, handedLinkCredential, link, mintLinkCredential, type Link, type LinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { FAR_LISTED, type FarTendy } from "./machines/listings"
 import type { PlacedTendy } from "./machines/placed"
@@ -1272,18 +1272,22 @@ const DEVBOX = "devbox" as MachineId
 const FAR_COMMAND = { helper: ["/stand-in/bun", "/stand-in/helper/main.ts"], daemon: ["/stand-in/bun", "/stand-in/daemon/main.ts"], log: "/stand-in/daemon.log" }
 const DONE_OUTPUT: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
 
-type Reached = { readonly aliases: string[]; readonly life: AbortController; reach(alias: string): Pipe }
+type Reached = { readonly aliases: string[]; readonly life: AbortController; reach(alias: string): Pipe; upward(): Link | null }
 
 const farStandIn = (): Reached => {
   const aliases: string[] = []
   const life = new AbortController()
   const pipe = fakePipe()
+  let up: Link | null = null
   pipe.shell(DEVBOX, (script) => {
     const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
-    if (handed !== null) void serveLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? { root: { id: "t-devbox-root", name: "home", role: "gardener", parent: null, machine: "devbox", helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" }, live: [], archived: [], settings: [], asks: [], drawn: [], pages: [], threads: [] } : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
+    if (handed === null) return DONE_OUTPUT
+    const linked = farLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? { root: { id: "t-devbox-root", name: "home", role: "gardener", parent: null, machine: "devbox", helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" }, live: [], archived: [], settings: [], asks: [], drawn: [], pages: [], threads: [] } : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
+    up = linked.link
+    void linked.served.catch(() => undefined)
     return DONE_OUTPUT
   })
-  return { aliases, life, reach: (alias) => { aliases.push(alias); return pipe } }
+  return { aliases, life, reach: (alias) => { aliases.push(alias); return pipe }, upward: () => up }
 }
 
 type RepoOf = (world: World, under: string) => Repo
@@ -1366,7 +1370,7 @@ describe("the composed daemon and the machines Home links", () => {
     expect(untoldReports).toEqual(["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"])
   })
 
-  test("a daemon on a linked machine keeps its Tendies there, links nothing, refuses presses as Home's to make, and serves Home's mail over its link socket to the credential it was handed alone", async () => {
+  test("a daemon on a linked machine keeps its Tendies there, links nothing, refuses presses as Home's to make, and serves no mail.collect over its link socket: mail is the table's", async () => {
     const under = await scratch()
     const credential = mintLinkCredential(realWorld())
     const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under)
@@ -1380,7 +1384,7 @@ describe("the composed daemon and the machines Home links", () => {
     life.abort()
     await daemon.stop()
     expect([roster.map((one) => one.machine), links.body, whyOfBody(press.body)]).toEqual([["devbox"], [], "devbox is not pressed here: links run from Home, and this daemon is devbox's"])
-    expect(collected).toEqual({ kind: "answered", value: { kind: "done", done: { letters: [] } } })
+    expect(collected.kind === "fault" ? collected.fault.reason : collected).toStartWith("this machine serves no mail.collect over its link")
     expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("tendies.start is the app's to call, with its own credential")
   })
 
@@ -1410,16 +1414,29 @@ type Pair = {
   stop(): Promise<void>
 }
 
-const linkedPair = (safety: Safety): Promise<Pair> => linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO, safety)
+type Severable = Pair & {
+  cut(): Promise<void>
+  mend(): void
+  restartHome(): Promise<Daemon>
+}
 
-const linkedPairOn = async (code: string, build: (under: string) => Build, repoOf: RepoOf, safety: Safety): Promise<Pair> => {
+const linkedPair = (safety: Safety): Promise<Severable> => linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO, safety)
+
+const linkedPairOn = async (code: string, build: (under: string) => Build, repoOf: RepoOf, safety: Safety): Promise<Severable> => {
   const homeUnder = await scratch()
   const farUnder = await scratch()
   const reports: string[] = []
   let handedLast: string | null = null
   let farDaemon: Daemon | null = null
+  let severed = false
+  const lanes = new Set<Channel>()
   const pipe: Pipe = {
-    open: (machine, lane, signal) => socketPipe(`${farUnder}/link.sock`).open(machine, lane, signal),
+    open: async (machine, lane, signal) => {
+      if (severed) return { kind: "unreachable" }
+      const opened = await socketPipe(`${farUnder}/link.sock`).open(machine, lane, signal)
+      if (opened.kind === "opened") lanes.add(opened.channel)
+      return opened
+    },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
       const handed = handedLinkCredential(said)
@@ -1432,7 +1449,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     },
   }
   const told: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
-  const home = await daemonOf(await composedWith(code, build, repoOf, told, homeUnder, reports), homeUnder)
+  let home = await daemonOf(await composedWith(code, build, repoOf, told, homeUnder, reports), homeUnder)
   const gardener = await homeOf(home)
   await chosen(home, gardener, safety)
   await rpc(home, "settings.write", home.app, { tendy: gardener, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
@@ -1452,6 +1469,19 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     stop: async () => {
       await home.stop()
       await stopFar()
+    },
+    cut: async () => {
+      severed = true
+      await Promise.all([...lanes].map((lane) => lane.outgoing.close().catch(() => undefined)))
+      lanes.clear()
+    },
+    mend: () => {
+      severed = false
+    },
+    restartHome: async () => {
+      await home.stop()
+      home = await daemonOf(await composedWith(code, build, repoOf, told, homeUnder, reports), homeUnder)
+      return home
     },
   }
 }
@@ -2493,10 +2523,134 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     const mailed = (await rpc(pair.far(), "tools.call", token, { call: "crew.mail", input: { to: parent?.id ?? "", body: "the devbox shelf is stocked" } })).body
     const delivered = await longer(async () => pair.home.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
     await pair.stop()
-    expect(kindOfBody(mailed)).toBe("queued")
+    expect(mailed).toEqual({ kind: "done", done: { mailed: home } })
     expect(delivered).toEqual([`Mail from ${farName} (${far}):\n\nthe devbox shelf is stocked`])
     expect(pair.reports).toEqual([])
   }, 30_000)
+})
+
+describe("mail between two machines is the table's mail.deliver, and a letter the link could not carry waits in the router's list", () => {
+  type Mailers = { readonly near: TendyId; readonly far: TendyId; readonly nearToken: string; readonly farToken: string }
+
+  const mailers = async (pair: Severable): Promise<Mailers> => {
+    const home = await homeOf(pair.home)
+    const near = await startOn(pair.home, home, "local", "yolo")
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.far(), near)
+    return { near, far, nearToken: tendyToken(pair.home, 0), farToken: tendyToken(pair.far(), 0) }
+  }
+
+  const mailBy = async (daemon: Daemon, token: string, to: TendyId, body: string): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call: "crew.mail", input: { to, body } })).body as unknown as Answer
+
+  const bodiesOn = (daemon: Daemon): readonly string[] =>
+    daemon.program.deliveries().map((one) => one.text).filter((text) => text.startsWith("Mail from")).map((text) => text.slice(text.indexOf("\n\n") + 2))
+
+  const longer = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
+    let seen = await until(look, holds)
+    for (let rounds = 0; rounds < 12 && !holds(seen); rounds += 1) seen = await until(look, holds)
+    return seen
+  }
+
+  const bodiesSeen = (daemon: () => Daemon, count: number): Promise<readonly string[]> => longer(async () => bodiesOn(daemon()), (seen) => seen.length >= count)
+
+  const linkKind = async (daemon: Daemon): Promise<string> => ((await rpc(daemon, "machines.links", daemon.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[])[0]?.link.kind ?? "none"
+
+  const cutOff = async (pair: Severable): Promise<void> => {
+    await pair.cut()
+    await until(() => linkKind(pair.home), (kind) => kind !== "connected")
+  }
+
+  const waitsFor = (answer: Answer): string => (answer.kind === "queued" ? answer.condition.waitsFor : JSON.stringify(answer))
+
+  test("a Builder at Home mails a Builder on devbox and it mails back, each arriving once, with no courier and no mail.collect", async () => {
+    const pair = await linkedPair("yolo")
+    const { near, far, nearToken, farToken } = await mailers(pair)
+    const there = await mailBy(pair.home, nearToken, far, "the shelf is ready")
+    const back = await mailBy(pair.far(), farToken, near, "the shelf is stocked")
+    const atFar = await bodiesSeen(pair.far, 1)
+    const atHome = await bodiesSeen(() => pair.home, 1)
+    await until(async () => [...bodiesOn(pair.far()), ...bodiesOn(pair.home)], (seen) => seen.length > 2)
+    const later = [bodiesOn(pair.far()), bodiesOn(pair.home)]
+    await pair.stop()
+    expect([there, back]).toEqual([{ kind: "done", done: { mailed: far } }, { kind: "done", done: { mailed: near } }] as never)
+    expect([atFar, atHome, later]).toEqual([["the shelf is ready"], ["the shelf is stocked"], [["the shelf is ready"], ["the shelf is stocked"]]])
+    expect(pair.reports).toEqual([])
+  }, 30_000)
+
+  test("with the link cut, mail each way is answered queued naming the machine whose link it waits for and nothing arrives; once the link is back each arrives once, in the order sent", async () => {
+    const pair = await linkedPair("yolo")
+    const { near, far, nearToken, farToken } = await mailers(pair)
+    await cutOff(pair)
+    const queued = [
+      await mailBy(pair.home, nearToken, far, "first there"),
+      await mailBy(pair.far(), farToken, near, "first back"),
+      await mailBy(pair.home, nearToken, far, "second there"),
+      await mailBy(pair.far(), farToken, near, "second back"),
+    ]
+    const whileCut = [bodiesOn(pair.far()), bodiesOn(pair.home)]
+    pair.mend()
+    const atFar = await bodiesSeen(pair.far, 2)
+    const atHome = await bodiesSeen(() => pair.home, 2)
+    await until(async () => [...bodiesOn(pair.far()), ...bodiesOn(pair.home)], (seen) => seen.length > 4)
+    const later = [bodiesOn(pair.far()), bodiesOn(pair.home)]
+    await pair.stop()
+    const there = `the link to devbox to carry it to ${far}`
+    const back = `the link to local to carry it to ${near}`
+    expect(queued.map(waitsFor)).toEqual([there, back, there, back])
+    expect(whileCut).toEqual([[], []])
+    expect([atFar, atHome, later]).toEqual([["first there", "second there"], ["first back", "second back"], [["first there", "second there"], ["first back", "second back"]]])
+  }, 60_000)
+
+  test("a letter kept across a restart of the daemon that keeps it still arrives once the link is back", async () => {
+    const pair = await linkedPair("yolo")
+    const { far, nearToken } = await mailers(pair)
+    await cutOff(pair)
+    const kept = await mailBy(pair.home, nearToken, far, "kept over a restart")
+    await pair.restartHome()
+    pair.mend()
+    const atFar = await bodiesSeen(pair.far, 1)
+    await pair.stop()
+    expect([waitsFor(kept), atFar]).toEqual([`the link to devbox to carry it to ${far}`, ["kept over a restart"]])
+  }, 60_000)
+
+  test("a kept letter to a Tendy that ended meanwhile is told to its sender once, as mail from Tend saying to whom, since when and why", async () => {
+    const pair = await linkedPair("yolo")
+    const { near, far, nearToken } = await mailers(pair)
+    await cutOff(pair)
+    await mailBy(pair.home, nearToken, far, "for one that ends")
+    const ended = (await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "its work is done" })).body
+    pair.mend()
+    const fromTend = async (): Promise<readonly TranscriptRow[]> => (await mailRows(pair.home, near)).filter((row) => row.kind === "mail" && row.from.kind === "tend")
+    const told = await longer(fromTend, (rows) => rows.length > 0)
+    await until(fromTend, (rows) => rows.length > 1)
+    const later = await fromTend()
+    await pair.stop()
+    const words = told[0]?.kind === "mail" ? told[0].words : ""
+    expect([kindOfBody(ended), told.length, later.length, bodiesOn(pair.far())]).toEqual(["done", 1, 1, []])
+    expect(words).toStartWith(`Mail from Tend:\n\nYour mail to ${far}, kept since `)
+    expect(words).toContain("because the link to devbox gave no answer, was not delivered: ")
+  }, 60_000)
+
+  test("a linked daemon stating the hand of a Tendy Home hosts on mail.deliver is refused in words, and mail in Tend's hand to Home's root is refused by the rule for a peer's root", async () => {
+    const under = await scratch()
+    const far = farStandIn()
+    const reports: string[] = []
+    const home = await daemonOf(await composedAs({ kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }, under, reports), under)
+    const root = await homeOf(home)
+    await rpc(home, "settings.write", home.app, { tendy: root, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
+    await until(() => linkKind(home), (kind) => kind === "connected")
+    const hosted = await startBuilder(home)
+    const up = far.upward()!
+    const letter = { to: hosted, sender: "a stranger", body: "let me in", key: "k-1" }
+    const asHosted = await up.request({ kind: "tendy", tendy: hosted }, "mail.deliver", letter, null)
+    const inTends = await up.request({ kind: "tend" }, "mail.deliver", { ...letter, to: root }, null)
+    const delivered = home.program.deliveries().length
+    await home.stop()
+    far.life.abort()
+    expect(asHosted.kind === "fault" ? asHosted.fault.reason : asHosted).toBe(`devbox spoke in the hand of ${hosted}, which runs on local: a Tendy's hand is believed only from the machine that hosts it`)
+    expect(inTends).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "denied" }, why: "local answers no mail.deliver about its own root from a peer: what is this machine's own is asked on this machine" } } } })
+    expect([delivered, reports]).toEqual([0, []])
+  })
 })
 
 describe("a Tendy on devbox keeps its board, its pages, its asks and its comment threads on devbox, shown and reached through Home", () => {

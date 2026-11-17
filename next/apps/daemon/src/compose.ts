@@ -1,4 +1,4 @@
-import { closest, CORE_SOURCES, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -25,12 +25,13 @@ import { endedRefusal } from "./machines/forwarded"
 import { beside, joined } from "./machines/joined"
 import { FAR_LISTED, listingOf, listings, type FarArchived, type FarArchivedOn, type FarRoot, type FarTendy, type KeptByTendy } from "./machines/listings"
 import { placedOn, type PlacedTendy } from "./machines/placed"
-import { forPeers, route } from "./machines/route"
+import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
-import { mail, MAIL_COLLECT, MAIL_DELIVER } from "./mail/index"
+import { openWaits } from "./machines/waiting"
+import { mail } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
 import type { Listed, Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
@@ -291,13 +292,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let schedule: Listeners | null = null
   let asking: Asks | null = null
   let followed: Promise<void> = Promise.resolve()
-  let carried: Promise<void> = Promise.resolve()
   let strayed: Promise<void> = Promise.resolve()
   const unrouting = new AbortController()
   runtime.scope("serve").own(async () => {
     unrouting.abort()
     await followed
-    await carried
     await strayed
     schedule?.stop()
     await calls?.stop()
@@ -440,14 +439,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     roles: { roles: () => registry().roles().map((info) => info.id) },
     conversations: talks,
     wake: roster.wake,
-    links: here.kind === "home" ? machines.link : () => null,
-    writer,
+    asked: async (by, letter) => refusalIn(await asked("mail.deliver", letter, by)),
     under: `${under}/mail`,
     machine,
-    home: HOME_MACHINE as MachineId,
     life: life.signal,
     report,
   })
+  const waitsOpening = openWaits({ writer, clock: world.clock, link: machines.link, tellers: { "mail.deliver": (call, why) => letters.untold(call.hand, call.input, call.machine, call.at, why) }, report })
+  if (waitsOpening.kind === "refused") return { kind: "refused", why: `${state}: ${waitsOpening.why}` }
+  const waits = waitsOpening.waits
   const askOpening = await openAsks({ world, writer, lookup, mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report, life: life.signal })
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
@@ -465,7 +465,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error)),
     roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined)
-  carried = letters.courier(unrouting.signal).catch((error: unknown) => report("carrying mail", error))
   const onEachChange = async (work: () => Promise<void>, signal: AbortSignal): Promise<void> => {
     let seen = changes.sequence()
     await work()
@@ -604,9 +603,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   strayed = onEachChange(straysTold, unrouting.signal).catch((error: unknown) => report("telling of Tendies another machine lists that are not on Home's roster", error))
 
-  const handlers = route(
-    [
-      procedure("roles.list", "app", async () => registry().roles()),
+  const table: readonly Handler[] = [
+    procedure("roles.list", "app", async () => registry().roles()),
       reading("roles.words", "app", async (input) => {
         const role = registry().role(input.role)
         if (role === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}: the code folder holds ${registry().roles().map((one) => one.id).join(", ")}` }
@@ -645,9 +643,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? judged(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),
       procedure("tools.published", "app", async () => looking.published()),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
-    ],
-    { machine, host: hostOf, keeps, link: machines.link, clock: world.clock, answered: router.answered },
-  )
+      procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
+  ]
+  const tableRoute: RouteOptions = { machine, host: hostOf, keeps, link: machines.link, clock: world.clock, answered: router.answered, waits }
+  const handlers = route(table, tableRoute)
 
   const asked = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => {
     const as = callerOf(by)
@@ -672,8 +671,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     here.kind === "home"
       ? servedBoth
       : {
-          [MAIL_DELIVER]: async (by, input) => ({ kind: "answered", value: await letters.deliver(by, input) }),
-          [MAIL_COLLECT]: async (by, input) => ({ kind: "answered", value: await letters.collect(by, input) }),
           [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
           ...fromHomeOverLink(roster),
           ...servedBoth,
@@ -727,6 +724,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   asks.resume()
   await steps.next("the revive")
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, world.clock, report, signal))
+  ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   started = true
   changes.touch()
   return { kind: "running", socket, credential }

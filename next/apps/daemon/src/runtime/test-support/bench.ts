@@ -194,7 +194,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const roster = tending.tendies
   const following = roster.follow(life.signal)
   const lookup = rosterLookup(roster.roster, roster.ended, changes, report)
-  const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, links: () => null, writer, under: `${UNDER}/mail`, machine, home: machine, life: life.signal, report })
+  const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, asked: (by, letter) => letters.deliver(by, letter), under: `${UNDER}/mail`, machine, life: life.signal, report })
   const sent: Letter[] = []
   const send = (from: Hand, to: TendyId, body: string, key: string | null): Promise<Answer> => {
     sent.push({ from, to, body, key })

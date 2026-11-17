@@ -4,48 +4,38 @@ import {
   decodeWith,
   hand as handCodec,
   list,
-  nullable,
+  PROCEDURES,
   struct,
   TendyId,
   text,
   type Answer,
+  type At,
   type Decoder,
   type Hand,
   type Json,
+  type Mailing,
   type Refusal,
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
-import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
-import type { Link } from "../link/index"
+import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
-import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
 import type { Conversations, Delivered } from "../turns/index"
 
 export const INLINE_BYTES = 16 * 1024
 
 export const PREVIEW_CHARS = 600
 
-export const COLLECT_EVERY_MS = 5_000
-
-export const MAIL_DELIVER = "mail.deliver"
-
-export const MAIL_COLLECT = "mail.collect"
-
-export const OUTBOX = parsePartKey("mail/outbox") as PartKey
-
 export type MailOptions = {
-  readonly world: Pick<World, "clock" | "ids" | "files">
+  readonly world: Pick<World, "ids" | "files">
   readonly lookup: TendyLookup
   readonly roles: Pick<RoleBook, "roles">
   readonly conversations: Pick<Conversations, "of">
   readonly wake: (tendy: TendyId) => Promise<Woken>
-  readonly links: (machine: MachineId) => Link | null
-  readonly writer: Writer
+  readonly asked: (by: Hand, letter: Mailing) => Promise<Answer>
   readonly under: string
   readonly machine: MachineId
-  readonly home: MachineId
   readonly life: AbortSignal
   readonly report: Report
 }
@@ -55,32 +45,17 @@ export type Addressed = { readonly kind: "address"; readonly tendy: TendyId } | 
 export type Mail = {
   address(to: string): Addressed
   send(from: Hand, to: string, body: string, key: string | null): Promise<Answer>
-  deliver(by: Hand, input: Json): Promise<Answer>
-  collect(by: Hand, input: Json): Promise<Answer>
-  courier(signal: AbortSignal): Promise<void>
+  deliver(by: Hand, letter: Mailing): Promise<Answer>
+  untold(by: Hand, letter: Json, machine: MachineId, since: At, why: Refusal): Promise<void>
 }
-
-type Letter = { readonly to: string; readonly from: TendyId; readonly body: string; readonly key: string }
-
-type Outbox = { readonly letters: readonly Letter[] }
 
 type Receipt = { readonly body: string; readonly answer: Answer }
 
 type Parked = { readonly by: Hand; readonly words: string }
 
-type Forward = { readonly to: string; readonly from: Hand; readonly sender: string; readonly body: string; readonly key: string | null }
-
-const letterCodec = struct<Letter>({ to: text, from: TendyId, body: text, key: text })
-
-const outboxCodec = struct<Outbox>({ letters: list(letterCodec) })
-
 const receiptCodec = struct<Receipt>({ body: text, answer: answerCodec })
 
 const parkedCodec = list(struct<Parked>({ by: handCodec, words: text }))
-
-const forwardCodec = struct<Forward>({ to: text, from: handCodec, sender: text, body: text, key: nullable(text) })
-
-const collectCodec = struct<{ readonly done: readonly string[] }>({ done: list(text) })
 
 const PERSON_WORDS = new Set(["person", "the person"])
 
@@ -89,8 +64,6 @@ const TEND: Hand = { kind: "tend" }
 const encoder = new TextEncoder()
 
 const decoder = new TextDecoder()
-
-const asJson = (value: unknown): Json => value as Json
 
 const hex = (key: string): string => [...encoder.encode(key)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
@@ -116,8 +89,8 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
 const undelivered = (to: string, why: string): string => `Your mail to ${to} was not delivered: ${why}.`
 
 export const mail = (options: MailOptions): Mail => {
-  const { world, lookup, roles, conversations, wake, links, writer, under, machine, home, life, report } = options
-  const { files, clock, ids } = world
+  const { world, lookup, roles, conversations, wake, asked, under, machine, life, report } = options
+  const { files, ids } = world
   const chains = new Map<string, Promise<unknown>>()
   const parked = new Set<TendyId>()
 
@@ -234,52 +207,6 @@ export const mail = (options: MailOptions): Mail => {
       return answerOf(to, await conversation.deliver({ by, words, kind: "mail" }))
     })
 
-  const outboxOf = (doc: Doc): Outbox => {
-    const kept = doc.part(OUTBOX)
-    if (kept === null) return { letters: [] }
-    const read = decodeWith(outboxCodec, kept)
-    if (read.kind === "refused") throw new Error(`the outbox does not read: ${read.why}`)
-    return read.value
-  }
-
-  const handUp = async (from: TendyId, to: string, body: string, key: string | null): Promise<Answer> => {
-    const letter: Letter = { to, from, body, key: key ?? ids.mint() }
-    try {
-      await writer.commit((doc) => new Map([[OUTBOX, asJson({ letters: [...outboxOf(doc).letters, letter] })]]))
-    } catch (error) {
-      return refused("unreachable", `this machine's state document did not keep the mail, so it was not sent: ${String(error)}`)
-    }
-    return queued(`Home (${home}) to collect it for ${to}`, "delivery")
-  }
-
-  const hostedHere = (from: Hand): TendyId | null => {
-    if (from.kind !== "tendy") return null
-    return lookup.get(from.tendy)?.machine === machine ? from.tendy : null
-  }
-
-  const forward = async (link: Link, from: Hand, entry: RosterEntry, body: string, key: string | null): Promise<Answer> => {
-    const input: Forward = { to: entry.id, from, sender: senderName(from), body, key }
-    const forwarded = await link.request(from, MAIL_DELIVER, asJson(input), null)
-    if (forwarded.kind === "fault") return refused("unreachable", `${entry.machine} did not take the mail for ${entry.id}: ${forwarded.fault.reason}`)
-    const read = decodeWith(answerCodec, forwarded.value)
-    return read.kind === "decoded" ? read.value : refused("invalid", `${entry.machine} answered something that is not an answer: ${read.why}`)
-  }
-
-  const route = async (from: Hand, to: string, body: string, key: string | null): Promise<Answer> => {
-    const resolved = resolve(to)
-    const away = machine !== home ? hostedHere(from) : null
-    if (resolved.kind === "refused") {
-      if (away !== null && resolved.refusal.kind.kind === "unknown") return handUp(away, to, body, key)
-      return resolved
-    }
-    const { entry } = resolved
-    if (entry.machine === machine) return here(from, senderName(from), entry.id, body)
-    const link = links(entry.machine)
-    if (link !== null) return forward(link, from, entry, body, key)
-    if (away !== null) return handUp(away, to, body, key)
-    return refused("unreachable", `${entry.id} lives on ${entry.machine}, which this machine has no link to`)
-  }
-
   const keyed = async (from: Hand, to: string, body: string, key: string, deliver: () => Promise<Answer>): Promise<Answer> => {
     const path = `${under}/${folderOf(from)}/sent/${hex(key)}.json`
     return inTurn(path, async () => {
@@ -294,82 +221,37 @@ export const mail = (options: MailOptions): Mail => {
     })
   }
 
-  const send = (from: Hand, to: string, body: string, key: string | null): Promise<Answer> => {
-    if (from.kind === "person") return Promise.resolve(refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail"))
-    if (key === null) return route(from, to, body, null)
-    return keyed(from, to, body, key, () => route(from, to, body, key))
+  const send = async (from: Hand, to: string, body: string, key: string | null): Promise<Answer> => {
+    if (from.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
+    const resolved = resolve(to)
+    if (resolved.kind === "refused") return resolved
+    return asked(from, { to: resolved.entry.id, sender: senderName(from), body, key: key ?? ids.mint() })
   }
 
-  const fromHome = (by: Hand): boolean => by.kind === "machine" && by.machine === home && machine !== home
-
-  const deliver = async (by: Hand, input: Json): Promise<Answer> => {
-    if (!fromHome(by)) return refused("denied", `only Home (${home}) forwards mail to this machine`)
-    const read = decodeWith(forwardCodec, input)
-    if (read.kind === "refused") return refused("invalid", `that is not mail: ${read.why}`)
-    const { to, from, sender, body, key } = read.value
-    const entry = lookup.find(to)
-    if (entry === null || entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}`)
-    const arrive = (): Promise<Answer> => here(from, sender, entry.id, body)
-    return key === null ? arrive() : keyed(from, to, body, key, arrive)
+  const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {
+    if (by.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
+    const { to, sender, body, key } = letter
+    const entry = lookup.get(to)
+    if (entry === null) return { kind: "refused", refusal: missing(to) }
+    if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
+    return keyed(by, to, body, key, () => here(by, sender, entry.id, body))
   }
 
-  const collect = async (by: Hand, input: Json): Promise<Answer> => {
-    if (!fromHome(by)) return refused("denied", `only Home (${home}) collects this machine's mail`)
-    const read = decodeWith(collectCodec, input)
-    if (read.kind === "refused") return refused("invalid", `that is not a collection: ${read.why}`)
-    const dropped = new Set(read.value.done)
-    try {
-      const doc = await writer.commit((now) => {
-        const letters = outboxOf(now).letters.filter((letter) => !dropped.has(letter.key))
-        return new Map([[OUTBOX, letters.length === 0 ? null : asJson({ letters })]])
-      })
-      return done("letters", asJson(outboxOf(doc).letters))
-    } catch (error) {
-      return refused("unreachable", `this machine's outbox could not be read: ${String(error)}`)
-    }
-  }
-
-  const handedUp = async (from: MachineId, letter: Letter): Promise<void> => {
-    const sender = lookup.get(letter.from)
-    if (sender === null || sender.machine !== from) {
-      report(`${from} handed up mail from ${letter.from}, a Tendy it does not host`, letter.key)
+  const untold = async (by: Hand, input: Json, on: MachineId, since: At, why: Refusal): Promise<void> => {
+    const read = decodeWith(PROCEDURES["mail.deliver"].input, input)
+    if (read.kind === "refused") {
+      report(`mail kept for ${on} was refused, and it no longer reads to tell whose it was`, new Error(read.why))
       return
     }
-    const answer = await send({ kind: "tendy", tendy: sender.id }, letter.to, letter.body, letter.key)
-    if (answer.kind !== "refused") return
-    const told = await send(TEND, sender.id, undelivered(letter.to, answer.refusal.why), `undelivered-${letter.key}`)
-    if (told.kind === "refused") report(`${sender.id} could not hear that its mail was not delivered`, told.refusal.why)
-  }
-
-  const collectFrom = async (from: MachineId, link: Link, delivered: readonly string[], signal: AbortSignal): Promise<readonly string[]> => {
-    const forwarded = await link.request(TEND, MAIL_COLLECT, asJson({ done: delivered }), signal)
-    if (forwarded.kind === "fault") throw new Error(forwarded.fault.reason)
-    const read = decodeWith(answerCodec, forwarded.value)
-    if (read.kind === "refused") throw new Error(read.why)
-    if (read.value.kind !== "done") throw new Error(JSON.stringify(read.value))
-    const letters = decodeWith(list(letterCodec), read.value.done["letters"] ?? null)
-    if (letters.kind === "refused") throw new Error(letters.why)
-    for (const letter of letters.value) await handedUp(from, letter)
-    return letters.value.map((letter) => letter.key)
-  }
-
-  const courier = async (signal: AbortSignal): Promise<void> => {
-    if (machine !== home) return
-    const delivered = new Map<MachineId, readonly string[]>()
-    while (!signal.aborted) {
-      const slept = await sleep(clock, COLLECT_EVERY_MS, signal).then(() => true, () => false)
-      const away = slept ? [...new Set(lookup.now().entries.map((entry) => entry.machine))].filter((each) => each !== machine) : []
-      for (const each of away) {
-        const link = links(each)
-        if (link !== null && link.state().kind === "connected") {
-          await collectFrom(each, link, delivered.get(each) ?? [], signal).then(
-            (keys) => { delivered.set(each, keys) },
-            (error: unknown) => report(`Home could not collect the mail of ${each}`, error),
-          )
-        }
-      }
+    const { to, key } = read.value
+    const words = `Your mail to ${to}, kept since ${since} because the link to ${on} gave no answer, was not delivered: ${why.why}.`
+    if (by.kind !== "tendy") {
+      report(`${senderName(by)}'s mail to ${to}, kept since ${since} for ${on}, was not delivered`, new Error(why.why))
+      return
     }
+    const told = await send(TEND, by.tendy, words, `undelivered-${key}`)
+    if (told.kind === "refused") report(`${by.tendy} could not hear that its mail was not delivered`, told.refusal.why)
   }
 
-  return { address, send, deliver, collect, courier }
+  return { address, send, deliver, untold }
 }
