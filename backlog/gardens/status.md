@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 02:48. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 04:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,22 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,172 pass outside the app,
+- **Tests:** run on what is committed: 3,167 pass outside the app (five fewer: tests of picking were deleted with what they tested),
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - The first slice of Safety in every role. A tool now declares
+    what it supervises and whether it covers its owner alone or its
+    owner's whole garden; every role is under every such tool by
+    construction, and a role that still declares supervising is
+    refused in words. Safety is the Safety tool: the role named
+    safety is gone and what it ruled moved over unchanged. With
+    nothing picked anywhere, every Tendy's call is judged as its own.
+    One reviewer is started beside each reviewed Tendy. The Safety
+    setting is read up the gardens: yolo on a garden covers
+    everything inside it unless one inside chooses reviewing. All
+    eight scenarios pass; three of them now choose yolo in Home's
+    settings, because before they passed only because nobody judged.
   - The second slice of step two. What is chosen for a garden is kept
     by the machine its Tendy runs on. Each machine reads the other's
     values from the last list it read, so a setting chosen in Home's
@@ -355,11 +367,14 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the first slice of Safety in every
-  role: supervising is declared by a tool, every Tendy's calls are
-  judged by the Safety tool with nothing picked, a role cannot leave
-  it out, and the Safety setting is read up the gardens. Not
-  committed, not checked.
+- **Running now:** nothing. Next is the slice that deletes what
+  picks were: the call that picks a supervisor, the supervisors kept
+  on each Tendy, and "supervised" on a Tendy's hosting card. They
+  can still be written today and nothing reads them.
+- **What the Safety slice showed:** each reviewer stands beside the
+  Tendy it reviews until that Tendy ends, so a busy garden collects
+  many. That follows your decision of one reviewer per reviewed
+  agent; say if they should be gathered or hidden.
 - **Order changed:** that slice now goes before the third slice of
   the one interface (each daemon runs its own Tendies' tools, gate
   and listeners). The gate on the second machine would otherwise
@@ -994,7 +1009,7 @@ part built, `[ ]` is not started.
   - [ ] 4. Settings read up the gardens across the link
   - [ ] 5. Home's note and what it kept for far Tendies deleted
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
-- [~] Safety in every role (first slice being built): supervising declared by a tool, the
+- [~] Safety in every role (built: supervising declared by a tool, over every role by construction, the setting read up the gardens, a supervising tool says what it covers; left: picks deleted, the reviewer on its Tendy's machine, your saved decisions and the rules file as settings): supervising declared by a tool, the
       Safety tool on every role by construction, a garden's picks
       gone, the reviewer beside its Tendy on that Tendy's machine,
       your saved decisions and the rules file as settings on gardens

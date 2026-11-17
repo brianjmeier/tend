@@ -628,6 +628,22 @@ with `supervises`, picked on a garden and covering every Tendy inside
 it; the Gardener names it, so Home picks it at first boot. That is
 the shape the decisions replace. Read from his words, to build:
 
+Landed 17 November: items 1 and 2 without the deletion of picks, and
+item 4's setting read up the chain. `defineTool` has a required
+`supervises`: null, or `{ covers: "owner" | "garden", supervisors,
+helpers }`. `supervisorsOver(roster, tools, tendy)` in
+`packages/tend/src/ports.ts` gives every supervising tool once with
+the Tendy as owner, and once more per garden above for one that covers
+a garden. A supervisor's caller names its tool and owner; its store is
+the tool's. The registry's `supervising()` is what the runtime reads,
+so no role can leave a tool out. `roles/safety` is deleted; its rules
+are `tools/safety-rules/judging.ts`. Left: `tendies.supervise`, the
+`supervisors` field on records, lines and Home's note,
+`TendyHosting.supervised` and `forward.ts`'s `supervisedBy` are
+written or computed and read by nothing; the next slice deletes them.
+Item 3 (the reviewer on its Tendy's machine) lands with step 2.3 of
+the one interface. Item 5 is not started.
+
 1. Supervising is declared by a tool: `supervises` leaves the role's
    declaration and `supervisedBy` goes. The `when` and `then` pair, and
    `hear` and `weigh`, stay as they are.
