@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 04:50. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 04:51. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -367,10 +367,11 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** nothing. Next is the slice that deletes what
-  picks were: the call that picks a supervisor, the supervisors kept
-  on each Tendy, and "supervised" on a Tendy's hosting card. They
-  can still be written today and nothing reads them.
+- **Running now:** a builder on the slice that deletes what picks
+  were: the call that picks a supervisor, the supervisors kept on
+  each Tendy, and "supervised" on a Tendy's hosting card. They can
+  still be written today and nothing reads them. Not committed, not
+  checked.
 - **What the Safety slice showed:** each reviewer stands beside the
   Tendy it reviews until that Tendy ends, so a busy garden collects
   many. That follows your decision of one reviewer per reviewed
