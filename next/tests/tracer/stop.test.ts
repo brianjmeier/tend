@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/claude-code/lines"
-import { PLANT_WORDS, RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
+import { PLANT_WORDS, RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
 
 const READS = 400
@@ -51,6 +51,7 @@ const ran = async (root: string): Promise<Seen> => {
     const listed = await call("tendies.list", {})
     const home = isRefused(listed) ? null : (listed.find((tendy: TendyLine) => tendy.parent === null)?.id ?? null)
     if (home === null) throw new Error("tendies.list shows no Tendy in Home")
+    await call("settings.write", { tendy: home, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" })
     const startBuilder = async (): Promise<TendyId> => {
       const answer = await call("tendies.start", { name: null, role: RoleId.spelled("builder"), parent: home, brief: "", machine: "local" })
       const started = isRefused(answer) ? null : startedBy(answer)

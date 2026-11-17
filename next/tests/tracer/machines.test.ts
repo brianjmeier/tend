@@ -93,6 +93,8 @@ const builderOn = async (machine: string): Promise<string> => {
   const answer = (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine })) as Answer
   const id = startedBy(answer)
   if (id === null) throw new Error(`tendies.start did not start a Builder on ${machine}: ${JSON.stringify(answer)}`)
+  if (machine === "local") return id
+  await until(async () => ((await running().send("settings.write", { tendy: id, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done", START_WAIT_MS)
   return id
 }
 
@@ -119,6 +121,7 @@ beforeAll(async () => {
   }))
   home = await startHome()
   tendy = ((await running().send("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!.id
+  await running().send("settings.write", { tendy, id: "gate.safety", path: [], value: "yolo" })
 }, 30_000)
 
 afterAll(async () => {

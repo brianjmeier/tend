@@ -117,7 +117,7 @@ const ran = async (root: string): Promise<Seen> => {
     const unmatchedSaid = await turn("run `touch unmatched`")
     const asked = await turn('ask the person "Shall I go on?"')
     const token = await readFile(`${work}/token`, "utf8")
-    const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety", brief: "judge the garden", place: "inside" } })
+    const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
     const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local" }
@@ -187,8 +187,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     await rm(root, { recursive: true, force: true })
   })
 
-  test("every tool in next/tools and the five roles load together, and Home is supervised by Safety from the start", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety", "safety-reviewer"], true, ["safety"]])
+  test("every tool in next/tools and the five roles load together, and Home picks no supervisor: the Safety tool judges it", () => {
+    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety-reviewer"], true, []])
   })
 
   test("the Builder and the Fixer are the roles a started Tendy can wear", () => {
@@ -224,7 +224,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   test("roles.words answers the Builder's tools, listeners and supervision from the real code folder, and refuses a role it does not hold", () => {
     expect(seen.words.status).toBe(200)
     expect((seen.words.body as { readonly tools: readonly string[] }).tools).toEqual(expect.arrayContaining(["push.push", "pr.view", "tendy.start"]))
-    expect(seen.words.body).toMatchObject({ listens: ["review", "review-back"], supervises: [] })
+    expect(seen.words.body).toMatchObject({ listens: ["review", "review-back"] })
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 
@@ -254,8 +254,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.asked).toContain("ask through Tend")
   })
 
-  test("tendy.start of safety is refused: a role that supervises is picked, never worn", () => {
+  test("tendy.start of the Safety tool's reviewer is refused: a helper is started by the tool that lists it", () => {
     expect(seen.safety).toMatchObject({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "denied" } } } })
-    expect(JSON.stringify(seen.safety.body)).toContain("picked with tendies.supervise")
+    expect(JSON.stringify(seen.safety.body)).toContain("safety-reviewer is a helper safety-rules starts")
   })
 })

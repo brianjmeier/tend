@@ -22,13 +22,11 @@ export default defineRole({
   id: "planter",
   tools: ["shelf.peek"],
   listens: [],
-  supervises: [],
   skills: [],
   settings: [],
   secrets: [],
   template: "garden",
   helpers: [],
-  supervisedBy: [],
   worksIn: { kind: "folder" },
 })
 `

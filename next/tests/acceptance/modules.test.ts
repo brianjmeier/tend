@@ -11,8 +11,8 @@ test("every module is named once, under the cluster that owns it", () => {
   expect(modules).toContain("roles/builder")
   expect(modules).toContain("runtime/listeners")
   expect(modules).toContain("runtime/isolate")
-  expect(modules).toContain("roles/safety")
-  expect(modules.filter((module) => ["roles/pantry", "roles/tunnels", "roles/safety-gate"].includes(module))).toEqual([])
+  expect(modules).toContain("roles/safety-reviewer")
+  expect(modules.filter((module) => ["roles/pantry", "roles/tunnels", "roles/safety-gate", "roles/safety"].includes(module))).toEqual([])
 })
 
 test("a scenario waits on the modules it needs that are not wired yet, in the order it names them", () => {

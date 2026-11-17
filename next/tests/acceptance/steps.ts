@@ -1,4 +1,4 @@
-import { RoleId, startedBy, type Answer, type Hand, type Json, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
+import { RoleId, SettingId, startedBy, type Answer, type Hand, type Json, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
 import type { ManualClock } from "../../packages/world/src/fake"
 import type { Daemon, Daemons } from "./harness"
@@ -50,6 +50,15 @@ export const agentSaid = (rows: readonly TranscriptRow[], words: string): boolea
 
 export const mailFrom = (rows: readonly TranscriptRow[], from: TendyId, words: string): boolean =>
   rows.some((row) => row.kind === "mail" && row.from.kind === "tendy" && row.from.tendy === from && row.words.includes(words))
+
+export const yoloAt = async (daemon: Daemon, tendy: TendyId): Promise<void> => {
+  await daemon.call("settings.write", { tendy, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" }, PERSON)
+}
+
+export const yoloAtHome = async (daemon: Daemon): Promise<void> => yoloAt(daemon, await homeTendy(daemon))
+
+export const safetyAt = async (daemon: Daemon, tendy: TendyId): Promise<unknown> =>
+  (await daemon.call("tendies.settings", { tendy }, PERSON)).find((one) => one.setting.id === "gate.safety")?.setting.value
 
 export const callAs = (daemon: Daemon, tendy: TendyId, tool: string, input: Json): Promise<Answer> => daemon.call("tools.call", { call: tool, input }, asTendy(tendy))
 

@@ -58,7 +58,6 @@ export const CODE_FILES = [
   "roles/builder.ts",
   "roles/reviewer.ts",
   "roles/fixer.ts",
-  "roles/safety.ts",
   "roles/safety-reviewer.ts",
 ] as const
 

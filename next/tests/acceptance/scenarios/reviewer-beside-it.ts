@@ -1,7 +1,7 @@
 import { expect } from "bun:test"
 
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, eventually, homeTendy, mailFrom, role, start, tendyOf, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, eventually, homeTendy, mailFrom, role, start, tendyOf, transcript, yoloAtHome } from "../steps"
 
 export const reviewerBesideIt: Scenario = {
   name: "reviewer-beside-it",
@@ -33,6 +33,7 @@ export const reviewerBesideIt: Scenario = {
     program.play([{ kind: "say", text: "Reviewed and ready to land." }])
 
     const garden = await homeTendy(home)
+    await yoloAtHome(home)
     const builder = await start(home, garden, "builder", "Make the checkout page load faster.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Built the faster checkout."))
 

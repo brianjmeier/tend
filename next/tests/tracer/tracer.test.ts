@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { answerOf, isRefused, lineOf, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/claude-code/lines"
-import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
+import { RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
 import { CODE, MAIN, ORIGIN, PROGRAM, sender, type Sent } from "./daemon"
 
@@ -92,6 +92,7 @@ const traced = async (root: string): Promise<Seen> => {
     await change()
     const home = tendies.find((tendy) => tendy.parent === null)?.id ?? null
     if (home === null) throw new Error("the data stream shows no Tendy in Home")
+    await call("settings.write", { tendy: home, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" })
     const answer = await call("tendies.start", { name: null, role: RoleId.spelled("builder"), parent: home, brief: "", machine: "local" })
     const started = isRefused(answer) ? null : startedBy(answer)
     if (started === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)

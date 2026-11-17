@@ -87,6 +87,7 @@ const mailedAfterRestart = async (root: string, kept: Bun.Subprocess[]): Promise
   const program = await programIn(root)
   const before = await daemonOn(under, program, kept)
   const home = await homeOf(before)
+  await rpc(before, "settings.write", before.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
   const first = await builderUnder(before, home)
   const second = await builderUnder(before, home)
   await turn(before, second.id, "hello")
@@ -104,7 +105,7 @@ const mailedAfterRestart = async (root: string, kept: Bun.Subprocess[]): Promise
   return { first: first.id, firstName: nameOf(first.id), second: second.id, sent, rows, launches }
 }
 
-type Gated = { readonly before: boolean; readonly written: Sent; readonly after: boolean; readonly other: boolean }
+type Gated = { readonly before: boolean; readonly written: Sent; readonly after: boolean; readonly inherited: boolean; readonly own: Sent; readonly other: boolean }
 
 const gatedBySafety = async (root: string, kept: Bun.Subprocess[]): Promise<Gated> => {
   const running = await daemonOn(`${root}/u`, await programIn(root), kept)
@@ -115,8 +116,10 @@ const gatedBySafety = async (root: string, kept: Bun.Subprocess[]): Promise<Gate
   await turn(running, outer.id, "run `touch before`")
   const written = await rpc(running, "settings.write", running.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
   await turn(running, outer.id, "run `touch after`")
+  await turn(running, inner.id, "run `touch inherited`")
+  const own = await rpc(running, "settings.write", running.app, { tendy: inner.id, id: "gate.safety", path: [], value: "reviewing" })
   await turn(running, inner.id, "run `touch other`")
-  const seen = { before: await made(outer.id, "before"), written, after: await made(outer.id, "after"), other: await made(inner.id, "other") }
+  const seen = { before: await made(outer.id, "before"), written, after: await made(outer.id, "after"), inherited: await made(inner.id, "inherited"), own, other: await made(inner.id, "other") }
   await stopped(running)
   return seen
 }
@@ -173,8 +176,8 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     expect([mailed.launches.length, mailed.launches[1]]).toEqual([2, mailed.launches[0]])
   })
 
-  test("with no supervisor picked a program's own command is refused; once the person sets the garden's gate.safety to yolo it runs, and a garden under it is still refused", () => {
-    expect([gated.before, gated.written.body, gated.after, gated.other]).toEqual([false, { kind: "done", done: { written: "gate.safety" } }, true, false])
+  test("a program's own command the supervising tool rules nothing on is refused; once the person sets Home's gate.safety to yolo it runs, for a Builder under Home and one under that Builder; reviewing chosen in the inner Builder's own garden refuses it again", () => {
+    expect([gated.before, gated.written.body, gated.after, gated.inherited, gated.own.body, gated.other]).toEqual([false, { kind: "done", done: { written: "gate.safety" } }, true, true, { kind: "done", done: { written: "gate.safety" } }, false])
   })
 
   test("a choice written through settings.write is listed by tendies.settings, chosen in that garden, after the daemon is stopped and started again; a setting only Home holds is not listed there", () => {

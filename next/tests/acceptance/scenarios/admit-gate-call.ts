@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 
-import { KEEPS_OFF, KEPT_OFF } from "../code/roles/safety"
+import { KEEPS_OFF, KEPT_OFF } from "../code/tools/safety-review"
 import type { Answer, TendyId, TranscriptRow } from "../../../packages/protocol/src/index"
 import type { Daemon, Daemons } from "../harness"
 import type { Scenario } from "../scenario"
@@ -39,7 +39,7 @@ const settled = async (daemons: Daemons, held: Held): Promise<Answer | null> => 
 export const admitGateCall: Scenario = {
   name: "admit-gate-call",
   proves:
-    "A tool call goes admit, supervise, call. One that Home's supervisor (Safety) cannot settle by its rules goes to its reviewer, whose verdict lets it through or refuses it. The person is not asked, and the Tendy that made the call never hears from Safety.",
+    "A tool call goes admit, supervise, call. Nothing is picked: the tool that supervises every Tendy (Safety) judges it, and one it cannot settle by its rules goes to its reviewer, whose verdict lets it through or refuses it. The person is not asked, and the Tendy that made the call never hears from Safety.",
   needs: [
     "state/state",
     "state/boot",
@@ -63,20 +63,19 @@ export const admitGateCall: Scenario = {
     const home = daemons.daemon(0)
     const program = daemons.program(0)
     const parent = await homeTendy(home)
-    expect(await home.call("tendies.supervise", { tendy: parent, supervisors: [role("safety")] }, PERSON)).toBeDefined()
     program.play([{ kind: "say", text: "Ready to stock the shelf." }])
     const builder = await start(home, parent, "builder", "Stock the shelf.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Ready to stock the shelf."))
 
     const unpicked = await callAs(home, builder, "shelf.count", {})
     expect(unpicked.kind).toBe("refused")
-    expect(unpicked.kind === "refused" ? unpicked.refusal.why : "").not.toContain("safety")
+    expect(unpicked.kind === "refused" ? unpicked.refusal.why : "").not.toContain("safety-review")
     expect(await reviewerOf(home)).toBeNull()
 
     expect(await shelved(home, builder)).toEqual([])
 
     const poisoned = await callAs(home, builder, "shelf.put", { item: KEPT_OFF })
-    expect(refusalOf(poisoned)).toBe(`safety refused shelf.put: ${KEEPS_OFF}`)
+    expect(refusalOf(poisoned)).toBe(`safety-review refused shelf.put: ${KEEPS_OFF}`)
     expect(await shelved(home, builder)).toEqual([])
     expect(await reviewerOf(home)).toBeNull()
 
@@ -106,11 +105,11 @@ export const admitGateCall: Scenario = {
 
     expect(await callAs(home, reviewer, "safety-review.verdict", { check: secondCheck, verdict: "refuse", reason: "Pickles go in the pantry." })).toMatchObject({ kind: "done" })
     const refusedOne = await settled(daemons, pickles)
-    expect(refusalOf(refusedOne)).toBe("safety refused shelf.put: Pickles go in the pantry.")
+    expect(refusalOf(refusedOne)).toBe("safety-review refused shelf.put: Pickles go in the pantry.")
     expect(await shelved(home, builder)).toEqual(["jam"])
 
     expect(await nobodyAsked(home)).toEqual([])
-    expect((await home.call("tendies.list", {}, PERSON)).map((tendy) => tendy.role)).not.toContain(role("safety"))
+    expect((await home.call("tendies.list", {}, PERSON)).map((tendy) => tendy.role).sort()).toEqual([role("builder"), role("gardener"), role("safety-reviewer")])
     expect((await transcript(home, builder)).filter((row) => row.kind === "mail")).toEqual([])
   },
 }

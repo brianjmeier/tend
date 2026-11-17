@@ -4,9 +4,9 @@ import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { CODE, MAIN, PROGRAM, sender } from "./daemon"
 
-const GATEKEEPER = `import { defineRole, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
+const GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
 type Own = Exclude<Gated, { readonly kind: "tool" }>
 
@@ -18,25 +18,22 @@ const judge = async (_tend: Tend, _call: GatedCall, gated: Own): Promise<Ruling>
   return { kind: "allow", reason: "the gatekeeper lets it in", words: null }
 }
 
-export default defineRole({
+export default defineTool({
   id: "gatekeeper",
-  tools: [],
-  listens: [],
-  supervises: [{ id: "own-calls", when: own, then: judge }],
-  skills: [],
   settings: [],
   secrets: [],
-  template: "blank",
-  helpers: [],
-  supervisedBy: [],
-  worksIn: { kind: "folder" },
+  actions: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },
+  listens: [],
+  publishes: {},
+  supervises: { covers: "owner", supervisors: [{ id: "own-calls", when: own, then: judge }], helpers: [] },
+  ended: async () => {},
 })
 `
 
 const READS = 400
 
 type Seen = {
-  readonly picked: Sent
+  readonly picks: readonly string[] | undefined
   readonly rows: readonly TranscriptRow[]
   readonly letIn: boolean
   readonly keptOut: boolean
@@ -50,7 +47,9 @@ const gated = async (root: string): Promise<Seen> => {
   const socket = `${under}/tend.sock`
   const program = `${root}/program`
   await cp(CODE, code, { recursive: true })
-  await writeFile(`${code}/roles/gatekeeper.ts`, GATEKEEPER)
+  await rm(`${code}/tools/safety-review.ts`)
+  await rm(`${code}/roles/safety-reviewer.ts`)
+  await writeFile(`${code}/tools/gatekeeper.ts`, GATEKEEPER)
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
@@ -63,7 +62,6 @@ const gated = async (root: string): Promise<Seen> => {
     const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local" })).body as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
-    const picked = await send("POST", "/v1/rpc/tendies.supervise", app, { tendy: home.id, supervisors: ["gatekeeper"] })
 
     const rows = async (): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy: builder, at: null })).body as TranscriptPage).rows.map((one) => one.row)
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
@@ -77,7 +75,7 @@ const gated = async (root: string): Promise<Seen> => {
     await turn("put jam on the shelf")
     await turn("run `false`")
     const work = `${under}/work/${builder}`
-    const seen = { picked, rows: await rows(), letIn: await exists(`${work}/let-in`), keptOut: await exists(`${work}/kept-out`) }
+    const seen = { picks: ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builder)?.supervisors.map(String), rows: await rows(), letIn: await exists(`${work}/let-in`), keptOut: await exists(`${work}/kept-out`) }
     daemon.kill("SIGTERM")
     await daemon.exited
     return seen
@@ -99,8 +97,8 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
     await rm(root, { recursive: true, force: true })
   })
 
-  test("the gatekeeper is picked over the Builder", () => {
-    expect(seen.picked).toMatchObject({ status: 200, body: { kind: "done", done: { supervised: expect.any(String) } } })
+  test("nothing is picked over the Builder: the gatekeeper judges it as a tool that supervises every Tendy", () => {
+    expect(seen.picks).toEqual([])
   })
 
   test("a command the gatekeeper allows runs", () => {

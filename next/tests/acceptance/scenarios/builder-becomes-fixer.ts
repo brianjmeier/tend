@@ -4,7 +4,7 @@ import type { TranscriptRow } from "../../../packages/protocol/src/index"
 
 import { FIXER_NOTE, REVIEW_LOOK_MS } from "../code/roles/fixer"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, mailFrom, role, start, tendyOf, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, mailFrom, role, start, tendyOf, transcript, yoloAtHome } from "../steps"
 
 export const builderBecomesFixer: Scenario = {
   name: "builder-becomes-fixer",
@@ -36,6 +36,7 @@ export const builderBecomesFixer: Scenario = {
     program.play([{ kind: "say", text: "Fixing what the review found." }])
 
     const parent = await homeTendy(home)
+    await yoloAtHome(home)
     const builder = await start(home, parent, "builder", "Make the checkout page load faster.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Built the faster checkout."))
     expect(await callAs(home, builder, "crew.start", { role: "reviewer", brief: "Review the faster checkout.", place: "inside" })).toMatchObject({ kind: "done" })

@@ -4,7 +4,7 @@ import type { TendyId } from "../../../packages/protocol/src/index"
 import { prompt } from "../../../packages/programs/src/index"
 import type { Daemons } from "../harness"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, start, transcript } from "../steps"
+import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, safetyAt, start, transcript, yoloAt } from "../steps"
 
 const WORDS = "Run the checkout tests on the devbox."
 
@@ -16,6 +16,8 @@ export const aBuilderOnTheDevbox = async (daemons: Daemons): Promise<TendyId> =>
   there.play([{ kind: "say", text: "The checkout tests pass." }])
 
   const builder = await start(home, await homeTendy(home), "builder", "Make the checkout page load faster.", devbox, PERSON)
+  await yoloAt(home, builder)
+  await eventually(daemons, () => safetyAt(home, builder), (value) => value === "yolo")
   await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Building on the devbox."))
   expect(daemons.program(0).launches()).toHaveLength(0)
   expect(there.launches()).toHaveLength(1)
