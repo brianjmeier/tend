@@ -1,0 +1,317 @@
+import { afterEach, describe, expect, test } from "bun:test"
+
+import { decodeWith, TendyId, type Hand, type Json, type Refusal } from "../../../../packages/protocol/src/index"
+import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import { done } from "../../../../packages/tend/src/answers"
+import { FAKE_START, fakeWorld, seededRandom, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
+import type { MachineId } from "../../../../packages/world/src/index"
+import { link, mintLinkCredential, PING_AFTER_MS, PING_WAIT_MS, serveLink, type Link, type Served } from "../link/index"
+import { reading, type Handler } from "../serve/index"
+import { openWriter, type Writer } from "../state/index"
+import type { Host } from "./forward"
+import { askedAgain, route, type RouteOptions } from "./route"
+import { ASK_AGAIN_MS, openWaits, WAITING, waitingCalls, type Waiting, type Waits } from "./waiting"
+
+const devbox = "devbox" as MachineId
+const laptop = "laptop" as MachineId
+const home = "local" as MachineId
+const FAR = TendyId.spelled("t-far")
+const ASTRAY = TendyId.spelled("t-astray")
+const NEAR = TendyId.spelled("t-near")
+const FERN = TendyId.spelled("t-fern")
+const STATE = "/tend/state"
+const reported: string[] = []
+const report = (what: string, error: unknown): void => { reported.push(`${what}: ${String(error)}`) }
+const lives: AbortController[] = []
+
+afterEach(() => {
+  lives.splice(0).forEach((life) => life.abort())
+  expect(reported).toEqual([])
+  reported.length = 0
+})
+
+const settle = async (): Promise<void> => {
+  for (let tick = 0; tick < 30; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+}
+
+type How = "answer" | "refuse" | "fail" | "hang"
+
+type Heard = { readonly name: string; readonly by: Hand; readonly body: string }
+
+type Told = { readonly body: string; readonly refusal: Refusal }
+
+const HOSTS: Readonly<Record<string, Host>> = { [FAR]: { kind: "away", machine: devbox }, [ASTRAY]: { kind: "away", machine: laptop }, [NEAR]: { kind: "here" } }
+
+const QUEUED = { kind: "read", answer: { kind: "queued", condition: { waitsFor: `the link to devbox to carry it to ${FAR}`, on: { kind: "delivery" } } } }
+
+const bodyOf = (input: Json): string => String((input as { readonly body?: unknown }).body)
+
+const servedBy = (heard: Heard[], plan: How[]): Served => ({
+  call: async (by, name, input, signal) => {
+    heard.push({ name, by, body: bodyOf(input) })
+    const how = plan.shift() ?? "answer"
+    if (how === "answer") return { kind: "answered", value: { kind: "read", answer: done("mailed", FAR) } as unknown as Json }
+    if (how === "refuse") return { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: `${FAR} has ended on devbox` } } } }
+    if (how === "fail") return { kind: "failed", why: `local spoke in the hand of ${FERN}, which runs on devbox` }
+    return new Promise((resolve) => signal.addEventListener("abort", () => resolve({ kind: "failed", why: "stopped" }), { once: true }))
+  },
+  frames: async function* () {},
+})
+
+type Start = "up" | "down" | "dialing"
+
+type Bench = {
+  readonly w: FakeWorld
+  readonly pipe: FakePipe
+  readonly heard: Heard[]
+  readonly here: string[]
+  readonly told: Told[]
+  readonly plan: How[]
+  linkNow: Link | null
+  waits: Waits
+  writer: Writer
+  mail(to: TendyId, body: string): Promise<unknown>
+  say(to: TendyId): Promise<unknown>
+  follow(): void
+  restart(): Promise<void>
+  kept(): readonly string[]
+  linkOver(pipe: FakePipe): Link
+}
+
+const bench = async (start: Start): Promise<Bench> => {
+  const w = fakeWorld(FAKE_START)
+  const life = new AbortController()
+  lives.push(life)
+  const pipe = fakePipe()
+  const credential = mintLinkCredential({ random: seededRandom(9n) })
+  const heard: Heard[] = []
+  const plan: How[] = []
+  void serveLink(pipe.serve(devbox), home, credential, servedBy(heard, plan), { clock: w.clock }, report, life.signal).catch((error: unknown) => report("serving devbox", error))
+  if (start === "down") pipe.refuse(devbox, { kind: "unreachable" })
+  if (start === "dialing") pipe.stall(devbox)
+  const linkOver = (over: FakePipe): Link => link(devbox, over, credential, { clock: w.clock, ids: seqIds() }, report, life.signal)
+  const opened = await openWriter(w.world, STATE, "the waiting test", [])
+  if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
+  const here: string[] = []
+  const told: Told[] = []
+  const tellers = { "mail.deliver": async (call: Waiting, refusal: Refusal) => { told.push({ body: bodyOf(call.input), refusal }) } }
+  const waitsOn = (writer: Writer): Waits => {
+    const made = openWaits({ writer, clock: w.clock, link: (machine) => (machine === devbox ? b.linkNow : null), tellers, report })
+    if (made.kind !== "opened") throw new Error(made.why)
+    return made.waits
+  }
+  const table: readonly Handler[] = [
+    reading("mail.deliver", "runtime", async (input) => {
+      here.push(input.body)
+      return { kind: "read", answer: done("mailed", input.to) }
+    }),
+    reading("tendies.say", "app", async () => ({ kind: "read", answer: done("said", "here") })),
+  ]
+  const options = (): RouteOptions => ({
+    machine: home,
+    host: (tendy) => HOSTS[tendy]!,
+    keeps: () => null,
+    link: (machine) => (machine === devbox ? b.linkNow : null),
+    clock: w.clock,
+    answered: async (_name, _input, _machine, read) => read,
+    waits: b.waits,
+  })
+  let following: AbortController | null = null
+  const b: Bench = {
+    w,
+    pipe,
+    heard,
+    here,
+    told,
+    plan,
+    linkNow: null,
+    waits: waitsOn(opened.writer),
+    writer: opened.writer,
+    mail: (to, body) => {
+      const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
+      return handler.run({ to, sender: "quiet fern (t-fern)", body, key: `key-${body}` }, { kind: "runtime", hand: { kind: "tendy", tendy: FERN } }, life.signal)
+    },
+    say: (to) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words: "hello" }, { kind: "app" }, life.signal),
+    follow: () => {
+      const stop = new AbortController()
+      lives.push(stop)
+      following = stop
+      void b.waits.follow(askedAgain(table, options()), stop.signal).catch((error: unknown) => report("following", error))
+    },
+    restart: async () => {
+      following?.abort()
+      await b.writer.close()
+      const again = await openWriter(w.world, STATE, "the waiting test", [])
+      if (again.kind !== "opened") throw new Error(JSON.stringify(again))
+      b.writer = again.writer
+      b.waits = waitsOn(again.writer)
+    },
+    kept: () => {
+      const read = decodeWith(waitingCalls, b.writer.doc().part(WAITING) ?? [])
+      return read.kind === "decoded" ? read.value.map((one) => `${one.procedure} ${one.machine} ${bodyOf(one.input)} ${one.at}`) : [read.why]
+    },
+    linkOver,
+  }
+  b.linkNow = linkOver(pipe)
+  await settle()
+  return b
+}
+
+const mend = async (b: Bench): Promise<void> => {
+  b.pipe.admit(devbox)
+  b.pipe.flow(devbox)
+  b.w.clock.advance(1_000)
+  await settle()
+}
+
+const AT = new Date(FAKE_START).toISOString()
+
+describe("a call whose entry says kept is kept when its link gives no answer", () => {
+  test("with the link down it is not sent, it is answered queued naming the machine, and it is kept with its procedure, machine, input, hand and when", async () => {
+    const b = await bench("down")
+    expect(await b.mail(FAR, "first")).toEqual(QUEUED)
+    expect([b.heard, b.here, b.kept()]).toEqual([[], [], [`mail.deliver devbox first ${AT}`]])
+    const kept = b.writer.doc().part(WAITING) as unknown as readonly { readonly hand: Hand }[]
+    expect(kept.map((one) => one.hand)).toEqual([{ kind: "tendy", tendy: FERN }])
+  })
+
+  test("with the link still dialing it is kept without waiting for it", async () => {
+    const b = await bench("dialing")
+    expect([b.linkNow!.state().kind, await b.mail(FAR, "first"), b.kept()]).toEqual(["dialing", QUEUED, [`mail.deliver devbox first ${AT}`]])
+  })
+
+  test("a call the link dropped before it was answered is kept", async () => {
+    const b = await bench("up")
+    b.plan.push("hang")
+    const answer = b.mail(FAR, "first")
+    await settle()
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    b.pipe.cut(devbox)
+    await settle()
+    expect([await answer, b.heard.map((one) => one.body), b.kept()]).toEqual([QUEUED, ["first"], [`mail.deliver devbox first ${AT}`]])
+  })
+
+  test("a call that timed out on a silent link is kept, since it may have landed", async () => {
+    const b = await bench("up")
+    b.pipe.stall(devbox)
+    const answer = b.mail(FAR, "first")
+    b.w.clock.advance(PING_AFTER_MS + PING_WAIT_MS)
+    await settle()
+    expect([await answer, b.kept().length]).toEqual([QUEUED, 1])
+  })
+
+  test("any answer the peer gave is the answer, a refusal or a refused frame included, and nothing is kept", async () => {
+    const b = await bench("up")
+    b.plan.push("refuse", "fail")
+    const refusedThere = await b.mail(FAR, "first")
+    const failedThere = (await b.mail(FAR, "second")) as { readonly kind: string; readonly answer: { readonly refusal: { readonly kind: { readonly fault: { readonly reason: unknown } } } } }
+    expect(refusedThere).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: `${FAR} has ended on devbox` } } })
+    expect(failedThere.answer.refusal.kind.fault.reason).toEqual({ kind: "refused", why: `local spoke in the hand of ${FERN}, which runs on devbox` })
+    expect(b.kept()).toEqual([])
+  })
+
+  test("an entry that says refused is refused in the machine's words as today, and nothing is kept or asked again", async () => {
+    const b = await bench("down")
+    b.follow()
+    const said = (await b.say(FAR)) as { readonly answer: { readonly refusal: { readonly why: string } } }
+    await mend(b)
+    expect([said.answer.refusal.why, b.kept(), b.heard]).toEqual(["the link to devbox is down, so tendies.say got no answer", [], []])
+  })
+
+  test("a Tendy on a machine this daemon has no link to is refused as today, and nothing is kept", async () => {
+    const b = await bench("up")
+    const answer = (await b.mail(ASTRAY, "lost")) as { readonly answer: { readonly kind: string; readonly refusal: { readonly why: string } } }
+    expect([answer.answer.kind, answer.answer.refusal.why, b.kept()]).toEqual(["refused", "the link to laptop is down, so mail.deliver got no answer", []])
+  })
+
+  test("a call the state document would not keep is refused naming the machine, never answered queued", async () => {
+    const b = await bench("down")
+    await b.writer.close()
+    const answer = (await b.mail(FAR, "nowhere to keep it")) as { readonly answer: { readonly kind: string; readonly refusal: { readonly kind: unknown; readonly why: string } } }
+    expect([answer.answer.kind, answer.answer.refusal.kind]).toEqual(["refused", { kind: "unreachable" }])
+    expect(answer.answer.refusal.why).toStartWith("the link to devbox gave no answer, and this daemon's state document did not keep mail.deliver to ask again: ")
+  })
+
+  test("a call about a Tendy here runs here and is never kept", async () => {
+    const b = await bench("down")
+    expect([await b.mail(NEAR, "local"), b.here, b.kept()]).toEqual([{ kind: "read", answer: done("mailed", NEAR) }, ["local"], []])
+  })
+})
+
+describe("a kept call is asked again, in order, through the same routed handler", () => {
+  test("while one waits for a machine, a new one for it goes behind it and is not sent ahead, though the link is back", async () => {
+    const b = await bench("down")
+    await b.mail(FAR, "first")
+    await mend(b)
+    const second = await b.mail(FAR, "second")
+    const before = [...b.heard]
+    b.follow()
+    await settle()
+    expect([second, before, b.heard.map((one) => [one.name, one.by, one.body])]).toEqual([QUEUED, [], [["mail.deliver", { kind: "tendy", tendy: FERN }, "first"], ["mail.deliver", { kind: "tendy", tendy: FERN }, "second"]]])
+    expect(b.kept()).toEqual([])
+  })
+
+  test("when its link connects it is asked again in the hand that made it, and it leaves the list", async () => {
+    const b = await bench("down")
+    b.follow()
+    await b.mail(FAR, "first")
+    await mend(b)
+    expect([b.heard.map((one) => [one.by, one.body]), b.kept(), b.told]).toEqual([[[{ kind: "tendy", tendy: FERN }, "first"]], [], []])
+  })
+
+  test("when the daemon starts again it asks what it kept before it stopped", async () => {
+    const b = await bench("down")
+    await b.mail(FAR, "first")
+    await b.mail(FAR, "second")
+    await mend(b)
+    await b.restart()
+    expect(b.kept().length).toBe(2)
+    b.follow()
+    await settle()
+    expect([b.heard.map((one) => one.body), b.kept()]).toEqual([["first", "second"], []])
+  })
+
+  test(`on a timer every ${ASK_AGAIN_MS} ms while calls wait and the link is connected, though no connect was heard`, async () => {
+    const b = await bench("down")
+    await b.mail(FAR, "first")
+    b.follow()
+    const other = fakePipe()
+    const heardThere: Heard[] = []
+    const life = new AbortController()
+    lives.push(life)
+    void serveLink(other.serve(devbox), home, mintLinkCredential({ random: seededRandom(9n) }), servedBy(heardThere, []), { clock: b.w.clock }, report, life.signal).catch((error: unknown) => report("serving devbox again", error))
+    b.linkNow = b.linkOver(other)
+    await settle()
+    const beforeTick = heardThere.length
+    b.w.clock.advance(ASK_AGAIN_MS)
+    await settle()
+    expect([beforeTick, heardThere.map((one) => one.body), b.kept()]).toEqual([0, ["first"], []])
+  })
+
+  test("a call that still gets no answer stays first, and the ones behind it wait for it", async () => {
+    const b = await bench("down")
+    await b.mail(FAR, "first")
+    await b.mail(FAR, "second")
+    b.follow()
+    b.plan.push("hang")
+    await mend(b)
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    b.pipe.cut(devbox)
+    await settle()
+    const between = [b.heard.map((one) => one.body), b.kept().length]
+    await mend(b)
+    expect(between).toEqual([["first"], 2])
+    expect([b.heard.map((one) => one.body), b.kept()]).toEqual([["first", "first", "second"], []])
+  })
+
+  test("one refused when it is asked again is handed to its procedure's teller once, with the refusal, and leaves the list", async () => {
+    const b = await bench("down")
+    await b.mail(FAR, "first")
+    b.follow()
+    b.plan.push("refuse")
+    await mend(b)
+    b.w.clock.advance(ASK_AGAIN_MS * 2)
+    await settle()
+    expect([b.told, b.kept()]).toEqual([[{ body: "first", refusal: { kind: { kind: "gone" }, why: `${FAR} has ended on devbox` } }], []])
+  })
+})

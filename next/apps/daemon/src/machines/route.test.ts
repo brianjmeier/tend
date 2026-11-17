@@ -97,6 +97,7 @@ const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (on
       answered.push({ name, input, machine, read })
       return options.bookkeeping({ name, input, machine, read })
     },
+    waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } },
   })
   const run = (name: ProcedureName, input: unknown, as: Caller = APP) => handlers.find((one) => one.name === name && one.opens === (as.kind === "runtime" ? "runtime" : "app"))!.run(input, as, new AbortController().signal)
   return { here, away, answered, run, life, handlers }
@@ -311,6 +312,7 @@ describe("on a daemon that is not Home", () => {
       link: (machine) => (machine === home ? up : null),
       clock,
       answered: async (_name, _input, _machine, read) => read,
+      waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } },
     })
     const byName = new Map(handlers.map((one) => [one.name, one]))
     const run = (name: ProcedureName, input: unknown, as: Caller = APP) => byName.get(name)!.run(input, as, new AbortController().signal)
