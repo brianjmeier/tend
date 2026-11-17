@@ -36,7 +36,7 @@ const settle = async (): Promise<void> => {
 
 type How = "answer" | "refuse" | "fail" | "hang"
 
-type Heard = { readonly name: string; readonly by: Hand; readonly body: string }
+type Heard = { readonly id: string; readonly name: string; readonly by: Hand; readonly body: string }
 
 type Told = { readonly body: string; readonly refusal: Refusal }
 
@@ -46,14 +46,19 @@ const QUEUED = { kind: "read", answer: { kind: "queued", condition: { waitsFor: 
 
 const bodyOf = (input: Json): string => String((input as { readonly body?: unknown }).body)
 
-const servedBy = (heard: Heard[], plan: How[]): Served => ({
-  call: async (by, name, input, signal) => {
-    heard.push({ name, by, body: bodyOf(input) })
+const MAILED = { kind: "answered", value: { kind: "read", answer: done("mailed", FAR) } as unknown as Json } as const
+
+const servedBy = (heard: Heard[], plan: How[], held: (() => void)[]): Served => ({
+  call: async (id, by, name, input, signal) => {
+    heard.push({ id, name, by, body: bodyOf(input) })
     const how = plan.shift() ?? "answer"
-    if (how === "answer") return { kind: "answered", value: { kind: "read", answer: done("mailed", FAR) } as unknown as Json }
+    if (how === "answer") return MAILED
     if (how === "refuse") return { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: `${FAR} has ended on devbox` } } } }
     if (how === "fail") return { kind: "failed", why: `local spoke in the hand of ${FERN}, which runs on devbox` }
-    return new Promise((resolve) => signal.addEventListener("abort", () => resolve({ kind: "failed", why: "stopped" }), { once: true }))
+    return new Promise((resolve) => {
+      held.push(() => resolve(MAILED))
+      signal.addEventListener("abort", () => resolve({ kind: "failed", why: "stopped" }), { once: true })
+    })
   },
   frames: async function* () {},
 })
@@ -67,6 +72,7 @@ type Bench = {
   readonly here: string[]
   readonly told: Told[]
   readonly plan: How[]
+  readonly held: (() => void)[]
   linkNow: Link | null
   waits: Waits
   writer: Writer
@@ -86,20 +92,18 @@ const bench = async (start: Start): Promise<Bench> => {
   const credential = mintLinkCredential({ random: seededRandom(9n) })
   const heard: Heard[] = []
   const plan: How[] = []
-  void serveLink(pipe.serve(devbox), home, credential, servedBy(heard, plan), { clock: w.clock }, report, life.signal).catch((error: unknown) => report("serving devbox", error))
+  const held: (() => void)[] = []
+  void serveLink(pipe.serve(devbox), home, credential, servedBy(heard, plan, held), { clock: w.clock }, report, life.signal).catch((error: unknown) => report("serving devbox", error))
   if (start === "down") pipe.refuse(devbox, { kind: "unreachable" })
   if (start === "dialing") pipe.stall(devbox)
-  const linkOver = (over: FakePipe): Link => link(devbox, over, credential, { clock: w.clock, ids: seqIds() }, report, life.signal)
+  const linkOver = (over: FakePipe): Link => link(devbox, over, credential, { clock: w.clock }, report, life.signal)
   const opened = await openWriter(w.world, STATE, "the waiting test", [])
   if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
   const here: string[] = []
   const told: Told[] = []
+  const ids = seqIds()
   const tellers = { "mail.deliver": async (call: Waiting, refusal: Refusal) => { told.push({ body: bodyOf(call.input), refusal }) } }
-  const waitsOn = (writer: Writer): Waits => {
-    const made = openWaits({ writer, clock: w.clock, link: (machine) => (machine === devbox ? b.linkNow : null), tellers, report })
-    if (made.kind !== "opened") throw new Error(made.why)
-    return made.waits
-  }
+  const waitsOn = (writer: Writer): Waits => openWaits({ writer, clock: w.clock, link: (machine) => (machine === devbox ? b.linkNow : null), tellers, report })
   const table: readonly Handler[] = [
     reading("mail.deliver", "runtime", async (input) => {
       here.push(input.body)
@@ -113,6 +117,7 @@ const bench = async (start: Start): Promise<Bench> => {
     keeps: () => null,
     link: (machine) => (machine === devbox ? b.linkNow : null),
     clock: w.clock,
+    ids,
     answered: async (_name, _input, _machine, read) => read,
     waits: b.waits,
   })
@@ -124,6 +129,7 @@ const bench = async (start: Start): Promise<Bench> => {
     here,
     told,
     plan,
+    held,
     linkNow: null,
     waits: waitsOn(opened.writer),
     writer: opened.writer,
@@ -279,7 +285,7 @@ describe("a kept call is asked again, in order, through the same routed handler"
     const heardThere: Heard[] = []
     const life = new AbortController()
     lives.push(life)
-    void serveLink(other.serve(devbox), home, mintLinkCredential({ random: seededRandom(9n) }), servedBy(heardThere, []), { clock: b.w.clock }, report, life.signal).catch((error: unknown) => report("serving devbox again", error))
+    void serveLink(other.serve(devbox), home, mintLinkCredential({ random: seededRandom(9n) }), servedBy(heardThere, [], []), { clock: b.w.clock }, report, life.signal).catch((error: unknown) => report("serving devbox again", error))
     b.linkNow = b.linkOver(other)
     await settle()
     const beforeTick = heardThere.length
@@ -288,7 +294,7 @@ describe("a kept call is asked again, in order, through the same routed handler"
     expect([beforeTick, heardThere.map((one) => one.body), b.kept()]).toEqual([0, ["first"], []])
   })
 
-  test("a call that still gets no answer stays first, and the ones behind it wait for it", async () => {
+  test("a call that still gets no answer stays first, and the ones behind it wait for it; asked again while it still runs there, it is joined, not run beside itself", async () => {
     const b = await bench("down")
     await b.mail(FAR, "first")
     await b.mail(FAR, "second")
@@ -300,8 +306,42 @@ describe("a kept call is asked again, in order, through the same routed handler"
     await settle()
     const between = [b.heard.map((one) => one.body), b.kept().length]
     await mend(b)
-    expect(between).toEqual([["first"], 2])
-    expect([b.heard.map((one) => one.body), b.kept()]).toEqual([["first", "first", "second"], []])
+    const joined = [b.heard.map((one) => one.body), b.kept().length]
+    b.held.splice(0).forEach((release) => release())
+    await settle()
+    expect([between, joined]).toEqual([[["first"], 2], [["first"], 2]])
+    expect([b.heard.map((one) => one.body), b.kept()]).toEqual([["first", "second"], []])
+  })
+
+  test("a call asked again carries the id it was first sent under, so a peer that started again hears the same id", async () => {
+    const b = await bench("up")
+    b.plan.push("hang")
+    const answer = b.mail(FAR, "first")
+    await settle()
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    b.pipe.cut(devbox)
+    await settle()
+    await answer
+    b.follow()
+    const other = fakePipe()
+    const heardThere: Heard[] = []
+    const life = new AbortController()
+    lives.push(life)
+    void serveLink(other.serve(devbox), home, mintLinkCredential({ random: seededRandom(9n) }), servedBy(heardThere, [], []), { clock: b.w.clock }, report, life.signal).catch((error: unknown) => report("serving devbox again", error))
+    b.linkNow = b.linkOver(other)
+    await settle()
+    b.w.clock.advance(ASK_AGAIN_MS)
+    await settle()
+    expect([b.heard.map((one) => one.body), heardThere.map((one) => [one.id, one.body]), b.kept()]).toEqual([["first"], [[b.heard[0]!.id, "first"]], []])
+  })
+
+  test("calls kept one after the other are each sent under an id of their own", async () => {
+    const b = await bench("down")
+    await b.mail(FAR, "first")
+    await b.mail(FAR, "second")
+    b.follow()
+    await mend(b)
+    expect(new Set(b.heard.map((one) => one.id)).size).toBe(2)
   })
 
   test("one refused when it is asked again is handed to its procedure's teller once, with the refusal, and leaves the list", async () => {
@@ -313,5 +353,20 @@ describe("a kept call is asked again, in order, through the same routed handler"
     b.w.clock.advance(ASK_AGAIN_MS * 2)
     await settle()
     expect([b.told, b.kept()]).toEqual([[{ body: "first", refusal: { kind: { kind: "gone" }, why: `${FAR} has ended on devbox` } }], []])
+  })
+})
+
+describe("a list kept before calls had ids", () => {
+  test("does not read: it is reported, and the daemon starts with an empty list that it writes over", async () => {
+    const b = await bench("down")
+    await b.writer.commit(() => new Map([[WAITING, [{ procedure: "mail.deliver", input: { to: FAR, body: "old", key: null }, hand: { kind: "tendy", tendy: FERN }, machine: devbox, at: AT }] as unknown as Json]]))
+    await b.restart()
+    const said = [...reported]
+    reported.length = 0
+    const holds = b.waits.holds(devbox)
+    await b.mail(FAR, "new")
+    expect(said).toHaveLength(1)
+    expect(said[0]).toStartWith("the calls that wait for a link do not read, so this daemon starts with none: ")
+    expect([holds, b.kept()]).toEqual([false, [`mail.deliver devbox new ${AT}`]])
   })
 })

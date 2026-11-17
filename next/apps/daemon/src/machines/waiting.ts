@@ -10,7 +10,7 @@ export const WAITING = parsePartKey("machines/waiting") as PartKey
 
 export const ASK_AGAIN_MS = 5_000
 
-export type Waiting = { readonly procedure: KeptName; readonly input: Json; readonly hand: Hand; readonly machine: MachineId; readonly at: At }
+export type Waiting = { readonly id: string; readonly procedure: KeptName; readonly input: Json; readonly hand: Hand; readonly machine: MachineId; readonly at: At }
 
 export type Asked = Omit<Waiting, "at">
 
@@ -36,13 +36,11 @@ export type WaitsOptions = {
   readonly report: Report
 }
 
-export type OpenedWaits = { readonly kind: "opened"; readonly waits: Waits } | { readonly kind: "refused"; readonly why: string }
-
 const KEPT_NAMES = (Object.keys(PROCEDURES) as ProcedureName[]).filter((name): name is KeptName => PROCEDURES[name].silent.kind === "kept")
 
-type Stored = { readonly procedure: KeptName; readonly input: Json; readonly hand: Hand; readonly machine: string; readonly at: At }
+type Stored = { readonly id: string; readonly procedure: KeptName; readonly input: Json; readonly hand: Hand; readonly machine: string; readonly at: At }
 
-export const waitingCalls: Decoder<readonly Stored[]> = list(struct<Stored>({ procedure: words<KeptName>(KEPT_NAMES), input: json, hand, machine: text, at }))
+export const waitingCalls: Decoder<readonly Stored[]> = list(struct<Stored>({ id: text, procedure: words<KeptName>(KEPT_NAMES), input: json, hand, machine: text, at }))
 
 const REFUSING: Readonly<Record<ReadError, Refusing>> = { gone: "gone", invalid: "invalid", machine: "unreachable", unknown: { kind: "unknown", closest: [] } }
 
@@ -60,11 +58,16 @@ const stamp = (ms: number): At => new Date(ms).toISOString()
 
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal }
 
-export const openWaits = (options: WaitsOptions): OpenedWaits => {
-  const { writer, clock, link, tellers, report } = options
+const storedOf = (writer: Writer, report: Report): readonly Stored[] => {
   const read = decodeWith(waitingCalls, writer.doc().part(WAITING) ?? [])
-  if (read.kind === "refused") return { kind: "refused", why: `the calls that wait for a link do not read: ${read.why}` }
-  let calls: readonly Waiting[] = read.value.map((one) => ({ ...one, machine: one.machine as MachineId }))
+  if (read.kind === "decoded") return read.value
+  report("the calls that wait for a link do not read, so this daemon starts with none", new Error(read.why))
+  return []
+}
+
+export const openWaits = (options: WaitsOptions): Waits => {
+  const { writer, clock, link, tellers, report } = options
+  let calls: readonly Waiting[] = storedOf(writer, report).map((one) => ({ ...one, machine: one.machine as MachineId }))
   let asking: Asking | null = null
   const watched = new Map<MachineId, Link>()
   const draining = new Set<MachineId>()
@@ -126,34 +129,31 @@ export const openWaits = (options: WaitsOptions): OpenedWaits => {
   const connected = (machine: MachineId): boolean => link(machine)?.state().kind === "connected"
 
   return {
-    kind: "opened",
-    waits: {
-      holds: (machine) => firstFor(machine) !== null,
-      keep: async (call) => {
-        const kept: Waiting = { ...call, at: stamp(clock.now()) }
-        calls = [...calls, kept]
-        try {
-          await written()
-        } catch (error) {
-          calls = calls.filter((one) => one !== kept)
-          throw error
-        }
-        watch(call.machine)
-      },
-      follow: async (again, signal) => {
-        asking = { again, signal }
+    holds: (machine) => firstFor(machine) !== null,
+    keep: async (call) => {
+      const kept: Waiting = { ...call, at: stamp(clock.now()) }
+      calls = [...calls, kept]
+      try {
+        await written()
+      } catch (error) {
+        calls = calls.filter((one) => one !== kept)
+        throw error
+      }
+      watch(call.machine)
+    },
+    follow: async (again, signal) => {
+      asking = { again, signal }
+      machines().forEach((machine) => {
+        watch(machine)
+        askNow(machine)
+      })
+      while (!signal.aborted) {
+        await sleep(clock, ASK_AGAIN_MS, signal).catch(() => undefined)
         machines().forEach((machine) => {
           watch(machine)
-          askNow(machine)
+          if (!signal.aborted && connected(machine)) askNow(machine)
         })
-        while (!signal.aborted) {
-          await sleep(clock, ASK_AGAIN_MS, signal).catch(() => undefined)
-          machines().forEach((machine) => {
-            watch(machine)
-            if (!signal.aborted && connected(machine)) askNow(machine)
-          })
-        }
-      },
+      }
     },
   }
 }

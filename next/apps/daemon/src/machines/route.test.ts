@@ -67,15 +67,17 @@ const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (on
   const away: HeardAway[] = []
   const here: HeardHere[] = []
   const answered: Answered[] = []
+  const sentUnder: string[] = []
   const served: Served = {
-    call: async (by, name, input) => {
+    call: async (id, by, name, input) => {
+      sentUnder.push(id)
       away.push({ name, by, input })
       return { kind: "answered", value: (AWAY_ANSWERS[name] ?? null) as Json }
     },
     frames: async function* () {},
   }
   void serveLink(pipe.serve(devbox), home, credential, served, { clock }, report, life.signal)
-  const near = link(devbox, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
+  const near = link(devbox, pipe, credential, { clock }, report, life.signal)
   const handler = (name: ProcedureName, answer: () => unknown, opens: Opens): Handler =>
     reading(name, opens, async (_input, as) => {
       here.push({ name, as })
@@ -93,6 +95,7 @@ const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (on
     keeps: (what, id) => KEPT[`${what}:${id}`] ?? null,
     link: (machine) => (options.reachable && machine === devbox ? near : null),
     clock,
+    ids: seqIds(),
     answered: async (name, input, machine, read) => {
       answered.push({ name, input, machine, read })
       return options.bookkeeping({ name, input, machine, read })
@@ -100,7 +103,7 @@ const bench = (options: { readonly reachable: boolean; readonly bookkeeping: (on
     waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } },
   })
   const run = (name: ProcedureName, input: unknown, as: Caller = APP) => handlers.find((one) => one.name === name && one.opens === (as.kind === "runtime" ? "runtime" : "app"))!.run(input, as, new AbortController().signal)
-  return { here, away, answered, run, life, handlers }
+  return { here, away, answered, run, life, handlers, sentUnder }
 }
 
 const asIs = (one: Answered): Read<unknown> => one.read
@@ -202,6 +205,17 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
   })
 })
 
+describe("the id a forwarded call is sent under", () => {
+  test("is the router's, one per call it forwards, from the ids it was given", async () => {
+    const b = bench({ reachable: true, bookkeeping: asIs })
+    await b.run("tendies.state", { tendy: FAR })
+    await b.run("tendies.say", { tendy: FAR, words: "hello" })
+    await b.run("tendies.state", { tendy: NEAR })
+    b.life.abort()
+    expect(b.sentUnder).toEqual(["id-1", "id-2"])
+  })
+})
+
 describe("the hand that crosses", () => {
   test("the app's call is sent in the person's hand, and a Tendy's call in that Tendy's", async () => {
     const b = bench({ reachable: true, bookkeeping: asIs })
@@ -293,13 +307,13 @@ describe("on a daemon that is not Home", () => {
     const atHome: HeardAway[] = []
     const here: HeardHere[] = []
     void serveLink(pipe.serve(home), devbox, credential, {
-      call: async (by, name, input) => {
+      call: async (_id, by, name, input) => {
         atHome.push({ name, by, input })
         return { kind: "answered", value: { kind: "read", answer: name === "boards.lock" ? { kind: "changed" } : done("at Home", name) } as unknown as Json }
       },
       frames: async function* () {},
     }, { clock }, report, life.signal)
-    const up = link(home, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
+    const up = link(home, pipe, credential, { clock }, report, life.signal)
     const names: readonly ProcedureName[] = ["settings.write", "boards.lock", "tendies.restore", "tendies.forget", "tendies.say"]
     const handlers = route(names.map((name) => reading(name, "app", async (_input, as) => {
       here.push({ name, as })
@@ -310,6 +324,7 @@ describe("on a daemon that is not Home", () => {
       keeps: () => null,
       link: (machine) => (machine === home ? up : null),
       clock,
+      ids: seqIds(),
       answered: async (_name, _input, _machine, read) => read,
       waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } },
     })
