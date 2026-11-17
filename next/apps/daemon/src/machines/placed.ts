@@ -1,4 +1,4 @@
-import { decodeWith, list, RoleId, struct, TendyId, text, type Json } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, RoleId, struct, TendyId, text, type Decoder, type Json } from "../../../../packages/protocol/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -9,13 +9,11 @@ export type PlacedTendy = {
   readonly machine: MachineId
   readonly role: RoleId
   readonly parent: TendyId
-  readonly supervisors: readonly RoleId[]
 }
 
 export type PlacedChange =
-  | { readonly kind: "role"; readonly role: RoleId; readonly supervisedBy: readonly RoleId[] }
+  | { readonly kind: "role"; readonly role: RoleId }
   | { readonly kind: "parent"; readonly parent: TendyId }
-  | { readonly kind: "supervisors"; readonly supervisors: readonly RoleId[] }
 
 export type Placed = {
   of(tendy: TendyId): PlacedTendy | null
@@ -30,9 +28,13 @@ export type PlacedOptions = {
   readonly touched: () => void
 }
 
-type Kept = { readonly tendy: TendyId; readonly machine: string; readonly role: RoleId; readonly parent: TendyId; readonly supervisors: readonly RoleId[] }
+type Kept = { readonly tendy: TendyId; readonly machine: string; readonly role: RoleId; readonly parent: TendyId }
 
-const kept = struct<Kept>({ tendy: TendyId, machine: text, role: RoleId, parent: TendyId, supervisors: list(RoleId) })
+const noted = struct<Kept>({ tendy: TendyId, machine: text, role: RoleId, parent: TendyId })
+
+const kept: Decoder<Kept> = {
+  decode: (value, where, refuse) => noted.decode(isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([field]) => field !== "supervisors")) : value, where, refuse),
+}
 
 const PLACED = ["machines", "placed"]
 
@@ -40,13 +42,7 @@ const PREFIX = `${partKey(PLACED)}/`
 
 const keyOf = (tendy: TendyId): PartKey => partKey([...PLACED, tendy])
 
-const once = (roles: readonly RoleId[]): readonly RoleId[] => [...new Set(roles)]
-
-const changed = (was: PlacedTendy, change: PlacedChange): PlacedTendy => {
-  if (change.kind === "role") return { ...was, role: change.role, supervisors: once([...was.supervisors, ...change.supervisedBy]) }
-  if (change.kind === "parent") return { ...was, parent: change.parent }
-  return { ...was, supervisors: once(change.supervisors) }
-}
+const changed = (was: PlacedTendy, change: PlacedChange): PlacedTendy => (change.kind === "role" ? { ...was, role: change.role } : { ...was, parent: change.parent })
 
 export const placedOn = (options: PlacedOptions): Placed => {
   const { writer, report, touched } = options

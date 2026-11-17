@@ -32,7 +32,6 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   role: RoleId.spelled("builder"),
   parent: TendyId.spelled("t-garden"),
   machine,
-  supervisors: [RoleId.spelled("safety")],
   helping: null,
   state: { kind: "idle" },
   result: { outcome: "landed", at: new Date(FAKE_START).toISOString() },
@@ -120,9 +119,9 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
-  test("a listing holds the whole line of a Tendy, its role, parent, picks, what it helps, its result and the name it proposed, and no board", async () => {
+  test("a listing holds the whole line of a Tendy, its role, parent, what it helps, its result and the name it proposed, and no board", async () => {
     const b = await bench()
-    b.far.listed = liveOnly([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: ToolId.spelled("safety-rules"), result: null, proposedName: null }])
+    b.far.listed = liveOnly([tendy("t-a"), { ...tendy("t-b"), parent: null, helping: ToolId.spelled("safety-rules"), result: null, proposedName: null }])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const kept = b.listings.tendies()
@@ -130,18 +129,18 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.moved.touch()
     await settle()
     b.life.abort()
-    expect(kept).toEqual([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: ToolId.spelled("safety-rules"), result: null, proposedName: null }])
+    expect(kept).toEqual([tendy("t-a"), { ...tendy("t-b"), parent: null, helping: ToolId.spelled("safety-rules"), result: null, proposedName: null }])
     expect(ids(b.listings)).toEqual(["t-a", "t-b"])
     expect(reported.splice(0).map((one) => one.split(":")[0])).toEqual(["devbox listed its Tendies in a shape this daemon does not read"])
   })
 
-  test("a listing whose line lacks a role, a parent, picks, a helper's role, a result or a proposed name, or carries a board, is not read, and the last one read is kept", async () => {
+  test("a listing whose line lacks a role, a parent, a helper's role, a result or a proposed name, or carries a board or picks, is not read, and the last one read is kept", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-a")])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const without = (field: string): Json => Object.fromEntries(Object.entries(tendy("t-b")).filter(([key]) => key !== field)) as unknown as Json
-    const carried: readonly Json[] = [without("role"), without("parent"), without("supervisors"), without("helping"), without("result"), without("proposedName"), { ...tendy("t-b"), board: {} } as unknown as Json]
+    const carried: readonly Json[] = [without("role"), without("parent"), without("helping"), without("result"), without("proposedName"), { ...tendy("t-b"), board: {} } as unknown as Json, { ...tendy("t-b"), supervisors: [] } as unknown as Json]
     for (const line of carried) {
       b.far.listed = liveOnly([line as unknown as FarTendy])
       b.far.moved.touch()
@@ -326,6 +325,18 @@ describe("Home keeps the last listing of each linked machine", () => {
     const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
     expect([ids(again), archivedIds(again), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([[], [], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]])
     b.life.abort()
+  })
+
+  test("a listing kept while gardens picked supervisors is reported and not shown after a reopen, until the machine lists again", async () => {
+    const b = await bench()
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, ...liveOnly([{ ...tendy("t-a"), supervisors: ["safety"] } as unknown as FarTendy]) } as unknown as Json]]))
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
+    const reopened = [ids(again), reported.splice(0).map((line) => line.split(":")[0])]
+    b.far.listed = liveOnly([tendy("t-a")])
+    again.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
   })
 
   test("archived lines are newest ended first", async () => {

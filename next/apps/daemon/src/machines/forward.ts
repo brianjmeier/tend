@@ -14,8 +14,6 @@ import {
   type Json,
   type ProcedureName,
   type Refusal,
-  type RoleId,
-  type TendyHosting,
   type TendyStart,
 } from "../../../../packages/protocol/src/index"
 import { refusal, refused, valueOf } from "../../../../packages/tend/src/answers"
@@ -79,10 +77,8 @@ export type RouterOptions = {
   readonly clock: Pick<Clock, "now">
   readonly placed: Placed
   readonly own: (tendy: TendyId) => string | null
-  readonly supervisedBy: (role: RoleId) => readonly RoleId[]
   readonly garden: (tendy: TendyId) => GardenPlace
   readonly endedAway: (tendy: TendyId) => Promise<void>
-  readonly supervised: (tendy: TendyId) => boolean
   readonly report: Report
 }
 
@@ -107,20 +103,19 @@ const answerWhy = (answer: Answer): string => (answer.kind === "refused" ? answe
 
 type Noted = { readonly change: PlacedChange; readonly unnoted: (machine: MachineId, was: string) => string }
 
-const notedOf = (name: ProcedureName, input: unknown, supervisedBy: (role: RoleId) => readonly RoleId[]): Noted | null => {
+const notedOf = (name: ProcedureName, input: unknown): Noted | null => {
   if (name === "tendies.takeRole") {
     const { role } = input as InputOf<"tendies.takeRole">
-    return { change: { kind: "role", role, supervisedBy: supervisedBy(role) }, unnoted: (machine, was) => `${machine} changed this Tendy's role to ${role}, and Home could not note it, so Home still judges it as ${was}` }
+    return { change: { kind: "role", role }, unnoted: (machine, was) => `${machine} changed this Tendy's role to ${role}, and Home could not note it, so Home still judges it as ${was}` }
   }
   if (name === "tendies.adopt") return { change: { kind: "parent", parent: (input as InputOf<"tendies.adopt">).parent }, unnoted: (machine) => `${machine} gave this Tendy a new parent, and Home could not note it, so Home still judges it in the garden it had` }
-  if (name === "tendies.supervise") return { change: { kind: "supervisors", supervisors: (input as InputOf<"tendies.supervise">).supervisors }, unnoted: (machine) => `${machine} kept the new picks over this Tendy, and Home could not note them, so Home still judges it by the picks it had` }
   return null
 }
 
 const isDone = (read: Read<unknown>): boolean => read.kind === "read" && (read.answer as Answer).kind === "done"
 
 export const byHost = (options: RouterOptions): Router => {
-  const { machine, host, link, linked, prepare, clock, placed, own, supervisedBy, garden, endedAway, supervised, report } = options
+  const { machine, host, link, linked, prepare, clock, placed, own, garden, endedAway, report } = options
   const starting = new Map<MachineId, number>()
   const letGo = new Set<TendyId>()
 
@@ -140,7 +135,7 @@ export const byHost = (options: RouterOptions): Router => {
   }
 
   const noting = async (name: ProcedureName, input: unknown, to: MachineId, read: Read<unknown>): Promise<Read<unknown>> => {
-    const noted = notedOf(name, input, supervisedBy)
+    const noted = notedOf(name, input)
     const was = placed.of((input as { readonly tendy: TendyId }).tendy)
     if (noted === null || was === null || !isDone(read)) return read
     try {
@@ -188,7 +183,7 @@ export const byHost = (options: RouterOptions): Router => {
       return refused("invalid", words)
     }
     try {
-      await placed.note({ tendy: started.value, machine: to, role: start.role, parent: start.parent, supervisors: supervisedBy(start.role) })
+      await placed.note({ tendy: started.value, machine: to, role: start.role, parent: start.parent })
       return answer
     } catch (error) {
       return ended(to, start, started.value, error, signal)
@@ -261,7 +256,6 @@ export const byHost = (options: RouterOptions): Router => {
     answered: async (name, input, to, read) => {
       const tendy = (input as { readonly tendy: TendyId }).tendy
       if (name === "tendies.end" && isDone(read)) await gardenGone(tendy, to, nameOf(tendy))
-      if (name === "tendies.hosting" && read.kind === "read" && placed.of(tendy) !== null) return { kind: "read", answer: { ...(read.answer as TendyHosting), supervised: supervised(tendy) } }
       return noting(name, input, to, read)
     },
     archive: (here) => [archived("tendies.restore", "restored", here.restore, restoreAway), archived("tendies.forget", "forgotten", here.forget, forgetAway)],

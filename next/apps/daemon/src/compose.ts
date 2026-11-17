@@ -1,10 +1,10 @@
-import { closest, CORE_SOURCES, type ArchivedLine, type ResultMark, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type TendyId, type TendyHosting, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { closest, CORE_SOURCES, type ArchivedLine, type ResultMark, type At, type BuildId, type DaemonReport, HOME_MACHINE, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { refused } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
-import { getTendy, pickedOver, type Gated, type Picks, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
+import { getTendy, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installForHome, type System } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
@@ -201,7 +201,7 @@ const listedOf = ({ board: _board, ...listed }: Tendy, result: ResultMark | null
 
 const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, result: one.result })
 
-const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, supervisors: one.supervisors, helping: one.helping, state: one.state, result: one.result, proposedName: one.proposedName })
+const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, result: one.result, proposedName: one.proposedName })
 
 const believedTendy = ({ result: _result, ...tendy }: FarTendy): Omit<Tendy, "board"> => tendy
 
@@ -209,7 +209,7 @@ const farArchivedOf = ({ role: _role, parent: _parent, ...line }: ArchivedLine):
 
 const archivedOf = ({ machine: _machine, ...line }: FarArchivedOn, placed: PlacedTendy): ArchivedLine => ({ ...line, role: placed.role, parent: placed.parent })
 
-const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, supervisors: placed.supervisors, helping: null, state: listed.state, result: null, proposedName: null })
+const lineOf = ({ listed, placed }: FarPlaced): TendyLine => ({ id: listed.id, name: listed.name, role: placed.role, parent: placed.parent, machine: placed.machine, helping: null, state: listed.state, result: null, proposedName: null })
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 
@@ -437,7 +437,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const own = roster.data()
     return { ...own, tendies: joinedOf(own.tendies, farShown()), asks: asking === null ? [] : asking.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), published: schedule === null ? [] : schedule.published() }
   }
-  const joinedPicks = (): Picks => new Map([...roster.picks(), ...farPlaced().filter((one) => one.placed.supervisors.length > 0).map((one) => [one.listed.id, one.placed.supervisors] as const)])
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
@@ -565,8 +564,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return followed.kind === "refused" ? followed : written
   }
 
-  const supervised = (tendy: TendyId): boolean => pickedOver(joinedRoster(), joinedPicks(), tendy)
-
   const tendyVerbs: readonly Handler[] = [
     procedure("tendies.say", "app", (input) => roster.say(input)),
     reading("tendies.transcript", "app", async (input) => (roster.known(input.tendy) ? answered(await talks.pages(input.tendy).page(input.at)) : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` })),
@@ -576,14 +573,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.resume", "app", (input, as) => roster.resume(input.tendy, handOf(as))),
     procedure("tendies.pin", "app", (input, as) => roster.pin(input, handOf(as))),
     procedure("tendies.unpin", "app", (input, as) => roster.unpin(input.tendy, handOf(as))),
-    procedure("tendies.supervise", "app", (input) => roster.supervise(input)),
     procedure("tendies.rename", "app", (input, as) => roster.rename(input, handOf(as))),
     procedure("tendies.startOver", "app", (input, as) => roster.startOver(input.tendy, handOf(as))),
     procedure("tendies.takeRole", "app", (input, as) => roster.takeRole(input, handOf(as), { kind: "caller" })),
     procedure("tendies.adopt", "app", (input, as) => roster.adopt(input, handOf(as))),
     reading("tendies.hosting", "app", async (input) => {
       const read = roster.hosting(input.tendy)
-      if (read.kind === "hosting") return answered({ ...read.hosting, supervised: supervised(input.tendy) })
+      if (read.kind === "hosting") return answered(read.hosting)
       return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
     }),
     procedure("tendies.keepName", "app", (input) => roster.keepName(input.tendy, PERSON)),
@@ -622,7 +618,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return { kind: "ready", place }
   }
 
-  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: () => [], garden: placeOf, endedAway: async () => {}, supervised, report })
+  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, garden: placeOf, endedAway: async () => {}, report })
   const told = new Set<TendyId>()
   const straysTold = async (): Promise<void> => {
     const strays = farStrays()

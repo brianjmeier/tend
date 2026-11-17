@@ -18,13 +18,11 @@ afterEach(() => {
 
 const BUILDER = RoleId.spelled("builder")
 const FIXER = RoleId.spelled("fixer")
-const SAFETY = RoleId.spelled("safety")
-const WATCH = RoleId.spelled("watch")
 const GARDEN = TendyId.spelled("t-garden")
 const OTHER = TendyId.spelled("t-other")
 const FAR = TendyId.spelled("t-far")
 
-const PLACED: PlacedTendy = { tendy: FAR, machine: devbox, role: BUILDER, parent: GARDEN, supervisors: [SAFETY] }
+const PLACED: PlacedTendy = { tendy: FAR, machine: devbox, role: BUILDER, parent: GARDEN }
 
 const DIR = "/home/state"
 
@@ -60,11 +58,11 @@ describe("Home's note of each Tendy it placed on another machine", () => {
     await b.writer.close()
   })
 
-  test("a role change takes the new role and adds the new role's own supervisors to the picks it had, once each", async () => {
+  test("a role change takes the new role alone", async () => {
     const b = await bench(fakeWorld(FAKE_START).world)
     await b.placed.note(PLACED)
-    const changed = await b.placed.change(FAR, { kind: "role", role: FIXER, supervisedBy: [WATCH, SAFETY] })
-    expect([changed, b.placed.of(FAR)]).toEqual([{ ...PLACED, role: FIXER, supervisors: [SAFETY, WATCH] }, { ...PLACED, role: FIXER, supervisors: [SAFETY, WATCH] }])
+    const changed = await b.placed.change(FAR, { kind: "role", role: FIXER })
+    expect([changed, b.placed.of(FAR)]).toEqual([{ ...PLACED, role: FIXER }, { ...PLACED, role: FIXER }])
     await b.writer.close()
   })
 
@@ -73,16 +71,6 @@ describe("Home's note of each Tendy it placed on another machine", () => {
     await b.placed.note(PLACED)
     await b.placed.change(FAR, { kind: "parent", parent: OTHER })
     expect(b.placed.of(FAR)).toEqual({ ...PLACED, parent: OTHER })
-    await b.writer.close()
-  })
-
-  test("a pick replaces the picks, once each, and an empty pick leaves none", async () => {
-    const b = await bench(fakeWorld(FAKE_START).world)
-    await b.placed.note(PLACED)
-    await b.placed.change(FAR, { kind: "supervisors", supervisors: [WATCH, WATCH, SAFETY] })
-    const picked = b.placed.of(FAR)
-    await b.placed.change(FAR, { kind: "supervisors", supervisors: [] })
-    expect([picked, b.placed.of(FAR)]).toEqual([{ ...PLACED, supervisors: [WATCH, SAFETY] }, { ...PLACED, supervisors: [] }])
     await b.writer.close()
   })
 
@@ -97,7 +85,7 @@ describe("Home's note of each Tendy it placed on another machine", () => {
     const { world } = fakeWorld(FAKE_START)
     const first = await bench(world)
     await first.placed.note(PLACED)
-    await first.placed.change(FAR, { kind: "role", role: FIXER, supervisedBy: [] })
+    await first.placed.change(FAR, { kind: "role", role: FIXER })
     await first.writer.close()
     const again = await bench(world)
     expect(again.placed.of(FAR)).toEqual({ ...PLACED, role: FIXER })
@@ -137,6 +125,16 @@ describe("Home's note of each Tendy it placed on another machine", () => {
     const dropping = await b.placed.drop(FAR, () => []).then(() => "dropped", (error: unknown) => (error as Error).message)
     expect([dropping, b.placed.of(FAR)]).toEqual(["the disk is full", PLACED])
     await b.writer.close()
+  })
+
+  test("a note kept while gardens picked supervisors reads, and the picks are dropped", async () => {
+    const { world } = fakeWorld(FAKE_START)
+    const first = await writerOn(world)
+    await first.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "placed", FAR]), { ...PLACED, supervisors: ["safety"] }]]))
+    await first.close()
+    const again = await bench(world)
+    expect(again.placed.of(FAR)).toEqual(PLACED)
+    await again.writer.close()
   })
 
   test("a note that does not read is reported and not read", async () => {

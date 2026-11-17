@@ -36,7 +36,7 @@ const settle = async (): Promise<void> => {
 
 type Heard = { readonly on: string; readonly verb: string; readonly by: Hand; readonly sent: Json | null }
 
-const VERBS: readonly ProcedureName[] = ["tendies.say", "tendies.transcript", "tendies.state", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.supervise", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "tendies.hosting"]
+const VERBS: readonly ProcedureName[] = ["tendies.say", "tendies.transcript", "tendies.state", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "tendies.hosting"]
 
 const verbsHeard = (on: string, heard: Heard[], refusing: readonly string[]): readonly Handler[] =>
   VERBS.map((verb) =>
@@ -63,11 +63,6 @@ const SHELF = parseRemote("ssh://git.example/shelf.git") as Remote
 type Setup = { readonly garden: (tendy: TendyId) => GardenPlace; readonly prepared: Prepared; readonly before: (pipe: ReturnType<typeof fakePipe>) => void; readonly unreadable: boolean; readonly refusing: readonly string[]; readonly starting: Promise<void>; readonly startedAs: (tendy: TendyId) => Answer; readonly own: (tendy: TendyId) => string | null }
 
 const AS_IS: Setup = { garden: () => ({ kind: "here", name: "Lead", starter: { regions: [] } as never }), prepared: { kind: "ready", place: { kind: "folder" } }, before: () => {}, unreadable: false, refusing: [], starting: Promise.resolve(), startedAs: (tendy) => done("started", tendy), own: () => null }
-
-const SAFETY = RoleId.spelled("safety")
-const WATCH = RoleId.spelled("watch")
-
-const supervisedBy = (role: RoleId): readonly RoleId[] => (String(role) === "fixer" ? [WATCH] : [SAFETY])
 
 const failingWriter = async (): Promise<{ readonly writer: Writer; fail(): void }> => {
   const opened = await openWriter(fakeWorld(FAKE_START).world, "/home/state", "the forward test", [])
@@ -140,7 +135,7 @@ const bench = async (setup: Setup = AS_IS): Promise<Bench> => {
   }
   const host = (tendy: TendyId): Host => hosts[tendy] ?? { kind: "here" }
   const reach = (machine: MachineId) => (machine === devbox ? near : null)
-  const router = byHost({ machine: home, host, link: reach, linked: () => [devbox], prepare: (start) => { prepared.push(start); return setup.prepared }, clock, placed, own: setup.own, supervisedBy, garden: setup.garden, endedAway, supervised: () => false, report })
+  const router = byHost({ machine: home, host, link: reach, linked: () => [devbox], prepare: (start) => { prepared.push(start); return setup.prepared }, clock, placed, own: setup.own, garden: setup.garden, endedAway, report })
   const local = verbsHeard(home, heard, [])
   const archive: Archive = {
     restore: async (tendy, by) => {
@@ -426,9 +421,9 @@ describe("a Tendy's own start and end, for a Tendy on another machine", () => {
   })
 })
 
-const NOTED: PlacedTendy = { tendy: STARTED, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR, supervisors: [SAFETY] }
+const NOTED: PlacedTendy = { tendy: STARTED, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR }
 
-const PLACED_FAR: PlacedTendy = { tendy: FAR, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR, supervisors: [SAFETY] }
+const PLACED_FAR: PlacedTendy = { tendy: FAR, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR }
 
 describe("Home lets go of a far Tendy's garden when an end Home sent is answered done", () => {
   test("the person's end of a Tendy on devbox and a tool's end of one, each answered done, let go of that Tendy's garden; the other verbs, and an end of a Tendy here, let go of nothing", async () => {
@@ -470,7 +465,7 @@ describe("Home lets go of a far Tendy's garden when an end Home sent is answered
 })
 
 describe("Home notes what it placed on another machine, from what it sent", () => {
-  test("a start the person sends to devbox, answered done, is noted with the id devbox answered, the machine, role and parent Home sent, and the supervisors Home's code gives that role", async () => {
+  test("a start the person sends to devbox, answered done, is noted with the id devbox answered, the machine, role and parent Home sent", async () => {
     const b = await bench()
     await settle()
     const answer = await run(b, "tendies.start", START)
@@ -502,7 +497,7 @@ describe("Home notes what it placed on another machine, from what it sent", () =
     down.life.abort()
   })
 
-  test("a change of role, a new parent and a pick for a Tendy on devbox, answered done, change the note from what Home sent; the role adds what Home's code has supervise it", async () => {
+  test("a change of role and a new parent for a Tendy on devbox, answered done, change the note from what Home sent", async () => {
     const b = await bench()
     await settle()
     await b.placed.note(PLACED_FAR)
@@ -510,17 +505,14 @@ describe("Home notes what it placed on another machine, from what it sent", () =
     await run(b, "tendies.takeRole", { tendy: FAR, role: fixer })
     const taken = b.placed.of(FAR)
     await run(b, "tendies.adopt", { tendy: FAR, parent: GONE })
-    const adopted = b.placed.of(FAR)
-    await run(b, "tendies.supervise", { tendy: FAR, supervisors: [] })
-    expect([taken, adopted, b.placed.of(FAR)]).toEqual([
-      { ...PLACED_FAR, role: fixer, supervisors: [SAFETY, WATCH] },
-      { ...PLACED_FAR, role: fixer, parent: GONE, supervisors: [SAFETY, WATCH] },
-      { ...PLACED_FAR, role: fixer, parent: GONE, supervisors: [] },
+    expect([taken, b.placed.of(FAR)]).toEqual([
+      { ...PLACED_FAR, role: fixer },
+      { ...PLACED_FAR, role: fixer, parent: GONE },
     ])
     b.life.abort()
   })
 
-  test("the other verbs, and the same three on a Tendy here, change no note", async () => {
+  test("the other verbs, and the same two on a Tendy here, change no note", async () => {
     const b = await bench()
     await settle()
     await b.placed.note(PLACED_FAR)
@@ -530,25 +522,23 @@ describe("Home notes what it placed on another machine, from what it sent", () =
     await run(b, "tendies.end", { tendy: FAR, why: "done" })
     await run(b, "tendies.takeRole", { tendy: NEAR, role: RoleId.spelled("fixer") })
     await run(b, "tendies.adopt", { tendy: NEAR, parent: FAR })
-    await run(b, "tendies.supervise", { tendy: NEAR, supervisors: [] })
     expect([b.placed.of(FAR), b.placed.of(NEAR)]).toEqual([PLACED_FAR, { ...PLACED_FAR, tendy: NEAR, machine: home }])
     b.life.abort()
   })
 
   test("a change devbox refuses, and one that never reaches devbox, change no note", async () => {
-    const b = await bench({ ...AS_IS, refusing: ["tendies.takeRole", "tendies.adopt", "tendies.supervise"] })
+    const b = await bench({ ...AS_IS, refusing: ["tendies.takeRole", "tendies.adopt"] })
     await settle()
     await b.placed.note(PLACED_FAR)
     const answers = [
       await run(b, "tendies.takeRole", { tendy: FAR, role: RoleId.spelled("fixer") }),
       await run(b, "tendies.adopt", { tendy: FAR, parent: GONE }),
-      await run(b, "tendies.supervise", { tendy: FAR, supervisors: [] }),
     ]
     b.pipe.cut(devbox)
     b.pipe.refuse(devbox, { kind: "unreachable" })
     await settle()
     const cut = await run(b, "tendies.takeRole", { tendy: FAR, role: RoleId.spelled("fixer") })
-    expect([answers.map((one) => (one.kind === "read" ? (one.answer as Answer).kind : one.kind)), cut.kind === "read" ? (cut.answer as Answer).kind : cut.kind, b.placed.of(FAR)]).toEqual([["refused", "refused", "refused"], "refused", PLACED_FAR])
+    expect([answers.map((one) => (one.kind === "read" ? (one.answer as Answer).kind : one.kind)), cut.kind === "read" ? (cut.answer as Answer).kind : cut.kind, b.placed.of(FAR)]).toEqual([["refused", "refused"], "refused", PLACED_FAR])
     b.life.abort()
   })
 
@@ -557,7 +547,7 @@ describe("Home notes what it placed on another machine, from what it sent", () =
     await settle()
     await b.placed.note(PLACED_FAR)
     const answers: string[] = []
-    for (const [name, input] of [["tendies.takeRole", { tendy: FAR, role: RoleId.spelled("fixer") }], ["tendies.adopt", { tendy: FAR, parent: GONE }], ["tendies.supervise", { tendy: FAR, supervisors: [] }]] as const) {
+    for (const [name, input] of [["tendies.takeRole", { tendy: FAR, role: RoleId.spelled("fixer") }], ["tendies.adopt", { tendy: FAR, parent: GONE }]] as const) {
       b.failNoting()
       const read = await run(b, name, input)
       answers.push(read.kind === "read" ? whyOf(read.answer as Answer) : read.why)
@@ -566,7 +556,6 @@ describe("Home notes what it placed on another machine, from what it sent", () =
       [
         "devbox changed this Tendy's role to fixer, and Home could not note it, so Home still judges it as builder (the disk is full)",
         "devbox gave this Tendy a new parent, and Home could not note it, so Home still judges it in the garden it had (the disk is full)",
-        "devbox kept the new picks over this Tendy, and Home could not note them, so Home still judges it by the picks it had (the disk is full)",
       ],
       PLACED_FAR,
     ])
@@ -648,7 +637,7 @@ describe("a start devbox answers done without naming what it started", () => {
 })
 
 describe("the archive of a Tendy on another machine, through Home", () => {
-  const PLACED_GONE: PlacedTendy = { tendy: GONE, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR, supervisors: [SAFETY] }
+  const PLACED_GONE: PlacedTendy = { tendy: GONE, machine: devbox, role: RoleId.spelled("builder"), parent: NEAR }
   const KEPT_AT_HOME = [partKey(["boards", GONE]), partKey(["draws", GONE]), partKey(["comments", GONE])]
 
   const noted = async (b: Bench): Promise<void> => {

@@ -291,10 +291,9 @@ describe("the composed daemon, over its socket", () => {
     const reviewed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "poison" } })
     await chosen(daemon, home, "yolo")
     const unjudged = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "shelf.put", input: { item: "poison" } })
-    const supervisors = ((await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]).map((one) => one.supervisors)
     await daemon.stop()
     expect(JSON.stringify(reviewed.body)).toContain("safety-review refused shelf.put: Safety keeps poison off the shelf.")
-    expect([unjudged.body, supervisors]).toEqual([{ kind: "done", done: { items: ["poison"] } }, [[], []]])
+    expect(unjudged.body).toEqual({ kind: "done", done: { items: ["poison"] } })
   })
 
   test("tendies.end ends a Tendy the person started: its run stops, its credential opens nothing and it leaves the list; Home's Tendy is not ended", async () => {
@@ -665,7 +664,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, model: null, effort: null })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: "agents", ladders: ["agents"], worktree: false, supervised: false, model: "opus-x", effort: "high" },
+      body: { displayName: name, alive: true, role: "builder", pinned: "agents", ladders: ["agents"], worktree: false, model: "opus-x", effort: "high" },
     })
     expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, model: null, effort: null })
   })
@@ -1478,10 +1477,9 @@ const startOn = async (daemon: Daemon, parent: TendyId, machine: string, safety:
 const listedOn = (daemon: Daemon, tendy: TendyId): Promise<readonly TendyLine[]> => until(() => linesOf(daemon), (lines) => lines.some((one) => one.id === tendy))
 
 describe("a Tendy on another machine, started and worked with through Home", () => {
-  test("a Builder started on devbox through Home runs there alone, and Home lists it on devbox under Home's Tendy, with only its own picks, not the ones above it; Home never shows devbox's own Tendy", async () => {
+  test("a Builder started on devbox through Home runs there alone, and Home lists it on devbox under Home's Tendy; Home never shows devbox's own Tendy", async () => {
     const pair = await linkedPair("yolo")
     const home = await homeOf(pair.home)
-    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: ["fixer"] })
     const far = await startOn(pair.home, home, "devbox", "yolo")
     const listed = await listedOn(pair.home, far)
     const { data } = await firstData(pair.home)
@@ -1489,7 +1487,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     await pair.stop()
     expect(listed.map((one) => [one.id, one.parent, one.machine])).toEqual([[home, null, "local"], [far, home, "devbox"]])
-    expect([listed[0]?.supervisors.map(String), listed[1]?.supervisors.map(String), launches]).toEqual([["fixer"], [], [0, 1]])
+    expect(launches).toEqual([0, 1])
     expect([data.tendies.map((one) => one.id), farOwn.map((one) => [one.parent === null ? "root" : one.parent, one.machine])]).toEqual([[home, far], [["root", "devbox"], [home, "devbox"]]])
     expect(pair.reports).toEqual([])
   })
@@ -1656,16 +1654,6 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     await pair.stop()
     expect([kindOfBody(said.body), rows, (state.body as { kind: string }).kind]).toEqual(["done", [{ kind: "person", words: "hello from devbox" }, { kind: "agent", words: "heard you at Home" }], "idle"])
     expect(atHome).toEqual(rows)
-  })
-
-  test("tendies.hosting of a Tendy at Home, asked on devbox, says it is supervised as Home says, by the picks Home holds", async () => {
-    const pair = await linkedPair("yolo")
-    const { home, near } = await homeAndFar(pair)
-    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: ["fixer"] })
-    const onDevbox = await rpc(pair.far(), "tendies.hosting", pair.far().app, { tendy: near })
-    const atHome = await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: near })
-    await pair.stop()
-    expect([(onDevbox.body as { supervised: boolean }).supervised, onDevbox.body]).toEqual([true, atHome.body])
   })
 
   test("a setting written on devbox for a Tendy on devbox lands in devbox's store and not Home's, and Home lists it from devbox", async () => {
@@ -1902,10 +1890,9 @@ describe("a far Tendy's calls run at Home", () => {
     const name = await nameOn(pair.home, far)
     const poison = await rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "poison" } })
     const command = (await rpc(pair.far(), "gate.judge", token, COMMAND)).body as { reason: string }
-    const picks = (await linesOf(pair.home)).map((one) => one.supervisors)
     await pair.stop()
     expect(JSON.stringify(poison.body)).toContain("safety-review refused shelf.put: Safety keeps poison off the shelf.")
-    expect([command.reason.startsWith(`safety-review supervises ${name}, but rules on nothing its program runs by itself`), picks]).toEqual([true, [[], []]])
+    expect(command.reason.startsWith(`safety-review supervises ${name}, but rules on nothing its program runs by itself`)).toBe(true)
   })
 
   test("a setting chosen at a Home garden reaches a Tendy on devbox two gardens under it, through a Tendy on devbox, by Home's chain of gardens", async () => {
@@ -2100,15 +2087,14 @@ describe("a far Tendy's calls run at Home", () => {
     expect(pair.reports).toEqual([])
   })
 
-  test("with nothing picked, Safety hands the call its rules leave open, from a Builder on devbox, to a reviewer started at Home beside that Builder, which reads its brief; the Builder's program hears the verdict, allowed once and refused once, and no pick is made anywhere", async () => {
+  test("with nothing picked, Safety hands the call its rules leave open, from a Builder on devbox, to a reviewer started at Home beside that Builder, which reads its brief; the Builder's program hears the verdict, allowed once and refused once", async () => {
     const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing")
     const home = await homeOf(pair.home)
-    const far = await briefedOn(pair, home, "Stock the devbox shelf.")
+    await briefedOn(pair, home, "Stock the devbox shelf.")
     const judged = await judgedTwice(pair, 0)
-    const picks = [(await linesOf(pair.far())).find((one) => one.id === far)!.supervisors, (await linesOf(pair.home)).find((one) => one.id === far)!.supervisors]
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     await pair.stop()
-    expect([judged.reviewer.machine, judged.reviewer.parent, judged.reviewer.helping, launches, picks]).toEqual(["local", home, "safety-review", [1, 1], [[], []]])
+    expect([judged.reviewer.machine, judged.reviewer.parent, judged.reviewer.helping, launches]).toEqual(["local", home, "safety-review", [1, 1]])
     expect(judged.briefed).toEqual([true, true])
     expect(judged.heard).toEqual([{ kind: "done", done: { items: ["jam"] } }, "safety-review refused shelf.put: Pickles go in the pantry."])
     expect(pair.reports).toEqual([])
@@ -2125,21 +2111,6 @@ describe("a far Tendy's calls run at Home", () => {
     expect([judged.reviewer.machine, judged.reviewer.parent, launches]).toEqual(["local", lead, [2, 1]])
     expect(judged.heard).toEqual([{ kind: "done", done: { items: ["jam"] } }, "safety-review refused shelf.put: Pickles go in the pantry."])
     expect(pair.reports).toEqual([])
-  })
-
-  test("tendies.hosting at Home says a Builder on devbox is supervised by what Home's gardens above it pick, as the picks change at Home, whatever devbox says of it", async () => {
-    const pair = await linkedPair("yolo")
-    const home = await homeOf(pair.home)
-    const supervised = async (daemon: Daemon, tendy: TendyId): Promise<boolean> => ((await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { supervised: boolean }).supervised
-    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: ["fixer"] })
-    const far = await briefedOn(pair, home, "")
-    const picked = [await supervised(pair.home, far), await supervised(pair.far(), far)]
-    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: [] })
-    const unpicked = await supervised(pair.home, far)
-    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: ["fixer"] })
-    const again = await supervised(pair.home, far)
-    await pair.stop()
-    expect([picked, unpicked, again]).toEqual([[true, false], false, true])
   })
 
   test("a Builder on devbox ended through Home ends the reviewer that stands beside it at Home too, and nothing is reported", async () => {
@@ -2202,17 +2173,6 @@ describe("Home judges a Tendy on devbox by its own note of what it placed, whate
     expect(pair.reports).toEqual([])
   })
 
-  test("a pick made through Home over a Builder on devbox is kept in Home's note; devbox dropping it from its own record leaves Home's", async () => {
-    const pair = await linkedPair("yolo")
-    const { far } = await farBuilder(pair, "yolo")
-    const picked = kindOfBody((await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: far, supervisors: ["fixer"] })).body)
-    const dropped = await onFar(pair, "tendies.supervise", { tendy: far, supervisors: [] })
-    const picks = [(await lineOn(pair.far(), far))?.supervisors.map(String), (await lineOn(pair.home, far))?.supervisors.map(String)]
-    await pair.stop()
-    expect([picked, dropped, picks]).toEqual(["done", "done", [[], ["fixer"]]])
-    expect(pair.reports).toEqual([])
-  })
-
   test("a role change and a new parent made through Home change what Home judges by", async () => {
     const pair = await linkedPair("yolo")
     const root = await homeOf(pair.home)
@@ -2236,8 +2196,8 @@ describe("Home judges a Tendy on devbox by its own note of what it placed, whate
   })
 
   test("a listed Tendy is paired with Home's note only when the note names the machine that lists it", () => {
-    const listedAs = (id: string): FarTendy => ({ id: TendyId.spelled(id), name: id.slice(2), role: RoleId.spelled("fixer"), parent: null, machine: "devbox", supervisors: [], helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" })
-    const noteAs = (id: string, machine: string): PlacedTendy => ({ tendy: TendyId.spelled(id), machine: machine as MachineId, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-garden"), supervisors: [] })
+    const listedAs = (id: string): FarTendy => ({ id: TendyId.spelled(id), name: id.slice(2), role: RoleId.spelled("fixer"), parent: null, machine: "devbox", helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" })
+    const noteAs = (id: string, machine: string): PlacedTendy => ({ tendy: TendyId.spelled(id), machine: machine as MachineId, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-garden") })
     const notes = new Map([[TendyId.spelled("t-here"), noteAs("t-here", "devbox")], [TendyId.spelled("t-vm"), noteAs("t-vm", "vm")]])
     const paired = pairedWith([listedAs("t-here"), listedAs("t-vm"), listedAs("t-none")], (tendy) => notes.get(tendy) ?? null)
     expect(paired.map((one) => [String(one.listed.id), one.kind === "placed" ? one.placed.machine : one.why])).toEqual([["t-here", "devbox"], ["t-vm", "Home placed it on vm"], ["t-none", "Home keeps no note of it"]])

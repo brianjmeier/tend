@@ -51,7 +51,6 @@ export const farTendy = struct<FarTendy>({
   role: RoleId,
   parent: nullable(TendyId),
   machine: text,
-  supervisors: list(RoleId),
   helping: nullable(ToolId),
   state: workState,
   result: nullable(resultMark),
