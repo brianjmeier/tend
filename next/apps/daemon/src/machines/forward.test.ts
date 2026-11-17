@@ -253,14 +253,14 @@ describe("every verb on a Tendy runs on the machine that hosts it", () => {
     b.life.abort()
   })
 
-  test("a verb that cannot reach devbox answers the machine refusal, naming devbox and the procedure", async () => {
+  test("a verb that is never kept and cannot reach devbox answers the machine refusal, naming devbox and the procedure", async () => {
     const b = await bench()
     b.pipe.cut(devbox)
     b.pipe.refuse(devbox, { kind: "unreachable" })
     await settle()
-    const said = await run(b, "tendies.say", { tendy: FAR, words: "hi" })
+    const said = await run(b, "tendies.startOver", { tendy: FAR })
     const fault = said.kind === "read" && (said.answer as Answer).kind === "refused" ? (said.answer as Extract<Answer, { kind: "refused" }>).refusal : null
-    expect([fault?.kind, fault?.why]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.say", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so tendies.say got no answer"])
+    expect([fault?.kind, fault?.why]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.startOver", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so tendies.startOver got no answer"])
     b.life.abort()
   })
 

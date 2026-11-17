@@ -436,6 +436,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       pages: [...drawing.pages(), ...shownFar(farListings.pages(), (one) => one.tendy)],
       threads: [...commenting.shown(), ...shownFar(farListings.threads(), (one) => one.tendy)],
       published: schedule === null ? [] : schedule.published(),
+      waiting: waits.listed(),
     }
   }
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
@@ -457,7 +458,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     life: life.signal,
     report,
   })
-  const waits = openWaits({ writer, clock: world.clock, link: machines.link, tellers: { "mail.deliver": (call, why) => letters.untold(call.hand, call.input, call.machine, call.at, why) }, report })
+  const tell = async (tendy: TendyId, words: string, key: string): Promise<void> => {
+    const told = await letters.send(TEND, tendy, words, key)
+    if (told.kind === "refused") throw new Error(told.refusal.why)
+  }
+  const waits = openWaits({ writer, clock: world.clock, link: machines.link, tell, touched: changes.touch, report })
   const askOpening = await openAsks({ world, writer, lookup, mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report, life: life.signal })
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
@@ -654,6 +659,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("tools.published", "app", async () => looking.published()),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
       procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
+      procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
   ]
   const tableRoute: RouteOptions = { machine, host: hostOf, keeps, link: machines.link, clock: world.clock, ids: world.ids, answered: router.answered, waits }
   const handlers = route(table, tableRoute)

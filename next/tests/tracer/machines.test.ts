@@ -205,12 +205,11 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     await until(listed, (seen) => seen.some((one) => one.id === farTendy), START_WAIT_MS)
   }, 60_000)
 
-  test("the far daemon killed reads down: words to its Builder answer the machine refusal naming devbox and Home still lists it; then devbox is connected again, with a new daemon running there", async () => {
+  test("the far daemon killed reads down: words to its Builder wait for the link to devbox and Home still lists it; then devbox is connected again, with a new daemon running there", async () => {
     process.kill(first, "SIGKILL")
     expect(await until(linkOf, (kind) => kind === "down", 10_000)).toBe("down")
-    const said = (await running().send("tendies.say", { tendy: farTendy, words: "are you there?" })) as Answer
-    const fault = said.kind === "refused" && said.refusal.kind.kind === "machine" ? said.refusal.kind.fault : null
-    expect([fault?.id, fault?.procedure, (await listed()).map((one) => String(one.id))]).toEqual(["devbox", "tendies.say", [tendy, farTendy]])
+    const said = (await running().send("tendies.say", { tendy: farTendy, words: "are you there?" })) as { readonly waits: { readonly machine: string } }
+    expect([said.waits.machine, (await listed()).map((one) => String(one.id))]).toEqual(["devbox", [tendy, farTendy]])
     expect(await until(linkOf, (kind) => kind === "connected", START_WAIT_MS)).toBe("connected")
     const daemons = farDaemons()
     expect([daemons.length, daemons[0]?.pid === first, alive(first)]).toEqual([1, false, false])
