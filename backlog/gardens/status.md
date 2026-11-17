@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 09:33. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 09:39. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -18,11 +18,13 @@ built, and most of boot.
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
 - **Tests:** run on what is committed: 3,162 pass outside the app,
-  three full runs in a row; 537 in the app, the view and the client;
+  four full runs; 537 in the app, the view and the client;
   the four checks clean.
-- **Running now:** nothing. Next is the third of four parts: mail
-  as a call like the rest, together with changes that wait while
-  the link is down. I am mapping the code and writing its brief.
+- **Running now:** a builder on the third of four parts: mail as a
+  call like the rest, either way, and one list per machine of the
+  calls its link could not carry, asked again when the link is
+  back. Mail is the first to use that list. Not committed, not
+  checked.
 - **The one interface between machines, step 2 of 6, has one slice
   left** (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
