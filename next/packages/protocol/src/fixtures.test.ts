@@ -111,7 +111,7 @@ describe("a Tendy's line and its result", () => {
   })
 
   test("a result on a line carries its outcome and when, never its words", () => {
-    const line = { id: "t-a", name: "a", role: "builder", parent: null, machine: "mac", supervisors: [], helping: null, state: { kind: "idle" }, result: { outcome: "done", words: "all of it", at: "2026-10-28T10:02:00Z" }, proposedName: null }
+    const line = { id: "t-a", name: "a", role: "builder", parent: null, machine: "mac", helping: null, state: { kind: "idle" }, result: { outcome: "done", words: "all of it", at: "2026-10-28T10:02:00Z" }, proposedName: null }
     expect(decodeWith(tendyLine, line).kind).toBe("refused")
   })
 

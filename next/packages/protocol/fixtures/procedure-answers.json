@@ -150,9 +150,6 @@
       "role": "home",
       "parent": null,
       "machine": "mac",
-      "supervisors": [
-        "safety"
-      ],
       "helping": null,
       "state": {
         "kind": "idle"
@@ -166,7 +163,6 @@
       "role": "builder",
       "parent": "t-juniper",
       "machine": "devbox",
-      "supervisors": [],
       "helping": null,
       "state": {
         "kind": "working",
@@ -318,12 +314,6 @@
       "startedOver": "t-builder-1"
     }
   },
-  "tendies.supervise": {
-    "kind": "done",
-    "done": {
-      "supervised": "t-juniper"
-    }
-  },
   "tendies.pin": {
     "kind": "done",
     "done": {
@@ -379,7 +369,6 @@
       "second"
     ],
     "worktree": true,
-    "supervised": true,
     "model": "opus",
     "effort": "high"
   },

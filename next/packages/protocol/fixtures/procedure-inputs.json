@@ -195,12 +195,6 @@
   "tendies.startOver": {
     "tendy": "t-builder-1"
   },
-  "tendies.supervise": {
-    "tendy": "t-juniper",
-    "supervisors": [
-      "safety"
-    ]
-  },
   "tendies.pin": {
     "tendy": "t-juniper",
     "ladder": "agents"

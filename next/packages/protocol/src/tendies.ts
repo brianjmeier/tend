@@ -1,5 +1,5 @@
 import { hand, type Hand } from "./answer"
-import { at, flag, list, nullable, struct, text, whole, type At } from "./decode"
+import { at, flag, nullable, struct, text, whole, type At } from "./decode"
 import { RoleId, SkillName, TendyId, ToolId } from "./ids"
 import { workState, type WorkState } from "./state"
 
@@ -32,7 +32,6 @@ export type TendyLine = {
   readonly role: RoleId
   readonly parent: TendyId | null
   readonly machine: string
-  readonly supervisors: readonly RoleId[]
   readonly helping: ToolId | null
   readonly state: WorkState
   readonly result: ResultMark | null
@@ -45,7 +44,6 @@ export const tendyLine = struct<TendyLine>({
   role: RoleId,
   parent: nullable(TendyId),
   machine: text,
-  supervisors: list(RoleId),
   helping: nullable(ToolId),
   state: workState,
   result: nullable(resultMark),

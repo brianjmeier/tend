@@ -137,10 +137,15 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting names the model and effort it runs on, each null when it never launched", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, supervised: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false }
     expect(decodes(decodeWith(hosting, { ...facts, model: "opus", effort: "high" }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(true)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
+  })
+
+  test("nothing picks a supervisor: tendies.supervise is no procedure, and a Tendy's hosting carries no word of being supervised", () => {
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, model: null, effort: null }
+    expect(["tendies.supervise" in PROCEDURES, decodes(decodeWith(PROCEDURES["tendies.hosting"].answer, { ...facts, supervised: true }))]).toEqual([false, false])
   })
 
   test("the person stops a Tendy by the Tendy alone, and hears whether a turn is stopping and the words taken back, or why it was refused", () => {
@@ -213,7 +218,6 @@ const ADDRESSED: Readonly<Record<ProcedureName, Address>> = {
   "tendies.dropName": tendy("t-builder-1"),
   "tendies.adopt": tendy("t-builder-1"),
   "tendies.startOver": tendy("t-builder-1"),
-  "tendies.supervise": tendy("t-juniper"),
   "tendies.pin": tendy("t-juniper"),
   "tendies.unpin": tendy("t-juniper"),
   "tendies.stop": tendy("t-quiet-heron"),

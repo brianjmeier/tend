@@ -51,7 +51,6 @@ export type TendyHosting = {
   readonly pinned: string | null
   readonly ladders: readonly string[]
   readonly worktree: boolean
-  readonly supervised: boolean
   readonly model: string | null
   readonly effort: string | null
 }
@@ -63,7 +62,6 @@ export const tendyHosting = struct<TendyHosting>({
   pinned: nullable(text),
   ladders: list(text),
   worktree: flag,
-  supervised: flag,
   model: nullable(text),
   effort: nullable(text),
 })
@@ -90,9 +88,6 @@ export const startedBy = (answer: Answer): TendyId | null => {
 
 export type TendyEnding = { readonly tendy: TendyId; readonly why: string }
 export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text })
-
-export type Supervising = { readonly tendy: TendyId; readonly supervisors: readonly RoleId[] }
-export const supervising = struct<Supervising>({ tendy: TendyId, supervisors: list(RoleId) })
 
 export type Renaming = { readonly tendy: TendyId; readonly name: string }
 export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
@@ -229,7 +224,6 @@ export const PROCEDURES = {
   "tendies.dropName": procedure(tendyOf, answer, itsTendy),
   "tendies.adopt": procedure(adopting, answer, itsTendy),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy),
-  "tendies.supervise": procedure(supervising, answer, itsTendy),
   "tendies.pin": procedure(pinning, answer, itsTendy),
   "tendies.unpin": procedure(tendyOf, answer, itsTendy),
   "tendies.stop": procedure(tendyOf, stopping, itsTendy),
