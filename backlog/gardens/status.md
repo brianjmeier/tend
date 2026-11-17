@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 22:15. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 22:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,22 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,090 pass outside the app,
+- **Tests:** run on what is committed: 3,112 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - A tool action opens a pull request. The Builder holds it and its
+    skill points at it. It always opens a draft, from a branch already
+    pushed, with the GitHub token in settings, and Safety judges it as
+    any other write. Asked again for a branch that already has an open
+    pull request it opens nothing and names that one, also when two
+    calls race. Proven through the daemon's socket with GitHub stood
+    in; never run against the real GitHub.
+  - A review's approval is now of one pull request. The Builder kept
+    only that its review approved, so a Fixer whose later result named
+    another pull request would have had that one marked ready with no
+    review behind it. An automated security review found it; fixed
+    with a test.
   - The Fixer marks its draft pull request ready. When a review
     approves, the Builder keeps that before it becomes a Fixer. The
     Fixer's own listener then looks every two minutes: nothing while
@@ -298,8 +310,14 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on a `pr` action that opens a draft
-  pull request, picked by the Builder.
+- **Running now:** nothing. The three small pieces from your answers
+  are built. What is next is large: the one interface between
+  Tendies, then Safety in every role. I am reading the code for its
+  first step now.
+- **Seen once, not explained:** in one of a builder's full runs the
+  test of stopping a running turn timed out after 5 s. It passed
+  alone five times and in my three full runs after. Its code did not
+  change today.
 - **What the first workflow showed about the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
@@ -320,7 +338,26 @@ built, and most of boot.
 
 ## Decisions waiting on you
 
-None. You answered all eight on 16 November, in the thread.
+You answered all eight gaps on 16 November. Three new ones came from
+building on those answers. None stops work: each is built on its
+lean.
+
+1. **Does a daemon believe the hand a peer states?** When one machine
+   forwards a call to another, it says who made it: you, or a named
+   Tendy. Lean: yes, believed, because both are your machines and the
+   link is opened with a credential your own daemon minted. The other
+   way is a proof per call, which is more code and one more thing to
+   break. Blocks nothing; the one interface is built on the lean.
+2. **What happens while the link between machines is down?** Lean:
+   reads answer what was last read and say so, a write to a Tendy on
+   the other machine is refused in words, and mail waits and is sent
+   when the link is back. Blocks nothing; built on the lean.
+3. **May a Fixer's agent mark its own pull request ready?** Its
+   listener does it as the Fixer, so the Fixer's role holds the call,
+   and its agent could make it too. The tool refuses on a red check,
+   a stack, an ADR, a gate or your hold, and Safety judges the call.
+   Lean: leave it. Closing it needs a new rule in core: a call a
+   role's listener may make and its agent may not.
 
 ## Decided on 16 November: the eight gaps
 
@@ -345,7 +382,7 @@ None. You answered all eight on 16 November, in the thread.
    owner's whole garden. Safety says its owner alone.
 8. **A pull request is opened by a tool action**, judged and using the
    token in settings. (My lean was to leave it to the Builder's
-   shell.) Not built yet.
+   shell.) Built.
 
 Numbers 2, 3 and 5 settle the design of the one interface between
 Tendies, so the second machine can now be designed. Number 7 settles
@@ -786,7 +823,7 @@ part built, `[ ]` is not started.
 - [x] A Tendy ends only Tendies inside its own garden
 - [x] The Fixer's listener marks its draft ready once the review
       approved
-- [ ] A `pr` action opens a pull request
+- [x] A `pr` action opens a pull request
 - [x] You name a garden when you start it; a Tendy proposes a name
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
