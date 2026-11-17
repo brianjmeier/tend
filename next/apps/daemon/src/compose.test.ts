@@ -4580,18 +4580,40 @@ const GITHUB_CHECK_RUNS = "https://api.github.com/repos/acme/shelf/commits/"
 
 const PR_HEAD = "a".repeat(40)
 
-type GitHubStandIn = { shown: Json; readonly asked: Json[] }
+const GITHUB_PULLS = "https://api.github.com/repos/acme/shelf/pulls"
+
+const PUSHED = ["robin/shelf", "main"]
+
+type Opened = { readonly authorization: string | null; readonly sent: { readonly head: string; readonly [field: string]: Json } }
+
+type GitHubStandIn = { shown: Json; readonly asked: Json[]; readonly opened: Opened[] }
+
+const githubAnswer = (body: Json): Awaited<ReturnType<World["http"]["send"]>> => ({ kind: "response", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(body)) })
+
+const RATE = { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }
+
+const lookFor = (github: GitHubStandIn, variables: { readonly head: string; readonly headRef: string; readonly baseRef: string }): Json => {
+  const known = (ref: string): Json => (PUSHED.some((branch) => `refs/heads/${branch}` === ref) ? { name: ref.slice("refs/heads/".length) } : null)
+  const open = github.opened.filter((one) => one.sent.head === variables.head).map(() => ({ number: 7, url: PR_LINK, isCrossRepository: false }))
+  return { rateLimit: RATE, repository: { head: known(variables.headRef), base: known(variables.baseRef), pullRequests: { nodes: open } } }
+}
 
 const githubStandIn = (world: World, github: GitHubStandIn): World => ({
   ...world,
   http: {
     send: async (request, signal) => {
-      if (request.url.startsWith(GITHUB_CHECK_RUNS) && request.url.includes("/check-runs?")) return { kind: "response", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify({ total_count: 0, check_runs: [] })) }
+      if (request.url.startsWith(GITHUB_CHECK_RUNS) && request.url.includes("/check-runs?")) return githubAnswer({ total_count: 0, check_runs: [] })
       if (request.socket !== null) return world.http.send(request, signal)
+      if (request.method === "POST" && request.url === GITHUB_PULLS) {
+        github.opened.push({ authorization: request.headers.find(([name]) => name === "authorization")?.[1] ?? null, sent: JSON.parse(new TextDecoder().decode(request.body)) as Opened["sent"] })
+        return githubAnswer({ number: 7, html_url: PR_LINK, head: { sha: PR_HEAD } })
+      }
       if (request.url !== GITHUB_GRAPHQL) throw new Error(`the composed tests reach no network: ${request.method} ${request.url} has no stand-in`)
-      github.asked.push((JSON.parse(new TextDecoder().decode(request.body)) as { readonly variables: Json }).variables)
-      const data = { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: "tend-agent" }, repository: { defaultBranchRef: { name: "main" }, pullRequest: github.shown } }
-      return { kind: "response", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify({ data })) }
+      const asked = JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string; readonly variables: Json }
+      if (asked.query.includes("pullRequests(headRefName:")) return githubAnswer({ data: lookFor(github, asked.variables as { readonly head: string; readonly headRef: string; readonly baseRef: string }) })
+      github.asked.push(asked.variables)
+      const data = { rateLimit: RATE, viewer: { login: "tend-agent" }, repository: { defaultBranchRef: { name: "main" }, pullRequest: github.shown } }
+      return githubAnswer({ data })
     },
   },
 })
@@ -4657,7 +4679,7 @@ describe("the review loop, written as the Builder's own listeners, through the d
   const looping = async (safety: "yolo" | "reviewing"): Promise<Loop & { readonly builder: TendyId }> => {
     const code = await realRolesCode()
     const clock = manualClock(FAKE_START)
-    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [] }
+    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
     const daemon = await openLoop(code, await scratch(), clock, github)
     const home = await homeOf(daemon)
     const rules = `${await scratch()}/rules.json`
@@ -4741,14 +4763,13 @@ describe("the review loop, written as the Builder's own listeners, through the d
     expect([seen.approvedLetter.length, seen.next, plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, [`${CHANGED_ROLE}\n\nGo on.`], ["fixing", "delegating"], "continue"])
   }, 60_000)
 
-  test("with Safety picked over the garden and its gate reviewing, the loop runs to the end: the listeners' calls ask no check, and only the calls the test makes as a Tendy are reviewed", async () => {
-    const daemon = await looping("reviewing")
-    expect(kindOfBody((await rpc(daemon, "tendies.supervise", daemon.app, { tendy: daemon.home, supervisors: ["safety"] })).body)).toBe("done")
-    const CHECK_ID = /The check's id:\n````\n(\S+)\n/
-    const CALL_NAME = /Its name:\n````\n(\S+)\n/
+  const CHECK_ID = /The check's id:\n````\n(\S+)\n/
+  const CALL_NAME = /Its name:\n````\n(\S+)\n/
+
+  const checkAllower = (daemon: Daemon): (() => Promise<void>) => {
     const answered = new Set<string>()
     const reviewerTokens = (): readonly string[] => daemon.program.launches().flatMap((plan, at) => (plan.skills.length === 0 ? [tendyToken(daemon, at)] : [])).reverse()
-    const allowChecks = async (): Promise<void> => {
+    return async () => {
       const asked = daemon.program.deliveries().flatMap((one) => CHECK_ID.exec(one.text)?.[1] ?? []).filter((check) => !answered.has(check))
       for (const check of asked) {
         answered.add(check)
@@ -4758,6 +4779,14 @@ describe("the review loop, written as the Builder's own listeners, through the d
         }
       }
     }
+  }
+
+  const checkedCalls = (daemon: Daemon): readonly string[] => daemon.program.deliveries().flatMap((one) => (CHECK_ID.test(one.text) ? [CALL_NAME.exec(one.text)?.[1] ?? one.text] : []))
+
+  test("with Safety picked over the garden and its gate reviewing, the loop runs to the end: the listeners' calls ask no check, and only the calls the test makes as a Tendy are reviewed", async () => {
+    const daemon = await looping("reviewing")
+    expect(kindOfBody((await rpc(daemon, "tendies.supervise", daemon.app, { tendy: daemon.home, supervisors: ["safety"] })).body)).toBe("done")
+    const allowChecks = checkAllower(daemon)
     const judged: Leave = async (on, skill, outcome, words) => {
       let settled = false
       const leaving = leave(on, skill, outcome, words).finally(() => {
@@ -4771,10 +4800,58 @@ describe("the review loop, written as the Builder's own listeners, through the d
       return leaving
     }
     const seen = await wholeLoop(daemon, judged)
-    const checked = daemon.program.deliveries().flatMap((one) => (CHECK_ID.test(one.text) ? [CALL_NAME.exec(one.text)?.[1] ?? one.text] : []))
+    const checked = checkedCalls(daemon)
     await daemon.stop()
     expect([seen.woken.length, seen.toReviewer.length, seen.fixed.find((one) => one.id === daemon.builder)?.role, seen.fixed.filter((one) => one.role === "reviewer").length, seen.next.length]).toEqual([1, 1, "fixer", 1, 1] as never)
     expect(checked).toEqual(["tendy.leaveResult", "tendy.leaveResult", "tendy.leaveResult", "tendy.leaveResult"])
+  }, 60_000)
+
+  const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "The shelf holds jars." }
+
+  const openAs = async (daemon: Daemon): Promise<Answer> => (await rpc(daemon, "tools.call", tokenOf(daemon, "pull-requests"), { call: "pr.open", input: OPENING })).body as unknown as Answer
+
+  test("a Builder opens a draft pull request with pr.open and its own token, then leaves ready for review naming the link it answered; asked again for the same branch, it opens none and names that one", async () => {
+    const daemon = await looping("yolo")
+    const opened = await openAs(daemon)
+    const link = opened.kind === "done" ? String(opened.done.url) : ""
+    const left = await leave(daemon, "pull-requests", READY, `${link} at ${PR_HEAD.slice(0, 7)}: the shelf holds jars.`)
+    const again = await openAs(daemon)
+    const line = (await linesOf(daemon)).find((one) => one.id === daemon.builder)
+    await daemon.stop()
+    expect(opened).toEqual({ kind: "done", done: { number: 7, url: PR_LINK, head: PR_HEAD } } as never)
+    expect(daemon.github.opened).toEqual([{ authorization: "bearer made-up-github-token", sent: { title: OPENING.title, head: "robin/shelf", base: "main", body: OPENING.body, draft: true } }])
+    expect([left.kind, line?.result?.outcome]).toEqual(["done", READY])
+    expect(again).toEqual(refused("invalid", `robin/shelf already has an open pull request, #7 ${PR_LINK}: nothing was sent`) as never)
+  }, 60_000)
+
+  test("with Safety picked over the garden and its gate reviewing, a Builder's pr.open waits for its reviewer, sends nothing while it waits, and runs once allowed; asked again, it is judged again and opens none", async () => {
+    const daemon = await looping("reviewing")
+    expect(kindOfBody((await rpc(daemon, "tendies.supervise", daemon.app, { tendy: daemon.home, supervisors: ["safety"] })).body)).toBe("done")
+    const allowChecks = checkAllower(daemon)
+    const begun = (): { answer: Answer | null } => {
+      const settled: { answer: Answer | null } = { answer: null }
+      void openAs(daemon).then((answer) => {
+        settled.answer = answer
+      })
+      return settled
+    }
+    const allowed = async (settled: { answer: Answer | null }): Promise<Answer> => {
+      while (settled.answer === null) {
+        await allowChecks()
+        daemon.clock.advance(STEP_MS)
+        await settleFor(10)
+      }
+      return settled.answer
+    }
+    const waiting = begun()
+    await stepped(daemon.clock, async () => checkedCalls(daemon), (seen) => seen.length > 0, LOOK_MS / STEP_MS)
+    const whileWaiting = [waiting.answer, daemon.github.opened.length]
+    const first = await allowed(waiting)
+    const again = await allowed(begun())
+    const checked = checkedCalls(daemon)
+    await daemon.stop()
+    expect(whileWaiting).toEqual([null, 0])
+    expect([first.kind, kindOfBody(again as unknown as Json), daemon.github.opened.length, checked]).toEqual(["done", "refused invalid", 1, ["pr.open", "pr.open"]] as never)
   }, 60_000)
 
   test("a Reviewer that rests with no result is chased once through messages.mail, and the result it then leaves reaches the Builder", async () => {
@@ -4813,7 +4890,7 @@ describe("the review loop, written as the Builder's own listeners, through the d
   const fixing = async (): Promise<Loop & { readonly fixer: TendyId }> => {
     const code = await realRolesCode()
     const clock = manualClock(FAKE_START)
-    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [] }
+    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
     const daemon = await openLoop(code, await scratch(), clock, github)
     const home = await homeOf(daemon)
     for (const [id, value] of [["gate.safety", "yolo"], ["fixer.repository", SHELF]] as const) {
