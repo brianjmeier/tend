@@ -703,7 +703,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
           ...toldOverLink(roster),
           ...turnsOverLink(talks.events),
         }
-  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { machine, hosts: (tendy) => roster.known(tendy) }), ticksOf(changes)), () => started)
+  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { machine, hosts: (tendy) => roster.known(tendy), root: roster.home }), ticksOf(changes)), () => started)
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())

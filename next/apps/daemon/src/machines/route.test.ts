@@ -272,13 +272,15 @@ describe("on a daemon that is not Home", () => {
 })
 
 describe("what a daemon answers a peer", () => {
+  const ROOT = TendyId.spelled("t-root")
+
   const peerBench = (machine: MachineId) => {
     const ran: ProcedureName[] = []
     const names: readonly ProcedureName[] = ["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer"]
     const handlers = forPeers(names.map((name) => reading(name, "app", async () => {
       ran.push(name)
       return { kind: "read", answer: (HERE_ANSWERS[name] ?? done("here", name)) as never }
-    })), { machine, hosts: (tendy) => tendy === NEAR })
+    })), { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: ROOT })
     const byName = new Map(handlers.map((one) => [one.name, one]))
     const run = (name: ProcedureName, input: unknown) => byName.get(name)!.run(input, APP, new AbortController().signal)
     return { ran, run, handlers }
@@ -308,6 +310,21 @@ describe("what a daemon answers a peer", () => {
         `${machine} answers no machines.press from a peer: it is about the machine, and a peer forwards only what is about a Tendy this machine hosts`,
         `${machine} answers no tools.call from a peer: it is about the caller, and a peer forwards only what is about a Tendy this machine hosts`,
         `${machine} answers no asks.answer from a peer: it is about a kept ask, and a peer forwards only what is about a Tendy this machine hosts`,
+      ])
+    })
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: nothing about its own root is answered to a peer, its settings and the kept-at-Home list included, and no handler runs`, async () => {
+      const b = peerBench(machine)
+      const refusals = [
+        await b.run("tendies.state", { tendy: ROOT }),
+        await b.run("settings.write", { tendy: ROOT, id: "machines.linked", path: [], value: null }),
+        await b.run("boards.page", { tendy: ROOT, page: "notes" }),
+      ].map(whyOf)
+      expect([refusals, b.ran]).toEqual([
+        ["tendies.state", "settings.write", "boards.page"].map((name) => `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`),
+        [],
       ])
     })
   }

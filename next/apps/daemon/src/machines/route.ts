@@ -70,13 +70,15 @@ export const route = (handlers: readonly Handler[], options: RouteOptions): read
 export type PeerOptions = {
   readonly machine: MachineId
   readonly hosts: (tendy: TendyId) => boolean
+  readonly root: TendyId
 }
 
 const PEER_FORWARDS = "a peer forwards only what is about a Tendy this machine hosts"
 
-const peerRefusal = (name: ProcedureName, input: unknown, { machine, hosts }: PeerOptions): string | null => {
-  if (ANSWERED_AT_HOME.includes(name)) return machine === HOME ? null : `${machine} answers no ${name} from a peer: Home answers it, and ${PEER_FORWARDS}`
+const peerRefusal = (name: ProcedureName, input: unknown, { machine, hosts, root }: PeerOptions): string | null => {
   const address = addressOf(name, input)
+  if (address.kind === "tendy" && address.tendy === root) return `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`
+  if (ANSWERED_AT_HOME.includes(name)) return machine === HOME ? null : `${machine} answers no ${name} from a peer: Home answers it, and ${PEER_FORWARDS}`
   if (address.kind === "tendy" && hosts(address.tendy)) return null
   if (address.kind === "tendy") return `${machine} hosts no Tendy ${address.tendy}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
   return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`
