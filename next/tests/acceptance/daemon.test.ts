@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { TendyId, type Answer } from "../../packages/protocol/src/index"
+import { TendyId } from "../../packages/protocol/src/index"
 import { composedHarness } from "./daemon"
 import { CODE_FOLDER, Daemons } from "./harness"
 import { arm, type Scenario } from "./scenario"
@@ -140,18 +140,8 @@ const linkOf = async (daemons: Daemons): Promise<string> => (await daemons.daemo
 
 const COMMAND = { tool: "Bash", input: { command: "ls" }, call: "command", subject: "ls", cwd: "/work" } as const
 
-type Settled<T> = { readonly kind: "waiting" } | { readonly kind: "settled"; readonly value: T }
-
-const watched = <T>(promise: Promise<T>): (() => Promise<Settled<T>>) => {
-  let seen: Settled<T> = { kind: "waiting" }
-  void promise.then((value) => { seen = { kind: "settled", value } })
-  return async () => seen
-}
-
-const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
-
 describe("a far Tendy's calls while its link to Home is cut", () => {
-  test("its tool call and its program's command answer that Home is unreachable and when it is tried again, never as a supervisor; once Home links again its next call runs at Home", () =>
+  test("its tool call runs and is judged on its own machine with the link cut, and lands in that machine's shelf, which it reads once Home links again", () =>
     onTwo(async (daemons) => {
       const far = daemons.daemon(1)
       const builder = await aBuilderOnTheDevbox(daemons)
@@ -160,23 +150,9 @@ describe("a far Tendy's calls while its link to Home is cut", () => {
       daemons.clock().advance(20_000)
       const put = await callAs(far, builder, "shelf.put", { item: "jam" })
       const judged = await far.call("gate.judge", COMMAND, asTendy(builder))
-      expect(whyOf(put)).toMatch(/^shelf\.put did not run: Home is unreachable: it has not reached this machine since .+, and Home tries this machine again in \d+ s$/)
-      expect(judged.kind === "refuse" ? judged.reason : judged.kind).toMatch(/^Bash did not run: Home is unreachable: .+, and Home tries this machine again in \d+ s$/)
+      expect([doneWith(put, "items"), judged.kind]).toEqual([["jam"], "allow"])
       daemons.restore(1)
       await eventually(daemons, () => linkOf(daemons), (kind) => kind === "connected")
-      expect(doneWith(await callAs(far, builder, "shelf.put", { item: "honey" }), "items")).toEqual(["honey"])
-    }))
-
-  test("a call made while the link is down is sent again once Home links again, and lands at Home once", () =>
-    onTwo(async (daemons) => {
-      const far = daemons.daemon(1)
-      const builder = await aBuilderOnTheDevbox(daemons)
-      daemons.cut(1)
-      await eventually(daemons, () => linkOf(daemons), (kind) => kind !== "connected")
-      const put = watched(callAs(far, builder, "shelf.put", { item: "jam" }))
-      daemons.restore(1)
-      const landed = await eventually(daemons, put, (seen) => seen.kind === "settled")
-      expect(landed.kind === "settled" ? doneWith(landed.value, "items") : "waiting").toEqual(["jam"])
       expect(doneWith(await callAs(far, builder, "shelf.peek", {}), "items")).toEqual(["jam"])
     }))
 })

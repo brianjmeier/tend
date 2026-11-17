@@ -165,7 +165,7 @@ describe("the tracer: a Builder on devbox works in a worktree of the repository 
     expect(seen.line).toMatchObject({ id: seen.builder, role: "builder", machine: "devbox" })
   })
 
-  test("its push, called at devbox with its own token, is run by Home and done by devbox's git: its branch lands on the remote, and another branch is refused", () => {
+  test("its push, called at devbox with its own token, is run by devbox and done by its git: its branch lands on the remote, and another branch is refused", () => {
     expect([seen.pushed.body, seen.onRemote]).toEqual([{ kind: "done", done: { pushed: `refs/heads/${seen.builder}` } }, seen.committed])
     expect(seen.other.body).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `this worktree may push only refs/heads/${seen.builder}, the branch it holds, not refs/heads/main` } })
   })

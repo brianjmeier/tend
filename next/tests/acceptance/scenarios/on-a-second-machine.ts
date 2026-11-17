@@ -63,8 +63,8 @@ export const onASecondMachine: Scenario = {
     await eventually(daemons, () => transcript(home, atHome), (rows) => agentSaid(rows, "Building at Home."))
 
     expect(doneWith(await callAs(daemons.daemon(1), builder, "shelf.put", { item: "jam" }), "items")).toEqual(["jam"])
-    expect(doneWith(await callAs(home, atHome, "shelf.peek", {}), "items")).toEqual(["jam"])
-    expect((await daemons.daemon(0).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual(["tools/shelf/items"])
-    expect((await daemons.daemon(1).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual([])
+    expect(doneWith(await callAs(home, atHome, "shelf.peek", {}), "items")).toEqual([])
+    expect((await daemons.daemon(0).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual([])
+    expect((await daemons.daemon(1).parts()).filter((part) => part.startsWith("tools/shelf"))).toEqual(["tools/shelf/items"])
   },
 }
