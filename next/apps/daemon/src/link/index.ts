@@ -103,6 +103,8 @@ const HANDS = "a call states the person's hand, a Tendy's or Tend's"
 const unstatedWhy = (by: Json, procedure: string, why: string): string =>
   by === null ? `${procedure} came over the link in no hand: ${HANDS}` : `${procedure} came over the link in a hand that does not read (${why}): ${HANDS}`
 
+const twiceWhy = (procedure: string, id: string, machine: MachineId): string => `${procedure} was asked under the id ${id} while the link to ${machine} still waits for an answer under it: one id is one call`
+
 const heardIn = (served: Served, call: { readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }, signal: AbortSignal, from: MachineId): Promise<Answer> => {
   const read = decodeWith(hand, call.by)
   if (read.kind === "refused") return Promise.resolve({ kind: "failed", why: unstatedWhy(call.by, call.procedure, read.why) })
@@ -564,6 +566,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (life.aborted) return Promise.resolve(fault(procedure, stoppedWhy, null))
     if (current.kind === "signed-out") return Promise.resolve(fault(procedure, current.why, null))
     if (current.kind === "down") return Promise.resolve(fault(procedure, current.why, retryAt === null ? null : Math.max(0, retryAt - clock.now())))
+    if (pending.has(id)) return Promise.reject(new Error(twiceWhy(procedure, id, machine)))
     const line = encoded({ kind: "call", id, procedure, input, by })
     if (line.length >= BULK_AT) return overBulk(procedure, id, line, signal)
     return new Promise<Forwarded>((resolve, reject) => {
@@ -803,6 +806,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
     if (life.aborted) return Promise.resolve(upFault(procedure, stoppedWhy, null))
     if (control === null && clock.now() >= lostAt + PING_WAIT_MS) return Promise.resolve(unreachable(procedure))
+    if (upward.has(id)) return Promise.reject(new Error(twiceWhy(procedure, id, from)))
     const line = encoded({ kind: "call", id, procedure, input, by })
     return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {

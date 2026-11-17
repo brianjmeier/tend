@@ -309,6 +309,16 @@ describe("a request carries an id", () => {
     expect([first, again, farEnd.heard]).toEqual([answered("once"), answered("once"), [{ id: "call-7", by: tendy, procedure: "echo", input: "once" }]])
   })
 
+  test("a request under an id this link has not answered yet is thrown back, and the first is answered as it would have been", async () => {
+    const { near, far: farEnd } = await up()
+    const first = near.request("call-9", tendy, "slow", "once", null)
+    await settle()
+    await expect(near.request("call-9", tendy, "slow", "once", null)).rejects.toThrow("one id is one call")
+    farEnd.release("slow", "ran")
+    expect(await first).toEqual(answered("ran"))
+    expect(farEnd.heard).toHaveLength(1)
+  })
+
   test("sent again after a reconnect under the same id it is answered once and run once at the far end", async () => {
     const { fake, near, far: farEnd, pipe } = await up()
     const asked = near.request(nextId(), tendy, "slow", "once", null)
@@ -962,6 +972,25 @@ describe("the hand a call up to Home carries", () => {
     const answers = [await up.link.request("up-3", TEND, "echo", 1, null), await up.link.request("up-3", TEND, "echo", 1, null)]
     life.abort()
     expect([answers, heard]).toEqual([[answered(1), answered(1)], ["up-3"]])
+  })
+
+  test("a request up to Home under an id Home has not answered yet is thrown back, and the first is answered as it would have been", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(21n) })
+    const life = new AbortController()
+    const heard: string[] = []
+    const released = Promise.withResolvers<void>()
+    const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
+    linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); await released.promise; return { kind: "answered", value: input } }, frames: async function* () {} }, { clock }, report, life.signal)
+    await settle()
+    const first = up.link.request("up-4", TEND, "echo", 1, null)
+    await settle()
+    await expect(up.link.request("up-4", TEND, "echo", 1, null)).rejects.toThrow("one id is one call")
+    released.resolve()
+    const answer = await first
+    life.abort()
+    expect([answer, heard]).toEqual([answered(1), ["up-4"]])
   })
 
   test("the far side's link to Home sends the person's hand, a Tendy's and Tend's as stated", async () => {
