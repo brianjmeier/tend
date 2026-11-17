@@ -178,15 +178,17 @@ export type Address =
   | { readonly kind: "caller" }
   | { readonly kind: "kept"; readonly what: Kept; readonly id: string }
 
+export type Addressing = Address | { readonly kind: "root" }
+
 export const keptWhat = words<Kept>(["ask", "thread", "run", "check", "capture"])
 
 export const about = union<Address>({ daemon: {}, tendy: { tendy: TendyId }, machine: { machine: text }, caller: {}, kept: { what: keptWhat, id: text } })
 
 export type Silent = "refused" | "kept"
 
-export type Procedure<I, A, S extends Silent> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Address; readonly silent: S }
+export type Procedure<I, A, S extends Silent> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Addressing; readonly silent: S }
 
-const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Address, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent })
+const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Addressing, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent })
 
 const unkept = "refused"
 
@@ -204,7 +206,12 @@ const itsTendy = (input: { readonly tendy: TendyId }): Address => ({ kind: "tend
 
 const itsMachine = (input: { readonly machine: string }): Address => ({ kind: "machine", machine: input.machine })
 
-const itsBoard = (input: { readonly board: Subject }): Address => (input.board.kind === "tendy" ? { kind: "tendy", tendy: input.board.tendy } : daemon())
+const theRoot = (): Addressing => ({ kind: "root" })
+
+const itsBoard = (input: { readonly board: Subject }): Addressing => {
+  if (input.board.kind === "tendy") return { kind: "tendy", tendy: input.board.tendy }
+  return input.board.kind === "home" ? theRoot() : daemon()
+}
 
 const keptBy =
   <I>(what: Kept, id: (input: I) => string) =>

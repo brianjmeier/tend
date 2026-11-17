@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
 import { TendyId } from "./ids"
-import { about, KEPT_NAMES, PROCEDURES, startedBy, type Address, type InputOf, type KeptName, type ProcedureName } from "./procedures"
+import { about, KEPT_NAMES, PROCEDURES, startedBy, type Address, type Addressing, type InputOf, type KeptName, type ProcedureName } from "./procedures"
 import type { Subject } from "./view"
 
 const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind === "decoded"
@@ -181,34 +181,35 @@ describe("the procedures the acceptance run drives", () => {
 
 const fixture = async (name: string): Promise<unknown> => JSON.parse(await Bun.file(new URL(`../fixtures/${name}.json`, import.meta.url)).text())
 
-const addressOf = <N extends ProcedureName>(name: N, input: InputOf<N>): Address => (PROCEDURES[name].addresses as (input: InputOf<N>) => Address)(input)
+const addressOf = <N extends ProcedureName>(name: N, input: InputOf<N>): Addressing => (PROCEDURES[name].addresses as (input: InputOf<N>) => Addressing)(input)
 
 const DAEMON: Address = { kind: "daemon" }
+const ROOT: Addressing = { kind: "root" }
 const CALLER: Address = { kind: "caller" }
 const tendy = (id: string): Address => ({ kind: "tendy", tendy: id as never })
 const machine = (id: string): Address => ({ kind: "machine", machine: id })
 const kept = (what: "ask" | "thread" | "run" | "check" | "capture", id: string): Address => ({ kind: "kept", what, id })
 
-const ADDRESSED: Readonly<Record<ProcedureName, Address>> = {
+const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.list": DAEMON,
   "settings.write": tendy("home"),
   "settings.secret": DAEMON,
   "machines.links": DAEMON,
   "machines.press": machine("devbox"),
   "memory.configure": machine("mac"),
-  "boards.saveFilter": DAEMON,
+  "boards.saveFilter": ROOT,
   "boards.filter": tendy("t-quiet-heron"),
   "boards.drawn": tendy("t-quiet-heron"),
-  "boards.presence": DAEMON,
-  "boards.look": DAEMON,
-  "boards.captureListen": DAEMON,
+  "boards.presence": ROOT,
+  "boards.look": ROOT,
+  "boards.captureListen": ROOT,
   "boards.captureAnswer": kept("capture", "cap-1"),
   "boards.page": tendy("t-quiet-heron"),
-  "boards.press": DAEMON,
-  "boards.propose": DAEMON,
-  "boards.drop": DAEMON,
-  "boards.discard": DAEMON,
-  "boards.lock": DAEMON,
+  "boards.press": ROOT,
+  "boards.propose": ROOT,
+  "boards.drop": ROOT,
+  "boards.discard": ROOT,
+  "boards.lock": ROOT,
   "templates.list": DAEMON,
   "templates.write": DAEMON,
   "roles.list": DAEMON,
@@ -262,7 +263,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Address>> = {
 }
 
 describe("what each procedure addresses", () => {
-  test("every procedure, given its fixture input, addresses one Tendy, one machine, the caller, a thing a daemon keeps, or the daemon it is asked of", async () => {
+  test("every procedure, given its fixture input, addresses one Tendy, the root Tendy, one machine, the caller, a thing a daemon keeps, or the daemon it is asked of", async () => {
     const inputs = (await fixture("procedure-inputs")) as Record<string, unknown>
     const names = Object.keys(PROCEDURES) as ProcedureName[]
     expect(Object.keys(ADDRESSED).sort()).toEqual([...names].sort())
@@ -273,10 +274,10 @@ describe("what each procedure addresses", () => {
     expect(read).toEqual(names.map((name) => [name, ADDRESSED[name]] as const))
   })
 
-  test("a board subject that names a Tendy addresses that Tendy; one that names none addresses the daemon", () => {
+  test("a board subject that names a Tendy addresses that Tendy; Home's board addresses the root Tendy, wherever it runs; one that names no board addresses the daemon", () => {
     const subjects: readonly Subject[] = [{ kind: "tendy", tendy: TendyId.spelled("t-moss") }, { kind: "home" }, { kind: "settings" }, { kind: "archive" }]
-    expect(subjects.map((board) => addressOf("boards.press", { board, action: "x" as never, input: null }))).toEqual([tendy("t-moss"), DAEMON, DAEMON, DAEMON])
-    expect(subjects.map((board) => addressOf("boards.lock", { board }))).toEqual([tendy("t-moss"), DAEMON, DAEMON, DAEMON])
+    expect(subjects.map((board) => addressOf("boards.press", { board, action: "x" as never, input: null }))).toEqual([tendy("t-moss"), ROOT, DAEMON, DAEMON])
+    expect(subjects.map((board) => addressOf("boards.lock", { board }))).toEqual([tendy("t-moss"), ROOT, DAEMON, DAEMON])
   })
 })
 
