@@ -489,7 +489,7 @@ each means for that design:
 - To build now, on one machine: a `pr` action that opens a pull
   request, and the Builder's skill pointing at it.
 
-## The one interface between Tendies: proposed 2026-11-16, not built
+## The one interface between Tendies: proposed 2026-11-16, step 1 of 6 built
 
 From the decisions in `README.md`, "Machines" 1 to 11. Each daemon
 owns the Tendies that run on its machine, whole: record, conversation,
@@ -542,9 +542,28 @@ forwarded verbs and the four `…FromHome` calls; `tendies.told`,
 `worktrees.push`, `worktrees.squash` and `turns.stop` as link calls of
 their own; the rule that only Home may ask; the hand `machine`.
 
+**Step 1, landed 17 November.** Each procedure declares what it
+addresses (`Address` in `procedures.ts`: daemon, tendy, machine,
+caller, or something kept by its id). `machines/route.ts` wraps the
+whole handler array and forwards a procedure about a Tendy a peer
+hosts, in the caller's hand. The fourteen verbs' own list is gone;
+`tendies.keepName` and `tendies.dropName` are forwarded by the same
+rule. A daemon reached over the link answers a forwarded procedure
+from its socket's own handlers, as the person or as the Tendy the
+frame names. Still to go, and named in one list in `route.ts`: eight
+procedures about a Tendy that Home answers from its own stores
+(settings, boards, pages, `comments.send`) until step 2, and
+`tendies.start`, `tendies.restore` and `tendies.forget`, which keep
+their own `…FromHome` link calls until step 5. What step 2 meets: a
+Tendy's own `proposeName` and `resultOf` still refuse across machines;
+mail still rides the hand `machine`; a linked daemon serves its link
+before its socket, so a forwarded call can arrive before the daemon
+has finished starting; a forwarded run is not counted by the far
+daemon's diagnostics.
+
 **Order.** (1) Each procedure declares what it addresses, the hand
-crosses, and one router forwards: the fourteen verbs and the four
-`…FromHome` calls collapse into it. (2) A daemon that is not Home runs
+crosses, and one router forwards: the fourteen verbs collapse into
+it. (2) A daemon that is not Home runs
 its own runtime, gate, tools, listeners and Safety, and keeps its own
 board, pages, comments, asks and settings. (3) Listings and data join
 both ways, and the app works against either daemon. (4) Settings read

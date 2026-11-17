@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 23:47. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 00:24. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,28 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,112 pass outside the app,
+- **Tests:** run on what is committed: 3,134 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - The first of six steps of the one interface between Tendies.
+    Every call the daemon serves now says what it is about: one
+    Tendy, one machine, the caller, or the daemon itself. One router
+    reads that and decides where a call about a Tendy runs: here, or
+    sent unchanged to the machine that hosts it. The hand-written
+    list of fourteen forwarded calls is gone. Who made the call now
+    crosses with it: you, or a named Tendy. Before, only "the person,
+    yes or no" crossed. Keeping and dropping a proposed name now
+    reach a Tendy on another machine. Nothing else changed: every
+    test of two linked daemons passes as it stood. Proven on two
+    daemons linked over a fake pipe, not on two real machines.
+  - Found on the way and fixed: words said to a Tendy while its role
+    change was still being written were heard by its old program,
+    with the note that its role had changed but the old role's
+    skills. It showed as the review-loop test failing about one run
+    in twenty. Saying something to a Tendy now waits for a role
+    change that is on its way. The test passed 50 runs in a row
+    after.
   - A tool action opens a pull request. The Builder holds it and its
     skill points at it. It always opens a draft, from a branch already
     pushed, with the GitHub token in settings, and Safety judges it as
@@ -55,8 +73,9 @@ built, and most of boot.
     Tendy is told nothing either way. I saw the dialog and the row in
     a browser against a throwaway daemon, light and dark, and pressed
     Keep and Drop. A Tendy that another Tendy starts is still named by
-    Tend. Proposing, keeping and dropping are refused across machines
-    until the one interface is built.
+    Tend. Keeping and dropping now reach a Tendy on another machine;
+    proposing from one is still refused until a later step of the one
+    interface.
   - The Fixer hears what its pull request owes. Its role's own
     listener looks every two minutes and mails the Fixer one letter
     with each debt it has not told yet: a failing check, a change
@@ -310,13 +329,10 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the first of six steps of the one
-  interface between Tendies. Every call the daemon serves says which
-  Tendy or machine it is about, one router decides from that where it
-  runs, and who made the call reaches the other machine. It changes
-  no behaviour: the tests of two linked daemons must pass as they
-  are. Its work is in the tree, not committed; its test runs are
-  still going and I have not checked it yet.
+- **Running now:** nothing. Next is the second step of the one
+  interface: a daemon that is not Home runs its own tools, gate,
+  listeners and Safety, and keeps its own boards, pages, comments,
+  asks and settings.
 - **Seen once, not explained:** in one of a builder's full runs the
   test of stopping a running turn timed out after 5 s. It passed
   alone five times and in my three full runs after. Its code did not
@@ -876,10 +892,20 @@ part built, `[ ]` is not started.
 - [x] The archive across machines: restore and forget a far Tendy
 - [x] What a far daemon builds that nothing reads, mapped
 - [x] A far garden's settings kept at Home
-- [ ] One interface for what one Tendy does to another, here and over
+- [~] One interface for what one Tendy does to another, here and over
       the link, and the second machine rebuilt on it ("Decided on
       16 November: machines"). The boxes above this one that speak of a
       far Tendy are built to the earlier design.
+  - [x] 1. Each call says what it addresses, one router forwards,
+        and who made the call crosses the link
+  - [ ] 2. A daemon that is not Home runs its own tools, gate,
+        listeners and Safety, and keeps its own boards, pages,
+        comments, asks and settings
+  - [ ] 3. Listings and data join both ways; the app works against
+        either daemon
+  - [ ] 4. Settings read up the gardens across the link
+  - [ ] 5. Home's note and what it kept for far Tendies deleted
+  - [ ] 6. Calls addressed to a machine, and tunnels on your machine
 - [ ] Safety in every role: supervising declared by a tool, the
       Safety tool on every role by construction, a garden's picks
       gone, the reviewer beside its Tendy on that Tendy's machine,
