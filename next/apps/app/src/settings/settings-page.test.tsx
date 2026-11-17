@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { answered, failed, fakeClient, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
+import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { fakeAppearanceEdge } from "../../test-support/appearance"
 import { keptAppearance } from "./appearance"
@@ -274,6 +274,15 @@ describe("writing, per control", () => {
     await waitFor(() => expect(within(row("gate.safety")).getByRole("alert").textContent).toBe("gate.safety cannot take that value"))
     expect(mark("gate.safety")).toBe("default")
     expect(within(row("gate.safety")).getByRole("radio", { name: "reviewing" }).getAttribute("aria-checked")).toBe("true")
+  })
+
+  test("a write that waits for a link is not refused: the row says what waits and for which link, and shows what the daemon holds", async () => {
+    const home = atHome([SAFETY], () => waiting("call-9", "devbox"))
+    await openHome(home.client)
+    await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
+    await waitFor(() => expect(within(row("gate.safety")).getByRole("status").textContent).toBe("A setting for Home waits for the link to devbox."))
+    expect(within(row("gate.safety")).queryByRole("alert")).toBeNull()
+    expect(mark("gate.safety")).toBe("default")
   })
 
   test("the client's refusal is handled the same way", async () => {

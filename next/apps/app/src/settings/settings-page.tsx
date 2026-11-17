@@ -24,7 +24,7 @@ const nameOf = (section: Section): string => {
 
 function GardenSettings({ client, garden, place }: { readonly client: Client; readonly garden: Garden; readonly place: Place }) {
   const read = useCallback(() => client.call("tendies.settings", { tendy: garden.id }), [client, garden.id])
-  return <DeclaredSettings settings={useDeclared(client, garden.id, read)} place={place} />
+  return <DeclaredSettings settings={useDeclared(client, garden.id, garden.name, read)} place={place} />
 }
 
 export function SettingsPage({
@@ -40,7 +40,7 @@ export function SettingsPage({
 }) {
   const [chosen, setChosen] = useState<string>("appearance")
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
-  const homeSettings = useDeclared(client, home, readHome)
+  const homeSettings = useDeclared(client, home, HOME_NAME, readHome)
   const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
