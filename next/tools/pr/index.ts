@@ -9,6 +9,7 @@ import { owes } from "./owes"
 import { claim, endClaims, release } from "./claims"
 import { progress } from "./progress"
 import { diff, find, fresh, logs, notOpen, type Found, type PrRef, type Refused } from "./reads"
+import { open } from "./open"
 import { review, VERDICTS } from "./review"
 import { rulingsOf, SETTINGS, type Rulings } from "./rulings"
 import type { Wrote } from "./send"
@@ -93,6 +94,12 @@ export default defineTool({
           const report = gates(found.facts, rulings)
           return doneAll({ number: found.facts.number, head: found.facts.head, lands: report.lands, gates: report.gates, held: standing(tend, record, found.facts.head) })
         }),
+    },
+    open: {
+      says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one.",
+      input: { owner: "string", repo: "string", head: "string", base: "string", title: "string", body: "string" },
+      onlyReads: false,
+      call: async (tend, input) => answered(await open(tend, { owner: input.owner, repo: input.repo, head: input.head, base: input.base, title: input.title, body: input.body })),
     },
     edit: {
       says: "Replace a pull request's title, its whole description, or both; the description is written whole, so pass all of it.",

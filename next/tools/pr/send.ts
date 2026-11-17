@@ -18,7 +18,7 @@ export const blank = (words: string): boolean => words.trim() === ""
 
 export const named = (ref: PrRef): string => `${ref.owner}/${ref.repo}#${ref.number}`
 
-const lost = (fault: Fault): boolean =>
+export const lost = (fault: Fault): boolean =>
   fault.kind === "timeout" || fault.kind === "unreachable" || fault.kind === "cancelled" || (fault.kind === "status" && fault.status >= 502 && fault.status <= 504)
 
 export const wroteRefusal = (fault: Fault, ref: PrRef, what: string): Refused => {
