@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 05:36. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 06:24. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,11 +13,19 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,160 pass outside the app
-  (seven fewer: eleven tests of picking went with what they tested,
-  four came), three full runs in a row; 537 in the app, the view and
-  the client; the four checks clean.
+- **Tests:** run on what is committed: 3,179 pass outside the app,
+  three full runs in a row; 537 in the app, the view and the client;
+  the four checks clean.
 - **Landed since the last update:**
+  - The first half of the flip. Each machine now shows what the other
+    keeps for the Tendies it hosts: their boards, asks, drawn
+    regions, pages and comment threads. Through the second machine's
+    socket you see a Tendy at Home with its real board, open its
+    page, answer its ask and reply on its thread; each goes to the
+    machine that keeps it. With the link cut the last read still
+    shows and an answer is refused in words. Nothing moved: Home
+    still runs and keeps everything for a Tendy on the second
+    machine. Proven on two daemons linked over a fake pipe.
   - The second slice of Safety in every role: picks are deleted.
     The call that picked a supervisor, the supervisors kept on each
     Tendy, on Home's note and in a machine's list, and "supervised"
@@ -373,13 +381,14 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** the third slice of step two of the one interface,
-  in two parts. First, each machine shows what the other keeps for
-  its Tendies (boards, asks, drawn regions, pages, comment threads),
-  and an answer to an ask or a reply on a thread goes to the machine
-  that keeps it. Then the flip: each machine runs its own Tendies'
-  tools, gate, Safety reviewer and listeners. Not committed, not
+- **Running now:** a builder on the flip itself: each machine runs
+  its own Tendies' tools, gate, Safety reviewer and listeners, and
+  keeps their boards, pages, asks and threads. Not committed, not
   checked.
+- **What the first half showed:** every change on one machine makes
+  the other read its whole list again and save it if it differs. A
+  list with one Tendy is one to two kilobytes. Kept as it is; sending
+  only what changed can come later if it is slow on a real link.
 - **What the flip changes for a Tendy on the second machine, from a
   map of the code:** its tools remember on that machine, so two
   Builders on two machines no longer see each other's pull request
@@ -1027,8 +1036,8 @@ part built, `[ ]` is not started.
   - [ ] 2. A daemon that is not Home runs its own tools, gate,
         listeners and Safety, and keeps its own boards, pages,
         comments, asks and settings. In slices: lists both ways
-        (built); settings where the Tendy runs (built); the flip; mail
-        as a call
+        (built); settings where the Tendy runs (built); each shows
+        what the other keeps (built); the flip; mail as a call
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link

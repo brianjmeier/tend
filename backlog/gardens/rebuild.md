@@ -603,7 +603,7 @@ pages, threads) is the shape a peer reads.
   daemon would otherwise need Home's picks across the link.
 - 2.3 The flip, in two parts, so the app never loses a board or an
   ask between them.
-  - 2.3a What a daemon keeps for its Tendies is shown by its peer.
+  - 2.3a (landed 17 November) What a daemon keeps for its Tendies is shown by its peer.
     The listing is the app's own `Data` for the Tendies a daemon
     hosts: each one's board, and the asks, drawn regions, pages and
     threads that name it. The peer joins them with its own. A
@@ -613,6 +613,15 @@ pages, threads) is the shape a peer reads.
     lists nothing new for its own, and Home shows the board it keeps.
     What a tool publishes is not listed: both daemons publish under
     the same names, and joining them is not designed.
+    What it showed: `listingOf` in `machines/listings.ts` filters on
+    both ends; the router asks `keeps(what, id)`, this daemon first,
+    then the peer whose last listing holds the id; ids are random and
+    name no daemon. An answered ask leaves the listing, so
+    `asks.undo` is not forwarded (it refuses everywhere today). Every
+    change on a daemon costs its peer one read of the whole listing
+    and one commit if it differs; a listing with one Tendy is 1 to
+    2 KB. `farShown` in `compose.ts` is the one place where Home
+    still shows a far Tendy's board from its own document.
   - 2.3b A daemon runs its own Tendies' tool calls, gate, Safety
     reviewer, listeners and memory, and keeps their boards, pages,
     asks and threads. The kept-at-Home list empties. The calls a
