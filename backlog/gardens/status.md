@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 00:24. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 00:34. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -329,10 +329,17 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** nothing. Next is the second step of the one
-  interface: a daemon that is not Home runs its own tools, gate,
-  listeners and Safety, and keeps its own boards, pages, comments,
-  asks and settings.
+- **Running now:** a builder on the first slice of the second step
+  of the one interface. Each daemon lists its own Tendies whole and
+  keeps the last list it read from the other, so the second machine
+  knows Home's Tendies and a call about one goes up the link the same
+  way calls go down. It moves nothing yet: tools, the gate, Safety
+  and every store stay where they run today. Not committed, not
+  checked.
+- **Step 2 is planned in four slices** (in the plan file): lists both
+  ways; a garden's settings kept where its Tendy runs; then the flip,
+  where each daemon runs its own Tendies' tools, gate, Safety and
+  listeners; then mail as a call like the rest.
 - **Seen once, not explained:** in one of a builder's full runs the
   test of stopping a running turn timed out after 5 s. It passed
   alone five times and in my three full runs after. Its code did not
@@ -367,6 +374,10 @@ lean.
    link is opened with a credential your own daemon minted. The other
    way is a proof per call, which is more code and one more thing to
    break. Blocks nothing; the one interface is built on the lean.
+   What the lean now means in the slice being built: the second
+   machine can say "the person asks this" to Home, and Home believes
+   it. A daemon answers the other only about a Tendy it hosts, so
+   neither can write the other's settings or secrets that way.
 2. **What happens while the link between machines is down?** Lean:
    reads answer what was last read and say so, a write to a Tendy on
    the other machine is refused in words, and mail waits and is sent
@@ -900,7 +911,9 @@ part built, `[ ]` is not started.
         and who made the call crosses the link
   - [ ] 2. A daemon that is not Home runs its own tools, gate,
         listeners and Safety, and keeps its own boards, pages,
-        comments, asks and settings
+        comments, asks and settings. In slices: lists both ways
+        (being built); settings where the Tendy runs; the flip; mail
+        as a call
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link
