@@ -322,6 +322,12 @@ export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules
 const VALUE_FLAGS: readonly string[] = ["-o", "--push-option", "--receive-pack", "--exec", "--repo", "--signed"];
 const UNVERIFIABLE = "Push shape not statically verifiable: use an explicit `git push <remote> <branch>` or `HEAD:<branch>` form.";
 const PUSH_WORD = /\b(?:push|send-pack)\b/;
+const PUSH_COMMAND_WORD = /(?:^|[\s"'`!(;&|])(?:push|send-pack)(?=$|[\s"'`);&|])/;
+const NEVER_PUSHES: ReadonlySet<string> = new Set([
+	"add", "blame", "branch", "cat-file", "checkout", "cherry", "commit", "count-objects", "describe", "diff", "fetch", "for-each-ref", "grep", "log",
+	"ls-files", "ls-remote", "ls-tree", "merge", "merge-base", "mv", "name-rev", "notes", "pull", "range-diff", "reset", "restore", "rev-list", "rev-parse",
+	"rm", "shortlog", "show", "show-ref", "stash", "status", "switch", "tag", "verify-commit", "verify-tag", "worktree",
+]);
 const GIT_ANYWHERE = /(?:^|[\s"'`(])(?:\S*\/)?git(?:\s|$)/;
 const ALIAS = /alias\./i;
 const GIT_COMMANDS: ReadonlySet<string> = new Set([
@@ -425,6 +431,8 @@ const gitCallOf = (segment: string): GitCall | null => {
 	return { subcommand: words[at] ?? null, rest: words.slice(at + 1), aliased, prefixed: command.at > 0, globalOptions: at > command.at + 1 };
 };
 
+const mayPush = (git: GitCall): boolean => !NEVER_PUSHES.has(git.subcommand ?? "") && [git.subcommand ?? "", ...git.rest].some((word) => PUSH_COMMAND_WORD.test(word));
+
 const isUnreadable = (value: unknown): value is UnreadablePush => typeof value === "object" && value !== null && "why" in value;
 
 const plainOf = (word: string): string | UnreadablePush => {
@@ -466,7 +474,7 @@ const destinationsOf = (segment: string): readonly string[] | "unparseable" | nu
 	if (git.aliased !== null) return "unparseable";
 	if (git.subcommand === null) return null;
 	if (git.subcommand === "push") return pushDestinationsOf(git.rest);
-	if (!GIT_COMMANDS.has(git.subcommand) || PUSH_WORD.test(segment)) return "unparseable";
+	if (!GIT_COMMANDS.has(git.subcommand) || mayPush(git)) return "unparseable";
 	return null;
 };
 
@@ -483,7 +491,6 @@ export const pushRefusal = (branches: readonly string[], subject: string): strin
 const EVERY_BRANCH: readonly string[] = ["--all", "--mirror", "--branches"];
 const IMPLICIT: readonly string[] = ["HEAD", "@"];
 const PLAIN_BRANCH = /^(?!.*(?:\.\.|@\{|\/\/))[A-Za-z0-9._][A-Za-z0-9._\/-]*$/;
-const NEVER_PUSHES: ReadonlySet<string> = new Set(["add", "blame", "branch", "checkout", "commit", "diff", "fetch", "grep", "log", "merge", "mv", "notes", "pull", "reset", "restore", "rm", "show", "stash", "status", "switch", "tag"]);
 const pushTargetsIn = (segment: string, rest: readonly string[]): readonly string[] | UnreadablePush => {
 	const words = pushWordsOf(rest);
 	if (isUnreadable(words)) return words;
@@ -525,7 +532,7 @@ export const pushTargetsOf = (subject: string): readonly string[] | UnreadablePu
 		if (git.subcommand === null) continue;
 		if (git.subcommand !== "push") {
 			if (!GIT_COMMANDS.has(git.subcommand)) return { token: git.subcommand, why: "an alias" };
-			if (PUSH_WORD.test(segment) && !NEVER_PUSHES.has(git.subcommand)) return { token: segment, why: "a git command that may push" };
+			if (mayPush(git)) return { token: segment, why: "a git command that may push" };
 			continue;
 		}
 		const found = pushTargetsIn(segment, git.rest);

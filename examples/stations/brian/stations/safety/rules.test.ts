@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { classify, decodeRules, readsOnlyGit, EMPTY_RULES, NO_TIERS, pushTargetsOf, withRule, withoutRule, type Rules } from "./rules";
+import { classify, decodeRules, readsOnlyGit, EMPTY_RULES, NO_TIERS, pushRefusal, pushTargetsOf, withRule, withoutRule, type Rules } from "./rules";
 
 const HOME = "/Users/brian";
 const CLEAN = null;
@@ -205,6 +205,48 @@ describe("the branches a push goes to", () => {
 		expect(pushTargetsOf("git -c alias.p=push p origin br")).toEqual({ token: "alias.p=push", why: "an alias" });
 		expect(pushTargetsOf('sh -c "git push origin br"')).toEqual({ token: 'sh -c "git push origin br"', why: "a wrapper Safety does not see through" });
 		expect(pushTargetsOf("env -S 'git push' origin br")).toMatchObject({ why: "a wrapper Safety does not see through" });
+	});
+});
+
+describe("a ref, path or argument that says push", () => {
+	const FROM_BUNDLE = "git fetch -q origin && git fetch -q /tmp/the-6423-rules.bundle HEAD:refs/heads/the-6423-push";
+	const CHAINS = [
+		`${FROM_BUNDLE} && git log --oneline origin/main -1 && git merge-base --is-ancestor origin/main the-6423-push`,
+		`git fetch -q origin main && git fetch -q /tmp/the-6423-rules.bundle HEAD:refs/heads/the-6423-push && git log --oneline -1 origin/main && git rev-list --count origin/main..the-6423-push && git log --oneline origin/main..the-6423-push`,
+		"git rev-list --count origin/main..feature-push",
+		"git merge-base --is-ancestor origin/main x-push",
+		"git rev-parse --verify refs/heads/x-push && git ls-tree x-push && git for-each-ref refs/heads/x-push && git worktree add ../x-push x-push",
+	];
+
+	test("read-only chains naming a push-like branch push nothing and have no unreadable destination", () => {
+		for (const chain of CHAINS) {
+			expect(pushTargetsOf(chain)).toEqual([]);
+			expect(pushRefusal(["br"], chain)).toBeNull();
+		}
+	});
+
+	test("a git command that can run another command is still refused when it runs a push", () => {
+		const unreadable = [
+			"timeout 90 sh -c 'git push origin br'",
+			"git rebase -x 'git push origin br' main",
+			"git rebase --exec 'git push origin br' main",
+			"git submodule foreach git push origin br",
+			"git bisect run sh -c 'git push origin br'",
+			"git filter-branch --tree-filter 'git push origin br' HEAD",
+			"git -c alias.p=push p origin br",
+			"git p origin br",
+		];
+		for (const command of unreadable) {
+			expect(pushTargetsOf(command)).toMatchObject({ why: expect.any(String) });
+			expect(pushRefusal(["br"], command)).not.toBeNull();
+		}
+	});
+
+	test("a real push in the same chain is still read with its targets", () => {
+		const chain = `${FROM_BUNDLE} && git rev-list --count origin/main..the-6423-push && git push origin the-6423-push`;
+		expect(pushTargetsOf(chain)).toEqual(["the-6423-push"]);
+		expect(pushRefusal(["the-6423-push"], chain)).toBeNull();
+		expect(pushRefusal(["br"], chain)).toContain("'the-6423-push'");
 	});
 });
 

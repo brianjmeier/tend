@@ -638,6 +638,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-483 — A Lead runs every slow command and helper agent in the background, so Brian's next message never waits behind it](upkeep/issues/483-leads-never-wait-in-the-foreground.md) | bug | done |
 | [UPK-484 — The sender chooses how queued mail lands: one by one, or folded with everything pending](upkeep/issues/484-queued-mail-lands-one-by-one-or-combined.md) | bug | done |
 | [UPK-485 — Asking for Google Cloud access works in every program a Worker runs, not just pi](upkeep/issues/485-every-program-asks-for-google-cloud-access.md) | bug | done |
+| [UPK-486 — A ref name that says "push" no longer makes a read-only git command suspect](upkeep/issues/486-ref-names-that-say-push-do-not-make-git-suspect.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
