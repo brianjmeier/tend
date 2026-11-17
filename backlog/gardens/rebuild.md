@@ -973,9 +973,15 @@ last listing, so a call sent right after a change on the sending
 machine is judged one listing behind (a start after a setting write:
 "not chosen"; a start right after linking: the root unknown; a
 restore after its parent ended: restored under a parent still listed
-live). The tests wait for the listing where they met it. Lean, not
-built: a forwarded call is answered after the listing its sender had
-sent before it is read. The state document does not refuse a part it
+live). The tests wait for the listing where they met it. Not built,
+and not planned unless ruled: every request and answer on the link
+carries its sender's change sequence (`Pulse.sequence()`), a listing
+carries the sequence it was computed at, and a daemon runs a peer's
+call, and returns a peer's answer, once the listing it holds from
+that peer is at least that far, or a read of it fails, or the link is
+not connected. Across machines only the person's calls through the
+app are made today, and the app follows `Data`, so only tests meet
+the window. The state document does not refuse a part it
 does not know, so an old note would sit unread; none exists. One
 test of the calls that wait hung once under a full run and never
 again; cause not found.

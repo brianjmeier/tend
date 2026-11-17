@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 19:40. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 19:43. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -21,10 +21,12 @@ built, and most of boot.
   three full runs in a row; 588 in the app, the view and the client;
   the four checks clean. The count fell by 41 because the tests of
   Home's note and its four calls went with them.
-- **Running now:** nothing is being built. Next is a small part
-  the last step exposed: a call sent across the link right after a
-  change on the sending machine can be judged on what the other
-  machine listed before that change (see the open points).
+- **Running now:** a builder on the app naming the machines: the
+  dialog for a new Tendy offers where it runs (today it always uses
+  the parent's machine, so the first Tendy on a second machine
+  cannot be started from the app), and a Tendy on a machine whose
+  link is down, and Home's settings read from such a machine, say
+  they are as last heard and when. Not committed, not checked.
 - **The one interface between machines: steps 1, 2, 3 and 5 of 6
   are built.** Each machine runs and keeps what belongs to its own
   Tendies; there is one root and both machines hand the app the same
@@ -81,25 +83,24 @@ weigh when it comes up.
   listed. So a start sent in the instant after a setting was
   written on the other machine can be refused as "not chosen", a
   start in the instant after linking as "unknown", and a restore
-  can miss a parent that ended a moment ago. A person is unlikely
-  to hit it; a tool could. My lean: a call across the link is
-  answered only after what its sender listed before it has been
-  read. To build next.
+  can miss a parent that ended a moment ago. The window is one
+  round trip of the link. Across machines these calls are made only
+  by you through the app, which follows the data, so today only
+  tests meet it and they wait as the app does. I have not built
+  anything for it. The way to close it, if you want it closed: each
+  call across the link says how much its sender had listed, and the
+  other machine answers after it has read that much. It costs a
+  change to the link's messages and makes a call wait on a listing.
 - **One test hung once.** In the builder's first full run a test of
   the calls that wait ran ten minutes before giving up. It passed
   in every run since: ten times alone, three more full runs of the
   builder's and three of mine. Cause not found; I am watching for
   it.
-- **The app cannot choose the machine for a new Tendy.** It always
-  starts one on its parent's machine, from either machine's app. So
-  the first Tendy on the second machine cannot be started from the
-  app at all today; the daemon can do it and the tests do. My lean:
-  the dialog for a new Tendy gets a choice of machine when more than
-  one is linked. Not built, and not in the part running now.
-- **A setting read from the other machine does not say it is last
-  read.** You ruled that a read with the link down answers what was
-  last read and says so. The value is kept and answered; nothing in
-  the settings page marks it. To build with step 4's last piece.
+- **The app cannot choose the machine for a new Tendy, and nothing
+  says what is last heard.** Both are being built now, from one
+  addition: the app's data names the machines and each link's state.
+  What stays open after it: a tool that reads a setting gets the
+  value with no mark that it is last read.
 - **A second machine before it first hears from Home** shows no
   Tendy and says "This machine has not heard from Home yet". Its
   settings page is empty until then, so a secret cannot be given
