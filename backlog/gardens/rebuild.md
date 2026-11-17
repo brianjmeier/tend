@@ -986,6 +986,22 @@ does not know, so an old note would sit unread; none exists. One
 test of the calls that wait hung once under a full run and never
 again; cause not found.
 
+**The app names the machines, landed 17 November.** `Data.machines`
+is `readonly MachineEntry[]`: this daemon's machine first
+(`here`), then each machine it has a link to (`connected`, or
+`notConnected` with `lastConnected: At | null`). The codec is in
+`protocol/src/machines.ts`. `machines/heard.ts` (`heardOver`) reads
+one link and touches the data's pulse only when the link goes from
+connected to not or back, so nothing wakes per ping or per listing
+and the two daemons cannot loop. The time is kept in memory, not
+across a restart. The view words a machine in one place
+(`machineWords`: the root's machine is "Home's machine"), and
+`heardWords`, `machineChoices` and `homeSettingsWords` in `fill.ts`
+give the row, the header, the floating Tendy, the dialog and the
+settings page their words. The start sends the machine chosen.
+Left of step 4: a tool that reads a setting gets no mark that it is
+last read.
+
 ## Decided on 2026-11-16: Safety
 
 The decisions are in `README.md`, "Safety". Safety as built is a role

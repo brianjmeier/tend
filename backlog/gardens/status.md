@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 19:43. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 20:51. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,24 +17,23 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,245 pass outside the app,
-  three full runs in a row; 588 in the app, the view and the client;
-  the four checks clean. The count fell by 41 because the tests of
-  Home's note and its four calls went with them.
-- **Running now:** a builder on the app naming the machines: the
-  dialog for a new Tendy offers where it runs (today it always uses
-  the parent's machine, so the first Tendy on a second machine
-  cannot be started from the app), and a Tendy on a machine whose
-  link is down, and Home's settings read from such a machine, say
-  they are as last heard and when. Not committed, not checked.
+- **Tests:** 3,296 pass outside the app, three full runs in a row,
+  on the head before the last commit (which touches only the app);
+  646 in the app, the view and the client on what is committed,
+  three runs; the four checks clean.
+- **Running now:** nothing is being built. Next is step 6 of the
+  one interface: giving a secret to the other machine, tunnels, and
+  managing links from the second machine.
 - **The one interface between machines: steps 1, 2, 3 and 5 of 6
   are built.** Each machine runs and keeps what belongs to its own
   Tendies; there is one root and both machines hand the app the same
   tree and the same archive; a Tendy is started, restored and
   forgotten from either machine by the same calls; changes that can
   wait do so while the link is down and are applied once; Home
-  keeps no note of what runs elsewhere. Step 4 (settings read
-  across the link) is built but for saying that a value is last
+  keeps no note of what runs elsewhere. The app chooses the machine a new Tendy runs on
+  and says what is last heard while a link is down. Step 4
+  (settings read across the link) is built but for one thing: a
+  tool that reads a setting gets no mark that the value is last
   read. Step 6 is not started: giving a secret to the other machine,
   tunnels, and managing links from the second machine.
 - **Not proved anywhere real yet:** two machines (the devbox run
@@ -96,11 +95,14 @@ weigh when it comes up.
   in every run since: ten times alone, three more full runs of the
   builder's and three of mine. Cause not found; I am watching for
   it.
-- **The app cannot choose the machine for a new Tendy, and nothing
-  says what is last heard.** Both are being built now, from one
-  addition: the app's data names the machines and each link's state.
-  What stays open after it: a tool that reads a setting gets the
-  value with no mark that it is last read.
+- **A tool that reads a setting is not told it is last read.**
+  The app now says so for a person; a tool on a machine whose link
+  to Home is down gets the value as last read with no mark.
+- **"Last heard" is forgotten when the daemon restarts.** The time
+  a link was last connected is kept in memory only, so after a
+  restart with the link still down the app says "not heard from
+  yet" where it would have said "last heard 5m ago". My lean: leave
+  it; a store for one time is not worth it.
 - **A second machine before it first hears from Home** shows no
   Tendy and says "This machine has not heard from Home yet". Its
   settings page is empty until then, so a secret cannot be given
@@ -460,6 +462,28 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The app names the machines. The data each daemon hands the app
+  now lists the machine it runs on and every machine it has a link
+  to, each connected or not, with when it was last connected. From
+  it: the dialog for a new Tendy offers "Runs on" when there is
+  more than one machine, the parent's machine chosen at first, so
+  the first Tendy on a second machine can be started from the app;
+  a machine whose link is down is still offered and says so, and
+  choosing it shows the daemon's refusal. While a link is down, a
+  Tendy on that machine says "last heard 5m ago" with a clock in
+  its row, its header, its card and beside its figure on its own
+  board (tucked away too), and the settings page says "Home's
+  settings as last heard 5m ago." when Home runs there. A machine
+  never heard from says so without a time. With the link up
+  nothing new is shown. The machine the root runs on is worded
+  "Home's machine" everywhere; its inner name is never shown. The
+  entry changes only when a link connects or drops, so the two
+  daemons do not wake each other. Looked at on a real page against
+  the fake client, light and dark, from both seats; three things
+  fixed from that look: the card squeezed the other facts, an open
+  garden of a Tendy on a down machine said nothing, and the
+  choice's glyph read as a tick box. Not seen against a real
+  second machine.
 - Step 5 of the one interface: a Tendy is started, restored and
   forgotten through the one table, and Home keeps no note. From
   either machine's app, as you: start a Tendy on either machine
@@ -1471,8 +1495,10 @@ part built, `[ ]` is not started.
         not in the app against a real second machine)
   - [~] 4. Settings read up the gardens across the link (built: a
         setting chosen at Home is read by a Tendy on the second
-        machine, kept with the link down; left: saying it is last
-        read)
+        machine, kept with the link down; the app says what is last
+        heard; left: a tool reading a setting gets no such mark)
+  - [x] The app chooses the machine a new Tendy runs on, from the
+        machines the data names
   - [x] 5. Home's note and what it kept for far Tendies deleted; a
         Tendy is started, restored and forgotten from either machine
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
