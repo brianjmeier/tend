@@ -569,13 +569,20 @@ then keep, and settings must be readable across the link first. The
 app's own `Data` (Tendies with their boards, asks, drawn regions,
 pages, threads) is the shape a peer reads.
 
-- 2.1 Each daemon serves a listing of its own Tendies, whole lines,
+- 2.1 (landed 17 November) Each daemon serves a listing of its own Tendies, whole lines,
   and follows its peer's, keeping the last read. A linked daemon
   knows Home's Tendies, so a call about one goes up the link by the
   same router, in the caller's hand. A daemon answers a forwarded
   procedure only when it is about a Tendy it hosts. What Home still
   answers from its own stores is sent to Home from a linked daemon's
   socket.
+  What it showed: each daemon has a root Tendy of its own named
+  "home", so no daemon lists its root and Home's Tendies stand on a
+  linked daemon under a parent it does not list (`beside` in
+  `machines/joined.ts`). One root across machines is not designed.
+  `tendies.start` naming Home's machine on a linked daemon's socket
+  is refused in the link's words. With Home gone a write waits a
+  ping's wait, 15 s, before it is refused.
 - 2.2 A garden's settings are kept where its Tendy runs. Reading up
   the chain across the link uses the peer's last-read resolved
   values. A secret is never read across.

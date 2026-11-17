@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 00:34. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 01:30. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,20 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,134 pass outside the app,
+- **Tests:** run on what is committed: 3,153 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - The first slice of step two of the one interface. Each daemon
+    lists its own Tendies whole, and the second machine keeps the
+    last list it read from Home. Through the second machine's own
+    socket you see every Tendy on both machines and can speak to one
+    at Home; with the link down the list still shows and a write is
+    refused in words. A daemon answers the other only about a Tendy
+    it hosts. A call that arrives before a daemon has finished
+    starting is refused in words. Nothing moved yet: tools, the gate,
+    Safety and every store run where they ran. Proven on two daemons
+    linked over a fake pipe.
   - The first of six steps of the one interface between Tendies.
     Every call the daemon serves now says what it is about: one
     Tendy, one machine, the caller, or the daemon itself. One router
@@ -329,13 +339,13 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the first slice of the second step
-  of the one interface. Each daemon lists its own Tendies whole and
-  keeps the last list it read from the other, so the second machine
-  knows Home's Tendies and a call about one goes up the link the same
-  way calls go down. It moves nothing yet: tools, the gate, Safety
-  and every store stay where they run today. Not committed, not
-  checked.
+- **Running now:** nothing. Next is the second slice: a garden's
+  settings kept where its Tendy runs.
+- **What the first slice showed, not settled:** each daemon still has
+  a root Tendy of its own named "home". So Home's root is not listed
+  to the second machine, and Home's Tendies appear there under a
+  parent it does not know. This has to be settled before the app can
+  run against either daemon; it does not block the next two slices.
 - **Step 2 is planned in four slices** (in the plan file): lists both
   ways; a garden's settings kept where its Tendy runs; then the flip,
   where each daemon runs its own Tendies' tools, gate, Safety and
@@ -374,7 +384,7 @@ lean.
    link is opened with a credential your own daemon minted. The other
    way is a proof per call, which is more code and one more thing to
    break. Blocks nothing; the one interface is built on the lean.
-   What the lean now means in the slice being built: the second
+   What the lean now means, as built: the second
    machine can say "the person asks this" to Home, and Home believes
    it. A daemon answers the other only about a Tendy it hosts, so
    neither can write the other's settings or secrets that way.
@@ -912,8 +922,8 @@ part built, `[ ]` is not started.
   - [ ] 2. A daemon that is not Home runs its own tools, gate,
         listeners and Safety, and keeps its own boards, pages,
         comments, asks and settings. In slices: lists both ways
-        (being built); settings where the Tendy runs; the flip; mail
-        as a call
+        (built); settings where the Tendy runs; the flip; mail as a
+        call
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link
