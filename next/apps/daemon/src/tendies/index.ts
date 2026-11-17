@@ -80,6 +80,7 @@ export type TendiesOptions = {
   readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "notify" | "forget">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
+  readonly endedElsewhere: (tendy: TendyId) => string | null
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly touched: () => void
@@ -90,13 +91,11 @@ export type TendiesOptions = {
 export type Tendies = {
   root(): TendyId | null
   start(start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer>
-  startFromHome(start: TendyStart, by: Hand, place: Place): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
   known(tendy: TendyId): boolean
   restore(tendy: TendyId, by: Hand): Promise<Answer>
-  restoreFromHome(tendy: TendyId, by: Hand, place: Place): Promise<Answer>
   forget(tendy: TendyId, by: Hand): Promise<Answer>
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
   rename(renaming: Renaming, by: Hand): Promise<Answer>
@@ -190,9 +189,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly kind: "here"; readonly helping: ToolId | null; readonly beside: boolean } | { readonly kind: "home"; readonly place: Place }
-
-type Restoring = { readonly kind: "here" } | { readonly kind: "home"; readonly place: Place }
+type Asked = { readonly helping: ToolId | null; readonly beside: boolean }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -484,43 +481,42 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), result: markOf(entry.result), proposedName: entry.proposedName })
 
-  const startRefusal = (start: TendyStart, asked: Asked): Refusal | null => {
+  const startRefusal = (start: TendyStart, by: Hand, asked: Asked): Refusal | null => {
+    if (start.machine !== machine) return refusal("invalid", `this start names ${start.machine}, and it reached ${machine}, which starts only the Tendies that run on it: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`)
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
     const role = registry().role(start.role)
     if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}`)
-    const starters = asked.kind === "here" && asked.helping !== null ? [] : startersOf(registry().supervising(), start.role)
+    const starters = asked.helping !== null ? [] : startersOf(registry().supervising(), start.role)
     if (starters.length > 0) return refusal("denied", helperStartWords(start.role, starters))
-    const refusing = parentRefusal(start.parent, asked)
-    if (refusing !== null) return refusing
-    if (start.machine !== machine) return refusal("unreachable", `${start.machine} is another machine; starting a Tendy there is not wired yet`)
-    return null
+    return parentRefusal(start.parent, by, asked)
   }
 
-  const parentRefusal = (id: TendyId, asked: Asked): Refusal | null => {
+  const helperParent = (name: string, helping: ToolId): Refusal => refusal("denied", `${name} is a helper of ${helping}, and a helper has no Tendies under it: start it in another garden`)
+
+  const farParentRefusal = (far: RosterEntry, by: Hand, stands: boolean): Refusal | null => {
+    if (by.kind !== "person" && !stands) return refusal("denied", `${far.name} runs on ${far.machine}, so a Tendy under it starts on ${far.machine}: on ${machine} only a Tendy that stands under it starts one beside itself, or a supervisor's helper starts`)
+    return far.helping === null ? null : helperParent(far.name, far.helping)
+  }
+
+  const parentRefusal = (id: TendyId, by: Hand, asked: Asked): Refusal | null => {
     const own = find(id)
-    if (own === null && asked.kind === "home") return null
-    const stands = asked.kind === "here" && (asked.helping !== null || asked.beside)
-    const only = `on ${machine} only a Tendy that stands under it starts one beside itself, or a supervisor's helper starts`
+    const stands = asked.helping !== null || asked.beside
     const far = own === null ? elsewhere().find((one) => one.id === id) : undefined
-    if (far !== undefined) return stands ? null : refusal("denied", `${far.name} runs on ${far.machine}, so a Tendy under it starts on ${far.machine}: ${only}`)
+    if (far !== undefined) return farParentRefusal(far, by, stands)
     const underPeer = own === null && alive().some((one) => one.parent === id)
-    if (underPeer) return stands ? null : refusal("denied", `${id} is hosted on another machine, so a Tendy under it starts there: ${only}`)
+    if (underPeer && stands) return null
+    if (underPeer && by.kind !== "person") return refusal("denied", `${id} is hosted on another machine, so a Tendy under it starts there: on ${machine} only a Tendy that stands under it starts one beside itself, or a supervisor's helper starts`)
     const parent = live(id)
     if (!isLive(parent)) return parent.refusal
-    if (parent.helping !== null) return refusal("denied", `${parent.name} is a helper of ${parent.helping}, and a helper has no Tendies under it: start it in another garden`)
-    return null
+    return parent.helping === null ? null : helperParent(parent.name, parent.helping)
   }
 
-  const gardenName = (garden: TendyId): string | null => (garden === root() ? null : find(garden)?.name ?? null)
+  const gardenName = (garden: TendyId): string | null => {
+    if (garden === root()) return null
+    return find(garden)?.name ?? elsewhere().find((one) => one.id === garden)?.name ?? null
+  }
 
   const placeIn = (role: Role, garden: TendyId): Placing => placeOf(role, garden, setting, gardenName)
-
-  const WORKS_IN: Readonly<Record<Place["kind"], string>> = { folder: "in its own folder", worktree: "in a worktree" }
-
-  const sentPlace = (role: Role, sent: Place): Placing => {
-    if (role.worksIn.kind === sent.kind) return sent
-    return refusedWith("invalid", `Home starts a ${role.id} ${WORKS_IN[sent.kind]}, but on ${machine} a ${role.id} works ${WORKS_IN[role.worksIn.kind]}: the two machines run different code, so nothing was started`)
-  }
 
   type CheckedOut = { readonly kind: "checked-out"; readonly at: string | null } | Refused
 
@@ -545,13 +541,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
-    const refusing = startRefusal(start, asked)
+    const refusing = startRefusal(start, by, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const given = start.name === null ? null : tidiedName(start.name)
     const misnamed = given === null ? null : refusedName(given, "the new Tendy", null)
     if (misnamed !== null) return refused("invalid", misnamed)
     const role = registry().role(start.role)!
-    const place = asked.kind === "home" ? sentPlace(role, asked.place) : placeIn(role, start.parent)
+    const place = placeIn(role, start.parent)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(start.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -569,7 +565,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       conversation: null,
       routes: { home: spawn.route, on: spawn.route },
       worktree: null,
-      helping: asked.kind === "here" ? asked.helping : null,
+      helping: asked.helping,
       turn: RESTING,
       result: null,
       proposedName: null,
@@ -618,9 +614,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const start = (start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer> =>
-    started(start, by, { kind: "here", helping, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
-
-  const startFromHome = (start: TendyStart, by: Hand, place: Place): Promise<Answer> => started(start, by, { kind: "home", place })
+    started(start, by, { helping, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
 
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
@@ -783,10 +777,19 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return { kind: "placed", parent: above }
   }
 
+  const grewInEnded = (record: Ended, parent: string): Refused => refusedWith("invalid", `${record.name} grew in ${parent}, which has ended: restore ${parent} first`)
+
+  const placedElsewhere = (record: Ended, parent: TendyId): Placed => {
+    if (elsewhere().some((one) => one.id === parent)) return { kind: "placed", parent }
+    const ended = options.endedElsewhere(parent)
+    return ended === null ? underRoot(record) : grewInEnded(record, ended)
+  }
+
   const placedUnder = (record: Ended): Placed => {
-    const parent = record.parent === null ? null : find(record.parent)
-    if (parent === null) return underRoot(record)
-    if (parent.kind === "ended") return refusedWith("invalid", `${record.name} grew in ${parent.name}, which has ended: restore ${parent.name} first`)
+    if (record.parent === null) return underRoot(record)
+    const parent = find(record.parent)
+    if (parent === null) return placedElsewhere(record, record.parent)
+    if (parent.kind === "ended") return grewInEnded(record, parent.name)
     return { kind: "placed", parent: parent.id }
   }
 
@@ -797,21 +800,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return `${record.name} was not restored: its worktree of ${remote} could not be checked out (${why})`
   }
 
-  const restoredWhere = (record: Ended, asked: Restoring): Placed => {
-    if (asked.kind === "home" && record.parent !== null) return { kind: "placed", parent: record.parent }
-    return placedUnder(record)
-  }
-
-  const restoreNow = async (tendy: TendyId, by: Hand, asked: Restoring): Promise<Answer> => {
+  const restoreNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const found = restorable(tendy, by)
     if (found.kind === "refused") return found
     const { record, life } = found
     const wearing = wearRefusal(record)
     if (wearing !== null) return wearing
-    const placed = restoredWhere(record, asked)
+    const placed = placedUnder(record)
     if (placed.kind === "refused") return placed
     const role = registry().role(record.role)!
-    const place = asked.kind === "home" ? sentPlace(role, asked.place) : placeIn(role, placed.parent)
+    const place = placeIn(role, placed.parent)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(record.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -828,9 +826,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("restored", record.id)
   }
 
-  const restore = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => restoreNow(tendy, by, { kind: "here" }))
-
-  const restoreFromHome = (tendy: TendyId, by: Hand, place: Place): Promise<Answer> => oneAtATime(tendy, () => restoreNow(tendy, by, { kind: "home", place }))
+  const restore = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => restoreNow(tendy, by))
 
   const leftBehind = async (record: Ended): Promise<void> => {
     const given = record.worktree
@@ -1195,13 +1191,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   return {
     root,
     start,
-    startFromHome,
     say,
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,
     known: (tendy) => find(tendy) !== null,
     restore,
-    restoreFromHome,
     forget: forgetEnded,
     end,
     rename,

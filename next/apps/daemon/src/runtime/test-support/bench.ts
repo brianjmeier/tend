@@ -185,6 +185,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     conversations: talks,
     forget: async (tendy) => choices.forget(tendy),
     elsewhere: () => [],
+    endedElsewhere: () => null,
     worktrees: trees,
     setting: () => null,
     touched: changes.touch,

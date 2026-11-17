@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeWith, RoleId, SettingId, TendyId, type Json } from "../../../../packages/protocol/src/index"
+import { RoleId, SettingId, TendyId, type Json } from "../../../../packages/protocol/src/index"
 import type { Role } from "../../../../packages/tend/src/declare"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
-import { place, placeOf } from "./place"
+import { placeOf } from "./place"
 
 const KEEPER = RoleId.spelled("keeper")
 const REPOSITORY = SettingId.spelled("keeper.repository")
@@ -52,10 +52,5 @@ describe("where a Tendy works", () => {
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: 'keeper.repository is "the shelf repo", which is not a repository git can fetch: choose another in Settings, under maple or a garden above it' } },
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "keeper.repository is 7, which is not a repository git can fetch: choose another in Settings, under Home" } },
     ])
-  })
-
-  test("a place reads back as itself, and a worktree whose remote is not one is not read", () => {
-    const read = [{ kind: "folder" }, { kind: "worktree", remote: REMOTE }, { kind: "worktree", remote: "-upload-pack=x" }].map((value) => decodeWith(place, value).kind)
-    expect([read, decodeWith(place, { kind: "worktree", remote: REMOTE })]).toEqual([["decoded", "decoded", "refused"], { kind: "decoded", value: { kind: "worktree", remote: REMOTE } }])
   })
 })

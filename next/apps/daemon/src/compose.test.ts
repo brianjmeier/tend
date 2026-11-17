@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } f
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, RoleId, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type Stopping, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
+import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type Stopping, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
@@ -22,13 +22,12 @@ import { FAKE_START, manualClock, type ManualClock } from "../../../packages/wor
 import { parseBranch, type Branch, type Command, type MachineId, type Output, type World } from "../../../packages/world/src/index"
 import { installForHome } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
-import { compose, GATE_SAFETY, misplacedWhy, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
+import { compose, GATE_SAFETY, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
 import type { Safety } from "./gate/index"
 import { BEAT_MS, type Build } from "./loader/index"
 import { farLink, handedLinkCredential, link, mintLinkCredential, type Link, type LinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
-import { FAR_LISTED, type FarTendy } from "./machines/listings"
-import type { PlacedTendy } from "./machines/placed"
+import { FAR_LISTED } from "./machines/listings"
 import { ANYTHING, LadderName, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
 import { TOKEN_VARIABLE } from "./runs/index"
@@ -1416,6 +1415,7 @@ type Pair = {
 }
 
 type Severable = Pair & {
+  credential(): LinkCredential
   cut(): Promise<void>
   mend(): void
   stall(): void
@@ -1460,6 +1460,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   await chosen(home, gardener, safety)
   await rpc(home, "settings.write", home.app, { tendy: gardener, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
   await until(async () => (await rpc(home, "machines.links", home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[], (seen) => seen[0]?.link.kind === "connected")
+  await until(() => linesOf(farDaemon!), (lines) => lines.some((one) => one.id === gardener))
   const stopFar = async (): Promise<void> => {
     await farDaemon?.stop()
   }
@@ -1475,6 +1476,11 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     stop: async () => {
       await home.stop()
       await stopFar()
+    },
+    credential: () => {
+      const handed = handedLinkCredential(handedLast ?? "")
+      if (handed === null) throw new Error("devbox was never handed a credential")
+      return handed
     },
     cut: async () => {
       severed = true
@@ -2237,13 +2243,6 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     expect(pair.reports).toEqual([])
   })
 
-  test("a listed Tendy is misplaced only when Home's note names another machine than the one that lists it", () => {
-    const listedAs = (id: string): FarTendy => ({ id: TendyId.spelled(id), name: id.slice(2), role: RoleId.spelled("fixer"), parent: null, machine: "devbox", helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z", board: { template: { id: "garden", regions: [] }, proposals: [] } })
-    const noteAs = (id: string, machine: string): PlacedTendy => ({ tendy: TendyId.spelled(id), machine: machine as MachineId, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-garden") })
-    const whys = [misplacedWhy(listedAs("t-here"), noteAs("t-here", "devbox")), misplacedWhy(listedAs("t-vm"), noteAs("t-vm", "vm")), misplacedWhy(listedAs("t-none"), null)]
-    expect(whys).toEqual([null, "Home placed it on vm", null])
-  })
-
   test("devbox has no root of its own: a Tendy started on devbox's socket under a Builder there is on Home's list, its data reaches Home, its call runs on devbox, and nothing is reported as a stray", async () => {
     const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo")
     const { far, token } = await farBuilder(pair, "yolo")
@@ -2368,7 +2367,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     const answer = (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: far, brief: "", machine: "devbox" })).body as unknown as Answer
     const launches = pair.home.program.launches().length
     await pair.home.stop()
-    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, answer.kind === "refused" ? answer.refusal.why : "", launches]).toEqual(["machine", "the link to devbox is down, so tendies.startFromHome got no answer", 0])
+    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, answer.kind === "refused" ? answer.refusal.why : "", launches]).toEqual(["machine", "the link to devbox is down, so tendies.start got no answer", 0])
   })
 })
 
@@ -2436,27 +2435,26 @@ describe("the runtime asks through the table, in the hand that acts, across the 
   }, 60_000)
 
   test("a peer stating the hand of a Tendy this daemon hosts is refused in words naming it and this machine, for tendies.end and tendies.told, and nothing ends; what a Tendy was told is read in Tend's hand and refused in a Tendy's nobody claims", async () => {
-    const under = await scratch()
-    const credential = mintLinkCredential(realWorld())
-    const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under)
+    const pair = await linkedPair("yolo")
+    const hosted = await startOn(pair.home, await homeOf(pair.home), "devbox", "yolo")
+    await pair.home.stop()
+    const daemon = pair.far()
     const life = new AbortController()
-    const near = link(DEVBOX, socketPipe(`${under}/link.sock`), credential, realWorld(), () => {}, life.signal)
-    const placed = await near.request("r-2", { kind: "tend" }, "tendies.startFromHome", { start: { name: null, role: "builder", parent: "t-home", brief: "", machine: "devbox" }, place: { kind: "folder" }, by: { kind: "person" } }, null)
-    const hosted = startedBy((placed.kind === "answered" ? placed.value : null) as unknown as Answer)!
+    const near = link(DEVBOX, socketPipe(`${daemon.under}/link.sock`), pair.credential(), realWorld(), () => {}, life.signal)
     const by = { kind: "tendy", tendy: hosted } as const
     const answers = [await near.request("r-3", by, "tendies.end", { tendy: hosted, why: "done" }, null), await near.request("r-4", by, "tendies.told", { tendy: hosted }, null)]
     const stays = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy: hosted })).status === 200
     const inTends = await near.request("r-5", { kind: "tend" }, "tendies.told", { tendy: hosted }, null)
     const inStrangers = await near.request("r-6", { kind: "tendy", tendy: TendyId.spelled("t-stranger") }, "tendies.told", { tendy: hosted }, null)
     life.abort()
-    await daemon.stop()
+    await pair.stopFar()
     const words = `local spoke in the hand of ${hosted}, which runs on devbox: a Tendy's hand is believed only from the machine that hosts it`
     expect([answers.map((one) => (one.kind === "fault" ? one.fault.reason : one.kind)), stays]).toEqual([[words, words], true])
     expect([inTends, inStrangers]).toEqual([
       { kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, said: [] } } } },
       { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "denied" }, why: `what ${hosted} was told is read in Tend's hand alone` } } } },
     ])
-  })
+  }, 30_000)
 })
 
 describe("a linked daemon knows Home's root by the listing Home gives of it", () => {
@@ -3379,17 +3377,19 @@ const keeperPair = async (): Promise<Pair> => linkedPairOn(await keeperCode(), (
 
 const startKeeper = async (pair: Pair, parent: TendyId): Promise<Answer> => (await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "keeper", parent, brief: "", machine: "devbox" })).body as unknown as Answer
 
+const startedOnceRead = (pair: Pair, parent: TendyId): Promise<Answer> => until(() => startKeeper(pair, parent), (answer) => answer.kind === "done")
+
 const clonesIn = async (under: string): Promise<number> => (await readdir(`${under}/repos`).catch(() => [])).filter((name) => name.endsWith(".git")).length
 
 describe("a role whose Tendies work in a worktree, started on devbox through Home", () => {
-  test("not chosen at Home, the start is refused at Home in Home's words and devbox launches nothing; chosen at Home, devbox launches it in a worktree on its own disk, on a branch named for it, and only devbox clones", async () => {
+  test("not chosen at Home, the start is refused on devbox, which reads Home's settings, naming Home, and devbox launches nothing; chosen at Home, devbox launches it in a worktree on its own disk, on a branch named for it, and only devbox clones", async () => {
     const pair = await keeperPair()
     const home = await homeOf(pair.home)
     const unchosen = await startKeeper(pair, home)
     const launchedBefore = pair.far().program.launches().length
     const remote = `file://${await bareRemote(await scratch())}`
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "keeper.repository", path: [], value: remote })
-    const tendy = startedBy(await startKeeper(pair, home))
+    const tendy = startedBy(await startedOnceRead(pair, home))
     const cwds = pair.far().program.launches().map((plan) => plan.cwd)
     const branch = cwds.length === 1 ? await git(["rev-parse", "--abbrev-ref", "HEAD"], cwds[0]!) : null
     const clones = [await clonesIn(pair.home.under), await clonesIn(pair.far().under)]
@@ -3407,7 +3407,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const bare = await bareRemote(await scratch())
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "keeper.repository", path: [], value: `file://${bare}` })
     const atHome = await startKeeper(pair, home)
-    const tendy = startedBy(await startKeeper(pair, lead))
+    const tendy = startedBy(await startedOnceRead(pair, lead))
     const cwd = pair.far().program.launches().map((plan) => plan.cwd).find((one) => one.endsWith(`/${tendy}`)) ?? null
     const head = cwd === null ? null : await git(["rev-parse", "HEAD"], cwd)
     await pair.stop()
@@ -3421,7 +3421,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const bare = await bareRemote(await scratch())
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "keeper.repository", path: [], value: `file://${bare}` })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
-    const tendy = startedBy(await startKeeper(pair, home))!
+    const tendy = startedBy(await startedOnceRead(pair, home))!
     await listedOn(pair.home, tendy)
     const cwd = pair.far().program.launches()[0]!.cwd
     const token = tendyToken(pair.far(), 0)
@@ -3470,7 +3470,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const bare = await bareRemote(await scratch())
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "keeper.repository", path: [], value: `file://${bare}` })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
-    const keeper = startedBy(await startKeeper(pair, await parentOf(pair, home)))!
+    const keeper = startedBy(await startedOnceRead(pair, await parentOf(pair, home)))!
     await listedOn(pair.home, keeper)
     const paged = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "board.page", input: { region: "canvas", page: PLAN, markdown: PAGED } })).body as unknown as Answer
     const proposed = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "reach.propose", input: {} })).body as unknown as Answer
@@ -3496,7 +3496,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     return daemonOf(await composedWith(kept.code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, nowhere, kept.pair.home.under, kept.pair.reports), kept.pair.home.under)
   }
 
-  test("ended through Home, it is in Home's archive with its role and the garden Home placed it in, also with the link cut and after Home is reopened on the same folder, where it still reads as ended", async () => {
+  test("ended through Home, it is in Home's archive with its role and the garden it grew in, as devbox lists it, also with the link cut and after Home is reopened on the same folder, where it still reads as ended", async () => {
     const kept = await keptOn(async (_pair, home) => home)
     const { pair, keeper, home, name } = kept
     const archived = lineOf(await endedThroughHome(kept), keeper)
@@ -3537,52 +3537,55 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     expect([data.tendies.find((one) => one.id === keeper)?.board, data.pages.map((one) => [one.tendy, one.page]), page]).toEqual([boardBefore, [[keeper, PLAN]], PAGE_READ])
   })
 
-  test("with the garden it grew in ended, its restore through Home is refused in today's words and nothing changes on devbox", async () => {
+  test("with the garden it grew in ended at Home, once devbox lists that end its restore through Home is refused on devbox in today's words and nothing changes there", async () => {
     const kept = await keptOn((pair, home) => startOn(pair.home, home, "local", "yolo"))
     const { pair, keeper, name } = kept
     const lead = (await linesOf(pair.home)).find((one) => one.id === keeper)!.parent!
     const leadName = await nameOn(pair.home, lead)
     await endedThroughHome(kept)
     await rpc(pair.home, "tendies.end", pair.home.app, { tendy: lead, why: "done" })
+    await until(() => archivedOn(pair.far()), (lines) => lines.some((one) => one.id === lead))
     const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: keeper })
     const farArchive = (await archivedOn(pair.far())).map((one) => one.id)
     await pair.stop()
-    expect([kindOfBody(restored.body), whyOfBody(restored.body), farArchive]).toEqual(["refused invalid", `${name} grew in ${leadName}, which has ended: restore ${leadName} first`, [keeper]])
+    expect([kindOfBody(restored.body), whyOfBody(restored.body), farArchive]).toEqual(["refused invalid", `${name} grew in ${leadName}, which has ended: restore ${leadName} first`, [lead, keeper]])
   })
 
-  test("forgotten through Home, it leaves both archives: Home drops its note, devbox drops its board, draws and comments, and neither document holds a part of it", async () => {
+  test("forgotten through Home, it leaves both archives: devbox drops its board, draws and comments, and neither document holds a part of it", async () => {
     const kept = await keptOn(async (_pair, home) => home)
     const { pair, keeper } = kept
     const comment: NewComment = { page: PLAN, on: { kind: "page" }, body: "Which Friday?", mark: null }
     await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: keeper, comments: [comment] }, key: "draft-1" } as unknown as Json)
     await endedThroughHome(kept)
-    const KEYS = [partKey(["machines", "placed", keeper]), partKey(["boards", keeper]), partKey(["draws", keeper]), partKey(["comments", keeper])]
+    const KEYS = [partKey(["boards", keeper]), partKey(["draws", keeper]), partKey(["comments", keeper])]
     const before = [await partsOf(pair.home), await partsOf(pair.far())]
     const forgotten = await rpc(pair.home, "tendies.forget", pair.home.app, { tendy: keeper })
-    const homeArchive = (await archivedOn(pair.home)).map((one) => one.id)
+    const homeArchive = await until(async () => (await archivedOn(pair.home)).map((one) => one.id), (ids) => !ids.includes(keeper))
     const farArchive = await until(async () => (await archivedOn(pair.far())).map((one) => one.id), (ids) => !ids.includes(keeper))
     const after = [await partsOf(pair.home), await partsOf(pair.far())]
     const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: keeper })
     await pair.stop()
     expect([forgotten.body, homeArchive, farArchive]).toEqual([{ kind: "done", done: { forgotten: keeper } }, [], []])
-    expect(before.map((held) => KEYS.map((key) => held.includes(key)))).toEqual([[true, false, false, false], [false, true, true, true]])
+    expect(before.map((held) => KEYS.map((key) => held.includes(key)))).toEqual([[false, false, false], [true, true, true]])
     expect(after.map((held) => held.filter((key) => key.includes(keeper)))).toEqual([[], []])
     expect(kindOfBody(restored.body)).toBe("refused unknown")
   })
 
-  test("a Tendy started and ended on devbox's own socket is in devbox's archive and not in Home's, and Home answers a page of it as ended on devbox, with no board of its own", async () => {
+  test("a Tendy started and ended on devbox's own socket is in both archives with its role and its parent, newest first, and Home answers a page of it as ended on devbox, with no board of its own", async () => {
     const pair = await linkedPair("yolo")
-    const { far } = await farBuilder(pair, "yolo")
+    const { home, far } = await farBuilder(pair, "yolo")
     const stray = await startOn(pair.far(), far, "devbox", "reviewing")
     await listedOn(pair.home, stray)
     await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: stray, why: "done" })
     await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
-    const homeArchive = (await until(() => archivedOn(pair.home), (lines) => lines.some((one) => one.id === far))).map((one) => one.id)
-    const farArchive = (await archivedOn(pair.far())).map((one) => one.id).sort()
+    const linesIn = (lines: readonly ArchivedLine[]) => lines.map((one) => [one.id, String(one.role), one.parent])
+    const homeArchive = linesIn(await until(() => archivedOn(pair.home), (lines) => lines.length === 2))
+    const farArchive = linesIn(await archivedOn(pair.far()))
     const page = (await rpc(pair.home, "boards.page", pair.home.app, { tendy: stray, page: PLAN })).body as { readonly error: { readonly kind: string } }
     const parts = await partsOf(pair.home)
     await pair.stop()
-    expect([homeArchive, farArchive, page.error.kind, parts.filter((key) => key.includes(stray))]).toEqual([[far], [far, stray].sort(), "gone", []])
+    expect([homeArchive, farArchive]).toEqual([[[far, "builder", home], [stray, "builder", far]], [[far, "builder", home], [stray, "builder", far]]])
+    expect([page.error.kind, parts.filter((key) => key.includes(stray))]).toEqual(["gone", []])
   })
 
   test("a Tendy at Home, beside a keeper on devbox, is archived, restored and forgotten at Home as before, and devbox is never asked", async () => {
@@ -3598,6 +3601,122 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const after = (await archivedOn(pair.home)).map((one) => one.id)
     await pair.home.stop()
     expect([listed, restored.body, forgotten.body, after]).toEqual([[[local, "builder", home]], { kind: "done", done: { restored: local } }, { kind: "done", done: { forgotten: local } }, []])
+  })
+})
+
+describe("from either socket the person starts, restores and forgets a Tendy on either machine, and the machine that runs it judges it", () => {
+  const archivedOn = async (daemon: Daemon): Promise<readonly ArchivedLine[]> => (await rpc(daemon, "tendies.archived", daemon.app, {})).body as unknown as readonly ArchivedLine[]
+
+  const placedParts = async (pair: Pair): Promise<readonly string[]> => [...(await partsOf(pair.home)), ...(await partsOf(pair.far()))].filter((key) => key.startsWith(partKey(["machines", "placed"])))
+
+  test("from each socket, a Tendy started on the other machine under the root, under a Tendy here and under a Tendy there, and one started on this machine under a Tendy on the other, runs on the machine named; both sockets list each under the same parent", async () => {
+    const pair = await linkedPair("yolo")
+    const root = await homeOf(pair.home)
+    const homeLead = await startOn(pair.home, root, "local", "yolo")
+    const farLead = await startOn(pair.home, root, "devbox", "yolo")
+    await listedOn(pair.far(), homeLead)
+    const launchedBefore = [pair.home.program.launches().length, pair.far().program.launches().length]
+    const asked: readonly (readonly [Daemon, TendyId, string])[] = [
+      [pair.home, root, "devbox"],
+      [pair.home, homeLead, "devbox"],
+      [pair.home, farLead, "devbox"],
+      [pair.home, farLead, "local"],
+      [pair.far(), root, "local"],
+      [pair.far(), farLead, "local"],
+      [pair.far(), homeLead, "local"],
+      [pair.far(), root, "devbox"],
+      [pair.far(), homeLead, "devbox"],
+      [pair.far(), farLead, "devbox"],
+    ]
+    const started: (readonly [TendyId, TendyId, string])[] = []
+    for (const [daemon, parent, machine] of asked) started.push([await startOn(daemon, parent, machine, "yolo"), parent, machine])
+    const ids = started.map(([id]) => id)
+    const view = async (daemon: Daemon): Promise<string> => JSON.stringify((await linesOf(daemon)).filter((one) => ids.includes(one.id)).map((one) => [one.id, one.parent, one.machine]).sort())
+    const [atHome, onDevbox] = await until(async () => [await view(pair.home), await view(pair.far())], ([one, other]) => one === other && JSON.parse(one!).length === ids.length)
+    const launched = [pair.home.program.launches().length - launchedBefore[0]!, pair.far().program.launches().length - launchedBefore[1]!]
+    const placed = await placedParts(pair)
+    await pair.stop()
+    expect(JSON.parse(atHome!)).toEqual(started.map(([id, parent, machine]) => [id, parent, machine]).sort())
+    expect([onDevbox, launched, placed]).toEqual([atHome, [4, 6], []])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a keeper started on devbox under a garden at Home, from devbox's socket or Home's, works in that garden's repository as devbox reads it; not chosen, devbox refuses naming that garden", async () => {
+    const pair = await keeperPair()
+    const root = await homeOf(pair.home)
+    const lead = await startOn(pair.home, root, "local", "yolo")
+    await listedOn(pair.far(), lead)
+    const name = await nameOn(pair.home, lead)
+    const fromDevbox = async (): Promise<Answer> => (await rpc(pair.far(), "tendies.start", pair.far().app, { name: null, role: "keeper", parent: lead, brief: "", machine: "devbox" })).body as unknown as Answer
+    const unchosen = await fromDevbox()
+    const bare = await bareRemote(await scratch())
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: lead, id: "keeper.repository", path: [], value: `file://${bare}` })
+    const onDevbox = startedBy(await until(fromDevbox, (answer) => answer.kind === "done"))
+    const throughHome = startedBy(await startedOnceRead(pair, lead))
+    const cwds = pair.far().program.launches().map((plan) => plan.cwd)
+    const clones = [await clonesIn(pair.home.under), await clonesIn(pair.far().under)]
+    await pair.stop()
+    expect(unchosen).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `keeper.repository is not chosen, and a keeper works in a worktree of the repository it names: choose it in Settings, under ${name} or a garden above it` } })
+    expect([cwds, clones]).toEqual([[`${pair.far().under}/worktrees/${onDevbox}`, `${pair.far().under}/worktrees/${throughHome}`], [0, 1]])
+  })
+
+  test("from devbox's socket a start naming a machine neither daemon links is refused with the closest names; with Home's daemon gone a start at Home is refused in the link's words, and nothing starts", async () => {
+    const pair = await linkedPair("yolo")
+    const root = await homeOf(pair.home)
+    await listedOn(pair.far(), root)
+    const start = { name: null, role: "builder", parent: root, brief: "", machine: "locl" }
+    const unlinked = (await rpc(pair.far(), "tendies.start", pair.far().app, start)).body as unknown as Answer
+    await pair.home.stop()
+    const down = (await rpc(pair.far(), "tendies.start", pair.far().app, { ...start, machine: "local" })).body as unknown as Answer
+    const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
+    await pair.stopFar()
+    expect(unlinked).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["local", "devbox"] }, why: "Tend links no machine locl, so no Tendy is started there" } })
+    expect([down.kind === "refused" ? down.refusal.kind.kind : down.kind, launches]).toEqual(["machine", [0, 0]])
+  }, 60_000)
+
+  test("a Tendy ended at Home is in devbox's archive with its role and parent; restored from devbox's socket it runs at Home under the parent it had; with that parent ended it is refused in today's words; forgotten from devbox's socket it leaves both archives", async () => {
+    const pair = await linkedPair("yolo")
+    const root = await homeOf(pair.home)
+    const lead = await startOn(pair.home, root, "local", "yolo")
+    const child = await startOn(pair.home, lead, "local", "yolo")
+    await listedOn(pair.far(), child)
+    const [leadName, childName] = [await nameOn(pair.home, lead), await nameOn(pair.home, child)]
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: child, why: "done" })
+    const archived = (await until(() => archivedOn(pair.far()), (lines) => lines.some((one) => one.id === child))).map((one) => [one.id, String(one.role), one.parent, one.why])
+    const restored = (await rpc(pair.far(), "tendies.restore", pair.far().app, { tendy: child })).body
+    const back = (await until(() => linesOf(pair.far()), (lines) => lines.some((one) => one.id === child))).find((one) => one.id === child)!
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: child, why: "done again" })
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: lead, why: "done" })
+    await until(() => archivedOn(pair.far()), (lines) => lines.some((one) => one.id === lead) && lines.some((one) => one.id === child))
+    const refusedRestore = (await rpc(pair.far(), "tendies.restore", pair.far().app, { tendy: child })).body
+    const forgotten = (await rpc(pair.far(), "tendies.forget", pair.far().app, { tendy: child })).body
+    const archives = await until(async () => [(await archivedOn(pair.far())).map((one) => one.id), (await archivedOn(pair.home)).map((one) => one.id)], ([far, home]) => !far!.includes(child) && !home!.includes(child))
+    const placed = await placedParts(pair)
+    await pair.stop()
+    expect(archived).toEqual([[child, "builder", lead, "done"]])
+    expect([restored, [back.parent, back.machine]]).toEqual([{ kind: "done", done: { restored: child } }, [lead, "local"]])
+    expect([kindOfBody(refusedRestore), whyOfBody(refusedRestore)]).toEqual(["refused invalid", `${childName} grew in ${leadName}, which has ended: restore ${leadName} first`])
+    expect([forgotten, archives, placed]).toEqual([{ kind: "done", done: { forgotten: child } }, [[lead], [lead]], []])
+  })
+
+  test("a Tendy on devbox under a Tendy at Home, ended, is restored under that Tendy from either socket, on devbox", async () => {
+    const pair = await linkedPair("yolo")
+    const root = await homeOf(pair.home)
+    const lead = await startOn(pair.home, root, "local", "yolo")
+    const far = await startOn(pair.home, lead, "devbox", "yolo")
+    await listedOn(pair.far(), lead)
+    const endedAndRestoredFrom = async (daemon: Daemon): Promise<readonly (string | null)[]> => {
+      await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
+      await until(() => archivedOn(daemon), (lines) => lines.some((one) => one.id === far))
+      const restored = kindOfBody((await rpc(daemon, "tendies.restore", daemon.app, { tendy: far })).body)
+      const line = (await until(() => linesOf(pair.home), (lines) => lines.some((one) => one.id === far))).find((one) => one.id === far)!
+      return [restored, line.parent, line.machine]
+    }
+    const fromDevbox = await endedAndRestoredFrom(pair.far())
+    const fromHome = await endedAndRestoredFrom(pair.home)
+    const homeLaunches = pair.home.program.launches().length
+    await pair.stop()
+    expect([fromDevbox, fromHome, homeLaunches]).toEqual([["done", lead, "devbox"], ["done", lead, "devbox"], 1])
   })
 })
 
@@ -4867,6 +4986,14 @@ export default defineRole({
         return (await rpc(home, "machines.links", home.app, {})).body as unknown as readonly { readonly link: { readonly kind: string } }[]
       },
       (seen) => seen[0]?.link.kind === "connected",
+    )
+    const root = await homeOf(home)
+    await until(
+      async () => {
+        clock.advance(10)
+        return linesOf(farDaemon!)
+      },
+      (lines) => lines.some((one) => one.id === root),
     )
     const stopFar = async (): Promise<void> => {
       await farDaemon?.stop()

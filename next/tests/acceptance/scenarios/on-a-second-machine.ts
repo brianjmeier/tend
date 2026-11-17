@@ -72,5 +72,17 @@ export const onASecondMachine: Scenario = {
     const trees = await eventually(daemons, async () => [treeOf(await home.data()), treeOf(await daemons.daemon(1).data())], ([atHome, onDevbox]) => JSON.stringify(atHome) === JSON.stringify(onDevbox))
     expect(trees[1]).toEqual(trees[0])
     expect(trees[0]).toHaveLength(3)
+
+    const devbox = daemons.daemon(1)
+    const root = await homeTendy(home)
+    const fromDevbox = await start(devbox, root, "builder", "", daemons.machine(0), PERSON)
+    await eventually(daemons, async () => (await devbox.data()).tendies.some((one) => one.id === fromDevbox), (listed) => listed)
+    expect(await devbox.call("tendies.end", { tendy: fromDevbox, why: "done from the devbox" }, PERSON)).toMatchObject({ kind: "done" })
+    const archivedIn = async (daemon: typeof home): Promise<readonly string[]> => (await daemon.call("tendies.archived", {}, PERSON)).map((one) => `${one.id} ${one.role} ${one.parent}`)
+    const archives = await eventually(daemons, async () => [await archivedIn(home), await archivedIn(devbox)], (both) => both.every((one) => one.length === 1))
+    expect(archives).toEqual([[`${fromDevbox} builder ${root}`], [`${fromDevbox} builder ${root}`]])
+    expect(await devbox.call("tendies.restore", { tendy: fromDevbox }, PERSON)).toMatchObject({ kind: "done" })
+    const restored = await eventually(daemons, async () => (await devbox.data()).tendies.find((one) => one.id === fromDevbox), (one) => one !== undefined)
+    expect([restored?.parent, restored?.machine]).toEqual([root, daemons.machine(0)])
   },
 }
