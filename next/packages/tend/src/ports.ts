@@ -1,4 +1,4 @@
-import { type Answer, type At, type CheckId, type Hand, type Json, type Refusal, type ResultMark, type RoleId, type TendyId, type ToolId, type WorkState } from "../../protocol/src/index"
+import { type Answer, type At, type CheckId, type Hand, type Json, type Refusal, type ResultMark, type RoleId, type Telling, type TendyId, type ToolId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
 import type { Covers, Role, Tool } from "./declare"
@@ -162,11 +162,7 @@ export type TendyLookup = {
   watch(seen: (roster: Roster) => void, signal: AbortSignal): void
 }
 
-export type Said = { readonly line: string; readonly answered: string | null; readonly at: At }
-
-export type Told = { readonly brief: string | null; readonly said: readonly Said[] }
-
-export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
+export type { Said, Telling, Told } from "../../protocol/src/index"
 
 export type Words = {
   told(tendy: TendyId): Promise<Telling>

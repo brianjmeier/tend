@@ -163,6 +163,15 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(resume.answer, { kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: "no Tendy t-1 is on the roster" } }))).toBe(true)
   })
 
+  test("what a Tendy was told is read by the Tendy alone, and answers its brief and the person's lines, or why it was refused", () => {
+    const told = PROCEDURES["tendies.told"]
+    expect(decodes(decodeWith(told.input, { tendy: "t-1" }))).toBe(true)
+    expect(decodes(decodeWith(told.input, { tendy: "t-1", by: { kind: "tend" } }))).toBe(false)
+    expect(decodes(decodeWith(told.answer, { kind: "told", told: { brief: null, said: [{ line: "stock the shelf", answered: null, at: "2026-11-16T09:00:00.000Z" }] } }))).toBe(true)
+    expect(decodes(decodeWith(told.answer, { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 1 has ended on devbox" } }))).toBe(true)
+    expect(decodes(decodeWith(told.answer, { kind: "told", told: { brief: null } }))).toBe(false)
+  })
+
   test("a Tendy takes another role by naming it", () => {
     const take = PROCEDURES["tendies.takeRole"].input
     expect(decodes(decodeWith(take, { tendy: "t-1", role: "fixer" }))).toBe(true)
@@ -223,6 +232,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Address>> = {
   "tendies.stop": tendy("t-quiet-heron"),
   "tendies.resume": tendy("t-quiet-heron"),
   "tendies.state": tendy("t-quiet-heron"),
+  "tendies.told": tendy("t-quiet-heron"),
   "tendies.landed": tendy("t-quiet-heron"),
   "tendies.hosting": tendy("t-quiet-heron"),
   "tendies.revealed": tendy("t-quiet-heron"),

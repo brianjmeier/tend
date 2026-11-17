@@ -346,6 +346,19 @@
   "tendies.state": {
     "kind": "stoppedByDaemon"
   },
+  "tendies.told": {
+    "kind": "told",
+    "told": {
+      "brief": "Make the checkout page load faster.",
+      "said": [
+        {
+          "line": "Keep the old page until the new one is measured.",
+          "answered": "Kept.",
+          "at": "2026-11-16T09:00:00.000Z"
+        }
+      ]
+    }
+  },
   "tendies.landed": {
     "requested": {
       "program": "pi",

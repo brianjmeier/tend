@@ -23,6 +23,16 @@ export const noInput: Decoder<NoInput> = empty
 export type TendyOf = { readonly tendy: TendyId }
 export const tendyOf = struct<TendyOf>({ tendy: TendyId })
 
+export type Said = { readonly line: string; readonly answered: string | null; readonly at: At }
+
+export type Told = { readonly brief: string | null; readonly said: readonly Said[] }
+
+export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
+export const telling = union<Telling>({
+  told: { told: struct<Told>({ brief: nullable(text), said: list(struct<Said>({ line: text, answered: nullable(text), at })) }) },
+  refused: { refusal },
+})
+
 export type BoardOf = { readonly board: Subject }
 export const boardOf = struct<BoardOf>({ board: subject })
 
@@ -229,6 +239,7 @@ export const PROCEDURES = {
   "tendies.stop": procedure(tendyOf, stopping, itsTendy),
   "tendies.resume": procedure(tendyOf, answer, itsTendy),
   "tendies.state": procedure(tendyOf, workState, itsTendy),
+  "tendies.told": procedure(tendyOf, telling, itsTendy),
   "tendies.landed": procedure(tendyOf, landing, itsTendy),
   "tendies.hosting": procedure(tendyOf, tendyHosting, itsTendy),
   "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy),
