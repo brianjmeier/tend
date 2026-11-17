@@ -534,7 +534,9 @@ interface. Nothing new is invented for the link:
    procedure addressed to a machine reaches it: a tunnel opens there
    by asking that machine's daemon.
 10. With the link down: reads answer what was last read and say so; a
-    write to a peer's Tendy is refused in words; mail waits.
+    change to a peer's Tendy is kept and applied when the link is
+    back, like mail (ruled 17 November, against the lean of refusing
+    it in words, which is what the code does until 2.4.3).
 
 **What goes.** Home's note of what it placed elsewhere; a far Tendy's
 tool calls, gate and listeners run at Home; a far Tendy's board,
@@ -701,6 +703,17 @@ pages, threads) is the shape a peer reads.
     forwards over its link, keeps what it could not deliver and
     sends it when the link is back; `mail.collect` and Home's
     courier go.
+    Since item 10 was ruled, keeping is the router's and not mail's:
+    one list per daemon of the changes it could not carry, each with
+    its procedure, input, hand and the time it was made, sent in
+    order when the link is back. Mail is then one change among them
+    and has no outbox of its own. Leaned, to settle in the brief: a
+    procedure declares whether it reads or changes; the caller is
+    answered that the change waits, and for which machine; a kept
+    change carries a key so one sent twice is applied once; one that
+    is refused when it lands late is told to whoever made it (the
+    person as a line in the app, a Tendy by mail from Tend); the
+    person sees what is waiting and can drop it.
   - 2.4.4 The hand kind `machine` is deleted from the protocol, the
     view and the app.
 

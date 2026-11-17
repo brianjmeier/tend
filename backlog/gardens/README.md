@@ -324,6 +324,16 @@ Answered later that day, from the gaps put to him:
     and uses the token given in settings. No Builder runs
     `gh pr create` in its own shell for it.
 
+Answered on 2026-11-17:
+
+12. Both machines speak for the person. When one daemon forwards a
+    call, the other believes who it says is asking: the person, a
+    Tendy it runs, or Tend. A daemon answers the other nothing about
+    its own root, and never gives or reads a secret for it.
+13. With the link down, a change waits too. A read answers what was
+    last read and says so; a change to a Tendy on the other machine
+    is kept and applied when the link is back, like mail.
+
 ## Safety, decided 2026-11-16
 
 "The responsibility moves, but the power shouldn't."
@@ -350,6 +360,9 @@ Answered later that day, from the gaps put to him:
 7. A supervising tool says what it covers: its owner alone, or its
    owner's whole garden. Safety says its owner alone, so no call is
    reviewed once per garden above it. (Answered later that day.)
+8. A reviewer is shown folded under the Tendy it reviews, opened on
+   demand. It stays one Tendy per reviewed Tendy. (Answered
+   2026-11-17.)
 
 ## Rulings on the look, 2026-11-11
 

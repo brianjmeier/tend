@@ -1,13 +1,17 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 08:40. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 09:03. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
-## Where it stands
+In order: where it stands, what is pending (what needs you first),
+the calls I made, what landed, what you decided, and the plan with
+its boxes.
+
+## At a glance
 
 Steps 0, 1 and 2 are built except the parts listed under "Waiting on
-you". Step 3 is more than half built. Step 4 has begun: comments are
+you to unblock". Step 3 is more than half built. Step 4 has begun: comments are
 built, and most of boot.
 
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
@@ -16,398 +20,6 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,147 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
-- **Landed since the last update:**
-  - The first of four parts of mail as a call. What one machine's
-    runtime does to a Tendy on the other now goes through the same
-    calls as everything else, in the name of whoever acts: a Tendy,
-    or Tend itself. Reading what a Tendy was told and ending a Tendy
-    work both ways across the link; before, a Tendy on the second
-    machine could not end one at Home. One machine cannot speak as
-    a Tendy the other runs: such a call is refused in words. A
-    Tendy's garden is now judged over both machines' Tendies.
-  - The flip. A Tendy on the second machine is now run whole by that
-    machine: its tool calls, the gate, Safety's reviewer beside it,
-    its listeners, and its board, pages, asks, comment threads and
-    its tools' memory. With the link cut it keeps working: a call
-    still runs and is judged, with the Safety setting it last read.
-    Home shows it and reaches it through the same calls as any
-    Tendy, and shows the role and garden its machine lists. It can
-    now change its own role, leave a result a Tendy at Home reads,
-    and propose a name; before, those were refused across machines.
-    Six calls of the link's own are gone, with three modules: about
-    1,500 lines deleted for 460 added. Everything below in this list
-    that says Home runs, judges or keeps something for a Tendy on
-    another machine describes what this replaced. Proven on two
-    daemons over a fake pipe and on two real daemon processes on
-    this Mac, not on two real machines.
-  - Fixed in my review of the flip: a Tendy on the second machine
-    was refused when it started another beside itself under a parent
-    at Home. That is how a Builder there starts its Reviewer. It
-    starts now, on its starter's machine, as decided.
-  - The first half of the flip. Each machine now shows what the other
-    keeps for the Tendies it hosts: their boards, asks, drawn
-    regions, pages and comment threads. Through the second machine's
-    socket you see a Tendy at Home with its real board, open its
-    page, answer its ask and reply on its thread; each goes to the
-    machine that keeps it. With the link cut the last read still
-    shows and an answer is refused in words. Nothing moved: Home
-    still runs and keeps everything for a Tendy on the second
-    machine. Proven on two daemons linked over a fake pipe.
-  - The second slice of Safety in every role: picks are deleted.
-    The call that picked a supervisor, the supervisors kept on each
-    Tendy, on Home's note and in a machine's list, and "supervised"
-    on a Tendy's hosting card are gone. A record written before this
-    still opens, with the field dropped.
-  - The first slice of Safety in every role. A tool now declares
-    what it supervises and whether it covers its owner alone or its
-    owner's whole garden; every role is under every such tool by
-    construction, and a role that still declares supervising is
-    refused in words. Safety is the Safety tool: the role named
-    safety is gone and what it ruled moved over unchanged. With
-    nothing picked anywhere, every Tendy's call is judged as its own.
-    One reviewer is started beside each reviewed Tendy. The Safety
-    setting is read up the gardens: yolo on a garden covers
-    everything inside it unless one inside chooses reviewing. All
-    eight scenarios pass; three of them now choose yolo in Home's
-    settings, because before they passed only because nobody judged.
-  - The second slice of step two. What is chosen for a garden is kept
-    by the machine its Tendy runs on. Each machine reads the other's
-    values from the last list it read, so a setting chosen in Home's
-    settings reaches a Tendy on the second machine, and Home's gate
-    reads Safety for a garden there. With the link cut both answer
-    what they last read. No secret, and no setting that belongs to
-    one machine alone, is ever in a list. A new value is read by the
-    other machine one round trip after it is written.
-  - Fixed, from the security review: with two linked machines, one
-    could list settings for a garden the other hosts, and so turn
-    Safety down for a Tendy there. A garden's listed settings are now
-    read only when exactly one machine speaks for it.
-  - Fixed, from the security review: a daemon now answers the other
-    machine nothing about its own root. Before, the second machine
-    could name Home's root and so write Home's own settings, among
-    them which machines Home links.
-  - The first slice of step two of the one interface. Each daemon
-    lists its own Tendies whole, and the second machine keeps the
-    last list it read from Home. Through the second machine's own
-    socket you see every Tendy on both machines and can speak to one
-    at Home; with the link down the list still shows and a write is
-    refused in words. A daemon answers the other only about a Tendy
-    it hosts. A call that arrives before a daemon has finished
-    starting is refused in words. Nothing moved yet: tools, the gate,
-    Safety and every store run where they ran. Proven on two daemons
-    linked over a fake pipe.
-  - The first of six steps of the one interface between Tendies.
-    Every call the daemon serves now says what it is about: one
-    Tendy, one machine, the caller, or the daemon itself. One router
-    reads that and decides where a call about a Tendy runs: here, or
-    sent unchanged to the machine that hosts it. The hand-written
-    list of fourteen forwarded calls is gone. Who made the call now
-    crosses with it: you, or a named Tendy. Before, only "the person,
-    yes or no" crossed. Keeping and dropping a proposed name now
-    reach a Tendy on another machine. Nothing else changed: every
-    test of two linked daemons passes as it stood. Proven on two
-    daemons linked over a fake pipe, not on two real machines.
-  - Found on the way and fixed: words said to a Tendy while its role
-    change was still being written were heard by its old program,
-    with the note that its role had changed but the old role's
-    skills. It showed as the review-loop test failing about one run
-    in twenty. Saying something to a Tendy now waits for a role
-    change that is on its way. The test passed 50 runs in a row
-    after.
-  - A tool action opens a pull request. The Builder holds it and its
-    skill points at it. It always opens a draft, from a branch already
-    pushed, with the GitHub token in settings, and Safety judges it as
-    any other write. Asked again for a branch that already has an open
-    pull request it opens nothing and names that one, also when two
-    calls race. Proven through the daemon's socket with GitHub stood
-    in; never run against the real GitHub.
-  - A review's approval is now of one pull request. The Builder kept
-    only that its review approved, so a Fixer whose later result named
-    another pull request would have had that one marked ready with no
-    review behind it. An automated security review found it; fixed
-    with a test.
-  - The Fixer marks its draft pull request ready. When a review
-    approves, the Builder keeps that before it becomes a Fixer. The
-    Fixer's own listener then looks every two minutes: nothing while
-    the check is not green, ready once it is, and no look after that.
-    A stacked or ADR pull request stays a draft and the Fixer gets one
-    letter with the reason, in the tool's own words. A Fixer you
-    started yourself, with no review in Tend behind it, is never
-    marked ready. Proven through the daemon's socket with the real
-    roles and GitHub stood in.
-  - Found on the way and fixed: a closed pull request could be told
-    it "lands", and a closed draft could be sent a ready press. Both
-    reads now say it is closed or merged and stop there.
-  - Found on the way and fixed: the stand-in for GitHub in the
-    daemon's tests let any request it had no answer for through to
-    the real GitHub. It now fails the test.
-  - A Tendy ends only Tendies inside its own garden. One it started
-    beside itself, such as a Builder's Reviewer, is refused in words
-    and stays; only you end it.
-  - Naming a garden. The spawn dialog has a Name field; left empty,
-    Tend picks a name as before, and a name another Tendy goes by is
-    refused in the dialog with what you typed kept. A Tendy can
-    propose a name for its own garden: it shows in "Needs you" as a
-    row with Keep and Drop, renames nothing until you keep it, and the
-    Tendy is told nothing either way. I saw the dialog and the row in
-    a browser against a throwaway daemon, light and dark, and pressed
-    Keep and Drop. A Tendy that another Tendy starts is still named by
-    Tend. Keeping and dropping now reach a Tendy on another machine;
-    proposing from one is still refused until a later step of the one
-    interface.
-  - The Fixer hears what its pull request owes. Its role's own
-    listener looks every two minutes and mails the Fixer one letter
-    with each debt it has not told yet: a failing check, a change
-    request, a thread waiting on the author, a conflict. A debt is
-    told once, also across a restart. A Tendy's pull request is the
-    one its own last result names by its link. Proven through the
-    daemon's socket with the real roles and GitHub stood in at the
-    network's edge: a Builder approved by its Reviewer becomes a Fixer
-    and is woken once when its checks fail. Nothing outside the Fixer
-    role changed.
-  - The review loop, inside Tend, as the first workflow made only of
-    the pieces: a result, a start beside, mail and a role change. It
-    is the Builder role's own two listeners and a new Reviewer role;
-    nothing in the daemon knows of it. A Builder that leaves the
-    result "ready for review" gets one Reviewer started beside it,
-    told to read that result. The Reviewer leaves "approved" or
-    "changes wanted" and tells nobody; the Builder is sent the
-    findings once. A second round goes to the same Reviewer. On
-    "approved" the Builder becomes a Fixer, in the same conversation
-    and garden. A Reviewer that rests with no result is told to leave
-    one. Proven through the daemon's socket with the real roles,
-    across a restart, and with Safety reviewing.
-  - The Reviewer holds no call that writes to GitHub and none that
-    pushes.
-  - One call was missing and is added: a start made at most once for
-    a key, so a listener that starts a Tendy and looks again cannot
-    start two.
-  - A Tendy leaves a result: a short label that code can branch on
-    ("approved", "changes wanted"), its words, and when. A new one
-    replaces the one before and nothing clears it. It is kept with the
-    Tendy through a restart, an end and a restore. Leaving one tells
-    nobody: a Tendy reads its own and those of the Tendies it can
-    list, and the list shows each one's label and when. The Builder
-    and the Fixer can leave and read one.
-  - The first edge written from these pieces, proven through the
-    daemon's socket: a Builder writes one listener that waits for a
-    Tendy beside it to rest. That Tendy leaves a result and tells
-    nobody; the listener wakes the Builder with it once. When the
-    Tendy rests with no result, the listener mails it to leave one.
-  - "Done, handed to" is gone from the wire and the app. Nothing
-    wrote it.
-  - A Tendy changes its own role, by a call or by a listener it wrote,
-    judged like any of its calls. The call names no Tendy, so it can
-    change no other. Everything your change checks holds for its own.
-    Changed in the middle of a turn, it finishes that turn with the
-    tools it had and starts the next with the new role's; the old
-    role's listeners stop, the new role's start, and the ones it wrote
-    stay. It is told who changed it: you, itself, or which listener.
-    The Builder can do it, and the sixth acceptance scenario now
-    becomes a Fixer by the Builder's own call.
-  - A hole in Safety, found by the security review of the listener
-    commit and closed. Safety let a call through without its reviewer
-    when a listener made it, which was meant for listeners a role or a
-    tool ships. A listener an agent wrote got the same pass, so writing
-    one skipped the review. Now a call says whether a shipped or a
-    written listener made it, and a written one is reviewed like the
-    Tendy's own call. A test failed before the fix and passes after.
-  - A Tendy starts another beside itself. A start now says where:
-    inside the starter's own garden, or beside it, on its level, in
-    the garden it stands in. Code places it at once and nobody is
-    asked. The two list and mail each other, and the starter can end
-    what it started. Home's Tendy has nothing to stand beside and is
-    told so. The second acceptance scenario now starts its Reviewer
-    beside the Builder.
-  - A Tendy's start runs on its starter's machine. A Builder on
-    another machine that started one beside itself got a program
-    launched on Home's machine; the security review of the commit
-    flagged it and one line fixed it. Proven on two daemons.
-  - Handing work to a role is out of core: the call, the tool's
-    action, the daemon's waiting queue and the lookup of who wears a
-    role are deleted, with nothing in their place (43 tests went with
-    them). A letter addressed to a role's name is still refused, now
-    in words that say to mail a Tendy by its name.
-  - A Tendy writes a listener for itself while it runs: a condition
-    and an action, as code it sends. It is kept under that Tendy,
-    looks on its interval, wakes its Tendy, survives a restart, and
-    goes when the Tendy is deleted. A Tendy holds 16 at most, a second
-    apart at least. Every call the code makes is judged as that
-    Tendy's own. The Builder and the Fixer can use it, and the
-    action's words say what the code is handed. Proven through the
-    daemon's socket with real child processes.
-  - That code runs in the old app's isolate, copied on purpose: a
-    child process with an empty environment, where nothing exists but
-    a bridge of six named calls. Twelve kinds of escape are tried in
-    the tests and reach nothing. It is not an operating-system
-    sandbox (see "Calls I made").
-  - A role's own listener now keeps what it knows per Tendy: two
-    Builders in one garden no longer share what their role's listener
-    remembers.
-  - Closing the input of a child program that had already ended never
-    answered. Fixed at its cause.
-  - A page's words are no longer sent in every update. The update
-    names the page; the app reads its words when the board is open and
-    again when the Tendy redraws it. An update naming a
-    108,000-character page is about 2,200 bytes. While a page is on its
-    way the region says so by name; if nothing answers it says that,
-    and comes back by itself. Walked on a real page against a throwaway
-    daemon.
-  - The guard that keeps a test daemon out of other folders is fixed.
-    It named the wrong folder for the installed app. Now the daemon
-    marks the folder it is given and refuses any folder that holds
-    files and no mark, writing nothing into it. Nothing ever touched
-    the installed app: every run used a fresh temporary folder.
-  - Diagnostics is wired into the daemon: readings of memory and CPU
-    that cannot take it down, repeated log lines grouped, and a watch
-    that says when the main thread was blocked and by which call.
-  - The daemon's start is timed phase by phase and says so in one line:
-    on a throwaway daemon, "started in 72 ms", 61 of them loading the
-    code.
-  - The daemon's stop has a deadline of 5 s. It ends the programs it
-    started first, and if it is late it names what had not stopped and
-    exits as failed. On a throwaway daemon a stop with a Builder
-    mid-turn took 46 ms, and a program that ignored the stop signal was
-    still ended.
-  - A Tendy cut off in the middle of a turn by a daemon restart
-    carries on. Once the daemon is back it is launched again and told
-    once, from Tend, "Continue the interrupted work."; a
-    resting Tendy is left resting. Checked on a throwaway daemon, with
-    a clean stop and with the daemon killed outright: each Builder that
-    was mid-turn was told once, in the order their turns started.
-  - Two real daemons on this Mac proved the earlier ruling "Home runs every
-    Tendy's tool calls" with real processes (replaced by the flip of 17 November, at the top of this list): a Builder on the second
-    daemon shelves an item through its program, Home runs the call, a
-    Builder on Home reads it, and only Home keeps the shelf. Before it
-    was proven over a fake pipe only.
-  - Each daemon says which build it runs, Home names a linked
-    machine's build and logs one line when the two differ, and one call
-    reads a daemon's start phases and grouped log. Proven on two real
-    daemons on this Mac given different builds. This is so a devbox run
-    cannot fail on two checkouts nobody can tell apart.
-  - Four tests that failed now and then when the machine was busy are
-    fixed at their cause (all in the tests, none in the daemon). The
-    daemon's main test file then passed 40 runs in a row, four at a
-    time.
-- **Found by the map of what a Tendy on another machine cannot do**
-  (read-only, done):
-  - A real Builder cannot start on the devbox at all. It works in a
-    worktree of the repository chosen in Settings, and the devbox's
-    daemon looks for that setting in its own settings, which hold
-    nothing. I checked it on two linked daemons: the start is refused
-    "not chosen" although it is chosen at Home. No test caught it
-    because every test role works in a plain folder.
-  - After the start, in the order a Builder would meet them: Safety's
-    reviewer cannot read what it was told, it cannot
-    start a helper under itself, cannot push or squash, cannot show a
-    page, cannot take comments. Opening a pull request works only as a
-    shell command on the devbox, with GitHub signed in there.
-  - Keeping a far Tendy's board at Home (lean 7) is mostly removing
-    refusals: boards, pages, comments and asks are already Home's.
-  - Trust has a middle way, which is what I will build
-    on: Home writes down the role, garden and supervisors of every
-    Tendy it places on another machine and judges by its own note, not
-    by what that machine lists. About two slices, against six to eight
-    for moving the whole record to Home.
-- **Landed from that map:** a Builder can now start on a linked
-  machine, push and squash there. Home works out which repository it
-  works in and sends that with the start; the other machine checks out
-  on its own disk; a push the Builder asks for runs at Home and is
-  done by the other machine's git. Proven on two real daemon processes
-  on this Mac with the real Builder role: its branch lands on a local
-  remote, a push to another branch is refused, and only the second
-  daemon clones. Not proven: a private remote.
-- **Also landed:** Home reads what a far Tendy was told, so Safety's
-  reviewer at Home can judge its calls. The conversation
-  stays on the Tendy's machine; Home asks for it.
-- **Found while building that, and fixed:** the reviewer only worked
-  when Safety was picked after the Builder started. Picked first, as
-  Home does at first boot, the Builder's call was refused "No reviewer
-  could be started". Home copied the picks of the gardens above onto
-  the far Tendy and then read the copy back as the Tendy's own. Now a
-  garden's picks are read at Home and never copied, and Home says
-  whether a Tendy is supervised.
-- **A far Tendy's board, pages and comments were kept at Home** (replaced by the flip of 17 November, at the top of this list), by the
-  same code as every other board. Seen for real: two daemons on this
-  Mac, a Builder on the second one put a page on its board with its
-  own credential, and Home's app showed the page beside its
-  conversation. Only Home's daemon kept anything for the board.
-- **A Tendy on another machine can split its work.** A far Builder
-  starts a Tendy under itself, on its own machine, and ends it, from
-  its tools. Safety picked on a far Builder itself, by
-  you or by its role's code, now gets its reviewer, which runs at Home; when the Builder ends, Home ends that reviewer.
-- **Home ran the listeners of a Tendy on another machine** (replaced by the flip of 17 November, at the top of this list), as it
-  runs its tool calls. The listeners module no longer knows machines.
-- **A real bug found by running the daemon's main test file 20 times
-  under load, and fixed:** a Tendy whose program had just named its
-  conversation and then ended could be launched again with a fresh
-  conversation, losing its context, if words reached it before the
-  daemon had written that name to its record. It showed once in 20
-  runs. Reproduced exactly in a test that holds the write, then fixed:
-  a relaunch waits for the record. The two new slices never failed in
-  those 20 runs.
-- **Home judged a Tendy on another machine by its own note** (replaced by the flip of 17 November, at the top of this list) of
-  where it placed it: the machine, role, garden and supervisor picks. The other machine's listing no longer
-  carries any of those. A machine that changes a Tendy's role, garden
-  or picks in its own record is still judged as Home placed it; a
-  Tendy it lists that Home never placed is not shown, its calls are
-  refused, and it is reported once. In review I closed one more hole:
-  a machine could answer a start with the id of a Tendy Home already
-  holds and have that Tendy's note overwritten.
-- **Home's gate heard you speak to a Tendy on another machine** (replaced by the flip of 17 November, at the top of this list).
-  It counts a Tendy's refusals "since the person last spoke", and for
-  a far Tendy it never heard you: a call refused once stayed refused
-  after you said go ahead, and the stop at the limit reached nothing.
-  Now each call the other machine sends Home says how often you have
-  spoken to that Tendy, and Home's stop crosses to its machine. Proven
-  through two daemons: a repeat is refused, your words reset it, five
-  refusals stop the Builder's turn there. Also fixed: when a stop at
-  the limit failed, the Tendy was still told "This turn is stopped."
-- **The archive works across machines.** A Tendy that ended on
-  another machine is in Home's archive, with the link cut and after
-  Home restarts too; restored from Home it runs there again in the
-  same garden with its board and page as they were; deleted from Home
-  it leaves both archives and Home drops everything it kept for it.
-  Proven through two daemons on real git.
-- **One test that failed once in three full runs is fixed at its
-  cause** (in the test: it wanted two looks exactly a minute apart on
-  a stepped clock). Then 12 runs under load, clean.
-- **Mapped since the last update** (read-only, done): what a daemon
-  on another machine still builds that nothing reads. One finding was
-  a defect, now fixed (next bullet). The rest is weight, not wrong
-  behaviour: that daemon builds the whole call runtime, boards,
-  pages, comments, asks and hand-offs and never uses them, makes a
-  root Tendy nobody sees, and serves about twenty procedures for
-  nobody.
-- **A garden's settings were kept at Home for every Tendy** (replaced by the flip of 17 November, at the top of this list) (decision
-  28, built on the lean). The defect was real: a test on two daemons
-  set Safety to "yolo" on a far Builder's own garden through Home, you
-  were told it was done, and a Builder inside that garden was still
-  refused; the choice had been written on the other machine. Now Home
-  answers both settings procedures from its own settings and sends
-  neither over a link: "yolo" lets the call run, set back it is
-  reviewed again, a tool's setting chosen two gardens up is inherited,
-  and the list reads with the link cut. Home lets go of a far garden's
-  settings when an end it sent is answered, and again when you delete
-  the Tendy from the archive.
-- **Stopped.** The slice that stripped the other machine's daemon
-  down was finished by its builder and is set aside, uncommitted: it
-  goes against "Decided on 16 November: machines".
-- **Decided today:** what a garden is, how work moves between
-  Tendies, how machines fit, and where Safety sits (four "Decided on
-  16 November" sections). The first two fit what is built on one
-  machine. The third does not fit what is built for a second machine.
-  The fourth changes how Safety is built on every machine. Nothing for
-  a second machine or for Safety is built until the open questions
-  below are answered.
-- **Fixed since:** a closed or merged pull request was not told apart
-  from an open one, because the read from GitHub never asked for its
-  state, so a merged pull request with a red check would have woken
-  its Fixer. The read now asks, and a closed or merged pull request
-  owes nothing.
-- **Also fixed:** after repeated refusals a Tendy is now told to
-  stop and say in its answer what was refused and why it needed it.
-  It was told to ask you.
 - **Running now:** a builder on the second of four parts: each
   machine names its root Tendy to the other, so on the second
   machine Home's Tendies stand under a parent it knows, a call
@@ -415,40 +27,86 @@ built, and most of boot.
   root can name its parent. Mail needs this before it moves. Then
   mail itself, then one leftover kind of caller is deleted. Not
   committed, not checked.
-- **What the first half showed:** every change on one machine makes
+- **The one interface between machines, step 2 of 6, has one slice
+  left** (in the plan file). Built: lists both
+  ways; a garden's settings kept where its Tendy runs; each machine
+  shows what the other keeps; the flip. Left: mail as a call like the
+  rest.
+- **Not proved anywhere real yet:** two machines (no devbox run is
+  allowed yet), a real model behind the Safety reviewer, a write to a
+  real pull request.
+
+## What is pending
+
+### Decisions waiting on you
+
+None. You answered the last four on 17 November. They are under "What
+you decided", each with what it means for the build. Two of them are
+new work: a change that waits while the link is down, and reviewers
+folded in the tree.
+
+### Waiting on you to unblock
+
+- **A devbox run** (step 4 and scenario 3 need two real daemons).
+- **CI on #556** fails in seconds: GitHub billing.
+- **The `databases` tool** needs Docker and the Supabase CLI checked for
+  real.
+- **Claude Code clean recordings** cannot run: sign-in here is a local
+  proxy. `codex` and `opencode` have no recordings at all.
+- **Push credentials** for a real remote, and whether Tend may write to a
+  real pull request in a proof.
+
+### Decided by you, not built yet
+
+- **A change waits while the link is down** (17 November). Today a
+  change to a Tendy on the other machine is refused in words while
+  the link is down; only mail waits. It will be kept by the machine
+  that made it and applied when the link is back. Planned with the
+  mail slice, since both are one thing: a call the link could not
+  carry yet.
+- **Reviewers folded under the Tendy they review** (17 November). A
+  change to the tree in the app; a reviewer stays one Tendy per
+  reviewed Tendy.
+- **Your saved Safety decisions and the rules file as settings on
+  gardens** (16 November, Safety). Today they are one list kept per
+  machine by the Safety tool.
+- **Giving a secret to the second machine from the app** (16
+  November, machines). A Tendy there uses the secrets given on that
+  machine, and the app can only give one to the machine it is
+  connected to. Comes with calls addressed to a machine.
+
+### Open points I have not settled
+
+None blocks the work running now. Each is mine to design and yours to
+weigh when it comes up.
+
+- **Two fixes from the security review of the last push are not in
+  yet.** A Tendy the second machine lists with the id of one this
+  machine holds must lose to the local record, and a Tendy two
+  machines both list must not be spoken for by either. Both are
+  small and go in with my review of the slice running now.
+- **One root across machines.** Each daemon still has
+  a root Tendy of its own named "home". So Home's root is not listed
+  to the second machine, and Home's Tendies appear there under a
+  parent it does not know. This has to be settled before the app can
+  run against either daemon; it does not block the next two slices.
+- **The whole list is read again on every change.** Every change on one machine makes
   the other read its whole list again and save it if it differs. A
   list with one Tendy is one to two kilobytes. Kept as it is; sending
   only what changed can come later if it is slow on a real link.
-- **What the flip changed for a Tendy on the second machine:** its tools remember on that machine, so two
+- **What a Tendy on the second machine no longer shares with Home.**
+  Its tools remember on that machine, so two
   Builders on two machines no longer see each other's pull request
   claims; it uses the secrets given on that machine, and the app
   cannot give one there yet (that comes with calls addressed to a
   machine, step six); your saved Safety decisions are kept per
   machine until they become settings on gardens. Nothing real runs
   on a second machine today, so none of this breaks anything in use.
-- **What the Safety slice showed:** each reviewer stands beside the
-  Tendy it reviews until that Tendy ends, so a busy garden collects
-  many. That follows your decision of one reviewer per reviewed
-  agent; say if they should be gathered or hidden.
-- **Order changed:** Safety's first two slices went before the third slice of
-  the one interface (each daemon runs its own Tendies' tools, gate
-  and listeners). The gate on the second machine would otherwise
-  need Home's Safety picks carried across the link, and the decided
-  Safety design deletes picks.
-- **What the first slice showed, not settled:** each daemon still has
-  a root Tendy of its own named "home". So Home's root is not listed
-  to the second machine, and Home's Tendies appear there under a
-  parent it does not know. This has to be settled before the app can
-  run against either daemon; it does not block the next two slices.
-- **Step 2 has one slice left** (in the plan file). Built: lists both
-  ways; a garden's settings kept where its Tendy runs; each machine
-  shows what the other keeps; the flip. Left: mail as a call like the
-  rest.
-- **Seen once, not explained:** in one of a builder's full runs the
+- **A test timed out once, not explained.** In one of a builder's full runs the
   test of stopping a running turn timed out after 5 s. It passed
   alone five times and in my three full runs after. Its code did not
   change today.
-- **What the first workflow showed about the pieces** (none blocks,
+- **What the first workflow showed is missing from the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
     The loop waits for two looks in a row before it reminds a
@@ -459,284 +117,67 @@ built, and most of boot.
   - With Safety reviewing, every read a Tendy makes itself goes to
     its reviewer, including reading a result. A role's own listeners
     are not reviewed.
-- **You answered the eight open questions** (below). Three went
-  against my lean: a secret never crosses machines, a tool's memory
-  stays one per daemon, and a tool action opens a pull request.
-- **Not proved anywhere real yet:** two machines (no devbox run is
-  allowed yet), a real model behind the Safety reviewer, a write to a
-  real pull request.
 
-## Decisions waiting on you
+### Not built yet, from the plan
 
-You answered all eight gaps on 16 November. Three new ones came from
-building on those answers. None stops work: each is built on its
-lean.
+Every open box of "The plan in detail", grouped by what it waits on.
+The plan at the bottom has the full wording and everything built.
 
-1. **Does a daemon believe the hand a peer states?** When one machine
-   forwards a call to another, it says who made it: you, or a named
-   Tendy. Lean: yes, believed, because both are your machines and the
-   link is opened with a credential your own daemon minted. The other
-   way is a proof per call, which is more code and one more thing to
-   break. Blocks nothing; the one interface is built on the lean.
-   What the lean means, as built today: the second machine can say
-   "the person asks this" to Home, and Home believes it. So whoever
-   controls the second machine's daemon can do at Home what you can
-   do to a Tendy there: speak to it, end it, change its board, and
-   change its garden's settings, which includes turning Safety down
-   for it. It cannot give or read a secret, and since 17 November it
-   cannot touch Home's own settings (which machines Home links, and
-   what is chosen for all of Home): a daemon answers the other
-   nothing about its own root. An earlier version of this file said
-   it could not write any of Home's settings; that was wrong. An
-   automated security review raised this. Its other point, that a
-   Tendy's name
-   should be believed only from the machine that Tendy runs on, is
-   not reachable today (no forwarded call runs as a Tendy) and
-   becomes a rule when the first one does.
-   Since 17 November a machine also believes the other when it says
-   "Tend itself asks this": that lets it read what a Tendy here was
-   told and end a helper here. It could already do both in your
-   name. An automated security review raised it.
-   Since the flip Home also shows a Tendy the second machine lists
-   under one of Home's, though Home never placed it: Tendies there
-   start their own children and reviewers. Home runs and judges
-   nothing for it.
-   The choice for you: (a) as built, both machines speak for you,
-   except about each other's root; (b) also, Safety for a garden is
-   changed only from the machine you sit at, so a second machine
-   that is broken into cannot switch Safety off at Home. That makes
-   Home believed more than the second machine, which is not "peers",
-   and it is the only way today's app can still turn Safety down for
-   a Tendy on the second machine; (c) a proof per call. I lean (b).
-   Built on (a) until you say.
-2. **What happens while the link between machines is down?** Lean:
-   reads answer what was last read and say so, a write to a Tendy on
-   the other machine is refused in words, and mail waits and is sent
-   when the link is back. Blocks nothing; built on the lean.
-3. **May a Fixer's agent mark its own pull request ready?** Its
-   listener does it as the Fixer, so the Fixer's role holds the call,
-   and its agent could make it too. The tool refuses on a red check,
-   a stack, an ADR, a gate or your hold, and Safety judges the call.
-   Lean: leave it. Closing it needs a new rule in core: a call a
-   role's listener may make and its agent may not.
+Being built now, in this order (one interface between machines):
 
-## Decided on 16 November: the eight gaps
+1. Mail as a call like the rest, in four parts: the runtime's door
+   (built), each machine names its root to the other (running), mail
+   itself together with changes that wait for the link, one leftover
+   kind of caller deleted.
+2. Lists and data joined both ways, and the app working against
+   either daemon. One root across machines is settled here.
+3. Settings read up the gardens across the link.
+4. Home's note, and what it kept for Tendies elsewhere, deleted.
+5. Calls addressed to a machine (giving a secret there), and tunnels
+   on your machine.
 
-1. **Outside its own garden** a Tendy sees, messages and reads the
-   results of the Tendies in the garden it stands in. It ends only
-   Tendies inside its own garden. Built: one it started beside itself
-   is yours to end.
-2. **A secret belongs to the machine that uses it.** It is given on
-   that machine and never crosses the link. (My lean was that it
-   crosses when needed; you chose otherwise.)
-3. **The daemons are peers.** Either side reaches a Tendy on the
-   other.
-4. **A tool keeps one memory per daemon**, shared by the Tendies on
-   that machine that hold it. As built. (My lean was one per Tendy.)
-5. **The machine you sit at** is reached through the same interface as
-   a Tendy.
-6. **Marking a draft ready:** the Fixer's own listener does it once
-   the review approved, and tries again every two minutes while a
-   check still runs. A stacked or ADR pull request stays a draft and
-   the Fixer is told once why. Built.
-7. **A supervising tool says what it covers:** its owner alone or its
-   owner's whole garden. Safety says its owner alone.
-8. **A pull request is opened by a tool action**, judged and using the
-   token in settings. (My lean was to leave it to the Builder's
-   shell.) Built.
+Then, in this order:
 
-Numbers 2, 3 and 5 settle the design of the one interface between
-Tendies, so the second machine can now be designed. Number 7 settles
-the last open point of Safety in every role. Numbers 1, 6 and 8 are
-work on one machine and are next.
+- Safety, what is left: your saved decisions and the rules file as
+  settings on gardens.
+- A reviewer shown folded under the Tendy it reviews.
 
-## Decided on 16 November: Safety
+Waits on something under "Waiting on you to unblock":
 
-"The responsibility moves, but the power shouldn't."
+- All eight scenarios against two real daemons, and the acceptance run
+  on the Mac and the devbox (a devbox run).
+- The `databases` tool (Docker and the Supabase CLI).
+- `claude-code` recordings on a clean setup; the lane is built, no
+  recording made (sign-in here is a local proxy).
+- `codex` and `opencode` adapters (no recordings).
 
-1. Safety is part of every role. It is not a tool of Home's with power
-   over every agent inside it: "is just configuration, nothing special
-   about Home."
-2. A Tendy cannot shed it. Every role has Safety by construction, and
-   only you turn it down.
-3. The reviewer is another session: "the agent trying to make a tool
-   call is not the same that will review it." One reviewer per
-   reviewed agent, started implicitly beside it, on that agent's
-   machine.
-4. Supervising is a tool concept in the code, and Safety is built on
-   it. Others can be built on it later, none asked for now: one that
-   keeps an agent on its goal, a lead that decides on your behalf,
-   Upkeep's transcript watchers.
-5. Safety is changed in one place, with one screen. "Not one Safety
-   duplication per role." What is chosen is a setting read up the
-   chain of gardens. With the link to another machine down, a Tendy's
-   Safety uses what it last read.
-6. What Safety learned from you is settings, inherited down the
-   gardens. It is not a reviewer's private memory.
+Not started, nothing blocks:
 
-**Not aligned: how Safety is built.** Today Safety is a role that
-supervises, picked on a garden and covering everything inside it, and
-Home picks it at first boot. So it is exactly "a tool of Home's with
-power over every agent". A garden's picks can be changed, which is a
-second place to change Safety beside its setting. Your saved decisions
-are one list in the tool's own store on Home's daemon, each with a
-scope, not settings on gardens. For a Tendy on another machine the
-reviewer runs at Home. The reviewer is
-already a separate session, one per reviewed agent, and "yolo" is
-already a setting read up the gardens: those two fit.
+- `models`, second half: sign-in, Pi's catalog, trying a spent
+  account again.
+- Step 2 follow-ups: the storage line; asks undo; the reviewer's
+  model rules; a starter rules file; the palette's Recent across
+  reloads.
+- A renderer for structured views and their presses (nothing draws
+  one yet).
+- The PR roles, what is left: a review of someone else's pull
+  request.
+- The `pr` tool's listener that keeps a pull request's rules.
+- A garden naming a kept template as its board.
+- The other roles the map names: Plan, Spec writer, Upkeep.
+- A real tool in `next/tools` that listens or publishes.
+- Comments, what is left: marks on a page, comments on a page of a
+  Tendy on another machine, a proof in WebKit that a composer never
+  scrolls the page, and what decisions 18 and 19 rule.
+- A page that shows a daemon's health and log.
+- The phone gateway (the plan names no step for it).
+- The native shell pointed at the new wire.
 
-## Decided on 16 November: machines
+Last, after the acceptance run:
 
-"Home is not special in the modelling sense."
-
-1. Home is a role like any other, with tools that apply over its
-   garden. Its garden holds everything, so its tools reach everything.
-2. Any role can have tools that do other things over its own garden: a
-   Fixer's listen to checks, comments and conflicts; a Reviewer's are
-   told when a pull request changes.
-3. A tool runs on the daemon of the machine its owner runs on. Each
-   Tendy's tool calls are its own.
-4. What belongs to a Tendy lives on its machine.
-5. Crossing machines is seamless: everything one agent can do to
-   another is one interface, and the same works through the link when
-   the two are on different machines. "This is really important."
-6. No patches: "primitives should stay simple."
-
-**Not aligned: everything built for a second machine.** It was built
-on my reading that Home runs every Tendy's tool calls and keeps its
-board, pages, comments, asks and settings. That reading was wrong. The
-code works and its tests pass, but it is not this design: Home's
-daemon is a special kind, each thing that crosses machines has its own
-hand-made call, and a Tendy on the other machine owns almost nothing.
-It stays as it is until the one interface of decision 5 is designed.
-A finished slice that went further that way (the other machine's
-daemon stripped down) is set aside, uncommitted.
-
-## Decided on 16 November: the rest
-
-- Lock layout keeps everything waiting. As built.
-- Comments on a Tendy's HTML page go on its elements, as the old app
-  did. Built today as whole-page only: a regression, to fix.
-- An unsent comment is kept by the daemon in a general store that only
-  your own devices can read. Not built; today it lives in the page.
-- A comment never answers a question. As built.
-- Your comment counts as your own words for Safety's reviewer, as one
-  case of a general list of what only you can do. Not built.
-- A page's own Tendy and you may resolve a comment thread. As built.
-- After a restart a Tendy that was working is told "Continue the
-  interrupted work." As built.
-- Each region of a board scrolls by itself. Not built.
-- A new Home daemon taking over with no gap comes after the acceptance
-  run.
-- A Tendy's HTML page gets the app's base styles. Not built.
-- Taking a role that works in a worktree checks one out. Not built.
-- Git on another machine uses your ssh agent, passed through. Not
-  built.
-- A tunnel opens on the machine you sit at. Not built.
-- The Tendy that leads a garden never orchestrates: it surfaces what
-  is going on and sets things up when asked; you talk to the Tendies
-  under it directly. This holds for every lead, not only Home's.
-
-## Decided on 16 November: what a garden is
-
-1. A garden is a project of any size. "Billing rewrite", a follow-ups
-   garden and one Builder alone on a small task are all gardens.
-2. Every Tendy is also a garden: its context, its board and the Tendies
-   in it. "The agents are aware of the context but the primitives are
-   the same."
-3. A garden is created by starting its Tendy. The person names it; its
-   Tendy may propose a name.
-4. A garden is defined by the roles of the Tendies running in it now.
-   No garden is the place of one kind of work: "there's no such thing
-   as 'builder's garden', that is creating stations all over again."
-5. Any role can be started in any garden. A garden has no set of roles
-   as a limit: "it can spawn any agent with any role." A garden
-   creating roles of its own comes later.
-6. A Tendy that needs another has two choices: start it in its own
-   garden, or have it started beside itself, on the same level, in the
-   garden it stands in. Code does the second at once, as the frontline
-   worker's delegate tool does; no Tendy is asked.
-7. Examples that must stay possible, none asked to be built: a project
-   garden led by a role like Home's, only smaller, with Builders and
-   Reviewers inside; a follow-ups garden whose role judges quick wins
-   and squashes them into one pull request; a Builder alone.
-
-With them, for pull requests: a Builder's own listener starts its
-Reviewer and its Fixer; the Fixer is a role the Builder takes; a
-self-review never posts to GitHub, and a review of someone else's pull
-request posts only under a setting you turn on.
-
-Built and fitting: every Tendy is a garden, a Tendy starts another in
-its own garden, any role stands in any garden, settings and listeners
-follow the tree.
-
-## Decided on 16 November: how work moves between Tendies
-
-"Simple primitives that let us do complex stuff, and not complex code
-that gets all cases covered."
-
-1. The primitives are: a message from one Tendy to another; a
-   listener, which is a condition and an action belonging to one
-   Tendy; a role, which a Tendy can change; a result a Tendy leaves;
-   and a template or a skill for an arrangement that repeats.
-2. A workflow is the listeners that exist now, between Tendies and the
-   world, and the roles the Tendies hold. A listener is an edge: the
-   Builder's listener waits for the Reviewer's result and tells whoever
-   needs it; another turns the approved Builder into the Fixer; another
-   watches GitHub's checks and wakes the Fixer.
-3. Nothing in core decides who receives work. No rule of the kind "it
-   goes back where it came from" or "the nearest Tendy in that role".
-4. A listener, or the Tendy itself, may change that Tendy's own role,
-   judged as every call of that Tendy is. Never another Tendy's. The
-   person may change any.
-5. A Tendy leaves a result, and a listener reads it. When a turn ends
-   with no result, the listener tells the Tendy to leave one, so code
-   catches what an agent forgets.
-6. Any Tendy may write a listener for itself while it runs. What
-   repeats, like the review loop, ships as a role's code or a template,
-   so nobody builds it twice. Every listener's calls are judged.
-7. Handing work to a role is not a primitive: the call and its waiting
-   queue leave core.
-
-Also decided that day:
-
-- After repeated refusals a Tendy is told to stop and say why in its
-  answer, never to ask you. As built.
-- A refusal may name Safety. As built.
-- A Tendy started by a Tendy on another machine runs on its starter's
-  machine. As built.
-
-Not built yet, from both sets of decisions:
-
-- A review of someone else's pull request, which posts only under a
-  setting you turn on.
-
-## Ruled on 15 November, to build
-
-- **A supervisor never asks you.** Built: scenario 4 proves it, and the
-  ask is out of the SDK and the daemon.
-- **A listener's calls are judged as the calls of the Tendy that set
-  it, and that Tendy is told when it fails.** You corrected my
-  reading on 15 November: no listener goes to Home, each Tendy handles
-  its own. So a tool's listener belongs to each Tendy whose role picks
-  the tool. A listener works like a monitor: one Tendy's own, and a
-  tool five Builders pick runs five times, each result to its own
-  Builder. Built.
-- **A Tendy proposes a change to its own board through a tool action, and
-  you lock.** Built.
-- **Delete leaves the commits a Tendy archived on the remote.** As built.
-- **An ended Tendy is kept until you delete it.** As built.
-
-## Waiting on you to unblock
-
-- **A devbox run** (step 4 and scenario 3 need two real daemons).
-- **CI on #556** fails in seconds: GitHub billing.
-- **The `databases` tool** needs Docker and the Supabase CLI checked for
-  real.
-- **Claude Code clean recordings** cannot run: sign-in here is a local
-  proxy. `codex` and `opencode` have no recordings at all.
-- **Push credentials** for a real remote, and whether Tend may write to a
-  real pull request in a proof.
+- A new Home daemon taking over from a running one.
+- Delete the old tree and the Rust port, and move `next/` to the
+  root.
 
 ## Calls I made that you may want to overrule
 
@@ -921,6 +362,669 @@ Not built yet, from both sets of decisions:
 
 ---
 
+## What landed, newest first
+
+Everything built and checked, newest first. An entry that says Home
+runs, judges or keeps something for a Tendy on another machine
+describes what the flip of 17 November replaced.
+
+- The first of four parts of mail as a call. What one machine's
+  runtime does to a Tendy on the other now goes through the same
+  calls as everything else, in the name of whoever acts: a Tendy,
+  or Tend itself. Reading what a Tendy was told and ending a Tendy
+  work both ways across the link; before, a Tendy on the second
+  machine could not end one at Home. One machine cannot speak as
+  a Tendy the other runs: such a call is refused in words. A
+  Tendy's garden is now judged over both machines' Tendies.
+- The flip. A Tendy on the second machine is now run whole by that
+  machine: its tool calls, the gate, Safety's reviewer beside it,
+  its listeners, and its board, pages, asks, comment threads and
+  its tools' memory. With the link cut it keeps working: a call
+  still runs and is judged, with the Safety setting it last read.
+  Home shows it and reaches it through the same calls as any
+  Tendy, and shows the role and garden its machine lists. It can
+  now change its own role, leave a result a Tendy at Home reads,
+  and propose a name; before, those were refused across machines.
+  Six calls of the link's own are gone, with three modules: about
+  1,500 lines deleted for 460 added. Everything below in this list
+  that says Home runs, judges or keeps something for a Tendy on
+  another machine describes what this replaced. Proven on two
+  daemons over a fake pipe and on two real daemon processes on
+  this Mac, not on two real machines.
+- Fixed in my review of the flip: a Tendy on the second machine
+  was refused when it started another beside itself under a parent
+  at Home. That is how a Builder there starts its Reviewer. It
+  starts now, on its starter's machine, as decided.
+- The first half of the flip. Each machine now shows what the other
+  keeps for the Tendies it hosts: their boards, asks, drawn
+  regions, pages and comment threads. Through the second machine's
+  socket you see a Tendy at Home with its real board, open its
+  page, answer its ask and reply on its thread; each goes to the
+  machine that keeps it. With the link cut the last read still
+  shows and an answer is refused in words. Nothing moved: Home
+  still runs and keeps everything for a Tendy on the second
+  machine. Proven on two daemons linked over a fake pipe.
+- The second slice of Safety in every role: picks are deleted.
+  The call that picked a supervisor, the supervisors kept on each
+  Tendy, on Home's note and in a machine's list, and "supervised"
+  on a Tendy's hosting card are gone. A record written before this
+  still opens, with the field dropped.
+- The first slice of Safety in every role. A tool now declares
+  what it supervises and whether it covers its owner alone or its
+  owner's whole garden; every role is under every such tool by
+  construction, and a role that still declares supervising is
+  refused in words. Safety is the Safety tool: the role named
+  safety is gone and what it ruled moved over unchanged. With
+  nothing picked anywhere, every Tendy's call is judged as its own.
+  One reviewer is started beside each reviewed Tendy. The Safety
+  setting is read up the gardens: yolo on a garden covers
+  everything inside it unless one inside chooses reviewing. All
+  eight scenarios pass; three of them now choose yolo in Home's
+  settings, because before they passed only because nobody judged.
+- The second slice of step two. What is chosen for a garden is kept
+  by the machine its Tendy runs on. Each machine reads the other's
+  values from the last list it read, so a setting chosen in Home's
+  settings reaches a Tendy on the second machine, and Home's gate
+  reads Safety for a garden there. With the link cut both answer
+  what they last read. No secret, and no setting that belongs to
+  one machine alone, is ever in a list. A new value is read by the
+  other machine one round trip after it is written.
+- Fixed, from the security review: with two linked machines, one
+  could list settings for a garden the other hosts, and so turn
+  Safety down for a Tendy there. A garden's listed settings are now
+  read only when exactly one machine speaks for it.
+- Fixed, from the security review: a daemon now answers the other
+  machine nothing about its own root. Before, the second machine
+  could name Home's root and so write Home's own settings, among
+  them which machines Home links.
+- The first slice of step two of the one interface. Each daemon
+  lists its own Tendies whole, and the second machine keeps the
+  last list it read from Home. Through the second machine's own
+  socket you see every Tendy on both machines and can speak to one
+  at Home; with the link down the list still shows and a write is
+  refused in words. A daemon answers the other only about a Tendy
+  it hosts. A call that arrives before a daemon has finished
+  starting is refused in words. Nothing moved yet: tools, the gate,
+  Safety and every store run where they ran. Proven on two daemons
+  linked over a fake pipe.
+- The first of six steps of the one interface between Tendies.
+  Every call the daemon serves now says what it is about: one
+  Tendy, one machine, the caller, or the daemon itself. One router
+  reads that and decides where a call about a Tendy runs: here, or
+  sent unchanged to the machine that hosts it. The hand-written
+  list of fourteen forwarded calls is gone. Who made the call now
+  crosses with it: you, or a named Tendy. Before, only "the person,
+  yes or no" crossed. Keeping and dropping a proposed name now
+  reach a Tendy on another machine. Nothing else changed: every
+  test of two linked daemons passes as it stood. Proven on two
+  daemons linked over a fake pipe, not on two real machines.
+- Found on the way and fixed: words said to a Tendy while its role
+  change was still being written were heard by its old program,
+  with the note that its role had changed but the old role's
+  skills. It showed as the review-loop test failing about one run
+  in twenty. Saying something to a Tendy now waits for a role
+  change that is on its way. The test passed 50 runs in a row
+  after.
+- A tool action opens a pull request. The Builder holds it and its
+  skill points at it. It always opens a draft, from a branch already
+  pushed, with the GitHub token in settings, and Safety judges it as
+  any other write. Asked again for a branch that already has an open
+  pull request it opens nothing and names that one, also when two
+  calls race. Proven through the daemon's socket with GitHub stood
+  in; never run against the real GitHub.
+- A review's approval is now of one pull request. The Builder kept
+  only that its review approved, so a Fixer whose later result named
+  another pull request would have had that one marked ready with no
+  review behind it. An automated security review found it; fixed
+  with a test.
+- The Fixer marks its draft pull request ready. When a review
+  approves, the Builder keeps that before it becomes a Fixer. The
+  Fixer's own listener then looks every two minutes: nothing while
+  the check is not green, ready once it is, and no look after that.
+  A stacked or ADR pull request stays a draft and the Fixer gets one
+  letter with the reason, in the tool's own words. A Fixer you
+  started yourself, with no review in Tend behind it, is never
+  marked ready. Proven through the daemon's socket with the real
+  roles and GitHub stood in.
+- Found on the way and fixed: a closed pull request could be told
+  it "lands", and a closed draft could be sent a ready press. Both
+  reads now say it is closed or merged and stop there.
+- Found on the way and fixed: the stand-in for GitHub in the
+  daemon's tests let any request it had no answer for through to
+  the real GitHub. It now fails the test.
+- A Tendy ends only Tendies inside its own garden. One it started
+  beside itself, such as a Builder's Reviewer, is refused in words
+  and stays; only you end it.
+- Naming a garden. The spawn dialog has a Name field; left empty,
+  Tend picks a name as before, and a name another Tendy goes by is
+  refused in the dialog with what you typed kept. A Tendy can
+  propose a name for its own garden: it shows in "Needs you" as a
+  row with Keep and Drop, renames nothing until you keep it, and the
+  Tendy is told nothing either way. I saw the dialog and the row in
+  a browser against a throwaway daemon, light and dark, and pressed
+  Keep and Drop. A Tendy that another Tendy starts is still named by
+  Tend. Keeping and dropping now reach a Tendy on another machine;
+  proposing from one is still refused until a later step of the one
+  interface.
+- The Fixer hears what its pull request owes. Its role's own
+  listener looks every two minutes and mails the Fixer one letter
+  with each debt it has not told yet: a failing check, a change
+  request, a thread waiting on the author, a conflict. A debt is
+  told once, also across a restart. A Tendy's pull request is the
+  one its own last result names by its link. Proven through the
+  daemon's socket with the real roles and GitHub stood in at the
+  network's edge: a Builder approved by its Reviewer becomes a Fixer
+  and is woken once when its checks fail. Nothing outside the Fixer
+  role changed.
+- The review loop, inside Tend, as the first workflow made only of
+  the pieces: a result, a start beside, mail and a role change. It
+  is the Builder role's own two listeners and a new Reviewer role;
+  nothing in the daemon knows of it. A Builder that leaves the
+  result "ready for review" gets one Reviewer started beside it,
+  told to read that result. The Reviewer leaves "approved" or
+  "changes wanted" and tells nobody; the Builder is sent the
+  findings once. A second round goes to the same Reviewer. On
+  "approved" the Builder becomes a Fixer, in the same conversation
+  and garden. A Reviewer that rests with no result is told to leave
+  one. Proven through the daemon's socket with the real roles,
+  across a restart, and with Safety reviewing.
+- The Reviewer holds no call that writes to GitHub and none that
+  pushes.
+- One call was missing and is added: a start made at most once for
+  a key, so a listener that starts a Tendy and looks again cannot
+  start two.
+- A Tendy leaves a result: a short label that code can branch on
+  ("approved", "changes wanted"), its words, and when. A new one
+  replaces the one before and nothing clears it. It is kept with the
+  Tendy through a restart, an end and a restore. Leaving one tells
+  nobody: a Tendy reads its own and those of the Tendies it can
+  list, and the list shows each one's label and when. The Builder
+  and the Fixer can leave and read one.
+- The first edge written from these pieces, proven through the
+  daemon's socket: a Builder writes one listener that waits for a
+  Tendy beside it to rest. That Tendy leaves a result and tells
+  nobody; the listener wakes the Builder with it once. When the
+  Tendy rests with no result, the listener mails it to leave one.
+- "Done, handed to" is gone from the wire and the app. Nothing
+  wrote it.
+- A Tendy changes its own role, by a call or by a listener it wrote,
+  judged like any of its calls. The call names no Tendy, so it can
+  change no other. Everything your change checks holds for its own.
+  Changed in the middle of a turn, it finishes that turn with the
+  tools it had and starts the next with the new role's; the old
+  role's listeners stop, the new role's start, and the ones it wrote
+  stay. It is told who changed it: you, itself, or which listener.
+  The Builder can do it, and the sixth acceptance scenario now
+  becomes a Fixer by the Builder's own call.
+- A hole in Safety, found by the security review of the listener
+  commit and closed. Safety let a call through without its reviewer
+  when a listener made it, which was meant for listeners a role or a
+  tool ships. A listener an agent wrote got the same pass, so writing
+  one skipped the review. Now a call says whether a shipped or a
+  written listener made it, and a written one is reviewed like the
+  Tendy's own call. A test failed before the fix and passes after.
+- A Tendy starts another beside itself. A start now says where:
+  inside the starter's own garden, or beside it, on its level, in
+  the garden it stands in. Code places it at once and nobody is
+  asked. The two list and mail each other, and the starter can end
+  what it started. Home's Tendy has nothing to stand beside and is
+  told so. The second acceptance scenario now starts its Reviewer
+  beside the Builder.
+- A Tendy's start runs on its starter's machine. A Builder on
+  another machine that started one beside itself got a program
+  launched on Home's machine; the security review of the commit
+  flagged it and one line fixed it. Proven on two daemons.
+- Handing work to a role is out of core: the call, the tool's
+  action, the daemon's waiting queue and the lookup of who wears a
+  role are deleted, with nothing in their place (43 tests went with
+  them). A letter addressed to a role's name is still refused, now
+  in words that say to mail a Tendy by its name.
+- A Tendy writes a listener for itself while it runs: a condition
+  and an action, as code it sends. It is kept under that Tendy,
+  looks on its interval, wakes its Tendy, survives a restart, and
+  goes when the Tendy is deleted. A Tendy holds 16 at most, a second
+  apart at least. Every call the code makes is judged as that
+  Tendy's own. The Builder and the Fixer can use it, and the
+  action's words say what the code is handed. Proven through the
+  daemon's socket with real child processes.
+- That code runs in the old app's isolate, copied on purpose: a
+  child process with an empty environment, where nothing exists but
+  a bridge of six named calls. Twelve kinds of escape are tried in
+  the tests and reach nothing. It is not an operating-system
+  sandbox (see "Calls I made").
+- A role's own listener now keeps what it knows per Tendy: two
+  Builders in one garden no longer share what their role's listener
+  remembers.
+- Closing the input of a child program that had already ended never
+  answered. Fixed at its cause.
+- A page's words are no longer sent in every update. The update
+  names the page; the app reads its words when the board is open and
+  again when the Tendy redraws it. An update naming a
+  108,000-character page is about 2,200 bytes. While a page is on its
+  way the region says so by name; if nothing answers it says that,
+  and comes back by itself. Walked on a real page against a throwaway
+  daemon.
+- The guard that keeps a test daemon out of other folders is fixed.
+  It named the wrong folder for the installed app. Now the daemon
+  marks the folder it is given and refuses any folder that holds
+  files and no mark, writing nothing into it. Nothing ever touched
+  the installed app: every run used a fresh temporary folder.
+- Diagnostics is wired into the daemon: readings of memory and CPU
+  that cannot take it down, repeated log lines grouped, and a watch
+  that says when the main thread was blocked and by which call.
+- The daemon's start is timed phase by phase and says so in one line:
+  on a throwaway daemon, "started in 72 ms", 61 of them loading the
+  code.
+- The daemon's stop has a deadline of 5 s. It ends the programs it
+  started first, and if it is late it names what had not stopped and
+  exits as failed. On a throwaway daemon a stop with a Builder
+  mid-turn took 46 ms, and a program that ignored the stop signal was
+  still ended.
+- A Tendy cut off in the middle of a turn by a daemon restart
+  carries on. Once the daemon is back it is launched again and told
+  once, from Tend, "Continue the interrupted work."; a
+  resting Tendy is left resting. Checked on a throwaway daemon, with
+  a clean stop and with the daemon killed outright: each Builder that
+  was mid-turn was told once, in the order their turns started.
+- Two real daemons on this Mac proved the earlier ruling "Home runs every
+  Tendy's tool calls" with real processes (replaced by the flip of 17 November, at the top of this list): a Builder on the second
+  daemon shelves an item through its program, Home runs the call, a
+  Builder on Home reads it, and only Home keeps the shelf. Before it
+  was proven over a fake pipe only.
+- Each daemon says which build it runs, Home names a linked
+  machine's build and logs one line when the two differ, and one call
+  reads a daemon's start phases and grouped log. Proven on two real
+  daemons on this Mac given different builds. This is so a devbox run
+  cannot fail on two checkouts nobody can tell apart.
+- Four tests that failed now and then when the machine was busy are
+  fixed at their cause (all in the tests, none in the daemon). The
+  daemon's main test file then passed 40 runs in a row, four at a
+  time.
+- **Found by the map of what a Tendy on another machine cannot do**
+  (read-only, done):
+  - A real Builder cannot start on the devbox at all. It works in a
+    worktree of the repository chosen in Settings, and the devbox's
+    daemon looks for that setting in its own settings, which hold
+    nothing. I checked it on two linked daemons: the start is refused
+    "not chosen" although it is chosen at Home. No test caught it
+    because every test role works in a plain folder.
+  - After the start, in the order a Builder would meet them: Safety's
+    reviewer cannot read what it was told, it cannot
+    start a helper under itself, cannot push or squash, cannot show a
+    page, cannot take comments. Opening a pull request works only as a
+    shell command on the devbox, with GitHub signed in there.
+  - Keeping a far Tendy's board at Home (lean 7) is mostly removing
+    refusals: boards, pages, comments and asks are already Home's.
+  - Trust has a middle way, which is what I will build
+    on: Home writes down the role, garden and supervisors of every
+    Tendy it places on another machine and judges by its own note, not
+    by what that machine lists. About two slices, against six to eight
+    for moving the whole record to Home.
+- **Landed from that map:** a Builder can now start on a linked
+  machine, push and squash there. Home works out which repository it
+  works in and sends that with the start; the other machine checks out
+  on its own disk; a push the Builder asks for runs at Home and is
+  done by the other machine's git. Proven on two real daemon processes
+  on this Mac with the real Builder role: its branch lands on a local
+  remote, a push to another branch is refused, and only the second
+  daemon clones. Not proven: a private remote.
+- **Also landed:** Home reads what a far Tendy was told, so Safety's
+  reviewer at Home can judge its calls. The conversation
+  stays on the Tendy's machine; Home asks for it.
+- **Found while building that, and fixed:** the reviewer only worked
+  when Safety was picked after the Builder started. Picked first, as
+  Home does at first boot, the Builder's call was refused "No reviewer
+  could be started". Home copied the picks of the gardens above onto
+  the far Tendy and then read the copy back as the Tendy's own. Now a
+  garden's picks are read at Home and never copied, and Home says
+  whether a Tendy is supervised.
+- **A far Tendy's board, pages and comments were kept at Home** (replaced by the flip of 17 November, at the top of this list), by the
+  same code as every other board. Seen for real: two daemons on this
+  Mac, a Builder on the second one put a page on its board with its
+  own credential, and Home's app showed the page beside its
+  conversation. Only Home's daemon kept anything for the board.
+- **A Tendy on another machine can split its work.** A far Builder
+  starts a Tendy under itself, on its own machine, and ends it, from
+  its tools. Safety picked on a far Builder itself, by
+  you or by its role's code, now gets its reviewer, which runs at Home; when the Builder ends, Home ends that reviewer.
+- **Home ran the listeners of a Tendy on another machine** (replaced by the flip of 17 November, at the top of this list), as it
+  runs its tool calls. The listeners module no longer knows machines.
+- **A real bug found by running the daemon's main test file 20 times
+  under load, and fixed:** a Tendy whose program had just named its
+  conversation and then ended could be launched again with a fresh
+  conversation, losing its context, if words reached it before the
+  daemon had written that name to its record. It showed once in 20
+  runs. Reproduced exactly in a test that holds the write, then fixed:
+  a relaunch waits for the record. The two new slices never failed in
+  those 20 runs.
+- **Home judged a Tendy on another machine by its own note** (replaced by the flip of 17 November, at the top of this list) of
+  where it placed it: the machine, role, garden and supervisor picks. The other machine's listing no longer
+  carries any of those. A machine that changes a Tendy's role, garden
+  or picks in its own record is still judged as Home placed it; a
+  Tendy it lists that Home never placed is not shown, its calls are
+  refused, and it is reported once. In review I closed one more hole:
+  a machine could answer a start with the id of a Tendy Home already
+  holds and have that Tendy's note overwritten.
+- **Home's gate heard you speak to a Tendy on another machine** (replaced by the flip of 17 November, at the top of this list).
+  It counts a Tendy's refusals "since the person last spoke", and for
+  a far Tendy it never heard you: a call refused once stayed refused
+  after you said go ahead, and the stop at the limit reached nothing.
+  Now each call the other machine sends Home says how often you have
+  spoken to that Tendy, and Home's stop crosses to its machine. Proven
+  through two daemons: a repeat is refused, your words reset it, five
+  refusals stop the Builder's turn there. Also fixed: when a stop at
+  the limit failed, the Tendy was still told "This turn is stopped."
+- **The archive works across machines.** A Tendy that ended on
+  another machine is in Home's archive, with the link cut and after
+  Home restarts too; restored from Home it runs there again in the
+  same garden with its board and page as they were; deleted from Home
+  it leaves both archives and Home drops everything it kept for it.
+  Proven through two daemons on real git.
+- **One test that failed once in three full runs is fixed at its
+  cause** (in the test: it wanted two looks exactly a minute apart on
+  a stepped clock). Then 12 runs under load, clean.
+- **Mapped since the last update** (read-only, done): what a daemon
+  on another machine still builds that nothing reads. One finding was
+  a defect, now fixed (next bullet). The rest is weight, not wrong
+  behaviour: that daemon builds the whole call runtime, boards,
+  pages, comments, asks and hand-offs and never uses them, makes a
+  root Tendy nobody sees, and serves about twenty procedures for
+  nobody.
+- **A garden's settings were kept at Home for every Tendy** (replaced by the flip of 17 November, at the top of this list) (decision
+  28, built on the lean). The defect was real: a test on two daemons
+  set Safety to "yolo" on a far Builder's own garden through Home, you
+  were told it was done, and a Builder inside that garden was still
+  refused; the choice had been written on the other machine. Now Home
+  answers both settings procedures from its own settings and sends
+  neither over a link: "yolo" lets the call run, set back it is
+  reviewed again, a tool's setting chosen two gardens up is inherited,
+  and the list reads with the link cut. Home lets go of a far garden's
+  settings when an end it sent is answered, and again when you delete
+  the Tendy from the archive.
+- **Stopped.** The slice that stripped the other machine's daemon
+  down was finished by its builder and is set aside, uncommitted: it
+  goes against "Decided on 16 November: machines".
+- **Decided today:** what a garden is, how work moves between
+  Tendies, how machines fit, and where Safety sits (four "Decided on
+  16 November" sections). The first two fit what is built on one
+  machine. The third does not fit what is built for a second machine.
+  The fourth changes how Safety is built on every machine. Nothing for
+  a second machine or for Safety is built until the open questions
+  below are answered.
+- **Fixed since:** a closed or merged pull request was not told apart
+  from an open one, because the read from GitHub never asked for its
+  state, so a merged pull request with a red check would have woken
+  its Fixer. The read now asks, and a closed or merged pull request
+  owes nothing.
+- **Also fixed:** after repeated refusals a Tendy is now told to
+  stop and say in its answer what was refused and why it needed it.
+  It was told to ask you.
+- **What the Safety slice showed:** each reviewer stands beside the
+  Tendy it reviews until that Tendy ends, so a busy garden collects
+  many. That follows your decision of one reviewer per reviewed
+  agent. You answered on 17 November: shown folded under the Tendy
+  each reviews.
+- **Order changed:** Safety's first two slices went before the third slice of
+  the one interface (each daemon runs its own Tendies' tools, gate
+  and listeners). The gate on the second machine would otherwise
+  need Home's Safety picks carried across the link, and the decided
+  Safety design deletes picks.
+- **You answered the eight open questions** (below). Three went
+  against my lean: a secret never crosses machines, a tool's memory
+  stays one per daemon, and a tool action opens a pull request.
+
+## What you decided
+
+### 17 November: the last four
+
+1. **Each machine believes the other when it says who asks.** You
+   chose "both speak for you", which is what is built. When one
+   machine forwards a call to another, it says who made it: you, a
+   named Tendy, or Tend itself, and the other believes it, because
+   both are your machines and the link is opened with a credential
+   your own daemon minted.
+   What it means: whoever controls the second machine's daemon can
+   do at Home what you can do to a Tendy there: speak to it, end it,
+   change its board, and change its garden's settings, which
+   includes turning Safety down for it. It can also say "Tend itself
+   asks this", which lets it read what a Tendy at Home was told and
+   end a helper there. It cannot give or read a secret, and it
+   cannot touch Home's own settings (which machines Home links, and
+   what is chosen for all of Home): a daemon answers the other
+   nothing about its own root. It cannot speak as a Tendy that Home
+   runs. Home shows a Tendy the second machine lists under one of
+   Home's, though Home never placed it (Tendies there start their own
+   children and reviewers), and runs and judges nothing for it. An earlier version of this file said the second machine
+   could not write any of Home's settings; that was wrong. An
+   automated security review raised these points.
+   The two ways not taken: Safety for a garden changed only from the
+   machine you sit at (my lean; it made Home believed more than the
+   second machine, which is not "peers"), and a proof per call (more
+   code and one more thing to break).
+2. **While the link is down, a change waits too.** Against my lean,
+   which was to refuse a change in words. Reads answer what was last
+   read and say so; mail waits; and a change to a Tendy on the other
+   machine is kept and applied when the link is back, like mail. Not
+   built: today the change is refused in words. To settle when I
+   build it: an instruction that lands late is out of context, so a
+   kept change says when it was made, and you see what is waiting.
+3. **A Fixer's agent may mark its own pull request ready.** Left as
+   built. Its listener does it as the Fixer, so the Fixer's role
+   holds the call and its agent can make it too. The tool refuses on
+   a red check, a stack, an ADR, a gate or your hold, and Safety
+   judges the call. Closing it would have needed a new rule in core:
+   a call a role's listener may make and its agent may not.
+4. **A reviewer is shown folded under the Tendy it reviews.** Still
+   one reviewer per reviewed Tendy, each a Tendy of its own; the tree
+   shows it folded, opened on demand. Not built.
+
+### Decided on 16 November: the eight gaps
+
+1. **Outside its own garden** a Tendy sees, messages and reads the
+   results of the Tendies in the garden it stands in. It ends only
+   Tendies inside its own garden. Built: one it started beside itself
+   is yours to end.
+2. **A secret belongs to the machine that uses it.** It is given on
+   that machine and never crosses the link. (My lean was that it
+   crosses when needed; you chose otherwise.)
+3. **The daemons are peers.** Either side reaches a Tendy on the
+   other.
+4. **A tool keeps one memory per daemon**, shared by the Tendies on
+   that machine that hold it. As built. (My lean was one per Tendy.)
+5. **The machine you sit at** is reached through the same interface as
+   a Tendy.
+6. **Marking a draft ready:** the Fixer's own listener does it once
+   the review approved, and tries again every two minutes while a
+   check still runs. A stacked or ADR pull request stays a draft and
+   the Fixer is told once why. Built.
+7. **A supervising tool says what it covers:** its owner alone or its
+   owner's whole garden. Safety says its owner alone.
+8. **A pull request is opened by a tool action**, judged and using the
+   token in settings. (My lean was to leave it to the Builder's
+   shell.) Built.
+
+Numbers 2, 3 and 5 settle the design of the one interface between
+Tendies, so the second machine can now be designed. Number 7 settles
+the last open point of Safety in every role. Numbers 1, 6 and 8 are
+work on one machine and are next.
+
+### Decided on 16 November: Safety
+
+"The responsibility moves, but the power shouldn't."
+
+1. Safety is part of every role. It is not a tool of Home's with power
+   over every agent inside it: "is just configuration, nothing special
+   about Home."
+2. A Tendy cannot shed it. Every role has Safety by construction, and
+   only you turn it down.
+3. The reviewer is another session: "the agent trying to make a tool
+   call is not the same that will review it." One reviewer per
+   reviewed agent, started implicitly beside it, on that agent's
+   machine.
+4. Supervising is a tool concept in the code, and Safety is built on
+   it. Others can be built on it later, none asked for now: one that
+   keeps an agent on its goal, a lead that decides on your behalf,
+   Upkeep's transcript watchers.
+5. Safety is changed in one place, with one screen. "Not one Safety
+   duplication per role." What is chosen is a setting read up the
+   chain of gardens. With the link to another machine down, a Tendy's
+   Safety uses what it last read.
+6. What Safety learned from you is settings, inherited down the
+   gardens. It is not a reviewer's private memory.
+
+**Not aligned: how Safety is built.** Today Safety is a role that
+supervises, picked on a garden and covering everything inside it, and
+Home picks it at first boot. So it is exactly "a tool of Home's with
+power over every agent". A garden's picks can be changed, which is a
+second place to change Safety beside its setting. Your saved decisions
+are one list in the tool's own store on Home's daemon, each with a
+scope, not settings on gardens. For a Tendy on another machine the
+reviewer runs at Home. The reviewer is
+already a separate session, one per reviewed agent, and "yolo" is
+already a setting read up the gardens: those two fit.
+
+### Decided on 16 November: machines
+
+"Home is not special in the modelling sense."
+
+1. Home is a role like any other, with tools that apply over its
+   garden. Its garden holds everything, so its tools reach everything.
+2. Any role can have tools that do other things over its own garden: a
+   Fixer's listen to checks, comments and conflicts; a Reviewer's are
+   told when a pull request changes.
+3. A tool runs on the daemon of the machine its owner runs on. Each
+   Tendy's tool calls are its own.
+4. What belongs to a Tendy lives on its machine.
+5. Crossing machines is seamless: everything one agent can do to
+   another is one interface, and the same works through the link when
+   the two are on different machines. "This is really important."
+6. No patches: "primitives should stay simple."
+
+**Not aligned: everything built for a second machine.** It was built
+on my reading that Home runs every Tendy's tool calls and keeps its
+board, pages, comments, asks and settings. That reading was wrong. The
+code works and its tests pass, but it is not this design: Home's
+daemon is a special kind, each thing that crosses machines has its own
+hand-made call, and a Tendy on the other machine owns almost nothing.
+It stays as it is until the one interface of decision 5 is designed.
+A finished slice that went further that way (the other machine's
+daemon stripped down) is set aside, uncommitted.
+
+### Decided on 16 November: the rest
+
+- Lock layout keeps everything waiting. As built.
+- Comments on a Tendy's HTML page go on its elements, as the old app
+  did. Built today as whole-page only: a regression, to fix.
+- An unsent comment is kept by the daemon in a general store that only
+  your own devices can read. Not built; today it lives in the page.
+- A comment never answers a question. As built.
+- Your comment counts as your own words for Safety's reviewer, as one
+  case of a general list of what only you can do. Not built.
+- A page's own Tendy and you may resolve a comment thread. As built.
+- After a restart a Tendy that was working is told "Continue the
+  interrupted work." As built.
+- Each region of a board scrolls by itself. Not built.
+- A new Home daemon taking over with no gap comes after the acceptance
+  run.
+- A Tendy's HTML page gets the app's base styles. Not built.
+- Taking a role that works in a worktree checks one out. Not built.
+- Git on another machine uses your ssh agent, passed through. Not
+  built.
+- A tunnel opens on the machine you sit at. Not built.
+- The Tendy that leads a garden never orchestrates: it surfaces what
+  is going on and sets things up when asked; you talk to the Tendies
+  under it directly. This holds for every lead, not only Home's.
+
+### Decided on 16 November: what a garden is
+
+1. A garden is a project of any size. "Billing rewrite", a follow-ups
+   garden and one Builder alone on a small task are all gardens.
+2. Every Tendy is also a garden: its context, its board and the Tendies
+   in it. "The agents are aware of the context but the primitives are
+   the same."
+3. A garden is created by starting its Tendy. The person names it; its
+   Tendy may propose a name.
+4. A garden is defined by the roles of the Tendies running in it now.
+   No garden is the place of one kind of work: "there's no such thing
+   as 'builder's garden', that is creating stations all over again."
+5. Any role can be started in any garden. A garden has no set of roles
+   as a limit: "it can spawn any agent with any role." A garden
+   creating roles of its own comes later.
+6. A Tendy that needs another has two choices: start it in its own
+   garden, or have it started beside itself, on the same level, in the
+   garden it stands in. Code does the second at once, as the frontline
+   worker's delegate tool does; no Tendy is asked.
+7. Examples that must stay possible, none asked to be built: a project
+   garden led by a role like Home's, only smaller, with Builders and
+   Reviewers inside; a follow-ups garden whose role judges quick wins
+   and squashes them into one pull request; a Builder alone.
+
+With them, for pull requests: a Builder's own listener starts its
+Reviewer and its Fixer; the Fixer is a role the Builder takes; a
+self-review never posts to GitHub, and a review of someone else's pull
+request posts only under a setting you turn on.
+
+Built and fitting: every Tendy is a garden, a Tendy starts another in
+its own garden, any role stands in any garden, settings and listeners
+follow the tree.
+
+### Decided on 16 November: how work moves between Tendies
+
+"Simple primitives that let us do complex stuff, and not complex code
+that gets all cases covered."
+
+1. The primitives are: a message from one Tendy to another; a
+   listener, which is a condition and an action belonging to one
+   Tendy; a role, which a Tendy can change; a result a Tendy leaves;
+   and a template or a skill for an arrangement that repeats.
+2. A workflow is the listeners that exist now, between Tendies and the
+   world, and the roles the Tendies hold. A listener is an edge: the
+   Builder's listener waits for the Reviewer's result and tells whoever
+   needs it; another turns the approved Builder into the Fixer; another
+   watches GitHub's checks and wakes the Fixer.
+3. Nothing in core decides who receives work. No rule of the kind "it
+   goes back where it came from" or "the nearest Tendy in that role".
+4. A listener, or the Tendy itself, may change that Tendy's own role,
+   judged as every call of that Tendy is. Never another Tendy's. The
+   person may change any.
+5. A Tendy leaves a result, and a listener reads it. When a turn ends
+   with no result, the listener tells the Tendy to leave one, so code
+   catches what an agent forgets.
+6. Any Tendy may write a listener for itself while it runs. What
+   repeats, like the review loop, ships as a role's code or a template,
+   so nobody builds it twice. Every listener's calls are judged.
+7. Handing work to a role is not a primitive: the call and its waiting
+   queue leave core.
+
+Also decided that day:
+
+- After repeated refusals a Tendy is told to stop and say why in its
+  answer, never to ask you. As built.
+- A refusal may name Safety. As built.
+- A Tendy started by a Tendy on another machine runs on its starter's
+  machine. As built.
+
+Not built yet, from both sets of decisions:
+
+- A review of someone else's pull request, which posts only under a
+  setting you turn on.
+
+### Ruled on 15 November, to build
+
+- **A supervisor never asks you.** Built: scenario 4 proves it, and the
+  ask is out of the SDK and the daemon.
+- **A listener's calls are judged as the calls of the Tendy that set
+  it, and that Tendy is told when it fails.** You corrected my
+  reading on 15 November: no listener goes to Home, each Tendy handles
+  its own. So a tool's listener belongs to each Tendy whose role picks
+  the tool. A listener works like a monitor: one Tendy's own, and a
+  tool five Builders pick runs five times, each result to its own
+  Builder. Built.
+- **A Tendy proposes a change to its own board through a tool action, and
+  you lock.** Built.
+- **Delete leaves the commits a Tendy archived on the remote.** As built.
+- **An ended Tendy is kept until you delete it.** As built.
+
 ## The plan in detail
 
 Source: [rebuild.md](rebuild.md). `[x]` is built and checked, `[~]` is
@@ -1094,6 +1198,9 @@ part built, `[ ]` is not started.
   - [ ] 4. Settings read up the gardens across the link
   - [ ] 5. Home's note and what it kept for far Tendies deleted
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
+  - [ ] A change to a Tendy on the other machine waits while the link
+        is down and is applied when it is back, like mail (ruled 17
+        November; today it is refused in words)
 - [~] Safety in every role (built: supervising declared by a tool, over every role by construction, the setting read up the gardens, a supervising tool says what it covers, picks deleted, the reviewer on its Tendy's machine; left: your saved decisions and the rules file as settings): supervising declared by a tool, the
       Safety tool on every role by construction, a garden's picks
       gone, the reviewer beside its Tendy on that Tendy's machine,
@@ -1101,6 +1208,8 @@ part built, `[ ]` is not started.
       ("Decided on 16 November: Safety"). The boxes above that speak
       of a supervisor role or its picks are built to the earlier
       design.
+- [ ] A reviewer shown folded under the Tendy it reviews (ruled 17
+      November; today each stands in the tree like any Tendy)
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire
 - [ ] The acceptance run on the Mac and the devbox
