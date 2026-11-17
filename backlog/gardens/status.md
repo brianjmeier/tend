@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 12:15. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 13:16. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,20 +17,20 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,188 pass outside the app,
+- **Tests:** run on what is committed: 3,207 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
-- **Running now:** a builder on the first of the two parts left of
-  step 2: a call asked twice is applied once. A call that timed out
-  may have landed, so asking it again could run it twice; the
-  machine that receives it will remember what it applied. Not
-  committed, not checked.
+- **Running now:** a builder on the first of the three parts of the
+  last slice of step 2: an answer can say "it waits". Today only an
+  answer to mail can say that; the rest of the answers have no way
+  to. Nothing new waits yet in that part. Not committed, not
+  checked.
 - **The one interface between machines, step 2 of 6, has one slice
-  left** (in the plan file). Built: lists both
+  left**, cut in three (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
   shows what the other keeps; the flip; mail as a call like the
-  rest; the leftover kind of caller deleted. Left: every change
-  waits while the link is down.
+  rest; the leftover kind of caller deleted; a call asked twice is
+  applied once. Left: every change waits while the link is down.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -81,14 +81,24 @@ weigh when it comes up.
   so mail addressed to "home" by name is answered "which one?". By
   id it works. This has to be settled before the app can run against
   either daemon; it does not block mail.
-- **What the mail slice left open.** Every letter now writes a small
-  receipt file on the machine that receives it, so a letter that
-  arrives twice is delivered once, and those files are never
-  trimmed. The list of calls that wait has no limit, and you cannot
-  see or drop what waits. All three belong to the part where every
-  change waits. And mail on the second machine to a Tendy at Home
-  that its list does not hold yet is refused as unknown, where the
-  courier used to queue it; the list lags a start by one read.
+- **What the mail slice left open.** The list of calls that wait
+  has no limit, and you cannot see or drop what waits. Both belong
+  to the part where every change waits. And mail on the second
+  machine to a Tendy at Home that its list does not hold yet is
+  refused as unknown, where the courier used to queue it; the list
+  lags a start by one read.
+- **Applied once has two gaps, both narrow.** The machine that
+  receives a call writes down that it applied it after the call ran.
+  If its daemon dies between the two, or the call is cancelled or
+  the daemon stopped while the call runs and the call finished all
+  the same, the call is not written down and runs again when it is
+  asked again. Closing that needs each procedure to take part; I
+  left it. It holds across a lost answer and across a restart, which
+  are the cases a link makes.
+- **A call that never returns on the other machine holds the queue
+  for that machine.** Asking it again joins the one still running,
+  so everything behind it waits. Dropping a call, in the next part,
+  has to stop the one being asked.
 - **The whole list is read again on every change.** Every change on one machine makes
   the other read its whole list again and save it if it differs. A
   list with one Tendy is one to two kilobytes. Kept as it is; sending
@@ -128,8 +138,10 @@ Being built now, in this order (one interface between machines):
    (built), each machine names its root to the other (built), mail
    itself with the list of calls that wait for the link (built), one
    leftover kind of caller deleted (built), a call asked twice is
-   applied once (next), then every change waits and you see what
-   is waiting.
+   applied once (built), then every change waits and you see what
+   is waiting, in three parts: an answer can say "it waits" (next),
+   every change is kept with a list you can drop from, and the app
+   shows the list.
 2. Lists and data joined both ways, and the app working against
    either daemon. One root across machines is settled here.
 3. Settings read up the gardens across the link.
@@ -393,6 +405,20 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The fifth part: a call asked twice is applied once. A call the
+  link gave no answer to is kept and asked again, and it may have
+  landed the first time. Each call now has one id from the machine
+  that makes it, kept with the call while it waits and sent again
+  under it. The machine that receives it writes down, per sending
+  machine, the last 256 calls of this kind it applied with what it
+  answered, and answers one it sees again from that without running
+  it, through a restart. Proved on two linked daemons: a letter that
+  landed while its answer was lost arrives once, also when the
+  receiving daemon started again in between. Mail no longer writes
+  a receipt file for every letter, only for one whose sender gave a
+  key (comments, asks). With it, a guard: asking a link twice at
+  once under one id is thrown back, where the first would have
+  waited for ever.
 - A refusal that read as a success, found and fixed. Sending or
   answering a comment for a Tendy on the other machine while the
   link is down was refused by the daemon, but the refusal reached
@@ -1294,8 +1320,8 @@ part built, `[ ]` is not started.
         in four parts: the runtime's door (built), each names its
         root to the other (built), mail with the list of calls that
         wait (built), one leftover kind of caller deleted (built),
-        a call asked twice is applied once, every change waits and
-        you see what waits;
+        a call asked twice is applied once (built); left: every
+        change waits and you see what waits, in three parts;
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link

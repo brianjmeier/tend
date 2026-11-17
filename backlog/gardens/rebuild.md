@@ -765,10 +765,45 @@ pages, threads) is the shape a peer reads.
     with its answer, and answers one it sees again without running
     it. Mail's key is the caller's own again, with a receipt only
     when there is one, so a letter no longer writes a receipt by
-    default.
+    default. **Landed 17 November.**
+    As built: `Link.request(id, by, procedure, input, signal)` and
+    `Served.call(id, by, procedure, input, signal, from)`; nothing in
+    the link mints an id, and the router, the listing, the build
+    check and the `…FromHome` calls each pass one from the injected
+    ids. `keptOrTried` in `machines/route.ts` mints a kept call's id
+    once, `Waiting` holds it and `askedAgain` sends under it.
+    `machines/applied.ts`: `once(from, id, signal, run)`, called by
+    `farServed` for an entry that says kept, after the door and the
+    hand are judged. One remembered call is one small file,
+    `<under>/applied/<sending machine>/<n>.json` holding the id and
+    the answer, written before the call is answered; past 256 the
+    oldest file is removed. A call running under an id that arrives
+    again is joined. A refusal the handler gave is an answer and is
+    remembered; a failure before the run is not. A waiting list that
+    does not read is reported and the daemon starts with none, where
+    it refused to start before. With it: a request on a link under
+    an id that link has not answered yet is thrown back, since the
+    first would never have been answered.
+    What it showed: a run cut by a cancel or by its daemon stopping
+    is not remembered, so a handler that finished all the same runs
+    again when the call is asked again, as one cut by a crash
+    between the run and the write does; applied once holds across a
+    lost answer and a restart, not across those. A call that never
+    returns on the other machine now holds that machine's queue,
+    since every ask again joins it: dropping a call (2.4.6) has to
+    stop the one being asked. The 256 are shared by every kept
+    procedure of a sending machine.
   - 2.4.6 Every procedure that changes something is kept while the
-    link is down (item 10), and the person sees what waits. Leaned,
-    to settle in its brief:
+    link is down (item 10), and the person sees what waits. In three
+    parts: (a) the envelope says a call waits, `{ kind: "waits", id,
+    machine }` beside read and refused, an entry of the table says
+    only kept or refused, and the app reads every answer through one
+    helper; (b) the eighteen procedures are kept, a call refused when
+    it lands late stays on the list for the person or is told to the
+    Tendy that made it, the app's data lists what waits, a procedure
+    drops one and stops it if it is being asked, and the list has a
+    limit; (c) the app shows what waits. Leaned, to settle in each
+    brief:
     - What says "it waits" is the envelope, not each answer: a third
       outcome beside read and refused, since only an `Answer` can
       say queued and `Stopping`, `Proposed`, `BoardChanged`,
