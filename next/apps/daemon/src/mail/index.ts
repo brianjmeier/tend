@@ -223,7 +223,7 @@ export const mail = (options: MailOptions): Mail => {
     if (from.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
     const resolved = resolve(to)
     if (resolved.kind === "refused") return resolved
-    return asked(from, { to: resolved.entry.id, body, key: key ?? ids.mint() })
+    return asked(from, { to: resolved.entry.id, body, key })
   }
 
   const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {
@@ -232,7 +232,8 @@ export const mail = (options: MailOptions): Mail => {
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    return keyed(by, to, body, key, () => here(by, senderName(by), entry.id, body))
+    const delivering = (): Promise<Answer> => here(by, senderName(by), entry.id, body)
+    return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 
   const untold = async (by: Hand, input: Json, on: MachineId, since: At, why: Refusal): Promise<void> => {
@@ -247,7 +248,7 @@ export const mail = (options: MailOptions): Mail => {
       report(`${senderName(by)}'s mail to ${to}, kept since ${since} for ${on}, was not delivered`, new Error(why.why))
       return
     }
-    const told = await send(TEND, by.tendy, words, `undelivered-${key}`)
+    const told = await send(TEND, by.tendy, words, key === null ? null : `undelivered-${key}`)
     if (told.kind === "refused") report(`${by.tendy} could not hear that its mail was not delivered`, told.refusal.why)
   }
 

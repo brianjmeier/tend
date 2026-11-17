@@ -188,8 +188,8 @@ const unkept = { kind: "refused" } as const
 
 const keptWith = <I, A>(meanwhile: (input: I, machine: string) => A) => ({ kind: "kept", meanwhile }) as const
 
-export type Mailing = { readonly to: TendyId; readonly body: string; readonly key: string }
-export const mailing = struct<Mailing>({ to: TendyId, body: text, key: text })
+export type Mailing = { readonly to: TendyId; readonly body: string; readonly key: string | null }
+export const mailing = struct<Mailing>({ to: TendyId, body: text, key: nullable(text) })
 
 const mailQueued = (input: Mailing, machine: string): Answer => ({ kind: "queued", condition: { waitsFor: `the link to ${machine} to carry it to ${input.to}`, on: { kind: "delivery" } } })
 

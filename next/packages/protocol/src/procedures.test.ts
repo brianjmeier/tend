@@ -283,16 +283,16 @@ describe("mail is a procedure of the table", () => {
   const deliver = PROCEDURES["mail.deliver"]
   const letter = { to: "t-moss", body: "The shelf is ready.", key: "k-1" }
 
-  test("a letter names its recipient by id, the body and a key, and it addresses the recipient", () => {
-    const read = decodeWith(deliver.input, letter)
-    expect(read).toEqual({ kind: "decoded", value: letter as never })
-    expect(read.kind === "decoded" && addressOf("mail.deliver", read.value)).toEqual(tendy("t-moss"))
+  test("a letter names its recipient by id, the body and the key its caller gave or none, and it addresses the recipient", () => {
+    const read = [letter, { ...letter, key: null }].map((one) => decodeWith(deliver.input, one))
+    expect(read).toEqual([{ kind: "decoded", value: letter as never }, { kind: "decoded", value: { ...letter, key: null } as never }])
+    expect(read.map((one) => one.kind === "decoded" && addressOf("mail.deliver", one.value))).toEqual([tendy("t-moss"), tendy("t-moss")])
   })
 
-  test("a letter without a key, or one that states a hand or who sent it, is refused: the key is always there, the hand is the call's own, and the daemon that delivers it writes the sender's words", () => {
+  test("a letter that leaves its key out, or one that states a hand or who sent it, is refused: the key is stated even when it is none, the hand is the call's own, and the daemon that delivers it writes the sender's words", () => {
     const { key: _key, ...keyless } = letter
-    const stating = [{ ...letter, key: null }, { ...letter, from: { kind: "tend" } }, { ...letter, sender: "Tend" }]
-    expect([keyless, ...stating].map((one) => decodeWith(deliver.input, one).kind)).toEqual(["refused", "refused", "refused", "refused"])
+    const stating = [{ ...letter, from: { kind: "tend" } }, { ...letter, sender: "Tend" }]
+    expect([keyless, ...stating].map((one) => decodeWith(deliver.input, one).kind)).toEqual(["refused", "refused", "refused"])
   })
 
   test("its answer is an answer: done, queued or refused", () => {
@@ -305,7 +305,7 @@ describe("what a link that gives no answer means", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[]
   const KEPT: readonly KeptName[] = ["mail.deliver"]
 
-  test("every entry says refused or kept, and only mail.deliver is kept: an entry kept may be delivered twice, since a call that timed out may have landed, so it is turned on only once it is safe twice, as mail.deliver is by its key", () => {
+  test("every entry says refused or kept, and only mail.deliver is kept: a kept call that timed out may have landed, so it is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
     const said = names.map((name) => [name, PROCEDURES[name].silent.kind] as const)
     expect(said.filter(([, kind]) => kind !== "refused" && kind !== "kept")).toEqual([])
     expect(said.filter(([, kind]) => kind === "kept").map(([name]) => name)).toEqual([...KEPT])

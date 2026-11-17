@@ -365,7 +365,7 @@ describe("mail wakes a Tendy that has no run", () => {
   })
 })
 
-const letter = (to: RosterEntry, body: string, key: string): Mailing => ({ to: to.id, body, key })
+const letter = (to: RosterEntry, body: string, key: string | null): Mailing => ({ to: to.id, body, key })
 
 describe("send resolves the address, then asks the table's mail.deliver in the sender's hand", () => {
   test("the letter names the recipient by id, the body, and the key the caller gave", async () => {
@@ -375,13 +375,12 @@ describe("send resolves the address, then asks the table's mail.deliver in the s
     expect(home.asked).toEqual([{ by: by(FERN), letter: { to: MOSS.id, body: "the shelf is ready", key: "k-1" } }])
   })
 
-  test("with no key, the sending daemon mints one for each letter, so a letter asked twice by the link is still one letter", async () => {
+  test("send mints nothing: a letter whose caller gave no key carries none", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
     await home.mail.send(TEND, MOSS.id, "first", null)
     await home.mail.send(TEND, MOSS.id, "second", null)
-    const keys = home.asked.map((one) => one.letter.key)
-    expect([home.asked.map((one) => one.by), keys.every((key) => key.length > 0), new Set(keys).size]).toEqual([[TEND, TEND], true, 2])
+    expect(home.asked).toEqual([{ by: TEND, letter: { to: MOSS.id, body: "first", key: null } }, { by: TEND, letter: { to: MOSS.id, body: "second", key: null } }])
   })
 
   test("the person, a role, an unknown, an ambiguous and an ended name are refused as before, and the table is never asked", async () => {
@@ -420,6 +419,17 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     await home.mail.deliver(TEND, letter(MOSS, "three", "k-3"))
     await settle()
     expect(program.deliveries().map((one) => one.text)).toEqual(["Mail from quiet fern (t-fern):\n\none", "Mail from t-stranger:\n\ntwo", "Mail from Tend:\n\nthree"])
+  })
+
+  test("a letter with no key writes no receipt and arrives each time it is delivered; one with a key keeps its receipt", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    const program = await home.open(MOSS)
+    await home.mail.deliver(by(FERN), letter(MOSS, "no key", null))
+    await home.mail.deliver(by(FERN), letter(MOSS, "no key", null))
+    const keyless = await home.files.kind(`${UNDER}/${FERN.id}/sent`)
+    await home.mail.deliver(by(FERN), letter(MOSS, "keyed", "k-7"))
+    await settle()
+    expect([keyless.kind, (await home.files.list(`${UNDER}/${FERN.id}/sent`)).length, program.deliveries().length]).toEqual(["missing", 1, 3])
   })
 
   test("a letter in the person's hand is refused: the person's words are never mail", async () => {
