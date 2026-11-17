@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 10:33. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 11:08. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,19 +17,19 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,162 pass outside the app,
-  four full runs; 537 in the app, the view and the client;
+- **Tests:** run on what is committed: 3,187 pass outside the app,
+  three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
-- **Running now:** a builder on the third of four parts: mail as a
-  call like the rest, either way, and one list per machine of the
-  calls its link could not carry, asked again when the link is
-  back. Mail is the first to use that list. Not committed, not
-  checked.
+- **Running now:** a builder on the fourth of the parts: one
+  leftover kind of caller ("the machine on the other end of the
+  link") is deleted, since nothing acts in its name any more. Not
+  committed, not checked.
 - **The one interface between machines, step 2 of 6, has one slice
   left** (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
-  shows what the other keeps; the flip. Left: mail as a call like the
-  rest.
+  shows what the other keeps; the flip; mail as a call like the
+  rest. Left: the leftover kind of caller deleted (running), then
+  every change waits while the link is down.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -80,6 +80,14 @@ weigh when it comes up.
   so mail addressed to "home" by name is answered "which one?". By
   id it works. This has to be settled before the app can run against
   either daemon; it does not block mail.
+- **What the mail slice left open.** Every letter now writes a small
+  receipt file on the machine that receives it, so a letter that
+  arrives twice is delivered once, and those files are never
+  trimmed. The list of calls that wait has no limit, and you cannot
+  see or drop what waits. All three belong to the part where every
+  change waits. And mail on the second machine to a Tendy at Home
+  that its list does not hold yet is refused as unknown, where the
+  courier used to queue it; the list lags a start by one read.
 - **The whole list is read again on every change.** Every change on one machine makes
   the other read its whole list again and save it if it differs. A
   list with one Tendy is one to two kilobytes. Kept as it is; sending
@@ -117,9 +125,9 @@ Being built now, in this order (one interface between machines):
 
 1. Mail as a call like the rest, in four parts: the runtime's door
    (built), each machine names its root to the other (built), mail
-   itself with the list of calls that wait for the link (next), one
-   leftover kind of caller deleted, then every change waits and you
-   see what is waiting.
+   itself with the list of calls that wait for the link (built), one
+   leftover kind of caller deleted (running), then every change
+   waits and you see what is waiting.
 2. Lists and data joined both ways, and the app working against
    either daemon. One root across machines is settled here.
 3. Settings read up the gardens across the link.
@@ -368,6 +376,18 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The third part: mail is a call like the rest, either way, and a
+  call the link could not carry waits. Mail between Tendies on two
+  machines goes through the same table as everything else, in the
+  sender's name. Home no longer collects the second machine's mail
+  every five seconds, and the second machine keeps no outbox. Each
+  machine keeps one list of the calls its link could not carry,
+  through a restart, and asks them again in order when the link is
+  back; mail is the first to use it. With the link cut, mail either
+  way is answered "queued" naming the machine it waits for, and
+  arrives once when the link is back. A kept letter to a Tendy that
+  ended meanwhile is told to its sender once, as mail from Tend.
+  Mail from the second machine to Home's root now arrives at once.
 - The second of four parts of mail as a call: each machine names
   its root Tendy to the other. On the second machine Home's Tendies
   now stand under a parent it knows, a call about Home's root goes
@@ -1240,8 +1260,8 @@ part built, `[ ]` is not started.
         what the other keeps (built); the flip (built); mail as a call
         in four parts: the runtime's door (built), each names its
         root to the other (built), mail with the list of calls that
-        wait, one leftover kind of caller deleted, every change
-        waits;
+        wait (built), one leftover kind of caller deleted, every
+        change waits;
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link

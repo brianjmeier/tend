@@ -728,15 +728,37 @@ pages, threads) is the shape a peer reads.
     meanwhile. In this slice `mail.deliver` alone is kept; mail has
     no outbox of its own. A kept call refused when it is asked again
     is told to whoever made it. A kept call must be safe to deliver
-    twice, which mail is by its key.
+    twice, which mail is by its key. **Landed 17 November.**
+    As built: each entry of `PROCEDURES` has `silent`, refused or
+    kept with the answer meanwhile; `machines/waiting.ts` keeps the
+    list in the state document part `machines/waiting` and asks
+    again on connect, on start and every `ASK_AGAIN_MS`;
+    `keptOrTried` and `askedAgain` in `machines/route.ts`; a call is
+    kept without being sent when the link is not connected or calls
+    already wait for that machine, and kept after a send only when
+    the link gave no answer (unreachable, signed out, deadline);
+    `compose.ts` hands the router a teller per kept procedure, and
+    mail's is `untold`. The receipt is the receiving daemon's alone.
+    What it showed: every letter now has a key, so every letter
+    writes a receipt holding its body, never trimmed; the list has
+    no limit; on a linked daemon mail to a Tendy at Home not yet
+    listed is refused as unknown where the courier queued it; mail
+    in Tend's hand to a peer's root is refused by the root rule, and
+    only `tools/pr/landing.ts` could send such mail.
   - 2.4.4 The hand kind `machine` is deleted from the protocol, the
     view and the app.
   - 2.4.5 Every procedure that changes something is kept while the
     link is down (item 10). To settle in its brief: which entries
-    change something and what each answers while it waits; a key of
-    the router's own so one sent twice is applied once; the person
-    sees what waits, with when it was made, and can drop it; what a
-    change refused late tells the person.
+    change something and what each answers while it waits (only an
+    `Answer` can say queued today; `boards.propose`, `boards.drop`,
+    `tendies.stop` and `asks.answer` cannot); a key of the router's
+    own so one sent twice is applied once, with its receipts kept
+    for calls that arrive over the link and trimmed by age, in place
+    of mail's own; a limit on the list; the person sees what waits,
+    with when it was made, and can drop it; what a change refused
+    late tells the person. Not safe twice today: `tendies.say`,
+    `comments.reply`, `asks.answer`, `boards.press`,
+    `boards.propose`, `tendies.startOver`, `tendies.end`.
 
 **Order.** (1) Each procedure declares what it addresses, the hand
 crosses, and one router forwards: the fourteen verbs collapse into
