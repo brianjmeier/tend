@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient, waiting, type Script } from "../../../../packages/client/src/fake"
-import { PageId, TendyId, ThreadId, type On, type PageBody, type Thread } from "../../../../packages/protocol/src/index"
+import { PageId, TendyId, ThreadId, type On, type PageBody, type Thread, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { DrawingView } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -67,26 +67,45 @@ const mounted = async (body: PageBody, threads: readonly Thread[], script: Scrip
   const ids = seqIds()
   const Drawn = RENDERS.drawn
   const drawing = (): DrawingView => ({ by: "dusk otter", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: held.body.kind, revision: held.revision } })
+  let shownWaiting: readonly WaitingCall[] = []
   const ui = (shownThreads: readonly Thread[]) => (
-    <CommentsGiven call={client.call} ids={ids} threads={shownThreads} named={namedBy(bodies())} now={FIXTURE_NOW}>
+    <CommentsGiven call={client.call} ids={ids} threads={shownThreads} waiting={shownWaiting} named={namedBy(bodies())} now={FIXTURE_NOW}>
       <Drawn title="Handoff" view={drawing()} />
     </CommentsGiven>
   )
+  let lastThreads = threads
   const { view } = drawnWith(ui(threads))
   const region = () => view.container.querySelector("[data-commentable]") as HTMLElement
   await waitFor(() => expect(region()).not.toBeNull())
   return {
     client,
     region,
+    waits: (waiting: readonly WaitingCall[]) => {
+      shownWaiting = waiting
+      act(() => view.rerender(ui(lastThreads)))
+    },
     redraw: async (shownBody: PageBody, shownThreads: readonly Thread[]) => {
       const before = region().textContent
       held = { revision: held.revision + 1, body: shownBody }
+      lastThreads = shownThreads
       view.rerender(ui(shownThreads))
       await waitFor(() => expect(region().textContent).not.toBe(before))
     },
     sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input),
   }
 }
+
+const waitingOn = (id: string, procedure: WaitingCall["procedure"], about: WaitingCall["about"], refused: WaitingCall["refused"]): WaitingCall => ({
+  id,
+  procedure,
+  about,
+  machine: "devbox",
+  at: "2026-11-11T11:28:00.000Z",
+  hand: { kind: "person" },
+  refused,
+})
+
+const sendWaiting = (refused: WaitingCall["refused"]): WaitingCall => waitingOn("call-7", "comments.send", { kind: "tendy", tendy: OTTER }, refused)
 
 const press = (region: HTMLElement) => within(region).getByRole("button", { name: "Comment" })
 const target = (region: HTMLElement, spot: string) => region.querySelector(`[data-comment-target="${spot}"]`) as HTMLElement
@@ -394,13 +413,46 @@ describe("Send", () => {
     expect(again).toEqual(first)
   })
 
-  test("a send that waits for a link is not dropped as sent: the drafts stay and the line says what it waits for", async () => {
-    const { region, sent } = await mounted(markdown, [], { ...DONE, "comments.send": () => waiting("call-7", "devbox") })
+  test("a send that waits for a link keeps the drafts, says they wait for the link and cannot be sent again; the first frame with no send that waits clears them as a send answered does", async () => {
+    const { region, sent, waits } = await mounted(markdown, [], { ...DONE, "comments.send": () => waiting("call-7", "devbox") })
     three(region())
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
-    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("It waits for the link to devbox.")
+    expect((await within(sendLine(region())!).findByRole("status")).textContent).toBe("3 comments wait for the link to devbox.")
+    expect([within(sendLine(region())!).queryByRole("alert"), within(sendLine(region())!).queryAllByRole("button")]).toEqual([null, []])
     expect(drafts(region())).toEqual(["three", "one", "two"])
-    expect(sent("comments.send")).toHaveLength(1)
+    waits([sendWaiting(null)])
+    expect(drafts(region())).toEqual(["three", "one", "two"])
+    expect(within(sendLine(region())!).getByRole("status").textContent).toBe("3 comments wait for the link to devbox.")
+    waits([])
+    await waitFor(() => expect(sendLine(region())).toBeNull())
+    expect([drafts(region()), sent("comments.send")]).toEqual([[], [expect.anything()]])
+  })
+
+  test("a send refused when it landed shows today's refused line with Try again, which sends the same letter under the same key", async () => {
+    let answer = waiting("call-7", "devbox")
+    const { region, sent, waits } = await mounted(markdown, [], { ...DONE, "comments.send": () => answer })
+    three(region())
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    await within(sendLine(region())!).findByRole("status")
+    waits([sendWaiting({ kind: { kind: "gone" }, why: "dusk otter has ended on devbox" })])
+    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("dusk otter has ended on devbox")
+    expect(drafts(region())).toEqual(["three", "one", "two"])
+    answer = answered({ sent: 3 })
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(sendLine(region())).toBeNull())
+    const [first, again] = sent("comments.send")
+    expect(again).toEqual(first)
+  })
+
+  test("drafts made while an earlier send to the same Tendy waits cannot be sent until it no longer waits", async () => {
+    const { region, waits } = await mounted(markdown, [], DONE)
+    waits([sendWaiting(null)])
+    fireEvent.click(press(region()))
+    drafted(region(), "h1:nth-of-type(1)", "one")
+    expect(within(sendLine(region())!).getByRole("status").textContent).toBe("Earlier comments wait for the link to devbox.")
+    expect(within(sendLine(region())!).queryByRole("button", { name: "Send" })).toBeNull()
+    waits([])
+    expect(within(sendLine(region())!).getByRole("button", { name: "Send" })).toBeDefined()
   })
 
   test("Try again sends the drafts as they are now, under the same key", async () => {
@@ -539,6 +591,31 @@ describe("answering a thread", () => {
       { thread: "th-page", body: "Still here?" },
       { thread: "th-page", body: "Still here?" },
     ])
+  })
+
+  test("a reply that waits empties the box with no Try again; the thread says it waits while the data lists it, and not once it no longer waits", async () => {
+    const { region, waits } = await mounted(markdown, [pageThread], { ...DONE, "comments.reply": () => waiting("call-8", "devbox") })
+    const box = within(region()).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+    type(box, "Still here?")
+    fireEvent.click(within(region()).getByRole("button", { name: "Reply" }))
+    await waitFor(() => expect(box.value).toBe(""))
+    expect([within(region()).queryByRole("alert"), within(region()).queryByRole("button", { name: "Try again" })]).toEqual([null, null])
+    const thread = () => region().querySelector('[data-thread="th-page"]') as HTMLElement
+    waits([waitingOn("call-8", "comments.reply", { kind: "kept", what: "thread", id: "th-page" }, null)])
+    expect(within(thread()).getByRole("status").textContent).toBe("A reply on a comment to dusk otter waits for the link to devbox.")
+    waits([])
+    expect(within(thread()).queryByRole("status")).toBeNull()
+  })
+
+  test("a resolve that waits says so on its thread with no Try again, and a refused one leaves the thread as it was, its reason in Needs you", async () => {
+    const { region, waits } = await mounted(markdown, [pageThread], { ...DONE, "comments.resolve": () => waiting("call-8", "devbox") })
+    fireEvent.click(within(region()).getByRole("button", { name: "Resolve" }))
+    const thread = () => region().querySelector('[data-thread="th-page"]') as HTMLElement
+    waits([waitingOn("call-8", "comments.resolve", { kind: "kept", what: "thread", id: "th-page" }, null)])
+    expect(within(thread()).getByRole("status").textContent).toBe("Resolve or reopen a comment to dusk otter waits for the link to devbox.")
+    expect(within(thread()).queryByRole("button", { name: "Try again" })).toBeNull()
+    waits([waitingOn("call-8", "comments.resolve", { kind: "kept", what: "thread", id: "th-page" }, { kind: { kind: "gone" }, why: "dusk otter has ended" })])
+    expect([within(thread()).queryByRole("status"), within(thread()).queryByRole("alert"), within(thread()).queryByRole("button", { name: "Try again" })]).toEqual([null, null, null])
   })
 
   test("Resolve and Reopen send comments.resolve, and a refusal shows with Try again", async () => {

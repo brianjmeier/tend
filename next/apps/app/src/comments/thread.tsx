@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { onWords, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
+import { isAboutKept, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { pressClass, Press } from "../kit/primitives"
@@ -24,7 +25,7 @@ const useAttempt = (thread: ThreadId, done: () => void): Tried => {
     const answer = attempt.kind === "reply" ? call("comments.reply", { thread, body: attempt.body }) : call("comments.resolve", { thread, resolved: attempt.resolved })
     void answer.then((called) => {
       const outcome = outcomeOf(called)
-      if (outcome.kind !== "answer") return setTrying({ kind: "refused", attempt, why: outcome.why })
+      if (outcome.kind === "refused") return setTrying({ kind: "refused", attempt, why: outcome.why })
       setTrying(IDLE)
       done()
     })
@@ -65,6 +66,20 @@ function Refused({ tried }: { readonly tried: Tried }) {
       </Press>
     </div>
   )
+}
+
+function ThreadWaits({ thread }: { readonly thread: Thread }) {
+  const commenting = useCommenting()
+  const to = commenting.whoOf({ kind: "tendy", tendy: thread.tendy })
+  const calls = commenting.waiting.filter((call) => isWaiting(call) && (call.procedure === "comments.reply" || call.procedure === "comments.resolve") && isAboutKept(call, "thread", thread.id))
+  return calls.map((call) => (
+    <p key={call.id} role="status" className="m-0 flex items-center gap-[6px] text-meta text-muted">
+      <span className="text-faint">
+        <Icon name="clock" size={14} />
+      </span>
+      {waitsWords(procedureWords(call.procedure, to), call.machine)}.
+    </p>
+  ))
 }
 
 function Going({ going, icon, children, onClick }: { readonly going: boolean; readonly icon: "send" | "check" | "undo"; readonly children: ReactNode; readonly onClick: () => void }) {
@@ -115,6 +130,7 @@ export function ThreadShown({ thread, changed }: { readonly thread: Thread; read
           Resolve
         </Going>
       </div>
+      <ThreadWaits thread={thread} />
       <Refused tried={replying} />
       <Refused tried={resolving} />
     </article>
@@ -140,6 +156,7 @@ export function ResolvedRow({ thread }: { readonly thread: Thread }) {
           Reopen
         </Going>
       </div>
+      <ThreadWaits thread={thread} />
       <Refused tried={reopening} />
     </div>
   )

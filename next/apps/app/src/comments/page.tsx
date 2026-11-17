@@ -8,7 +8,7 @@ import { Loader } from "../kit/loader"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { MARKDOWN_LOOK, MarkdownBlockShown } from "../transcript/markdown"
 import { blocksOf, placeOn, quoteOf, type PageBlock } from "./blocks"
-import type { Draft } from "./book"
+import { sendsAbout, type Draft } from "./book"
 import { focusKept, useCommenting } from "./context"
 import { ResolvedFold, ThreadShown } from "./thread"
 
@@ -105,15 +105,37 @@ function DraftShown({ draft, onEdit }: { readonly draft: Draft; readonly onEdit:
   )
 }
 
+const waitWords = (count: number): string => (count === 1 ? "1 comment waits" : `${count} comments wait`)
+
+function Waits({ words }: { readonly words: string }) {
+  return (
+    <span role="status" className="flex min-w-0 items-center gap-[6px] text-muted">
+      <span className="text-faint">
+        <Icon name="clock" size={14} />
+      </span>
+      {words}
+    </span>
+  )
+}
+
 function SendLine({ tendy }: { readonly tendy: TendyId }) {
-  const { drafting } = useCommenting()
+  const { drafting, waiting: calls } = useCommenting()
   const waiting = drafting.book.drafts.filter((draft) => draft.tendy === tendy).length
   const sending = drafting.book.sends.get(tendy)
   if (waiting === 0 && sending === undefined) return null
+  const earlier = sendsAbout(calls, tendy).find((call) => call.refused === null)
+  if (sending?.kind === "waits")
+    return (
+      <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press bg-surface py-1 pl-3 pr-1 text-meta">
+        <Waits words={`${waitWords(waiting)} for the link to ${sending.machine}.`} />
+      </div>
+    )
   const going = sending?.kind === "going"
+  const blocked = earlier !== undefined && sending === undefined
   return (
     <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press bg-amber-wash py-1 pl-3 pr-1 text-meta">
       <span className="font-medium text-amber">{counted(waiting, "comment")} not sent</span>
+      {blocked ? <Waits words={`Earlier comments wait for the link to ${earlier.machine}.`} /> : null}
       {sending?.kind === "refused" ? (
         <span role="alert" className="min-w-0 text-red">
           {sending.why}
@@ -124,7 +146,8 @@ function SendLine({ tendy }: { readonly tendy: TendyId }) {
         <Press kind="quiet" icon="retry" onClick={() => drafting.retry(tendy, sending.key)}>
           Try again
         </Press>
-      ) : (
+      ) : null}
+      {sending?.kind === "refused" || blocked ? null : (
         <button type="button" aria-busy={going || undefined} disabled={going} className={pressClass("primary")} onClick={() => drafting.send(tendy)}>
           {going ? <Loader /> : <Icon name="send" size={14} />}
           {going ? "Sending" : "Send"}
