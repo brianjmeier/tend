@@ -592,7 +592,9 @@ pages, threads) is the shape a peer reads.
   list empties. The calls a linked daemon sends up for its Tendies'
   tools and gate go, with the count of what the person said,
   `turns.stop`, `tendies.told` and the two worktree calls.
-- 2.4 Mail is a procedure like the rest.
+- 2.4 Mail is a procedure like the rest. A Tendy's hand is believed
+  only from the daemon that hosts that Tendy; the rule is written
+  with the first forwarded procedure that runs as a Tendy.
 
 **Order.** (1) Each procedure declares what it addresses, the hand
 crosses, and one router forwards: the fourteen verbs collapse into

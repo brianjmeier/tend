@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 01:32. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 01:33. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -386,10 +386,26 @@ lean.
    link is opened with a credential your own daemon minted. The other
    way is a proof per call, which is more code and one more thing to
    break. Blocks nothing; the one interface is built on the lean.
-   What the lean now means, as built: the second
-   machine can say "the person asks this" to Home, and Home believes
-   it. A daemon answers the other only about a Tendy it hosts, so
-   neither can write the other's settings or secrets that way.
+   What the lean means, as built today: the second machine can say
+   "the person asks this" to Home, and Home believes it. So whoever
+   controls the second machine's daemon can do at Home what you can
+   do to a Tendy there: speak to it, end it, change its board, and
+   change its garden's settings, which includes turning Safety down
+   for it. It cannot give or read a secret. An earlier version of
+   this file said it could not write Home's settings; that was wrong.
+   Today it can also write Home's own settings, among them which
+   machines Home links; the slice being built keeps those on the
+   daemon asked, and I check that before it lands. An automated
+   security review raised this. Its other point, that a Tendy's name
+   should be believed only from the machine that Tendy runs on, is
+   not reachable today (no forwarded call runs as a Tendy) and
+   becomes a rule when the first one does.
+   The choice for you: (a) as built, both machines speak for you;
+   (b) the second machine speaks for you except for settings that
+   change security (Safety, links), which are changed only at the
+   machine itself; (c) a proof per call. I lean (b) now: it is one
+   rule, and a second machine that is broken into cannot switch
+   Safety off at Home.
 2. **What happens while the link between machines is down?** Lean:
    reads answer what was last read and say so, a write to a Tendy on
    the other machine is refused in words, and mail waits and is sent
