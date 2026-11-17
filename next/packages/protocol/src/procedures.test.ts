@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { PROCEDURES, startedBy } from "./procedures"
+import { TendyId } from "./ids"
+import { PROCEDURES, startedBy, type Address, type InputOf, type ProcedureName } from "./procedures"
+import type { Subject } from "./view"
 
 const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind === "decoded"
 
@@ -160,5 +162,104 @@ describe("the procedures the acceptance run drives", () => {
     const take = PROCEDURES["tendies.takeRole"].input
     expect(decodes(decodeWith(take, { tendy: "t-1", role: "fixer" }))).toBe(true)
     expect(decodes(decodeWith(take, { tendy: "t-1", role: "fixer", keep: true }))).toBe(false)
+  })
+})
+
+const fixture = async (name: string): Promise<unknown> => JSON.parse(await Bun.file(new URL(`../fixtures/${name}.json`, import.meta.url)).text())
+
+const addressOf = <N extends ProcedureName>(name: N, input: InputOf<N>): Address => (PROCEDURES[name].addresses as (input: InputOf<N>) => Address)(input)
+
+const DAEMON: Address = { kind: "daemon" }
+const CALLER: Address = { kind: "caller" }
+const tendy = (id: string): Address => ({ kind: "tendy", tendy: id as never })
+const machine = (id: string): Address => ({ kind: "machine", machine: id })
+const kept = (what: "ask" | "thread" | "run" | "check" | "capture", id: string): Address => ({ kind: "kept", what, id })
+
+const ADDRESSED: Readonly<Record<ProcedureName, Address>> = {
+  "settings.list": DAEMON,
+  "settings.write": tendy("home"),
+  "settings.secret": DAEMON,
+  "machines.links": DAEMON,
+  "machines.press": machine("devbox"),
+  "memory.configure": machine("mac"),
+  "boards.saveFilter": DAEMON,
+  "boards.filter": tendy("t-quiet-heron"),
+  "boards.drawn": tendy("t-quiet-heron"),
+  "boards.presence": DAEMON,
+  "boards.look": DAEMON,
+  "boards.captureListen": DAEMON,
+  "boards.captureAnswer": kept("capture", "cap-1"),
+  "boards.page": tendy("t-quiet-heron"),
+  "boards.press": DAEMON,
+  "boards.propose": DAEMON,
+  "boards.drop": DAEMON,
+  "boards.discard": DAEMON,
+  "boards.lock": DAEMON,
+  "templates.list": DAEMON,
+  "templates.write": DAEMON,
+  "roles.list": DAEMON,
+  "roles.words": DAEMON,
+  "tendies.list": DAEMON,
+  "tendies.archived": DAEMON,
+  "tendies.restore": tendy("t-builder-1"),
+  "tendies.forget": tendy("t-builder-1"),
+  "tendies.start": machine("mac"),
+  "tendies.end": tendy("t-builder-1"),
+  "tendies.say": tendy("t-builder-1"),
+  "tendies.transcript": tendy("t-builder-1"),
+  "tendies.takeRole": tendy("t-builder-1"),
+  "tendies.rename": tendy("t-builder-1"),
+  "tendies.keepName": tendy("t-builder-1"),
+  "tendies.dropName": tendy("t-builder-1"),
+  "tendies.adopt": tendy("t-builder-1"),
+  "tendies.startOver": tendy("t-builder-1"),
+  "tendies.supervise": tendy("t-juniper"),
+  "tendies.pin": tendy("t-juniper"),
+  "tendies.unpin": tendy("t-juniper"),
+  "tendies.stop": tendy("t-quiet-heron"),
+  "tendies.resume": tendy("t-quiet-heron"),
+  "tendies.state": tendy("t-quiet-heron"),
+  "tendies.landed": tendy("t-quiet-heron"),
+  "tendies.hosting": tendy("t-quiet-heron"),
+  "tendies.revealed": tendy("t-quiet-heron"),
+  "tendies.holdings": tendy("t-quiet-heron"),
+  "tendies.settings": tendy("t-quiet-heron"),
+  "tendies.storage": DAEMON,
+  "reports.kept": DAEMON,
+  "asks.list": DAEMON,
+  "asks.answer": kept("ask", "ask-7"),
+  "asks.undo": kept("ask", "ask-7"),
+  "refusals.list": DAEMON,
+  "refusals.dismiss": kept("check", "check-31"),
+  "files.write": tendy("t-quiet-heron"),
+  "runs.list": DAEMON,
+  "runs.cancel": kept("run", "run-4"),
+  "workflows.run": DAEMON,
+  "workflows.view": kept("run", "run-4"),
+  "comments.send": tendy("t-quiet-heron"),
+  "comments.reply": kept("thread", "t-1"),
+  "comments.resolve": kept("thread", "t-1"),
+  "tools.call": CALLER,
+  "gate.judge": CALLER,
+  "tools.published": DAEMON,
+  "daemon.report": DAEMON,
+}
+
+describe("what each procedure addresses", () => {
+  test("every procedure, given its fixture input, addresses one Tendy, one machine, the caller, a thing a daemon keeps, or the daemon it is asked of", async () => {
+    const inputs = (await fixture("procedure-inputs")) as Record<string, unknown>
+    const names = Object.keys(PROCEDURES) as ProcedureName[]
+    expect(Object.keys(ADDRESSED).sort()).toEqual([...names].sort())
+    const read = names.map((name) => {
+      const input = decodeWith(PROCEDURES[name].input as never, inputs[name])
+      return [name, input.kind === "decoded" ? addressOf(name, input.value as never) : input] as const
+    })
+    expect(read).toEqual(names.map((name) => [name, ADDRESSED[name]] as const))
+  })
+
+  test("a board subject that names a Tendy addresses that Tendy; one that names none addresses the daemon", () => {
+    const subjects: readonly Subject[] = [{ kind: "tendy", tendy: TendyId.spelled("t-moss") }, { kind: "home" }, { kind: "settings" }, { kind: "archive" }]
+    expect(subjects.map((board) => addressOf("boards.press", { board, action: "x" as never, input: null }))).toEqual([tendy("t-moss"), DAEMON, DAEMON, DAEMON])
+    expect(subjects.map((board) => addressOf("boards.lock", { board }))).toEqual([tendy("t-moss"), DAEMON, DAEMON, DAEMON])
   })
 })
