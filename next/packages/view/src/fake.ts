@@ -129,7 +129,6 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   machine: "local",
   line: "",
   activeAt: "2026-11-11T11:20:00.000Z",
-  supervisors: [],
   helping: null,
   proposedName: null,
   board: starterBoard("garden"),
@@ -137,7 +136,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
 
 const tendies = (): readonly Tendy[] =>
   [
-    { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), supervisors: [SAFETY], board: homeBoard() },
+    { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard() },
     { ...plant(MOSS, BUILDER, JUNIPER, { kind: "working", verb: "shipping slice 3" }), line: "Slice 3 is up; the rounding cap waits on you.", board: withPlan() },
     plant(TIDAL_WREN, FIXER, MOSS, { kind: "waitingOnYou", ask: ASK_CAP, since: "2026-11-11T10:49:00Z" }),
     plant(QUIET_HERON, FIXER, MOSS, { kind: "waits", forStep: "spec" }),

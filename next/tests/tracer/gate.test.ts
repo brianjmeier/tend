@@ -33,7 +33,6 @@ export default defineTool({
 const READS = 400
 
 type Seen = {
-  readonly picks: readonly string[] | undefined
   readonly rows: readonly TranscriptRow[]
   readonly letIn: boolean
   readonly keptOut: boolean
@@ -75,7 +74,7 @@ const gated = async (root: string): Promise<Seen> => {
     await turn("put jam on the shelf")
     await turn("run `false`")
     const work = `${under}/work/${builder}`
-    const seen = { picks: ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builder)?.supervisors.map(String), rows: await rows(), letIn: await exists(`${work}/let-in`), keptOut: await exists(`${work}/kept-out`) }
+    const seen = { rows: await rows(), letIn: await exists(`${work}/let-in`), keptOut: await exists(`${work}/kept-out`) }
     daemon.kill("SIGTERM")
     await daemon.exited
     return seen
@@ -95,10 +94,6 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
 
   afterAll(async () => {
     await rm(root, { recursive: true, force: true })
-  })
-
-  test("nothing is picked over the Builder: the gatekeeper judges it as a tool that supervises every Tendy", () => {
-    expect(seen.picks).toEqual([])
   })
 
   test("a command the gatekeeper allows runs", () => {

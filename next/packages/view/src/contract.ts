@@ -70,11 +70,10 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.published.forEach((one) => expectDecodes(published, one))
     })
 
-    test("every Tendy wears a role held, has a parent held, and picks only roles held as its supervisors", () => {
+    test("every Tendy wears a role held and has a parent held", () => {
       data.tendies.forEach((tendy) => {
         expect(roles.has(tendy.role)).toBe(true)
         expect(tendy.parent === null || tendies.has(tendy.parent)).toBe(true)
-        tendy.supervisors.forEach((role) => expect(roles.has(role)).toBe(true))
       })
     })
 

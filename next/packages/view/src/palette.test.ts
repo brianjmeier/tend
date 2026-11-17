@@ -18,7 +18,6 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   role,
   parent,
   machine: "local",
-  supervisors: [],
   helping: null,
   state: { kind: "idle" },
   proposedName: null,

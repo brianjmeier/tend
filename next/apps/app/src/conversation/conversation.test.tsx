@@ -59,7 +59,6 @@ const HOSTING: TendyHosting = {
   pinned: null,
   ladders: ["us-only", "default"],
   worktree: false,
-  supervised: true,
   model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)",
   effort: "high",
 }

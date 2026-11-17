@@ -187,8 +187,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     await rm(root, { recursive: true, force: true })
   })
 
-  test("every tool in next/tools and the five roles load together, and Home picks no supervisor: the Safety tool judges it", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile"), seen.home.supervisors]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety-reviewer"], true, []])
+  test("every tool in next/tools and the five roles load together", () => {
+    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile")]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety-reviewer"], true])
   })
 
   test("the Builder and the Fixer are the roles a started Tendy can wear", () => {

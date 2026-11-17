@@ -25,9 +25,8 @@ describe("the fixture", () => {
     expect(below(home.id).some((tendy) => below(tendy.id).some((child) => below(child.id).length > 0))).toBe(true)
   })
 
-  test("holds a Tendy in every state, and Home's Tendy picking a supervisor", () => {
+  test("holds a Tendy in every state", () => {
     expect([...new Set(data.tendies.map((tendy) => tendy.state.kind))].sort()).toEqual([...STATES].sort())
-    expect(homeOf(data)!.supervisors.length).toBeGreaterThan(0)
   })
 
   test("holds asks from two Tendies, one leaning, one past its answer-by time", () => {

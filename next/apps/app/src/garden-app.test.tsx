@@ -45,7 +45,6 @@ const sprout: Tendy = {
   role: RoleId.spelled("builder"),
   parent: MOSS,
   machine: "local",
-  supervisors: [],
   helping: null,
   state: { kind: "idle" },
   proposedName: null,
