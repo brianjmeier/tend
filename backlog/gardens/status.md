@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 09:39. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 09:53. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -39,24 +39,34 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-None. You answered the last four on 17 November. They are under "What
-you decided", each with what it means for the build. Two of them are
-new work: a change that waits while the link is down, and reviewers
-folded in the tree.
+1. **How every program is tested under the one shared interface.**
+   You ruled out both readings of "screen recording" for a test
+   that runs many times, and asked for another way. Lean: run the
+   real program (Claude Code, `codex`, `opencode`, Pi) against a
+   scripted model on this machine. The scripted model is a local
+   stand-in that speaks the provider's wire format and answers from
+   a script: say these words, call this tool, stop. Each program
+   then runs the same shared suite the fake program passes today.
+   No key, no sign-in, no personal setup (a fresh settings folder
+   per run), no recording, and the same result every run. It also
+   fails the day a program's update breaks its adapter, which a
+   recording never shows.
+   What it changes: your rule "never a real agent program in a
+   test" becomes "a real program only against the scripted model,
+   never a real model or a key". The programs have to be installed
+   where the tests run, so it is its own test command, and it fails
+   when a program is missing.
+   Not checked yet: that each program can be pointed at a local
+   address with a throwaway token. Claude Code already runs through
+   a local proxy here; the other three I have to try, which I do
+   not do before you say yes.
+   Blocks: the Claude Code proof and the `codex` and `opencode`
+   adapters. Nothing else. I do not start it until you answer,
+   because it changes a rule of yours.
 
 ### Waiting on you to unblock
 
-Nothing blocks. You answered all five on 17 November (under "What you
-decided"). One answer I read two ways, and it stops no work:
-
-- **"Screen recording is best and more general"**, on the recordings
-  of Claude Code, `codex` and `opencode`. Today a recording is the
-  stream of events a program writes, kept as a test's input. Either
-  you mean a real program is proved by a video of the screen with it
-  running in the app, under your own sign-in, for any program; or
-  you mean Tend should read a program from its terminal screen, so
-  one way works for every program and none needs its own recorded
-  stream. I build nothing on either until you say which.
+Nothing.
 
 ### Decided by you, not built yet
 
@@ -144,11 +154,12 @@ Then, in this order:
   settings on gardens.
 - A reviewer shown folded under the Tendy it reviews.
 
-Waits on your one answer about screen recording:
+Waits on decision 1 (how every program is tested):
 
-- `claude-code` recordings on a clean setup; the lane is built, no
-  recording made (sign-in here is a local proxy).
-- `codex` and `opencode` adapters (no recordings).
+- Claude Code proved under the shared suite. The recording lane is
+  built and no recording was made (sign-in here is a local proxy);
+  it goes if the scripted model replaces it.
+- `codex` and `opencode` adapters.
 
 Not started, nothing blocks:
 
@@ -856,8 +867,11 @@ describes what the flip of 17 November replaced.
 3. **The `databases` tool: I may start Docker.** This machine uses
    Kiri. Checked: Docker answers through Kiri, and the Supabase CLI
    is installed.
-4. **Recordings: "screenrecording is best and more general."** Read
-   two ways; see "Waiting on you to unblock".
+4. **Recordings: "screenrecording is best and more general."** I
+   read it two ways and asked. You answered that neither is good
+   for a test that runs many times, and that we should find another
+   way to test all programs together under the shared interface.
+   See "Decisions waiting on you", 1.
 5. **A push and a write to a real pull request are tested on the
    tend repository.** The test suites still never reach the real
    GitHub; this is a proof run by hand.
