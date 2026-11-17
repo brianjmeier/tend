@@ -243,6 +243,10 @@ describe("a ref, path or argument that says push", () => {
 			"git ls-remote -qu 'git push origin br' origin",
 			"git -c core.sshCommand='sh -c \"git push origin br\"' fetch origin",
 			"git -c core.pager='git push origin br' log",
+			"git ls-remote -u 'sh -c \"git push origin br\"' origin",
+			"git ls-remote -u'git push origin br' origin",
+			"GIT_SSH_COMMAND='git push origin br' git fetch origin",
+			"GIT_PAGER='git push origin br' git log",
 		];
 		for (const command of unreadable) {
 			expect(pushTargetsOf(command)).toMatchObject({ why: expect.any(String) });

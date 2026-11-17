@@ -420,7 +420,7 @@ const commandAt = (words: readonly string[]): { at: number; aliased: string | nu
 	return { at, aliased };
 };
 
-type GitCall = { subcommand: string | null; globals: readonly string[]; rest: readonly string[]; aliased: string | null; prefixed: boolean; globalOptions: boolean };
+type GitCall = { subcommand: string | null; prefix: readonly string[]; globals: readonly string[]; rest: readonly string[]; aliased: string | null; prefixed: boolean; globalOptions: boolean };
 
 const gitCallOf = (segment: string): GitCall | null => {
 	const words = wordsOf(segment);
@@ -434,12 +434,12 @@ const gitCallOf = (segment: string): GitCall | null => {
 		if (ALIAS.test(value)) aliased = value;
 		at += option === "-C" || option === "-c" ? 2 : 1;
 	}
-	return { subcommand: words[at] ?? null, globals: words.slice(command.at + 1, at), rest: words.slice(at + 1), aliased, prefixed: command.at > 0, globalOptions: at > command.at + 1 };
+	return { subcommand: words[at] ?? null, prefix: words.slice(0, command.at), globals: words.slice(command.at + 1, at), rest: words.slice(at + 1), aliased, prefixed: command.at > 0, globalOptions: at > command.at + 1 };
 };
 
 const mayPush = (git: GitCall): boolean => {
-	const readOnly = NEVER_PUSHES.has(git.subcommand ?? "") && !git.rest.some(runsACommand);
-	const words = readOnly ? git.globals : [git.subcommand ?? "", ...git.globals, ...git.rest];
+	const readOnly = !git.prefixed && NEVER_PUSHES.has(git.subcommand ?? "") && !git.rest.some(runsACommand);
+	const words = readOnly ? git.globals : [...git.prefix, git.subcommand ?? "", ...git.globals, ...git.rest];
 	return words.some((word) => PUSH_COMMAND_WORD.test(word));
 };
 
