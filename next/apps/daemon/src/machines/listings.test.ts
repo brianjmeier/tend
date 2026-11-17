@@ -11,7 +11,7 @@ import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
 import { partKey } from "../runtime/stores"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
-import { FAR_LISTED, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
+import { FAR_LISTED, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarRoot, type FarTendy, type Listings } from "./listings"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -59,7 +59,16 @@ const archivedOne = (id: string, endedAt: string = ENDED_AT): FarArchived => ({
 
 const NOTHING_KEPT = { asks: [], drawn: [], pages: [], threads: [] } as const
 
-const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [], ...NOTHING_KEPT })
+const rootOf = (id: string, machine: string): FarRoot => {
+  const { board: _board, ...line } = tendy(id, machine)
+  return { ...line, parent: null, role: RoleId.spelled("gardener") }
+}
+
+const FAR_ROOT = rootOf("t-far-root", devbox)
+
+const ROOTED = { root: FAR_ROOT } as const
+
+const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [], ...NOTHING_KEPT, ...ROOTED })
 
 const AT = new Date(FAKE_START).toISOString()
 
@@ -177,6 +186,87 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
+  test("a listing names its machine's root apart from its live Tendies, its whole line without a board", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.roots(), ids(b.listings)]).toEqual([[FAR_ROOT], ["t-a"]])
+  })
+
+  test("a root that names another machine, or stands under a parent, is reported and not kept, and the last listing read is kept", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const roots: readonly FarRoot[] = [rootOf("t-far-root", "other"), { ...FAR_ROOT, parent: TendyId.spelled("t-a") }]
+    for (const root of roots) {
+      b.far.listed = { ...liveOnly([tendy("t-b")]), root }
+      b.far.moved.touch()
+      await settle()
+    }
+    b.life.abort()
+    expect([b.listings.roots(), ids(b.listings)]).toEqual([[FAR_ROOT], ["t-a"]])
+    expect(reported.splice(0)).toEqual([
+      "devbox listed a root this daemon does not keep: it names other, and a machine lists its own root",
+      "devbox listed a root this daemon does not keep: it stands under t-a, and a root stands under nothing",
+    ])
+  })
+
+  test("a listing that names no root, or a root carrying a board or lacking a field of its line, is not read, and the last one read is kept", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const { root: _root, ...rootless } = liveOnly([tendy("t-b")])
+    const without = (field: string): Json => Object.fromEntries(Object.entries(FAR_ROOT).filter(([key]) => key !== field)) as unknown as Json
+    const carried: readonly Json[] = [rootless as unknown as Json, { ...liveOnly([]), root: { ...FAR_ROOT, board: BOARD } } as unknown as Json, { ...liveOnly([]), root: without("result") } as unknown as Json, { ...liveOnly([]), root: null } as unknown as Json]
+    for (const listed of carried) {
+      b.far.listed = listed
+      b.far.moved.touch()
+      await settle()
+    }
+    b.life.abort()
+    expect([b.listings.roots(), ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([[FAR_ROOT], ["t-a"], carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
+  })
+
+  test("the root is kept through a reopened state document with the link gone", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    await settle()
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
+    expect([again.roots(), ids(again)]).toEqual([[FAR_ROOT], ["t-a"]])
+  })
+
+  test("a listing kept before it named its root is reported and not shown after a reopen, until the machine lists again", async () => {
+    const b = await bench()
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [], ...NOTHING_KEPT } as unknown as Json]]))
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
+    const reopened = [ids(again), again.roots(), reported.splice(0).map((line) => line.split(":")[0])]
+    b.far.listed = liveOnly([tendy("t-a")])
+    again.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([reopened, ids(again), again.roots()]).toEqual([[[], [], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"], [FAR_ROOT]])
+  })
+
+  test("a root's settings are read from the listing that names it, whatever another machine lists for it", async () => {
+    const b = await bench()
+    const other = "another" as MachineId
+    const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: FAR_ROOT.id } }]
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
+      [partKey(["machines", "listed", other]), { machine: other, live: [], archived: [], settings: [{ garden: FAR_ROOT.id, values: safety("yolo") }], ...NOTHING_KEPT, root: rootOf("t-another-root", other) } as unknown as Json],
+      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [], archived: [], settings: [{ garden: FAR_ROOT.id, values: safety("reviewing") }], ...NOTHING_KEPT, ...ROOTED } as unknown as Json],
+    ]))
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => undefined, stopping: b.stopping.signal })
+    b.life.abort()
+    expect(again.settings(FAR_ROOT.id)).toEqual(safety("reviewing"))
+  })
+
   test("a read that fails is tried again every five seconds until one answers", async () => {
     const b = await bench()
     b.far.serving = false
@@ -209,7 +299,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a Tendy the machine lists in its archive has ended there, by id and by name, with what its archive says of it", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...ROOTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     expect([ids(b.listings), b.listings.ended(TendyId.spelled("t-a")), b.listings.endedNamed("a"), b.listings.ended(TendyId.spelled("t-b")), b.listings.endedNamed("b"), b.listings.archived()]).toEqual([
@@ -237,7 +327,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a Tendy restored there leaves the archive part and is live again, and is no longer ended", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...ROOTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const before = b.listings.ended(TendyId.spelled("t-a"))
@@ -250,12 +340,12 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("an archived line that carries a role or a parent is not read, and the last listing read is kept", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...ROOTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const carried: readonly Readonly<Record<string, Json>>[] = [{ role: "fixer" }, { parent: "t-home" }]
     for (const field of carried) {
-      b.far.listed = { live: [], archived: [{ ...archivedOne("t-b"), ...field } as unknown as FarArchived], settings: [], ...NOTHING_KEPT }
+      b.far.listed = { live: [], archived: [{ ...archivedOne("t-b"), ...field } as unknown as FarArchived], settings: [], ...NOTHING_KEPT, ...ROOTED }
       b.far.moved.touch()
       await settle()
     }
@@ -266,7 +356,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   test("a listing carries what each garden there reads for each setting and where it came from, and a garden none lists reads as nothing listed", async () => {
     const b = await bench()
     const values = [{ garden: TendyId.spelled("t-far-root"), values: [{ id: SettingId.spelled("gate.safety"), value: "yolo", from: { kind: "chosen", at: TendyId.spelled("t-far-root") } }] }, { garden: TendyId.spelled("t-a"), values: [{ id: SettingId.spelled("post.colour"), value: "grey", from: { kind: "default" } }] }] as const
-    b.far.listed = { live: [tendy("t-a")], archived: [], settings: values, ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-a")], archived: [], settings: values, ...NOTHING_KEPT, ...ROOTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -278,8 +368,8 @@ describe("Home keeps the last listing of each linked machine", () => {
     const other = "another" as MachineId
     const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: TendyId.spelled("t-a") } }]
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
-      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-b", other)], archived: [], settings: [{ garden: "t-a", values: safety("yolo") }], ...NOTHING_KEPT } as unknown as Json],
-      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [{ garden: "t-a", values: safety("reviewing") }], ...NOTHING_KEPT } as unknown as Json],
+      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-b", other)], archived: [], settings: [{ garden: "t-a", values: safety("yolo") }], ...NOTHING_KEPT, ...ROOTED } as unknown as Json],
+      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [{ garden: "t-a", values: safety("reviewing") }], ...NOTHING_KEPT, ...ROOTED } as unknown as Json],
     ]))
     const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => undefined, stopping: b.stopping.signal })
     b.life.abort()
@@ -291,8 +381,8 @@ describe("Home keeps the last listing of each linked machine", () => {
     const other = "another" as MachineId
     const safety = (garden: string, value: string) => ({ garden, values: [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "default" } }] })
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
-      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-a", other)], archived: [], settings: [safety("t-a", "yolo"), safety("t-root", "yolo"), safety("t-other-root", "yolo")], ...NOTHING_KEPT } as unknown as Json],
-      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [safety("t-a", "reviewing"), safety("t-root", "reviewing")], ...NOTHING_KEPT } as unknown as Json],
+      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-a", other)], archived: [], settings: [safety("t-a", "yolo"), safety("t-root", "yolo"), safety("t-other-root", "yolo")], ...NOTHING_KEPT, ...ROOTED } as unknown as Json],
+      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [safety("t-a", "reviewing"), safety("t-root", "reviewing")], ...NOTHING_KEPT, ...ROOTED } as unknown as Json],
     ]))
     const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => undefined, stopping: b.stopping.signal })
     b.life.abort()
@@ -329,7 +419,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("the archive part is kept across a reopened state document: an ended Tendy still reads ended", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...ROOTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -359,7 +449,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a listing carries the asks, drawn regions, pages and threads of the Tendies it lists, kept whole, and says which machine keeps an ask or a thread", async () => {
     const b = await bench()
-    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")] }
+    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], ...ROOTED }
     b.far.listed = listed
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -389,7 +479,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("asks, drawn regions, pages and threads are kept through a reopen, read from the state document alone with the link gone", async () => {
     const b = await bench()
-    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")] }
+    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], ...ROOTED }
     b.far.listed = listed
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -413,7 +503,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("archived lines are newest ended first", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-old", new Date(FAKE_START + 1_000).toISOString()), archivedOne("t-new", new Date(FAKE_START + 9_000).toISOString())], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [], archived: [archivedOne("t-old", new Date(FAKE_START + 1_000).toISOString()), archivedOne("t-new", new Date(FAKE_START + 9_000).toISOString())], settings: [], ...NOTHING_KEPT, ...ROOTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     expect(archivedIds(b.listings)).toEqual(["devbox:t-new", "devbox:t-old"])
@@ -422,7 +512,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("the last listing outlives the link and a restart of Home, and is forgotten once its machine is no longer linked", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-a")], archived: [archivedOne("t-z")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-a")], archived: [archivedOne("t-z")], settings: [], ...NOTHING_KEPT, ...ROOTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -436,6 +526,8 @@ describe("Home keeps the last listing of each linked machine", () => {
   })
 })
 
+const HOME_ROOT = rootOf("t-home-root", home)
+
 const HOME_VALUES = [{ id: SettingId.spelled("post.colour"), value: "blue", from: { kind: "chosen", at: TendyId.spelled("t-home-root") } }] as const
 
 describe("a linked daemon keeps the last listing of Home", () => {
@@ -446,7 +538,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
     const life = new AbortController()
     const asked: Hand[] = []
     const moved = pulse()
-    const atHome: { listed: FarListing } = { listed: { ...liveOnly([tendy("t-lead", home)]), settings: [{ garden: TendyId.spelled("t-home-root"), values: HOME_VALUES }] } }
+    const atHome: { listed: FarListing } = { listed: { ...liveOnly([tendy("t-lead", home)]), root: HOME_ROOT, settings: [{ garden: TendyId.spelled("t-home-root"), values: HOME_VALUES }] } }
     const up = farLink(pipe.serve(devbox), home, credential, servingNothing(home), { clock, ids: seqIds() }, report, life.signal)
     linkServing(devbox, pipe, credential, {
       call: async (by, procedure) => {
@@ -466,7 +558,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
     b.listings.follow(home, b.up.link, b.life.signal)
     await settle()
     const first = ids(b.listings)
-    b.atHome.listed = liveOnly([tendy("t-lead", home), tendy("t-keeper", home), tendy("t-not-home")])
+    b.atHome.listed = { ...liveOnly([tendy("t-lead", home), tendy("t-keeper", home), tendy("t-not-home")]), root: HOME_ROOT }
     b.moved.touch()
     await settle()
     b.life.abort()
@@ -480,6 +572,6 @@ describe("a linked daemon keeps the last listing of Home", () => {
     b.life.abort()
     await settle()
     const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
-    expect([b.up.link.state().kind === "connected", ids(again), again.settings(TendyId.spelled("t-home-root"))]).toEqual([false, ["t-lead"], HOME_VALUES])
+    expect([b.up.link.state().kind === "connected", ids(again), again.roots(), again.settings(TendyId.spelled("t-home-root"))]).toEqual([false, ["t-lead"], [HOME_ROOT], HOME_VALUES])
   })
 })

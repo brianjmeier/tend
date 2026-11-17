@@ -14,9 +14,12 @@ export const READ_AGAIN_MS = 5_000
 
 export type FarTendy = Tendy & { readonly result: TendyResult | null }
 
+export type FarRoot = Omit<FarTendy, "board">
+
 export type FarArchived = Omit<ArchivedLine, "role" | "parent">
 
 export type FarListing = {
+  readonly root: FarRoot
   readonly live: readonly FarTendy[]
   readonly archived: readonly FarArchived[]
   readonly settings: readonly GardenValues[]
@@ -34,6 +37,7 @@ export type FarEnded = { readonly machine: MachineId; readonly name: string }
 
 export type Listed = {
   tendies(): readonly FarTendy[]
+  roots(): readonly FarRoot[]
   archived(): readonly FarArchivedOn[]
   ended(tendy: TendyId): FarEnded | null
   endedNamed(ref: string): boolean
@@ -60,7 +64,7 @@ export type ListingsOptions = {
 
 type Kept = FarListing & { readonly machine: string }
 
-export const farTendy = struct<FarTendy>({
+const lineFields = {
   id: TendyId,
   name: text,
   role: RoleId,
@@ -73,8 +77,11 @@ export const farTendy = struct<FarTendy>({
   line: text,
   startedAt: at,
   activeAt: at,
-  board: { decode: decodeGardenBoard } as Decoder<GardenBoard>,
-})
+}
+
+export const farTendy = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard> })
+
+const farRoot = struct<FarRoot>(lineFields)
 
 export const farArchived = struct<FarArchived>({
   id: TendyId,
@@ -92,7 +99,7 @@ const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
 
 const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 
-const listingFields = { live: list(farTendy), archived: list(farArchived), settings: list(gardenValues), asks: list(ask), drawn: list(drawn), pages: list(drawnPage), threads: list(thread) }
+const listingFields = { root: farRoot, live: list(farTendy), archived: list(farArchived), settings: list(gardenValues), asks: list(ask), drawn: list(drawn), pages: list(drawnPage), threads: list(thread) }
 
 export const farListing = struct<FarListing>(listingFields)
 
@@ -110,6 +117,12 @@ export const listingOf = (listing: FarListing): FarListing => {
 }
 
 const listedBy = (machine: MachineId, listing: FarListing): FarListing => listingOf({ ...listing, live: listing.live.filter((one) => one.machine === machine) })
+
+const rootRefusal = (machine: MachineId, root: FarRoot): string | null => {
+  if (root.machine !== machine) return `it names ${root.machine}, and a machine lists its own root`
+  if (root.parent !== null) return `it stands under ${root.parent}, and a root stands under nothing`
+  return null
+}
 
 const LISTED = ["machines", "listed"]
 
@@ -146,6 +159,11 @@ export const listings = (options: ListingsOptions): Listings => {
     const read = decodeWith(farListing, forwarded.value)
     if (read.kind === "refused") {
       report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))
+      return false
+    }
+    const unkept = rootRefusal(machine, read.value.root)
+    if (unkept !== null) {
+      report(`${machine} listed a root this daemon does not keep`, new Error(unkept))
       return false
     }
     await keep(machine, listedBy(machine, read.value))
@@ -219,6 +237,7 @@ export const listings = (options: ListingsOptions): Listings => {
 
   return {
     tendies: () => all().flatMap((listing) => listing.live),
+    roots: () => all().map((listing) => listing.root),
     asks: () => all().flatMap((listing) => listing.asks),
     drawn: () => all().flatMap((listing) => listing.drawn),
     pages: () => all().flatMap((listing) => listing.pages),
@@ -231,7 +250,7 @@ export const listings = (options: ListingsOptions): Listings => {
     },
     endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
     settings: (garden) => {
-      const hosting = all().filter((one) => one.live.some((tendy) => tendy.id === garden))
+      const hosting = all().filter((one) => one.root.id === garden || one.live.some((tendy) => tendy.id === garden))
       const speaking = hosting.length > 0 ? hosting : all().filter((one) => one.settings.some((listed) => listed.garden === garden))
       return speaking.length === 1 ? speaking[0]!.settings.find((one) => one.garden === garden)?.values ?? null : null
     },
