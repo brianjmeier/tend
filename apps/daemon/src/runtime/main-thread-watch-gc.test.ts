@@ -96,9 +96,16 @@ test("a minute whose CPU read fails leaves out the busy line, keeps beating, and
   expect(warnings).toEqual([UNREADABLE_CPU, "[tend] the main thread was busy 100% of the last 60 s; no named call held it. No call ran; no frame was sampled."])
 })
 
-test("a heap reader that throws answers null instead", () => {
-  expect(heapBytesOf(() => { throw new Error("Failed to get memory usage") })()).toBeNull()
-  expect(heapBytesOf(() => 42)()).toBe(42)
+test("a block during which the process's used heap dropped by 300 MB names what garbage collection freed", () => {
+  const { clock, fire, hold } = fakeClock()
+  let heapUsed = 900 * MB
+  const warnings: string[] = []
+  const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), sampler: NOT_SAMPLED, heapBytes: heapBytesOf({ memoryUsage: () => ({ heapUsed }) }), nextTurn: async () => {}, cpuMs: () => 0 })
+  fire(250)
+  watch.holding("a handoff file parse", () => { hold(94); heapUsed = 600 * MB })
+  fire(1_237)
+  watch.stop()
+  expect(warnings).toEqual(["[tend] the main thread was blocked for 1081 ms while a handoff file parse (94 ms) ran; no frame was sampled; garbage collection freed 300 MB meanwhile."])
 })
 
 test("a CPU reading that throws answers null instead", () => {
