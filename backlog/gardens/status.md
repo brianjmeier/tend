@@ -714,6 +714,11 @@ Not built yet, from both sets of decisions:
 - The third slice of step two is cut in two: what a machine keeps
   for its Tendies is shown by the other first, then the flip. So the
   app never loses a board or an ask between the two.
+- After the flip Home shows a Tendy on the second machine with the
+  role and garden that machine lists, no longer by Home's own note:
+  the Tendy changes its own role there, and its own machine judges
+  it. Home's note still decides whether a listed Tendy is one Home
+  placed.
 - What a tool publishes stays the machine's own for now: two machines
   publish under the same names, and joining them is not designed.
 - Step two of the one interface is cut in four slices, with settings

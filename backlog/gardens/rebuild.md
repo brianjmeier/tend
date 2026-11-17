@@ -618,8 +618,13 @@ pages, threads) is the shape a peer reads.
     asks and threads. The kept-at-Home list empties. The calls a
     linked daemon sends up for its Tendies' tools and gate go, with
     the count of what the person said, `turns.stop` and the two
-    worktree calls. `tendies.told` becomes a procedure of the table,
-    forwarded like the rest.
+    worktree calls. `tendies.told` is served by both daemons, about
+    a Tendy the daemon hosts and never its root; it is called in
+    Tend's hand, which no socket procedure runs in, so it enters the
+    table with mail in 2.4. Home reads a live Tendy on a linked
+    machine as that machine lists it, role and parent included,
+    since a Tendy there now changes its own role; Home's note still
+    says whether Home placed it and what an archived one was.
   What a map of the code showed for 2.3b: tool memory splits per
   daemon (the `pr` tool's claims, the pulls cache, filed tickets);
   each daemon reads its own secrets, and the app cannot give one to
