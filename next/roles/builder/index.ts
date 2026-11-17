@@ -4,6 +4,8 @@ import { APPROVED, READY_FOR_REVIEW, REVIEW_APPROVED } from "../reviewer/outcome
 
 const PULL_REQUESTS = `Your work ends when the pull request is open as a draft and your checks have run. What the pull request owes after that is not yours, unless the person asks you in words. Say so by leaving your result with \`tendy.leaveResult\`: the outcome \`${READY_FOR_REVIEW}\`, and in its words the pull request's link, its head commit and what the change does.
 
+Open it with \`pr.open\`, once \`push.push\` has pushed your branch.
+
 So, unless the person asks in words, never:
 
 1. watch CI, sleep and check again, or set a timer on a pull request;
@@ -162,6 +164,7 @@ export default defineRole({
   tools: [
     "push.push",
     "push.squash",
+    "pr.open",
     "pr.find",
     "pr.view",
     "pr.diff",

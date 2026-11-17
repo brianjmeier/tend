@@ -7,7 +7,9 @@ import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/inde
 import { RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
+import githubTool from "../../tools/github/index"
 import messagesTool from "../../tools/messages/index"
+import prTool from "../../tools/pr/index"
 import tendyTool from "../../tools/tendy/index"
 import { defineRole, type Tend } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
@@ -102,6 +104,20 @@ test("its delegating skill says what each place is for, and writes no flow into 
     expect(words).toContain("Say where it starts. `inside` starts it in your own garden, for work it does for you alone. `beside` starts it next to you, in the garden you stand in, as a peer on the same project.")
     const lower = words.toLowerCase()
     expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
+  })
+
+  test("it picks pr.open, and its pull-requests skill says to open it with pr.open once push.push has pushed the branch; a Fixer and a Reviewer calling it are refused as a call their role does not pick", async () => {
+    const said = (builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? "").split("\n\n")
+    const g = garden({ tools: [githubTool, prTool], roles: [builder, fixer, reviewer] })
+    const input = { owner: "o", repo: "r", head: "robin/kettle", base: "main", title: "Sing", body: "" }
+    const answers = await Promise.all(["builder", "fixer", "reviewer"].map((role) => g.wear(role).call("pr.open", input)))
+    const first = said.findIndex((paragraph) => paragraph.startsWith("Your work ends when the pull request is open as a draft"))
+    expect([builder.tools.includes(callOf("pr.open")), said[first + 1]]).toEqual([true, "Open it with `pr.open`, once `push.push` has pushed your branch."])
+    expect(answers.map((one) => (one.kind === "refused" ? [one.refusal.kind.kind, one.refusal.why] : one.kind))).toEqual([
+      ["invalid", "github.token is not given yet: set the GitHub token in settings"],
+      ["denied", "fixer does not pick pr.open"],
+      ["denied", "reviewer does not pick pr.open"],
+    ])
   })
 
   test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {
