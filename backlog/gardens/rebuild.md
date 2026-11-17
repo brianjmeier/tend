@@ -817,22 +817,48 @@ pages, threads) is the shape a peer reads.
     that answered `waits` over the link is not believed (`readOf`).
     What it showed: a comment or an answer to an ask that waits is
     shown on the app's "refused, try again" line, the only surface
-    it has for "not sent yet"; (c) gives it one. Leaned, to settle
-    in each brief:
+    it has for "not sent yet"; (c) gives it one.
+    **(b) landed 17 November.** As built: fifteen entries say kept
+    (`KEPT_NAMES`): `tendies.say`, `end`, `takeRole`, `rename`,
+    `adopt`, `pin`, `unpin`, `settings.write`, `boards.propose`,
+    `boards.drop`, `asks.answer`, `comments.send`, `reply`,
+    `resolve`, `mail.deliver`. `tendies.keepName`, `dropName`,
+    `boards.discard` and `boards.lock` say refused: their input
+    names nothing of what they judge, so asked again later they
+    would land on a name or proposals the person never saw. Every
+    kept one opens at the app's door, `tendies.end` also at the
+    runtime's and `mail.deliver` only there, so the hand names the
+    door and the list keeps the hand. `Waiting` in
+    `machines/waiting.ts` holds `about` (the `Address` of its input)
+    and `refused`; `Data.waiting` is that without the input
+    (`WaitingCall`). One rule in `settled`: refused late in the
+    person's hand it stays on the list marked with why, is not asked
+    again and holds nothing; in a Tendy's hand it is told as mail
+    from Tend under the key `refused-<id>`; in Tend's it is
+    reported. `Tellers` and mail's `untold` are gone. `waiting.drop`
+    addresses the daemon at the app's door; a drop of the call being
+    asked aborts that ask, the link cancels it at the other end and
+    the drain goes on. `keep` answers `full` at 256 per machine and
+    the router refuses in words.
+    What it showed: the daemon that receives remembers every
+    forwarded call of the fifteen, so its 256 per sending machine
+    turn over faster; `refusedAs("boards.drawn", …)` reads a machine
+    refusal as an answer (a read, pinned in the route test, not
+    fixed); an entry about an ask or a thread does not name its
+    Tendy, the app joins through `asks` and `threads`. Leaned, to
+    settle in each brief:
     - What says "it waits" is the envelope, not each answer: a third
       outcome beside read and refused, since only an `Answer` can
       say queued and `Stopping`, `Proposed`, `BoardChanged`,
       `Answered` and `Done` cannot. Thirteen places in the app
       handle an outcome today, with four copies of one helper; they
       become one.
-    - Kept: `tendies.say`, `end`, `takeRole`, `rename`, `keepName`,
-      `dropName`, `adopt`, `pin`, `unpin`, `settings.write`,
-      `boards.propose`, `drop`, `discard`, `lock`, `asks.answer`,
-      `comments.send`, `reply`, `resolve`. Not kept, refused in
-      words: `tendies.stop` and `resume` (they act on the turn that
-      runs now), `tendies.startOver` (it would wipe a conversation
-      that carried on), and `tendies.start`, `restore`, `forget`
-      until step 5 moves them off their `…FromHome` calls.
+    - Kept: as built, above. Not kept, refused in words:
+      `tendies.stop` and `resume` (they act on the turn that runs
+      now), `tendies.startOver` (it would wipe a conversation that
+      carried on), the four that judge what is proposed then, and
+      `tendies.start`, `restore`, `forget` until step 5 moves them
+      off their `…FromHome` calls.
     - The app's data lists what waits on this daemon, each with what
       it is, for which machine and since when; one procedure drops
       one. A change refused when it lands late stays in that list,
