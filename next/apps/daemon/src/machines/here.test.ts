@@ -100,7 +100,7 @@ describe("a linked daemon's handle on Home", () => {
     const life = new AbortController()
     const clock = manualClock(FAKE_START)
     const credential = mintLinkCredential({ random: seededRandom(8n) })
-    const up = link("local" as MachineId, fakePipe(), credential, { clock, ids: seqIds() }, () => {}, life.signal)
+    const up = link("local" as MachineId, fakePipe(), credential, { clock }, () => {}, life.signal)
     const followed: (readonly [MachineId, Link])[] = []
     let upward: Link | null = null
     const machines = machinesHere(linked(), { world: { clock, ids: seqIds(), random: seededRandom(3n) }, report: () => {}, life: life.signal, listings: { follow: (machine, over) => { followed.push([machine, over]) }, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => upward, build: BuildId.spelled("devbox-1"), log: () => {} })

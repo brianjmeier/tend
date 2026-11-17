@@ -1,7 +1,7 @@
 import { ask, at, decodeGardenBoard, decodeWith, flag, from, hand, json, list, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
-import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
+import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -57,6 +57,7 @@ export type Listings = Listed & {
 export type ListingsOptions = {
   readonly writer: Writer
   readonly clock: Timers
+  readonly ids: Ids
   readonly report: Report
   readonly touched: () => void
   readonly stopping: AbortSignal
@@ -133,7 +134,7 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
 const HOME_READS: Hand = { kind: "tend" }
 
 export const listings = (options: ListingsOptions): Listings => {
-  const { writer, clock, report, touched, stopping } = options
+  const { writer, clock, ids, report, touched, stopping } = options
   const held = new Map<MachineId, FarListing>()
 
   const doc = writer.doc()
@@ -154,7 +155,7 @@ export const listings = (options: ListingsOptions): Listings => {
   }
 
   const readOnce = async (machine: MachineId, link: Link, signal: AbortSignal): Promise<boolean> => {
-    const forwarded = await link.request(HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
+    const forwarded = await link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
     const read = decodeWith(farListing, forwarded.value)
     if (read.kind === "refused") {

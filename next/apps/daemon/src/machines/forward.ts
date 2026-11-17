@@ -17,7 +17,7 @@ import {
   type TendyStart,
 } from "../../../../packages/protocol/src/index"
 import { refusal, refused, valueOf } from "../../../../packages/tend/src/answers"
-import type { Clock, MachineId } from "../../../../packages/world/src/index"
+import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Place as GardenPlace } from "../boards/index"
 import type { Link } from "../link/index"
 import { place, type Place } from "../tendies/place"
@@ -74,6 +74,7 @@ export type RouterOptions = {
   readonly linked: () => readonly string[]
   readonly prepare: (start: TendyStart) => Prepared
   readonly clock: Pick<Clock, "now">
+  readonly ids: Ids
   readonly placed: Placed
   readonly own: (tendy: TendyId) => string | null
   readonly garden: (tendy: TendyId) => GardenPlace
@@ -113,11 +114,11 @@ const notedOf = (name: ProcedureName, input: unknown): Noted | null => {
 const isDone = (read: Read<unknown>): boolean => read.kind === "read" && (read.answer as Answer).kind === "done"
 
 export const byHost = (options: RouterOptions): Router => {
-  const { machine, host, link, linked, prepare, clock, placed, own, garden, endedAway, report } = options
+  const { machine, host, link, linked, prepare, clock, ids, placed, own, garden, endedAway, report } = options
   const starting = new Map<MachineId, number>()
   const letGo = new Set<TendyId>()
 
-  const forwarded = <A>(to: MachineId, name: string, input: Json, by: Hand, signal: AbortSignal, decoder: Decoder<A>): Promise<Sent<A>> => sendOver(link(to), to, name, input, by, signal, decoder, clock)
+  const forwarded = <A>(to: MachineId, name: string, input: Json, by: Hand, signal: AbortSignal, decoder: Decoder<A>): Promise<Sent<A>> => sendOver(link(to), to, ids.mint(), name, input, by, signal, decoder, clock)
 
   const nameOf = (tendy: TendyId): string => {
     const grown = garden(tendy)

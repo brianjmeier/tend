@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { fakePipe } from "../../../../packages/pipe/src/fake"
-import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
+import { FAKE_START, fakeWorld, manualClock, seededRandom } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { farLink, mintLinkCredential, serveLink, servingNothing, type Served } from "../link/index"
+import { appliedOn } from "./applied"
 import { farServed } from "./far"
 import { linksServing } from "./index"
 
@@ -23,7 +24,7 @@ const settle = async (): Promise<void> => {
 }
 
 const echoing: Served = {
-  call: async (_by, _procedure, input) => ({ kind: "answered", value: input }),
+  call: async (_id, _by, _procedure, input) => ({ kind: "answered", value: input }),
   frames: async function* () {},
 }
 
@@ -32,7 +33,7 @@ const bench = () => {
   const pipe = fakePipe()
   const credential = mintLinkCredential({ random: seededRandom(5n) })
   const life = new AbortController()
-  const links = linksServing(credential, servingNothing(home), { clock, ids: seqIds() }, report, life.signal)
+  const links = linksServing(credential, servingNothing(home), { clock }, report, life.signal)
   const serve = (machine: MachineId): void => { void serveLink(pipe.serve(machine), home, credential, echoing, { clock }, report, life.signal) }
   return { clock, pipe, links, life, serve }
 }
@@ -46,7 +47,7 @@ describe("the links this daemon holds, one per machine", () => {
     expect(added.state().kind).toBe("connected")
     expect(links.get(devbox)).toBe(added)
     expect(links.linked()).toEqual([devbox])
-    expect(await added.request({ kind: "person" }, "echo", "hello", null)).toEqual({ kind: "answered", value: "hello" })
+    expect(await added.request("r-1", { kind: "person" }, "echo", "hello", null)).toEqual({ kind: "answered", value: "hello" })
     life.abort()
   })
 
@@ -70,7 +71,7 @@ describe("the links this daemon holds, one per machine", () => {
     links.remove(devbox)
     expect(links.get(devbox)).toBeNull()
     expect(links.linked()).toEqual([vm])
-    expect(await gone.request({ kind: "person" }, "echo", "late", null)).toEqual({ kind: "fault", fault: { machine: devbox, procedure: "echo", reason: "the link to devbox was stopped", waitMs: null } })
+    expect(await gone.request("r-gone", { kind: "person" }, "echo", "late", null)).toEqual({ kind: "fault", fault: { machine: devbox, procedure: "echo", reason: "the link to devbox was stopped", waitMs: null } })
     clock.advance(60_000)
     await settle()
     expect(pipe.opened(devbox)).toEqual(["control"])
@@ -92,14 +93,14 @@ describe("what Home serves to the machines it links", () => {
     const pipe = fakePipe()
     const credential = mintLinkCredential({ random: seededRandom(6n) })
     const life = new AbortController()
-    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by }) }, [], async function* () {}, () => []), { clock, ids: seqIds() }, report, life.signal)
-    const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).link
-    const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).link
+    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by }) }, [], async function* () {}, () => [], appliedOn({ files: fakeWorld(FAKE_START).files, under: "/tend/applied", report })), { clock }, report, life.signal)
+    const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock }, report, life.signal).link
+    const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock }, report, life.signal).link
     links.add(devbox, pipe)
     links.add(vm, pipe)
     await settle()
-    expect(await fromDevbox.request({ kind: "tend" }, "machines.who", null, null)).toEqual({ kind: "answered", value: { kind: "tend" } })
-    expect(await fromVm.request({ kind: "person" }, "machines.who", { machine: devbox }, null)).toEqual({ kind: "answered", value: { kind: "person" } })
+    expect(await fromDevbox.request("r-2", { kind: "tend" }, "machines.who", null, null)).toEqual({ kind: "answered", value: { kind: "tend" } })
+    expect(await fromVm.request("r-3", { kind: "person" }, "machines.who", { machine: devbox }, null)).toEqual({ kind: "answered", value: { kind: "person" } })
     life.abort()
   })
 })

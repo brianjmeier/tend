@@ -29,7 +29,7 @@ const OK: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), 
 const HOME_BUILD = BuildId.spelled("home-1")
 
 const answering = (build: () => string): Served => ({
-  call: async (_by, procedure, input) => ({ kind: "answered", value: procedure === FAR_BUILD ? build() : input }),
+  call: async (_id, _by, procedure, input) => ({ kind: "answered", value: procedure === FAR_BUILD ? build() : input }),
   frames: async function* () {},
 })
 
@@ -135,7 +135,7 @@ describe("linking follows Home's machines.linked", () => {
     await pass(clock, 2_000)
     expect(reached).toEqual(["tend-devbox", "tend-devbox-2"])
     expect(machines.link(devbox)).not.toBe(before)
-    expect(await before?.request({ kind: "person" }, "echo", null, null)).toEqual({ kind: "fault", fault: { machine: devbox, procedure: "echo", reason: "the link to devbox was stopped", waitMs: null } })
+    expect(await before?.request("r-before", { kind: "person" }, "echo", null, null)).toEqual({ kind: "fault", fault: { machine: devbox, procedure: "echo", reason: "the link to devbox was stopped", waitMs: null } })
     expect(host("tend-devbox-2").scripts).toHaveLength(1)
     expect(machines.link(devbox)?.state().kind).toBe("connected")
     life.abort()

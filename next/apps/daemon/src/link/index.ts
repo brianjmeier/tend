@@ -23,14 +23,14 @@ export type Link = {
   watch(heard: (state: LinkState) => void, signal: AbortSignal): void
   away(heard: (away: Away) => void, signal: AbortSignal): void
   redial(): void
-  request(by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded>
+  request(id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded>
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
 }
 
 export type Answer = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }
 
 export type Served = {
-  call(by: Hand, procedure: string, input: Json, signal: AbortSignal, from: MachineId): Promise<Answer>
+  call(id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal, from: MachineId): Promise<Answer>
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
 }
 
@@ -103,14 +103,14 @@ const HANDS = "a call states the person's hand, a Tendy's or Tend's"
 const unstatedWhy = (by: Json, procedure: string, why: string): string =>
   by === null ? `${procedure} came over the link in no hand: ${HANDS}` : `${procedure} came over the link in a hand that does not read (${why}): ${HANDS}`
 
-const heardIn = (served: Served, call: { readonly procedure: string; readonly input: Json; readonly by: Json }, signal: AbortSignal, from: MachineId): Promise<Answer> => {
+const heardIn = (served: Served, call: { readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }, signal: AbortSignal, from: MachineId): Promise<Answer> => {
   const read = decodeWith(hand, call.by)
   if (read.kind === "refused") return Promise.resolve({ kind: "failed", why: unstatedWhy(call.by, call.procedure, read.why) })
-  return served.call(read.value, call.procedure, call.input, signal, from)
+  return served.call(call.id, read.value, call.procedure, call.input, signal, from)
 }
 
 export const servingNothing = (machine: MachineId): Served => ({
-  call: async (_by, procedure) => ({ kind: "failed", why: `Home serves no ${procedure} over its link to ${machine}: it serves nothing` }),
+  call: async (_id, _by, procedure) => ({ kind: "failed", why: `Home serves no ${procedure} over its link to ${machine}: it serves nothing` }),
   frames: async function* () {},
 })
 
@@ -245,11 +245,11 @@ const isCall = (id: string) => (message: FromFar | null): message is FarCall => 
 
 type Wire = { readonly channel: Channel; readonly reader: ReadableStreamDefaultReader<Uint8Array>; readonly said: Lines; readonly ended: AbortController; spoke: boolean }
 
-export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Link =>
+export const link = (machine: MachineId, pipe: Pipe, credential: LinkCredential, world: Pick<World, "clock">, report: Report, life: AbortSignal): Link =>
   linkServing(machine, pipe, credential, servingNothing(machine), world, report, life)
 
-export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCredential, served: Served, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): Link => {
-  const { clock, ids } = world
+export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCredential, served: Served, world: Pick<World, "clock">, report: Report, life: AbortSignal): Link => {
+  const { clock } = world
   const proof = encoder.encode(`${credential.line()}\n`)
   const stoppedWhy = `the link to ${machine} was stopped`
   const watchers = new Set<(state: LinkState) => void>()
@@ -559,12 +559,11 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     return answer ?? dropped()
   }
 
-  const request = (by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> => {
+  const request = (id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
     if (life.aborted) return Promise.resolve(fault(procedure, stoppedWhy, null))
     if (current.kind === "signed-out") return Promise.resolve(fault(procedure, current.why, null))
     if (current.kind === "down") return Promise.resolve(fault(procedure, current.why, retryAt === null ? null : Math.max(0, retryAt - clock.now())))
-    const id = ids.mint()
     const line = encoded({ kind: "call", id, procedure, input, by })
     if (line.length >= BULK_AT) return overBulk(procedure, id, line, signal)
     return new Promise<Forwarded>((resolve, reject) => {
@@ -670,8 +669,6 @@ type Running =
 
 type Upward = { readonly procedure: string; readonly line: Uint8Array; readonly large: boolean; readonly settle: (answer: Forwarded) => void }
 
-type Answering = { readonly served: Promise<void>; readonly link: Omit<Link, "request">; request(id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> }
-
 const nextTryAfter = (lostAt: number, now: number): number => {
   let at = lostAt
   let tries = 0
@@ -682,7 +679,7 @@ const nextTryAfter = (lostAt: number, now: number): number => {
   return at
 }
 
-const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, clock: World["clock"], report: Report, life: AbortSignal): Answering => {
+const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, clock: World["clock"], report: Report, life: AbortSignal): FarLink => {
   const calls = new Map<string, Running>()
   const done: string[] = []
   const lanes = new Set<Promise<void>>()
@@ -948,7 +945,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     life.removeEventListener("abort", stopAll)
   }
 
-  const link: Omit<Link, "request"> = {
+  const link: Link = {
     state,
     watch: (heard, signal) => {
       watchers.add(heard)
@@ -956,19 +953,15 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     },
     away: () => undefined,
     redial: () => undefined,
+    request,
     frames,
   }
 
-  return { served: serving(), link, request }
+  return { served: serving(), link }
 }
 
 export const serveLink = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock">, report: Report, life: AbortSignal): Promise<void> =>
   answering(ends, from, credential, served, world.clock, report, life).served
 
-export const farLink = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): FarLink => {
-  const answered = answering(ends, from, credential, served, world.clock, report, life)
-  return {
-    served: answered.served,
-    link: { ...answered.link, request: (by, procedure, input, signal) => answered.request(world.ids.mint(), by, procedure, input, signal) },
-  }
-}
+export const farLink = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock">, report: Report, life: AbortSignal): FarLink =>
+  answering(ends, from, credential, served, world.clock, report, life)

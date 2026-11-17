@@ -81,7 +81,7 @@ export const linking = (options: LinkingOptions): Linking => {
     let was: LinkState = added.state()
     let connection = 0
     const hear = async (heard: number): Promise<void> => {
-      const asked = await added.request(TEND, FAR_BUILD, {}, signal)
+      const asked = await added.request(world.ids.mint(), TEND, FAR_BUILD, {}, signal)
       if (heard !== connection || signal.aborted) return
       const read = asked.kind === "fault" ? ({ kind: "refused", why: asked.fault.reason } as const) : decodeWith(BuildId, asked.value)
       if (read.kind === "refused") {

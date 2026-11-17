@@ -37,7 +37,7 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
 }
 
 const answering: Served = {
-  call: async (_by, _procedure, input) => ({ kind: "answered", value: input }),
+  call: async (_id, _by, _procedure, input) => ({ kind: "answered", value: input }),
   frames: async function* () {},
 }
 
@@ -93,7 +93,7 @@ const machine = (serves: () => boolean): Machine => {
     }
     return ran(0, "")
   })
-  const near = link(devbox, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
+  const near = link(devbox, pipe, credential, { clock }, report, life.signal)
   const keeping = new AbortController()
   void keepStarted(devbox, near, (signal) => startFar(pipe, devbox, FAR, credential, clock, signal), clock, report, AbortSignal.any([life.signal, keeping.signal]))
   return {
