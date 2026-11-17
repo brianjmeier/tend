@@ -1282,7 +1282,7 @@ const farStandIn = (): Reached => {
   pipe.shell(DEVBOX, (script) => {
     const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
     if (handed === null) return DONE_OUTPUT
-    const linked = farLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? { root: { id: "t-devbox-root", name: "home", role: "gardener", parent: null, machine: "devbox", helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" }, live: [], archived: [], settings: [], asks: [], drawn: [], pages: [], threads: [] } : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
+    const linked = farLink(pipe.serve(DEVBOX), "local" as MachineId, handed, { call: async (_id, _by, procedure) => ({ kind: "answered", value: procedure === FAR_LISTED ? { root: { id: "t-devbox-root", name: "home", role: "gardener", parent: null, machine: "devbox", helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" }, live: [], archived: [], settings: [], asks: [], drawn: [], pages: [], threads: [] } : procedure }), frames: async function* () {} }, realWorld(), () => {}, life.signal)
     up = linked.link
     void linked.served.catch(() => undefined)
     return DONE_OUTPUT
@@ -1379,8 +1379,8 @@ describe("the composed daemon and the machines Home links", () => {
     const press = await rpc(daemon, "machines.press", daemon.app, { machine: "devbox", verb: "reconnect" })
     const life = new AbortController()
     const near = link(DEVBOX, socketPipe(`${under}/link.sock`), credential, realWorld(), () => {}, life.signal)
-    const collected = await near.request({ kind: "tend" }, "mail.collect", { done: [] }, null)
-    const unknown = await near.request({ kind: "tend" }, "tendies.start", {}, null)
+    const collected = await near.request("r-1", { kind: "tend" }, "mail.collect", { done: [] }, null)
+    const unknown = await near.request("r-2", { kind: "tend" }, "tendies.start", {}, null)
     life.abort()
     await daemon.stop()
     expect([roster.map((one) => one.machine), links.body, whyOfBody(press.body)]).toEqual([["devbox"], [], "devbox is not pressed here: links run from Home, and this daemon is devbox's"])
@@ -1417,7 +1417,9 @@ type Pair = {
 type Severable = Pair & {
   cut(): Promise<void>
   mend(): void
+  stall(): void
   restartHome(): Promise<Daemon>
+  restartFar(): Promise<Daemon>
 }
 
 const linkedPair = (safety: Safety): Promise<Severable> => linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO, safety)
@@ -1429,13 +1431,16 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   let handedLast: string | null = null
   let farDaemon: Daemon | null = null
   let severed = false
+  let stalled = false
   const lanes = new Set<Channel>()
+  const heardUnlessStalled = (channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled) onward.enqueue(bytes) } })) })
   const pipe: Pipe = {
     open: async (machine, lane, signal) => {
       if (severed) return { kind: "unreachable" }
       const opened = await socketPipe(`${farUnder}/link.sock`).open(machine, lane, signal)
-      if (opened.kind === "opened") lanes.add(opened.channel)
-      return opened
+      if (opened.kind !== "opened") return opened
+      lanes.add(opened.channel)
+      return { kind: "opened", channel: heardUnlessStalled(opened.channel) }
     },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -1477,11 +1482,22 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     },
     mend: () => {
       severed = false
+      stalled = false
+    },
+    stall: () => {
+      stalled = true
     },
     restartHome: async () => {
       await home.stop()
       home = await daemonOf(await composedWith(code, build, repoOf, told, homeUnder, reports), homeUnder)
       return home
+    },
+    restartFar: async () => {
+      const handed = handedLinkCredential(handedLast ?? "")
+      if (handed === null) throw new Error("devbox was never handed a credential")
+      await farDaemon?.stop()
+      farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports), farUnder)
+      return farDaemon
     },
   }
 }
@@ -2414,10 +2430,10 @@ describe("the runtime asks through the table, in the hand that acts, across the 
     const life = new AbortController()
     const near = link(DEVBOX, socketPipe(`${under}/link.sock`), credential, realWorld(), () => {}, life.signal)
     const by = { kind: "tendy", tendy: hosted } as const
-    const answers = [await near.request(by, "tendies.end", { tendy: hosted, why: "done" }, null), await near.request(by, "tendies.told", { tendy: hosted }, null)]
+    const answers = [await near.request("r-3", by, "tendies.end", { tendy: hosted, why: "done" }, null), await near.request("r-4", by, "tendies.told", { tendy: hosted }, null)]
     const stays = (await linesOf(daemon)).some((one) => one.id === hosted)
-    const inTends = await near.request({ kind: "tend" }, "tendies.told", { tendy: hosted }, null)
-    const inStrangers = await near.request({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }, "tendies.told", { tendy: hosted }, null)
+    const inTends = await near.request("r-5", { kind: "tend" }, "tendies.told", { tendy: hosted }, null)
+    const inStrangers = await near.request("r-6", { kind: "tendy", tendy: TendyId.spelled("t-stranger") }, "tendies.told", { tendy: hosted }, null)
     life.abort()
     await daemon.stop()
     const words = `local spoke in the hand of ${hosted}, which runs on devbox: a Tendy's hand is believed only from the machine that hosts it`
@@ -2613,6 +2629,43 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     expect([waitsFor(kept), atFar]).toEqual([`the link to devbox to carry it to ${far}`, ["kept over a restart"]])
   }, 60_000)
 
+  const landedUnanswered = async (pair: Severable, token: string, to: TendyId, body: string): Promise<Answer> => {
+    pair.stall()
+    const sent = mailBy(pair.home, token, to, body)
+    await bodiesSeen(pair.far, 1)
+    await cutOff(pair)
+    return sent
+  }
+
+  test("a letter with no key that landed on devbox while its answer was lost is kept, asked again under the id it was sent under, and delivered once", async () => {
+    const pair = await linkedPair("yolo")
+    const { far, nearToken } = await mailers(pair)
+    const kept = await landedUnanswered(pair, nearToken, far, "landed once")
+    pair.mend()
+    const after = await mailBy(pair.home, nearToken, far, "sent after")
+    const atFar = await bodiesSeen(pair.far, 2)
+    await until(async () => bodiesOn(pair.far()), (seen) => seen.length > 2)
+    const later = bodiesOn(pair.far())
+    await pair.stop()
+    expect([waitsFor(kept), waitsFor(after)]).toEqual([`the link to devbox to carry it to ${far}`, `the link to devbox to carry it to ${far}`])
+    expect([atFar, later]).toEqual([["landed once", "sent after"], ["landed once", "sent after"]])
+  }, 60_000)
+
+  test("a letter with no key that landed on devbox while its answer was lost is delivered once though devbox's daemon started again before it was asked again", async () => {
+    const pair = await linkedPair("yolo")
+    const { far, nearToken } = await mailers(pair)
+    const kept = await landedUnanswered(pair, nearToken, far, "landed before a restart")
+    const firstRun = bodiesOn(pair.far())
+    await pair.restartFar()
+    pair.mend()
+    await mailBy(pair.home, nearToken, far, "sent after")
+    const atFar = await bodiesSeen(pair.far, 1)
+    await until(async () => bodiesOn(pair.far()), (seen) => seen.length > 1)
+    const later = bodiesOn(pair.far())
+    await pair.stop()
+    expect([waitsFor(kept), firstRun, atFar, later]).toEqual([`the link to devbox to carry it to ${far}`, ["landed before a restart"], ["sent after"], ["sent after"]])
+  }, 60_000)
+
   test("a kept letter to a Tendy that ended meanwhile is told to its sender once, as mail from Tend saying to whom, since when and why", async () => {
     const pair = await linkedPair("yolo")
     const { near, far, nearToken } = await mailers(pair)
@@ -2642,8 +2695,8 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const hosted = await startBuilder(home)
     const up = far.upward()!
     const letter = { to: hosted, body: "let me in", key: "k-1" }
-    const asHosted = await up.request({ kind: "tendy", tendy: hosted }, "mail.deliver", letter, null)
-    const inTends = await up.request({ kind: "tend" }, "mail.deliver", { ...letter, to: root }, null)
+    const asHosted = await up.request("r-7", { kind: "tendy", tendy: hosted }, "mail.deliver", letter, null)
+    const inTends = await up.request("r-8", { kind: "tend" }, "mail.deliver", { ...letter, to: root }, null)
     const delivered = home.program.deliveries().length
     await home.stop()
     far.life.abort()
