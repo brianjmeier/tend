@@ -4,7 +4,7 @@ import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { refused } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
-import { getTendy, supervisorsOver, type Gated, type Picks, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
+import { getTendy, pickedOver, type Gated, type Picks, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installForHome, type System } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
@@ -438,7 +438,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return { ...own, tendies: joinedOf(own.tendies, farShown()), asks: asking === null ? [] : asking.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), published: schedule === null ? [] : schedule.published() }
   }
   const joinedPicks = (): Picks => new Map([...roster.picks(), ...farPlaced().filter((one) => one.placed.supervisors.length > 0).map((one) => [one.listed.id, one.placed.supervisors] as const)])
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [GATE_SAFETY], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), home: roster.home, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
   const kept = templates({ writer, catalogue: CORE_SOURCES })
@@ -503,7 +503,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     world,
     registry,
     lookup,
-    picks: joinedPicks,
     admit: admission(joinedRoster, () => roleBookOf(registry())),
     turns: heardTurns,
     safety: (garden) => safetyOf(settings.read(garden, GATE_SAFETY)),
@@ -546,7 +545,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   calls = running
   if (here.kind === "home") {
-    const looking = listeners({ world, home: roster.home, registry, lookup, picks: joinedPicks, hands: { tool: running.toolHand, tendy: running.tendyHand, supervisor: running.supervisorHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate) })
+    const looking = listeners({ world, home: roster.home, registry, lookup, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate) })
     schedule = looking
     loaded.code.watch(() => looking.reload(), loading.signal)
   }
@@ -566,7 +565,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return followed.kind === "refused" ? followed : written
   }
 
-  const supervised = (tendy: TendyId): boolean => supervisorsOver(joinedRoster(), joinedPicks(), tendy).length > 0
+  const supervised = (tendy: TendyId): boolean => pickedOver(joinedRoster(), joinedPicks(), tendy)
 
   const tendyVerbs: readonly Handler[] = [
     procedure("tendies.say", "app", (input) => roster.say(input)),
@@ -623,7 +622,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return { kind: "ready", place }
   }
 
-  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: (role) => registry().role(role)?.supervisedBy ?? [], garden: placeOf, endedAway: async () => {}, supervised, report })
+  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, supervisedBy: () => [], garden: placeOf, endedAway: async () => {}, supervised, report })
   const told = new Set<TendyId>()
   const straysTold = async (): Promise<void> => {
     const strays = farStrays()
@@ -643,7 +642,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("roles.words", "app", async (input) => {
         const role = registry().role(input.role)
         if (role === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}: the code folder holds ${registry().roles().map((one) => one.id).join(", ")}` }
-        return answered({ tools: role.tools, listens: role.listens.map((one) => one.id), supervises: role.supervises.map((one) => one.id) })
+        return answered({ tools: role.tools, listens: role.listens.map((one) => one.id) })
       }),
       procedure("settings.list", "app", async () => settings.listed(roster.home)),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),

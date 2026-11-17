@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test"
 
 import { CheckId, RoleId, TendyId, type Hand, type Refusal } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents, type FakeTurnEvents } from "../../../../packages/programs/src/fake"
-import { CallName, ListenerId } from "../../../../packages/tend/src/ids"
+import { CallName, ListenerId, ToolId } from "../../../../packages/tend/src/ids"
 import { tendyCaller, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeChecker, fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
 import { CHECK_WAIT_MS, JOURNAL_SIZE, STOP_AFTER, WARN_AFTER, gate, type Safety } from "./index"
 
-const SAFETY = RoleId.spelled("safety")
+const SAFETY = ToolId.spelled("safety-rules")
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 const FIXER = TendyId.spelled("t-fixer")
@@ -67,13 +67,18 @@ const setup = (checker: Checker) => {
   const clock = manualClock(FAKE_START)
   const turns = fakeTurnEvents()
   const settings = new Map<TendyId, Safety>()
+  const asked: TendyId[] = []
   const life = new AbortController()
-  const kept = gate(checker, (garden) => settings.get(garden) ?? "reviewing", fakeLookup(fakeRoster(ENTRIES)), turns, { clock }, life.signal)
+  const safety = (garden: TendyId): Safety => {
+    asked.push(garden)
+    return settings.get(garden) ?? "reviewing"
+  }
+  const kept = gate(checker, safety, fakeLookup(fakeRoster(ENTRIES)), turns, { clock }, life.signal)
   const spoke = async (tendy: TendyId): Promise<void> => {
     turns.send(tendy, { kind: "person-said" })
     await flush()
   }
-  return { kept, clock, turns, settings, spoke, life, ...stopsOf(turns) }
+  return { kept, clock, turns, settings, asked, spoke, life, ...stopsOf(turns) }
 }
 
 describe("gate", () => {
@@ -300,19 +305,26 @@ describe("gate", () => {
     expect(kept.dismiss(rm.check, PERSON).kind).toBe("refused")
   })
 
-  test("in a garden on yolo the checker is not asked and the call is allowed; each garden reads its own setting on every call", async () => {
+  test("a Tendy's Safety is read at its own garden on every call: on yolo the checker is not asked and the call is allowed", async () => {
     const checker = counting(refusingRm)
-    const { kept, settings } = setup(checker)
-    settings.set(PLANTER, "yolo")
+    const { kept, settings, asked } = setup(checker)
+    settings.set(WORKER, "yolo")
     const yolo = by(WORKER, command("rm -rf ."))
     expect(await kept.judge(yolo, null)).toEqual({ kind: "allowed", allowed: [] })
     expect(kept.journal()[0]).toMatchObject({ check: yolo.check, decided: { kind: "yolo" } })
     expect(checker.asked()).toBe(0)
     expect((await kept.judge(by(BUILDER, command("rm -rf .")), null)).kind).toBe("refused")
     expect(checker.asked()).toBe(1)
-    settings.set(PLANTER, "reviewing")
+    settings.set(WORKER, "reviewing")
     expect((await kept.judge(by(WORKER, command("rm -rf .")), null)).kind).toBe("refused")
-    expect(checker.asked()).toBe(2)
+    expect([checker.asked(), asked]).toEqual([2, [WORKER, BUILDER, WORKER]])
+  })
+
+  test("the person's own call reads Safety at the garden pressed on", async () => {
+    const { kept, settings, asked } = setup(counting(refusingRm))
+    settings.set(PLANTER, "yolo")
+    const pressed: GatedCall = { ...by(WORKER, command("rm -rf .")), caller: { kind: "person", who: PERSON, role: null, garden: PLANTER } }
+    expect([await kept.judge(pressed, null), asked]).toEqual([{ kind: "allowed", allowed: [] }, [PLANTER]])
   })
 
   test("a checker that throws ends in a refusal by the gate, never an allow", async () => {

@@ -15,9 +15,10 @@ export type Registry = {
   tool(id: ToolId): Tool | null
   action(call: CallName): Action | null
   listing(role: RoleId): readonly Listed[]
+  supervising(): readonly Tool[]
 }
 
-export const toolsPicked = (code: Registry): readonly ToolId[] => [...new Set(code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolOf)))]
+export const toolsPicked = (code: Registry): readonly ToolId[] => [...new Set([...code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolOf)), ...code.supervising().map((tool) => tool.id)])]
 
 export type Loaded = { readonly kind: "loaded"; readonly registry: Registry } | { readonly kind: "refused"; readonly why: string }
 
@@ -26,9 +27,9 @@ export const mcpName = (call: CallName): string => call.replaceAll(".", "_")
 const CODE = /\.ts$/
 const TEST = /\.test\.ts$/
 
-const isTool = (value: unknown): value is Tool => isRecord(value) && typeof value.id === "string" && isRecord(value.actions) && Array.isArray(value.listens)
+const isTool = (value: unknown): value is Tool => isRecord(value) && typeof value.id === "string" && isRecord(value.actions) && Array.isArray(value.listens) && "supervises" in value
 
-const isRole = (value: unknown): value is Role => isRecord(value) && typeof value.id === "string" && Array.isArray(value.tools) && Array.isArray(value.supervises)
+const isRole = (value: unknown): value is Role => isRecord(value) && typeof value.id === "string" && Array.isArray(value.tools) && Array.isArray(value.listens)
 
 class Refused extends Error {}
 
@@ -75,14 +76,14 @@ const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => ne
 
 const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1).replaceAll("-", " ")}`
 
-const roleInfos = (roles: ReadonlyMap<string, Role>): readonly RoleInfo[] => {
+const roleInfos = (roles: ReadonlyMap<string, Role>, tools: ReadonlyMap<string, Tool>): readonly RoleInfo[] => {
   const others = [...roles.values()].filter((role) => role.id !== GARDENER).sort((a, b) => a.id.localeCompare(b.id))
-  const wearable = (role: Role): boolean => role.supervises.length === 0 && startersOf(roles.values(), role.id).length === 0
+  const wearable = (role: Role): boolean => startersOf(tools.values(), role.id).length === 0
   const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, pickable: false }
   return [gardener, ...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, pickable: wearable(role) }))]
 }
 
-export const doesSomething = (role: Role): boolean => role.supervises.length > 0 || role.listens.length > 0
+export const doesSomething = (role: Role): boolean => role.listens.length > 0
 
 export const loadRegistry = async (files: Files, load: Load, code: string): Promise<Loaded> => {
   try {
@@ -93,13 +94,8 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
     const action = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
     const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => action(call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no tool has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
-    const unsupervised = [...found.values()].flatMap(({ path, value }) => value.supervisedBy.flatMap((by) => {
-      const supervisor = roles.get(by)
-      if (supervisor === undefined) return [`${path}: ${value.id} is supervised by ${by}, which no role in ${code}/roles is`]
-      return doesSomething(supervisor) ? [] : [`${path}: ${value.id} is supervised by ${by}, which neither supervises nor listens`]
-    }))
-    if (unsupervised.length > 0) throw new Refused(unsupervised.join("; "))
-    const infos = roleInfos(roles)
+    const infos = roleInfos(roles, tools)
+    const supervising = [...tools.values()].filter((tool) => tool.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))
     const registry: Registry = {
       role: (id) => roles.get(id) ?? null,
       roles: () => infos,
@@ -110,6 +106,7 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
           const picked = action(call)!
           return { call, mcp: mcpName(call), says: picked.says, input: expandToJsonSchema(picked.input) }
         }),
+      supervising: () => supervising,
     }
     return { kind: "loaded", registry }
   } catch (error) {

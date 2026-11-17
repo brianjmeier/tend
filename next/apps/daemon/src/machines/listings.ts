@@ -1,4 +1,4 @@
-import { at, decodeWith, flag, from, hand, json, list, nullable, resultMark, RoleId, SettingId, struct, TendyId, text, workState, type ArchivedLine, type Hand, type Json, type ResultMark } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, flag, from, hand, json, list, nullable, resultMark, RoleId, SettingId, struct, TendyId, text, ToolId, workState, type ArchivedLine, type Hand, type Json, type ResultMark } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -52,7 +52,7 @@ export const farTendy = struct<FarTendy>({
   parent: nullable(TendyId),
   machine: text,
   supervisors: list(RoleId),
-  helping: nullable(RoleId),
+  helping: nullable(ToolId),
   state: workState,
   result: nullable(resultMark),
   proposedName: nullable(text),

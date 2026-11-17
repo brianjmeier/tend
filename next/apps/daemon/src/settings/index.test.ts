@@ -40,11 +40,12 @@ const hours = (settings: readonly SettingDeclaration[]): Tool =>
     actions: { now: { says: "Tells the time", input: {}, onlyReads: true, call: async () => done("now", 0) } },
     listens: [],
     publishes: {},
+    supervises: null,
     ended: async () => {},
   })
 
 const role = (name: string, tools: readonly string[], settings: readonly SettingDeclaration[]): Role =>
-  defineRole({ id: name, tools, listens: [], supervises: [], skills: [], settings, secrets: [], template: "blank", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+  defineRole({ id: name, tools, listens: [], skills: [], settings, secrets: [], template: "blank", helpers: [], worksIn: { kind: "folder" } })
 
 const builder = (): Role =>
   role("builder", ["hours.now"], [
@@ -62,6 +63,7 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
     tool: (at) => byTool.get(at) ?? null,
     action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
     listing: () => [],
+    supervising: () => [],
   }
 }
 

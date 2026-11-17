@@ -23,8 +23,7 @@ import {
   type Gated,
   type GatedCall,
   type MadeBy,
-  type Picked,
-  type Picks,
+  type Over,
   type RosterEntry,
   type TendyLookup,
   type Telling,
@@ -47,14 +46,13 @@ export type RuntimeOptions = {
   readonly world: World
   readonly registry: () => Registry
   readonly lookup: TendyLookup
-  readonly picks: () => Picks
   readonly admit: Admit
   readonly turns: GateTurns
   readonly safety: (garden: TendyId) => Safety
   readonly writer: Writer
   readonly worktree: WorktreeActs
   readonly report: Report
-  readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: RoleId | null) => Promise<Answer>
+  readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: ToolId | null) => Promise<Answer>
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly takeRole: (tendy: TendyId, role: RoleId, madeBy: MadeBy) => Promise<Answer>
   readonly leaveResult: (tendy: TendyId, outcome: string, words: string) => Promise<Answer>
@@ -89,7 +87,7 @@ export type Runtime = {
   dismiss(check: CheckId, by: Hand): Answer
   toolHand(garden: TendyId, tool: ToolId, madeBy: MadeBy): Opening
   tendyHand(entry: RosterEntry, from: From, madeBy: MadeBy): Opening
-  supervisorHand(picked: Picked, madeBy: MadeBy): Opening
+  supervisorHand(over: Over, madeBy: MadeBy): Opening
   stop(): Promise<void>
 }
 
@@ -103,10 +101,10 @@ const TEND: Hand = { kind: "tend" }
 
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
 
-const nobodyRuled = (over: readonly { readonly role: RoleId }[], name: string): string => {
-  if (over.length === 0) return `no supervisor is picked over ${name}, so nobody judges what its program runs by itself: pick one over its garden, and it can run`
-  const roles = [...new Set(over.map((picked) => picked.role))]
-  return `${roles.join(", ")} ${roles.length === 1 ? "is" : "are"} picked over ${name}, but ${roles.length === 1 ? "rules" : "rule"} on nothing its program runs by itself, so nobody judged this: pick a supervisor that does, and it can run`
+const nobodyRuled = (over: readonly Over[], name: string): string => {
+  if (over.length === 0) return `no tool supervises ${name}'s calls, so nobody judges what its program runs by itself: add a tool that supervises, and it can run`
+  const tools = [...new Set(over.map((one) => one.tool))]
+  return `${tools.join(", ")} ${tools.length === 1 ? "supervises" : "supervise"} ${name}, but ${tools.length === 1 ? "rules" : "rule"} on nothing its program runs by itself, so nobody judged this`
 }
 
 const NOT_ITS_TENDY = refused("denied", "a board is filled by its Tendy, in its own hand: the person, a supervisor and a tool's own hand fill none")
@@ -124,7 +122,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, registry, lookup, picks, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened } = options
+  const { world, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -132,10 +130,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const at = (): At => new Date(world.clock.now()).toISOString()
 
   const toolStore = (tool: ToolId): Store => storeOver(writer, ["tools", tool])
-  const roleStore = (garden: TendyId, role: RoleId): Store => storeOver(writer, ["roles", garden, role])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world, store, allowed })
-  const supervisorHand = (picked: Picked, madeBy: MadeBy): Opening => opening(supervisorCaller(picked), madeBy, roleStore(picked.by, picked.role), [])
+  const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolStore(over.tool), [])
 
   const checker: Checker = {
     check: async (gated) => {
@@ -143,8 +140,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (who.kind !== "tendy") return { kind: "allowed", allowed: [] }
       const subject = who.tendy
       const code = registry()
-      const over = supervisorsOver(lookup.now(), picks(), subject)
-      const heard = await hear(over, gated, (role) => code.role(role)?.supervises ?? [], (picked) => supervisorHand(picked, { kind: "caller" }))
+      const over = supervisorsOver(lookup.now(), code.supervising(), subject)
+      const heard = await hear(over, gated, (tool) => code.tool(tool)?.supervises?.supervisors ?? [], (one) => supervisorHand(one, { kind: "caller" }))
       if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), subject)?.name ?? subject), by: null }
       return weigh(heard)
     },
@@ -230,7 +227,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   }
 
-  const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, place: Place, key: string, helping: RoleId | null): Promise<Answer> => {
+  const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, place: Place, key: string, helping: ToolId | null): Promise<Answer> => {
     const part = partKey(["starts", ...scope, key])
     const first = keptOf(writer.doc().part(part))
     if (first !== null && first.role === role && first.brief === brief && first.place === place) return done("started", first.tendy)
@@ -241,7 +238,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return answer
   }
 
-  const startOnce = (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, place: Place, key: string, helping: RoleId | null): Promise<Answer> => {
+  const startOnce = (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, place: Place, key: string, helping: ToolId | null): Promise<Answer> => {
     const named = [...scope, key].join(" ")
     const kept = (): Promise<Answer> => startKept(scope, by, parent, role, brief, place, key, helping)
     const before = starting.get(named)
@@ -253,12 +250,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return next
   }
 
-  const startHelper = async (supervisor: RoleId, garden: TendyId, role: RoleId, brief: string, once: string | null): Promise<Answer> => {
-    const own = registry().role(supervisor)
-    if (own === null) return refused({ kind: "unknown", closest: [] }, `no role is called ${supervisor}`)
-    if (!own.helpers.includes(role)) return refused("denied", notAHelperWords(own, role))
-    if (once === null) return start(TEND, garden, role, brief, supervisor)
-    return startOnce(["supervisor", garden, supervisor], TEND, garden, role, brief, "inside", once, supervisor)
+  const startHelper = async (supervisor: ToolId, beside: TendyId, role: RoleId, brief: string, once: string | null): Promise<Answer> => {
+    const own = registry().tool(supervisor)
+    if (own === null) return refused({ kind: "unknown", closest: [] }, `no tool is called ${supervisor}`)
+    if (own.supervises?.helpers.includes(role) !== true) return refused("denied", notAHelperWords(own, role))
+    if (once === null) return start(TEND, beside, role, brief, supervisor)
+    return startOnce(["supervisor", beside, supervisor], TEND, beside, role, brief, "inside", once, supervisor)
   }
 
   const briefed = (role: RoleId, brief: string): Answer | null => {
@@ -270,9 +267,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const unheard = (caller: Caller, to: TendyId): Answer | null => {
     if (caller.kind !== "supervisor") return null
     const roster = lookup.now()
-    if (getTendy(roster, to)?.helping === caller.role) return null
-    if (!supervisorsOver(roster, picks(), to).some((picked) => picked.role === caller.role)) return null
-    return refused("denied", unheardWords(roster, caller.role, to))
+    if (getTendy(roster, to)?.helping === caller.tool) return null
+    if (!supervisorsOver(roster, registry().supervising(), to).some((one) => one.tool === caller.tool)) return null
+    return refused("denied", unheardWords(roster, caller.tool, to))
   }
 
   const listen = async (caller: Caller, source: ListenerSource): Promise<Answer> => {
@@ -306,14 +303,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const caller = tend.caller
       const refusing = briefed(role, brief)
       if (refusing !== null) return refusing
-      if (caller.kind === "supervisor") return startHelper(caller.role, caller.garden, role, brief, once)
+      if (caller.kind === "supervisor") return startHelper(caller.tool, caller.garden, role, brief, once)
       if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, place, once, null)
       if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy, a supervisor or the person")
       const parent = place === "beside" ? caller.garden : caller.who.tendy
       if (once === null) return start(caller.who, parent, role, brief, null)
       return startOnce([caller.who.tendy], caller.who, parent, role, brief, place, once, null)
     },
-    end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.role} ended it: ${why}` : why),
+    end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.tool} ended it: ${why}` : why),
     takeRole: async (tend, role) => (tend.caller.kind === "tendy" ? takeRole(tend.caller.who.tendy, role, tend.madeBy) : refused("denied", ROLE_TAKEN_BY_ITS_TENDY)),
     leaveResult: async (tend, outcome, words) => (tend.caller.kind === "tendy" ? leaveResult(tend.caller.who.tendy, outcome, words) : refused("denied", RESULT_LEFT_BY_ITS_TENDY)),
     resultOf: (_tend, tendy) => resultOf(tendy),
@@ -336,7 +333,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
-    covered: (tend) => coveredFor(lookup.now(), picks(), tend.caller),
+    covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
   }
 

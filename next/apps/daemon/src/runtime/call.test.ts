@@ -4,8 +4,9 @@ import { AskId, GARDENER, PageId, RoleId, SettingId, TendyId, text, ThreadId, ty
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { defineRole, defineTool, type Role, type SupervisorDeclaration, type Tool } from "../../../../packages/tend/src/declare"
-import { actionOf, CallName, toolOf } from "../../../../packages/tend/src/ids"
+import { defineRole, defineTool, type Role, type Supervisor, type Tool } from "../../../../packages/tend/src/declare"
+import { actionOf, CallName, ListenerId, toolOf, ToolId } from "../../../../packages/tend/src/ids"
+import { startersOf } from "../../../../packages/tend/src/helpers"
 import type { Admit, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
 import { TOOL_DEADLINE_MS, withTend, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -17,8 +18,8 @@ import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { runtime, type Runtime } from "./index"
 import { roleBookOf } from "./ports"
-import safetyRulesTool, { safetyRules } from "../../../../tools/safety-rules/index"
-import { POLL_MS, WAIT_MS } from "../../../../tools/safety-rules/review"
+import safetyRulesTool from "../../../../tools/safety-rules/index"
+import { POLL_MS, reviewCall, settleFrom, WAIT_MS } from "../../../../tools/safety-rules/review"
 
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
@@ -86,6 +87,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     listens: [],
     publishes: {},
+    supervises: null,
     ended: async (tend) => c.byTool(tend),
   })
   const probe = defineTool({
@@ -146,6 +148,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     listens: [],
     publishes: {},
+    supervises: null,
     ended: async () => {},
   })
   const git = defineTool({
@@ -158,10 +161,11 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     listens: [],
     publishes: {},
+    supervises: null,
     ended: async () => {},
   })
-  const look: SupervisorDeclaration<unknown> = {
-    id: "look",
+  const look: Supervisor = {
+    id: ListenerId.spelled("look"),
     when: async (_tend, call) => {
       if (!c.watches(call)) return null
       c.events.push(`gate ${call.gated.kind === "tool" ? call.gated.call : call.gated.kind}`)
@@ -172,12 +176,25 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       return c.ruling(call, tend)
     },
   }
-  const role = (id: string, tools: readonly string[], supervises: readonly SupervisorDeclaration<unknown>[]): Role =>
-    defineRole({ id, tools, listens: [], supervises, skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+  const role = (id: string, tools: readonly string[]): Role =>
+    defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+  const watch = defineTool({
+    id: "watch",
+    settings: [],
+    secrets: [],
+    actions: {
+      seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async (tend) => done("seen", (await tend.store.get("seen")) ?? 0) },
+      review: { says: "Hands a call to the watch's reviewer.", input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" }, onlyReads: true, call: (tend, input) => reviewCall(tend, input) },
+    },
+    listens: [],
+    publishes: {},
+    supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
+    ended: async () => {},
+  })
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "git.push", "git.squash"]
   return {
-    tools: [shelf, probe, git, safetyRulesTool],
-    roles: [role(GARDENER, [], []), role("builder", builds, []), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict"], []), { ...role("watch", ["shelf.peek", "safety-rules.review"], [look]), helpers: [RoleId.spelled("fixer")] }],
+    tools: [shelf, probe, git, { ...safetyRulesTool, supervises: null }, watch],
+    roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict"])],
   }
 }
 
@@ -186,10 +203,11 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.supervises.length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(tools, role.id).length === 0 })),
     tool: (id) => byTool.get(id) ?? null,
     action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
     listing: () => [],
+    supervising: () => tools.filter((tool) => tool.supervises !== null),
   }
 }
 
@@ -224,7 +242,7 @@ const CHOSEN = SettingId.spelled("probe.colour")
 
 type Bench = Shared & {
   readonly calls: Runtime
-  readonly picks: Map<TendyId, readonly RoleId[]>
+  watch(): void
   readonly writer: Writer
   readonly reports: string[]
   restart(order: (tools: readonly Tool[]) => readonly Tool[]): Promise<Bench>
@@ -235,15 +253,16 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
   const opened = await openWriter(fake.world, DIR, "the bench", [])
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const fixture = planted(c)
-  const registry = registryOf(order(fixture.tools), fixture.roles)
-  const picks = new Map<TendyId, readonly RoleId[]>()
+  const watched = registryOf(order(fixture.tools), fixture.roles)
+  const unwatched = registryOf(order(fixture.tools.filter((tool) => tool.id !== "watch")), fixture.roles)
+  const watching = { on: false }
+  const registry = (): Registry => (watching.on ? watched : unwatched)
   const reports: string[] = []
   const calls = runtime({
     world: fake.world,
-    registry: () => registry,
+    registry,
     lookup: fakeLookup(roster),
-    picks: () => picks,
-    admit: wrap(admission(roster.roster, () => roleBookOf(registry)), c),
+    admit: wrap(admission(roster.roster, () => roleBookOf(registry())), c),
     turns: fakeTurnEvents(),
     safety: () => c.safety,
     writer: opened.writer,
@@ -319,7 +338,9 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
   return {
     ...shared,
     calls,
-    picks,
+    watch: () => {
+      watching.on = true
+    },
     writer: opened.writer,
     reports,
     restart: async (reorder) => {
@@ -371,7 +392,7 @@ describe("the order of a call", () => {
         return asked.call === "shelf.peek" ? { kind: "refused", refusal: { kind: { kind: "denied" }, why: "kept out at the door" } } : real.admit(asked)
       },
     }))
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
     const peek = await call(b, "shelf.peek", {})
     const put = await call(b, "shelf.put", { item: "jam" })
@@ -381,7 +402,7 @@ describe("the order of a call", () => {
 
   test("an allowed call runs its tool after admit and gate, with the allow carried in", async () => {
     const b = await bench(recording)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.ruling = async () => ({ kind: "allow", reason: "it reads", words: null })
     const checked = await call(b, "probe.checked", {})
     const put = await call(b, "shelf.put", { item: "jam" })
@@ -389,7 +410,7 @@ describe("the order of a call", () => {
     expect([kindOf(put), b.c.events]).toEqual(["done", ["admit probe.checked", "gate probe.checked", "admit shelf.put", "gate shelf.put", "tool shelf.put"]])
   })
 
-  test("a garden with no supervisor picked over the Tendy is judged by nobody, and its calls run", async () => {
+  test("a garden with no tool that supervises is judged by nobody, and its calls run", async () => {
     const b = await bench(recording)
     const put = await call(b, "shelf.put", { item: "jam" })
     expect([put, b.c.events]).toEqual([done("items", ["jam"]), ["admit shelf.put", "tool shelf.put"]])
@@ -433,11 +454,11 @@ describe("one admission rule, on the garden and on the runtime", () => {
     expect(whyOf(onGarden)).toBe(`no Tendy ${ofTendy(tend)} is on the roster`)
   })
 
-  test("a supervisor is admitted to what its role picks and a tool to every call, on both", async () => {
+  test("a supervisor is admitted to its own tool's actions and a tool to every call, on both", async () => {
     const answered = async (c: Control, run: () => Promise<void>): Promise<string[]> => {
       const seen: string[] = []
       c.bySupervisor = async (tend) => {
-        seen.push(tend.caller.kind, kindOf(await tend.call("shelf.peek", {})), kindOf(await tend.call("shelf.put", { item: "jam" })))
+        seen.push(tend.caller.kind, kindOf(await tend.call("watch.seen", {})), kindOf(await tend.call("shelf.peek", {})))
       }
       c.byTool = async (tend) => {
         seen.push(tend.caller.kind, kindOf(await tend.call("shelf.put", { item: "jam" })), kindOf(await tend.call("shelf.count", {})))
@@ -447,7 +468,7 @@ describe("one admission rule, on the garden and on the runtime", () => {
     }
     const b = await bench(asIs)
     const onRuntime = await answered(b.c, async () => {
-      b.picks.set(HOME, [RoleId.spelled("watch")])
+      b.watch()
       await call(b, "shelf.peek", {})
       b.roster.remove(BUILDER)
       await flush()
@@ -457,7 +478,6 @@ describe("one admission rule, on the garden and on the runtime", () => {
     const onGarden = await answered(c, async () => {
       const g = garden(planted(c))
       const tend = g.wear("builder")
-      g.supervise(g.home, "watch")
       await tend.call("shelf.peek", {})
       await g.leave(ofTendy(tend))
     })
@@ -469,7 +489,7 @@ describe("one admission rule, on the garden and on the runtime", () => {
 describe("a supervisor's helpers", () => {
   const asSupervisor = async (b: Bench, script: (tend: Tend) => Promise<unknown>): Promise<unknown> => {
     const seen: { value: unknown } = { value: null }
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.bySupervisor = async (tend) => {
       seen.value = await script(tend)
     }
@@ -478,7 +498,7 @@ describe("a supervisor's helpers", () => {
     return seen.value
   }
 
-  test("a supervisor starts a helper its role lists, in the picker's garden and in Tend's hand, helping its role", async () => {
+  test("a supervisor starts a helper its tool lists, beside the Tendy it judges and in Tend's hand, helping its tool", async () => {
     const b = await bench(asIs)
     const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees", "inside"))
     expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${HOME}, helping watch: fix what the watch sees`]])
@@ -490,13 +510,13 @@ describe("a supervisor's helpers", () => {
     expect([answer, b.ends]).toEqual([done("ended", "t-other"), ["the tend ended t-other: watch ended it: it answered 20 checks"]])
   })
 
-  test("a supervisor's start of a role its role does not list is refused naming the list, and nothing starts", async () => {
+  test("a supervisor's start of a role its tool does not list is refused naming the list, and nothing starts", async () => {
     const b = await bench(asIs)
     const answer = (await asSupervisor(b, (tend) => tend.start("builder", "build", "inside"))) as Answer
-    expect([kindOf(answer), whyOf(answer), b.starts]).toEqual(["denied", "watch starts only the helpers its role lists, and builder is not one: it lists fixer", []])
+    expect([kindOf(answer), whyOf(answer), b.starts]).toEqual(["denied", "watch starts only the helpers its supervises lists, and builder is not one: it lists fixer", []])
   })
 
-  test("a supervisor's start kept under a key starts once for that garden and that supervisor", async () => {
+  test("a supervisor's start kept under a key starts once for that garden and that supervising tool", async () => {
     const b = await bench(asIs)
     const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
     const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
@@ -519,7 +539,7 @@ describe("a supervisor's helpers", () => {
 describe("the gate in the call path", () => {
   test("a check still undecided at the gate's wait answers queued on the gate, and its tool has not run", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.ruling = () => new Promise(() => {})
     const put = call(b, "shelf.put", { item: "jam" })
     await flush()
@@ -530,8 +550,8 @@ describe("the gate in the call path", () => {
 
   test("a reviewer that never answers is refused in the reviewer's words before the gate stops waiting, and the tool has not run", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
-    b.c.ruling = (gated, tend) => safetyRules.review(tend, gated, { reason: "no rule matched", helper: "fixer", needsWords: false })
+    b.watch()
+    b.c.ruling = async (gated, tend) => settleFrom(await tend.call("watch.review", { call: JSON.stringify(gated), reason: "no rule matched", helper: "fixer", needsWords: false }))
     const seen: { answer: Answer | null } = { answer: null }
     void call(b, "shelf.put", { item: "jam" }).then((answer) => {
       seen.answer = answer
@@ -553,7 +573,7 @@ describe("the gate in the call path", () => {
 
   test("the journal shows a refused call, and the person's allow-once lets the same call run next time", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
     await call(b, "shelf.put", { item: "jam" })
     const [refusedCheck] = b.calls.journal()
@@ -570,7 +590,7 @@ describe("a program's own call, judged for its Tendy", () => {
 
   test("goes to the same gate and supervisors as a tool call, as the Tendy, and lands in the one journal", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     const heard: GatedCall[] = []
     b.c.ruling = async (asked) => {
       heard.push(asked)
@@ -589,42 +609,42 @@ describe("a program's own call, judged for its Tendy", () => {
     expect(b.c.events).toEqual(["gate command", "gate program"])
   })
 
-  test("with no supervisor picked over the Tendy is refused, saying nobody is there to judge it, and the refusal is in the journal and counted", async () => {
+  test("with no tool that supervises it is refused, saying nobody is there to judge it, and the refusal is in the journal and counted", async () => {
     const b = await bench(asIs)
     const answer = await b.calls.judge(BUILDER, command, null)
     expect(paragraphs(answer)).toEqual([
-      "no supervisor is picked over t-builder, so nobody judges what its program runs by itself: pick one over its garden, and it can run",
+      "no tool supervises t-builder's calls, so nobody judges what its program runs by itself: add a tool that supervises, and it can run",
       "Note: refusal 1 since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.",
     ])
     expect([b.c.events, b.calls.journal().map((one) => one.decided.kind)]).toEqual([[], ["refused"]])
   })
 
-  test("with no supervisor picked still runs in a garden the person set to yolo", async () => {
+  test("with no tool that supervises it still runs for a Tendy the person set to yolo", async () => {
     const b = await bench(asIs)
     b.c.safety = "yolo"
     expect(await b.calls.judge(BUILDER, command, null)).toEqual({ kind: "allow" })
   })
 
-  test("that no picked supervisor rules on is refused, saying nobody ruled: only a supervisor's own allow lets a program's call run", async () => {
+  test("that no supervising tool rules on is refused, saying nobody ruled: only a supervisor's own allow lets a program's call run", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.watches = (call) => call.gated.kind === "tool"
     const answer = await b.calls.judge(BUILDER, command, null)
-    expect(paragraphs(answer)[0]).toBe("watch is picked over t-builder, but rules on nothing its program runs by itself, so nobody judged this: pick a supervisor that does, and it can run")
+    expect(paragraphs(answer)[0]).toBe("watch supervises t-builder, but rules on nothing its program runs by itself, so nobody judged this")
     expect(b.calls.journal().map((one) => one.decided.kind)).toEqual(["refused"])
     expect((await b.calls.call(BUILDER, "shelf.peek", {}, null)).kind).toBe("done")
   })
 
   test("from a Tendy not on the roster is refused, and the gate is never asked", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     const answer = await b.calls.judge(TendyId.spelled("t-gone"), command, null)
     expect([answer.kind, b.c.events, b.calls.journal()]).toEqual(["refuse", [], []])
   })
 
   test("still undecided at the gate's wait is refused, since the program cannot wait on a queue", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.ruling = () => new Promise(() => {})
     const judging = b.calls.judge(BUILDER, command, null)
     await flush()
@@ -634,7 +654,7 @@ describe("a program's own call, judged for its Tendy", () => {
 
   test("whose request is dropped while the gate decides is refused at once", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.ruling = () => new Promise(() => {})
     const dropped = new AbortController()
     const judging = b.calls.judge(BUILDER, command, dropped.signal)
@@ -660,14 +680,14 @@ describe("what a tool or role keeps", () => {
     expect([put, [...doc.keys()], doc.part(doc.keys()[0]!)] as readonly unknown[]).toEqual([done("items", ["jam"]), ["tools/shelf/items"], ["jam"]])
   })
 
-  test("a supervisor's store is named by the garden that picked it and its role", async () => {
+  test("a supervisor's store is its tool's own store", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.bySupervisor = async (tend) => {
       await tend.store.put("seen", 1)
     }
     await call(b, "shelf.peek", {})
-    expect([...b.writer.doc().keys()] as readonly string[]).toEqual(["roles/t-home/watch/seen"])
+    expect([...b.writer.doc().keys()] as readonly string[]).toEqual(["tools/watch/seen"])
   })
 })
 
@@ -691,7 +711,7 @@ describe("deadlines, crashes and cancels", () => {
 
   test("a call cancelled while the gate decides ends at once, and the verdict that comes after never runs the tool", async () => {
     const b = await bench(asIs)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     const verdict = Promise.withResolvers<Ruling>()
     b.c.ruling = () => verdict.promise
     const caller = new AbortController()
@@ -740,7 +760,7 @@ describe("push and squash", () => {
     const b = await bench(asIs)
     const git = toolOf(CallName.spelled("git.push"))
     const tool = await withTend(b.calls.toolHand(BUILDER, git, { kind: "caller" }), async (tend) => [await tend.push({ to: ref("refs/heads/builder-1"), lease: null }), await tend.squash(kept(parseBranch("main")), "one commit")])
-    const supervisor = await withTend(b.calls.supervisorHand({ by: HOME, role: RoleId.spelled("watch") }, { kind: "caller" }), (tend) => tend.push({ to: ref("refs/heads/builder-1"), lease: null }))
+    const supervisor = await withTend(b.calls.supervisorHand({ tool: ToolId.spelled("watch"), owner: HOME, covers: "owner" }, { kind: "caller" }), (tend) => tend.push({ to: ref("refs/heads/builder-1"), lease: null }))
     expect([...tool, supervisor].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", "a tool has no worktree of its own; only a Tendy pushes or squashes, from its worktree"],
       ["invalid", "a tool has no worktree of its own; only a Tendy pushes or squashes, from its worktree"],
@@ -797,7 +817,7 @@ describe("the person's press", () => {
 
   test("a supervisor that refuses a Tendy's call is never asked about the person's same call, and the journal holds no check for it", async () => {
     const b = await bench(recording)
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
     const theirs = await call(b, "shelf.put", { item: "jam" })
     const before = b.calls.journal().length
@@ -855,7 +875,7 @@ describe("a Tendy proposes a change to its own board", () => {
     const pressed = await b.calls.press(BUILDER, "probe.propose", { region: "asks" }, null)
     const tool = await withTend(b.calls.toolHand(BUILDER, toolOf(CallName.spelled("probe.propose")), { kind: "caller" }), (tend) => tend.propose({ kind: "remove", region: "asks" }))
     const supervised: Answer[] = []
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.bySupervisor = async (tend) => {
       supervised.push(await tend.propose({ kind: "remove", region: "asks" }))
     }
@@ -881,7 +901,7 @@ describe("a Tendy fills its own board", () => {
     const pressed = await b.calls.press(BUILDER, "probe.page", { region: "canvas", page: "notes" }, null)
     const tool = await withTend(b.calls.toolHand(BUILDER, toolOf(CallName.spelled("probe.page")), { kind: "caller" }), (tend) => tend.page("canvas", "notes", { kind: "markdown", markdown: "x" }))
     const supervised: Answer[] = []
-    b.picks.set(HOME, [RoleId.spelled("watch")])
+    b.watch()
     b.c.bySupervisor = async (tend) => {
       supervised.push(await tend.draw("canvas", { kind: "prose", markdown: "x" }))
     }

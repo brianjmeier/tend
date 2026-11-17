@@ -302,10 +302,11 @@ const toolWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     actions: { look: { says: "Looks.", input: {}, onlyReads: true, call: noop } },
     listens: [],
     publishes: Object.fromEntries(Object.entries(publishes).map(([name, shape]) => [name, { shape, every: 60_000, read: async () => null }])),
+    supervises: null,
     ended: async () => {},
   })
 
-const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<Registry> => {
   const files = memFiles()

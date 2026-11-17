@@ -1,4 +1,4 @@
-import type { Answer, At, CheckId, Hand, Refusal, RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, At, CheckId, Hand, Refusal, TendyId, ToolId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Allowed, Checked, Checker, Gated, GatedCall, TendyLookup } from "../../../../packages/tend/src/ports"
@@ -23,16 +23,16 @@ export type GateTurns = Pick<TurnEvents, "subscribe" | "stop">
 
 export type Judgment =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
-  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId | null }
   | { readonly kind: "pending"; readonly check: CheckId }
 
 export type Decided =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
-  | { readonly kind: "refused"; readonly reason: string; readonly by: RoleId | null }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId | null }
   | { readonly kind: "yolo" }
   | { readonly kind: "once" }
   | { readonly kind: "pending" }
-  | { readonly kind: "dismissed"; readonly reason: string; readonly by: RoleId | null }
+  | { readonly kind: "dismissed"; readonly reason: string; readonly by: ToolId | null }
 
 export type Check = { readonly check: CheckId; readonly call: GatedCall; readonly decided: Decided; readonly at: At }
 
@@ -355,12 +355,12 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
   return {
     judge: async (call, signal) => {
       if (signal !== null && signal.aborted) throw signal.reason
-      if (safety(call.caller.garden) === "yolo") {
+      const who = call.caller.who
+      if (safety(who.kind === "tendy" ? who.tendy : call.caller.garden) === "yolo") {
         put(call, { kind: "yolo" })
         return { kind: "allowed", allowed: [] }
       }
       const deadline = clock.now() + CHECK_WAIT_MS
-      const who = call.caller.who
       if (who.kind !== "tendy") return direct(call, null, deadline, signal)
       if (call.madeBy.kind !== "caller") return direct(call, heldOf(who.tendy), deadline, signal)
       return queued(call, who.tendy, deadline, signal)

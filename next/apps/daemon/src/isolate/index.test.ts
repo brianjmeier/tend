@@ -27,11 +27,12 @@ const echo = defineTool({
   actions: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: async () => {},
 })
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 type Bench = { readonly g: Garden; readonly tend: Tend }
 

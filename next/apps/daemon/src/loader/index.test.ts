@@ -21,12 +21,12 @@ const toolFile = (id: string, actions: readonly string[], says: string | null): 
 
 const moduleOf = async (files: Files, text: string): Promise<unknown> => {
   const spec = JSON.parse(text) as Spec
-  if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } }) }
+  if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } }) }
   const says = spec.says === null ? "Counts." : new TextDecoder().decode(await files.read(spec.says))
   const actions = Object.fromEntries(
     spec.actions.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),
   )
-  return { default: defineTool({ id: spec.tool, settings: [], secrets: [], actions, listens: [], publishes: {}, ended: async () => {} }) }
+  return { default: defineTool({ id: spec.tool, settings: [], secrets: [], actions, listens: [], publishes: {}, supervises: null, ended: async () => {} }) }
 }
 
 type Builds = {

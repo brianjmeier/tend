@@ -13,6 +13,7 @@ import {
   nullable,
   ProgramName,
   RoleId,
+  ToolId,
   struct,
   TendyId,
   tendyResult,
@@ -47,7 +48,7 @@ import { done, queued, refusal, refused } from "../../../../packages/tend/src/an
 import type { Role } from "../../../../packages/tend/src/declare"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId } from "../../../../packages/tend/src/ids"
-import { gardenHolds, supervisorsOver, tendiesNamed, type MadeBy, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { gardenHolds, pickedOver, tendiesNamed, type MadeBy, type Picks, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -88,7 +89,7 @@ export type TendiesOptions = {
 
 export type Tendies = {
   readonly home: TendyId
-  start(start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer>
+  start(start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer>
   startFromHome(start: TendyStart, by: Hand, place: Place): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
@@ -154,7 +155,7 @@ type Live = {
   readonly routes: Routes | null
   readonly supervisors: readonly RoleId[]
   readonly worktree: string | null
-  readonly helping: RoleId | null
+  readonly helping: ToolId | null
   readonly turn: Turn
   readonly result: TendyResult | null
   readonly proposedName: string | null
@@ -170,7 +171,7 @@ type Life =
       readonly conversation: string | null
       readonly routes: Routes | null
       readonly supervisors: readonly RoleId[]
-      readonly helping: RoleId | null
+      readonly helping: ToolId | null
     }
   | { readonly kind: "lost" }
 
@@ -193,7 +194,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly kind: "here"; readonly helping: RoleId | null } | { readonly kind: "home"; readonly place: Place }
+type Asked = { readonly kind: "here"; readonly helping: ToolId | null } | { readonly kind: "home"; readonly place: Place }
 
 type Restoring = { readonly kind: "here" } | { readonly kind: "home"; readonly place: Place }
 
@@ -228,7 +229,7 @@ const current: Decoder<Kept> = union<Kept>({
     routes: nullable(routes),
     supervisors: list(RoleId),
     worktree: nullable(text),
-    helping: nullable(RoleId),
+    helping: nullable(ToolId),
     turn: union<Turn>({ resting: {}, running: { since: atCodec } }),
     result: nullable(tendyResult),
     proposedName: nullable(text),
@@ -243,7 +244,7 @@ const current: Decoder<Kept> = union<Kept>({
     endedBy: hand,
     worktree: nullable(givenUp),
     life: union<Life>({
-      kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(text), routes: nullable(routes), supervisors: list(RoleId), helping: nullable(RoleId) },
+      kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(text), routes: nullable(routes), supervisors: list(RoleId), helping: nullable(ToolId) },
       lost: {},
     }),
     result: nullable(tendyResult),
@@ -363,7 +364,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
       brief: "",
       conversation: null,
       routes: null,
-      supervisors: gardener.supervisedBy,
+      supervisors: [],
       worktree: null,
       helping: null,
       turn: RESTING,
@@ -472,8 +473,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (start.role === GARDENER) return refusal("denied", "exactly one Tendy is the Gardener: the one with no parent")
     const role = registry().role(start.role)
     if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}`)
-    if (role.supervises.length > 0) return refusal("denied", `${start.role} supervises, so it is picked with tendies.supervise and never worn by a Tendy`)
-    const starters = asked.kind === "here" && asked.helping !== null ? [] : startersOf(registry().roles().flatMap((info) => registry().role(info.id) ?? []), start.role)
+    const starters = asked.kind === "here" && asked.helping !== null ? [] : startersOf(registry().supervising(), start.role)
     if (starters.length > 0) return refusal("denied", helperStartWords(start.role, starters))
     const refusing = parentRefusal(start.parent, asked)
     if (refusing !== null) return refusing
@@ -549,7 +549,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       brief: start.brief,
       conversation: null,
       routes: { home: spawn.route, on: spawn.route },
-      supervisors: role.supervisedBy,
+      supervisors: [],
       worktree: null,
       helping: asked.kind === "here" ? asked.helping : null,
       turn: RESTING,
@@ -599,7 +599,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
-  const start = (start: TendyStart, by: Hand, helping: RoleId | null): Promise<Answer> => started(start, by, { kind: "here", helping })
+  const start = (start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer> => started(start, by, { kind: "here", helping })
 
   const startFromHome = (start: TendyStart, by: Hand, place: Place): Promise<Answer> => started(start, by, { kind: "home", place })
 
@@ -934,8 +934,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const unworn = (role: Role): string => {
     if (role.id === GARDENER) return "is worn by Home's Tendy alone"
-    if (role.supervises.length > 0) return "supervises, so it is picked, never worn"
-    return `is a helper ${oneOf(startersOf(registry().roles().flatMap((info) => registry().role(info.id) ?? []), role.id))} starts`
+    return `is a helper ${oneOf(startersOf(registry().supervising(), role.id))} starts`
   }
 
   const roleRefusal = (entry: Live, wanted: RoleId): Refused | null => {
@@ -986,13 +985,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (taking.role === entry.role) return done("role", entry.role)
     const refusing = roleRefusal(entry, taking.role)
     if (refusing !== null) return refusing
-    const role = registry().role(taking.role)!
     const spawn = models.resolveSpawn(taking.role, program, null, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const pinned = models.pinned(entry.id)
     const dropped = pinned !== null && !models.pinnable(taking.role).includes(pinned.ladder) ? pinned.ladder : null
     try {
-      await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route }, supervisors: [...new Set([...was.supervisors, ...role.supervisedBy])] }))
+      await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route }, supervisors: was.supervisors }))
       if (dropped !== null) await models.unpin(entry.id, by)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${whyOf(error)})`)
@@ -1023,7 +1021,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry)) return entry
     if (by.kind !== "person") return refused("denied", `${entry.name} is given a new parent by the person alone`)
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
-    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands in the garden that picked ${entry.helping}: it is not moved`)
+    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands beside the Tendy it helps judge: it is not moved`)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
     const refusing = placeRefusal(entry, adopting.parent)
     if (refusing !== null) return refusing
@@ -1040,7 +1038,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const unknownRole = picking.supervisors.find((role) => roles.role(role) === null)
     if (unknownRole !== undefined) return refused({ kind: "unknown", closest: closest(unknownRole, roles.roles().map((role) => role.id)) }, `no role is called ${unknownRole}`)
     const idle = picking.supervisors.find((role) => !doesSomething(roles.role(role)!))
-    return idle === undefined ? null : refused("invalid", `${idle} neither supervises nor listens, so picking it as a supervisor does nothing`)
+    return idle === undefined ? null : refused("invalid", `${idle} listens to nothing, so picking it as a supervisor does nothing`)
   }
 
   const supervise = async (picking: Supervising): Promise<Answer> => {
@@ -1079,7 +1077,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         pinned: models.pinned(entry.id)?.ladder ?? null,
         ladders: models.pinnable(entry.role),
         worktree: entry.worktree !== null,
-        supervised: supervisorsOver(rosterNow(), picksNow(), entry.id).length > 0,
+        supervised: pickedOver(rosterNow(), picksNow(), entry.id),
         model: on?.model ?? null,
         effort: on?.effort ?? null,
       },

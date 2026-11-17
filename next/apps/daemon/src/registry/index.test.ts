@@ -3,10 +3,10 @@ import { resolve } from "node:path"
 
 import { GARDENER, RoleId } from "../../../../packages/protocol/src/index"
 import { CallName } from "../../../../packages/tend/src/ids"
-import { defineRole, defineTool } from "../../../../packages/tend/src/index"
+import { defineRole, defineTool, done } from "../../../../packages/tend/src/index"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
-import { entries, loadRegistry, type Loaded, type Registry } from "./index"
+import { entries, loadRegistry, toolsPicked, type Loaded, type Registry } from "./index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
@@ -15,7 +15,7 @@ const registryOf = (loaded: Loaded): Registry => {
   return loaded.registry
 }
 
-const bare = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const bare = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 const shelf = defineTool({
   id: "shelf",
@@ -24,8 +24,21 @@ const shelf = defineTool({
   actions: { peek: { says: "The items on the shelf.", input: {}, onlyReads: true, call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "unused" } }) } },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: async () => {},
 })
+
+const supervisingTool = (id: string, helpers: readonly string[]) =>
+  defineTool({
+    id,
+    settings: [],
+    secrets: [],
+    actions: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", id) } },
+    listens: [],
+    publishes: {},
+    supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "watched", words: null }) }], helpers },
+    ended: async () => {},
+  })
 
 const planted = async (modules: Readonly<Record<string, unknown>>) => {
   const files = memFiles()
@@ -43,18 +56,17 @@ describe("the registry", () => {
       ["builder", 1, true],
       ["fixer", 2, true],
       ["reviewer", 3, true],
-      ["safety", 4, false],
-      ["safety-reviewer", 5, false],
+      ["safety-reviewer", 4, false],
     ])
     expect(registry.action(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
   })
 
-  test("a role a supervising role lists as a helper is one a started Tendy cannot wear; one only a non-supervising role lists still is", async () => {
-    const watch = defineRole({ id: "watch", tools: [], listens: [], supervises: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "watched", words: null }) }], skills: [], settings: [], secrets: [], template: "blank", helpers: ["aide"], supervisedBy: [], worksIn: { kind: "folder" } })
-    const lead = defineRole({ id: "lead", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: ["lead"], supervisedBy: [], worksIn: { kind: "folder" } })
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/watch.ts": { default: watch }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
+  test("a role a supervising tool lists as a helper is one a started Tendy cannot wear; one only a role lists still is", async () => {
+    const watch = supervisingTool("watch", ["aide"])
+    const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: ["lead"], worksIn: { kind: "folder" } })
+    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/tools/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
     const registry = registryOf(await loadRegistry(files, load, "/code"))
-    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["gardener", false], ["aide", false], ["lead", true], ["watch", false]])
+    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["gardener", false], ["aide", false], ["lead", true]])
   })
 
   test("a role is named by its id's words, the first one capitalized", async () => {
@@ -90,20 +102,17 @@ describe("the registry", () => {
     ])
   })
 
-  test("refuses a role supervised by a role that is not loaded, or by one that neither supervises nor listens, naming the file, the role and the name; one that only listens is taken", async () => {
-    const supervisedBy = (supervisors: readonly string[]) => defineRole({ id: "gardener", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], supervisedBy: supervisors, worksIn: { kind: "folder" } })
-    const judge = defineRole({ id: "safety", tools: [], listens: [], supervises: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }], skills: [], settings: [], secrets: [], template: "blank", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-    const missing = await planted({ "/code/roles/gardener.ts": { default: supervisedBy(["safety"]) } })
-    const idle = await planted({ "/code/roles/gardener.ts": { default: supervisedBy(["builder"]) }, "/code/roles/builder.ts": { default: bare("builder", []) } })
-    const good = await planted({ "/code/roles/gardener.ts": { default: supervisedBy(["safety"]) }, "/code/roles/safety.ts": { default: judge } })
-    const lookout = defineRole({ id: "lookout", tools: [], listens: [{ id: "glance", every: 60_000, when: async () => null, then: async () => ({ kind: "settled" }) }], supervises: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-    const listening = await planted({ "/code/roles/gardener.ts": { default: supervisedBy(["lookout"]) }, "/code/roles/lookout.ts": { default: lookout } })
-    expect([await loadRegistry(missing.files, missing.load, "/code"), await loadRegistry(idle.files, idle.load, "/code")]).toEqual([
-      { kind: "refused", why: "/code/roles/gardener.ts: gardener is supervised by safety, which no role in /code/roles is" },
-      { kind: "refused", why: "/code/roles/gardener.ts: gardener is supervised by builder, which neither supervises nor listens" },
-    ])
-    expect(registryOf(await loadRegistry(good.files, good.load, "/code")).role(GARDENER)?.supervisedBy).toEqual([RoleId.spelled("safety")])
-    expect(registryOf(await loadRegistry(listening.files, listening.load, "/code")).role(GARDENER)?.supervisedBy).toEqual([RoleId.spelled("lookout")])
+  test("holds every tool that supervises, by id, whichever role picks it or none; a tool that supervises nothing is not among them", async () => {
+    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/tools/watch.ts": { default: supervisingTool("watch", []) }, "/code/tools/audit.ts": { default: supervisingTool("audit", []) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    const registry = registryOf(await loadRegistry(files, load, "/code"))
+    expect(registry.supervising().map((tool) => tool.id)).toEqual(["audit", "watch"] as never)
+    expect(toolsPicked(registry)).toEqual(["audit", "watch"] as never)
+  })
+
+  test("refuses a tool file whose tool does not say what it supervises", async () => {
+    const { supervises: _, ...silent } = shelf
+    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: silent }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    expect(await loadRegistry(files, load, "/code")).toEqual({ kind: "refused", why: "/code/tools/shelf.ts does not default-export a tool made by defineTool" })
   })
 
   test("a tool in a folder of its own is read from its index.ts, and the files beside it are not tools", async () => {

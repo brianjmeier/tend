@@ -10,7 +10,7 @@ import { done, refused } from "../../../../../packages/tend/src/answers"
 import { defineRole, type Listener, type Role, type Tool } from "../../../../../packages/tend/src/declare"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { actionOf, ListenerId, toolOf } from "../../../../../packages/tend/src/ids"
-import { getTendy, supervisorCaller, tendyCaller, type Caller, type Isolate, type Picks, type RosterEntry } from "../../../../../packages/tend/src/ports"
+import { getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
@@ -35,7 +35,7 @@ import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
 import { roleBookOf, rosterLookup } from "../ports"
 
-const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], worksIn: { kind: "folder" } })
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [], returnOnReset: true, onRefusal: null, serves: [] }
 
@@ -48,10 +48,11 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.id !== GARDENER && role.supervises.length === 0 && startersOf(roles, role.id).length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.id !== GARDENER && startersOf(tools, role.id).length === 0 })),
     tool: (id) => byTool.get(id) ?? null,
     action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
     listing: () => [],
+    supervising: () => tools.filter((tool) => tool.supervises !== null),
   }
 }
 
@@ -100,13 +101,12 @@ const watchedRole = (role: Role, w: Watching): Role => ({ ...role, listens: role
 
 type Seated = { readonly id: ListenerId; readonly every: number }
 
-const seatsOf = (registry: Registry, entries: readonly RosterEntry[], picks: Picks, written: (tendy: TendyId) => readonly Seated[]): readonly Omit<Seat, "since">[] =>
+const seatsOf = (registry: Registry, entries: readonly RosterEntry[], written: (tendy: TendyId) => readonly Seated[]): readonly Omit<Seat, "since">[] =>
   entries.flatMap((entry) => {
     const role = registry.role(entry.role)
     const caller = tendyCaller(entry)
     const worn: readonly Seated[] = role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolOf))].flatMap((tool) => registry.tool(tool)?.listens ?? [])]
-    const picked = (picks.get(entry.id) ?? []).flatMap((id) => (registry.role(id)?.listens ?? []).map((listener) => ({ listener: listener as Seated, caller: supervisorCaller({ role: id, by: entry.id }) })))
-    return [...[...worn, ...written(entry.id)].map((listener) => ({ listener, caller })), ...picked].map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener.id, for: one.caller.who }))
+    return [...worn, ...written(entry.id)].map((listener) => ({ listener, caller })).map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener.id, for: one.caller.who }))
   })
 
 const watchedIsolate = (inner: FakeIsolate, w: Watching): Isolate => ({
@@ -212,7 +212,6 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     world,
     registry: () => registry,
     lookup,
-    picks: roster.picks,
     admit: admission(roster.roster, () => roleBookOf(registry)),
     turns: talks.events,
     safety: () => "reviewing",
@@ -243,8 +242,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     home: roster.home,
     registry: () => registry,
     lookup,
-    picks: roster.picks,
-    hands: { tool: calls.toolHand, tendy: calls.tendyHand, supervisor: calls.supervisorHand },
+    hands: { tool: calls.toolHand, tendy: calls.tendyHand },
     writer,
     report,
     tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
@@ -270,7 +268,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const seated = async (): Promise<void> => {
     await settle()
     const since = fake.clock.now()
-    seats = new Map(seatsOf(registry, roster.roster().entries, roster.picks(), (tendy) => writtenBy(writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
+    seats = new Map(seatsOf(registry, roster.roster().entries, (tendy) => writtenBy(writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
   }
   const looksIn = (from: number, to: number): readonly Looked[] =>
     [...seats.values()]
@@ -308,12 +306,6 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
       return tendOf(tendy)
     },
     tendOf,
-    supervise: async (tendy, role) => {
-      const now = roster.picks().get(tendy) ?? []
-      const answer = await roster.supervise({ tendy, supervisors: [...now, RoleId.spelled(role)] })
-      if (answer.kind !== "done") throw new Error(`${role} was not picked over ${tendy}: ${JSON.stringify(answer)}`)
-      await seated()
-    },
     advance,
     acted: async () => {
       await Promise.allSettled([...w.thens])

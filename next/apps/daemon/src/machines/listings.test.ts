@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { RoleId, SettingId, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { RoleId, SettingId, TendyId, ToolId, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
@@ -122,7 +122,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a listing holds the whole line of a Tendy, its role, parent, picks, what it helps, its result and the name it proposed, and no board", async () => {
     const b = await bench()
-    b.far.listed = liveOnly([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: RoleId.spelled("safety"), result: null, proposedName: null }])
+    b.far.listed = liveOnly([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: ToolId.spelled("safety-rules"), result: null, proposedName: null }])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const kept = b.listings.tendies()
@@ -130,7 +130,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.moved.touch()
     await settle()
     b.life.abort()
-    expect(kept).toEqual([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: RoleId.spelled("safety"), result: null, proposedName: null }])
+    expect(kept).toEqual([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: ToolId.spelled("safety-rules"), result: null, proposedName: null }])
     expect(ids(b.listings)).toEqual(["t-a", "t-b"])
     expect(reported.splice(0).map((one) => one.split(":")[0])).toEqual(["devbox listed its Tendies in a shape this daemon does not read"])
   })
