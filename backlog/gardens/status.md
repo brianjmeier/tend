@@ -340,7 +340,7 @@ None. You answered all eight on 16 November, in the thread.
 6. **Marking a draft ready:** the Fixer's own listener does it once
    the review approved, and tries again every two minutes while a
    check still runs. A stacked or ADR pull request stays a draft and
-   the Fixer is told once why. Not built yet.
+   the Fixer is told once why. Built.
 7. **A supervising tool says what it covers:** its owner alone or its
    owner's whole garden. Safety says its owner alone.
 8. **A pull request is opened by a tool action**, judged and using the
