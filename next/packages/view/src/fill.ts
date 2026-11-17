@@ -13,6 +13,8 @@ import {
   words,
   type Ask,
   type AskId,
+  type At,
+  type MachineEntry,
   type Decoder,
   type GardenBoard,
   type Proposal,
@@ -64,6 +66,8 @@ export { HOME_NAME }
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"] as const
 
+const isWords = (said: string): boolean => said !== ""
+
 export const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
 
 const spanOf = (ms: number): string => {
@@ -79,6 +83,33 @@ export const ageOf = (iso: string, now: number): string => {
   return Number.isNaN(then) ? "" : spanOf(now - then)
 }
 
+export const HOME_MACHINE_WORDS = "Home's machine"
+
+const rootMachine = (data: Data): string | null => homeOf(data)?.machine ?? null
+
+export const machineWords = (data: Data, machine: string): string => (machine === rootMachine(data) ? HOME_MACHINE_WORDS : machine)
+
+type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>
+
+const lastHeardOf = (data: Data, machine: string): NotConnected | null => data.machines.find((one): one is NotConnected => one.machine === machine && one.kind === "notConnected") ?? null
+
+const heardSince = (lastConnected: At | null, now: number): string => (lastConnected === null ? "not heard from yet" : `last heard ${ageOf(lastConnected, now)} ago`)
+
+export const heardWords = (data: Data, machine: string, now: number): string | null => {
+  const entry = lastHeardOf(data, machine)
+  return entry === null ? null : heardSince(entry.lastConnected, now)
+}
+
+export const machineChoices = (data: Data, now: number): readonly Choice<string>[] =>
+  data.machines.map((one) => ({ value: one.machine, label: [machineWords(data, one.machine), one.kind === "here" ? "this machine" : "", heardWords(data, one.machine, now) ?? ""].filter(isWords).join(" · ") }))
+
+export const homeSettingsWords = (data: Data, now: number): string | null => {
+  const machine = rootMachine(data)
+  const entry = machine === null ? null : lastHeardOf(data, machine)
+  if (entry === null) return null
+  return entry.lastConnected === null ? `${HOME_MACHINE_WORDS} has not been heard from yet.` : `Home's settings as ${heardSince(entry.lastConnected, now)}.`
+}
+
 const listItem = struct<ListItem>({ id: text, title: text, end: text, word: nullable(text), tone: words<LineTone>(["plain", "ok", "warn"]) })
 
 const listView: Decoder<ListView> = struct<ListView>({ from: text, items: list(listItem) })
@@ -89,8 +120,6 @@ const bubbleOf = (asking: number): string | null => {
 }
 
 const askIdOf = (state: WorkState): AskId | null => (state.kind === "waitingOnYou" ? state.ask : null)
-
-const isWords = (said: string): boolean => said !== ""
 
 const inOrder = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
 
@@ -121,7 +150,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (tendy.parent === null || tendy.parent === homeId) return HOME_NAME
     return byId.get(tendy.parent)?.name ?? tendy.parent
   }
-  const machineOf = (tendy: Tendy): string | null => (home === null || tendy.machine === home.machine ? null : tendy.machine)
+  const machineOf = (tendy: Tendy): string | null => (home === null || tendy.machine === home.machine ? null : machineWords(data, tendy.machine))
+  const heardOf = (tendy: Tendy): string | null => heardWords(data, tendy.machine, now)
   const askOf = (tendy: Tendy): Ask | undefined => {
     const waits = askIdOf(tendy.state)
     return waits === null ? undefined : data.asks.find((each) => each.id === waits)
@@ -149,6 +179,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     age: ageOf(tendy.activeAt, now),
     state: faceOf(tendy.state).state,
     machine: machineOf(tendy),
+    heard: heardOf(tendy),
     waiting: data.waiting.filter((call) => isWaiting(call) && tendyOfCall(data, call) === tendy.id).map((call) => waitsWords(waitingWords(data, call), call.machine)),
     moves: movesOf(tendy),
     started: childrenOf(tendy.id).map(rowOf),
@@ -197,12 +228,14 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const facts = isHome
     ? [tendiesWords(inside)]
     : [faceOf(owner.state).word, `in ${placeOf(owner)}`, machine === null ? "" : `on ${machine}`, inside === 0 ? "" : tendiesWords(inside)].filter(isWords)
+  const heard = heardOf(owner)
   const header: TendyHeaderView = {
     tendy: owner.id,
     name: isHome ? HOME_NAME : owner.name,
     palette: isHome ? "home" : paletteFor(owner.role),
     role: isHome ? null : roleName(owner.role),
     facts,
+    heard,
     said: lineOf(owner),
   }
 
@@ -267,6 +300,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     palette: header.palette,
     role: header.role,
     facts,
+    heard,
     bubble: bubbleOf(asking(members)),
     talk: talkOn(regions, { kind: "tendy", tendy: owner.id }),
     canSpawn: pickable.length > 0,

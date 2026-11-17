@@ -241,6 +241,28 @@ export const fixture = (): Data => ({
       refused: { kind: { kind: "gone" }, why: "t-reed has ended on devbox" },
     },
   ],
+  machines: [
+    { kind: "here", machine: "local" },
+    { kind: "connected", machine: "devbox" },
+  ],
+})
+
+const LAST_HEARD = "2026-11-11T11:25:00.000Z"
+
+export const linkDownFixture = (): Data => ({
+  ...fixture(),
+  machines: [
+    { kind: "here", machine: "local" },
+    { kind: "notConnected", machine: "devbox", lastConnected: LAST_HEARD },
+  ],
+})
+
+export const fromDevboxFixture = (): Data => ({
+  ...fixture(),
+  machines: [
+    { kind: "here", machine: "devbox" },
+    { kind: "notConnected", machine: "local", lastConnected: LAST_HEARD },
+  ],
 })
 
 const waitOn = (id: string, procedure: WaitingCall["procedure"], about: WaitingCall["about"], at: string): WaitingCall => ({ id, procedure, about, machine: "devbox", at, hand: { kind: "person" }, refused: null })

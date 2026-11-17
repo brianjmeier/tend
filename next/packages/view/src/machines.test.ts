@@ -1,0 +1,106 @@
+import { describe, expect, test } from "bun:test"
+
+import { addRegion, lockedBoard, own, TendyId, type Subject } from "../../protocol/src/index"
+import { CATALOGUE, FIXTURE_NOW, fixture, fromDevboxFixture, linkDownFixture } from "./fake"
+import { fillBoard, heardWords, homeSettingsWords, machineChoices, machineWords } from "./fill"
+import { boardOf, type Board, type Data, type TendyHeaderView, type TendyRowView } from "./index"
+
+const EMBER = TendyId.spelled("t-ember")
+const FERN = TendyId.spelled("t-fern")
+const MOSS = TendyId.spelled("t-moss")
+
+const HOME: Subject = { kind: "home" }
+
+const filled = (data: Data, subject: Subject): Board => fillBoard(subject, boardOf(data, subject)!, data, FIXTURE_NOW)
+
+const neverHeard = (data: Data): Data => ({ ...data, machines: data.machines.map((one) => (one.kind === "notConnected" ? { ...one, lastConnected: null } : one)) })
+
+const withHeader = (data: Data, tendy: TendyId): Data => ({
+  ...data,
+  tendies: data.tendies.map((each) => {
+    if (each.id !== tendy) return each
+    const added = addRegion(each.board.template, { id: "tendy", title: null, area: { column: 1, row: 9, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") }, CATALOGUE)
+    if (added.kind === "refused") throw new Error(added.reasons.join("\n"))
+    return { ...each, board: lockedBoard(added.template) }
+  }),
+})
+
+const headerOf = (data: Data, tendy: TendyId): TendyHeaderView | null => {
+  const board = filled(withHeader(data, tendy), { kind: "tendy", tendy })
+  const region = board.regions.find((one) => one.view?.shape === "tendy")
+  return region?.view?.shape === "tendy" ? region.view.view : null
+}
+
+const rowsOf = (board: Board): readonly TendyRowView[] => {
+  const region = board.regions.find((one) => one.view?.shape === "tendies")
+  const rows = region?.view?.shape === "tendies" ? region.view.view.tendies : []
+  const all = (each: readonly TendyRowView[]): readonly TendyRowView[] => each.flatMap((row) => [row, ...all(row.started)])
+  return all(rows)
+}
+
+describe("the words for a machine", () => {
+  test("the machine the root runs on is Home's machine, from either daemon, and any other is its name as given", () => {
+    expect([machineWords(fixture(), "local"), machineWords(fixture(), "devbox"), machineWords(fromDevboxFixture(), "local"), machineWords(fromDevboxFixture(), "devbox")]).toEqual(["Home's machine", "devbox", "Home's machine", "devbox"])
+  })
+
+  test("a machine whose link is connected, or the one the daemon runs on, has no words of what was last heard", () => {
+    expect([heardWords(fixture(), "devbox", FIXTURE_NOW), heardWords(fixture(), "local", FIXTURE_NOW), heardWords(fromDevboxFixture(), "devbox", FIXTURE_NOW)]).toEqual([null, null, null])
+  })
+
+  test("a machine whose link is down says when it was last heard, and one never heard says so without a time", () => {
+    expect([heardWords(linkDownFixture(), "devbox", FIXTURE_NOW), heardWords(fromDevboxFixture(), "local", FIXTURE_NOW), heardWords(neverHeard(linkDownFixture()), "devbox", FIXTURE_NOW)]).toEqual(["last heard 5m ago", "last heard 5m ago", "not heard from yet"])
+  })
+})
+
+describe("where a new Tendy can run", () => {
+  test("each machine the data names, the one the app is connected to first and marked so, the root's as Home's machine", () => {
+    expect(machineChoices(fixture(), FIXTURE_NOW)).toEqual([{ value: "local", label: "Home's machine · this machine" }, { value: "devbox", label: "devbox" }])
+    expect(machineChoices(fromDevboxFixture(), FIXTURE_NOW)).toEqual([{ value: "devbox", label: "devbox · this machine" }, { value: "local", label: "Home's machine · last heard 5m ago" }])
+  })
+
+  test("a machine whose link is down is still offered, and says so", () => {
+    expect(machineChoices(linkDownFixture(), FIXTURE_NOW)[1]).toEqual({ value: "devbox", label: "devbox · last heard 5m ago" })
+    expect(machineChoices(neverHeard(linkDownFixture()), FIXTURE_NOW)[1]).toEqual({ value: "devbox", label: "devbox · not heard from yet" })
+  })
+})
+
+describe("a Tendy on a machine whose link is down", () => {
+  test("its row and its header say it is as last heard, and when; no other row does", () => {
+    const data = linkDownFixture()
+    const rows = rowsOf(filled(data, HOME))
+    expect(rows.filter((row) => row.heard !== null).map((row) => [row.id, row.machine, row.heard])).toEqual([[EMBER, "devbox", "last heard 5m ago"]])
+    const ember = filled(data, { kind: "tendy", tendy: EMBER })
+    expect([headerOf(data, EMBER)?.facts, headerOf(data, EMBER)?.heard, ember.tendy.heard]).toEqual([["interrupted by a restart", "in fern", "on devbox"], "last heard 5m ago", "last heard 5m ago"])
+  })
+
+  test("a Tendy on the root's machine says so too, where no machine is shown, and so does Home's own header", () => {
+    const data = fromDevboxFixture()
+    const rows = rowsOf(filled(data, HOME))
+    const moss = rows.find((row) => row.id === MOSS)
+    const ember = rows.find((row) => row.id === EMBER)
+    expect([moss?.machine, moss?.heard, ember?.machine, ember?.heard]).toEqual([null, "last heard 5m ago", "devbox", null])
+    const fern = filled(data, { kind: "tendy", tendy: FERN })
+    const home = filled(data, HOME)
+    expect([headerOf(data, FERN)?.facts, headerOf(data, FERN)?.heard, fern.tendy.heard]).toEqual([["silent 18 min", "in Home", "1 Tendy"], "last heard 5m ago", "last heard 5m ago"])
+    expect([home.tendy.facts, home.tendy.heard]).toEqual([["8 Tendies"], "last heard 5m ago"])
+  })
+
+  test("a machine never heard says so without a time, and with every link connected no row or header says anything new", () => {
+    const never = rowsOf(filled(neverHeard(linkDownFixture()), HOME)).find((row) => row.id === EMBER)
+    expect(never?.heard).toBe("not heard from yet")
+    expect(rowsOf(filled(fixture(), HOME)).map((row) => row.heard).filter((one) => one !== null)).toEqual([])
+    const ember = filled(fixture(), { kind: "tendy", tendy: EMBER })
+    expect([headerOf(fixture(), EMBER)?.heard, ember.tendy.heard, filled(fixture(), HOME).tendy.heard]).toEqual([null, null, null])
+  })
+})
+
+describe("the line above Home's settings", () => {
+  test("says they are as last heard, and when, while the link to the root's machine is down; says Home's machine was never heard without a time; and is nothing otherwise", () => {
+    expect([homeSettingsWords(fromDevboxFixture(), FIXTURE_NOW), homeSettingsWords(neverHeard(fromDevboxFixture()), FIXTURE_NOW), homeSettingsWords(fixture(), FIXTURE_NOW), homeSettingsWords(linkDownFixture(), FIXTURE_NOW)]).toEqual([
+      "Home's settings as last heard 5m ago.",
+      "Home's machine has not been heard from yet.",
+      null,
+      null,
+    ])
+  })
+})

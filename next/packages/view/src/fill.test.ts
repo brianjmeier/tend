@@ -129,8 +129,8 @@ describe("the board filled for Home", () => {
 
   test("its Tendy is named Home on the board and by its own name when it floats, counts every Tendy, and offers to talk where the board draws no conversation", () => {
     const header = withRegions(boardOf(data, HOME)!, [regionAt("tendy", 3, "tendy-header", "garden.tendy")])
-    expect(viewOf(filled(onBoard(data, JUNIPER, header), HOME), "tendy", "tendy")).toEqual({ tendy: JUNIPER, name: "Home", palette: "home", role: null, facts: ["8 Tendies"], said: "" })
-    expect(home.tendy).toEqual({ name: "juniper", palette: "home", role: null, facts: ["8 Tendies"], bubble: "2 asks wait on you.", talk: { kind: "tendy", tendy: JUNIPER }, canSpawn: true })
+    expect(viewOf(filled(onBoard(data, JUNIPER, header), HOME), "tendy", "tendy")).toEqual({ tendy: JUNIPER, name: "Home", palette: "home", role: null, facts: ["8 Tendies"], heard: null, said: "" })
+    expect(home.tendy).toEqual({ name: "juniper", palette: "home", role: null, facts: ["8 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: { kind: "tendy", tendy: JUNIPER }, canSpawn: true })
   })
 
   test("what always runs is every role and the Tendies wearing it", () => {
@@ -181,9 +181,10 @@ describe("the board filled for a Tendy", () => {
       palette: "role-1",
       role: "Builder",
       facts: ["working", "in Home", "5 Tendies"],
+      heard: null,
       said: "Slice 3 is up; the rounding cap waits on you.",
     })
-    expect(moss.tendy).toEqual({ name: "moss", palette: "role-1", role: "Builder", facts: ["working", "in Home", "5 Tendies"], bubble: "2 asks wait on you.", talk: null, canSpawn: true })
+    expect(moss.tendy).toEqual({ name: "moss", palette: "role-1", role: "Builder", facts: ["working", "in Home", "5 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: null, canSpawn: true })
     expect(filled(data, opened(REED)).tendy.facts).toEqual(["idle", "in moss"])
     expect(filled(onBoard(data, REED, starterBoard("blank")), opened(REED)).tendy.talk).toEqual({ kind: "tendy", tendy: REED })
   })
