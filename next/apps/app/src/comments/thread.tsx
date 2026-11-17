@@ -1,10 +1,10 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { isRefused } from "../../../../packages/client/src/index"
 import { onWords, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { pressClass, Press } from "../kit/primitives"
+import { outcomeOf } from "../outcome"
 import { instantWords } from "../transcript/turn-time"
 import { useCommenting, type Commenting } from "./context"
 
@@ -22,8 +22,9 @@ const useAttempt = (thread: ThreadId, done: () => void): Tried => {
   const run = (attempt: Attempt): void => {
     setTrying({ kind: "going", attempt })
     const answer = attempt.kind === "reply" ? call("comments.reply", { thread, body: attempt.body }) : call("comments.resolve", { thread, resolved: attempt.resolved })
-    void answer.then((answered) => {
-      if (isRefused(answered)) return setTrying({ kind: "refused", attempt, why: answered.why })
+    void answer.then((called) => {
+      const outcome = outcomeOf(called)
+      if (outcome.kind !== "answer") return setTrying({ kind: "refused", attempt, why: outcome.why })
       setTrying(IDLE)
       done()
     })

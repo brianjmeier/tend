@@ -1,8 +1,9 @@
 import { useState } from "react"
 
-import { isRefused, type Call } from "../../../../packages/client/src/index"
+import type { Call } from "../../../../packages/client/src/index"
 import type { Letter, On, PageId, TendyId } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
+import { outcomeOf } from "../outcome"
 
 export type Draft = { readonly id: string; readonly tendy: TendyId; readonly page: PageId; readonly on: On; readonly body: string }
 
@@ -40,8 +41,9 @@ export const useDrafting = (call: Call, ids: Ids): Drafting => {
     const drafts = book.drafts.filter((draft) => draft.tendy === tendy)
     const going = drafts.map((draft) => draft.id)
     setBook((was) => ({ ...was, sends: new Map(was.sends).set(tendy, { kind: "going", key }) }))
-    void call("comments.send", { letter: letterOf(tendy, drafts), key }).then((answer) => {
-      const why = isRefused(answer) ? answer.why : null
+    void call("comments.send", { letter: letterOf(tendy, drafts), key }).then((called) => {
+      const outcome = outcomeOf(called)
+      const why = outcome.kind === "answer" ? null : outcome.why
       setBook((was) => {
         if (why !== null) return { ...was, sends: new Map(was.sends).set(tendy, { kind: "refused", key, why }) }
         return { ...was, drafts: was.drafts.filter((draft) => !going.includes(draft.id)), sends: without(was.sends, tendy) }

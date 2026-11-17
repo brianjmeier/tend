@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { isRefused, type Client } from "../../../../packages/client/src/index"
+import type { Client } from "../../../../packages/client/src/index"
 import type { ArchivedLine, TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { refusalOf, restoreTendy } from "./restore"
+import { outcomeOf } from "../outcome"
+import { noticeOr, restoreTendy } from "./restore"
 
 export type Busy = { readonly kind: "restoring" | "deleting"; readonly tendy: TendyId }
 
@@ -29,9 +30,11 @@ export const useArchive = (client: Client, data: Data, open: (tendy: TendyId, na
   const request = useRef(0)
   const read = useCallback(() => {
     const stamp = ++request.current
-    void client.call("tendies.archived", {}).then((lines) => {
+    void client.call("tendies.archived", {}).then((called) => {
       if (request.current !== stamp) return
-      if (isRefused(lines)) return setSurface({ phase: "failed", why: lines.why.length > 0 ? lines.why : READ_FAILED })
+      const outcome = outcomeOf(called)
+      if (outcome.kind !== "answer") return setSurface({ phase: "failed", why: outcome.why.length > 0 ? outcome.why : READ_FAILED })
+      const lines = outcome.answer
       setSurface((was) => ({ phase: "ready", lines, busy: was.phase === "ready" ? was.busy : null, refusal: was.phase === "ready" ? was.refusal : null }))
     })
   }, [client])
@@ -54,7 +57,7 @@ export const useArchive = (client: Client, data: Data, open: (tendy: TendyId, na
     forget: (tendy) =>
       act(
         { kind: "deleting", tendy },
-        () => client.call("tendies.forget", { tendy }).then((answer) => refusalOf(answer, "Tend could not delete this.")),
+        () => client.call("tendies.forget", { tendy }).then((answer) => noticeOr(answer, "Tend could not delete this.")),
         () => {},
       ),
   }

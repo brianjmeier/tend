@@ -1,6 +1,7 @@
-import { isRefused, type Call, type Refused } from "../../../../packages/client/src/index"
+import type { Call } from "../../../../packages/client/src/index"
 import type { PageBody, PageId, PageRead, TendyId } from "../../../../packages/protocol/src/index"
 import type { DrawnPage } from "../../../../packages/view/src/index"
+import { outcomeOf } from "../outcome"
 
 export type PageShown =
   | { readonly kind: "loading" }
@@ -21,7 +22,7 @@ type Entry = {
   held: PageRead | null
   asked: number
   going: Set<number>
-  refused: Refused | null
+  refused: { readonly unreached: boolean; readonly why: string } | null
   shown: PageShown
 }
 
@@ -50,13 +51,15 @@ export const pageBook = (call: Call): PageBook => {
     entry.going.add(revision)
     entry.refused = null
     changed(entry)
-    void call("boards.page", { tendy, page }).then((answer) => {
+    void call("boards.page", { tendy, page }).then((called) => {
       entry.going.delete(revision)
-      if (isRefused(answer)) {
-        if (revision === entry.asked) entry.refused = answer
+      const outcome = outcomeOf(called)
+      if (outcome.kind !== "answer") {
+        if (revision === entry.asked) entry.refused = { unreached: outcome.kind === "refused" && outcome.cause === "unreachable", why: outcome.why }
         changed(entry)
         return
       }
+      const answer = outcome.answer
       const older = answer.revision < entry.asked || (entry.held !== null && answer.revision < entry.held.revision)
       if (!older) entry.held = answer
       changed(entry)
@@ -83,7 +86,7 @@ export const pageBook = (call: Call): PageBook => {
       const gone = [...entries.keys()].filter((key) => !kept.has(key))
       gone.forEach((key) => entries.delete(key))
       if (gone.length > 0) listeners.forEach((listener) => listener())
-      const unreached = [...entries.values()].filter((entry) => entry.refused !== null && entry.refused.kind === "unreachable")
+      const unreached = [...entries.values()].filter((entry) => entry.refused !== null && entry.refused.unreached)
       unreached.forEach(fetch)
     },
     subscribe: (listener) => {

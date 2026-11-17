@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 
-import { isRefused, type Client } from "../../../../packages/client/src/index"
+import type { Client } from "../../../../packages/client/src/index"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { Stop } from "../composer/composer"
 import { useTimers } from "../kit/tip"
+import { outcomeOf } from "../outcome"
 
 export const STOP_GRACE_MS = 5_000
 
@@ -37,10 +38,16 @@ export const useStop = (client: Client, tendy: TendyId, working: boolean, onWith
   const press = () => {
     if (pressing.kind === "asking") return
     setPressing({ kind: "asking" })
-    void client.call("tendies.stop", { tendy }).then((answer) => {
-      if (isRefused(answer) || answer.kind === "refused") {
+    void client.call("tendies.stop", { tendy }).then((called) => {
+      const outcome = outcomeOf(called)
+      if (outcome.kind !== "answer") {
         setPressing({ kind: "none" })
-        return onRefused(isRefused(answer) ? answer.why : answer.refusal.why)
+        return onRefused(outcome.why)
+      }
+      const answer = outcome.answer
+      if (answer.kind === "refused") {
+        setPressing({ kind: "none" })
+        return onRefused(answer.refusal.why)
       }
       if (answer.withdrawn.length > 0) onWithdrawn(answer.withdrawn)
       setPressing(answer.stopping && stillWorking.current ? { kind: "waiting" } : { kind: "none" })

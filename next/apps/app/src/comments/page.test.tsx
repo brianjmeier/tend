@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { answered, failed, fakeClient, waiting, type Script } from "../../../../packages/client/src/fake"
 import { PageId, TendyId, ThreadId, type On, type PageBody, type Thread } from "../../../../packages/protocol/src/index"
 import type { DrawingView } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
@@ -392,6 +392,15 @@ describe("Send", () => {
     await waitFor(() => expect(sendLine(region())).toBeNull())
     const [first, again] = sent("comments.send")
     expect(again).toEqual(first)
+  })
+
+  test("a send that waits for a link is not dropped as sent: the drafts stay and the line says what it waits for", async () => {
+    const { region, sent } = await mounted(markdown, [], { ...DONE, "comments.send": () => waiting("call-7", "devbox") })
+    three(region())
+    fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
+    expect((await within(sendLine(region())!).findByRole("alert")).textContent).toBe("It waits for the link to devbox.")
+    expect(drafts(region())).toEqual(["three", "one", "two"])
+    expect(sent("comments.send")).toHaveLength(1)
   })
 
   test("Try again sends the drafts as they are now, under the same key", async () => {

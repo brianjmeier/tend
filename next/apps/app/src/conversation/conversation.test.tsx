@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, useState } from "react"
 
-import { answered, failed, fakeClient, type Frame, type Script } from "../../../../packages/client/src/fake"
+import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
 import { RoleId, TendyId, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -176,6 +176,20 @@ describe("the conversation region", () => {
     show(fixture())
     await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
+  })
+
+  test("words whose say waits for a link leave the box as queued words do, show as queued, and are not said again", async () => {
+    const { client, show } = talking({ ...transcriptScript([]), "tendies.say": () => waiting("call-7", "devbox") }, REED, fixture())
+    const field = await typed("and also this")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(field.value).toBe(""))
+    const queued = await body().findByText("Queued…")
+    expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisQueued…")
+    expect(body().queryByRole("alert")).toBeNull()
+    fireEvent.keyDown(field, { key: "Enter" })
+    show(fixture())
+    await waitFor(() => expect(body().getByText("Queued…")).toBeDefined())
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this" }])
   })
 
   test("while the Tendy works the leaf says so; Attach and choosing a model say they are not in this version yet", async () => {

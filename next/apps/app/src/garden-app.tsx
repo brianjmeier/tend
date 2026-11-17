@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { isRefused, type Client, type Refused } from "../../../packages/client/src/index"
+import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, type Answer, type Answered, type ArchivedLine, type BoardChanged, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
@@ -18,6 +18,7 @@ import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
+import { noticeOf, outcomeOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/tip"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
@@ -109,16 +110,10 @@ const useNow = (clock: Clock, every: Every): number => {
   return now
 }
 
-const refusalOf = (answer: Answer | Refused): string | null => {
-  if (isRefused(answer)) return answer.why
-  if (answer.kind === "refused") return answer.refusal.why
-  if (answer.kind === "queued") return `It waits for ${answer.condition.waitsFor}.`
-  return null
-}
-
-const changeRefusalOf = (answer: BoardChanged | Refused): string | null => {
-  if (isRefused(answer)) return answer.why
-  return answer.kind === "refused" ? answer.reasons.join(" ") : null
+const changeRefusalOf = (called: BoardChanged | Refused | Waits): string | null => {
+  const outcome = outcomeOf(called)
+  if (outcome.kind !== "answer") return outcome.why
+  return outcome.answer.kind === "refused" ? outcome.answer.reasons.join(" ") : null
 }
 
 export type GardenAppProps = {
@@ -154,8 +149,9 @@ const useArchivedWhileOpen = (client: Client, open: boolean): readonly ArchivedL
   useEffect(() => {
     setLines(NO_LINES)
     if (!open) return
-    void client.call("tendies.archived", {}).then((answer) => {
-      if (!isRefused(answer)) setLines(answer)
+    void client.call("tendies.archived", {}).then((called) => {
+      const outcome = outcomeOf(called)
+      if (outcome.kind === "answer") setLines(outcome.answer)
     })
   }, [client, open])
   return lines
@@ -198,15 +194,15 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
   const renamed = renaming === null ? null : (data.tendies.find((each) => each.id === renaming) ?? null)
 
-  const said = (answer: Answer | Refused): void => setRefusal(refusalOf(answer))
+  const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
-  const saidOrThrown = (answer: Answer | Refused): void => {
-    const why = refusalOf(answer)
+  const saidOrThrown = (called: Answer | Refused | Waits): void => {
+    const why = noticeOf(called)
     setRefusal(why)
     if (why !== null) throw new Error(why)
   }
 
-  const changed = (answer: BoardChanged | Refused): void => setRefusal(changeRefusalOf(answer))
+  const changed = (called: BoardChanged | Refused | Waits): void => setRefusal(changeRefusalOf(called))
 
   const onAct: Acts = (act) => {
     if (act.kind === "open") return tabs.open(act.subject)
@@ -253,32 +249,35 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
     void restoreTendy(client, run.tendy).then((refusal) => (refusal === null ? tabs.openNamed(run.tendy, run.name) : setRefusal(refusal)))
   }
 
-  const answeredOrRefused = (answer: Answered | Refused): void => {
-    if (!isRefused(answer)) return
-    setRefusal(answer.why)
-    throw new Error(answer.why)
+  const answeredOrRefused = (called: Answered | Refused | Waits): void => {
+    const outcome = outcomeOf(called)
+    if (outcome.kind === "answer") return
+    setRefusal(outcome.why)
+    throw new Error(outcome.why)
   }
 
   const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string): Promise<Spawned> => {
-    const answer = await client.call("tendies.start", { role, parent: parent.id, name, brief, machine: parent.machine })
-    if (isRefused(answer)) return { kind: "refused", why: answer.why }
-    if (answer.kind === "refused") return { kind: "refused", why: answer.refusal.why }
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine: parent.machine }))
+    if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
     setStarting(null)
-    if (answer.kind === "queued") {
-      setRefusal(`The new Tendy waits for ${answer.condition.waitsFor}.`)
+    const waitsFor = waitsForOf(outcome)
+    if (waitsFor !== null) {
+      setRefusal(`The new Tendy waits for ${waitsFor}.`)
       return { kind: "started" }
     }
-    const started = startedBy(answer)
+    const started = outcome.kind === "answer" ? startedBy(outcome.answer) : null
     if (started === null) setRefusal("The daemon did not name the Tendy it started.")
     else tabs.open({ kind: "tendy", tendy: started })
     return { kind: "started" }
   }
 
   const rename = async (tendy: TendyId, name: string): Promise<Renamed> => {
-    const answer = await client.call("tendies.rename", { tendy, name })
-    if (isRefused(answer)) return { kind: "refused", why: answer.why }
-    if (answer.kind === "refused") return { kind: "refused", why: answer.refusal.why }
-    setRefusal(refusalOf(answer))
+    const called = await client.call("tendies.rename", { tendy, name })
+    const outcome = outcomeOf(called)
+    if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
+    setRefusal(noticeOf(called))
     return { kind: "renamed" }
   }
 

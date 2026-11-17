@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { isRefused, type Client, type Refused } from "../../../../packages/client/src/index"
-import type { Answer, From, Json, ListedSetting, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { From, Json, ListedSetting, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx } from "../kit/icons"
+import { noticeOf, outcomeOf } from "../outcome"
 import { PressMenu } from "../kit/menu"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
@@ -17,7 +18,7 @@ type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly 
 
 export type Place = { readonly here: TendyId; readonly name: string; readonly nameOf: (at: TendyId) => string }
 
-export type ReadListing = () => Promise<readonly ListedSetting[] | Refused>
+export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
 
 export type DeclaredState = {
   readonly listing: Listing
@@ -28,13 +29,6 @@ export type DeclaredState = {
   readonly refuse: (setting: Setting, why: string) => void
 }
 
-const refusalOf = (answer: Answer | Refused): string | null => {
-  if (isRefused(answer)) return answer.why
-  if (answer.kind === "refused") return answer.refusal.why
-  if (answer.kind === "queued") return `It waits for ${answer.condition.waitsFor}.`
-  return null
-}
-
 export const useDeclared = (client: Client, here: TendyId, readListing: ReadListing): DeclaredState => {
   const [listing, setListing] = useState<Listing>({ kind: "reading" })
   const [edits, setEdits] = useState<Edits>(new Map())
@@ -43,18 +37,19 @@ export const useDeclared = (client: Client, here: TendyId, readListing: ReadList
   const read = useCallback(async (): Promise<void> => {
     reads.current += 1
     const mine = reads.current
-    const answer = await readListing()
+    const outcome = outcomeOf(await readListing())
     if (mine !== reads.current) return
-    if (isRefused(answer)) return setListing({ kind: "refused", why: answer.why })
-    setListing({ kind: "read", listed: answer })
-    setEdits((held) => pendingEdits(held, answer))
+    if (outcome.kind !== "answer") return setListing({ kind: "refused", why: outcome.why })
+    const listed = outcome.answer
+    setListing({ kind: "read", listed })
+    setEdits((held) => pendingEdits(held, listed))
   }, [readListing])
   useEffect(() => void read(), [read])
   const write = async (setting: Setting, edit: Edit): Promise<void> => {
     setRefusals((held) => without(held, setting.id))
     setEdits((held) => new Map(held).set(setting.id, edit))
     const answer = await client.call("settings.write", { tendy: here, id: setting.id, path: [], value: edit.kind === "default" ? null : edit.value })
-    const why = refusalOf(answer)
+    const why = noticeOf(answer)
     if (why !== null) {
       setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
       setRefusals((held) => new Map(held).set(setting.id, why))
@@ -63,7 +58,7 @@ export const useDeclared = (client: Client, here: TendyId, readListing: ReadList
   }
   const giveSecret = async (setting: Setting, value: string | null): Promise<boolean> => {
     setRefusals((held) => without(held, setting.id))
-    const why = refusalOf(await client.call("settings.secret", { id: setting.id, value }))
+    const why = noticeOf(await client.call("settings.secret", { id: setting.id, value }))
     if (why !== null) setRefusals((held) => new Map(held).set(setting.id, why))
     await read()
     return why === null

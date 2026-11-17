@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { isRefused, type Client } from "../../../../packages/client/src/index"
+import type { Client } from "../../../../packages/client/src/index"
 import type { Row, TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
+import { outcomeOf } from "../outcome"
 
 export type Every = (ms: number, act: () => void) => () => void
 
@@ -24,9 +25,10 @@ export const useTranscript = (client: Client, tendy: TendyId | null, data: Data,
 
   const again = useCallback(() => {
     if (tendy === null) return
-    void client.call("tendies.transcript", { tendy, at: null }).then((answer) => {
+    void client.call("tendies.transcript", { tendy, at: null }).then((called) => {
       if (asked.current !== tendy) return
-      setTranscript(isRefused(answer) ? { kind: "refused", why: answer.why } : { kind: "read", rows: answer.rows })
+      const outcome = outcomeOf(called)
+      setTranscript(outcome.kind === "answer" ? { kind: "read", rows: outcome.answer.rows } : { kind: "refused", why: outcome.why })
     })
   }, [client, tendy])
 

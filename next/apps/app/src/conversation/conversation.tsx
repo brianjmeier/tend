@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react"
 
-import { isRefused, type Client, type Refused } from "../../../../packages/client/src/index"
+import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import type { Answer, Row } from "../../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { Composer, type Route, type Unbuilt } from "../composer/composer"
 import { PinControl, type Ladders } from "../composer/pin"
 import { placeholderOf } from "../composer/placeholder"
 import type { Notice } from "../kit/refusal"
+import { noticeOf, outcomeOf, waitsForOf } from "../outcome"
 import { WordsContext, type Outside } from "../transcript/markdown"
 import type { NameOf } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
@@ -34,11 +35,6 @@ const routeOf = (hosting: Hosting): Route => (hosting.kind === "read" ? { model:
 const laddersOf = (hosting: Hosting): Ladders => {
   if (hosting.kind === "reading") return { kind: "reading" }
   return { kind: "read", names: hosting.kind === "read" ? hosting.hosting.ladders : [] }
-}
-
-const refusalOf = (answer: Answer | Refused): string | null => {
-  if (isRefused(answer)) return answer.why
-  return answer.kind === "refused" ? answer.refusal.why : null
 }
 
 const backInBox = (withdrawn: readonly string[], draft: string): string => [...withdrawn, draft].filter((part) => part.trim() !== "").join("\n\n")
@@ -83,19 +79,20 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
     if (sending || words.length === 0) return
     setSending(true)
     const after = lastOf(rows)
-    const answer = await client.call("tendies.say", { tendy: tendy.id, words })
+    const outcome = outcomeOf(await client.call("tendies.say", { tendy: tendy.id, words }))
     setSending(false)
     again()
-    if (isRefused(answer)) return setRefusal(answer.why)
-    if (answer.kind === "refused") return setRefusal(answer.refusal.why)
+    if (outcome.kind === "refused") return setRefusal(outcome.why)
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return setRefusal(outcome.answer.refusal.why)
     setRefusal(null)
-    onHeld((now) => ({ draft: "", queued: answer.kind === "queued" ? [...now.queued, { words, after }] : now.queued }))
+    const waits = waitsForOf(outcome) !== null
+    onHeld((now) => ({ draft: "", queued: waits ? [...now.queued, { words, after }] : now.queued }))
   }
 
   const refused = (why: string) => notice({ words: why, tone: "error" })
 
-  const host = async (call: Promise<Answer | Refused>) => {
-    const why = refusalOf(await call)
+  const host = async (call: Promise<Answer | Refused | Waits>) => {
+    const why = noticeOf(await call)
     if (why !== null) return refused(why)
     hostAgain()
   }
