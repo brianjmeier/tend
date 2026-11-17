@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 10:13. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 10:33. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -39,37 +39,9 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-1. **How every program is tested under the one shared interface.**
-   You ruled out both readings of "screen recording" for a test
-   that runs many times, and asked to see what T3 Code does. Read
-   from its public source on 17 November: it replays recorded
-   transcripts. One list of scenarios shared by every program; per
-   scenario one transcript per program, holding what was sent and
-   what came back, with the program's version; the transcript
-   stands in for the program, and everything above it runs for
-   real. It has 87 scenarios and the simple one has ten programs.
-   Transcripts are made by hand, by a script run against the real
-   signed-in program in a throwaway folder, with paths and the user
-   scrubbed. I found no test there that runs a real program on
-   every run.
-   That is what `next/` already has: the same shape of recording, a
-   shared list of scenarios, and Pi's six replayed. What is missing
-   is only the recordings of the other programs, and what stops
-   them is our own demand that Claude Code be recorded with your
-   settings off, which signs it out.
-   Lean, replacing my scripted-model idea: do as T3 Code does. Keep
-   replay as the test that runs many times. Make a recording by
-   hand, once per scenario and program, under a real sign-in, in a
-   throwaway folder with an empty settings folder that carries the
-   sign-in alone, and keep the check that refuses a recording with
-   anything personal in it.
-   What I need from you: your word that the recording step may use
-   your sign-in for Claude Code, and which sign-in `codex` and
-   `opencode` may record under. Your rule says tests run on the
-   Claude subscription only; a recording is one run by hand, not a
-   test, but it spends on an account.
-   Blocks: the Claude Code proof and the `codex` and `opencode`
-   adapters. Nothing else.
+None. The last one, how every program is tested under the one shared
+interface, you answered on 17 November: skip it. It is under "What
+you decided".
 
 ### Waiting on you to unblock
 
@@ -161,10 +133,11 @@ Then, in this order:
   settings on gardens.
 - A reviewer shown folded under the Tendy it reviews.
 
-Waits on decision 1 (how every program is tested):
+Skipped by your ruling of 17 November, not to be picked up:
 
 - Claude Code recorded and replayed. The recording lane is built
-  and no recording was made (sign-in here is a local proxy).
+  and no recording was made. Its adapter stays built and proved
+  only by its own tests, never against a recording.
 - `codex` and `opencode` adapters.
 
 Not started, nothing blocks:
@@ -873,11 +846,17 @@ describes what the flip of 17 November replaced.
 3. **The `databases` tool: I may start Docker.** This machine uses
    Kiri. Checked: Docker answers through Kiri, and the Supabase CLI
    is installed.
-4. **Recordings: "screenrecording is best and more general."** I
-   read it two ways and asked. You answered that neither is good
-   for a test that runs many times, and that we should find another
-   way to test all programs together under the shared interface.
-   See "Decisions waiting on you", 1.
+4. **Recordings of Claude Code, `codex` and `opencode`: skipped.**
+   You wrote "screenrecording is best and more general"; I read it
+   two ways and asked. You answered that neither is good for a test
+   that runs many times, and to look at what T3 Code does. It
+   replays recorded transcripts, one per scenario and program, made
+   by hand against the real signed-in program; `next/` has the same
+   shape, with Pi's six replayed. Making the missing recordings
+   needs a real sign-in. Asked whether the recording step may use
+   yours for Claude Code, and which one `codex` and `opencode` may
+   use, you answered: no, skip. So no recording is made, no real
+   program is run, and those three stay as they are.
 5. **A push and a write to a real pull request are tested on the
    tend repository.** The test suites still never reach the real
    GitHub; this is a proof run by hand.
@@ -1140,8 +1119,9 @@ part built, `[ ]` is not started.
 - [ ] Tool: `databases` (allowed 17 November: Docker answers here
       through Kiri, the Supabase CLI is installed)
 - [ ] `claude-code` recordings on a clean setup (the lane is built, no
-      recording made)
-- [ ] `codex` and `opencode` adapters (no recordings)
+      recording made; skipped, ruled 17 November)
+- [ ] `codex` and `opencode` adapters (no recordings; skipped, ruled
+      17 November)
 - [ ] `models` second half: sign-in, Pi's catalog, trying a spent account
       again
 
