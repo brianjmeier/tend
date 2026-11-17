@@ -561,6 +561,32 @@ before its socket, so a forwarded call can arrive before the daemon
 has finished starting; a forwarded run is not counted by the far
 daemon's diagnostics.
 
+**Step 2 in slices, planned 17 November.** A map of the code showed
+that every store is already built on both daemons and that a Tendy's
+data sits on whichever daemon runs the call that writes it. So the
+runtime cannot move before the other daemon can read what it will
+then keep, and settings must be readable across the link first. The
+app's own `Data` (Tendies with their boards, asks, drawn regions,
+pages, threads) is the shape a peer reads.
+
+- 2.1 Each daemon serves a listing of its own Tendies, whole lines,
+  and follows its peer's, keeping the last read. A linked daemon
+  knows Home's Tendies, so a call about one goes up the link by the
+  same router, in the caller's hand. A daemon answers a forwarded
+  procedure only when it is about a Tendy it hosts. What Home still
+  answers from its own stores is sent to Home from a linked daemon's
+  socket.
+- 2.2 A garden's settings are kept where its Tendy runs. Reading up
+  the chain across the link uses the peer's last-read resolved
+  values. A secret is never read across.
+- 2.3 The flip: a daemon runs its own Tendies' tool calls, gate,
+  Safety reviewer, listeners and memory, and its peer shows the
+  boards, pages, asks and threads it reads from it. The kept-at-Home
+  list empties. The calls a linked daemon sends up for its Tendies'
+  tools and gate go, with the count of what the person said,
+  `turns.stop`, `tendies.told` and the two worktree calls.
+- 2.4 Mail is a procedure like the rest.
+
 **Order.** (1) Each procedure declares what it addresses, the hand
 crosses, and one router forwards: the fourteen verbs collapse into
 it. (2) A daemon that is not Home runs
