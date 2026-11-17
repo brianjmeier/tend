@@ -184,7 +184,7 @@ describe("a garden's board", () => {
   })
 
   test("what needs you says so when nothing does", () => {
-    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [] } }))
+    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [], names: [] } }))
 
     expect(region("asks").textContent).toBe("Needs you0Nothing waits on you.")
   })

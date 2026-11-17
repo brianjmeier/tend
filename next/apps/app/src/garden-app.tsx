@@ -201,6 +201,12 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
 
   const said = (answer: Answer | Refused): void => setRefusal(refusalOf(answer))
 
+  const saidOrThrown = (answer: Answer | Refused): void => {
+    const why = refusalOf(answer)
+    setRefusal(why)
+    if (why !== null) throw new Error(why)
+  }
+
   const changed = (answer: BoardChanged | Refused): void => setRefusal(changeRefusalOf(answer))
 
   const onAct: Acts = (act) => {
@@ -218,6 +224,8 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
     if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(said)
     if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then(answeredOrRefused)
+    if (act.kind === "keepName") return client.call("tendies.keepName", { tendy: act.tendy }).then(saidOrThrown)
+    if (act.kind === "dropName") return client.call("tendies.dropName", { tendy: act.tendy }).then(saidOrThrown)
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed)
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed)
@@ -252,8 +260,8 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
     throw new Error(answer.why)
   }
 
-  const start = async (parent: Tendy, role: RoleId, brief: string): Promise<Spawned> => {
-    const answer = await client.call("tendies.start", { role, parent: parent.id, brief, machine: parent.machine })
+  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string): Promise<Spawned> => {
+    const answer = await client.call("tendies.start", { role, parent: parent.id, name, brief, machine: parent.machine })
     if (isRefused(answer)) return { kind: "refused", why: answer.why }
     if (answer.kind === "refused") return { kind: "refused", why: answer.refusal.why }
     setStarting(null)
@@ -326,7 +334,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
           key={startingIn.id}
           garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
           roles={roles}
-          onStart={(role, brief) => start(startingIn, role, brief)}
+          onStart={(role, name, brief) => start(startingIn, role, name, brief)}
           onCancel={() => setStarting(null)}
         />
       )}

@@ -102,7 +102,21 @@ describe("the board filled for Home", () => {
         expect.objectContaining({ key: "ask-gate", who: expect.objectContaining({ id: CALM_MOTH, garden: "quiet heron" }), at: "2h" }),
       ],
       troubles: [],
+      names: [
+        {
+          key: `name-${REED}`,
+          who: { id: REED, name: "reed", role: "Builder", palette: "role-1", garden: "moss" },
+          proposed: "rate limiter",
+          keep: { kind: "keepName", tendy: REED },
+          drop: { kind: "dropName", tendy: REED },
+        },
+      ],
     })
+  })
+
+  test("a name a Tendy proposed is shown in the garden it stands in and not outside it, and a Tendy with none shows no row", () => {
+    const names = (garden: TendyId): readonly string[] => viewOf(filled(data, opened(garden)), "asks", "asks").names.map((one) => one.key)
+    expect([names(MOSS), names(FERN)]).toEqual([[`name-${REED}`], []])
   })
 
   test("a region bound to a value a tool publishes draws what is published under that name", () => {

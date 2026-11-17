@@ -131,6 +131,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   activeAt: "2026-11-11T11:20:00.000Z",
   supervisors: [],
   helping: null,
+  proposedName: null,
   board: starterBoard("garden"),
 })
 
@@ -144,7 +145,7 @@ const tendies = (): readonly Tendy[] =>
     plant(DUSK_OTTER, FIXER, MOSS, { kind: "idle" }),
     { ...plant(FERN, BUILDER, JUNIPER, { kind: "stalled", silentFor: 18 * 60_000 }), board: withRemoval() },
     { ...plant(EMBER, FIXER, FERN, { kind: "stoppedByDaemon" }), machine: "devbox" },
-    plant(REED, BUILDER, MOSS, { kind: "idle" }),
+    { ...plant(REED, BUILDER, MOSS, { kind: "idle" }), proposedName: "rate limiter" },
   ].map(tendyOf)
 
 const asks = (): readonly Ask[] => [

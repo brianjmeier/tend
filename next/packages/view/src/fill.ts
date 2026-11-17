@@ -32,6 +32,7 @@ import {
   publishedAs,
   type AskView,
   type AsksView,
+  type NameView,
   type Board,
   type BoardRegion,
   type Choice,
@@ -154,9 +155,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return only.options.slice(0, LETTERS.length).map((option, index) => ({ key: LETTERS[index]!, label: option.label, act: { kind: "answer", ask: ask.id, value: option.label } }))
   }
 
+  const whoOf = (tendy: Tendy): AskView["who"] => ({ id: tendy.id, name: tendy.name, role: roleName(tendy.role), palette: paletteFor(tendy.role), garden: placeOf(tendy) })
+
   const askViewOf = (tendy: Tendy, ask: Ask): AskView => ({
     key: ask.id,
-    who: { id: tendy.id, name: tendy.name, role: roleName(tendy.role), palette: paletteFor(tendy.role), garden: placeOf(tendy) },
+    who: whoOf(tendy),
     at: ageOf(ask.raisedAt, now),
     question: ask.questions[0]?.question ?? "",
     questions: ask.questions.length,
@@ -166,7 +169,9 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const isHome = owner.id === homeId
   const members = isHome ? data.tendies : [owner, ...insideOf(owner.id)]
-  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(tendy, ask))), troubles: [] }
+  const nameViewOf = (tendy: Tendy, proposed: string): NameView => ({ key: `name-${tendy.id}`, who: whoOf(tendy), proposed, keep: { kind: "keepName", tendy: tendy.id }, drop: { kind: "dropName", tendy: tendy.id } })
+  const names: readonly NameView[] = members.flatMap((tendy) => (tendy.proposedName === null ? [] : [nameViewOf(tendy, tendy.proposedName)]))
+  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(tendy, ask))), troubles: [], names }
   const running: readonly RunningItem[] = data.roles.map((role) => ({ name: role.name, line: tendiesWords(data.tendies.filter((tendy) => tendy.role === role.id).length), tone: "plain" }))
   const inside = insideOf(owner.id).length
   const machine = machineOf(owner)

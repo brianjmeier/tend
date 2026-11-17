@@ -23,6 +23,7 @@ const body = () => within(document.body)
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
 const SPROUT = TendyId.spelled("t-sprout")
+const REED = TendyId.spelled("t-reed")
 
 type Ticks = { readonly every: Every; readonly tick: (ms: number) => void }
 
@@ -47,6 +48,7 @@ const sprout: Tendy = {
   supervisors: [],
   helping: null,
   state: { kind: "idle" },
+  proposedName: null,
   line: "",
   startedAt: "2026-11-11T11:30:00.000Z",
   activeAt: "2026-11-11T11:30:00.000Z",
@@ -341,7 +343,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByRole("tab", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
     expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
-    expect(region("asks").textContent).toContain("Needs you2")
+    expect(region("asks").textContent).toContain("Needs you3")
     expect(region("databases").textContent).toContain("db-2")
     expect(document.querySelector("nav, aside")).toBeNull()
   })
@@ -403,7 +405,7 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
 
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, brief: "Add the products test", machine: "local" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local" }])
     expect(body().queryByRole("dialog")).toBeNull()
     const before = fixture()
     act(() => client.show({ ...before, tendies: [...before.tendies, sprout] }))
@@ -417,8 +419,55 @@ describe("the garden shell on the daemon's data", () => {
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in moss" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
     await act(async () => fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, brief: "Tidy the README", machine: "local" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, name: null, brief: "Tidy the README", machine: "local" }])
     expect(within(dialog).getByText("no procedure tendies.start")).toBeDefined()
+  })
+
+  test("a name typed in the spawn dialog goes with the start, and a name the daemon refuses stays in the dialog with its words", async () => {
+    const why = "reed is taken by reed: type a name no other Tendy here goes by."
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    fromTheBoardTendy("Spawn a Tendy")
+    const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
+    const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
+    fireEvent.input(name, { target: { value: "reed" } })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "reed", brief: "Add the products test", machine: "local" }])
+    expect([within(dialog).getByText(why) !== null, name.value]).toEqual([true, "reed"])
+  })
+
+  test("a name a Tendy proposed is a row in Needs you whose Keep sends tendies.keepName and whose Drop sends tendies.dropName, and the row leaves once the data holds no proposal", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "done", done: { name: "rate limiter" } }), "tendies.dropName": () => answered({ kind: "done", done: { dropped: "rate limiter" } }) } })
+    const row = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
+    expect(within(row).getByText("Proposes the name “rate limiter”")).toBeDefined()
+    await act(async () => {
+      fireEvent.click(within(row).getByRole("button", { name: "Keep" }))
+      await frame()
+    })
+    expect([callsTo(client, "tendies.keepName"), strip()]).toEqual([[{ tendy: REED }], null])
+    const before = fixture()
+    act(() => client.show({ ...before, tendies: before.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, name: "rate limiter", proposedName: null } : tendy)) }))
+    expect(region("asks").querySelector(`[data-name="name-${REED}"]`)).toBeNull()
+    act(() => client.show(before))
+    const again = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(again).getByRole("button", { name: "Drop" }))
+      await frame()
+    })
+    expect(callsTo(client, "tendies.dropName")).toEqual([{ tendy: REED }])
+  })
+
+  test("a refused Keep shows the daemon's words in the strip and leaves the row free to press again", async () => {
+    const why = "rate limiter is taken by fern: type a name no other Tendy here goes by."
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.keepName": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+    const row = await waitFor(() => region("asks").querySelector(`[data-name="name-${REED}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(row).getByRole("button", { name: "Keep" }))
+      await frame()
+    })
+    await waitFor(() => expect(strip()!.textContent).toContain(why))
+    expect([(within(row).getByRole("button", { name: "Drop" }) as HTMLButtonElement).disabled, callsTo(client, "tendies.keepName")]).toEqual([false, [{ tendy: REED }]])
   })
 
   test("a row's menu acts through the daemon's own calls, and a refusal shows in the strip under the board until it leaves", async () => {

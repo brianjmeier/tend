@@ -135,6 +135,18 @@ export function IntakeText({ value, placeholder, onInput }: { readonly value: st
   )
 }
 
+export function IntakeOneLine({ value, placeholder, onInput }: { readonly value: string; readonly placeholder: string; readonly onInput: (value: string) => void }) {
+  return (
+    <input
+      type="text"
+      className="h-8 w-full rounded-card border border-line-strong bg-card px-[10px] font-sans text-prose text-ink outline-none placeholder:text-faint"
+      value={value}
+      placeholder={placeholder}
+      onInput={(event) => onInput((event.target as HTMLInputElement).value)}
+    />
+  )
+}
+
 const ITEM = "flex h-7 w-full items-center gap-4 rounded-row px-[10px] text-left text-ui text-ink cursor-pointer outline-none data-highlighted:bg-hover"
 
 export function IntakeChoice<Value extends string>({

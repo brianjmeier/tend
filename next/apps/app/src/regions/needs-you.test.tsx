@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { AskId, TendyId } from "../../../../packages/protocol/src/index"
-import type { Act, AsksView, AskView } from "../../../../packages/view/src/index"
+import type { Act, AsksView, AskView, NameView } from "../../../../packages/view/src/index"
 import { drawnWith } from "../../test-support/boards"
 import { Acting, RENDERS } from "./regions"
 
@@ -65,7 +65,7 @@ const card = (key: string): HTMLElement => region().querySelector(`[data-ask="${
 
 describe("Needs you", () => {
   test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts asks and troubles together", () => {
-    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ role: "Pantry", words: "disk 94%" }] })
+    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ role: "Pantry", words: "disk 94%" }], names: [] })
     expect(region().querySelector("header")!.textContent).toBe("Needs you3")
     expect(region().textContent).not.toContain("Nothing waits on you.")
     const cap = within(card(CAP))
@@ -79,7 +79,7 @@ describe("Needs you", () => {
   })
 
   test("a lettered option pressed sends exactly one answer with its ask and label, and the card holds the other options until it leaves", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
     const press = within(card(CAP)).getByRole("button", { name: "B · Per plan" })
     await act(async () => {
       fireEvent.click(press)
@@ -92,7 +92,7 @@ describe("Needs you", () => {
   })
 
   test("an option's letter typed while the card has focus sends exactly one answer with that ask and label", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
     card(CAP).focus()
     await act(async () => {
       fireEvent.keyDown(card(CAP), { key: "a" })
@@ -103,7 +103,7 @@ describe("Needs you", () => {
   })
 
   test("a refused answer frees the card for another press", async () => {
-    const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [] })
+    const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
     await act(async () => {
       fireEvent.click(within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }))
     })
@@ -119,7 +119,7 @@ describe("Needs you", () => {
   })
 
   test("an ask the card cannot answer shows its question and how many questions it has, and its one press opens its asker", async () => {
-    const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [] })
+    const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], names: [] })
     const split = within(card(SPLIT))
     expect(split.getByText("Which slice goes first?")).toBeDefined()
     expect(split.getByText("2 questions")).toBeDefined()
@@ -131,7 +131,7 @@ describe("Needs you", () => {
   })
 
   test("who asks, pressed, opens the asker of an ask the card can answer too", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
     await act(async () => {
       fireEvent.click(within(card(CAP)).getByRole("button", { name: "Open tidal-wren" }))
     })
@@ -139,8 +139,61 @@ describe("Needs you", () => {
   })
 
   test("with no ask and no trouble, the quiet line", () => {
-    drawn({ asks: [], troubles: [] })
+    drawn({ asks: [], troubles: [], names: [] })
     expect(region().textContent).toBe("Needs you0Nothing waits on you.")
     expect(region().querySelector("[data-ask]")).toBeNull()
+  })
+})
+
+const REED = TendyId.spelled("t-reed")
+
+const REED_NAME: NameView = {
+  key: `name-${REED}`,
+  who: { id: REED, name: "reed", role: "Builder", palette: "role-1", garden: "moss" },
+  proposed: "rate limiter",
+  keep: { kind: "keepName", tendy: REED },
+  drop: { kind: "dropName", tendy: REED },
+}
+
+const nameCard = (): HTMLElement => region().querySelector(`[data-name="name-${REED}"]`) as HTMLElement
+
+describe("Needs you, a name a Tendy proposed", () => {
+  test("is a row of its own beside the asks, saying who proposes which name, with Keep and Drop, each with a glyph; the heading counts it", () => {
+    drawn({ asks: [CAP_ASK], troubles: [], names: [REED_NAME] })
+    const row = within(nameCard())
+    expect([region().querySelector("header")!.textContent, row.getByText("Proposes the name “rate limiter”") !== null, row.getByText("Builder") !== null, row.getByText("moss") !== null]).toEqual(["Needs you2", true, true, true])
+    expect(row.getAllByRole("button").map((button) => [button.textContent, button.querySelector("svg") !== null])).toEqual([["Keep", true], ["Drop", true]])
+    expect(card(CAP)).not.toBeNull()
+  })
+
+  test("Keep sends the keep act once and Drop is held until it settles; Drop sends the drop act", async () => {
+    const kept = drawn({ asks: [], troubles: [], names: [REED_NAME] })
+    const keep = within(nameCard()).getByRole("button", { name: "Keep" })
+    await act(async () => {
+      fireEvent.click(keep)
+      fireEvent.click(keep)
+      fireEvent.click(within(nameCard()).getByRole("button", { name: "Drop" }))
+    })
+    expect([kept.acts, keep.getAttribute("aria-busy"), (within(nameCard()).getByRole("button", { name: "Drop" }) as HTMLButtonElement).disabled]).toEqual([[{ kind: "keepName", tendy: REED }], "true", true])
+    cleanup()
+    const dropped = drawn({ asks: [], troubles: [], names: [REED_NAME] })
+    await act(async () => {
+      fireEvent.click(within(nameCard()).getByRole("button", { name: "Drop" }))
+    })
+    expect(dropped.acts).toEqual([{ kind: "dropName", tendy: REED }])
+  })
+
+  test("a refused Keep frees the row for another press", async () => {
+    const { acts, pending } = drawn({ asks: [], troubles: [], names: [REED_NAME] })
+    await act(async () => {
+      fireEvent.click(within(nameCard()).getByRole("button", { name: "Keep" }))
+    })
+    await act(async () => {
+      pending[0]!.refuse()
+    })
+    await act(async () => {
+      fireEvent.click(within(nameCard()).getByRole("button", { name: "Drop" }))
+    })
+    expect(acts.map((one) => one.kind)).toEqual(["keepName", "dropName"])
   })
 })

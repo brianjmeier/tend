@@ -21,6 +21,7 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   supervisors: [],
   helping: null,
   state: { kind: "idle" },
+  proposedName: null,
   line: "",
   startedAt: "2026-11-11T09:00:00.000Z",
   activeAt: "2026-11-11T09:00:00.000Z",

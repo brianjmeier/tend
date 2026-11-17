@@ -123,7 +123,9 @@ export type AskView = {
 
 export type Trouble = { readonly role: string; readonly words: string }
 
-export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[] }
+export type NameView = { readonly key: string; readonly who: AskWho; readonly proposed: string; readonly keep: Act; readonly drop: Act }
+
+export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly names: readonly NameView[] }
 
 export type Moves = { readonly role: RoleId; readonly roles: readonly Choice<RoleId>[]; readonly parent: TendyId; readonly parents: readonly Choice<TendyId>[] }
 
@@ -206,6 +208,8 @@ export type Act =
   | { readonly kind: "close"; readonly subject: Subject }
   | { readonly kind: "answer"; readonly ask: AskId; readonly value: string }
   | { readonly kind: "rename"; readonly tendy: TendyId }
+  | { readonly kind: "keepName"; readonly tendy: TendyId }
+  | { readonly kind: "dropName"; readonly tendy: TendyId }
   | { readonly kind: "move"; readonly tendy: TendyId; readonly role: RoleId }
   | { readonly kind: "adopt"; readonly tendy: TendyId; readonly parent: TendyId }
   | { readonly kind: "restart"; readonly tendy: TendyId }
