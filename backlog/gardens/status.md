@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 16:24. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 16:45. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,10 +20,13 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,251 pass outside the app,
   three full runs in a row; 588 in the app, the view and the client;
   the four checks clean.
-- **Running now:** nothing is being built. Next is step 3 of the
-  one interface: the lists and the app's data joined both ways, so
-  the app works against either machine's daemon, with one root
-  across machines settled there. I am mapping the code for it.
+- **Running now:** a builder on the first part of step 3 of the one
+  interface: one root across machines. Today each machine's daemon
+  makes a root Tendy of its own, both named "home", so the second
+  machine's app shows its own root at the top and holds Home's
+  Tendies under a parent it does not have. After this part there is
+  one root, on Home's machine, and both machines hand the app the
+  same tree. Not committed, not checked.
 - **The one interface between machines: step 2 of 6 is built.** Each
   machine runs and keeps what belongs to its own Tendies; mail and
   every change that can wait go through the same table, wait while
@@ -199,6 +202,25 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **One root across machines, being built now.** From your line
+  that "Home on the devbox" only means the root Tendy runs there:
+  the tree has one root and it runs on one machine. The daemon on
+  the other machine makes no root of its own. The other way was to
+  keep a root per machine and show the second machine's as a garden
+  inside Home; I did not take it, since that makes a garden the
+  place of a machine instead of a project.
+  What it changes for the second machine's reach at Home: until now
+  Home answered the second machine nothing about its root. For the
+  app to work from either machine, the second machine can now, as
+  you, speak to Home's root Tendy, answer its asks, comment on its
+  pages and change its board, as it already can for every other
+  Tendy at Home. Still closed: writing Home's own settings (which
+  machines are linked, and what is chosen for all of Home) and
+  every secret.
+  Not in this part: from the second machine's app you can start a
+  Tendy only under one that machine runs. Starting under Home or one
+  of Home's from there comes with step 5.
 
 - Which changes wait while the link is down. You ruled that a
   change waits. Built so that these wait: words said to a Tendy,
