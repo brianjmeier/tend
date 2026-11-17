@@ -1,4 +1,4 @@
-import { decodeWith, PROCEDURES, type AnswerOf, type Health, type InputOf, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, type AnswerOf, type Hand, type Health, type InputOf, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -8,6 +8,8 @@ import type { Pulse } from "./pulse"
 export type Caller = { readonly kind: "app" } | { readonly kind: "tendy"; readonly tendy: TendyId }
 
 export type Opens = "app" | "tendy"
+
+export const handOf = (caller: Caller): Hand => (caller.kind === "app" ? { kind: "person" } : { kind: "tendy", tendy: caller.tendy })
 
 export type ReadError = "unknown" | "gone" | "machine" | "invalid"
 
@@ -27,6 +29,8 @@ export const reading = <N extends ProcedureName>(name: N, opens: Opens, run: (in
 
 export const procedure = <N extends ProcedureName>(name: N, opens: Opens, run: (input: InputOf<N>, as: Caller, signal: AbortSignal) => Promise<AnswerOf<N>>): Handler =>
   reading(name, opens, async (input, as, signal) => ({ kind: "read", answer: await run(input, as, signal) }))
+
+export const unopened = (handler: Handler, caller: Caller): string | null => (handler.opens === caller.kind ? null : `${handler.name} is the ${handler.opens === "app" ? "app's" : "Tendy's"} to call, with its own credential`)
 
 export type ServeOptions = {
   readonly health: Health
@@ -84,7 +88,8 @@ export const serve = (options: ServeOptions): Serve => {
     if (caller === null) return unheld()
     const handler = handlers.get(name)
     if (handler === undefined) return refusedWith("unwired", `${name} is not served by the daemon yet`)
-    if (handler.opens !== caller.kind) return refusedWith("unauthorized", `${name} is the ${handler.opens === "app" ? "app's" : "Tendy's"} to call, with its own credential`)
+    const closed = unopened(handler, caller)
+    if (closed !== null) return refusedWith("unauthorized", closed)
     const read = ((): { readonly kind: "read"; readonly value: unknown } | { readonly kind: "unread" } => {
       try {
         return { kind: "read", value: JSON.parse(new TextDecoder().decode(arrived.body)) }

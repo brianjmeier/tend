@@ -1,20 +1,45 @@
-import { HOME_MACHINE, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { decodeWith, HOME_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type LinkCredential, type Served, type ToHome } from "../link/index"
 import type { Report } from "../scope/task"
+import { unopened, type Caller, type Handler } from "../serve/index"
 import type { Pulse } from "../serve/pulse"
 
 export type Procedure = (by: Hand, input: Json, signal: AbortSignal) => ReturnType<Served["call"]>
 
-export const farServed = (procedures: Readonly<Record<string, Procedure>>, frames: Served["frames"]): Served => ({
-  call: (by, procedure, input, signal) => {
-    const answer = Object.hasOwn(procedures, procedure) ? procedures[procedure] : undefined
-    if (answer === undefined) return Promise.resolve({ kind: "failed", why: `this machine serves no ${procedure} over its link: it serves ${Object.keys(procedures).join(", ")}` })
-    return answer(by, input, signal)
-  },
-  frames,
-})
+type Answered = ReturnType<Served["call"]>
+
+const failed = (why: string): Answered => Promise.resolve({ kind: "failed", why })
+
+const callerOf = (by: Hand): Caller | null => {
+  if (by.kind === "person") return { kind: "app" }
+  return by.kind === "tendy" ? { kind: "tendy", tendy: by.tendy } : null
+}
+
+const answering = async (handler: Handler, as: Caller, input: Json, signal: AbortSignal): Answered => {
+  const closed = unopened(handler, as)
+  if (closed !== null) return { kind: "failed", why: closed }
+  const read = decodeWith(PROCEDURES[handler.name].input as Decoder<unknown>, input)
+  if (read.kind === "refused") return { kind: "failed", why: `${handler.name} was sent something it does not read: ${read.why}` }
+  return { kind: "answered", value: (await handler.run(read.value, as, signal)) as unknown as Json }
+}
+
+export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"]): Served => {
+  const handlers = new Map<string, Handler>(socket.map((handler) => [handler.name, handler]))
+  return {
+    call: (by, procedure, input, signal, from) => {
+      const own = Object.hasOwn(procedures, procedure) ? procedures[procedure] : undefined
+      if (own !== undefined) return own(by.kind === "person" ? by : { kind: "machine", machine: from }, input, signal)
+      const handler = handlers.get(procedure)
+      if (handler === undefined) return failed(`this machine serves no ${procedure} over its link: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`)
+      const as = callerOf(by)
+      if (as === null) return failed(`this machine serves no ${procedure as ProcedureName} over its link in a machine's own hand: a procedure runs here as the person or as a Tendy`)
+      return answering(handler, as, input, signal)
+    },
+    frames,
+  }
+}
 
 export const ticksOf = (pulse: Pick<Pulse, "after">): Served["frames"] =>
   async function* (from, signal) {

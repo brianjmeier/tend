@@ -83,7 +83,7 @@ const bench = async (setup: Setup): Promise<Bench> => {
     heard.push(by)
     return procedure(by, input, signal)
   }]))
-  void serveLink(pipe.serve(devbox), home, credential, farServed(heardBy, async function* () {}), { clock }, report, life.signal)
+  void serveLink(pipe.serve(devbox), home, credential, farServed(heardBy, [], async function* () {}), { clock }, report, life.signal)
   const near = link(devbox, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
   const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [STRAY]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
   const calls = worktreeCalls({
@@ -140,9 +140,9 @@ describe("a push or squash for a Tendy on another machine runs on that machine's
   })
 
   test("an input devbox does not read is refused naming the procedure", async () => {
-    const served = farServed(worktreesOverLink(actsOver(entry(FAR, devbox), fakeRepo())), async function* () {})
-    const pushed = await served.call({ kind: "machine", machine: home }, WORKTREES_PUSH, { tendy: FAR, to: "main", lease: null }, live())
-    const squashed = await served.call({ kind: "machine", machine: home }, WORKTREES_SQUASH, { tendy: FAR, base: "main" }, live())
+    const served = farServed(worktreesOverLink(actsOver(entry(FAR, devbox), fakeRepo())), [], async function* () {})
+    const pushed = await served.call({ kind: "machine", machine: home }, WORKTREES_PUSH, { tendy: FAR, to: "main", lease: null }, live(), home)
+    const squashed = await served.call({ kind: "machine", machine: home }, WORKTREES_SQUASH, { tendy: FAR, base: "main" }, live(), home)
     expect([pushed.kind === "failed" ? pushed.why : pushed, squashed.kind === "failed" ? squashed.why.startsWith("worktrees.squash was sent something it does not read") : squashed]).toEqual([
       "worktrees.push was sent something it does not read: value.to is not a full ref name",
       true,

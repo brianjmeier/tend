@@ -75,7 +75,7 @@ const bench = (setup: Setup): Bench => {
     heard.push(by)
     return procedure(by, input, signal)
   }]))
-  void serveLink(pipe.serve(devbox), home, credential, farServed(heardBy, async function* () {}), { clock }, report, life.signal)
+  void serveLink(pipe.serve(devbox), home, credential, farServed(heardBy, [], async function* () {}), { clock }, report, life.signal)
   const near = link(devbox, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
   const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [STRAY]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
   const here: Words = {
@@ -124,8 +124,8 @@ describe("what a Tendy on another machine was told is read on that machine", () 
   })
 
   test("an input devbox does not read is refused naming the procedure", async () => {
-    const served = farServed(toldOverLink(rosterWords(FAR, FAR_TOLD)), async function* () {})
-    const answer = await served.call({ kind: "machine", machine: home }, TENDIES_TOLD, { tendy: FAR, also: true }, new AbortController().signal)
+    const served = farServed(toldOverLink(rosterWords(FAR, FAR_TOLD)), [], async function* () {})
+    const answer = await served.call({ kind: "machine", machine: home }, TENDIES_TOLD, { tendy: FAR, also: true }, new AbortController().signal, home)
     expect(answer.kind === "failed" ? answer.why.startsWith("tendies.told was sent something it does not read: ") : answer).toBe(true)
   })
 })

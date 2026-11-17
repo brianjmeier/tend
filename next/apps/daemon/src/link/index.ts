@@ -1,5 +1,5 @@
-import type { Hand } from "../../../../packages/protocol/src/answer"
-import { decodeWith, flag, json, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
+import { hand, type Hand } from "../../../../packages/protocol/src/answer"
+import { decodeWith, json, nullable, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
 import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
 import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -30,7 +30,7 @@ export type Link = {
 export type Answer = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }
 
 export type Served = {
-  call(by: Hand, procedure: string, input: Json, signal: AbortSignal): Promise<Answer>
+  call(by: Hand, procedure: string, input: Json, signal: AbortSignal, from: MachineId): Promise<Answer>
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
 }
 
@@ -57,7 +57,7 @@ export const PROOF_LINE_MAX = 256
 const KEPT = 4096
 
 type ToFar =
-  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json; readonly person: boolean }
+  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Hand | null }
   | { readonly kind: "cancel"; readonly id: string }
   | { readonly kind: "ping" }
   | { readonly kind: "from"; readonly revision: number }
@@ -77,7 +77,7 @@ type FromFar =
 type FarCall = Extract<FromFar, { kind: "call" }>
 
 const toFar = union<ToFar>({
-  call: { id: text, procedure: text, input: json, person: flag },
+  call: { id: text, procedure: text, input: json, by: nullable(hand) },
   cancel: { id: text },
   ping: {},
   from: { revision: whole },
@@ -103,6 +103,10 @@ const encoded = (message: ToFar | FromFar): Uint8Array => encoder.encode(`${JSON
 const answerLine = (id: string, answer: Answer): Uint8Array => encoded(answer.kind === "answered" ? { kind: "answer", id, value: answer.value } : { kind: "failed", id, why: answer.why })
 
 const whyThrown = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+const stated = (by: Hand): Hand | null => (by.kind === "person" || by.kind === "tendy" ? by : null)
+
+const IN_TENDS_HAND = "a call over a link is never in Tend's hand: Tend acts on its own machine"
 
 const PING = encoded({ kind: "ping" })
 const PONG = encoded({ kind: "pong" })
@@ -551,7 +555,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (current.kind === "signed-out") return Promise.resolve(fault(procedure, current.why, null))
     if (current.kind === "down") return Promise.resolve(fault(procedure, current.why, retryAt === null ? null : Math.max(0, retryAt - clock.now())))
     const id = ids.mint()
-    const line = encoded({ kind: "call", id, procedure, input, person: by.kind === "person" })
+    const line = encoded({ kind: "call", id, procedure, input, by: stated(by) })
     if (line.length >= BULK_AT) return overBulk(procedure, id, line, signal)
     return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {
@@ -792,8 +796,12 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     }
     const stop = new AbortController()
     calls.set(message.id, { kind: "running", waiting: new Set([near]), stop })
-    const by = message.person ? ({ kind: "person" } as const) : machineHand
-    served.call(by, message.procedure, message.input, stop.signal).then(
+    if (message.by?.kind === "tend") {
+      finish(message.id, stop, { kind: "failed", why: IN_TENDS_HAND })
+      return
+    }
+    const by = message.by === null || message.by.kind === "machine" ? machineHand : message.by
+    served.call(by, message.procedure, message.input, stop.signal, from).then(
       (answered) => finish(message.id, stop, answered),
       (error: unknown) => finish(message.id, stop, { kind: "failed", why: whyThrown(error) }),
     )

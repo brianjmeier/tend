@@ -1,7 +1,8 @@
-import { decodeWith, machineFaultWords, type Decoder, type Hand, type Json, type MachineFault, type MachineReason, type Refusal } from "../../../../packages/protocol/src/index"
+import { decodeWith, machineFaultWords, PROCEDURES, text, union, words, type Decoder, type Hand, type Json, type MachineFault, type MachineReason, type ProcedureName, type Refusal } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
+import type { Read, ReadError } from "../serve/index"
 
 export type Sent<A> = { readonly kind: "answered"; readonly value: A } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -25,3 +26,16 @@ export const forwarded = async <A>(reached: Link | null, to: MachineId, name: st
   if (read.kind === "refused") return { kind: "refused", refusal: refusal("invalid", `${to} answered ${name} with something Home does not read: ${read.why}`) }
   return { kind: "answered", value: read.value }
 }
+
+const errorOf = (refusing: Refusal): ReadError => {
+  if (refusing.kind.kind === "gone") return "gone"
+  return refusing.kind.kind === "machine" ? "machine" : "unknown"
+}
+
+export const refusedAs = <A>(name: ProcedureName, refusing: Refusal): Read<A> => {
+  const inAnswer = decodeWith(PROCEDURES[name].answer as Decoder<A>, { kind: "refused", refusal: refusing })
+  if (inAnswer.kind === "decoded") return { kind: "read", answer: inAnswer.value }
+  return { kind: "refused", error: errorOf(refusing), why: refusing.why }
+}
+
+export const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine", "invalid"]), why: text } })

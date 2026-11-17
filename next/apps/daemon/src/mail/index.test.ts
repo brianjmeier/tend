@@ -387,7 +387,8 @@ describe("mail wakes a Tendy that has no run", () => {
 type Pair = { readonly w: FakeWorld; readonly home: Machine; readonly devbox: Machine; readonly pipe: FakePipe }
 
 const served = (machine: Machine): Served => ({
-  call: async (hand, procedure, input) => {
+  call: async (stated, procedure, input, _signal, from) => {
+    const hand: Hand = stated.kind === "person" ? stated : { kind: "machine", machine: from }
     if (procedure === MAIL_DELIVER) return { kind: "answered", value: (await machine.mail.deliver(hand, input)) as unknown as Json }
     if (procedure === MAIL_COLLECT) return { kind: "answered", value: (await machine.mail.collect(hand, input)) as unknown as Json }
     return { kind: "failed", why: `no ${procedure} here` }

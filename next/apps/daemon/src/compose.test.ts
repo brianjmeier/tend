@@ -5450,7 +5450,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
 })
 
 describe("a Tendy on devbox and its name", () => {
-  test("its proposal is refused as not built across machines, and Keep and Drop at Home for it say the same, naming it and its machine", async () => {
+  test("its proposal is refused as not built across machines, and Keep and Drop at Home for it reach devbox and answer what devbox answers: it has proposed no name", async () => {
     const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
     const { far, token } = await farBuilder(pair)
     const name = await nameOn(pair.home, far)
@@ -5459,6 +5459,6 @@ describe("a Tendy on devbox and its name", () => {
     const dropped = (await rpc(pair.home, "tendies.dropName", pair.home.app, { tendy: far })).body
     await pair.stop()
     expect(proposed).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${name} runs on devbox, and a name is not proposed across machines yet` } })
-    expect([kept, dropped]).toEqual([0, 1].map(() => ({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${name} runs on devbox, and a proposed name is not kept or dropped across machines yet` } })))
+    expect([kept, dropped]).toEqual([0, 1].map(() => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${name} has proposed no name` } })))
   })
 })

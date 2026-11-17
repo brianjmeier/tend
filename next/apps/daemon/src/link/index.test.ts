@@ -370,7 +370,7 @@ describe("the credential", () => {
     const { fake, far: farEnd } = await up()
     const opened = await fake.open(devbox, "control", null)
     if (opened.kind !== "opened") throw new Error("no lane")
-    const call = JSON.stringify({ kind: "call", id: "x-1", procedure: "echo", input: null, person: true })
+    const call = JSON.stringify({ kind: "call", id: "x-1", procedure: "echo", input: null, by: { kind: "person" } })
     await opened.channel.outgoing.send(encoder.encode(`not-the-credential\n${call}\n`))
     const reader = opened.channel.incoming.getReader()
     expect((await settled(reader.read())).kind).toBe("settled")
@@ -439,13 +439,47 @@ describe("the credential", () => {
   })
 })
 
-describe("a forwarded call acts as the machine that sent it", () => {
-  test("the far end hears the person only when the near end asked by the person's hand, else that machine's hand, never a hand the input names", async () => {
+const said = async (b: Bench, call: Json): Promise<readonly Json[]> => {
+  const opened = await b.fake.open(devbox, "control", null)
+  if (opened.kind !== "opened") throw new Error("no lane")
+  const reader = opened.channel.incoming.getReader()
+  await opened.channel.outgoing.send(encoder.encode(`${b.credential.line()}\n${JSON.stringify(call)}\n`))
+  const heard: Json[] = []
+  let read = await settled(reader.read())
+  while (read.kind === "settled" && !read.value.done) {
+    heard.push(...new TextDecoder().decode(read.value.value).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Json))
+    read = await settled(reader.read())
+  }
+  return heard
+}
+
+describe("a forwarded call carries the hand it was made in", () => {
+  test("the person and a Tendy arrive as the near end sent them; Tend's own hand and a machine's arrive as the machine the link comes from, never a hand the input names", async () => {
     const { near, far: farEnd } = await up()
     await near.request(person, "echo", null, null)
     await near.request(tendy, "echo", null, null)
     await near.request({ kind: "tend" }, "echo", { hand: { kind: "person" } }, null)
-    expect(farEnd.heard.map((each) => each.by)).toEqual([person, { kind: "machine", machine: laptop }, { kind: "machine", machine: laptop }])
+    await near.request({ kind: "machine", machine: "vm" }, "echo", null, null)
+    expect(farEnd.heard.map((each) => each.by)).toEqual([person, tendy, { kind: "machine", machine: laptop }, { kind: "machine", machine: laptop }])
+  })
+
+  test("a machine's hand stated on the wire is replaced by the link's own", async () => {
+    const b = await up()
+    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "machine", machine: "vm" } })).toEqual([{ kind: "answer", id: "x-1", value: 1 }])
+    expect(b.far.heard.map((each) => each.by)).toEqual([{ kind: "machine", machine: laptop }])
+  })
+
+  test("Tend's hand stated on the wire is refused in words, and nothing hears the call", async () => {
+    const b = await up()
+    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "tend" } })).toEqual([{ kind: "failed", id: "x-1", why: "a call over a link is never in Tend's hand: Tend acts on its own machine" }])
+    expect(b.far.heard).toEqual([])
+  })
+
+  test("a call with the old person flag and no hand is not read, and nothing hears it", async () => {
+    const b = await up()
+    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, person: true })).toEqual([])
+    expect(await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: null, person: true })).toEqual([])
+    expect(b.far.heard).toEqual([])
   })
 })
 
