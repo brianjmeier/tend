@@ -935,6 +935,51 @@ and `waiting` (each daemon's own), `tendies.archived` and
 `machines.links` and `machines.press` (step 6), `asks.list` (served
 from the daemon's own asks; the app reads `Data.asks`).
 
+**Step 5, landed 17 November: started, restored and forgotten through
+the one router; Home keeps no note.** As built:
+
+- The router forwards a procedure addressed to a machine
+  (`machineTarget` in `machines/route.ts`): this machine is here, a
+  machine this daemon reaches goes over the link in the caller's
+  hand, any other is refused as unknown with the closest names. A
+  peer is answered a machine-addressed procedure only when it names
+  this machine. An address says where a call runs, so
+  `machines.press` is addressed to the daemon asked.
+- `tendies.start`, `restore` and `forget` are plain handlers in the
+  table. `STARTED_FROM_HOME` is gone. For an ended Tendy the router
+  sends `restore` and `forget` (`TO_THE_ARCHIVE`) to the machine that
+  keeps it and refuses everything else as ended.
+- The roster that runs the Tendy judges the start with the caller's
+  hand and computes the place (`placeIn` over `settings.read`, which
+  crosses the link). The person starts under any live Tendy on the
+  joined roster; a Tendy's and a helper's rules are as they were.
+  `Asked.home`, `startFromHome`, `restoreFromHome`, `sentPlace`,
+  `prepare` and the `place` codec are gone.
+- `placedUnder` keeps a parent that is live elsewhere
+  (`elsewhere()`), refuses one that ended elsewhere
+  (`TendiesOptions.endedElsewhere`), and falls to the root otherwise.
+- `FarArchived = ArchivedLine`; `tendies.archived` is the daemon's
+  own and its peer's, on both.
+- Deleted: `machines/forward.ts`, `machines/placed.ts`, their tests,
+  `misplacedWhy`, `noting`, `heldAs`, `settling`, `endedAway`, the
+  four `…FromHome` link calls. `Host` lives in `route.ts`.
+  `Machines.reaches()` names the machines a daemon has a link to.
+- Left in `compose.ts` that asks whether this daemon is Home: whether
+  it hosts the root, the build call a linked daemon serves, and the
+  refusal of a linked daemon to start with no link socket.
+
+What it showed: the daemon that judges a start reads the other's
+last listing, so a call sent right after a change on the sending
+machine is judged one listing behind (a start after a setting write:
+"not chosen"; a start right after linking: the root unknown; a
+restore after its parent ended: restored under a parent still listed
+live). The tests wait for the listing where they met it. Lean, not
+built: a forwarded call is answered after the listing its sender had
+sent before it is read. The state document does not refuse a part it
+does not know, so an old note would sit unread; none exists. One
+test of the calls that wait hung once under a full run and never
+again; cause not found.
+
 ## Decided on 2026-11-16: Safety
 
 The decisions are in `README.md`, "Safety". Safety as built is a role

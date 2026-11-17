@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 18:08. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 19:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,25 +17,24 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,286 pass outside the app,
+- **Tests:** run on what is committed: 3,245 pass outside the app,
   three full runs in a row; 588 in the app, the view and the client;
-  the four checks clean.
-- **Running now:** a builder on step 5 of the one interface:
-  starting, restoring and forgetting a Tendy become ordinary calls
-  that go to the machine that runs it, the same from either
-  machine; each machine decides where its own new Tendy works; both
-  machines show each other's ended Tendies; and Home's note of what
-  it placed elsewhere is deleted, with the four calls only Home
-  could make. Not committed, not checked.
-- **The one interface between machines: step 2 of 6 is built.** Each
-  machine runs and keeps what belongs to its own Tendies; mail and
-  every change that can wait go through the same table, wait while
-  the link is down and are applied once when it is back; the app
-  shows what waits. Of step 3, one root across machines is built:
-  both machines hand the app the same tree. Step 4 (settings read
-  across the link) is built but for one thing: a value read from
-  the other machine's last listing does not say it is last read.
-  Step 5 is being built. Step 6 is not started.
+  the four checks clean. The count fell by 41 because the tests of
+  Home's note and its four calls went with them.
+- **Running now:** nothing is being built. Next is a small part
+  the last step exposed: a call sent across the link right after a
+  change on the sending machine can be judged on what the other
+  machine listed before that change (see the open points).
+- **The one interface between machines: steps 1, 2, 3 and 5 of 6
+  are built.** Each machine runs and keeps what belongs to its own
+  Tendies; there is one root and both machines hand the app the same
+  tree and the same archive; a Tendy is started, restored and
+  forgotten from either machine by the same calls; changes that can
+  wait do so while the link is down and are applied once; Home
+  keeps no note of what runs elsewhere. Step 4 (settings read
+  across the link) is built but for saying that a value is last
+  read. Step 6 is not started: giving a secret to the other machine,
+  tunnels, and managing links from the second machine.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -71,14 +70,26 @@ Nothing.
 None blocks the work running now. Each is mine to design and yours to
 weigh when it comes up.
 
-- **What the two machines still answer differently**, with one
-  root built. From the second machine's app: a Tendy can be started
-  only under one that machine runs, and Home's ended Tendies are not
-  in the archive (both wait for step 5); the list of linked machines
-  is empty and its presses are refused (step 6); the settings page
-  shows Home's settings as last read, with this machine's own
-  secrets. What a tool publishes, and the calls that wait, are each
-  machine's own by design.
+- **What the two machines still answer differently.** From the
+  second machine's app the list of linked machines is empty and its
+  presses are refused (step 6); the settings page shows Home's
+  settings as last read, with this machine's own secrets. What a
+  tool publishes, and the calls that wait, are each machine's own
+  by design. Everything else is the same from both.
+- **A call can be judged on a listing one step old.** Each machine
+  now decides its own new Tendy's place from what the other last
+  listed. So a start sent in the instant after a setting was
+  written on the other machine can be refused as "not chosen", a
+  start in the instant after linking as "unknown", and a restore
+  can miss a parent that ended a moment ago. A person is unlikely
+  to hit it; a tool could. My lean: a call across the link is
+  answered only after what its sender listed before it has been
+  read. To build next.
+- **One test hung once.** In the builder's first full run a test of
+  the calls that wait ran ten minutes before giving up. It passed
+  in every run since: ten times alone, three more full runs of the
+  builder's and three of mine. Cause not found; I am watching for
+  it.
 - **The app cannot choose the machine for a new Tendy.** It always
   starts one on its parent's machine, from either machine's app. So
   the first Tendy on the second machine cannot be started from the
@@ -161,11 +172,11 @@ Being built now, in this order (one interface between machines):
    every change is kept with a list you can drop from (built), and
    the app shows the list (built). All of it is built.
 2. Lists and data joined both ways, and the app working against
-   either daemon. Built: one root across machines, the same tree
-   from both. Left, and done with item 4 below: starting a Tendy
-   under one of Home's and Home's archive from the second machine.
-3. Settings read up the gardens across the link.
+   either daemon. Built.
+3. Settings read up the gardens across the link. Built, but for
+   saying a value is last read.
 4. Home's note, and what it kept for Tendies elsewhere, deleted.
+   Built.
 5. Calls addressed to a machine (giving a secret there), and tunnels
    on your machine.
 
@@ -267,9 +278,8 @@ After that:
 - Words said to a Tendy while its role is being changed wait for the
   change, then go to the new role's program. The other way was to let
   them through to the old program, as a turn already running is.
-- The second machine believes what Home lists about Home's Tendies.
-  Home does not yet believe the second machine the same way: it still
-  judges that machine's Tendies by its own note of what it placed.
+- Each machine believes what the other lists about the Tendies it
+  runs. Home's note of what it placed is gone.
 - A daemon answers the other only about a Tendy it hosts, and until
   boards, pages and comments move, Home answers those for every Tendy
   from either machine's socket.
@@ -449,6 +459,26 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Step 5 of the one interface: a Tendy is started, restored and
+  forgotten through the one table, and Home keeps no note. From
+  either machine's app, as you: start a Tendy on either machine
+  under any live Tendy (the app still picks the parent's machine),
+  see both machines' ended Tendies with their role and garden,
+  restore one under the garden it had on the machine it ran on, and
+  forget one from both archives. The machine that runs a Tendy
+  judges its start and decides where it works, reading its
+  repository up the gardens across the link. Fixed on the way: a
+  restore on the second machine put a Tendy whose garden runs at
+  Home under the root. Kept as they were: a Tendy starts another
+  only in its own garden or beside itself, on its own machine; a
+  helper is started only by its supervisor's tool; moving a Tendy
+  to a garden on the other machine stays refused. Deleted: Home's
+  note, the four calls only Home could make, and the place Home
+  computed and sent (two files and their tests, about 1,300
+  lines). A start, a restore and a forget do not wait for the link:
+  with it down each is refused in words. The second-machine
+  scenario of the acceptance run now starts, ends, lists and
+  restores a Tendy from the second machine.
 - One root across machines, the first part of step 3 of the one
   interface. Home's daemon is the only one that makes a root Tendy;
   the second machine's makes none and learns the root from what Home
@@ -1434,16 +1464,20 @@ part built, `[ ]` is not started.
         waits and you see what waits, in three parts: an answer can
         say it waits (built), every change kept with a list and a
         drop (built), the app shows the list (built)
-  - [~] 3. Listings and data join both ways; the app works against
-        either daemon (built: one root across machines, the same
-        tree from both sockets; left, with 5: starting under one of
-        Home's and Home's archive from the second machine)
+  - [x] 3. Listings and data join both ways; the app works against
+        either daemon (one root, the same tree and the same archive
+        from both sockets; checked on two daemons over a fake pipe,
+        not in the app against a real second machine)
   - [~] 4. Settings read up the gardens across the link (built: a
         setting chosen at Home is read by a Tendy on the second
         machine, kept with the link down; left: saying it is last
         read)
-  - [ ] 5. Home's note and what it kept for far Tendies deleted
+  - [x] 5. Home's note and what it kept for far Tendies deleted; a
+        Tendy is started, restored and forgotten from either machine
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
+        (built with 5: the table sends a call to the machine it
+        names; left: giving a secret there, tunnels, links managed
+        from the second machine)
   - [x] A change to a Tendy on the other machine waits while the link
         is down and is applied when it is back, like mail (ruled 17
         November)
