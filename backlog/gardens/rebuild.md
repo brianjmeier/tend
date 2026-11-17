@@ -601,12 +601,33 @@ pages, threads) is the shape a peer reads.
   declared by a tool, over every role by construction, picks
   deleted, the setting read up the gardens). The gate on a linked
   daemon would otherwise need Home's picks across the link.
-- 2.3 The flip: a daemon runs its own Tendies' tool calls, gate,
-  Safety reviewer, listeners and memory, and its peer shows the
-  boards, pages, asks and threads it reads from it. The kept-at-Home
-  list empties. The calls a linked daemon sends up for its Tendies'
-  tools and gate go, with the count of what the person said,
-  `turns.stop`, `tendies.told` and the two worktree calls.
+- 2.3 The flip, in two parts, so the app never loses a board or an
+  ask between them.
+  - 2.3a What a daemon keeps for its Tendies is shown by its peer.
+    The listing is the app's own `Data` for the Tendies a daemon
+    hosts: each one's board, and the asks, drawn regions, pages and
+    threads that name it. The peer joins them with its own. A
+    procedure about a kept ask or thread goes to the daemon that
+    hosts the Tendy it belongs to. Nothing moves: Home still keeps
+    and runs everything for a Tendy elsewhere, so a linked daemon
+    lists nothing new for its own, and Home shows the board it keeps.
+    What a tool publishes is not listed: both daemons publish under
+    the same names, and joining them is not designed.
+  - 2.3b A daemon runs its own Tendies' tool calls, gate, Safety
+    reviewer, listeners and memory, and keeps their boards, pages,
+    asks and threads. The kept-at-Home list empties. The calls a
+    linked daemon sends up for its Tendies' tools and gate go, with
+    the count of what the person said, `turns.stop` and the two
+    worktree calls. `tendies.told` becomes a procedure of the table,
+    forwarded like the rest.
+  What a map of the code showed for 2.3b: tool memory splits per
+  daemon (the `pr` tool's claims, the pulls cache, filed tickets);
+  each daemon reads its own secrets, and the app cannot give one to
+  a linked daemon until a procedure can name a machine (step 6);
+  the saved Safety decisions are per daemon until Safety's item 5;
+  a helper beside a Tendy whose parent is on the peer needs the
+  peer's listed entries as `elsewhere`; listeners are built on Home
+  alone and walk the joined roster.
 - 2.4 Mail is a procedure like the rest. A Tendy's hand is believed
   only from the daemon that hosts that Tendy; the rule is written
   with the first forwarded procedure that runs as a Tendy.
@@ -637,10 +658,12 @@ the Tendy as owner, and once more per garden above for one that covers
 a garden. A supervisor's caller names its tool and owner; its store is
 the tool's. The registry's `supervising()` is what the runtime reads,
 so no role can leave a tool out. `roles/safety` is deleted; its rules
-are `tools/safety-rules/judging.ts`. Left: `tendies.supervise`, the
-`supervisors` field on records, lines and Home's note,
-`TendyHosting.supervised` and `forward.ts`'s `supervisedBy` are
-written or computed and read by nothing; the next slice deletes them.
+are `tools/safety-rules/judging.ts`. Then, the same day, picks deleted:
+`tendies.supervise`, the `supervisors` field on records, lines,
+Home's note and the listing, `TendyHosting.supervised` and
+`forward.ts`'s `supervisedBy` are gone. A record or note written
+before still reads, with the field dropped (`withoutPicks` in
+`tendies/index.ts`, and the same in `machines/placed.ts`).
 Item 3 (the reviewer on its Tendy's machine) lands with step 2.3 of
 the one interface. Item 5 is not started.
 
