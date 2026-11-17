@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 01:30. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 01:32. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -339,8 +339,10 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** nothing. Next is the second slice: a garden's
-  settings kept where its Tendy runs.
+- **Running now:** a builder on the second slice: what is chosen
+  for a garden is kept by the machine its Tendy runs on, and each
+  machine reads the other's values from the last list it read. A
+  secret never crosses. Not committed, not checked.
 - **What the first slice showed, not settled:** each daemon still has
   a root Tendy of its own named "home". So Home's root is not listed
   to the second machine, and Home's Tendies appear there under a
