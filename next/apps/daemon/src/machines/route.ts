@@ -1,4 +1,4 @@
-import { decodeWith, PROCEDURES, type Address, type Decoder, type Hand, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, type Address, type Addressing, type Decoder, type Hand, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -17,6 +17,7 @@ export type RouteOptions = {
   readonly machine: MachineId
   readonly host: (tendy: TendyId) => Host
   readonly keeps: (what: KeptByTendy, id: string) => MachineId | null
+  readonly root: () => TendyId | null
   readonly link: (machine: MachineId) => Link | null
   readonly clock: Pick<Clock, "now">
   readonly ids: Ids
@@ -24,27 +25,37 @@ export type RouteOptions = {
   readonly waits: Pick<Waits, "holds" | "keep">
 }
 
-const addressOf = (name: ProcedureName, input: unknown): Address => (PROCEDURES[name].addresses as (input: unknown) => Address)(input)
+type Resolved = { readonly kind: "address"; readonly address: Address } | { readonly kind: "unheard"; readonly why: string }
+
+const addressOf = (name: ProcedureName, input: unknown, root: () => TendyId | null): Resolved => {
+  const asked = (PROCEDURES[name].addresses as (input: unknown) => Addressing)(input)
+  if (asked.kind !== "root") return { kind: "address", address: asked }
+  const tendy = root()
+  if (tendy === null) return { kind: "unheard", why: `${name} is about Home's board, and this daemon has not yet heard from Home which Tendy is Home's: ask again once the link to Home has listed it` }
+  return { kind: "address", address: { kind: "tendy", tendy } }
+}
 
 type KeptAddress = { readonly kind: "kept"; readonly what: KeptByTendy; readonly id: string }
 
 const isKeptByTendy = (address: Address): address is KeptAddress => address.kind === "kept" && (address.what === "ask" || address.what === "thread")
 
-type Target = { readonly kind: "here" } | { readonly kind: "refused"; readonly refusal: Refusal } | { readonly kind: "away"; readonly machine: MachineId; readonly booked: boolean }
+type Target = { readonly kind: "here" } | { readonly kind: "refused"; readonly refusal: Refusal } | { readonly kind: "away"; readonly machine: MachineId; readonly booked: boolean; readonly about: Address }
 
 const HERE: Target = { kind: "here" }
 
 const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): Target => {
-  const address = addressOf(name, input)
+  const resolved = addressOf(name, input, options.root)
+  if (resolved.kind === "unheard") return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, resolved.why) }
+  const address = resolved.address
   if (isKeptByTendy(address)) {
     const keeper = options.keeps(address.what, address.id)
-    return keeper === null || keeper === options.machine ? HERE : { kind: "away", machine: keeper, booked: false }
+    return keeper === null || keeper === options.machine ? HERE : { kind: "away", machine: keeper, booked: false, about: address }
   }
   if (address.kind !== "tendy") return HERE
   const at = options.host(address.tendy)
   if (at.kind === "here") return HERE
   if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
-  return { kind: "away", machine: at.machine, booked: true }
+  return { kind: "away", machine: at.machine, booked: true, about: address }
 }
 
 const UNANSWERED: readonly MachineReason["kind"][] = ["unreachable", "signedOut", "deadline"]
@@ -72,8 +83,8 @@ const keptIn = async (call: Asked, options: RouteOptions): Promise<KeptIn> => {
   }
 }
 
-const kept = async (name: KeptName, id: string, input: unknown, as: Caller, machine: MachineId, options: RouteOptions): Promise<Read<unknown>> => {
-  const keeping = await keptIn({ id, procedure: name, about: addressOf(name, input), input: input as Json, hand: handOf(as), machine }, options)
+const kept = async (name: KeptName, id: string, input: unknown, as: Caller, machine: MachineId, about: Address, options: RouteOptions): Promise<Read<unknown>> => {
+  const keeping = await keptIn({ id, procedure: name, about, input: input as Json, hand: handOf(as), machine }, options)
   if (keeping.kind === "unwritten") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and this daemon's state document did not keep ${name} to ask again: ${keeping.why}`))
   if (keeping.kind === "full") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and ${keeping.waiting} calls already wait for ${machine}, as many as this daemon keeps for one machine, so ${name} is not kept`))
   return { kind: "waits", id, machine }
@@ -88,10 +99,10 @@ const keptOrTried = async (handler: Handler, input: unknown, as: Caller, signal:
   const name = handler.name as KeptName
   const target = targetOf(name, input, options)
   const id = options.ids.mint()
-  if (target.kind === "away" && waitsAlready(target.machine, options)) return kept(name, id, input, as, target.machine, options)
+  if (target.kind === "away" && waitsAlready(target.machine, options)) return kept(name, id, input, as, target.machine, target.about, options)
   const answer = await tried(handler, target, id, input, as, signal, options)
   if (answer.kind === "answered") return answer.read
-  return target.kind === "away" ? kept(name, id, input, as, target.machine, options) : refusedAs(name, answer.refusal)
+  return target.kind === "away" ? kept(name, id, input, as, target.machine, target.about, options) : refusedAs(name, answer.refusal)
 }
 
 const routed = (handler: Handler, options: RouteOptions): Handler => ({
@@ -122,7 +133,7 @@ export const route = (handlers: readonly Handler[], options: RouteOptions): read
 type Peers = {
   readonly machine: MachineId
   readonly hosts: (tendy: TendyId) => boolean
-  readonly root: TendyId
+  readonly root: () => TendyId | null
 }
 
 export type PeerOptions = Peers & {
@@ -132,7 +143,7 @@ export type PeerOptions = Peers & {
 const PEER_FORWARDS = "a peer forwards only what is about a Tendy this machine hosts"
 
 const aboutRefusal = (name: string, about: TendyId, by: Hand, { machine, hosts, root }: Peers): string | null => {
-  if (about === root && by.kind !== "tendy") return `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`
+  if (name === "settings.write" && about === root() && by.kind !== "tendy") return `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`
   return hosts(about) ? null : `${machine} hosts no Tendy ${about}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
 }
 
@@ -143,7 +154,9 @@ const aboutOf = (address: Address, keptFor: PeerOptions["keptFor"]): TendyId | n
 
 const peerRefusal = (name: ProcedureName, input: unknown, by: Hand, options: PeerOptions): string | null => {
   const { machine, keptFor } = options
-  const address = addressOf(name, input)
+  const resolved = addressOf(name, input, options.root)
+  if (resolved.kind === "unheard") return resolved.why
+  const address = resolved.address
   const about = aboutOf(address, keptFor)
   if (about !== null) return aboutRefusal(name, about, by, options)
   if (isKeptByTendy(address)) return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`

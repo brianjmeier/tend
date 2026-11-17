@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { decodeWith, PROCEDURES, TendyId, type Address, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, TendyId, type Addressing, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
@@ -35,7 +35,9 @@ type Answered = { readonly name: ProcedureName; readonly input: unknown; readonl
 
 const KEPT: Readonly<Record<string, MachineId>> = { "ask:ask-here": home, "thread:th-here": home, "ask:ask-far": devbox, "thread:th-far": devbox }
 
-const HOSTS: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
+const HOME_ROOT = TendyId.spelled("t-home-root")
+
+const HOSTS: Readonly<Record<string, Host>> = { [HOME_ROOT]: { kind: "here" }, [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
 
 const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tendies.say": { kind: "read", answer: { kind: "done", done: { said: "on devbox" } } },
@@ -95,6 +97,7 @@ const bench = async (options: { readonly reachable: boolean; readonly bookkeepin
       return at
     },
     keeps: (what, id) => KEPT[`${what}:${id}`] ?? null,
+    root: () => HOME_ROOT,
     link: (machine) => (options.reachable && machine === devbox ? near : null),
     clock,
     ids: seqIds(),
@@ -116,6 +119,13 @@ const connected = async (reached: Link): Promise<void> => {
 const asIs = (one: Answered): Read<unknown> => one.read
 
 describe("a procedure about a Tendy runs on the machine that hosts it", () => {
+  test("Home's board, on the daemon that hosts the root, is the root Tendy's and runs here", async () => {
+    const b = await bench({ reachable: true, bookkeeping: asIs })
+    const locked = await b.run("boards.lock", { board: { kind: "home" } })
+    b.life.abort()
+    expect([locked, b.here.map((one) => one.name), b.away]).toEqual([{ kind: "read", answer: { kind: "changed" } }, ["boards.lock"], []])
+  })
+
   test("a Tendy here: the handler here answers in the caller's hand, and nothing is sent", async () => {
     const b = await bench({ reachable: true, bookkeeping: asIs })
     expect(await b.run("tendies.state", { tendy: NEAR })).toEqual({ kind: "read", answer: { kind: "working", verb: "here" } })
@@ -306,7 +316,7 @@ describe("what is never sent", () => {
 
 describe("on a daemon that is not Home", () => {
   const AT_HOME = TendyId.spelled("t-at-home")
-  const linkedBench = async () => {
+  const linkedBench = async (heard: TendyId | null = AT_HOME) => {
     const clock = manualClock(FAKE_START)
     const credential = mintLinkCredential({ random: seededRandom(10n) })
     const pipe = fakePipe()
@@ -329,6 +339,7 @@ describe("on a daemon that is not Home", () => {
       machine: devbox,
       host: (tendy) => (tendy === AT_HOME ? { kind: "away", machine: home } : { kind: "here" }),
       keeps: () => null,
+      root: () => heard,
       link: (machine) => (machine === home ? up : null),
       clock,
       ids: seqIds(),
@@ -348,6 +359,22 @@ describe("on a daemon that is not Home", () => {
     b.life.abort()
     expect([here, locked]).toEqual([{ kind: "read", answer: done("here", "boards.lock") }, { kind: "read", answer: { kind: "changed" } }])
     expect([b.atHome.map((one) => [one.name, one.by]), b.here.map((one) => one.name)]).toEqual([[["boards.lock", { kind: "tendy", tendy: ASKER }]], ["boards.lock"]])
+  })
+
+  test("Home's board is the root's: a change to it goes to Home, where the root runs, unchanged and in the caller's hand", async () => {
+    const b = await linkedBench()
+    const locked = await b.run("boards.lock", { board: { kind: "home" } })
+    b.life.abort()
+    expect(locked).toEqual({ kind: "read", answer: { kind: "changed" } })
+    expect([b.atHome.map((one) => [one.name, one.input, one.by]), b.here]).toEqual([[["boards.lock", { board: { kind: "home" } }, { kind: "person" }]], []])
+  })
+
+  test("with no root heard yet, a change to Home's board is refused in words, nothing runs here and nothing is sent", async () => {
+    const b = await linkedBench(null)
+    const locked = await b.run("boards.lock", { board: { kind: "home" } })
+    b.life.abort()
+    expect(locked).toEqual({ kind: "refused", error: "unknown", why: "boards.lock is about Home's board, and this daemon has not yet heard from Home which Tendy is Home's: ask again once the link to Home has listed it" })
+    expect([b.atHome, b.here]).toEqual([[], []])
   })
 
   test("a garden's settings are written here for a Tendy this daemon hosts, and at Home for one Home hosts", async () => {
@@ -376,11 +403,11 @@ describe("what a daemon answers a peer", () => {
 
   const peerBench = (machine: MachineId) => {
     const ran: ProcedureName[] = []
-    const names: readonly ProcedureName[] = ["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer", "comments.reply"]
+    const names: readonly ProcedureName[] = ["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer", "comments.reply", "boards.lock"]
     const handlers = forPeers(names.map((name) => reading(name, "app", async () => {
       ran.push(name)
       return { kind: "read", answer: (HERE_ANSWERS[name] ?? done("here", name)) as never }
-    })), { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: ROOT, keptFor: (what, id) => PEER_KEPT[`${what}:${id}`] ?? null })
+    })), { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: () => ROOT, keptFor: (what, id) => PEER_KEPT[`${what}:${id}`] ?? null })
     const byName = new Map(handlers.map((one) => [one.name, one]))
     const run = (name: ProcedureName, input: unknown) => byName.get(name)!.run(input, APP, new AbortController().signal)
     return { ran, run, handlers }
@@ -415,22 +442,21 @@ describe("what a daemon answers a peer", () => {
   }
 
   for (const machine of [home, devbox]) {
-    test(`on ${machine}: nothing about its own root is answered to a peer, its settings and its pages included, and no handler runs`, async () => {
+    test(`on ${machine}: about the root it hosts, a peer is answered as about any Tendy it hosts, its page and Home's board included, but a setting of the root is written on this machine alone`, async () => {
       const b = peerBench(machine)
-      const refusals = [
+      const answered = [
         await b.run("tendies.state", { tendy: ROOT }),
-        await b.run("settings.write", { tendy: ROOT, id: "machines.linked", path: [], value: null }),
         await b.run("boards.page", { tendy: ROOT, page: "notes" }),
-      ].map(whyOf)
-      expect([refusals, b.ran]).toEqual([
-        ["tendies.state", "settings.write", "boards.page"].map((name) => `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`),
-        [],
-      ])
+        await b.run("boards.lock", { board: { kind: "home" } }),
+      ].map((one) => one.kind)
+      const written = whyOf(await b.run("settings.write", { tendy: ROOT, id: "machines.linked", path: [], value: null }))
+      expect([answered, b.ran]).toEqual([["read", "read", "read"], ["tendies.state", "boards.page", "boards.lock"]])
+      expect(written).toBe(`${machine} answers no settings.write about its own root from a peer: what is this machine's own is asked on this machine`)
     })
   }
 
   for (const machine of [home, devbox]) {
-    test(`on ${machine}: its root is answered to a peer only in a Tendy's hand, at the runtime's door, and refused in the person's at the app's door and in Tend's at the runtime's`, async () => {
+    test(`on ${machine}: its root is answered to a peer in a Tendy's hand and in Tend's at the runtime's door, and in the person's at the app's door`, async () => {
       const ran: string[] = []
       const ROOTS_CHILD = TendyId.spelled("t-roots-child")
       const handlers = forPeers([
@@ -442,14 +468,14 @@ describe("what a daemon answers a peer", () => {
           ran.push(`tendies.end in ${handOf(as).kind}'s hand`)
           return { kind: "read", answer: done("ended", ROOT) }
         }),
-      ], { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: ROOT, keptFor: () => null })
+      ], { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: () => ROOT, keptFor: () => null })
       const [state, end] = handlers
       const signal = new AbortController().signal
       const inTendys = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tendy", tendy: ROOTS_CHILD } }, signal)
       const inTends = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tend" } }, signal)
       const inPersons = await state!.run({ tendy: ROOT }, APP, signal)
-      expect([inTendys, ran]).toEqual([{ kind: "read", answer: done("ended", ROOT) }, ["tendies.end in tendy's hand"]])
-      expect([whyOf(inTends), whyOf(inPersons)]).toEqual(["tendies.end", "tendies.state"].map((name) => `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`))
+      expect([inTendys, inTends, inPersons]).toEqual([{ kind: "read", answer: done("ended", ROOT) }, { kind: "read", answer: done("ended", ROOT) }, { kind: "read", answer: HERE_ANSWERS["tendies.state"] }])
+      expect(ran).toEqual(["tendies.end in tendy's hand", "tendies.end in tend's hand", "tendies.state"])
     })
   }
 
@@ -474,30 +500,27 @@ describe("what a daemon answers a peer", () => {
   }
 
   for (const machine of [home, devbox]) {
-    test(`on ${machine}: a kept ask or thread is answered to a peer only when the Tendy it belongs to is one it hosts, and never when it is its root's`, async () => {
+    test(`on ${machine}: a kept ask or thread is answered to a peer only when the Tendy it belongs to is one it hosts, its root's included`, async () => {
       const b = peerBench(machine)
       const answered = await b.run("asks.answer", { ask: "ask-near", values: ["yes"] })
       const replied = await b.run("comments.reply", { thread: "th-near", body: "The 20th." })
+      const ofRoot = [await b.run("asks.answer", { ask: "ask-root", values: ["yes"] }), await b.run("comments.reply", { thread: "th-root", body: "The 20th." })].map((one) => one.kind)
       const refusals = [
         await b.run("asks.answer", { ask: "ask-far", values: ["yes"] }),
         await b.run("comments.reply", { thread: "th-far", body: "The 20th." }),
-        await b.run("asks.answer", { ask: "ask-root", values: ["yes"] }),
-        await b.run("comments.reply", { thread: "th-root", body: "The 20th." }),
         await b.run("comments.reply", { thread: "th-nowhere", body: "The 20th." }),
       ].map(whyOf)
-      expect([answered.kind, replied.kind, b.ran]).toEqual(["read", "read", ["asks.answer", "comments.reply"]])
+      expect([answered.kind, replied.kind, ofRoot, b.ran]).toEqual(["read", "read", ["read", "read"], ["asks.answer", "comments.reply", "asks.answer", "comments.reply"]])
       expect(refusals).toEqual([
         `${machine} hosts no Tendy ${FAR}, so it answers no asks.answer about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
         `${machine} hosts no Tendy ${FAR}, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
-        `${machine} answers no asks.answer about its own root from a peer: what is this machine's own is asked on this machine`,
-        `${machine} answers no comments.reply about its own root from a peer: what is this machine's own is asked on this machine`,
         `${machine} keeps no thread th-nowhere, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
       ])
     })
   }
 
   test("a handler keeps its name and whom it opens to", async () => {
-    expect(peerBench(home).handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer", "comments.reply"].map((name) => `${name} opens to the app`))
+    expect(peerBench(home).handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer", "comments.reply", "boards.lock"].map((name) => `${name} opens to the app`))
   })
 })
 
@@ -525,6 +548,7 @@ describe("with the link down, what each entry of the table says", () => {
       machine: home,
       host: () => ({ kind: "away", machine: devbox }),
       keeps: () => devbox,
+      root: () => null,
       link: () => down,
       clock: w.clock,
       ids: seqIds(),
@@ -536,8 +560,8 @@ describe("with the link down, what each entry of the table says", () => {
       if (read.kind !== "decoded") throw new Error(`${name}: ${read.why}`)
       return read.value
     }
-    const forwarded = (address: Address): boolean => address.kind === "tendy" || (address.kind === "kept" && (address.what === "ask" || address.what === "thread"))
-    const away = ALL.filter((name) => !STARTED_ON_THEIR_OWN.includes(name) && forwarded((PROCEDURES[name].addresses as (input: unknown) => Address)(inputOf(name))))
+    const forwarded = (address: Addressing): boolean => address.kind === "tendy" || (address.kind === "kept" && (address.what === "ask" || address.what === "thread"))
+    const away = ALL.filter((name) => !STARTED_ON_THEIR_OWN.includes(name) && forwarded((PROCEDURES[name].addresses as (input: unknown) => Addressing)(inputOf(name))))
     const answers: (readonly [ProcedureName, string])[] = []
     for (const name of away) answers.push([name, outcomeOf(await handlers.find((one) => one.name === name)!.run(inputOf(name), APP, life.signal))])
     life.abort()
