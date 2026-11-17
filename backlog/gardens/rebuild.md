@@ -583,9 +583,20 @@ pages, threads) is the shape a peer reads.
   `tendies.start` naming Home's machine on a linked daemon's socket
   is refused in the link's words. With Home gone a write waits a
   ping's wait, 15 s, before it is refused.
-- 2.2 A garden's settings are kept where its Tendy runs. Reading up
+- 2.2 (landed 17 November) A garden's settings are kept where its Tendy runs. Reading up
   the chain across the link uses the peer's last-read resolved
   values. A secret is never read across.
+  What it showed: the listing carries, for every Tendy a daemon
+  hosts and its root, what each setting reads there and where it
+  came from; a write pulses the daemon's changes and the peer reads
+  the whole listing again, one round trip later, two for a chain
+  that crosses twice. A daemon answers a peer nothing about its own
+  root (`forPeers` in `route.ts`), so a machine's own settings are
+  changed on that machine. `endedAway` in `machines/forward.ts` is
+  dead and goes with Home's bookkeeping in step 5. On a linked
+  daemon's socket a call about Home's root is answered locally,
+  since no roster holds the other's root: part of the one-root
+  question.
 - 2.3 The flip: a daemon runs its own Tendies' tool calls, gate,
   Safety reviewer, listeners and memory, and its peer shows the
   boards, pages, asks and threads it reads from it. The kept-at-Home

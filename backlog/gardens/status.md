@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 01:47. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 02:23. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,22 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,153 pass outside the app,
+- **Tests:** run on what is committed: 3,170 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - The second slice of step two. What is chosen for a garden is kept
+    by the machine its Tendy runs on. Each machine reads the other's
+    values from the last list it read, so a setting chosen in Home's
+    settings reaches a Tendy on the second machine, and Home's gate
+    reads Safety for a garden there. With the link cut both answer
+    what they last read. No secret, and no setting that belongs to
+    one machine alone, is ever in a list. A new value is read by the
+    other machine one round trip after it is written.
+  - Fixed, from the security review: a daemon now answers the other
+    machine nothing about its own root. Before, the second machine
+    could name Home's root and so write Home's own settings, among
+    them which machines Home links.
   - The first slice of step two of the one interface. Each daemon
     lists its own Tendies whole, and the second machine keeps the
     last list it read from Home. Through the second machine's own
@@ -339,10 +351,10 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the second slice: what is chosen
-  for a garden is kept by the machine its Tendy runs on, and each
-  machine reads the other's values from the last list it read. A
-  secret never crosses. Not committed, not checked.
+- **Running now:** nothing. Next is the third slice, the large one:
+  each daemon runs its own Tendies' tools, gate, Safety and
+  listeners, and the other shows the boards, pages, asks and threads
+  it reads from it.
 - **What the first slice showed, not settled:** each daemon still has
   a root Tendy of its own named "home". So Home's root is not listed
   to the second machine, and Home's Tendies appear there under a
@@ -391,21 +403,24 @@ lean.
    controls the second machine's daemon can do at Home what you can
    do to a Tendy there: speak to it, end it, change its board, and
    change its garden's settings, which includes turning Safety down
-   for it. It cannot give or read a secret. An earlier version of
-   this file said it could not write Home's settings; that was wrong.
-   Today it can also write Home's own settings, among them which
-   machines Home links; the slice being built keeps those on the
-   daemon asked, and I check that before it lands. An automated
-   security review raised this. Its other point, that a Tendy's name
+   for it. It cannot give or read a secret, and since 17 November it
+   cannot touch Home's own settings (which machines Home links, and
+   what is chosen for all of Home): a daemon answers the other
+   nothing about its own root. An earlier version of this file said
+   it could not write any of Home's settings; that was wrong. An
+   automated security review raised this. Its other point, that a
+   Tendy's name
    should be believed only from the machine that Tendy runs on, is
    not reachable today (no forwarded call runs as a Tendy) and
    becomes a rule when the first one does.
-   The choice for you: (a) as built, both machines speak for you;
-   (b) the second machine speaks for you except for settings that
-   change security (Safety, links), which are changed only at the
-   machine itself; (c) a proof per call. I lean (b) now: it is one
-   rule, and a second machine that is broken into cannot switch
-   Safety off at Home.
+   The choice for you: (a) as built, both machines speak for you,
+   except about each other's root; (b) also, Safety for a garden is
+   changed only from the machine you sit at, so a second machine
+   that is broken into cannot switch Safety off at Home. That makes
+   Home believed more than the second machine, which is not "peers",
+   and it is the only way today's app can still turn Safety down for
+   a Tendy on the second machine; (c) a proof per call. I lean (b).
+   Built on (a) until you say.
 2. **What happens while the link between machines is down?** Lean:
    reads answer what was last read and say so, a write to a Tendy on
    the other machine is refused in words, and mail waits and is sent
@@ -954,8 +969,8 @@ part built, `[ ]` is not started.
   - [ ] 2. A daemon that is not Home runs its own tools, gate,
         listeners and Safety, and keeps its own boards, pages,
         comments, asks and settings. In slices: lists both ways
-        (built); settings where the Tendy runs; the flip; mail as a
-        call
+        (built); settings where the Tendy runs (built); the flip; mail
+        as a call
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link
