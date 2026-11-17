@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 09:08. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 09:33. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,16 +17,12 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,147 pass outside the app,
+- **Tests:** run on what is committed: 3,162 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
-- **Running now:** a builder on the second of four parts: each
-  machine names its root Tendy to the other, so on the second
-  machine Home's Tendies stand under a parent it knows, a call
-  about Home's root goes to Home, and a Tendy there under Home's
-  root can name its parent. Mail needs this before it moves. Then
-  mail itself, then one leftover kind of caller is deleted. Not
-  committed, not checked.
+- **Running now:** nothing. Next is the third of four parts: mail
+  as a call like the rest, together with changes that wait while
+  the link is down. I am mapping the code and writing its brief.
 - **The one interface between machines, step 2 of 6, has one slice
   left** (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
@@ -84,16 +80,15 @@ decided"). One answer I read two ways, and it stops no work:
 None blocks the work running now. Each is mine to design and yours to
 weigh when it comes up.
 
-- **Two fixes from the security review of the last push are not in
-  yet.** A Tendy the second machine lists with the id of one this
-  machine holds must lose to the local record, and a Tendy two
-  machines both list must not be spoken for by either. Both are
-  small and go in with my review of the slice running now.
-- **One root across machines.** Each daemon still has
-  a root Tendy of its own named "home". So Home's root is not listed
-  to the second machine, and Home's Tendies appear there under a
-  parent it does not know. This has to be settled before the app can
-  run against either daemon; it does not block the next two slices.
+- **One root across machines.** Each daemon still has a root Tendy
+  of its own, both named "home". Since 17 November each names its
+  root to the other, so the second machine knows Home's root, sends
+  a call about it to Home and reads settings up to it. Not settled:
+  the app on the second machine still shows only that machine's own
+  root at the top, and there the name "home" now means two Tendies,
+  so mail addressed to "home" by name is answered "which one?". By
+  id it works. This has to be settled before the app can run against
+  either daemon; it does not block mail.
 - **The whole list is read again on every change.** Every change on one machine makes
   the other read its whole list again and save it if it differs. A
   list with one Tendy is one to two kilobytes. Kept as it is; sending
@@ -130,7 +125,7 @@ The plan at the bottom has the full wording and everything built.
 Being built now, in this order (one interface between machines):
 
 1. Mail as a call like the rest, in four parts: the runtime's door
-   (built), each machine names its root to the other (running), mail
+   (built), each machine names its root to the other (built), mail
    itself together with changes that wait for the link, one leftover
    kind of caller deleted.
 2. Lists and data joined both ways, and the app working against
@@ -380,6 +375,23 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The second of four parts of mail as a call: each machine names
+  its root Tendy to the other. On the second machine Home's Tendies
+  now stand under a parent it knows, a call about Home's root goes
+  to Home (refused there in your name or Tend's: what is a machine's
+  own is asked on that machine; with the link down, refused in the
+  machine's words), a Tendy there under Home's root sees its parent
+  by name, and a setting chosen at Home's root is read there with
+  where it came from. The app's data did not change: each app still
+  shows one root.
+- Two fixes from the automated security review of the push before.
+  An entry the other machine lists under the id of a Tendy this
+  machine holds is not believed; before, such an entry could put
+  one of Home's Tendies inside a garden on the other machine, and a
+  Tendy there could then end it. And a call made in a Tendy's name
+  is refused when any machine but the sender lists that Tendy;
+  before, only the first machine that listed it was looked at. Each
+  has a test that failed first.
 - The first of four parts of mail as a call. What one machine's
   runtime does to a Tendy on the other now goes through the same
   calls as everything else, in the name of whoever acts: a Tendy,
@@ -1223,6 +1235,9 @@ part built, `[ ]` is not started.
         comments, asks and settings. In slices: lists both ways
         (built); settings where the Tendy runs (built); each shows
         what the other keeps (built); the flip (built); mail as a call
+        in four parts: the runtime's door (built), each names its
+        root to the other (built), mail with changes that wait, one
+        leftover kind of caller deleted;
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link

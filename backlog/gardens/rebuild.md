@@ -697,7 +697,22 @@ pages, threads) is the shape a peer reads.
     known parent, a procedure about Home's root goes to Home, and a
     setting is read up to it. The app's data is unchanged: one root
     across machines stays open. A daemon answers a peer about its
-    own root only in a Tendy's hand.
+    own root only in a Tendy's hand. **Landed 17 November.**
+    As built: `FarListing.root` is the root's line without its
+    board, kept only when it names the lister's machine and has no
+    parent; `Listed.roots()`; the one place the roster holds what
+    the app's data does not is `onRosterNotInData` in `compose.ts`.
+    The walk up the gardens already met Home's root and answered it
+    from the listing. What it showed: on a linked daemon the name
+    "home" now names two Tendies, so a lookup by that name answers
+    both (by id it works); `resultOf` Home's root asked there is
+    still answered as unknown; mail in Tend's hand to a peer's root
+    will be refused by `forPeers`, which 2.4.3 has to rule on.
+    With it, two fixes from the security review of 2.4.1: the
+    roster drops an entry the peer lists under an id it holds
+    (`elsewhere` in `tendies/index.ts`), and `RunsOn` answers every
+    machine that claims a Tendy, a peer's root included, so a hand
+    is refused when any machine but the sender lists it.
   - 2.4.3 `mail.deliver` enters the table at the runtime's door,
     addressed to the recipient, in the sender's hand. Each daemon
     forwards over its link, keeps what it could not deliver and
