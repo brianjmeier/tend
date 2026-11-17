@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 11:08. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 11:10. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -80,6 +80,16 @@ weigh when it comes up.
   so mail addressed to "home" by name is answered "which one?". By
   id it works. This has to be settled before the app can run against
   either daemon; it does not block mail.
+- **One fix from the security review of the mail slice is not in
+  yet.** A letter carries the words it shows for its sender ("Mail
+  from …"), written by the machine that sends it, so the other
+  machine could sign a letter with any name. The machine that
+  receives a letter will write those words itself, from who made
+  the call. Small; it goes in with my review of the slice running
+  now. The review's other point, that one machine can send mail as
+  Tend to a Tendy on the other, is your decision of 17 November
+  that both machines speak for you, and gives it nothing it could
+  not already say in your name.
 - **What the mail slice left open.** Every letter now writes a small
   receipt file on the machine that receives it, so a letter that
   arrives twice is delivered once, and those files are never
