@@ -802,8 +802,23 @@ pages, threads) is the shape a peer reads.
     it lands late stays on the list for the person or is told to the
     Tendy that made it, the app's data lists what waits, a procedure
     drops one and stops it if it is being asked, and the list has a
-    limit; (c) the app shows what waits. Leaned, to settle in each
-    brief:
+    limit; (c) the app shows what waits. **(a) landed 17 November.**
+    As built: `Read` in `serve/index.ts` has `{ kind: "waits", id,
+    machine }`, the router's alone (`kept` in `machines/route.ts`);
+    `Silent` is the word `refused` or `kept`, and `meanwhile` is
+    gone; on the socket it is status 202 with `{ waits: { id,
+    machine } }`; the client answers a marked `Waits` beside
+    `Refused` (`Called<N>`); `apps/app/src/outcome.ts` is the one
+    place the app reads an answer (`outcomeOf`, `noticeOf`,
+    `waitsForOf`), in place of four copies of `refusalOf`; mail
+    turns the outcome into `queued` for its sender in the words it
+    had, and `compose.ts` does the same for `tendies.end` at the
+    runtime's door (reached by no test until (b) keeps it). A peer
+    that answered `waits` over the link is not believed (`readOf`).
+    What it showed: a comment or an answer to an ask that waits is
+    shown on the app's "refused, try again" line, the only surface
+    it has for "not sent yet"; (c) gives it one. Leaned, to settle
+    in each brief:
     - What says "it waits" is the envelope, not each answer: a third
       outcome beside read and refused, since only an `Answer` can
       say queued and `Stopping`, `Proposed`, `BoardChanged`,

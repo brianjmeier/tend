@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 13:16. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 14:06. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,14 +17,14 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,207 pass outside the app,
-  three full runs in a row; 537 in the app, the view and the client;
+- **Tests:** run on what is committed: 3,212 pass outside the app,
+  three full runs in a row; 547 in the app, the view and the client;
   the four checks clean.
-- **Running now:** a builder on the first of the three parts of the
-  last slice of step 2: an answer can say "it waits". Today only an
-  answer to mail can say that; the rest of the answers have no way
-  to. Nothing new waits yet in that part. Not committed, not
-  checked.
+- **Running now:** a builder on the second of the three parts of the
+  last slice of step 2: every change waits while the link is down,
+  the app's data lists what waits, and one call drops one. The app
+  does not draw the list yet; that is the third part. Not committed,
+  not checked.
 - **The one interface between machines, step 2 of 6, has one slice
   left**, cut in three (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
@@ -139,9 +139,9 @@ Being built now, in this order (one interface between machines):
    itself with the list of calls that wait for the link (built), one
    leftover kind of caller deleted (built), a call asked twice is
    applied once (built), then every change waits and you see what
-   is waiting, in three parts: an answer can say "it waits" (next),
-   every change is kept with a list you can drop from, and the app
-   shows the list.
+   is waiting, in three parts: an answer can say "it waits" (built),
+   every change is kept with a list you can drop from (next), and
+   the app shows the list.
 2. Lists and data joined both ways, and the app working against
    either daemon. One root across machines is settled here.
 3. Settings read up the gardens across the link.
@@ -405,6 +405,14 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The first of three parts of "every change waits": an answer can
+  say "it waits". A call the link could not carry used to be
+  answered with a made-up answer, which only mail could give. Now
+  the answer itself has a third shape beside "here is the answer"
+  and "refused": it waits, for which machine, under which id. Mail
+  still tells its sender "queued" in the same words. The app reads
+  every answer in one place where it had four copies of the same
+  helper. Nothing new waits yet.
 - The fifth part: a call asked twice is applied once. A call the
   link gave no answer to is kept and asked again, and it may have
   landed the first time. Each call now has one id from the machine
@@ -1320,8 +1328,10 @@ part built, `[ ]` is not started.
         in four parts: the runtime's door (built), each names its
         root to the other (built), mail with the list of calls that
         wait (built), one leftover kind of caller deleted (built),
-        a call asked twice is applied once (built); left: every
-        change waits and you see what waits, in three parts;
+        a call asked twice is applied once (built); every change
+        waits and you see what waits, in three parts: an answer can
+        say it waits (built), every change kept with a list and a
+        drop, the app shows the list;
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link
