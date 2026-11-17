@@ -2,9 +2,11 @@ import { at, decodeWith, list, nullable, refusal as refusalCodec, struct, TendyI
 import type { Said, Telling, Told, Words } from "../../../../packages/tend/src/ports"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
+import { refusal } from "../../../../packages/tend/src/answers"
 import type { Procedure } from "./far"
 import { endedRefusal, forwarded } from "./forwarded"
 import type { Host } from "./forward"
+import { aboutRefusal, type Peers } from "./route"
 
 export const TENDIES_TOLD = "tendies.told"
 
@@ -19,11 +21,16 @@ const telling: Decoder<Telling> = union<Telling>({
   refused: { refusal: refusalCodec },
 })
 
-export const toldOverLink = (words: Words): Readonly<Record<string, Procedure>> => ({
+const toldHere = async (words: Words, tendy: TendyId, peers: Peers): Promise<Telling> => {
+  const why = aboutRefusal(TENDIES_TOLD, tendy, peers)
+  return why === null ? words.told(tendy) : { kind: "refused", refusal: refusal("denied", why) }
+}
+
+export const toldOverLink = (words: Words, peers: Peers): Readonly<Record<string, Procedure>> => ({
   [TENDIES_TOLD]: async (_by, input) => {
     const read = decodeWith(toldCall, input)
     if (read.kind === "refused") return { kind: "failed", why: `${TENDIES_TOLD} was sent something it does not read: ${read.why}` }
-    return { kind: "answered", value: (await words.told(read.value.tendy)) as unknown as Json }
+    return { kind: "answered", value: (await toldHere(words, read.value.tendy, peers)) as unknown as Json }
   },
 })
 

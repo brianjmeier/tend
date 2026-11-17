@@ -1,7 +1,7 @@
 import { decodeWith, HOME_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
-import { farLink, type Link, type LinkCredential, type Served, type ToHome } from "../link/index"
+import { farLink, type Link, type LinkCredential, type Served } from "../link/index"
 import type { Report } from "../scope/task"
 import { unopened, type Caller, type Handler } from "../serve/index"
 import type { Pulse } from "../serve/pulse"
@@ -59,7 +59,7 @@ export const ticksOf = (pulse: Pick<Pulse, "after">): Served["frames"] =>
 
 export type FarSide = { readonly machine: MachineId; readonly credential: LinkCredential | null; readonly socket: string; readonly served: Served }
 
-export type Serving = { readonly kind: "serving"; readonly home: ToHome; readonly link: Link } | { readonly kind: "not-serving"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
+export type Serving = { readonly kind: "serving"; readonly link: Link } | { readonly kind: "not-serving"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
 
 export const serveFar = async (side: FarSide, world: Pick<World, "sockets" | "clock" | "ids">, report: Report, life: AbortSignal): Promise<Serving> => {
   if (side.machine === HOME_MACHINE) return { kind: "not-serving", why: "Home serves no far ends: other machines are reached from Home, never the other way" }
@@ -69,5 +69,5 @@ export const serveFar = async (side: FarSide, world: Pick<World, "sockets" | "cl
   life.addEventListener("abort", () => { void ends.close().catch((error: unknown) => report(`the far ends on ${side.socket} would not close`, error)) }, { once: true })
   const linked = farLink(ends.ends, HOME_MACHINE as MachineId, side.credential, side.served, world, report, life)
   void linked.served.catch((error: unknown) => report(`serving the link from Home on ${side.socket} failed`, error))
-  return { kind: "serving", home: linked.home, link: linked.link }
+  return { kind: "serving", link: linked.link }
 }

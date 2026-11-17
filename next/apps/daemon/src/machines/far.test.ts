@@ -159,9 +159,9 @@ describe("a daemon that is not Home calls Home", () => {
     if (dialed.kind !== "dialed") throw new Error(dialed.why)
     await dialed.wire.write(encoder.encode(`control\n${credential.line()}\n`))
     const reader = dialed.wire.incoming.getReader()
-    const asked = serving.home.request("tools.call", { tool: "shelf" }, null)
+    const asked = serving.link.request({ kind: "tend" }, "tendies.told", { tendy: "t-near" }, null)
     const call = JSON.parse(decoder.decode((await reader.read()).value)) as { readonly kind: string; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }
-    expect(call).toEqual({ kind: "call", id: call.id, procedure: "tools.call", input: { tool: "shelf" }, by: null })
+    expect(call).toEqual({ kind: "call", id: call.id, procedure: "tendies.told", input: { tendy: "t-near" }, by: null })
     await dialed.wire.write(encoder.encode(`${JSON.stringify({ kind: "answer", id: call.id, value: "done" })}\n`))
     expect(await asked).toEqual({ kind: "answered", value: "done" })
     life.abort()

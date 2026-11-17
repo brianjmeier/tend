@@ -8,7 +8,7 @@ import type { MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, serveLink, type Served } from "../link/index"
 import { reading, type Caller, type Handler, type Read } from "../serve/index"
 import type { Host } from "./forward"
-import { forPeers, KEPT_AT_HOME, route } from "./route"
+import { forPeers, route } from "./route"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -44,6 +44,8 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tendies.settings": { kind: "read", answer: [] },
   "asks.answer": { kind: "read", answer: { ask: "ask-far", by: "person", at: new Date(FAKE_START).toISOString(), values: ["on devbox"], undoUntil: new Date(FAKE_START).toISOString() } },
   "comments.reply": { kind: "read", answer: { kind: "done", done: { replied: "on devbox" } } },
+  "boards.lock": { kind: "read", answer: { kind: "changed" } },
+  "boards.page": { kind: "read", answer: { revision: 1, body: { kind: "markdown", markdown: "on devbox" } } },
 }
 
 const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
@@ -227,20 +229,19 @@ describe("Home's bookkeeping after a forwarded answer", () => {
   })
 })
 
-describe("what is never sent", () => {
-  test("a procedure of the kept-at-Home list about a Tendy that lives away is answered here", async () => {
+describe("a board and a page go to the daemon that hosts their Tendy", () => {
+  test("a page and a board change about a Tendy that lives away are sent to its machine, and about one here are answered here", async () => {
     const b = bench({ reachable: true, bookkeeping: asIs })
     const page = await b.run("boards.page", { tendy: FAR, page: "notes" })
     const lock = await b.run("boards.lock", { board: { kind: "tendy", tendy: FAR } })
+    await b.run("boards.lock", { board: { kind: "tendy", tendy: NEAR } })
     b.life.abort()
-    expect([page, lock]).toEqual([HERE_ANSWERS["boards.page"], HERE_ANSWERS["boards.lock"]].map((answer) => ({ kind: "read", answer })))
-    expect([b.here.map((one) => one.name), b.away]).toEqual([["boards.page", "boards.lock"], []])
+    expect([page, lock]).toEqual([AWAY_ANSWERS["boards.page"]!, AWAY_ANSWERS["boards.lock"]!])
+    expect([b.away.map((one) => one.name), b.here.map((one) => one.name)]).toEqual([["boards.page", "boards.lock"], ["boards.lock"]])
   })
+})
 
-  test("the kept-at-Home list is the procedures still answered from Home's stores and the three that keep their own link calls", () => {
-    expect([...KEPT_AT_HOME].sort()).toEqual(["boards.discard", "boards.drop", "boards.lock", "boards.page", "boards.propose", "comments.send", "tendies.forget", "tendies.restore", "tendies.start"])
-  })
-
+describe("what is never sent", () => {
   test("one that addresses the daemon, a machine, the caller or a kept thing runs here, whatever its input names", async () => {
     const b = bench({ reachable: true, bookkeeping: asIs })
     await b.run("tendies.list", {})
@@ -292,12 +293,13 @@ describe("on a daemon that is not Home", () => {
     return { atHome, here, run, life }
   }
 
-  test("one of the kept-at-Home list goes to Home whatever Tendy it names, in the caller's hand, and Home's answer is the caller's", async () => {
+  test("a board change about a Tendy this daemon hosts runs here; one about a Tendy at Home goes to Home in the caller's hand, and Home's answer is the caller's", async () => {
     const b = linkedBench()
-    const locked = await b.run("boards.lock", { board: { kind: "tendy", tendy: NEAR } }, { kind: "tendy", tendy: ASKER })
+    const here = await b.run("boards.lock", { board: { kind: "tendy", tendy: NEAR } }, { kind: "tendy", tendy: ASKER })
+    const locked = await b.run("boards.lock", { board: { kind: "tendy", tendy: AT_HOME } }, { kind: "tendy", tendy: ASKER })
     b.life.abort()
-    expect(locked).toEqual({ kind: "read", answer: { kind: "changed" } })
-    expect([b.atHome.map((one) => [one.name, one.by]), b.here]).toEqual([[["boards.lock", { kind: "tendy", tendy: ASKER }]], []])
+    expect([here, locked]).toEqual([{ kind: "read", answer: done("here", "boards.lock") }, { kind: "read", answer: { kind: "changed" } }])
+    expect([b.atHome.map((one) => [one.name, one.by]), b.here.map((one) => one.name)]).toEqual([[["boards.lock", { kind: "tendy", tendy: ASKER }]], ["boards.lock"]])
   })
 
   test("a garden's settings are written here for a Tendy this daemon hosts, and at Home for one Home hosts", async () => {
@@ -365,7 +367,7 @@ describe("what a daemon answers a peer", () => {
   }
 
   for (const machine of [home, devbox]) {
-    test(`on ${machine}: nothing about its own root is answered to a peer, its settings and the kept-at-Home list included, and no handler runs`, async () => {
+    test(`on ${machine}: nothing about its own root is answered to a peer, its settings and its pages included, and no handler runs`, async () => {
       const b = peerBench(machine)
       const refusals = [
         await b.run("tendies.state", { tendy: ROOT }),
@@ -379,14 +381,15 @@ describe("what a daemon answers a peer", () => {
     })
   }
 
-  test("Home answers one of the kept-at-Home list from a peer whatever Tendy it names; a daemon that is not Home refuses it, even about a Tendy it hosts", async () => {
-    const atHome = peerBench(home)
-    const elsewhere = peerBench(devbox)
-    const page = await atHome.run("boards.page", { tendy: FAR, page: "notes" })
-    const refused = await elsewhere.run("boards.page", { tendy: NEAR, page: "notes" })
-    expect([page, atHome.ran]).toEqual([{ kind: "read", answer: HERE_ANSWERS["boards.page"] }, ["boards.page"]])
-    expect([whyOf(refused), elsewhere.ran]).toEqual(["devbox answers no boards.page from a peer: Home answers it, and a peer forwards only what is about a Tendy this machine hosts", []])
-  })
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: a page is answered to a peer about a Tendy it hosts, and refused about one it does not`, async () => {
+      const b = peerBench(machine)
+      const page = await b.run("boards.page", { tendy: NEAR, page: "notes" })
+      const refused = await b.run("boards.page", { tendy: FAR, page: "notes" })
+      expect([page, b.ran]).toEqual([{ kind: "read", answer: HERE_ANSWERS["boards.page"] ?? done("here", "boards.page") }, ["boards.page"]])
+      expect(whyOf(refused)).toBe(`${machine} hosts no Tendy ${FAR}, so it answers no boards.page about it from a peer: a peer forwards only what is about a Tendy this machine hosts`)
+    })
+  }
 
   for (const machine of [home, devbox]) {
     test(`on ${machine}: a garden's settings are written for a peer only about a Tendy it hosts`, async () => {

@@ -23,7 +23,7 @@ export const forwarded = async <A>(reached: Link | null, to: MachineId, name: st
   const sent = await reached.request(by, name, input, signal)
   if (sent.kind === "fault") return { kind: "refused", refusal: machineRefusal({ id: to, procedure: name, reason: reasonOf(reached, sent.fault.reason), waited: clock.now() - began }) }
   const read = decodeWith(decoder, sent.value)
-  if (read.kind === "refused") return { kind: "refused", refusal: refusal("invalid", `${to} answered ${name} with something Home does not read: ${read.why}`) }
+  if (read.kind === "refused") return { kind: "refused", refusal: refusal("invalid", `${to} answered ${name} with something this machine does not read: ${read.why}`) }
   return { kind: "answered", value: read.value }
 }
 

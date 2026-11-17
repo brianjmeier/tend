@@ -23,6 +23,7 @@ export type ListenersOptions = {
   readonly home: TendyId
   readonly registry: () => Registry
   readonly lookup: Pick<TendyLookup, "now" | "watch">
+  readonly hosts: (tendy: TendyId) => boolean
   readonly hands: Hands
   readonly writer: Writer
   readonly report: Report
@@ -141,7 +142,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, home, registry, lookup, hands, writer, report, tell, touched, held, isolate } = options
+  const { world, home, registry, lookup, hosts, hands, writer, report, tell, touched, held, isolate } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -284,7 +285,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const follow = (): void => {
     if (stopped) return
     const code = registry()
-    const entries = lookup.now().entries
+    const entries = lookup.now().entries.filter((entry) => hosts(entry.id))
     const next = [...wearingUnits(code, entries), ...writtenUnits(writer.doc(), entries, isolate)]
     const keys = new Set(next.map((unit) => unit.key))
     const gone = [...units.values()].filter((unit): unit is Listening => unit.kind === "listener" && !keys.has(unit.key))

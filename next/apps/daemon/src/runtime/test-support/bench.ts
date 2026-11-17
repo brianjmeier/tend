@@ -242,6 +242,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     home: roster.home,
     registry: () => registry,
     lookup,
+    hosts: () => true,
     hands: { tool: calls.toolHand, tendy: calls.tendyHand },
     writer,
     report,

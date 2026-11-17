@@ -34,11 +34,7 @@ export type Served = {
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
 }
 
-export type FromHome = Forwarded | { readonly kind: "unanswered"; readonly fault: MachineFault }
-
-export type ToHome = { request(procedure: string, input: Json, signal: AbortSignal | null): Promise<FromHome> }
-
-export type FarLink = { readonly home: ToHome; readonly link: Link; readonly served: Promise<void> }
+export type FarLink = { readonly link: Link; readonly served: Promise<void> }
 
 export type LinkCredential = { line(): string; proves(said: Uint8Array): boolean }
 
@@ -670,9 +666,9 @@ type Running =
   | { readonly kind: "running"; readonly waiting: Set<Outgoing>; readonly stop: AbortController }
   | { readonly kind: "done"; readonly line: Uint8Array }
 
-type Upward = { readonly procedure: string; readonly line: Uint8Array; readonly large: boolean; readonly settle: (answer: FromHome) => void }
+type Upward = { readonly procedure: string; readonly line: Uint8Array; readonly large: boolean; readonly settle: (answer: Forwarded) => void }
 
-type Answering = { readonly served: Promise<void>; readonly link: Omit<Link, "request">; request(id: string, by: Hand | null, procedure: string, input: Json, signal: AbortSignal | null): Promise<FromHome> }
+type Answering = { readonly served: Promise<void>; readonly link: Omit<Link, "request">; request(id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> }
 
 const nextTryAfter = (lostAt: number, now: number): number => {
   let at = lostAt
@@ -690,7 +686,6 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const lanes = new Set<Promise<void>>()
   const machineHand: Hand = { kind: "machine", machine: from }
   const upward = new Map<string, Upward>()
-  const sentUp = new Set<string>()
   const unsentCancels: string[] = []
   const stoppedWhy = "the link from Home was stopped"
   let control: Outgoing | null = null
@@ -752,7 +747,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const faultUpward = (answer: (procedure: string) => Extract<Forwarded, { readonly kind: "fault" }>): void => {
     const waiting = [...upward]
     upward.clear()
-    for (const [id, call] of waiting) call.settle(sentUp.has(id) ? { kind: "unanswered", fault: answer(call.procedure).fault } : answer(call.procedure))
+    for (const call of waiting.map(([, call]) => call)) call.settle(answer(call.procedure))
   }
 
   const sendUp = (bytes: Uint8Array): void => {
@@ -760,7 +755,6 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   }
 
   const announce = (id: string, call: Upward): void => {
-    if (control !== null) sentUp.add(id)
     sendUp(call.large ? encoded({ kind: "bulk", id }) : call.line)
   }
 
@@ -807,15 +801,14 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     return true
   }
 
-  const request = (id: string, by: Hand | null, procedure: string, input: Json, signal: AbortSignal | null): Promise<FromHome> => {
+  const request = (id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal | null): Promise<Forwarded> => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
     if (life.aborted) return Promise.resolve(upFault(procedure, stoppedWhy, null))
     if (control === null && clock.now() >= lostAt + PING_WAIT_MS) return Promise.resolve(unreachable(procedure))
-    const line = encoded({ kind: "call", id, procedure, input, by: by === null ? null : stated(by) })
-    return new Promise<FromHome>((resolve, reject) => {
+    const line = encoded({ kind: "call", id, procedure, input, by: stated(by) })
+    return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {
         if (!upward.delete(id)) return
-        sentUp.delete(id)
         if (control !== null) sendUp(encoded({ kind: "cancel", id }))
         else unsentCancels.push(id)
         reject(signal?.reason)
@@ -826,7 +819,6 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
         large: line.length >= BULK_AT,
         settle: (answer) => {
           signal?.removeEventListener("abort", onAbort)
-          sentUp.delete(id)
           resolve(answer)
         },
       }
@@ -976,13 +968,10 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
 export const serveLink = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock">, report: Report, life: AbortSignal): Promise<void> =>
   answering(ends, from, credential, served, world.clock, report, life).served
 
-const faultOf = (answer: FromHome): Forwarded => (answer.kind === "unanswered" ? { kind: "fault", fault: answer.fault } : answer)
-
 export const farLink = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, world: Pick<World, "clock" | "ids">, report: Report, life: AbortSignal): FarLink => {
   const answered = answering(ends, from, credential, served, world.clock, report, life)
   return {
     served: answered.served,
-    home: { request: (procedure, input, signal) => answered.request(world.ids.mint(), null, procedure, input, signal) },
-    link: { ...answered.link, request: async (by, procedure, input, signal) => faultOf(await answered.request(world.ids.mint(), by, procedure, input, signal)) },
+    link: { ...answered.link, request: (by, procedure, input, signal) => answered.request(world.ids.mint(), by, procedure, input, signal) },
   }
 }

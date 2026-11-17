@@ -199,6 +199,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     home: HOME,
     registry: () => code,
     lookup: fakeLookup(roster),
+    hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
     hands: { tool: calls.toolHand, tendy: calls.tendyHand },
     writer,
     report,
@@ -311,13 +312,13 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await d.stop()
   })
 
-  test("a Tendy on another machine whose role picks the tool looks as itself, over the tool's one store", async () => {
+  test("a Tendy on another machine whose role picks the tool is not looked for here: its own machine runs its listeners", async () => {
     const t = tallied()
     const far = named(TendyId.spelled("t-far"), "Far", "stocker", HOME, DEVBOX)
     const d = await wearing(registryOf([tally("v1", t, "look")], [picking(GARDENER, []), picking("stocker", ["tally.count"])]), [far], YOLO)
-    await stepped(d, MINUTE)
-    expect(t.hands).toEqual([{ caller: tendyCaller(far), madeBy: { kind: "listener", listener: "look" as never } }])
-    expect(partsOn(d, far.id)).toEqual([partKey(["listeners", "tools", far.id, "tally", "look"])])
+    await stepped(d, 2 * MINUTE)
+    expect(t.hands).toEqual([])
+    expect(partsOn(d, far.id)).toEqual([])
     await d.stop()
   })
 
@@ -676,7 +677,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     await d.stop()
   })
 
-  test("a Tendy that starts is first seen at its start and first looks one period later, on this machine or another", async () => {
+  test("a Tendy that starts on this machine is first seen at its start and first looks one period later; one that starts on another machine never looks here", async () => {
     const w = watched()
     const d = await wearing(wornCode(w, [], []), [fern], YOLO)
     await stepped(d, MINUTE / 2)
@@ -686,21 +687,8 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     await stepped(d, MINUTE / 2)
     expect(lookedBy(w)).toEqual([FERN])
     await stepped(d, MINUTE / 2)
-    expect(lookedBy(w)).toEqual([FERN, MOSS, far.id])
-    expect(w.looks.find((one) => one.tendy === far.id)).toEqual({ tendy: far.id, caller: tendyCaller(far), madeBy: { kind: "listener", listener: "note" as never }, at: FAKE_START + MINUTE + MINUTE / 2 })
-    await d.stop()
-  })
-
-  test("a Tendy on another machine that ends loses its listener and its part, as one here does", async () => {
-    const w = watched()
-    const far = named(TendyId.spelled("t-far"), "Far", WATCHER, HOME, DEVBOX)
-    const d = await wearing(wornCode(w, [], []), [far], YOLO)
-    await stepped(d, MINUTE)
-    expect([lookedBy(w), wornOn(d, far.id)]).toEqual([[far.id], [partKey(["listeners", "roles", far.id, WATCHER, "note"])]])
-    d.roster.remove(far.id)
-    await settle()
-    await stepped(d, 3 * MINUTE)
-    expect([lookedBy(w), wornOn(d, far.id), d.fake.clock.pending()]).toEqual([[far.id], [], []])
+    expect(lookedBy(w)).toEqual([FERN, MOSS])
+    expect(wornOn(d, far.id)).toEqual([])
     await d.stop()
   })
 

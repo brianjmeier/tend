@@ -20,7 +20,6 @@ import { refusal, refused, valueOf } from "../../../../packages/tend/src/answers
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Place as GardenPlace } from "../boards/index"
 import type { Link } from "../link/index"
-import { keptFor } from "../tendies/index"
 import { place, type Place } from "../tendies/place"
 import type { Report } from "../scope/task"
 import { procedure, reading, type Handler, type Read } from "../serve/index"
@@ -217,12 +216,12 @@ export const byHost = (options: RouterOptions): Router => {
     if (answer.kind !== "done") return answer
     await gardenGone(noted.tendy, to, name)
     try {
-      await placed.drop(noted.tendy, (doc) => keptFor(doc, noted.tendy))
+      await placed.drop(noted.tendy)
       return answer
     } catch (error) {
-      const words = `${name} is forgotten on ${to}, and Home still keeps its note, board, pages and comments`
+      const words = `${name} is forgotten on ${to}, and Home still keeps its note`
       report(words, error)
-      return refused("unreachable", `${words}: they could not be removed (${whyOf(error)})`)
+      return refused("unreachable", `${words}: it could not be removed (${whyOf(error)})`)
     }
   }
 

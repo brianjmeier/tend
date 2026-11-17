@@ -37,7 +37,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   machine,
   helping: null,
   state: { kind: "idle" },
-  result: { outcome: "landed", at: new Date(FAKE_START).toISOString() },
+  result: { outcome: "landed", words: "The shelf holds.", at: new Date(FAKE_START).toISOString() },
   proposedName: "jam shelf",
   line: "",
   startedAt: new Date(FAKE_START).toISOString(),

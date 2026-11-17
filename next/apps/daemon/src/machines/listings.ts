@@ -1,4 +1,4 @@
-import { ask, at, decodeGardenBoard, decodeWith, flag, from, hand, json, list, nullable, PageId, pageFormat, RegionId, resultMark, RoleId, SettingId, struct, TendyId, text, thread, ToolId, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type ResultMark, type Thread } from "../../../../packages/protocol/src/index"
+import { ask, at, decodeGardenBoard, decodeWith, flag, from, hand, json, list, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -12,7 +12,7 @@ export const FAR_LISTED = "tendies.listed"
 
 export const READ_AGAIN_MS = 5_000
 
-export type FarTendy = Tendy & { readonly result: ResultMark | null }
+export type FarTendy = Tendy & { readonly result: TendyResult | null }
 
 export type FarArchived = Omit<ArchivedLine, "role" | "parent">
 
@@ -68,7 +68,7 @@ export const farTendy = struct<FarTendy>({
   machine: text,
   helping: nullable(ToolId),
   state: workState,
-  result: nullable(resultMark),
+  result: nullable(tendyResult),
   proposedName: nullable(text),
   line: text,
   startedAt: at,

@@ -16,6 +16,7 @@ const NEAR = TendyId.spelled("t-near")
 const FAR = TendyId.spelled("t-far")
 const GONE = TendyId.spelled("t-gone")
 const STRAY = TendyId.spelled("t-stray")
+const FAR_ROOT = TendyId.spelled("t-far-root")
 const reported: string[] = []
 const report = (what: string): void => { reported.push(what) }
 
@@ -49,7 +50,7 @@ type Served = Readonly<Record<string, Procedure>>
 
 type Setup = { readonly before: (pipe: ReturnType<typeof fakePipe>) => void; readonly serve: (words: Words) => Served; readonly far: Telling }
 
-const AS_IS: Setup = { before: () => {}, serve: toldOverLink, far: FAR_TOLD }
+const AS_IS: Setup = { before: () => {}, serve: (words) => toldOverLink(words, { machine: devbox, hosts: (tendy) => tendy === FAR || tendy === FAR_ROOT, root: FAR_ROOT }), far: FAR_TOLD }
 
 type Bench = {
   readonly calls: Words
@@ -77,7 +78,7 @@ const bench = (setup: Setup): Bench => {
   }]))
   void serveLink(pipe.serve(devbox), home, credential, farServed(heardBy, [], async function* () {}), { clock }, report, life.signal)
   const near = link(devbox, pipe, credential, { clock, ids: seqIds() }, report, life.signal)
-  const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [STRAY]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
+  const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [STRAY]: { kind: "away", machine: devbox }, [FAR_ROOT]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
   const here: Words = {
     told: async (tendy) => {
       asked.push(tendy)
@@ -108,14 +109,18 @@ describe("what a Tendy on another machine was told is read on that machine", () 
     b.life.abort()
   })
 
-  test("devbox's refusal of a Tendy not on its roster arrives as devbox answered it", async () => {
+  test("devbox answers only about a Tendy it hosts, and never about its own root, in the peer rule's words", async () => {
     const b = bench(AS_IS)
     await settle()
-    expect(await b.calls.told(STRAY)).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: "no Tendy t-stray is on the roster" } })
+    const tellings = [await b.calls.told(STRAY), await b.calls.told(FAR_ROOT)]
+    expect(tellings).toEqual([
+      { kind: "refused", refusal: { kind: { kind: "denied" }, why: "devbox hosts no Tendy t-stray, so it answers no tendies.told about it from a peer: a peer forwards only what is about a Tendy this machine hosts" } },
+      { kind: "refused", refusal: { kind: { kind: "denied" }, why: "devbox answers no tendies.told about its own root from a peer: what is this machine's own is asked on this machine" } },
+    ])
     b.life.abort()
   })
 
-  test("the read reaches devbox in Home's hand, never the person's", async () => {
+  test("the read reaches devbox in the reading machine's own hand, never the person's", async () => {
     const b = bench(AS_IS)
     await settle()
     await b.calls.told(FAR)
@@ -124,14 +129,14 @@ describe("what a Tendy on another machine was told is read on that machine", () 
   })
 
   test("an input devbox does not read is refused naming the procedure", async () => {
-    const served = farServed(toldOverLink(rosterWords(FAR, FAR_TOLD)), [], async function* () {})
+    const served = farServed(AS_IS.serve(rosterWords(FAR, FAR_TOLD)), [], async function* () {})
     const answer = await served.call({ kind: "machine", machine: home }, TENDIES_TOLD, { tendy: FAR, also: true }, new AbortController().signal, home)
     expect(answer.kind === "failed" ? answer.why.startsWith("tendies.told was sent something it does not read: ") : answer).toBe(true)
   })
 })
 
 describe("a Tendy here and a Tendy that ended", () => {
-  test("a Tendy here is read from Home's own roster and never touches a link", async () => {
+  test("a Tendy here is read from this machine's own roster and never touches a link", async () => {
     const b = bench(AS_IS)
     await settle()
     const telling = await b.calls.told(NEAR)
@@ -164,16 +169,16 @@ describe("a link that does not carry the read", () => {
     b.life.abort()
   })
 
-  test("Home has no link to the machine: the machine refusal, and nothing is sent", async () => {
+  test("no link to the machine: the machine refusal, and nothing is sent", async () => {
     const calls = toldCalls({ host: () => ({ kind: "away", machine: "studio" as MachineId }), here: rosterWords(NEAR, NEAR_TOLD), link: () => null, clock: manualClock(FAKE_START), signal: new AbortController().signal })
     expect(whyOf(await calls.told(FAR))).toBe("the link to studio is down, so tendies.told got no answer")
   })
 
-  test("an answer Home cannot read is refused in words naming devbox and the procedure", async () => {
+  test("an answer this machine cannot read is refused in words naming devbox and the procedure", async () => {
     const b = bench({ ...AS_IS, serve: () => ({ [TENDIES_TOLD]: async () => ({ kind: "answered", value: { kind: "told", told: { brief: "jam", said: "all of it" } } }) }) })
     await settle()
     const telling = await b.calls.told(FAR)
-    expect([telling.kind === "refused" ? telling.refusal.kind.kind : telling.kind, whyOf(telling).startsWith("devbox answered tendies.told with something Home does not read: ")]).toEqual(["invalid", true])
+    expect([telling.kind === "refused" ? telling.refusal.kind.kind : telling.kind, whyOf(telling).startsWith("devbox answered tendies.told with something this machine does not read: ")]).toEqual(["invalid", true])
     b.life.abort()
   })
 })

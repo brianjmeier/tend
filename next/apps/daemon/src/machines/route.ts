@@ -1,4 +1,4 @@
-import { HOME_MACHINE, PROCEDURES, type Address, type Decoder, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { PROCEDURES, type Address, type Decoder, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -7,20 +7,7 @@ import type { Host } from "./forward"
 import { endedRefusal, forwarded, readOf, refusedAs, type Sent } from "./forwarded"
 import type { KeptByTendy } from "./listings"
 
-export const ANSWERED_AT_HOME: readonly ProcedureName[] = [
-  "boards.page",
-  "boards.propose",
-  "boards.drop",
-  "boards.discard",
-  "boards.lock",
-  "comments.send",
-]
-
-export const STARTED_FROM_HOME: readonly ProcedureName[] = ["tendies.start", "tendies.restore", "tendies.forget"]
-
-export const KEPT_AT_HOME: readonly ProcedureName[] = [...ANSWERED_AT_HOME, ...STARTED_FROM_HOME]
-
-const HOME = HOME_MACHINE as MachineId
+const STARTED_FROM_HOME: readonly ProcedureName[] = ["tendies.start", "tendies.restore", "tendies.forget"]
 
 export type Answered = (name: ProcedureName, input: unknown, machine: MachineId, read: Read<unknown>) => Promise<Read<unknown>>
 
@@ -62,44 +49,37 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
   },
 })
 
-const atHome = (handler: Handler, options: RouteOptions): Handler => ({
-  name: handler.name,
-  opens: handler.opens,
-  run: async (input, as, signal) => {
-    const sent = await sentTo(HOME, handler, input, as, signal, options)
-    return sent.kind === "answered" ? sent.value : refusedAs(handler.name, sent.refusal)
-  },
-})
-
-const routedHere = (handler: Handler, options: RouteOptions): Handler => {
-  if (STARTED_FROM_HOME.includes(handler.name)) return handler
-  if (ANSWERED_AT_HOME.includes(handler.name)) return options.machine === HOME ? handler : atHome(handler, options)
-  return routed(handler, options)
-}
+const routedHere = (handler: Handler, options: RouteOptions): Handler => (STARTED_FROM_HOME.includes(handler.name) ? handler : routed(handler, options))
 
 export const route = (handlers: readonly Handler[], options: RouteOptions): readonly Handler[] => handlers.map((handler) => routedHere(handler, options))
 
-export type PeerOptions = {
+export type Peers = {
   readonly machine: MachineId
   readonly hosts: (tendy: TendyId) => boolean
   readonly root: TendyId
+}
+
+export type PeerOptions = Peers & {
   readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null
 }
 
 const PEER_FORWARDS = "a peer forwards only what is about a Tendy this machine hosts"
+
+export const aboutRefusal = (name: string, about: TendyId, { machine, hosts, root }: Peers): string | null => {
+  if (about === root) return `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`
+  return hosts(about) ? null : `${machine} hosts no Tendy ${about}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
+}
 
 const aboutOf = (address: Address, keptFor: PeerOptions["keptFor"]): TendyId | null => {
   if (address.kind === "tendy") return address.tendy
   return isKeptByTendy(address) ? keptFor(address.what, address.id) : null
 }
 
-const peerRefusal = (name: ProcedureName, input: unknown, { machine, hosts, root, keptFor }: PeerOptions): string | null => {
+const peerRefusal = (name: ProcedureName, input: unknown, options: PeerOptions): string | null => {
+  const { machine, keptFor } = options
   const address = addressOf(name, input)
   const about = aboutOf(address, keptFor)
-  if (about === root) return `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`
-  if (ANSWERED_AT_HOME.includes(name)) return machine === HOME ? null : `${machine} answers no ${name} from a peer: Home answers it, and ${PEER_FORWARDS}`
-  if (about !== null && hosts(about)) return null
-  if (about !== null) return `${machine} hosts no Tendy ${about}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
+  if (about !== null) return aboutRefusal(name, about, options)
   if (isKeptByTendy(address)) return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
   return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`
 }

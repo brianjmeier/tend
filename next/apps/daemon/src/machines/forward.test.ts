@@ -406,8 +406,8 @@ describe("a Tendy's own start and end, for a Tendy on another machine", () => {
     await settle()
     const answers = [await b.router.startAway(devbox, START, STARTER, signal()), await b.router.endAway(devbox, NEAR, STARTER, "done", signal())]
     expect(answers.map((answer) => [answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, whyOf(answer).split(":")[0]])).toEqual([
-      ["invalid", `devbox answered ${FAR_START} with something Home does not read`],
-      ["invalid", `devbox answered ${FAR_END} with something Home does not read`],
+      ["invalid", `devbox answered ${FAR_START} with something this machine does not read`],
+      ["invalid", `devbox answered ${FAR_END} with something this machine does not read`],
     ])
     b.life.abort()
   })
@@ -693,7 +693,7 @@ describe("the archive of a Tendy on another machine, through Home", () => {
     b.life.abort()
   })
 
-  test("a forget of a Tendy that ended on devbox goes there as the Tendy and the person's hand; answered done, Home drops its note and the board, draws and comments it keeps for it in one commit", async () => {
+  test("a forget of a Tendy that ended on devbox goes there as the Tendy and the person's hand; answered done, Home drops its note alone in one commit, and what devbox kept for it is devbox's to drop", async () => {
     const b = await bench()
     await noted(b)
     await settle()
@@ -704,7 +704,7 @@ describe("the archive of a Tendy on another machine, through Home", () => {
       [[FAR_FORGET, { tendy: GONE, by: PERSON }]],
       [{ verb: FAR_FORGET, by: PERSON }],
       [true, true, true],
-      [false, false, false],
+      [true, true, true],
       null,
       1,
     ])
@@ -736,8 +736,8 @@ describe("the archive of a Tendy on another machine, through Home", () => {
       `the link to devbox is down, so ${FAR_FORGET} got no answer`,
       `devbox is signed out, so ${FAR_RESTORE} did not reach it; sign in to devbox again`,
       `devbox is signed out, so ${FAR_FORGET} did not reach it; sign in to devbox again`,
-      `devbox answered ${FAR_RESTORE} with something Home does not read`,
-      `devbox answered ${FAR_FORGET} with something Home does not read`,
+      `devbox answered ${FAR_RESTORE} with something this machine does not read`,
+      `devbox answered ${FAR_FORGET} with something this machine does not read`,
     ])
     expect(benches.map((one) => [keptAtHome(one), one.placed.of(GONE) !== null])).toEqual(benches.map(() => [[true, true, true], true]))
     benches.forEach((one) => one.life.abort())
@@ -772,10 +772,10 @@ describe("the archive of a Tendy on another machine, through Home", () => {
     const answer = await answerOf(b, "tendies.forget", GONE)
     expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, whyOf(answer), keptAtHome(b), b.placed.of(GONE), reported.splice(0)]).toEqual([
       "unreachable",
-      "builder 4 is forgotten on devbox, and Home still keeps its note, board, pages and comments: they could not be removed (the disk is full)",
+      "builder 4 is forgotten on devbox, and Home still keeps its note: it could not be removed (the disk is full)",
       [true, true, true],
       PLACED_GONE,
-      ["builder 4 is forgotten on devbox, and Home still keeps its note, board, pages and comments: the disk is full"],
+      ["builder 4 is forgotten on devbox, and Home still keeps its note: the disk is full"],
     ])
     b.life.abort()
   })

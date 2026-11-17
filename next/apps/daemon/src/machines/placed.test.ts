@@ -103,18 +103,16 @@ describe("Home's note of each Tendy it placed on another machine", () => {
     await b.writer.close()
   })
 
-  test("a note dropped is gone, with the parts dropped beside it in the same commit, and stays gone after a reopen", async () => {
+  test("a note dropped is gone alone, and stays gone after a reopen", async () => {
     const { world } = fakeWorld(FAKE_START)
     const first = await bench(world)
-    const beside = partKey(["boards", FAR])
     await first.placed.note(PLACED)
     await first.placed.note({ ...PLACED, tendy: OTHER })
-    await first.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[beside, { kept: true }]]))
-    await first.placed.drop(FAR, () => [beside])
-    const dropped = [first.placed.of(FAR), first.writer.doc().part(beside), first.touches()]
+    await first.placed.drop(FAR)
+    const dropped = [first.placed.of(FAR), first.touches()]
     await first.writer.close()
     const again = await bench(world)
-    expect([dropped, again.placed.of(FAR), again.placed.of(OTHER), again.writer.doc().part(beside)]).toEqual([[null, null, 3], null, { ...PLACED, tendy: OTHER }, null])
+    expect([dropped, again.placed.of(FAR), again.placed.of(OTHER)]).toEqual([[null, 3], null, { ...PLACED, tendy: OTHER }])
     await again.writer.close()
   })
 
@@ -122,7 +120,7 @@ describe("Home's note of each Tendy it placed on another machine", () => {
     const b = await bench(fakeWorld(FAKE_START).world)
     await b.placed.note(PLACED)
     b.failNext()
-    const dropping = await b.placed.drop(FAR, () => []).then(() => "dropped", (error: unknown) => (error as Error).message)
+    const dropping = await b.placed.drop(FAR).then(() => "dropped", (error: unknown) => (error as Error).message)
     expect([dropping, b.placed.of(FAR)]).toEqual(["the disk is full", PLACED])
     await b.writer.close()
   })
