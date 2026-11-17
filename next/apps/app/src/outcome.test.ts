@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { refusal, waits } from "../../../packages/client/src/index"
 import { done, type Answer } from "../../../packages/protocol/src/index"
-import { noticeOf, outcomeOf } from "./outcome"
+import { noticeOf, outcomeOf, toldOf } from "./outcome"
 
 const DONE: Answer = { kind: "done", done: done("said", true) }
 
@@ -25,7 +25,7 @@ describe("what a call answered, read in one place", () => {
   })
 
   test("a call that waits says in words that it waits for the link to its machine", () => {
-    expect(outcomeOf(waits("call-7", "devbox"))).toEqual({ kind: "waits", waitsFor: "the link to devbox", why: "It waits for the link to devbox." })
+    expect(outcomeOf(waits("call-7", "devbox"))).toEqual({ kind: "waits", machine: "devbox", waitsFor: "the link to devbox", why: "It waits for the link to devbox." })
   })
 
   test("a notice is a refusal's words, an answer's refusal, an answer that is queued or a call that waits, and nothing for one that is done", () => {
@@ -34,6 +34,22 @@ describe("what a call answered, read in one place", () => {
       "reed has ended",
       "It waits for reed's turn running now to end.",
       "It waits for the link to devbox.",
+      null,
+    ])
+  })
+
+  test("told in the shell: a call that waits informs, naming what waits and the link; a refusal, an answer's refusal and a queued answer stay errors; done says nothing", () => {
+    expect([
+      toldOf(waits("call-7", "devbox"), "Rename reed"),
+      toldOf(refusal("invalid", "words must not be empty"), "Rename reed"),
+      toldOf(REFUSED, "Rename reed"),
+      toldOf(QUEUED, "Rename reed"),
+      toldOf(DONE, "Rename reed"),
+    ]).toEqual([
+      { words: "Rename reed waits for the link to devbox.", tone: "info" },
+      { words: "words must not be empty", tone: "error" },
+      { words: "reed has ended", tone: "error" },
+      { words: "It waits for reed's turn running now to end.", tone: "error" },
       null,
     ])
   })

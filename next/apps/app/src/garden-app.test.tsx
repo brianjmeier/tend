@@ -3,8 +3,8 @@ import "../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { answered, failed, fakeClient, type Scene, type Script } from "../../../packages/client/src/fake"
-import { RoleId, starterBoard, TendyId } from "../../../packages/protocol/src/index"
+import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
+import { RoleId, starterBoard, TendyId, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -342,7 +342,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByRole("tab", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
     expect([...region("gardens").querySelectorAll('[role="treeitem"][aria-level="1"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
-    expect(region("asks").textContent).toContain("Needs you3")
+    expect(region("asks").textContent).toContain("Needs you4")
     expect(region("databases").textContent).toContain("db-2")
     expect(document.querySelector("nav, aside")).toBeNull()
   })
@@ -523,6 +523,83 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(strip()!.textContent).toContain("That ask was already answered."))
     expect((within(card).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per endpoint"] }])
+  })
+
+  test("Needs you on Home lists each call that waits and each refused when it landed, and Drop sends waiting.drop with its id", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "waiting.drop": () => answered({ kind: "done", done: { dropped: true } }) } })
+    const line = await waitFor(() => region("asks").querySelector('[data-waiting-call="call-1"]') as HTMLElement)
+    expect(line.textContent).toContain("Words to reed")
+    expect(within(region("asks").querySelector('[data-waiting-call="call-2"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: t-reed has ended on devbox")
+    await act(async () => {
+      fireEvent.click(within(line).getByRole("button", { name: "Drop Words to reed" }))
+      await frame()
+    })
+    expect(callsTo(client, "waiting.drop")).toEqual([{ id: "call-1" }])
+    expect(strip()).toBeNull()
+  })
+
+  test("a refused drop shows the daemon's words in the strip as an error and leaves the line free to press again", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "waiting.drop": () => failed(404, "unknown", "nothing waits as call-1") } })
+    const line = await waitFor(() => region("asks").querySelector('[data-waiting-call="call-1"]') as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(line).getByRole("button", { name: "Drop Words to reed" }))
+      await frame()
+    })
+    await waitFor(() => expect(strip()!.textContent).toBe("nothing waits as call-1"))
+    expect(strip()!.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("error")
+    await act(async () => {
+      fireEvent.click(within(line).getByRole("button", { name: "Drop Words to reed" }))
+      await frame()
+    })
+    expect(callsTo(client, "waiting.drop")).toHaveLength(2)
+  })
+
+  test("an answer that waits is not thrown: the card holds its presses and says so once the data lists it, and is free again once it was refused when it landed", async () => {
+    const ask = fixture().asks[0]!
+    const answering = (refused: WaitingCall["refused"]): Data => ({
+      ...fixture(),
+      waiting: [{ id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, refused }],
+    })
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "asks.answer": () => waiting("call-9", "devbox") } })
+    const card = () => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement
+    await waitFor(() => card())
+    await act(async () => {
+      fireEvent.click(within(card()).getByRole("button", { name: "A · Per endpoint" }))
+      await frame()
+    })
+    expect(strip()).toBeNull()
+    act(() => client.show(answering(null)))
+    expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
+    expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(true)
+    act(() => client.show(answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })))
+    expect(within(card()).queryByRole("status")).toBeNull()
+    expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(within(region("asks").querySelector('[data-waiting-call="call-9"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: the ask was withdrawn")
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per endpoint"] }])
+  })
+
+  test("a change from a row's menu that waits informs in the strip with what waits and for which link; a refusal stays an error", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.end": () => waiting("call-9", "devbox") } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Archive")
+    await waitFor(() => expect(strip()!.textContent).toBe("End moss waits for the link to devbox."))
+    expect(strip()!.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("info")
+    await menuOf(gardenLine(MOSS), "Start over")
+    await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.startOver"))
+    expect(strip()!.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("error")
+    expect(callsTo(client, "tendies.end")).toHaveLength(1)
+  })
+
+  test("a rename that waits closes the dialog and informs in the strip", async () => {
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.rename": () => waiting("call-9", "devbox") } })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Rename")
+    const box = within(body().getByRole("dialog", { name: "Rename Tendy" })).getByRole("textbox", { name: "Tendy name" })
+    fireEvent.change(box, { target: { value: "bramble" } })
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }))
+    await waitFor(() => expect(strip()!.textContent).toBe("Rename moss waits for the link to devbox."))
+    expect(strip()!.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("info")
+    expect(body().queryByRole("dialog")).toBeNull()
   })
 
   test("Rename from a row's menu opens on its name, sends tendies.rename with what was typed, closes on done, and the row reads the new name once the data holds it", async () => {

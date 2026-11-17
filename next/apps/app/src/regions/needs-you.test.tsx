@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { AskId, TendyId } from "../../../../packages/protocol/src/index"
-import type { Act, AsksView, AskView, NameView } from "../../../../packages/view/src/index"
+import type { Act, AsksView, AskView, NameView, WaitingLine } from "../../../../packages/view/src/index"
 import { drawnWith } from "../../test-support/boards"
 import { Acting, RENDERS } from "./regions"
 
@@ -28,6 +28,7 @@ const CAP_ASK: AskView = {
     { key: "B", label: "Per plan", act: { kind: "answer", ask: CAP, value: "Per plan" } },
   ],
   open: opened(TIDAL_WREN),
+  waitsFor: null,
 }
 
 const SPLIT_ASK: AskView = {
@@ -38,6 +39,7 @@ const SPLIT_ASK: AskView = {
   questions: 2,
   options: [],
   open: opened(CALM_MOTH),
+  waitsFor: null,
 }
 
 type Pending = { readonly settle: () => void; readonly refuse: () => void }
@@ -49,15 +51,19 @@ const drawn = (view: AsksView) => {
     acts.push(each)
     return new Promise<void>((resolve, reject) => pending.push({ settle: resolve, refuse: () => reject(new Error("refused")) }))
   }
-  const NeedsYou = RENDERS["needs-you"]
   const { view: rendered } = drawnWith(
     <Acting.Provider value={onAct}>
       <section data-region="asks">
-        <NeedsYou title="Needs you" view={view} />
+        <NeedsYouOf view={view} />
       </section>
     </Acting.Provider>,
   )
   return { acts, pending, rendered }
+}
+
+function NeedsYouOf({ view }: { readonly view: AsksView }) {
+  const NeedsYou = RENDERS["needs-you"]
+  return <NeedsYou title="Needs you" view={view} />
 }
 
 const region = (): HTMLElement => document.querySelector('[data-region="asks"]') as HTMLElement
@@ -65,7 +71,7 @@ const card = (key: string): HTMLElement => region().querySelector(`[data-ask="${
 
 describe("Needs you", () => {
   test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts asks and troubles together", () => {
-    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ role: "Pantry", words: "disk 94%" }], names: [] })
+    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ role: "Pantry", words: "disk 94%" }], names: [], waiting: [] })
     expect(region().querySelector("header")!.textContent).toBe("Needs you3")
     expect(region().textContent).not.toContain("Nothing waits on you.")
     const cap = within(card(CAP))
@@ -79,7 +85,7 @@ describe("Needs you", () => {
   })
 
   test("a lettered option pressed sends exactly one answer with its ask and label, and the card holds the other options until it leaves", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [], waiting: [] })
     const press = within(card(CAP)).getByRole("button", { name: "B · Per plan" })
     await act(async () => {
       fireEvent.click(press)
@@ -92,7 +98,7 @@ describe("Needs you", () => {
   })
 
   test("an option's letter typed while the card has focus sends exactly one answer with that ask and label", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [], waiting: [] })
     card(CAP).focus()
     await act(async () => {
       fireEvent.keyDown(card(CAP), { key: "a" })
@@ -103,7 +109,7 @@ describe("Needs you", () => {
   })
 
   test("a refused answer frees the card for another press", async () => {
-    const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
+    const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [], names: [], waiting: [] })
     await act(async () => {
       fireEvent.click(within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }))
     })
@@ -119,7 +125,7 @@ describe("Needs you", () => {
   })
 
   test("an ask the card cannot answer shows its question and how many questions it has, and its one press opens its asker", async () => {
-    const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], names: [] })
+    const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], names: [], waiting: [] })
     const split = within(card(SPLIT))
     expect(split.getByText("Which slice goes first?")).toBeDefined()
     expect(split.getByText("2 questions")).toBeDefined()
@@ -131,7 +137,7 @@ describe("Needs you", () => {
   })
 
   test("who asks, pressed, opens the asker of an ask the card can answer too", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [], waiting: [] })
     await act(async () => {
       fireEvent.click(within(card(CAP)).getByRole("button", { name: "Open tidal-wren" }))
     })
@@ -139,7 +145,7 @@ describe("Needs you", () => {
   })
 
   test("with no ask and no trouble, the quiet line", () => {
-    drawn({ asks: [], troubles: [], names: [] })
+    drawn({ asks: [], troubles: [], names: [], waiting: [] })
     expect(region().textContent).toBe("Needs you0Nothing waits on you.")
     expect(region().querySelector("[data-ask]")).toBeNull()
   })
@@ -159,7 +165,7 @@ const nameCard = (): HTMLElement => region().querySelector(`[data-name="name-${R
 
 describe("Needs you, a name a Tendy proposed", () => {
   test("is a row of its own beside the asks, saying who proposes which name, with Keep and Drop, each with a glyph; the heading counts it", () => {
-    drawn({ asks: [CAP_ASK], troubles: [], names: [REED_NAME] })
+    drawn({ asks: [CAP_ASK], troubles: [], names: [REED_NAME], waiting: [] })
     const row = within(nameCard())
     expect([region().querySelector("header")!.textContent, row.getByText("Proposes the name “rate limiter”") !== null, row.getByText("Builder") !== null, row.getByText("moss") !== null]).toEqual(["Needs you2", true, true, true])
     expect(row.getAllByRole("button").map((button) => [button.textContent, button.querySelector("svg") !== null])).toEqual([["Keep", true], ["Drop", true]])
@@ -167,7 +173,7 @@ describe("Needs you, a name a Tendy proposed", () => {
   })
 
   test("Keep sends the keep act once and Drop is held until it settles; Drop sends the drop act", async () => {
-    const kept = drawn({ asks: [], troubles: [], names: [REED_NAME] })
+    const kept = drawn({ asks: [], troubles: [], names: [REED_NAME], waiting: [] })
     const keep = within(nameCard()).getByRole("button", { name: "Keep" })
     await act(async () => {
       fireEvent.click(keep)
@@ -176,7 +182,7 @@ describe("Needs you, a name a Tendy proposed", () => {
     })
     expect([kept.acts, keep.getAttribute("aria-busy"), (within(nameCard()).getByRole("button", { name: "Drop" }) as HTMLButtonElement).disabled]).toEqual([[{ kind: "keepName", tendy: REED }], "true", true])
     cleanup()
-    const dropped = drawn({ asks: [], troubles: [], names: [REED_NAME] })
+    const dropped = drawn({ asks: [], troubles: [], names: [REED_NAME], waiting: [] })
     await act(async () => {
       fireEvent.click(within(nameCard()).getByRole("button", { name: "Drop" }))
     })
@@ -184,7 +190,7 @@ describe("Needs you, a name a Tendy proposed", () => {
   })
 
   test("a refused Keep frees the row for another press", async () => {
-    const { acts, pending } = drawn({ asks: [], troubles: [], names: [REED_NAME] })
+    const { acts, pending } = drawn({ asks: [], troubles: [], names: [REED_NAME], waiting: [] })
     await act(async () => {
       fireEvent.click(within(nameCard()).getByRole("button", { name: "Keep" }))
     })
@@ -195,5 +201,100 @@ describe("Needs you, a name a Tendy proposed", () => {
       fireEvent.click(within(nameCard()).getByRole("button", { name: "Drop" }))
     })
     expect(acts.map((one) => one.kind)).toEqual(["keepName", "dropName"])
+  })
+})
+
+const SAYING: WaitingLine = { key: "call-1", what: "Words to reed", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: "call-1" } }
+
+const RENAMING: WaitingLine = { key: "call-2", what: "Rename reed", machine: "devbox", since: "4m", refused: "reed has ended on devbox", drop: { kind: "dropWaiting", waiting: "call-2" } }
+
+const callLine = (key: string): HTMLElement => region().querySelector(`[data-waiting-call="${key}"]`) as HTMLElement
+
+describe("Needs you, calls that wait for a link", () => {
+  test("a waiting call reads as pending: what it is, the link it waits for and how long, and no alert; it is not counted as needing you", () => {
+    drawn({ asks: [], troubles: [], names: [], waiting: [SAYING] })
+    const line = callLine("call-1")
+    expect(line.textContent).toBe("Words to reedWaits for the link to devbox5mDrop")
+    expect(line.getAttribute("data-refused")).toBeNull()
+    expect(within(line).queryByRole("alert")).toBeNull()
+    expect(region().querySelector("header")!.textContent).toBe("Needs you0")
+    expect(region().textContent).not.toContain("Nothing waits on you.")
+  })
+
+  test("a call refused when it landed says why and is counted as needing you", () => {
+    drawn({ asks: [CAP_ASK], troubles: [], names: [], waiting: [SAYING, RENAMING] })
+    const line = callLine("call-2")
+    expect(line.getAttribute("data-refused")).toBe("")
+    expect(within(line).getByRole("alert").textContent).toBe("Refused on devbox: reed has ended on devbox")
+    expect(region().querySelector("header")!.textContent).toBe("Needs you2")
+  })
+
+  test("each line has one press with a glyph that drops it, sent once and held until it settles; a refused drop frees it", async () => {
+    const { acts, pending } = drawn({ asks: [], troubles: [], names: [], waiting: [SAYING, RENAMING] })
+    const drop = within(callLine("call-1")).getByRole("button", { name: "Drop Words to reed" })
+    expect([within(callLine("call-1")).getAllByRole("button").length, drop.querySelector("svg") !== null]).toEqual([1, true])
+    await act(async () => {
+      fireEvent.click(drop)
+      fireEvent.click(drop)
+    })
+    expect([acts, drop.getAttribute("aria-busy")]).toEqual([[{ kind: "dropWaiting", waiting: "call-1" }], "true"])
+    await act(async () => {
+      pending[0]!.refuse()
+    })
+    expect(drop.getAttribute("aria-busy")).toBeNull()
+    await act(async () => {
+      fireEvent.click(within(callLine("call-2")).getByRole("button", { name: "Drop Rename reed" }))
+    })
+    expect(acts.map((each) => (each.kind === "dropWaiting" ? each.waiting : each.kind))).toEqual(["call-1", "call-2"])
+  })
+})
+
+describe("Needs you, an ask whose answer waits", () => {
+  test("is shown as answered and waiting: it says so and holds its presses, and frees them when the answer no longer waits", async () => {
+    const { acts, rendered } = drawn({ asks: [{ ...CAP_ASK, waitsFor: "devbox" }], troubles: [], names: [], waiting: [] })
+    expect(within(card(CAP)).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
+    const per = within(card(CAP)).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement
+    expect(per.disabled).toBe(true)
+    card(CAP).focus()
+    await act(async () => {
+      fireEvent.keyDown(card(CAP), { key: "a" })
+    })
+    expect(acts).toEqual([])
+    rendered.rerender(
+      <Acting.Provider value={() => {}}>
+        <section data-region="asks">
+          <NeedsYouOf view={{ asks: [CAP_ASK], troubles: [], names: [], waiting: [] }} />
+        </section>
+      </Acting.Provider>,
+    )
+    expect(within(card(CAP)).queryByRole("status")).toBeNull()
+    expect((within(card(CAP)).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test("an answer pressed and answered as waiting stays held, and is freed again when the waiting answer is refused", async () => {
+    const { pending, rendered, acts } = drawn({ asks: [CAP_ASK], troubles: [], names: [], waiting: [] })
+    await act(async () => {
+      fireEvent.click(within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }))
+    })
+    await act(async () => {
+      pending[0]!.settle()
+    })
+    const redraw = (ask: AskView) =>
+      rendered.rerender(
+        <Acting.Provider value={(each: Act) => void acts.push(each)}>
+          <section data-region="asks">
+            <NeedsYouOf view={{ asks: [ask], troubles: [], names: [], waiting: [] }} />
+          </section>
+        </Acting.Provider>,
+      )
+    redraw({ ...CAP_ASK, waitsFor: "devbox" })
+    expect((within(card(CAP)).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(true)
+    redraw(CAP_ASK)
+    const per = within(card(CAP)).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement
+    expect(per.disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(per)
+    })
+    expect(acts.map((each) => (each.kind === "answer" ? each.value : each.kind))).toEqual(["Per endpoint", "Per plan"])
   })
 })

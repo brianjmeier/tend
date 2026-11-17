@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import type { COMPONENTS, ComponentName, TendyId, View } from "../../../../packages/protocol/src/index"
 import type {
@@ -23,6 +23,7 @@ import type {
   TendyHeaderView,
   TendyRowView,
   Trouble,
+  WaitingLine,
 } from "../../../../packages/view/src/index"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
@@ -110,19 +111,32 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
 
 const lettered = (ask: AskView, key: string): LetteredOption | null => (key.length === 1 ? (ask.options.find((option) => option.key === key.toUpperCase()) ?? null) : null)
 
+const useWaitEnds = (waitsFor: string | null, free: () => void): void => {
+  const was = useRef(waitsFor)
+  const freed = useRef(free)
+  freed.current = free
+  useEffect(() => {
+    if (was.current !== null && waitsFor === null) freed.current()
+    was.current = waitsFor
+  }, [waitsFor])
+}
+
 function AskCard({ ask }: { readonly ask: AskView }) {
   const act = useAct()
   const latch = useRef<string | null>(null)
   const [pressed, setPressed] = useState<string | null>(null)
   const who = ask.who
+  const free = () => {
+    latch.current = null
+    setPressed(null)
+  }
+  useWaitEnds(ask.waitsFor, free)
+  const held = ask.waitsFor !== null
   const answer = (option: LetteredOption) => {
-    if (latch.current !== null) return
+    if (latch.current !== null || held) return
     latch.current = option.key
     setPressed(option.key)
-    Promise.resolve(act(option.act)).catch(() => {
-      latch.current = null
-      setPressed(null)
-    })
+    Promise.resolve(act(option.act)).catch(free)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
@@ -150,17 +164,25 @@ function AskCard({ ask }: { readonly ask: AskView }) {
         </div>
         <p className="m-0 mt-1 text-ui font-medium text-ink">{ask.question}</p>
         {ask.questions === 1 ? null : <p className="m-0 mt-1 text-meta text-muted">{ask.questions} questions</p>}
+        {ask.waitsFor === null ? null : (
+          <p role="status" className="m-0 mt-1 flex items-center gap-[6px] text-meta text-muted">
+            <span className="text-faint">
+              <Icon name="clock" size={14} />
+            </span>
+            Your answer waits for the link to {ask.waitsFor}.
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {ask.options.map((option) => (
             <button
               key={option.key}
               type="button"
-              aria-busy={pressed === option.key || undefined}
-              disabled={pressed !== null && pressed !== option.key}
+              aria-busy={(pressed === option.key && !held) || undefined}
+              disabled={held || (pressed !== null && pressed !== option.key)}
               className={pressClass("quiet")}
               onClick={() => answer(option)}
             >
-              {pressed === option.key ? (
+              {pressed === option.key && !held ? (
                 <span className="-mx-[3px] inline-flex">
                   <Loader />
                 </span>
@@ -227,12 +249,56 @@ function NameCard({ name }: { readonly name: NameView }) {
   )
 }
 
+function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
+  const act = useAct()
+  const latch = useRef(false)
+  const [going, setGoing] = useState(false)
+  const drop = () => {
+    if (latch.current) return
+    latch.current = true
+    setGoing(true)
+    Promise.resolve(act(line.drop)).catch(() => {
+      latch.current = false
+      setGoing(false)
+    })
+  }
+  const refused = line.refused
+  return (
+    <div data-waiting-call={line.key} data-refused={refused === null ? undefined : ""} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 text-ui">
+      <span className={cx("flex w-[30px] flex-none justify-center", refused === null ? "text-faint" : "text-amber")}>
+        <Icon name={refused === null ? "clock" : "x"} size={14} />
+      </span>
+      <span className="min-w-0 font-medium text-ink">{line.what}</span>
+      {refused === null ? (
+        <span className="min-w-0 text-meta text-muted">Waits for the link to {line.machine}</span>
+      ) : (
+        <span role="alert" className="min-w-0 text-meta text-amber">
+          Refused on {line.machine}: {refused}
+        </span>
+      )}
+      <span className={cx(FACT, "flex-none")}>{line.since}</span>
+      <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "ml-auto")} onClick={drop}>
+        {going ? (
+          <span className="-mx-[3px] inline-flex">
+            <Loader />
+          </span>
+        ) : (
+          <Icon name="trash" size={14} />
+        )}
+        Drop
+      </button>
+    </div>
+  )
+}
+
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
-  const waiting = view.asks.length + view.troubles.length + view.names.length
+  const refused = view.waiting.filter((line) => line.refused !== null).length
+  const waiting = view.asks.length + view.troubles.length + view.names.length + refused
+  const shown = waiting + view.waiting.length - refused
   return (
     <>
       <RegionHeading title={title} count={waiting} voice={waiting === 0 ? "quiet" : "loud"} end={null} />
-      {waiting === 0 ? <Quiet words="Nothing waits on you." /> : null}
+      {shown === 0 ? <Quiet words="Nothing waits on you." /> : null}
       {view.troubles.map((trouble) => (
         <TroubleLine key={trouble.role} trouble={trouble} />
       ))}
@@ -242,6 +308,9 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
         ))}
         {view.names.map((name) => (
           <NameCard key={name.key} name={name} />
+        ))}
+        {view.waiting.map((line) => (
+          <WaitingCallLine key={line.key} line={line} />
         ))}
       </div>
     </>
@@ -283,6 +352,24 @@ const LINE_STEP = 18
 
 type Placed = { readonly row: TendyRowView; readonly depth: number }
 
+const changesWord = (count: number): string => (count === 1 ? "change waits" : "changes wait")
+
+function WaitingCount({ row }: { readonly row: TendyRowView }) {
+  const count = row.waiting.length
+  if (count === 0) return null
+  return (
+    <span data-row-waiting="" className="ml-[6px] flex flex-none items-center gap-[3px] font-mono text-fact text-muted">
+      <span className="text-faint">
+        <Icon name="clock" size={12} />
+      </span>
+      {count}
+      <span className="sr-only"> {changesWord(count)}</span>
+    </span>
+  )
+}
+
+const withWaiting = (row: TendyRowView, words: string): string => [words, ...row.waiting].filter((part) => part !== "").join(" · ")
+
 function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonly depth: number; readonly placed: boolean }) {
   const act = useAct()
   const open = () => act(opened(row))
@@ -292,7 +379,7 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
       tabIndex={0}
       data-tendy={row.id}
       data-depth={depth}
-      title={row.line}
+      title={withWaiting(row, row.line)}
       className={cx("flex h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover", FOCUS_RING)}
       style={{ paddingLeft: 6 + depth * LINE_STEP }}
       onClick={open}
@@ -313,6 +400,7 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
           on {row.machine}
         </span>
       )}
+      <WaitingCount row={row} />
       <span className={cx(FACT, "flex-none")}>{row.age}</span>
       <span className="flex flex-none" onClick={keep} onKeyDown={keep}>
         <MenuButton items={rowMenu(row, act)} label="More" size={13} box={24} width={280} />
@@ -518,7 +606,7 @@ const stepOf = (lines: readonly ListedLine[], at: number, key: string): Step | n
 
 const WORDS_VOICE: Readonly<Record<FaceState, string>> = { needs: "text-amber", working: "text-ink", idle: "text-muted" }
 
-const tipOf = (row: TendyRowView): string => (row.machine === null ? saidOf(row) : `${saidOf(row)} · on ${row.machine}`)
+const tipOf = (row: TendyRowView): string => withWaiting(row, row.machine === null ? saidOf(row) : `${saidOf(row)} · on ${row.machine}`)
 
 type Shown = {
   readonly words: string
@@ -607,6 +695,7 @@ function GardenLine(props: LineProps & { readonly onFold: Listing["fold"] }) {
           {pressing === "idle" ? null : <StateDot state={ROW_STATE[pressing]} size={6} className="absolute -right-[2px] top-0" />}
         </span>
         <span className="ml-[6px] min-w-0 flex-1 truncate text-ui font-medium text-ink">{row.name}</span>
+        <WaitingCount row={row} />
         {waiting < 2 ? null : (
           <span data-waiting="" className="ml-[6px] flex-none font-semibold tabular-nums text-amber">
             {waiting}
@@ -634,6 +723,7 @@ function InsideLine(props: LineProps) {
         {words === "" ? row.name : words}
       </span>
       <span className="sr-only">{STATE_WORD[ROW_STATE[state]]}</span>
+      <WaitingCount row={row} />
       <LineEnd row={row} waits={state === "needs"} />
     </div>
   )

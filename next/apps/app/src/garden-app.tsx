@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
-import { startedBy, type Answer, type Answered, type ArchivedLine, type BoardChanged, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { startedBy, type Answer, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard, HOME_NAME } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
 import type { Clock, Ids } from "../../../packages/world/src/index"
@@ -18,7 +19,7 @@ import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
-import { noticeOf, outcomeOf, waitsForOf } from "./outcome"
+import { noticeOf, outcomeOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/tip"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
@@ -110,10 +111,11 @@ const useNow = (clock: Clock, every: Every): number => {
   return now
 }
 
-const changeRefusalOf = (called: BoardChanged | Refused | Waits): string | null => {
+const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): Notice | null => {
   const outcome = outcomeOf(called)
-  if (outcome.kind !== "answer") return outcome.why
-  return outcome.answer.kind === "refused" ? outcome.answer.reasons.join(" ") : null
+  if (outcome.kind === "waits") return { words: `${what} waits for the link to ${outcome.machine}.`, tone: "info" }
+  if (outcome.kind === "refused") return { words: outcome.why, tone: "error" }
+  return outcome.answer.kind === "refused" ? { words: outcome.answer.reasons.join(" "), tone: "error" } : null
 }
 
 export type GardenAppProps = {
@@ -133,6 +135,8 @@ type Holds = ReadonlyMap<TendyId, Held>
 const NO_TENDIES: Data["tendies"] = []
 
 const NO_PAGES: Data["pages"] = []
+
+const NO_WAITING: Data["waiting"] = []
 
 const NO_LINES: readonly ArchivedLine[] = []
 
@@ -196,13 +200,23 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
+  const wordsOf = (procedure: KeptName, tendy: TendyId): string => procedureWords(procedure, nameIn(data, tendy))
+
+  const told =
+    (procedure: KeptName, tendy: TendyId) =>
+    (called: Answer | Refused | Waits): void =>
+      setNotice(toldOf(called, wordsOf(procedure, tendy)))
+
   const saidOrThrown = (called: Answer | Refused | Waits): void => {
     const why = noticeOf(called)
     setRefusal(why)
     if (why !== null) throw new Error(why)
   }
 
-  const changed = (called: BoardChanged | Refused | Waits): void => setRefusal(changeRefusalOf(called))
+  const changed =
+    (tendy: TendyId) =>
+    (called: BoardChanged | Refused | Waits): void =>
+      setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)))
 
   const onAct: Acts = (act) => {
     if (act.kind === "open") return tabs.open(act.subject)
@@ -214,17 +228,18 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
       return
     }
     if (act.kind === "rename") return setRenaming(act.tendy)
-    if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(said)
-    if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(said)
+    if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
+    if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
-    if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(said)
+    if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(told("tendies.end", act.tendy))
     if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then(answeredOrRefused)
     if (act.kind === "keepName") return client.call("tendies.keepName", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropName") return client.call("tendies.dropName", { tendy: act.tendy }).then(saidOrThrown)
+    if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
     const board = { kind: "tendy", tendy: act.tendy } as const
-    if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed)
-    if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed)
-    return client.call("boards.lock", { board }).then(changed)
+    if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
+    if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
+    return client.call("boards.lock", { board }).then(changed(act.tendy))
   }
 
   const toggle = useRef(() => {})
@@ -251,7 +266,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
 
   const answeredOrRefused = (called: Answered | Refused | Waits): void => {
     const outcome = outcomeOf(called)
-    if (outcome.kind === "answer") return
+    if (outcome.kind !== "refused") return
     setRefusal(outcome.why)
     throw new Error(outcome.why)
   }
@@ -277,7 +292,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
     const outcome = outcomeOf(called)
     if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
-    setRefusal(noticeOf(called))
+    setNotice(toldOf(called, wordsOf("tendies.rename", tendy)))
     return { kind: "renamed" }
   }
 
@@ -306,7 +321,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
       <WordsContext.Provider value={{ ...outside, notice: setNotice }}>
-        <CommentsContext.Provider value={{ drafting, threads: data.threads, whoOf: whoIn(data), call: client.call, now, viewer }}>
+        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer }}>
           <GardenShell
             tabs={tabs.tabs}
             board={board}
@@ -355,7 +370,7 @@ export function GardenApp(props: GardenAppProps) {
   const tabs = useTabs(props.opening, nameOf)
   const [holds, setHolds] = useState<Holds>(new Map())
   const [runs, setRuns] = useState<readonly PaletteRunRecord[]>([])
-  const drafting = useDrafting(props.client.call, props.ids)
+  const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
   const record = useCallback((run: PaletteRunRecord) => setRuns((held) => withRun(held, run)), [])
   const holding: Holding = useCallback(

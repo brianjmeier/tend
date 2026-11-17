@@ -84,6 +84,7 @@ const ASK: AskView = {
   questions: 1,
   options: [],
   open: opened(TIDAL_WREN),
+  waitsFor: null,
 }
 
 const asking = (board: Board): Board =>
@@ -184,7 +185,7 @@ describe("a garden's board", () => {
   })
 
   test("what needs you says so when nothing does", () => {
-    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [], names: [] } }))
+    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [], names: [], waiting: [] } }))
 
     expect(region("asks").textContent).toBe("Needs you0Nothing waits on you.")
   })
@@ -246,6 +247,15 @@ describe("a garden's board", () => {
 
     fireEvent.click(gardenLine("pairing"))
     expect(acts).toEqual([opened(PAIRING)])
+  })
+
+  test("a line whose Tendy has changes waiting for a link counts them beside its machine, with what waits in its tip; one with none shows no count", () => {
+    const waits = ["Rename tidal-wren waits for the link to devbox", "Words to tidal-wren waits for the link to devbox"]
+    drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map((row) => ({ ...row, machine: "devbox", waiting: waits, started: row.started.map((kid) => (kid.id === TIDAL_WREN ? { ...kid, machine: "devbox", waiting: waits } : kid)) }))))
+    const count = (id: string) => gardenLine(id).querySelector("[data-row-waiting]")
+    expect([count("billing")!.textContent, count("tidal-wren")!.textContent, count("dusk-otter")]).toEqual(["2 changes wait", "2 changes wait", null])
+    expect(gardenLine("billing").getAttribute("title")).toBe("Leads · 2 of 6 shipped · started 4 · on devbox · Rename tidal-wren waits for the link to devbox · Words to tidal-wren waits for the link to devbox")
+    expect(gardenLine("tidal-wren").getAttribute("title")).toContain("Words to tidal-wren waits for the link to devbox")
   })
 
   test("the gardens list puts what waits on you first, then what is working, then what rests, among gardens and inside each", () => {
@@ -637,7 +647,7 @@ describe("a garden's board", () => {
       view: { tendy: BILLING, drawn: { by: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1 } } },
     })
     const { view } = drawnWith(
-      <CommentsGiven call={fakeClient({ reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call} ids={seqIds()} threads={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>
+      <CommentsGiven call={fakeClient({ reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>
         <Seated board={paged} />
       </CommentsGiven>,
     )
