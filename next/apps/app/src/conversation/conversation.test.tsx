@@ -178,18 +178,50 @@ describe("the conversation region", () => {
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
   })
 
-  test("words whose say waits for a link leave the box as queued words do, show as queued, and are not said again", async () => {
-    const { client, show } = talking({ ...transcriptScript([]), "tendies.say": () => waiting("call-7", "devbox") }, REED, fixture())
+  test("words whose say waits for a link leave the box, show as a queued row while the data lists a say to that Tendy that waits, are not said again, and do not show the Tendy as working", async () => {
+    const quiet: Data = { ...fixture(), waiting: [] }
+    const { client, show } = talking({ ...transcriptScript([]), "tendies.say": () => waiting("call-7", "devbox") }, REED, quiet)
     const field = await typed("and also this")
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(field.value).toBe(""))
     const queued = await body().findByText("Queued…")
     expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisQueued…")
     expect(body().queryByRole("alert")).toBeNull()
+    expect(body().queryByRole("status", { name: "working" })).toBeNull()
     fireEvent.keyDown(field, { key: "Enter" })
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(callsOf(client.calls, "tendies.stop")).toBe(0)
     show(fixture())
-    await waitFor(() => expect(body().getByText("Queued…")).toBeDefined())
+    expect(body().getByText("Queued…")).toBeDefined()
+    expect(document.querySelector("[data-waiting-says]")).toBeNull()
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this" }])
+    show({ ...fixture(), waiting: [] })
+    await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
+  })
+
+  test("words whose say was refused when it landed are let go with the frame that says so", async () => {
+    const { show } = talking({ ...transcriptScript([]), "tendies.say": () => waiting("call-1", "devbox") }, REED, fixture())
+    const field = await typed("and also this")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await body().findByText("Queued…")
+    const data = fixture()
+    show({ ...data, waiting: data.waiting.map((call) => (call.id === "call-1" ? { ...call, refused: { kind: { kind: "gone" }, why: "reed has ended on devbox" } } : call)) })
+    await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
+    expect(document.querySelector("[data-waiting-says]")).toBeNull()
+  })
+
+  test("says that wait with no words held for them, as after a reload, are counted with the link they wait for, without the words", async () => {
+    const data = fixture()
+    const say = data.waiting[0]!
+    const { show } = talking(transcriptScript([]), REED, data)
+    await box()
+    expect(document.querySelector("[data-waiting-says]")!.textContent).toBe("1 message waits for the link to devbox.")
+    expect(body().queryByText("Queued…")).toBeNull()
+    expect(body().queryByRole("status", { name: "working" })).toBeNull()
+    show({ ...data, waiting: [...data.waiting, { ...say, id: "call-8" }] })
+    expect(document.querySelector("[data-waiting-says]")!.textContent).toBe("2 messages wait for the link to devbox.")
+    show({ ...data, waiting: [] })
+    expect(document.querySelector("[data-waiting-says]")).toBeNull()
   })
 
   test("while the Tendy works the leaf says so; Attach and choosing a model say they are not in this version yet", async () => {
@@ -267,6 +299,13 @@ describe("the conversation region", () => {
     await waitFor(() => expect(notices).toEqual([{ words: "us-only is not a ladder of this role", tone: "error" }]))
     expect(body().queryByText(/Pinned to/)).toBeNull()
     expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads)
+  })
+
+  test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
+    const { notices } = talking({ ...transcriptScript([]), ...hostingScript(HOSTING), "tendies.pin": () => waiting("call-7", "devbox") }, REED, fixture())
+    fireEvent.click(await body().findByRole("button", { name: "Pin to a ladder" }))
+    fireEvent.click(await body().findByRole("menuitem", { name: "us-only" }))
+    await waitFor(() => expect(notices).toEqual([{ words: "Pin reed to a ladder waits for the link to devbox.", tone: "info" }]))
   })
 
   test("the red square stops the turn: Stopping…, then Still stopping… after the grace time, until the Tendy rests", async () => {
