@@ -404,7 +404,7 @@ export function GardenApp(props: GardenAppProps) {
     if (home === null)
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
-          <EmptyState icon="leaf">Home has no Tendy yet.</EmptyState>
+          <EmptyState icon="leaf">This machine has not heard from Home yet.</EmptyState>
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null

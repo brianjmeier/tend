@@ -749,9 +749,9 @@ describe("the garden shell on the daemon's data", () => {
       expect(lostLine()).toBeNull()
     })
 
-    test("data with no Home Tendy says so", async () => {
+    test("data with no root, as on a second machine before Home's first listing, says this machine has not heard from Home", async () => {
       mounted({ stream: [{ ...fixture(), tendies: [] }] })
-      expect(await body().findByText("Home has no Tendy yet."))
+      expect(await body().findByText("This machine has not heard from Home yet."))
     })
   })
 
