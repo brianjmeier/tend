@@ -71,6 +71,7 @@ import { placeOf, type Place, type Placing } from "./place"
 export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly machine: MachineId
+  readonly hostsRoot: boolean
   readonly writer: Writer
   readonly registry: () => Registry
   readonly program: ProgramName
@@ -87,7 +88,7 @@ export type TendiesOptions = {
 }
 
 export type Tendies = {
-  readonly home: TendyId
+  root(): TendyId | null
   start(start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer>
   startFromHome(start: TendyStart, by: Hand, place: Place): Promise<Answer>
   say(saying: Saying): Promise<Answer>
@@ -353,6 +354,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
   const gardener = options.registry().role(GARDENER)
   if (gardener === null) return { kind: "refused", why: `the code folder holds no ${GARDENER}, so Home's Tendy has no role to wear` }
   if (read.kind === "refused") return { kind: "refused", why: `${read.why}; Tend does not open a roster whose index and records disagree` }
+  if (!options.hostsRoot) return openedElsewhere(options, read)
   if (read.kind === "fresh") {
     const home: Live = {
       kind: "live",
@@ -380,6 +382,16 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
   return { kind: "opened", tendies: roster(options, read.records, report) }
 }
 
+const openedElsewhere = async (options: TendiesOptions, read: Exclude<Found, { readonly kind: "refused" }>): Promise<OpenedTendies> => {
+  if (read.kind === "fresh") {
+    await options.writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [] }]]))
+    return { kind: "opened", tendies: roster(options, [], options.report) }
+  }
+  const rooted = read.records.find((record) => record.parent === null)
+  if (rooted !== undefined) return { kind: "refused", why: `the roster holds ${rooted.id}, a Tendy that stands under nothing, but the root runs on Home's machine and not on this one: this state was kept when every machine made a root of its own, so start this daemon on a new folder` }
+  return { kind: "opened", tendies: roster(options, read.records, options.report) }
+}
+
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
   const { world, writer, registry, program, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
@@ -392,7 +404,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startingOver = new Map<TendyId, Promise<Answer>>()
   const changingRole = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
-  const home = first.find((record) => record.kind === "live" && record.parent === null)!.id
+  const hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
+  const root = (): TendyId | null => hostedRoot ?? options.elsewhere().find((one) => one.parent === null)?.id ?? null
 
   const alive = (): readonly Live[] => [...order.flatMap((id) => {
     const record = records.get(id)!
@@ -498,7 +511,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return null
   }
 
-  const gardenName = (garden: TendyId): string | null => (garden === home ? null : find(garden)?.name ?? null)
+  const gardenName = (garden: TendyId): string | null => (garden === root() ? null : find(garden)?.name ?? null)
 
   const placeIn = (role: Role, garden: TendyId): Placing => placeOf(role, garden, setting, gardenName)
 
@@ -764,9 +777,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   type Placed = { readonly kind: "placed"; readonly parent: TendyId } | Refused
 
+  const underRoot = (record: Ended): Placed => {
+    const above = root()
+    if (above === null) return refusedWith({ kind: "unknown", closest: [] }, `${record.name} grew in a garden this daemon does not hold, and it has not yet heard from Home which Tendy is Home's: restore it once the link to Home has listed it`)
+    return { kind: "placed", parent: above }
+  }
+
   const placedUnder = (record: Ended): Placed => {
     const parent = record.parent === null ? null : find(record.parent)
-    if (parent === null) return { kind: "placed", parent: home }
+    if (parent === null) return underRoot(record)
     if (parent.kind === "ended") return refusedWith("invalid", `${record.name} grew in ${parent.name}, which has ended: restore ${parent.name} first`)
     return { kind: "placed", parent: parent.id }
   }
@@ -1174,7 +1193,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   return {
-    home,
+    root,
     start,
     startFromHome,
     say,
