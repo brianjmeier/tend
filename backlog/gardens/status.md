@@ -21,9 +21,10 @@ built, and most of boot.
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Running now:** my check of one fix (below, a refusal read as
-  a success). Next is the last part of step 2: every change waits
-  while the link is down. Its code is mapped and I am writing its
-  brief.
+  a success). Next, in two parts, is the end of step 2: first a
+  call asked twice is applied once, then every change waits while
+  the link is down and you see what waits. The first is mapped and
+  its brief is written.
 - **The one interface between machines, step 2 of 6, has one slice
   left** (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
@@ -133,8 +134,9 @@ Being built now, in this order (one interface between machines):
 1. Mail as a call like the rest, in four parts: the runtime's door
    (built), each machine names its root to the other (built), mail
    itself with the list of calls that wait for the link (built), one
-   leftover kind of caller deleted (built), then every change
-   waits and you see what is waiting (next).
+   leftover kind of caller deleted (built), a call asked twice is
+   applied once (next), then every change waits and you see what
+   is waiting.
 2. Lists and data joined both ways, and the app working against
    either daemon. One root across machines is settled here.
 3. Settings read up the gardens across the link.
@@ -196,6 +198,21 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- Which changes wait while the link is down, for the part not built
+  yet. You ruled that a change waits. My lean is that these wait:
+  words said to a Tendy, ending it, its role, its name, moving it,
+  pinning its model, a setting, a board change, an answer to an
+  ask, and comments. And that three do not, and are refused in
+  words: stopping or resuming a turn (they act on the turn running
+  now, and a stop that lands minutes later stops another turn), and
+  starting a conversation over (it would wipe what was said since).
+  Starting, restoring and forgetting a Tendy on the other machine
+  also stay refused until a later step moves them.
+- What the person sees of a change that waits, for the same part:
+  the app's data gets one list of what waits, each with what it is,
+  for which machine and since when, and you can drop one. A change
+  refused when it lands late stays in that list, marked with why,
+  until you drop it.
 - Words said to a Tendy while its role is being changed wait for the
   change, then go to the new role's program. The other way was to let
   them through to the old program, as a turn already running is.
@@ -1277,7 +1294,8 @@ part built, `[ ]` is not started.
         in four parts: the runtime's door (built), each names its
         root to the other (built), mail with the list of calls that
         wait (built), one leftover kind of caller deleted (built),
-        every change waits;
+        a call asked twice is applied once, every change waits and
+        you see what waits;
   - [ ] 3. Listings and data join both ways; the app works against
         either daemon
   - [ ] 4. Settings read up the gardens across the link

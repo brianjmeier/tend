@@ -757,18 +757,37 @@ pages, threads) is the shape a peer reads.
     `farLive` (Home's note), `joinedOf`, the strays report, what a
     linked daemon alone serves (`daemon.build`, the four
     `…FromHome`), and the refusal to start with no link to Home.
-  - 2.4.5 Every procedure that changes something is kept while the
-    link is down (item 10). To settle in its brief: which entries
-    change something and what each answers while it waits (only an
-    `Answer` can say queued today; `boards.propose`, `boards.drop`,
-    `tendies.stop` and `asks.answer` cannot); a key of the router's
-    own so one sent twice is applied once, with its receipts kept
-    for calls that arrive over the link and trimmed by age, in place
-    of mail's own; a limit on the list; the person sees what waits,
-    with when it was made, and can drop it; what a change refused
-    late tells the person. Not safe twice today: `tendies.say`,
-    `comments.reply`, `asks.answer`, `boards.press`,
-    `boards.propose`, `tendies.startOver`, `tendies.end`.
+  - 2.4.5 A call asked twice is applied once, by the router. A
+    call's id is its caller's: the router mints one per call it
+    forwards, keeps it with a waiting call and asks again under it.
+    The receiving daemon remembers, per sending machine and through
+    a restart, the last 256 ids of kept procedures it applied, each
+    with its answer, and answers one it sees again without running
+    it. Mail's key is the caller's own again, with a receipt only
+    when there is one, so a letter no longer writes a receipt by
+    default.
+  - 2.4.6 Every procedure that changes something is kept while the
+    link is down (item 10), and the person sees what waits. Leaned,
+    to settle in its brief:
+    - What says "it waits" is the envelope, not each answer: a third
+      outcome beside read and refused, since only an `Answer` can
+      say queued and `Stopping`, `Proposed`, `BoardChanged`,
+      `Answered` and `Done` cannot. Thirteen places in the app
+      handle an outcome today, with four copies of one helper; they
+      become one.
+    - Kept: `tendies.say`, `end`, `takeRole`, `rename`, `keepName`,
+      `dropName`, `adopt`, `pin`, `unpin`, `settings.write`,
+      `boards.propose`, `drop`, `discard`, `lock`, `asks.answer`,
+      `comments.send`, `reply`, `resolve`. Not kept, refused in
+      words: `tendies.stop` and `resume` (they act on the turn that
+      runs now), `tendies.startOver` (it would wipe a conversation
+      that carried on), and `tendies.start`, `restore`, `forget`
+      until step 5 moves them off their `…FromHome` calls.
+    - The app's data lists what waits on this daemon, each with what
+      it is, for which machine and since when; one procedure drops
+      one. A change refused when it lands late stays in that list,
+      marked refused with why, until the person drops it.
+    - A limit on the list.
 
 **Order.** (1) Each procedure declares what it addresses, the hand
 crosses, and one router forwards: the fourteen verbs collapse into
