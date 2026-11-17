@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 01:33. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 01:47. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -637,6 +637,20 @@ Not built yet, from both sets of decisions:
 
 ## Calls I made that you may want to overrule
 
+- Words said to a Tendy while its role is being changed wait for the
+  change, then go to the new role's program. The other way was to let
+  them through to the old program, as a turn already running is.
+- The second machine believes what Home lists about Home's Tendies.
+  Home does not yet believe the second machine the same way: it still
+  judges that machine's Tendies by its own note of what it placed.
+- No daemon lists its own root Tendy to the other, since each has one
+  named "home".
+- A daemon answers the other only about a Tendy it hosts, and until
+  boards, pages and comments move, Home answers those for every Tendy
+  from either machine's socket.
+- Step two of the one interface is cut in four slices, with settings
+  moved before tools and the gate, so that a daemon can read what the
+  other keeps before it starts keeping it.
 - Nobody ends a Reviewer but you, now by your decision.
 - The garden decides who ends a Tendy, not who started it. A Tendy
   ends any Tendy inside its own garden, however deep and whoever
