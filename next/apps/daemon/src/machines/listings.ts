@@ -1,6 +1,6 @@
-import { at, decodeWith, flag, from, hand, json, list, nullable, resultMark, RoleId, SettingId, struct, TendyId, text, ToolId, workState, type ArchivedLine, type Hand, type Json, type ResultMark } from "../../../../packages/protocol/src/index"
+import { ask, at, decodeGardenBoard, decodeWith, flag, from, hand, json, list, nullable, PageId, pageFormat, RegionId, resultMark, RoleId, SettingId, struct, TendyId, text, thread, ToolId, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type ResultMark, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
-import type { Tendy } from "../../../../packages/view/src/index"
+import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import { partKey } from "../runtime/stores"
@@ -12,11 +12,21 @@ export const FAR_LISTED = "tendies.listed"
 
 export const READ_AGAIN_MS = 5_000
 
-export type FarTendy = Omit<Tendy, "board"> & { readonly result: ResultMark | null }
+export type FarTendy = Tendy & { readonly result: ResultMark | null }
 
 export type FarArchived = Omit<ArchivedLine, "role" | "parent">
 
-export type FarListing = { readonly live: readonly FarTendy[]; readonly archived: readonly FarArchived[]; readonly settings: readonly GardenValues[] }
+export type FarListing = {
+  readonly live: readonly FarTendy[]
+  readonly archived: readonly FarArchived[]
+  readonly settings: readonly GardenValues[]
+  readonly asks: readonly Ask[]
+  readonly drawn: readonly Drawn[]
+  readonly pages: readonly DrawnPage[]
+  readonly threads: readonly Thread[]
+}
+
+export type KeptByTendy = "ask" | "thread"
 
 export type FarArchivedOn = FarArchived & { readonly machine: MachineId }
 
@@ -28,6 +38,11 @@ export type Listed = {
   ended(tendy: TendyId): FarEnded | null
   endedNamed(ref: string): boolean
   settings(garden: TendyId): readonly GardenValue[] | null
+  asks(): readonly Ask[]
+  drawn(): readonly Drawn[]
+  pages(): readonly DrawnPage[]
+  threads(): readonly Thread[]
+  keeping(what: KeptByTendy, id: string): MachineId | null
 }
 
 export type Listings = Listed & {
@@ -58,6 +73,7 @@ export const farTendy = struct<FarTendy>({
   line: text,
   startedAt: at,
   activeAt: at,
+  board: { decode: decodeGardenBoard } as Decoder<GardenBoard>,
 })
 
 export const farArchived = struct<FarArchived>({
@@ -72,9 +88,28 @@ export const farArchived = struct<FarArchived>({
 
 const gardenValues = struct<GardenValues>({ garden: TendyId, values: list(struct<GardenValue>({ id: SettingId, value: json, from })) })
 
-export const farListing = struct<FarListing>({ live: list(farTendy), archived: list(farArchived), settings: list(gardenValues) })
+const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
 
-const keptCodec = struct<Kept>({ machine: text, live: list(farTendy), archived: list(farArchived), settings: list(gardenValues) })
+const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
+
+const listingFields = { live: list(farTendy), archived: list(farArchived), settings: list(gardenValues), asks: list(ask), drawn: list(drawn), pages: list(drawnPage), threads: list(thread) }
+
+export const farListing = struct<FarListing>(listingFields)
+
+const keptCodec = struct<Kept>({ machine: text, ...listingFields })
+
+export const listingOf = (listing: FarListing): FarListing => {
+  const lists = (tendy: TendyId): boolean => listing.live.some((one) => one.id === tendy)
+  return {
+    ...listing,
+    asks: listing.asks.filter((one) => lists(one.from)),
+    drawn: listing.drawn.filter((one) => lists(one.by)),
+    pages: listing.pages.filter((one) => lists(one.tendy)),
+    threads: listing.threads.filter((one) => lists(one.tendy)),
+  }
+}
+
+const listedBy = (machine: MachineId, listing: FarListing): FarListing => listingOf({ ...listing, live: listing.live.filter((one) => one.machine === machine) })
 
 const LISTED = ["machines", "listed"]
 
@@ -91,7 +126,10 @@ export const listings = (options: ListingsOptions): Listings => {
   const doc = writer.doc()
   doc.keys().filter((key) => key.startsWith(PREFIX)).forEach((key) => {
     const read = decodeWith(keptCodec, doc.part(key))
-    if (read.kind === "decoded") held.set(read.value.machine as MachineId, { live: read.value.live, archived: read.value.archived, settings: read.value.settings })
+    if (read.kind === "decoded") {
+      const { machine, ...listing } = read.value
+      held.set(machine as MachineId, listing)
+    }
     else report(`the last listing kept at ${key} does not read, so it is not shown`, new Error(read.why))
   })
 
@@ -110,7 +148,7 @@ export const listings = (options: ListingsOptions): Listings => {
       report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))
       return false
     }
-    await keep(machine, { live: read.value.live.filter((one) => one.machine === machine), archived: read.value.archived, settings: read.value.settings })
+    await keep(machine, listedBy(machine, read.value))
     return true
   }
 
@@ -175,8 +213,17 @@ export const listings = (options: ListingsOptions): Listings => {
   const archived = (): readonly FarArchivedOn[] =>
     [...held].flatMap(([machine, listing]) => listing.archived.map((one) => ({ ...one, machine }))).sort((one, other) => other.endedAt.localeCompare(one.endedAt))
 
+  const all = (): readonly FarListing[] => [...held.values()]
+
+  const keepsIt = (listing: FarListing, what: KeptByTendy, id: string): boolean => (what === "ask" ? listing.asks.some((one) => one.id === id) : listing.threads.some((one) => one.id === id))
+
   return {
-    tendies: () => [...held.values()].flatMap((listing) => listing.live),
+    tendies: () => all().flatMap((listing) => listing.live),
+    asks: () => all().flatMap((listing) => listing.asks),
+    drawn: () => all().flatMap((listing) => listing.drawn),
+    pages: () => all().flatMap((listing) => listing.pages),
+    threads: () => all().flatMap((listing) => listing.threads),
+    keeping: (what, id) => [...held].find(([, listing]) => keepsIt(listing, what, id))?.[0] ?? null,
     archived,
     ended: (tendy) => {
       const found = archived().find((one) => one.id === tendy)
@@ -184,9 +231,8 @@ export const listings = (options: ListingsOptions): Listings => {
     },
     endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
     settings: (garden) => {
-      const all = [...held.values()]
-      const hosting = all.filter((one) => one.live.some((tendy) => tendy.id === garden))
-      const speaking = hosting.length > 0 ? hosting : all.filter((one) => one.settings.some((listed) => listed.garden === garden))
+      const hosting = all().filter((one) => one.live.some((tendy) => tendy.id === garden))
+      const speaking = hosting.length > 0 ? hosting : all().filter((one) => one.settings.some((listed) => listed.garden === garden))
       return speaking.length === 1 ? speaking[0]!.settings.find((one) => one.garden === garden)?.values ?? null : null
     },
     follow,

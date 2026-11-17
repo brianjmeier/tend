@@ -46,6 +46,7 @@ export type Comments = {
   resolve(by: Hand, thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(tendy: TendyId): readonly Thread[]
   shown(): readonly Thread[]
+  belongsTo(thread: ThreadId): TendyId | null
 }
 
 type Send = { readonly key: string; readonly threads: readonly ThreadId[] }
@@ -163,9 +164,13 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     return mailed.kind === "refused" ? mailed : done("sent", sent.length)
   }
 
-  const found = (by: Hand, id: ThreadId): Found => {
+  const allKept = (): readonly Thread[] => {
     const doc = writer.doc()
-    const kept = tendiesKept(doc).flatMap((tendy) => keptOf(doc, tendy))
+    return tendiesKept(doc).flatMap((tendy) => keptOf(doc, tendy))
+  }
+
+  const found = (by: Hand, id: ThreadId): Found => {
+    const kept = allKept()
     const thread = kept.find((one) => one.id === id)
     if (thread === undefined) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(id, kept.map((one) => one.id)) }, `no comment thread ${id} is kept`) }
     const tendy = thread.tendy
@@ -226,6 +231,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     reply,
     resolve,
     threads: (tendy) => keptOf(writer.doc(), tendy),
+    belongsTo: (id) => allKept().find((one) => one.id === id)?.tendy ?? null,
     shown: () => {
       const doc = writer.doc()
       const held = pages()

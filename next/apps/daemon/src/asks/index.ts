@@ -50,6 +50,7 @@ export type Asks = {
   withdraw(by: Hand, ask: AskId, why: string): Promise<Answer>
   close(by: Hand, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   open(): readonly Ask[]
+  belongsTo(ask: AskId): TendyId | null
   waiting(tendy: TendyId): Waiting | null
   resume(): void
   stop(): Promise<void>
@@ -301,6 +302,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       withdraw,
       close,
       open: () => openParts().map((part) => part.ask),
+      belongsTo: (id) => parts.get(id)?.ask.from ?? null,
       waiting: (tendy) => {
         const first = openParts().find((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
         return first === undefined ? null : { ask: first.ask.id, since: first.ask.raisedAt }
