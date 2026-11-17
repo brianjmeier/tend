@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 11:10. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 11:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,10 +20,13 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,187 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
-- **Running now:** a builder on the fourth of the parts: one
-  leftover kind of caller ("the machine on the other end of the
-  link") is deleted, since nothing acts in its name any more. Not
-  committed, not checked.
+- **Running now:** my check of the fourth of the parts. Its builder
+  handed back: the leftover kind of caller ("the machine on the
+  other end of the link") is deleted, and a call over the link that
+  does not say who makes it is refused in words. With it, the fix
+  from the security review of the mail slice. The first full run
+  passed; two more, the app's run and the four checks are going.
+  Not committed until they pass.
 - **The one interface between machines, step 2 of 6, has one slice
   left** (in the plan file). Built: lists both
   ways; a garden's settings kept where its Tendy runs; each machine
@@ -80,8 +83,8 @@ weigh when it comes up.
   so mail addressed to "home" by name is answered "which one?". By
   id it works. This has to be settled before the app can run against
   either daemon; it does not block mail.
-- **One fix from the security review of the mail slice is not in
-  yet.** A letter carries the words it shows for its sender ("Mail
+- **One fix from the security review of the mail slice is written
+  and not committed yet** (it is in the check running now). A letter carries the words it shows for its sender ("Mail
   from …"), written by the machine that sends it, so the other
   machine could sign a letter with any name. The machine that
   receives a letter will write those words itself, from who made
