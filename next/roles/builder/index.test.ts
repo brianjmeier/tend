@@ -13,7 +13,7 @@ import { defineRole, type Tend } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
 import reviewer from "../reviewer/index"
-import { APPROVED, CHANGES_WANTED, READY_FOR_REVIEW } from "../reviewer/outcomes"
+import { APPROVED, CHANGES_WANTED, READY_FOR_REVIEW, REVIEW_APPROVED } from "../reviewer/outcomes"
 import builder, { cameBackLetter, changedLetter, KEPT, NO_RESULT, reviewBrief, ROUNDS_RAN } from "./index"
 
 const NEXT = resolve(import.meta.dir, "../..")
@@ -246,6 +246,39 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
     await reviewerTend().leaveResult(APPROVED, "abc123: ran the shelf tests and the typecheck.")
     await look(3)
     expect([mailsTo(me), entry(me)?.role, entry(me)?.parent]).toEqual([[cameBackLetter(APPROVED, "abc123: ran the shelf tests and the typecheck.")], "fixer", parent] as never)
+  })
+
+  test("approved keeps in the Builder's own store, under the key the loop shares, when the Reviewer left that result, and then the role becomes fixer", async () => {
+    const { tend, me, entry, reviewers, reviewerTend, look } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(APPROVED, "abc123: ran the shelf tests.")
+    const left = entry(reviewers()[0]!.tendy)?.result?.at
+    await look(3)
+    expect([typeof left, await tend.store.get(REVIEW_APPROVED), entry(me)?.role]).toEqual(["string", left, "fixer"] as never)
+  })
+
+  test("a keep that fails takes no role, and the next look keeps the value and takes the role", async () => {
+    const { tend, me, entry, reviewerTend, look } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(APPROVED, "abc123: ran the shelf tests.")
+    const backListener = builder.listens.find((listener) => listener.id === "review-back")!
+    const closed: Tend = { ...tend, store: { ...tend.store, put: async () => ({ kind: "closed" }) } }
+    const back = await backListener.when(closed)
+    const outcome = await backListener.then(closed, back)
+    const whileClosed = [outcome.kind, await tend.store.get(REVIEW_APPROVED), entry(me)?.role]
+    await look(1)
+    expect([whileClosed, typeof (await tend.store.get(REVIEW_APPROVED)), entry(me)?.role]).toEqual([["failed", null, "builder"], "string", "fixer"] as never)
+  })
+
+  test("changes wanted keeps nothing under the approval's key", async () => {
+    const { tend, reviewerTend, look } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
+    await look(3)
+    expect(await tend.store.get(REVIEW_APPROVED)).toBeNull()
   })
 
   test("a Reviewer's older result from the round before is not read again after a new ask, and the Reviewer resting with only that is chased", async () => {

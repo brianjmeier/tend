@@ -1,6 +1,6 @@
-import { defineRole, getTendy, outcomeOf, struct, text, valueOf, type Got, type Outcome, type RosterEntry, type Tend } from "tend"
+import { defineRole, getTendy, outcomeOf, refusal, struct, text, valueOf, type Got, type Outcome, type RosterEntry, type Tend } from "tend"
 
-import { APPROVED, READY_FOR_REVIEW } from "../reviewer/outcomes"
+import { APPROVED, READY_FOR_REVIEW, REVIEW_APPROVED } from "../reviewer/outcomes"
 
 const PULL_REQUESTS = `Your work ends when the pull request is open as a draft and your checks have run. What the pull request owes after that is not yours, unless the person asks you in words. Say so by leaving your result with \`tendy.leaveResult\`: the outcome \`${READY_FOR_REVIEW}\`, and in its words the pull request's link, its head commit and what the change does.
 
@@ -151,7 +151,10 @@ const answerBack = async (tend: Tend, back: Back): Promise<Outcome> => {
     if (mailed.kind !== "done") return outcomeOf(mailed)
     await tend.store.put(KEPT.read, read.value.at)
   }
-  return read.value.outcome === APPROVED ? outcomeOf(await tend.call("tendy.takeRole", { role: "fixer" })) : SETTLED
+  if (read.value.outcome !== APPROVED) return SETTLED
+  const kept = await tend.store.put(REVIEW_APPROVED, read.value.at)
+  if (kept.kind !== "written") return { kind: "failed", refusal: refusal("unreachable", "the review's approval was not kept, so the role stays until the next look") }
+  return outcomeOf(await tend.call("tendy.takeRole", { role: "fixer" }))
 }
 
 export default defineRole({
