@@ -264,20 +264,22 @@ function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
   }
   const refused = line.refused
   return (
-    <div data-waiting-call={line.key} data-refused={refused === null ? undefined : ""} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 text-ui">
-      <span className={cx("flex w-[30px] flex-none justify-center", refused === null ? "text-faint" : "text-amber")}>
+    <div data-waiting-call={line.key} data-refused={refused === null ? undefined : ""} className="flex min-w-0 items-start gap-2 py-2 text-ui">
+      <span className={cx("flex h-[24px] w-[30px] flex-none items-center justify-center", refused === null ? "text-faint" : "text-amber")}>
         <Icon name={refused === null ? "clock" : "x"} size={14} />
       </span>
-      <span className="min-w-0 font-medium text-ink">{line.what}</span>
-      {refused === null ? (
-        <span className="min-w-0 text-meta text-muted">Waits for the link to {line.machine}</span>
-      ) : (
-        <span role="alert" className="min-w-0 text-meta text-amber">
-          Refused on {line.machine}: {refused}
-        </span>
-      )}
-      <span className={cx(FACT, "flex-none")}>{line.since}</span>
-      <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "ml-auto")} onClick={drop}>
+      <span className="flex min-h-[24px] min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <span className="min-w-0 font-medium text-ink">{line.what}</span>
+        {refused === null ? (
+          <span className="min-w-0 text-meta text-muted">Waits for the link to {line.machine}</span>
+        ) : (
+          <span role="alert" className="min-w-0 text-meta text-amber">
+            Refused on {line.machine}: {refused}
+          </span>
+        )}
+        <span className={cx(FACT, "flex-none")}>{line.since}</span>
+      </span>
+      <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={drop}>
         {going ? (
           <span className="-mx-[3px] inline-flex">
             <Loader />
@@ -352,18 +354,15 @@ const LINE_STEP = 18
 
 type Placed = { readonly row: TendyRowView; readonly depth: number }
 
-const changesWord = (count: number): string => (count === 1 ? "change waits" : "changes wait")
-
 function WaitingCount({ row }: { readonly row: TendyRowView }) {
   const count = row.waiting.length
   if (count === 0) return null
   return (
-    <span data-row-waiting="" className="ml-[6px] flex flex-none items-center gap-[3px] font-mono text-fact text-muted">
-      <span className="text-faint">
+    <span data-row-waiting="" className="ml-[6px] hidden flex-none items-center gap-[3px] whitespace-nowrap text-fact text-muted @[168px]:flex">
+      <span aria-hidden="true" className="flex text-faint">
         <Icon name="clock" size={12} />
       </span>
-      {count}
-      <span className="sr-only"> {changesWord(count)}</span>
+      {count} waiting
     </span>
   )
 }

@@ -253,7 +253,7 @@ describe("a garden's board", () => {
     const waits = ["Rename tidal-wren waits for the link to devbox", "Words to tidal-wren waits for the link to devbox"]
     drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map((row) => ({ ...row, machine: "devbox", waiting: waits, started: row.started.map((kid) => (kid.id === TIDAL_WREN ? { ...kid, machine: "devbox", waiting: waits } : kid)) }))))
     const count = (id: string) => gardenLine(id).querySelector("[data-row-waiting]")
-    expect([count("billing")!.textContent, count("tidal-wren")!.textContent, count("dusk-otter")]).toEqual(["2 changes wait", "2 changes wait", null])
+    expect([count("billing")!.textContent, count("tidal-wren")!.textContent, count("dusk-otter")]).toEqual(["2 waiting", "2 waiting", null])
     expect(gardenLine("billing").getAttribute("title")).toBe("Leads · 2 of 6 shipped · started 4 · on devbox · Rename tidal-wren waits for the link to devbox · Words to tidal-wren waits for the link to devbox")
     expect(gardenLine("tidal-wren").getAttribute("title")).toContain("Words to tidal-wren waits for the link to devbox")
   })
