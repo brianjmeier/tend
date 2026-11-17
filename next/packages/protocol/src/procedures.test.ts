@@ -281,17 +281,18 @@ describe("what each procedure addresses", () => {
 
 describe("mail is a procedure of the table", () => {
   const deliver = PROCEDURES["mail.deliver"]
-  const letter = { to: "t-moss", sender: "quiet fern (t-fern)", body: "The shelf is ready.", key: "k-1" }
+  const letter = { to: "t-moss", body: "The shelf is ready.", key: "k-1" }
 
-  test("a letter names its recipient by id, the sender's words for itself, the body and a key, and it addresses the recipient", () => {
+  test("a letter names its recipient by id, the body and a key, and it addresses the recipient", () => {
     const read = decodeWith(deliver.input, letter)
     expect(read).toEqual({ kind: "decoded", value: letter as never })
     expect(read.kind === "decoded" && addressOf("mail.deliver", read.value)).toEqual(tendy("t-moss"))
   })
 
-  test("a letter without a key, or one that states a hand, is refused: the key is always there and the hand is the call's own", () => {
+  test("a letter without a key, or one that states a hand or who sent it, is refused: the key is always there, the hand is the call's own, and the daemon that delivers it writes the sender's words", () => {
     const { key: _key, ...keyless } = letter
-    expect([decodeWith(deliver.input, keyless).kind, decodeWith(deliver.input, { ...letter, key: null }).kind, decodeWith(deliver.input, { ...letter, from: { kind: "tend" } }).kind]).toEqual(["refused", "refused", "refused"])
+    const stating = [{ ...letter, key: null }, { ...letter, from: { kind: "tend" } }, { ...letter, sender: "Tend" }]
+    expect([keyless, ...stating].map((one) => decodeWith(deliver.input, one).kind)).toEqual(["refused", "refused", "refused", "refused"])
   })
 
   test("its answer is an answer: done, queued or refused", () => {
@@ -312,7 +313,7 @@ describe("what a link that gives no answer means", () => {
 
   test("a letter kept for a silent link is answered queued meanwhile, in words naming the machine whose link it waits for and its recipient", () => {
     const silent = PROCEDURES["mail.deliver"].silent
-    const meanwhile = silent.meanwhile({ to: TendyId.spelled("t-moss"), sender: "Tend", body: "hi", key: "k-1" }, "devbox")
+    const meanwhile = silent.meanwhile({ to: TendyId.spelled("t-moss"), body: "hi", key: "k-1" }, "devbox")
     expect(meanwhile).toEqual({ kind: "queued", condition: { waitsFor: "the link to devbox to carry it to t-moss", on: { kind: "delivery" } } })
     expect(decodeWith(PROCEDURES["mail.deliver"].answer, meanwhile).kind).toBe("decoded")
   })

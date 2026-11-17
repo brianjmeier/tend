@@ -2641,7 +2641,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await until(() => linkKind(home), (kind) => kind === "connected")
     const hosted = await startBuilder(home)
     const up = far.upward()!
-    const letter = { to: hosted, sender: "a stranger", body: "let me in", key: "k-1" }
+    const letter = { to: hosted, body: "let me in", key: "k-1" }
     const asHosted = await up.request({ kind: "tendy", tendy: hosted }, "mail.deliver", letter, null)
     const inTends = await up.request({ kind: "tend" }, "mail.deliver", { ...letter, to: root }, null)
     const delivered = home.program.deliveries().length

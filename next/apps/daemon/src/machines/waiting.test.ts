@@ -129,7 +129,7 @@ const bench = async (start: Start): Promise<Bench> => {
     writer: opened.writer,
     mail: (to, body) => {
       const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
-      return handler.run({ to, sender: "quiet fern (t-fern)", body, key: `key-${body}` }, { kind: "runtime", hand: { kind: "tendy", tendy: FERN } }, life.signal)
+      return handler.run({ to, body, key: `key-${body}` }, { kind: "runtime", hand: { kind: "tendy", tendy: FERN } }, life.signal)
     },
     say: (to) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words: "hello" }, { kind: "app" }, life.signal),
     follow: () => {

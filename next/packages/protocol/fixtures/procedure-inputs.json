@@ -311,7 +311,6 @@
   "daemon.report": {},
   "mail.deliver": {
     "to": "t-quiet-heron",
-    "sender": "juniper (t-juniper)",
     "body": "The shelf is ready.",
     "key": "k-7"
   }
