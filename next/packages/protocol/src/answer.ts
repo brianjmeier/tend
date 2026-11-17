@@ -13,6 +13,7 @@ export const doneCodec: Decoder<Done> = {
   decode: (value, where, refuse) => {
     const record = expectRecord(value, where, refuse)
     if (Object.keys(record).length === 0) refuse(`${where}: a done answer must say what happened`)
+    if (record["kind"] === "refused") refuse(`${where}: a done answer never says it was refused`)
     return json.decode(record, where, refuse) as Done
   },
 }

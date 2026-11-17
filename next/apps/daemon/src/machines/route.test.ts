@@ -196,9 +196,8 @@ describe("a procedure about a kept ask or thread runs on the daemon that keeps i
     const answered = await b.run("asks.answer", { ask: "ask-far", values: ["yes"] })
     const replied = await b.run("comments.reply", { thread: "th-far", body: "The 20th." })
     b.life.abort()
-    const fault = (procedure: string) => ({ kind: { kind: "machine", fault: { id: devbox, procedure, reason: { kind: "unreachable" }, waited: 0 } }, why: expect.stringContaining("devbox") })
-    expect(answered).toEqual({ kind: "refused", error: "machine", why: expect.stringContaining("devbox") } as never)
-    expect(replied).toEqual({ kind: "read", answer: { kind: "refused", refusal: fault("comments.reply") } } as never)
+    const refusedRead = { kind: "refused", error: "machine", why: expect.stringContaining("devbox") }
+    expect([answered, replied]).toEqual([refusedRead, refusedRead] as never)
     expect([b.here, b.away]).toEqual([[], []])
   })
 })

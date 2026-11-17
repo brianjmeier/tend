@@ -4,8 +4,9 @@ import { answer, closest, done, doneCodec, doneWith, hand, machineFaultWords, ma
 import { decodeWith } from "./decode"
 
 describe("an answer", () => {
-  test("a done answer says what happened: one that names no field is refused, so a success that says nothing cannot cross the wire", () => {
+  test("a done answer says what happened: one that names no field is refused, so a success that says nothing cannot cross the wire, and one that says it was refused is no done answer, so a refusal is never read as a success", () => {
     expect(decodeWith(doneCodec, {})).toEqual({ kind: "refused", why: "value: a done answer must say what happened" })
+    expect(decodeWith(doneCodec, { kind: "refused", refusal: { kind: { kind: "gone" }, why: "t-moss has ended" } })).toEqual({ kind: "refused", why: "value: a done answer never says it was refused" })
     expect(decodeWith(answer, { kind: "done", done: {} }).kind).toBe("refused")
     expect(doneWith(done("sent", "3 files"), "to", "t-quiet-heron")).toEqual({ sent: "3 files", to: "t-quiet-heron" } as never)
   })
