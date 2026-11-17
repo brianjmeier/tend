@@ -6,6 +6,7 @@ import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualCl
 import type { MachineId } from "../../../../packages/world/src/index"
 import { farLink, link, linkServing, mintLinkCredential, serveLink, servingNothing, type Link } from "../link/index"
 import { pulse, type Pulse } from "../serve/pulse"
+import type { GardenValue } from "../settings/index"
 import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
 import { partKey } from "../runtime/stores"
@@ -253,6 +254,32 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect([b.listings.settings(TendyId.spelled("t-far-root")), b.listings.settings(TendyId.spelled("t-a")), b.listings.settings(TendyId.spelled("t-b"))]).toEqual([values[0].values, values[1].values, null])
+  })
+
+  test("a garden's settings are read from the listing of the machine that lists its Tendy, whatever another machine lists for it", async () => {
+    const b = await bench()
+    const other = "another" as MachineId
+    const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: TendyId.spelled("t-a") } }]
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
+      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-b", other)], archived: [], settings: [{ garden: "t-a", values: safety("yolo") }] } as unknown as Json],
+      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [{ garden: "t-a", values: safety("reviewing") }] } as unknown as Json],
+    ]))
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => undefined, stopping: b.stopping.signal })
+    b.life.abort()
+    expect(again.settings(TendyId.spelled("t-a"))).toEqual(safety("reviewing"))
+  })
+
+  test("a garden two machines speak for is read from neither: two that list its Tendy, or two that list values for a garden none lists", async () => {
+    const b = await bench()
+    const other = "another" as MachineId
+    const safety = (garden: string, value: string) => ({ garden, values: [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "default" } }] })
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
+      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-a", other)], archived: [], settings: [safety("t-a", "yolo"), safety("t-root", "yolo"), safety("t-other-root", "yolo")] } as unknown as Json],
+      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [safety("t-a", "reviewing"), safety("t-root", "reviewing")] } as unknown as Json],
+    ]))
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => undefined, stopping: b.stopping.signal })
+    b.life.abort()
+    expect([again.settings(TendyId.spelled("t-a")), again.settings(TendyId.spelled("t-root")), again.settings(TendyId.spelled("t-other-root"))]).toEqual([null, null, safety("t-other-root", "yolo").values as readonly GardenValue[]])
   })
 
   test("a listing whose settings lack where a value came from, or carry no settings at all, is not read, and the last one read is kept", async () => {

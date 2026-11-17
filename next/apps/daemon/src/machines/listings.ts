@@ -184,7 +184,12 @@ export const listings = (options: ListingsOptions): Listings => {
       return found === undefined ? null : { machine: found.machine, name: found.name }
     },
     endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
-    settings: (garden) => [...held.values()].flatMap((listing) => listing.settings).find((one) => one.garden === garden)?.values ?? null,
+    settings: (garden) => {
+      const all = [...held.values()]
+      const hosting = all.filter((one) => one.live.some((tendy) => tendy.id === garden))
+      const speaking = hosting.length > 0 ? hosting : all.filter((one) => one.settings.some((listed) => listed.garden === garden))
+      return speaking.length === 1 ? speaking[0]!.settings.find((one) => one.garden === garden)?.values ?? null : null
+    },
     follow,
     keepOnly,
   }
