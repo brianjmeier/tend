@@ -235,6 +235,11 @@ describe("a ref, path or argument that says push", () => {
 			"git filter-branch --tree-filter 'git push origin br' HEAD",
 			"git -c alias.p=push p origin br",
 			"git p origin br",
+			"git rebase -x 'git${IFS}push origin br' main",
+			"git fetch --upload-pack='sh -c \"git push origin br\"' origin",
+			"git grep -O'git push origin br' x",
+			"git -c core.sshCommand='sh -c \"git push origin br\"' fetch origin",
+			"git -c core.pager='git push origin br' log",
 		];
 		for (const command of unreadable) {
 			expect(pushTargetsOf(command)).toMatchObject({ why: expect.any(String) });

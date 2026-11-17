@@ -13,8 +13,8 @@ R-703 (report 353). Worker silver-mole fetched a bundle into `refs/heads/the-642
 ## What
 
 - `NEVER_PUSHES` gains the read-only inspection subcommands: merge-base, rev-list, rev-parse, cat-file, for-each-ref, show-ref, ls-files, ls-tree, ls-remote, describe, shortlog, cherry, range-diff, name-rev, count-objects, verify-commit, verify-tag, worktree.
-- One `mayPush` decides for both `pushTargetsOf` and `destinationsOf`: a `NEVER_PUSHES` subcommand never may push; any other git subcommand may push when its name or an argument holds `push`/`send-pack` as a command word (after a space, quote, `!`, `(` or shell operator), not inside a ref, path or name like `x-push` or `refs/heads/push`.
-- Still refused: `rebase -x/--exec 'git push …'`, `submodule foreach git push`, `bisect run sh -c 'git push'`, `filter-branch` (not a known command), `-c alias.*`, unknown aliases, `send-pack`, and wrappers Safety does not see through. Segments with no git call keep today's rule.
+- One `mayPush` decides for both `pushTargetsOf` and `destinationsOf`. `push`/`send-pack` counts only as a word of its own, not inside a ref, path or name (`x-push`, `refs/heads/push`, `HEAD:push`, `main..push`, `push.sh`). For a `NEVER_PUSHES` subcommand only the global options before it (`-c` values) are read, unless it carries an option that runs a command (`--upload-pack`, `--receive-pack`, `--exec`, `-O`, `--open-files-in-pager`). Any other git subcommand is read in full.
+- Still refused: `-c core.sshCommand/core.pager='…git push…'`, `fetch --upload-pack='…git push…'`, `grep -O'git push …'`, `rebase -x 'git${IFS}push …'`, `rebase -x/--exec 'git push …'`, `submodule foreach git push`, `bisect run sh -c 'git push'`, `filter-branch` (not a known command), `-c alias.*`, unknown aliases, `send-pack`, and wrappers Safety does not see through. Segments with no git call keep today's rule.
 
 Tests: `rules.test.ts` ("a ref, path or argument that says push"), `tend.station.test.ts`.
 
@@ -22,4 +22,4 @@ Size: reload.
 
 ## Comments
 
-- Landed in the commit that adds this ticket.
+- Landed in 3b82ed9a; a follow-up commit closes three bypasses the security review found in it (`-c` values, command-running options on NEVER_PUSHES subcommands, `${IFS}` before push).

@@ -322,7 +322,8 @@ export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules
 const VALUE_FLAGS: readonly string[] = ["-o", "--push-option", "--receive-pack", "--exec", "--repo", "--signed"];
 const UNVERIFIABLE = "Push shape not statically verifiable: use an explicit `git push <remote> <branch>` or `HEAD:<branch>` form.";
 const PUSH_WORD = /\b(?:push|send-pack)\b/;
-const PUSH_COMMAND_WORD = /(?:^|[\s"'`!(;&|])(?:push|send-pack)(?=$|[\s"'`);&|])/;
+const PUSH_COMMAND_WORD = /(?<![\w./:@~^-])(?:push|send-pack)(?![\w./:@~^-])/;
+const RUNS_A_COMMAND = /^(?:--upload-pack|--receive-pack|--exec|-O|--open-files-in-pager)/;
 const NEVER_PUSHES: ReadonlySet<string> = new Set([
 	"add", "blame", "branch", "cat-file", "checkout", "cherry", "commit", "count-objects", "describe", "diff", "fetch", "for-each-ref", "grep", "log",
 	"ls-files", "ls-remote", "ls-tree", "merge", "merge-base", "mv", "name-rev", "notes", "pull", "range-diff", "reset", "restore", "rev-list", "rev-parse",
@@ -414,7 +415,7 @@ const commandAt = (words: readonly string[]): { at: number; aliased: string | nu
 	return { at, aliased };
 };
 
-type GitCall = { subcommand: string | null; rest: readonly string[]; aliased: string | null; prefixed: boolean; globalOptions: boolean };
+type GitCall = { subcommand: string | null; globals: readonly string[]; rest: readonly string[]; aliased: string | null; prefixed: boolean; globalOptions: boolean };
 
 const gitCallOf = (segment: string): GitCall | null => {
 	const words = wordsOf(segment);
@@ -428,10 +429,14 @@ const gitCallOf = (segment: string): GitCall | null => {
 		if (ALIAS.test(value)) aliased = value;
 		at += option === "-C" || option === "-c" ? 2 : 1;
 	}
-	return { subcommand: words[at] ?? null, rest: words.slice(at + 1), aliased, prefixed: command.at > 0, globalOptions: at > command.at + 1 };
+	return { subcommand: words[at] ?? null, globals: words.slice(command.at + 1, at), rest: words.slice(at + 1), aliased, prefixed: command.at > 0, globalOptions: at > command.at + 1 };
 };
 
-const mayPush = (git: GitCall): boolean => !NEVER_PUSHES.has(git.subcommand ?? "") && [git.subcommand ?? "", ...git.rest].some((word) => PUSH_COMMAND_WORD.test(word));
+const mayPush = (git: GitCall): boolean => {
+	const readOnly = NEVER_PUSHES.has(git.subcommand ?? "") && !git.rest.some((word) => RUNS_A_COMMAND.test(word));
+	const words = readOnly ? git.globals : [git.subcommand ?? "", ...git.globals, ...git.rest];
+	return words.some((word) => PUSH_COMMAND_WORD.test(word));
+};
 
 const isUnreadable = (value: unknown): value is UnreadablePush => typeof value === "object" && value !== null && "why" in value;
 
