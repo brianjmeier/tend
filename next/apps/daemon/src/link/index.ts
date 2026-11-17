@@ -98,14 +98,9 @@ const answerLine = (id: string, answer: Answer): Uint8Array => encoded(answer.ki
 
 const whyThrown = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-const stated = (by: Hand): Hand | null => (by.kind === "person" || by.kind === "tendy" ? by : null)
-
-const IN_TENDS_HAND = "a call over a link is never in Tend's hand: Tend acts on its own machine"
+const stated = (by: Hand): Hand | null => (by.kind === "machine" ? null : by)
 
 const handFrom = (by: Hand | null, machine: MachineId): Hand => (by === null || by.kind === "machine" ? { kind: "machine", machine } : by)
-
-const servedBy = (served: Served, by: Hand | null, procedure: string, input: Json, signal: AbortSignal, from: MachineId): Promise<Answer> =>
-  by?.kind === "tend" ? Promise.resolve({ kind: "failed", why: IN_TENDS_HAND }) : served.call(handFrom(by, from), procedure, input, signal, from)
 
 export const servingNothing = (machine: MachineId): Served => ({
   call: async (_by, procedure) => ({ kind: "failed", why: `Home serves no ${procedure} over its link to ${machine}: it serves nothing` }),
@@ -417,7 +412,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
       return
     }
     if (farCalls.known(message.id)) return
-    farCalls.start(message.id, (signal) => servedBy(served, message.by, message.procedure, message.input, signal, machine), reply)
+    farCalls.start(message.id, (signal) => served.call(handFrom(message.by, machine), message.procedure, message.input, signal, machine), reply)
   }
 
   const pull = async (id: string): Promise<void> => {
@@ -684,7 +679,6 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const calls = new Map<string, Running>()
   const done: string[] = []
   const lanes = new Set<Promise<void>>()
-  const machineHand: Hand = { kind: "machine", machine: from }
   const upward = new Map<string, Upward>()
   const unsentCancels: string[] = []
   const stoppedWhy = "the link from Home was stopped"
@@ -851,11 +845,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     }
     const stop = new AbortController()
     calls.set(message.id, { kind: "running", waiting: new Set([near]), stop })
-    if (message.by?.kind === "tend") {
-      finish(message.id, stop, { kind: "failed", why: IN_TENDS_HAND })
-      return
-    }
-    served.call(message.by === null || message.by.kind === "machine" ? machineHand : message.by, message.procedure, message.input, stop.signal, from).then(
+    served.call(handFrom(message.by, from), message.procedure, message.input, stop.signal, from).then(
       (answered) => finish(message.id, stop, answered),
       (error: unknown) => finish(message.id, stop, { kind: "failed", why: whyThrown(error) }),
     )
