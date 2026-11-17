@@ -36,7 +36,7 @@ export type SettingsOptions = {
   readonly writer: Writer
   readonly declarations: () => Declarations
   readonly above: (garden: TendyId) => readonly TendyId[]
-  readonly home: TendyId
+  readonly root: () => TendyId | null
   readonly secrets: SecretStore
   readonly homeAlone: readonly SettingId[]
   readonly gardenAlone: readonly SettingId[]
@@ -129,14 +129,23 @@ const heldIn = async (secrets: SecretStore, ids: readonly string[]): Promise<Hel
 }
 
 export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpening> => {
-  const { writer, home, secrets } = options
+  const { writer, root, secrets } = options
   const opening = await heldIn(secrets, givenIn(writer.doc().part(GIVEN_PART)))
   if (opening.kind === "refused") return opening
   const { held } = opening
 
-  const partOf = (garden: TendyId): Part => ({ key: garden === home ? HOME_PART : partKey(["settings", "gardens", garden]), at: garden })
+  const partOf = (garden: TendyId): Part => ({ key: garden === root() ? HOME_PART : partKey(["settings", "gardens", garden]), at: garden })
 
-  const scopePart = (scope: Scope): Part => partOf(scope.kind === "home" ? home : scope.garden)
+  const scopePart = (scope: Scope): Part | null => {
+    if (scope.kind === "garden") return partOf(scope.garden)
+    const at = root()
+    return at === null ? null : partOf(at)
+  }
+
+  const topOf = (): readonly TendyId[] => {
+    const at = root()
+    return at === null ? [] : [at]
+  }
 
   const reachOf = (id: SettingId, declared: Declared): Reach => {
     if (declared.control.kind === "secret" || options.homeAlone.includes(id)) return "homeAlone"
@@ -145,9 +154,9 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
   }
 
   const wayUp = (garden: TendyId, reach: Reach): readonly TendyId[] => {
-    if (reach === "homeAlone") return [home]
+    if (reach === "homeAlone") return topOf()
     if (reach === "gardenAlone") return [garden]
-    const way = [garden, ...options.above(garden), home]
+    const way = [garden, ...options.above(garden), ...topOf()]
     return way.filter((one, index) => way.indexOf(one) === index)
   }
 
@@ -177,12 +186,18 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const part = (key: PartKey): Json | null => doc.part(key)
     const setting = { id, path: [], label: declared.label, control: declared.control }
     if (declared.control.kind === "secret") {
-      const from: From = given().includes(id) ? { kind: "chosen", at: home } : { kind: "default" }
+      const from: From = given().includes(id) ? { kind: "chosen", at: garden } : { kind: "default" }
       return { setting: { ...setting, value: null }, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null }
     }
     const read = seen(part, garden, id, declared)
     const above = walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared).from
     return { setting: { ...setting, value: read.value }, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default }
+  }
+
+  const listedIn = (garden: TendyId, id: SettingId, declared: Declared): boolean => {
+    if (reachOf(id, declared) !== "homeAlone") return true
+    if (garden !== root()) return false
+    return declared.control.kind === "secret" || options.hosts(garden)
   }
 
   const committed = async (failing: string, change: (doc: Doc) => Change): Promise<Answer | null> => {
@@ -212,8 +227,9 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     if (declared === undefined) return refused("invalid", `nothing declares the setting ${id}`)
     if (declared.control.kind === "secret") return refused("invalid", `${id} is a secret: keep it through keepSecret, never as a setting's value`)
     const part = scopePart(at)
+    if (part === null) return refused("unreachable", `${id} is chosen in Home's settings, on the machine Home runs on, and this daemon has not yet heard from Home which Tendy is Home's`)
     if (!options.hosts(part.at)) return refused("unreachable", `${id} is chosen for ${part.at} on the machine that hosts it, and this daemon does not`)
-    if (reachOf(id, declared) === "homeAlone" && part.at !== home) return refused("invalid", `${id} is chosen once, in Home's settings, for every garden`)
+    if (reachOf(id, declared) === "homeAlone" && part.at !== root()) return refused("invalid", `${id} is chosen once, in Home's settings, for every garden`)
     let answer: Answer = done("written", id)
     const failed = await committed(`${id} was not written`, (doc) => {
       const choices = choicesIn(doc.part(part.key))
@@ -254,7 +270,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       const values = [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) !== "homeAlone")
       return gardens.map((garden) => ({ garden, values: values.map(([id, declared]) => ({ id, ...seen((key) => doc.part(key), garden, id, declared) })) }))
     },
-    listed: (garden) => [...declarationsNow()].filter(([id, declared]) => garden === home || reachOf(id, declared) !== "homeAlone").map(([id, declared]) => listedOne(garden, id, declared)),
+    listed: (garden) => [...declarationsNow()].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared)),
     write: writeOne,
     keepSecret: async (id, value) => {
       const declared = declarationsNow().get(id)
@@ -268,7 +284,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       return failed ?? done(value === null ? "cleared" : "kept", id)
     },
     forget: async (garden) => {
-      if (garden === home) return
+      if (garden === root()) return
       const part = partOf(garden)
       await writer.commit(() => new Map([[part.key, null]]))
       options.touched()

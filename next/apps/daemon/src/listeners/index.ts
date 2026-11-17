@@ -20,7 +20,7 @@ export type Hands = {
 
 export type ListenersOptions = {
   readonly world: World
-  readonly home: TendyId
+  readonly root: () => TendyId | null
   readonly registry: () => Registry
   readonly lookup: Pick<TendyLookup, "now" | "watch">
   readonly hosts: (tendy: TendyId) => boolean
@@ -142,7 +142,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, home, registry, lookup, hosts, hands, writer, report, tell, touched, held, isolate } = options
+  const { world, root, registry, lookup, hosts, hands, writer, report, tell, touched, held, isolate } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -151,6 +151,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const running = new Set<string>()
   const failing = new Set<string>()
   const values = new Map<string, Held>()
+  const unheard = new Set<string>()
   let stopped = false
 
   const failed = (unit: Listening, what: string, error: unknown): void => {
@@ -262,7 +263,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
   }
 
   const read = async (unit: Publishing, last: number): Promise<void> => {
-    const reading = withTend(hands.tool(home, unit.tool, { kind: "caller" }), (tend) => unit.published.read(tend)).then(
+    const garden = root()
+    if (garden === null) {
+      unheard.add(unit.key)
+      return
+    }
+    const reading = withTend(hands.tool(garden, unit.tool, { kind: "caller" }), (tend) => unit.published.read(tend)).then(
       (value): Read => ({ kind: "read", value }),
       (error: unknown): Read => ({ kind: "failed", error }),
     )
@@ -282,8 +288,22 @@ export const listeners = (options: ListenersOptions): Listeners => {
     failing.delete(key)
   }
 
+  const readHeard = (): void => {
+    if (root() === null) return
+    const keys = [...unheard]
+    unheard.clear()
+    const now = clock.now()
+    keys.flatMap((key) => {
+      const unit = units.get(key)
+      return unit?.kind === "publish" ? [unit] : []
+    }).forEach((unit) => {
+      void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
+    })
+  }
+
   const follow = (): void => {
     if (stopped) return
+    readHeard()
     const code = registry()
     const entries = lookup.now().entries.filter((entry) => hosts(entry.id))
     const next = [...wearingUnits(code, entries), ...writtenUnits(writer.doc(), entries, isolate)]

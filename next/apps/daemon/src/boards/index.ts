@@ -36,7 +36,7 @@ export type Place =
 export type BoardsOptions = {
   readonly writer: Writer
   readonly world: Pick<World, "clock" | "ids">
-  readonly home: TendyId
+  readonly root: () => TendyId | null
   readonly place: (tendy: TendyId) => Place
   readonly catalogue: () => SourceCatalogue
   readonly touched: () => void
@@ -82,11 +82,12 @@ const NO_BOARD = "a board is Home's or a Tendy's."
 
 const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-export const boards = ({ writer, world, home, place, catalogue, touched }: BoardsOptions): Boards => {
+export const boards = ({ writer, world, root, place, catalogue, touched }: BoardsOptions): Boards => {
   const targetOf = (board: Subject): Target => {
     if (board.kind === "settings") return { kind: "refused", why: `The settings page has no board to change: ${NO_BOARD}` }
     if (board.kind === "archive") return { kind: "refused", why: `The archive has no board to change: ${NO_BOARD}` }
-    const tendy = board.kind === "home" ? home : board.tendy
+    const tendy = board.kind === "home" ? root() : board.tendy
+    if (tendy === null) return { kind: "refused", why: `Home's board is the root's, and this daemon has not yet heard from Home which Tendy is Home's: ask again once the link to Home has listed it.` }
     const placed = place(tendy)
     if (placed.kind === "here") return { kind: "target", tendy, name: placed.name, starter: placed.starter }
     if (placed.kind === "ended") return { kind: "refused", why: `${placed.name} has ended, so its board is not changed: restore ${placed.name} first.` }

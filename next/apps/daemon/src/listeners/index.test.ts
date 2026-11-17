@@ -117,11 +117,11 @@ const tallied = (): Tally => ({
 
 type Told = { readonly tendy: TendyId; readonly words: string }
 
-type Setup = { readonly safety: (garden: TendyId) => Safety }
+type Setup = { readonly safety: (garden: TendyId) => Safety; readonly root: () => TendyId | null }
 
-const YOLO: Setup = { safety: () => "yolo" }
+const YOLO: Setup = { safety: () => "yolo", root: () => HOME }
 
-const REVIEWING: Setup = { safety: () => "reviewing" }
+const REVIEWING: Setup = { safety: () => "reviewing", root: () => HOME }
 
 type Daemon = {
   readonly fake: FakeWorld
@@ -196,7 +196,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   })
   const schedule = listeners({
     world: fake.world,
-    home: HOME,
+    root: setup.root,
     registry: () => code,
     lookup: fakeLookup(roster),
     hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
@@ -534,6 +534,20 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await settle()
     expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 6 }, started + 2])
     expect(d.schedule.published()[0]?.at).toBe(new Date(FAKE_START + 2 * MINUTE).toISOString())
+    await d.stop()
+  })
+
+  test("on a daemon that has not heard of the root, a published value is not read, and it is read once the root is heard", async () => {
+    const t = tallied()
+    const heard: { root: TendyId | null } = { root: null }
+    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([stocker]), tallyCode(t), { ...YOLO, root: () => heard.root })
+    t.read = async () => ({ n: 3 })
+    await stepped(d, MINUTE)
+    const unheard = valueOf(d, "tally.count")
+    heard.root = HOME
+    d.schedule.changed()
+    await settle()
+    expect([unheard, valueOf(d, "tally.count"), d.reports]).toEqual([null, { n: 3 }, []])
     await d.stop()
   })
 
@@ -920,7 +934,7 @@ describe("a tool's listener is each picking Tendy's own, judged and told as that
         },
       },
     ])
-    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker, ringer]), twoPickers(t, [guard]), { safety: (garden) => (garden === FERN ? "yolo" : "reviewing") })
+    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker, ringer]), twoPickers(t, [guard]), { safety: (garden) => (garden === FERN ? "yolo" : "reviewing"), root: () => HOME })
     await stepped(d, MINUTE)
     expect([...outcomes].sort()).toEqual([`${FERN} done`, `${STOCKER} guard refused tally.count: no counting on a schedule`].sort())
     expect(heard).toEqual([{ tendy: { kind: "tendy", tendy: STOCKER }, madeBy: { kind: "listener", listener: "look" as never } }])

@@ -38,7 +38,7 @@ const PLACES = (): Map<TendyId, Place> =>
     [REED, { kind: "ended", name: "reed" }],
   ])
 
-const opened = async (fake: FakeWorld, places: Map<TendyId, Place>): Promise<Bench> => {
+const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, root: { readonly heard: TendyId | null } = { heard: HOME }): Promise<Bench> => {
   const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "boards test", [])
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   let touched = 0
@@ -51,7 +51,7 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>): Promise<Ben
     boards: boards({
       writer: answer.writer,
       world: fake.world,
-      home: HOME,
+      root: () => root.heard,
       place: (tendy) => places.get(tendy) ?? { kind: "unknown" },
       catalogue: () => bench.catalogue,
       touched: () => {
@@ -113,6 +113,18 @@ describe("a kept board", () => {
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([first, second])
     expect(await on.boards.lock({ kind: "tendy", tendy: HOME })).toEqual({ kind: "changed" })
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running", "pantry"])
+  })
+
+  test("Home's subject is the root's board, read at use: with no root heard it is refused in words and nothing is written, and once heard it is the root's", async () => {
+    const root: { heard: TendyId | null } = { heard: null }
+    const on = await opened(fakeWorld(FAKE_START), PLACES(), root)
+    const before = on.writer.doc().revision
+    const unheard = await on.boards.lock(HOME_BOARD)
+    const revision = on.writer.doc().revision
+    root.heard = HOME
+    const first = await proposalOf(on, HOME_BOARD, running, PERSON)
+    expect([unheard, revision]).toEqual([{ kind: "refused", reasons: ["Home's board is the root's, and this daemon has not yet heard from Home which Tendy is Home's: ask again once the link to Home has listed it."] }, before])
+    expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([first])
   })
 
   test("lock applies every waiting proposal to the template and leaves none", async () => {

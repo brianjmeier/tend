@@ -104,7 +104,7 @@ const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => 
     writer,
     declarations,
     above: (garden) => ABOVE.get(garden) ?? [HOME],
-    home: HOME,
+    root: () => HOME,
     secrets,
     homeAlone: [DEFAULTS],
     gardenAlone: [SAFETY],
@@ -149,7 +149,7 @@ describe("declarations", () => {
     const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] } }
     const taken = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]), [own])
     expect(taken.kind).toBe("declared")
-    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], home: HOME, secrets: fakeSecretStore(), homeAlone: [], gardenAlone: [], ...ALL_HERE })
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), homeAlone: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
     const gate = defineTool({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }], secrets: [], publishes: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
@@ -318,7 +318,7 @@ describe("secrets", () => {
     await settings.keepSecret(TOKEN, "s3cret-text")
     await writer.close()
     const unreadable: SecretStore = { read: async () => { throw new Error("the keychain is locked") }, keep: async () => {}, remove: async () => {} }
-    const opening = await settingsOn({ writer: await writerOn(fake), declarations: fixture, above: () => [], home: HOME, secrets: unreadable, homeAlone: [], gardenAlone: [], ...ALL_HERE })
+    const opening = await settingsOn({ writer: await writerOn(fake), declarations: fixture, above: () => [], root: () => HOME, secrets: unreadable, homeAlone: [], gardenAlone: [], ...ALL_HERE })
     expect(opening).toEqual({ kind: "refused", why: "the secret hours.token could not be read: the keychain is locked" })
   })
 })
@@ -432,7 +432,7 @@ describe("a garden hosted on another machine", () => {
       writer,
       declarations: fixture,
       above: (at) => UP.get(at) ?? [],
-      home: HOME,
+      root: () => HOME,
       secrets,
       homeAlone: [DEFAULTS],
       gardenAlone: [SAFETY],
@@ -498,5 +498,49 @@ describe("a garden hosted on another machine", () => {
     ])
     expect(JSON.stringify(listed)).not.toContain("s3cret-text")
     expect(JSON.stringify(listed)).not.toContain("pr-board")
+  })
+})
+
+describe("on a daemon that hosts no root", () => {
+  const ROOT = TendyId.spelled("t-root-at-home")
+  const MINE = TendyId.spelled("t-mine")
+
+  const rootlessBench = async (heard: TendyId | null, listed: ReadonlyMap<TendyId, readonly GardenValue[]>) => {
+    const writer = await writerOn(fakeWorld(FAKE_START))
+    const secrets = fakeSecretStore()
+    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, homeAlone: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {} })
+    return { writer, settings }
+  }
+
+  const fromRoot: ReadonlyMap<TendyId, readonly GardenValue[]> = new Map([[ROOT, [{ id: ZONE, value: "home-zone", from: { kind: "chosen", at: ROOT } }, { id: MODEL, value: "small", from: { kind: "default" } }]]])
+
+  test("the chain of a garden here ends at the root, read from Home's listing; with no root known it ends where its gardens end", async () => {
+    const heard = await rootlessBench(ROOT, fromRoot)
+    const unheard = await rootlessBench(null, fromRoot)
+    expect([heard.settings.read(MINE, ZONE), unheard.settings.read(MINE, ZONE)]).toEqual([{ chosen: "home-zone", default: "utc" }, { chosen: null, default: "utc" }])
+    expect(listing(heard.settings, MINE, ZONE)).toMatchObject({ chosen: false, from: { kind: "chosen", at: ROOT }, setting: { value: "home-zone" } })
+  })
+
+  test("the root's settings are listed as Home lists them, with this machine's secrets, given or not, and nothing declared for Home alone; no secret's value", async () => {
+    const { settings } = await rootlessBench(ROOT, fromRoot)
+    await settings.keepSecret(TOKEN, "s3cret-text")
+    const listed = settings.listed(ROOT)
+    expect(listed.map((one) => [one.setting.id, one.setting.value, one.from])).toEqual([
+      [ZONE, "home-zone", { kind: "chosen", at: ROOT }],
+      [LIMITS, { daily: 8, weekly: 40 }, { kind: "default" }],
+      [TOKEN, null, { kind: "chosen", at: ROOT }],
+      [MODEL, "small", { kind: "default" }],
+      [SAFETY, "reviewing", { kind: "default" }],
+    ])
+    expect(JSON.stringify(listed)).not.toContain("s3cret-text")
+  })
+
+  test("a choice for all of Home is not written here, root known or not, and nothing is written", async () => {
+    const heard = await rootlessBench(ROOT, fromRoot)
+    const unheard = await rootlessBench(null, fromRoot)
+    const before = [heard.writer.doc().revision, unheard.writer.doc().revision]
+    const answers = [await heard.settings.write(HOME_SCOPE, MODEL, [], "big"), await unheard.settings.write(HOME_SCOPE, MODEL, [], "big")]
+    expect(answers.map(kindOf)).toEqual(["refused unreachable", "refused unreachable"])
+    expect([heard.writer.doc().revision, unheard.writer.doc().revision]).toEqual(before)
   })
 })

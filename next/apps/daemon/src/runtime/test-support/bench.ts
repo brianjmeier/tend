@@ -176,6 +176,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const tending = await openTendies({
     world,
     machine,
+    hostsRoot: true,
     writer,
     registry: () => registry,
     program: program.name,
@@ -192,6 +193,8 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   })
   if (tending.kind === "refused") throw new Error(tending.why)
   const roster = tending.tendies
+  const home = roster.root()
+  if (home === null) throw new Error("the bench's roster holds no root")
   const following = roster.follow(life.signal)
   const lookup = rosterLookup(roster.roster, roster.ended, changes, report)
   const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, asked: (by, letter) => letters.deliver(by, letter), under: `${UNDER}/mail`, machine, life: life.signal, report })
@@ -205,7 +208,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const asks = askOpening.asks
   asking = asks
   const starter = (tendy: TendyId) => starterOf(registry.role(getTendy(roster.roster(), tendy)?.role ?? GARDENER_ROLE.id))
-  const layouts = boards({ writer, world, home: roster.home, place: (tendy) => roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: changes.touch })
+  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: changes.touch })
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const calls = runtime({
@@ -239,7 +242,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   })
   const looking = listeners({
     world,
-    home: roster.home,
+    root: roster.root,
     registry: () => registry,
     lookup,
     hosts: () => true,
@@ -300,9 +303,9 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     return looksIn(from, target)
   }
   return {
-    home: roster.home,
+    home,
     wear: async (role) => {
-      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: roster.home, brief: "", machine }, PERSON, null), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: home, brief: "", machine }, PERSON, null), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },
@@ -320,7 +323,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     published: (name): Json | null => looking.published().find((one) => one.name === name)?.value ?? null,
     teach: taught.teach,
     asks: () => asks.open(),
-    press: (call, input) => calls.press(roster.home, call, input, null),
+    press: (call, input) => calls.press(home, call, input, null),
     board: (tendy) => shownBoard(writer.doc(), tendy, starter(tendy)),
     proposedName: (tendy) => roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
     comment: (letter, key) => commenting.deliver(PERSON, letter, key),
