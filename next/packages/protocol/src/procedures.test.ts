@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
 import { TendyId } from "./ids"
-import { PROCEDURES, startedBy, type Address, type InputOf, type ProcedureName } from "./procedures"
+import { PROCEDURES, startedBy, type Address, type InputOf, type KeptName, type ProcedureName } from "./procedures"
 import type { Subject } from "./view"
 
 const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind === "decoded"
@@ -257,6 +257,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Address>> = {
   "gate.judge": CALLER,
   "tools.published": DAEMON,
   "daemon.report": DAEMON,
+  "mail.deliver": tendy("t-quiet-heron"),
 }
 
 describe("what each procedure addresses", () => {
@@ -275,5 +276,44 @@ describe("what each procedure addresses", () => {
     const subjects: readonly Subject[] = [{ kind: "tendy", tendy: TendyId.spelled("t-moss") }, { kind: "home" }, { kind: "settings" }, { kind: "archive" }]
     expect(subjects.map((board) => addressOf("boards.press", { board, action: "x" as never, input: null }))).toEqual([tendy("t-moss"), DAEMON, DAEMON, DAEMON])
     expect(subjects.map((board) => addressOf("boards.lock", { board }))).toEqual([tendy("t-moss"), DAEMON, DAEMON, DAEMON])
+  })
+})
+
+describe("mail is a procedure of the table", () => {
+  const deliver = PROCEDURES["mail.deliver"]
+  const letter = { to: "t-moss", sender: "quiet fern (t-fern)", body: "The shelf is ready.", key: "k-1" }
+
+  test("a letter names its recipient by id, the sender's words for itself, the body and a key, and it addresses the recipient", () => {
+    const read = decodeWith(deliver.input, letter)
+    expect(read).toEqual({ kind: "decoded", value: letter as never })
+    expect(read.kind === "decoded" && addressOf("mail.deliver", read.value)).toEqual(tendy("t-moss"))
+  })
+
+  test("a letter without a key, or one that states a hand, is refused: the key is always there and the hand is the call's own", () => {
+    const { key: _key, ...keyless } = letter
+    expect([decodeWith(deliver.input, keyless).kind, decodeWith(deliver.input, { ...letter, key: null }).kind, decodeWith(deliver.input, { ...letter, from: { kind: "tend" } }).kind]).toEqual(["refused", "refused", "refused"])
+  })
+
+  test("its answer is an answer: done, queued or refused", () => {
+    const answers = [{ kind: "done", done: { mailed: "t-moss" } }, { kind: "queued", condition: { waitsFor: "t-moss to have a run on devbox", on: { kind: "tendy" } } }, { kind: "refused", refusal: { kind: { kind: "gone" }, why: "t-moss has ended" } }]
+    expect(answers.map((one) => decodeWith(deliver.answer, one).kind)).toEqual(["decoded", "decoded", "decoded"])
+  })
+})
+
+describe("what a link that gives no answer means", () => {
+  const names = Object.keys(PROCEDURES) as ProcedureName[]
+  const KEPT: readonly KeptName[] = ["mail.deliver"]
+
+  test("every entry says refused or kept, and only mail.deliver is kept: an entry kept may be delivered twice, since a call that timed out may have landed, so it is turned on only once it is safe twice, as mail.deliver is by its key", () => {
+    const said = names.map((name) => [name, PROCEDURES[name].silent.kind] as const)
+    expect(said.filter(([, kind]) => kind !== "refused" && kind !== "kept")).toEqual([])
+    expect(said.filter(([, kind]) => kind === "kept").map(([name]) => name)).toEqual([...KEPT])
+  })
+
+  test("a letter kept for a silent link is answered queued meanwhile, in words naming the machine whose link it waits for and its recipient", () => {
+    const silent = PROCEDURES["mail.deliver"].silent
+    const meanwhile = silent.meanwhile({ to: TendyId.spelled("t-moss"), sender: "Tend", body: "hi", key: "k-1" }, "devbox")
+    expect(meanwhile).toEqual({ kind: "queued", condition: { waitsFor: "the link to devbox to carry it to t-moss", on: { kind: "delivery" } } })
+    expect(decodeWith(PROCEDURES["mail.deliver"].answer, meanwhile).kind).toBe("decoded")
   })
 })

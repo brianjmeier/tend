@@ -178,9 +178,20 @@ export type Address =
   | { readonly kind: "caller" }
   | { readonly kind: "kept"; readonly what: Kept; readonly id: string }
 
-export type Procedure<I, A> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Address }
+export type Silent<I, A> = { readonly kind: "refused" } | { readonly kind: "kept"; readonly meanwhile: (input: I, machine: string) => A }
 
-const procedure = <I, A>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Address): Procedure<I, A> => ({ input, answer, addresses })
+export type Procedure<I, A, S extends Silent<I, A>> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Address; readonly silent: S }
+
+const procedure = <I, A, S extends Silent<I, A>>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Address, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent })
+
+const unkept = { kind: "refused" } as const
+
+const keptWith = <I, A>(meanwhile: (input: I, machine: string) => A) => ({ kind: "kept", meanwhile }) as const
+
+export type Mailing = { readonly to: TendyId; readonly sender: string; readonly body: string; readonly key: string }
+export const mailing = struct<Mailing>({ to: TendyId, sender: text, body: text, key: text })
+
+const mailQueued = (input: Mailing, machine: string): Answer => ({ kind: "queued", condition: { waitsFor: `the link to ${machine} to carry it to ${input.to}`, on: { kind: "delivery" } } })
 
 const daemon = (): Address => ({ kind: "daemon" })
 
@@ -197,76 +208,79 @@ const keptBy =
   (input: I): Address => ({ kind: "kept", what, id: id(input) })
 
 export const PROCEDURES = {
-  "settings.list": procedure(noInput, list(listedSetting), daemon),
-  "settings.write": procedure(settingChoice, answer, itsTendy),
-  "settings.secret": procedure(secretGiving, answer, daemon),
-  "machines.links": procedure(noInput, list(machineLink), daemon),
-  "machines.press": procedure(machinePress, answer, itsMachine),
-  "memory.configure": procedure(memoryFloor, doneCodec, itsMachine),
-  "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard),
-  "boards.filter": procedure(boardOf, nullable(filter), itsBoard),
-  "boards.drawn": procedure(boardOf, dict(RegionId, view), itsBoard),
-  "boards.presence": procedure(boardOf, list(hand), itsBoard),
-  "boards.look": procedure(boardOf, doneCodec, itsBoard),
-  "boards.captureListen": procedure(boardOf, nullable(captureAsk), itsBoard),
-  "boards.captureAnswer": procedure(capture, doneCodec, keptBy("capture", (input: Capture) => input.ask)),
-  "boards.page": procedure(pageAsked, pageRead, itsTendy),
-  "boards.press": procedure(boardPress, answer, itsBoard),
-  "boards.propose": procedure(proposing, proposed, itsBoard),
-  "boards.drop": procedure(dropping, boardChanged, itsBoard),
-  "boards.discard": procedure(boardOf, boardChanged, itsBoard),
-  "boards.lock": procedure(boardOf, boardChanged, itsBoard),
-  "templates.list": procedure(noInput, list(template), daemon),
-  "templates.write": procedure(templateWriting, answer, daemon),
-  "roles.list": procedure(noInput, list(roleInfo), daemon),
-  "roles.words": procedure(roleOf, roleWords, daemon),
-  "tendies.list": procedure(noInput, list(tendyLine), daemon),
-  "tendies.archived": procedure(noInput, list(archivedLine), daemon),
-  "tendies.restore": procedure(tendyOf, answer, itsTendy),
-  "tendies.forget": procedure(tendyOf, answer, itsTendy),
-  "tendies.start": procedure(tendyStart, answer, itsMachine),
-  "tendies.end": procedure(tendyEnding, answer, itsTendy),
-  "tendies.say": procedure(saying, answer, itsTendy),
-  "tendies.transcript": procedure(transcriptAt, transcriptPage, itsTendy),
-  "tendies.takeRole": procedure(roleTaking, answer, itsTendy),
-  "tendies.rename": procedure(renaming, answer, itsTendy),
-  "tendies.keepName": procedure(tendyOf, answer, itsTendy),
-  "tendies.dropName": procedure(tendyOf, answer, itsTendy),
-  "tendies.adopt": procedure(adopting, answer, itsTendy),
-  "tendies.startOver": procedure(tendyOf, answer, itsTendy),
-  "tendies.pin": procedure(pinning, answer, itsTendy),
-  "tendies.unpin": procedure(tendyOf, answer, itsTendy),
-  "tendies.stop": procedure(tendyOf, stopping, itsTendy),
-  "tendies.resume": procedure(tendyOf, answer, itsTendy),
-  "tendies.state": procedure(tendyOf, workState, itsTendy),
-  "tendies.told": procedure(tendyOf, telling, itsTendy),
-  "tendies.landed": procedure(tendyOf, landing, itsTendy),
-  "tendies.hosting": procedure(tendyOf, tendyHosting, itsTendy),
-  "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy),
-  "tendies.holdings": procedure(tendyOf, holdings, itsTendy),
-  "tendies.settings": procedure(tendyOf, list(listedSetting), itsTendy),
-  "tendies.storage": procedure(noInput, list(storageLine), daemon),
-  "reports.kept": procedure(noInput, list(machineReports), daemon),
-  "asks.list": procedure(noInput, list(ask), daemon),
-  "asks.answer": procedure(answering, answered, keptBy("ask", (input: Answering) => input.ask)),
-  "asks.undo": procedure(undoOf, doneCodec, keptBy("ask", (input: UndoOf) => input.ask)),
-  "refusals.list": procedure(noInput, list(refusalRecord), daemon),
-  "refusals.dismiss": procedure(checkOf, doneCodec, keptBy("check", (input: CheckOf) => input.check)),
-  "files.write": procedure(fileWrite, doneCodec, itsTendy),
-  "runs.list": procedure(noInput, list(runLine), daemon),
-  "runs.cancel": procedure(runOf, doneCodec, keptBy("run", (input: RunOf) => input.run)),
-  "workflows.run": procedure(workflowRun, answer, daemon),
-  "workflows.view": procedure(runOf, workflowShape, keptBy("run", (input: RunOf) => input.run)),
-  "comments.send": procedure(sending, doneCodec, (input: Sending): Address => ({ kind: "tendy", tendy: input.letter.to })),
-  "comments.reply": procedure(replyOn, doneCodec, keptBy("thread", (input: ReplyOn) => input.thread)),
-  "comments.resolve": procedure(resolving, doneCodec, keptBy("thread", (input: Resolving) => input.thread)),
-  "tools.call": procedure(toolCall, answer, caller),
-  "gate.judge": procedure(programCall, gateAnswer, caller),
-  "tools.published": procedure(noInput, list(published), daemon),
-  "daemon.report": procedure(noInput, daemonReport, daemon),
+  "settings.list": procedure(noInput, list(listedSetting), daemon, unkept),
+  "settings.write": procedure(settingChoice, answer, itsTendy, unkept),
+  "settings.secret": procedure(secretGiving, answer, daemon, unkept),
+  "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
+  "machines.press": procedure(machinePress, answer, itsMachine, unkept),
+  "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
+  "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),
+  "boards.filter": procedure(boardOf, nullable(filter), itsBoard, unkept),
+  "boards.drawn": procedure(boardOf, dict(RegionId, view), itsBoard, unkept),
+  "boards.presence": procedure(boardOf, list(hand), itsBoard, unkept),
+  "boards.look": procedure(boardOf, doneCodec, itsBoard, unkept),
+  "boards.captureListen": procedure(boardOf, nullable(captureAsk), itsBoard, unkept),
+  "boards.captureAnswer": procedure(capture, doneCodec, keptBy("capture", (input: Capture) => input.ask), unkept),
+  "boards.page": procedure(pageAsked, pageRead, itsTendy, unkept),
+  "boards.press": procedure(boardPress, answer, itsBoard, unkept),
+  "boards.propose": procedure(proposing, proposed, itsBoard, unkept),
+  "boards.drop": procedure(dropping, boardChanged, itsBoard, unkept),
+  "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
+  "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),
+  "templates.list": procedure(noInput, list(template), daemon, unkept),
+  "templates.write": procedure(templateWriting, answer, daemon, unkept),
+  "roles.list": procedure(noInput, list(roleInfo), daemon, unkept),
+  "roles.words": procedure(roleOf, roleWords, daemon, unkept),
+  "tendies.list": procedure(noInput, list(tendyLine), daemon, unkept),
+  "tendies.archived": procedure(noInput, list(archivedLine), daemon, unkept),
+  "tendies.restore": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.forget": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.start": procedure(tendyStart, answer, itsMachine, unkept),
+  "tendies.end": procedure(tendyEnding, answer, itsTendy, unkept),
+  "tendies.say": procedure(saying, answer, itsTendy, unkept),
+  "tendies.transcript": procedure(transcriptAt, transcriptPage, itsTendy, unkept),
+  "tendies.takeRole": procedure(roleTaking, answer, itsTendy, unkept),
+  "tendies.rename": procedure(renaming, answer, itsTendy, unkept),
+  "tendies.keepName": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.dropName": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.adopt": procedure(adopting, answer, itsTendy, unkept),
+  "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.pin": procedure(pinning, answer, itsTendy, unkept),
+  "tendies.unpin": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.stop": procedure(tendyOf, stopping, itsTendy, unkept),
+  "tendies.resume": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.state": procedure(tendyOf, workState, itsTendy, unkept),
+  "tendies.told": procedure(tendyOf, telling, itsTendy, unkept),
+  "tendies.landed": procedure(tendyOf, landing, itsTendy, unkept),
+  "tendies.hosting": procedure(tendyOf, tendyHosting, itsTendy, unkept),
+  "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy, unkept),
+  "tendies.holdings": procedure(tendyOf, holdings, itsTendy, unkept),
+  "tendies.settings": procedure(tendyOf, list(listedSetting), itsTendy, unkept),
+  "tendies.storage": procedure(noInput, list(storageLine), daemon, unkept),
+  "reports.kept": procedure(noInput, list(machineReports), daemon, unkept),
+  "asks.list": procedure(noInput, list(ask), daemon, unkept),
+  "asks.answer": procedure(answering, answered, keptBy("ask", (input: Answering) => input.ask), unkept),
+  "asks.undo": procedure(undoOf, doneCodec, keptBy("ask", (input: UndoOf) => input.ask), unkept),
+  "refusals.list": procedure(noInput, list(refusalRecord), daemon, unkept),
+  "refusals.dismiss": procedure(checkOf, doneCodec, keptBy("check", (input: CheckOf) => input.check), unkept),
+  "files.write": procedure(fileWrite, doneCodec, itsTendy, unkept),
+  "runs.list": procedure(noInput, list(runLine), daemon, unkept),
+  "runs.cancel": procedure(runOf, doneCodec, keptBy("run", (input: RunOf) => input.run), unkept),
+  "workflows.run": procedure(workflowRun, answer, daemon, unkept),
+  "workflows.view": procedure(runOf, workflowShape, keptBy("run", (input: RunOf) => input.run), unkept),
+  "comments.send": procedure(sending, doneCodec, (input: Sending): Address => ({ kind: "tendy", tendy: input.letter.to }), unkept),
+  "comments.reply": procedure(replyOn, doneCodec, keptBy("thread", (input: ReplyOn) => input.thread), unkept),
+  "comments.resolve": procedure(resolving, doneCodec, keptBy("thread", (input: Resolving) => input.thread), unkept),
+  "tools.call": procedure(toolCall, answer, caller, unkept),
+  "gate.judge": procedure(programCall, gateAnswer, caller, unkept),
+  "tools.published": procedure(noInput, list(published), daemon, unkept),
+  "daemon.report": procedure(noInput, daemonReport, daemon, unkept),
+  "mail.deliver": procedure(mailing, answer, (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }), keptWith(mailQueued)),
 } as const
 
 export type ProcedureName = keyof typeof PROCEDURES
+
+export type KeptName = { readonly [N in ProcedureName]: (typeof PROCEDURES)[N]["silent"] extends { readonly kind: "kept" } ? N : never }[ProcedureName]
 
 export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Decoder<infer I> } ? I : never
 

@@ -308,5 +308,11 @@
     "cwd": "/Users/person/work/t-juniper"
   },
   "tools.published": {},
-  "daemon.report": {}
+  "daemon.report": {},
+  "mail.deliver": {
+    "to": "t-quiet-heron",
+    "sender": "juniper (t-juniper)",
+    "body": "The shelf is ready.",
+    "key": "k-7"
+  }
 }
