@@ -1359,6 +1359,7 @@ describe("the composed daemon and the machines Home links", () => {
     const named = await rpc(untold, "settings.write", untold.app, { tendy: home, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
     const empty = await rpc(untold, "settings.write", untold.app, { tendy: home, id: "machines.linked", path: [], value: {} })
     const links = await rpc(untold, "machines.links", untold.app, {})
+    const { data } = await firstData(untold)
     await untold.stop()
     const told = await daemonOf(await composedAs({ kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }, under, []), under)
     await rpc(told, "settings.write", told.app, { tendy: home, id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
@@ -1367,6 +1368,7 @@ describe("the composed daemon and the machines Home links", () => {
     const again = await daemonOf(await composedAs(UNTOLD, under, untoldReports), under)
     await again.stop()
     expect([kindOfBody(named.body), whyOfBody(named.body), kindOfBody(empty.body), links.body]).toEqual(["refused invalid", "machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none", "done", []])
+    expect(data.machines).toEqual([{ kind: "here", machine: "local" }])
     expect(untoldReports).toEqual(["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"])
   })
 
@@ -1376,6 +1378,7 @@ describe("the composed daemon and the machines Home links", () => {
     const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under)
     const roster = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
     const links = await rpc(daemon, "machines.links", daemon.app, {})
+    const { data } = await firstData(daemon)
     const press = await rpc(daemon, "machines.press", daemon.app, { machine: "devbox", verb: "reconnect" })
     const life = new AbortController()
     const near = link(DEVBOX, socketPipe(`${under}/link.sock`), credential, realWorld(), () => {}, life.signal)
@@ -1384,6 +1387,7 @@ describe("the composed daemon and the machines Home links", () => {
     life.abort()
     await daemon.stop()
     expect([roster, links.body, whyOfBody(press.body)]).toEqual([[], [], "devbox is not pressed here: links run from Home, and this daemon is devbox's"])
+    expect(data.machines).toEqual([{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null }])
     expect(collected.kind === "fault" ? collected.fault.reason : collected).toStartWith("this machine serves no mail.collect over its link")
     expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("tendies.start is the app's to call, with its own credential")
   })
@@ -1664,6 +1668,27 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     await listedOn(pair.far(), near)
     return { home, near, far }
   }
+
+  test("the data on each socket names its own machine first and then the other with the link's state: connected, not connected since a time once cut, and connected again once mended", async () => {
+    const pair = await linkedPair("yolo")
+    const machinesOn = async (daemon: Daemon): Promise<Data["machines"]> => (await firstData(daemon)).data.machines
+    const kindsOn = async (daemon: Daemon): Promise<readonly string[]> => (await machinesOn(daemon)).map((one) => one.kind)
+    const linked = [await machinesOn(pair.home), await machinesOn(pair.far())]
+    await pair.cut()
+    const cut = [await longer(() => machinesOn(pair.home), (seen) => seen[1]?.kind === "notConnected"), await longer(() => machinesOn(pair.far()), (seen) => seen[1]?.kind === "notConnected")]
+    pair.mend()
+    const mended = [await longer(() => kindsOn(pair.home), (seen) => seen[1] === "connected"), await longer(() => kindsOn(pair.far()), (seen) => seen[1] === "connected")]
+    await pair.stop()
+    expect(linked).toEqual([
+      [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }],
+      [{ kind: "here", machine: "devbox" }, { kind: "connected", machine: "local" }],
+    ])
+    expect(cut.map((machines) => machines.map((one) => [one.kind, one.machine, one.kind === "notConnected" && one.lastConnected !== null]))).toEqual([
+      [["here", "local", false], ["notConnected", "devbox", true]],
+      [["here", "devbox", false], ["notConnected", "local", true]],
+    ])
+    expect(mended).toEqual([["here", "connected"], ["here", "connected"]])
+  }, 60_000)
 
   test("tendies.list and the data stream on devbox, with devbox's own credential, show a Tendy at Home as living at Home, beside devbox's own", async () => {
     const pair = await linkedPair("yolo")

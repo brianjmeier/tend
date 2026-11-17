@@ -1218,7 +1218,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     roster: rosterNow,
     lines: () => alive().map(line),
     archived,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [] }),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [] }),
     follow,
     cut,
     revive,

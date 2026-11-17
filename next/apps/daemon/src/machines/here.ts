@@ -1,10 +1,11 @@
-import { closest, HOME_MACHINE, type Answer, type BuildId, type Json, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
+import { closest, HOME_MACHINE, type Answer, type BuildId, type Json, type MachineEntry, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
 import { mintLinkCredential, type Link, type LinkCredential, type Served } from "../link/index"
 import type { Report } from "../scope/task"
+import { heardOver, unheard, type Heard } from "./heard"
 import { MACHINES_LINKED, readLinked } from "./linked"
 import { linking } from "./linking"
 import type { Listings } from "./listings"
@@ -26,6 +27,7 @@ export type Machines = {
   follow(value: Json): Promise<Answer>
   start(value: Json): Promise<void>
   links(): readonly MachineLink[]
+  entries(): readonly MachineEntry[]
   reaches(): readonly MachineId[]
   press(pressed: MachinePress): Promise<Answer>
 }
@@ -39,6 +41,7 @@ export type MachinesOptions = {
   readonly upward: () => Link | null
   readonly build: BuildId
   readonly log: (entry: Entry) => void
+  readonly touched: () => void
 }
 
 const UNTOLD = "this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"
@@ -50,9 +53,11 @@ const shapeRefusal = (value: Json): string | null => {
   return read.kind === "refused" ? read.why : null
 }
 
+const ownEntry: MachineEntry = { kind: "here", machine: HOME }
+
 const told = (far: Extract<Told, { readonly kind: "told" }>, options: MachinesOptions): Machines => {
-  const { world, report, life, listings, serves, build, log } = options
-  const linked = linking({ credential: mintLinkCredential(world), serves, reach: far.reach, far: far.far, world, report, life, listings, build, log })
+  const { world, report, life, listings, serves, build, log, touched } = options
+  const linked = linking({ credential: mintLinkCredential(world), serves, reach: far.reach, far: far.far, world, report, life, listings, build, log, touched })
   return {
     link: linked.link,
     refusal: shapeRefusal,
@@ -62,6 +67,7 @@ const told = (far: Extract<Told, { readonly kind: "told" }>, options: MachinesOp
       if (followed.kind === "refused") report(AT_START, new Error(followed.refusal.why))
     },
     links: linked.links,
+    entries: () => [ownEntry, ...linked.entries()],
     reaches: () => linked.links().map((one) => one.machine as MachineId),
     press: linked.press,
   }
@@ -83,21 +89,26 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">): Machines 
     if (why !== null) report(AT_START, new Error(why))
   },
   links: () => [],
+  entries: () => [ownEntry],
   reaches: () => [],
   press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),
 })
 
-const elsewhere = (machine: MachineId, { upward, listings, life }: MachinesOptions): Machines => {
+const elsewhere = (machine: MachineId, { upward, listings, life, touched }: MachinesOptions): Machines => {
   const away = `links run from Home, and this daemon is ${machine}'s`
+  let home: Heard | null = null
   return {
     link: (to) => (to === HOME ? upward() : null),
     refusal: () => `${MACHINES_LINKED} is not written here: ${away}`,
     follow: async () => refused("invalid", `${MACHINES_LINKED} is not followed here: ${away}`),
     start: async () => {
-      const home = upward()
-      if (home !== null) listings.follow(HOME, home, life)
+      const up = upward()
+      if (up === null) return
+      home = heardOver(HOME, up, touched, life)
+      listings.follow(HOME, up, life)
     },
     links: () => [],
+    entries: () => [{ kind: "here", machine }, home === null ? unheard(HOME) : home.entry()],
     reaches: () => [HOME],
     press: async (pressed) => refused("invalid", `${pressed.machine} is not pressed here: ${away}`),
   }

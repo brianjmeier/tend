@@ -348,7 +348,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let upward: Link | null = null
   let started = false
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from) => peersServed.call(id, by, procedure, input, signal, from), frames: (from, signal) => peersServed.frames(from, signal) }
-  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log })
+  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const choices = models({ world, writer, ...modelSettings })
   const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
@@ -421,6 +421,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       threads: [...commenting.shown(), ...shownFar(farListings.threads(), (one) => one.tendy)],
       published: schedule === null ? [] : schedule.published(),
       waiting: waits.listed(),
+      machines: machines.entries(),
     }
   }
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })

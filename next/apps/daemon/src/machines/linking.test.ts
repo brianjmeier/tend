@@ -49,7 +49,7 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
 
 type Host = { readonly pipe: FakePipe; readonly scripts: string[]; opens: number; serving: boolean; held: (() => void) | null; holds: boolean }
 
-type Bench = { readonly followed: string[]; readonly kept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
+type Bench = { readonly touches: number; readonly followed: string[]; readonly kept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
 
 const bench = (): Bench => {
   const clock = manualClock(FAKE_START)
@@ -93,9 +93,11 @@ const bench = (): Bench => {
   }
   const followed: string[] = []
   const kept: (readonly string[])[] = []
+  const touched = { count: 0 }
   const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
-  const machines = linking({ credential, serves: servingNothing(devbox), reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) } })
+  const machines = linking({ credential, serves: servingNothing(devbox), reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) }, touched: () => { touched.count += 1 } })
   return {
+    get touches() { return touched.count },
     followed, kept, clock, credential, machines, life, host, reached, logged,
     get farBuild() { return said.farBuild },
     set farBuild(build: string) { said.farBuild = build },
@@ -211,6 +213,39 @@ describe("what machines.links answers for a link", () => {
     expect(one?.link.kind).toBe("down")
     expect(one?.seen).toBe(new Date(FAKE_START + 2_000).toISOString())
     life.abort()
+  })
+})
+
+describe("the machines Home links, as the app's data names them", () => {
+  const at = (ms: number): string => new Date(FAKE_START + ms).toISOString()
+
+  test("a machine never reached is not connected and was never connected", async () => {
+    const { machines, host, clock, life } = bench()
+    host("tend-devbox").serving = false
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 2_000)
+    expect(machines.entries()).toEqual([{ kind: "notConnected", machine: "devbox", lastConnected: null }])
+    life.abort()
+  })
+
+  test("a link is connected, then not connected since it was cut, then connected again, and only those changes touch the pulse", async () => {
+    const b = bench()
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 2_000)
+    const up = [b.machines.entries(), b.touches]
+    await pass(b.clock, 60_000)
+    const pinged = [b.machines.entries(), b.touches]
+    b.host("tend-devbox").pipe.refuse(devbox, { kind: "unreachable" })
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    const cut = [b.machines.entries(), b.touches]
+    b.host("tend-devbox").pipe.admit(devbox)
+    await pass(b.clock, 40_000)
+    const back = [b.machines.entries(), b.touches]
+    b.life.abort()
+    const connected = [{ kind: "connected", machine: "devbox" }]
+    const notConnected = [{ kind: "notConnected", machine: "devbox", lastConnected: at(62_000) }]
+    expect<readonly unknown[]>([up, pinged, cut, back]).toEqual([[connected, 1], [connected, 1], [notConnected, 2], [connected, 3]])
   })
 })
 

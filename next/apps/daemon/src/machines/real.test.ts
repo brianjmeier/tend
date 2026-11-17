@@ -78,6 +78,7 @@ beforeAll(async () => {
     listings: { follow: () => {}, keepOnly: async () => {} },
     build: BuildId.spelled("home-build"),
     log: (entry) => { logged.push(entry) },
+    touched: () => {},
   })
 })
 
