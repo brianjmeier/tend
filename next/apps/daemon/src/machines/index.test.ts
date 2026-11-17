@@ -87,19 +87,19 @@ describe("the links this daemon holds, one per machine", () => {
 })
 
 describe("what Home serves to the machines it links", () => {
-  test("every link serves the one named set, and a call from a machine's far side is given that machine", async () => {
+  test("every link serves the one named set, and a call from a machine's far side is given the hand it states", async () => {
     const clock = manualClock(FAKE_START)
     const pipe = fakePipe()
     const credential = mintLinkCredential({ random: seededRandom(6n) })
     const life = new AbortController()
-    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by.kind === "machine" ? by.machine : null }) }, [], async function* () {}, () => []), { clock, ids: seqIds() }, report, life.signal)
+    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by }) }, [], async function* () {}, () => []), { clock, ids: seqIds() }, report, life.signal)
     const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).link
     const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock, ids: seqIds() }, report, life.signal).link
     links.add(devbox, pipe)
     links.add(vm, pipe)
     await settle()
-    expect(await fromDevbox.request({ kind: "tend" }, "machines.who", null, null)).toEqual({ kind: "answered", value: devbox })
-    expect(await fromVm.request({ kind: "tend" }, "machines.who", { machine: devbox }, null)).toEqual({ kind: "answered", value: vm })
+    expect(await fromDevbox.request({ kind: "tend" }, "machines.who", null, null)).toEqual({ kind: "answered", value: { kind: "tend" } })
+    expect(await fromVm.request({ kind: "person" }, "machines.who", { machine: devbox }, null)).toEqual({ kind: "answered", value: { kind: "person" } })
     life.abort()
   })
 })

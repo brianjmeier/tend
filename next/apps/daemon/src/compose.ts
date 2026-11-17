@@ -650,7 +650,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
 
   const asked = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => {
     const as = callerOf(by)
-    if (as === null) return { kind: "refused", error: "invalid", why: `${name} is not asked in a machine's own hand` }
     const door = doorOf(handlers, name, as)
     if (door.kind === "open") return (await door.handler.run(input, as, unrouting.signal)) as Answered<AnswerOf<N>>
     return { kind: "refused", error: "invalid", why: door.kind === "closed" ? door.why : `${name} is not served by this daemon` }

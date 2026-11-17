@@ -1,5 +1,5 @@
 import { hand, type Hand } from "../../../../packages/protocol/src/answer"
-import { decodeWith, json, nullable, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
+import { decodeWith, json, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
 import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
 import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -49,7 +49,7 @@ export const PROOF_LINE_MAX = 256
 const KEPT = 4096
 
 type ToFar =
-  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Hand | null }
+  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }
   | { readonly kind: "cancel"; readonly id: string }
   | { readonly kind: "ping" }
   | { readonly kind: "from"; readonly revision: number }
@@ -63,14 +63,14 @@ type FromFar =
   | { readonly kind: "failed"; readonly id: string; readonly why: string }
   | { readonly kind: "pong" }
   | { readonly kind: "frame"; readonly revision: number; readonly body: Json }
-  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Hand | null }
+  | { readonly kind: "call"; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }
   | { readonly kind: "cancel"; readonly id: string }
   | { readonly kind: "bulk"; readonly id: string }
 
 type FarCall = Extract<FromFar, { kind: "call" }>
 
 const toFar = union<ToFar>({
-  call: { id: text, procedure: text, input: json, by: nullable(hand) },
+  call: { id: text, procedure: text, input: json, by: json },
   cancel: { id: text },
   ping: {},
   from: { revision: whole },
@@ -85,7 +85,7 @@ const fromFar = union<FromFar>({
   failed: { id: text, why: text },
   pong: {},
   frame: { revision: whole, body: json },
-  call: { id: text, procedure: text, input: json, by: nullable(hand) },
+  call: { id: text, procedure: text, input: json, by: json },
   cancel: { id: text },
   bulk: { id: text },
 })
@@ -98,9 +98,16 @@ const answerLine = (id: string, answer: Answer): Uint8Array => encoded(answer.ki
 
 const whyThrown = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-const stated = (by: Hand): Hand | null => (by.kind === "machine" ? null : by)
+const HANDS = "a call states the person's hand, a Tendy's or Tend's"
 
-const handFrom = (by: Hand | null, machine: MachineId): Hand => (by === null || by.kind === "machine" ? { kind: "machine", machine } : by)
+const unstatedWhy = (by: Json, procedure: string, why: string): string =>
+  by === null ? `${procedure} came over the link in no hand: ${HANDS}` : `${procedure} came over the link in a hand that does not read (${why}): ${HANDS}`
+
+const heardIn = (served: Served, call: { readonly procedure: string; readonly input: Json; readonly by: Json }, signal: AbortSignal, from: MachineId): Promise<Answer> => {
+  const read = decodeWith(hand, call.by)
+  if (read.kind === "refused") return Promise.resolve({ kind: "failed", why: unstatedWhy(call.by, call.procedure, read.why) })
+  return served.call(read.value, call.procedure, call.input, signal, from)
+}
 
 export const servingNothing = (machine: MachineId): Served => ({
   call: async (_by, procedure) => ({ kind: "failed", why: `Home serves no ${procedure} over its link to ${machine}: it serves nothing` }),
@@ -412,7 +419,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
       return
     }
     if (farCalls.known(message.id)) return
-    farCalls.start(message.id, (signal) => served.call(handFrom(message.by, machine), message.procedure, message.input, signal, machine), reply)
+    farCalls.start(message.id, (signal) => heardIn(served, message, signal, machine), reply)
   }
 
   const pull = async (id: string): Promise<void> => {
@@ -558,7 +565,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (current.kind === "signed-out") return Promise.resolve(fault(procedure, current.why, null))
     if (current.kind === "down") return Promise.resolve(fault(procedure, current.why, retryAt === null ? null : Math.max(0, retryAt - clock.now())))
     const id = ids.mint()
-    const line = encoded({ kind: "call", id, procedure, input, by: stated(by) })
+    const line = encoded({ kind: "call", id, procedure, input, by })
     if (line.length >= BULK_AT) return overBulk(procedure, id, line, signal)
     return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {
@@ -799,7 +806,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
     if (life.aborted) return Promise.resolve(upFault(procedure, stoppedWhy, null))
     if (control === null && clock.now() >= lostAt + PING_WAIT_MS) return Promise.resolve(unreachable(procedure))
-    const line = encoded({ kind: "call", id, procedure, input, by: stated(by) })
+    const line = encoded({ kind: "call", id, procedure, input, by })
     return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {
         if (!upward.delete(id)) return
@@ -845,7 +852,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     }
     const stop = new AbortController()
     calls.set(message.id, { kind: "running", waiting: new Set([near]), stop })
-    served.call(handFrom(message.by, from), message.procedure, message.input, stop.signal, from).then(
+    heardIn(served, message, stop.signal, from).then(
       (answered) => finish(message.id, stop, answered),
       (error: unknown) => finish(message.id, stop, { kind: "failed", why: whyThrown(error) }),
     )

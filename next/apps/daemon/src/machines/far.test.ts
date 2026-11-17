@@ -68,16 +68,17 @@ const call = (by: Hand, name: string, input: Json) => served(nobodyClaims).call(
 describe("what a daemon that is not Home serves over its link", () => {
   test("a call names its procedure, the hand it is made in and its input, and is answered by the function handed for it", async () => {
     heard.length = 0
-    const by: Hand = { kind: "machine", machine: "local" }
+    const by: Hand = { kind: "tend" }
     expect(await call(by, "tendies.list", { garden: "home" })).toEqual({ kind: "answered", value: ["t-ash"] })
     expect(heard).toEqual([{ by, input: { garden: "home" } }])
   })
 
-  test("a call of its own in the person's hand hears the person, and in a Tendy's hand hears the machine the link comes from, as it always has", async () => {
+  test("a call of its own hears the hand its frame states: the person's, a Tendy's or Tend's", async () => {
     heard.length = 0
     await call({ kind: "person" }, "tendies.list", null)
     await call({ kind: "tendy", tendy: ASH }, "tendies.list", null)
-    expect(heard.map((one) => one.by)).toEqual([{ kind: "person" }, { kind: "machine", machine: home }])
+    await call({ kind: "tend" }, "tendies.list", null)
+    expect(heard.map((one) => one.by)).toEqual([{ kind: "person" }, { kind: "tendy", tendy: ASH }, { kind: "tend" }])
   })
 
   test("an unknown procedure is refused naming it", async () => {
@@ -128,12 +129,6 @@ describe("a procedure forwarded over the link", () => {
     expect(ran).toEqual([])
   })
 
-  test("one in a machine's own hand is run as no caller, and nothing runs", async () => {
-    ran.length = 0
-    expect(await call({ kind: "machine", machine: home }, "tendies.state", { tendy: "t-ash" })).toEqual({ kind: "failed", why: "this machine serves no tendies.state over its link in a machine's own hand: a procedure runs here in the person's hand, a Tendy's or Tend's" })
-    expect(ran).toEqual([])
-  })
-
   test("an input the procedure does not read is refused naming it, and nothing runs", async () => {
     ran.length = 0
     const refused = await call({ kind: "person" }, "tendies.state", { tendy: "t-ash", verbose: true })
@@ -167,12 +162,12 @@ describe("who serves far ends", () => {
     expect((await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims) }, world, report, life.signal)).kind).toBe("serving")
     const dialed = await sockets.dial(SOCKET)
     if (dialed.kind !== "dialed") throw new Error(dialed.why)
-    const call = JSON.stringify({ kind: "call", id: "c-1", procedure: "tendies.list", input: null, by: null })
+    const call = JSON.stringify({ kind: "call", id: "c-1", procedure: "tendies.list", input: null, by: { kind: "tend" } })
     await dialed.wire.write(encoder.encode(`control\n${credential.line()}\n${call}\n`))
     const reader = dialed.wire.incoming.getReader()
     const answer = await reader.read()
     expect(decoder.decode(answer.value)).toBe(`${JSON.stringify({ kind: "answer", id: "c-1", value: ["t-ash"] })}\n`)
-    expect(heard).toEqual([{ by: { kind: "machine", machine: "local" }, input: null }])
+    expect(heard).toEqual([{ by: { kind: "tend" }, input: null }])
     life.abort()
     await Promise.resolve()
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")

@@ -451,19 +451,23 @@ const said = async (b: Bench, call: Json): Promise<readonly Json[]> => {
 }
 
 describe("a forwarded call carries the hand it was made in", () => {
-  test("the person, a Tendy and Tend arrive as the near end sent them; a machine's hand arrives as the machine the link comes from, never a hand the input names", async () => {
+  test("the person, a Tendy and Tend arrive as the near end sent them, never a hand the input names", async () => {
     const { near, far: farEnd } = await up()
     await near.request(person, "echo", null, null)
     await near.request(tendy, "echo", null, null)
     await near.request({ kind: "tend" }, "echo", { hand: { kind: "person" } }, null)
-    await near.request({ kind: "machine", machine: "vm" }, "echo", null, null)
-    expect(farEnd.heard.map((each) => each.by)).toEqual([person, tendy, { kind: "tend" }, { kind: "machine", machine: laptop }])
+    expect(farEnd.heard.map((each) => each.by)).toEqual([person, tendy, { kind: "tend" }])
   })
 
-  test("a machine's hand stated on the wire is replaced by the link's own", async () => {
+  test("a frame in no hand, or in a hand that does not read, is refused in words and nothing hears it", async () => {
     const b = await up()
-    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "machine", machine: "vm" } })).toEqual([{ kind: "answer", id: "x-1", value: 1 }])
-    expect(b.far.heard.map((each) => each.by)).toEqual([{ kind: "machine", machine: laptop }])
+    const none = await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: null })
+    const machine = await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: { kind: "machine", machine: "vm" } })
+    expect([none, machine]).toEqual([
+      [{ kind: "failed", id: "x-1", why: "echo came over the link in no hand: a call states the person's hand, a Tendy's or Tend's" }],
+      [{ kind: "failed", id: "x-2", why: expect.stringContaining("echo came over the link in a hand that does not read") }],
+    ])
+    expect(b.far.heard).toEqual([])
   })
 
   test("Tend's hand stated on the wire arrives as Tend's", async () => {
@@ -906,8 +910,8 @@ describe("who Home hears a far call from", () => {
     linkServing(devbox, fake, credential, home.serves, { clock, ids: seqIds() }, report, life.signal)
     await stub.send({ kind: "pong" })
     const claims = { machine: "vm", by: { kind: "machine", machine: "vm" } }
-    await stub.send({ kind: "call", id: "c-1", procedure: "echo", input: claims, by: null })
-    await stub.send({ kind: "call", id: "c-2", procedure: "echo", input: null, by: null, machine: "vm" })
+    await stub.send({ kind: "call", id: "c-1", procedure: "echo", input: claims, by: person })
+    await stub.send({ kind: "call", id: "c-2", procedure: "echo", input: null, by: person, machine: "vm" })
     await settle()
     expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: claims }])
     expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([{ kind: "answer", id: "c-1", value: claims }])
@@ -923,13 +927,13 @@ describe("who Home hears a far call from", () => {
     const stub = rawFar(fake)
     linkServing(devbox, fake, credential, home.serves, { clock, ids: seqIds() }, report, life.signal)
     await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: null })
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: null })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person })
     await settle()
     expect(home.heard).toHaveLength(1)
-    for (let at = 0; at < 4096; at += 1) await stub.send({ kind: "call", id: `c-${at}`, procedure: "echo", input: at, by: null })
+    for (let at = 0; at < 4096; at += 1) await stub.send({ kind: "call", id: `c-${at}`, procedure: "echo", input: at, by: person })
     await settle()
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: null })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person })
     await settle()
     expect(home.heard.filter((each) => each.input === "first")).toHaveLength(2)
     life.abort()
@@ -937,7 +941,7 @@ describe("who Home hears a far call from", () => {
 })
 
 describe("the hand a call up to Home carries", () => {
-  test("the far side's link to Home sends the person's hand, a Tendy's and Tend's as stated, and a machine's arrives in the far machine's own", async () => {
+  test("the far side's link to Home sends the person's hand, a Tendy's and Tend's as stated", async () => {
     const clock = manualClock(FAKE_START)
     const fake = fakePipe()
     const credential = mintLinkCredential({ random: seededRandom(17n) })
@@ -946,10 +950,29 @@ describe("the hand a call up to Home carries", () => {
     const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock, ids: seqIds() }, report, life.signal)
     linkServing(devbox, fake, credential, { call: async (by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {} }, { clock, ids: seqIds() }, report, life.signal)
     await settle()
-    const answers = [await up.link.request(person, "echo", 1, null), await up.link.request(tendy, "echo", 2, null), await up.link.request({ kind: "tend" }, "echo", 3, null), await up.link.request({ kind: "machine", machine: "vm" }, "echo", 4, null)]
+    const answers = [await up.link.request(person, "echo", 1, null), await up.link.request(tendy, "echo", 2, null), await up.link.request({ kind: "tend" }, "echo", 3, null)]
     life.abort()
-    expect(answers).toEqual([answered(1), answered(2), answered(3), answered(4)])
-    expect(hands).toEqual([person, tendy, { kind: "tend" }, { kind: "machine", machine: devbox }])
+    expect(answers).toEqual([answered(1), answered(2), answered(3)])
+    expect(hands).toEqual([person, tendy, { kind: "tend" }])
+  })
+
+  test("a frame up to Home in no hand, or in a hand that does not read, is refused in words and Home hears nothing", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(18n) })
+    const hands: Hand[] = []
+    const life = new AbortController()
+    const stub = rawFar(fake)
+    linkServing(devbox, fake, credential, { call: async (by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {} }, { clock, ids: seqIds() }, report, life.signal)
+    await stub.send({ kind: "pong" })
+    await stub.send({ kind: "call", id: "c-none", procedure: "echo", input: null, by: null })
+    await stub.send({ kind: "call", id: "c-machine", procedure: "echo", input: null, by: { kind: "machine", machine: "vm" } })
+    await settle()
+    life.abort()
+    expect([hands, stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"failed"'))]).toEqual([[], [
+      { kind: "failed", id: "c-none", why: "echo came over the link in no hand: a call states the person's hand, a Tendy's or Tend's" },
+      { kind: "failed", id: "c-machine", why: expect.stringContaining("echo came over the link in a hand that does not read") },
+    ]])
   })
 
   test("a frame that says it is in Tend's hand arrives at Home as Tend's", async () => {

@@ -101,8 +101,8 @@ export const askedAgain =
   (handlers: readonly Handler[], options: RouteOptions): AskAgain =>
   async (call, signal) => {
     const as = callerOf(call.hand)
-    const door = as === null ? null : doorOf(handlers, call.procedure, as)
-    if (as === null || door === null || door.kind !== "open") return answeredAs(call.procedure, refusal("invalid", `${call.procedure} is not asked again here in the hand of ${call.hand.kind}`))
+    const door = doorOf(handlers, call.procedure, as)
+    if (door.kind !== "open") return answeredAs(call.procedure, refusal("invalid", `${call.procedure} is not asked again here in the hand of ${call.hand.kind}`))
     const read = decodeWith(PROCEDURES[call.procedure].input as Decoder<unknown>, call.input)
     if (read.kind === "refused") return answeredAs(call.procedure, refusal("invalid", `${call.procedure} was kept with something it no longer reads: ${read.why}`))
     return tried(door.handler, targetOf(call.procedure, read.value, options), read.value, as, signal, options)

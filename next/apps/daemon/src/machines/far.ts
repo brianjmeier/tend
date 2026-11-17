@@ -1,4 +1,4 @@
-import { decodeWith, HOME_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, HOME_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type Link, type LinkCredential, type Served } from "../link/index"
@@ -12,10 +12,7 @@ type Answered = ReturnType<Served["call"]>
 
 const failed = (why: string): Answered => Promise.resolve({ kind: "failed", why })
 
-export const callerOf = (by: Hand): Caller | null => {
-  if (by.kind === "person") return { kind: "app" }
-  return by.kind === "machine" ? null : { kind: "runtime", hand: by }
-}
+export const callerOf = (by: Hand): Caller => (by.kind === "person" ? { kind: "app" } : { kind: "runtime", hand: by })
 
 export type RunsOn = (tendy: TendyId) => readonly MachineId[]
 
@@ -34,10 +31,9 @@ const answering = async (handler: Handler, as: Caller, input: Json, signal: Abor
 export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"], runsOn: RunsOn): Served => ({
   call: (by, procedure, input, signal, from) => {
     const own = Object.hasOwn(procedures, procedure) ? procedures[procedure] : undefined
-    if (own !== undefined) return own(by.kind === "person" ? by : { kind: "machine", machine: from }, input, signal)
+    if (own !== undefined) return own(by, input, signal)
     const unserved = (): Answered => failed(`this machine serves no ${procedure} over its link: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`)
     const as = callerOf(by)
-    if (as === null) return socket.some((handler) => handler.name === procedure) ? failed(`this machine serves no ${procedure as ProcedureName} over its link in a machine's own hand: a procedure runs here in the person's hand, a Tendy's or Tend's`) : unserved()
     const door = doorOf(socket, procedure, as)
     if (door.kind === "none") return unserved()
     if (door.kind === "closed") return failed(door.why)
