@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 20:30. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 21:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,11 +13,20 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,029 pass outside the app,
-  three full runs in a row; 528 in the app, the view and the client
-  (two tests went with the "done" state);
+- **Tests:** run on what is committed: 3,064 pass outside the app,
+  three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - Naming a garden. The spawn dialog has a Name field; left empty,
+    Tend picks a name as before, and a name another Tendy goes by is
+    refused in the dialog with what you typed kept. A Tendy can
+    propose a name for its own garden: it shows in "Needs you" as a
+    row with Keep and Drop, renames nothing until you keep it, and the
+    Tendy is told nothing either way. I saw the dialog and the row in
+    a browser against a throwaway daemon, light and dark, and pressed
+    Keep and Drop. A Tendy that another Tendy starts is still named by
+    Tend. Proposing, keeping and dropping are refused across machines
+    until the one interface is built.
   - The Fixer hears what its pull request owes. Its role's own
     listener looks every two minutes and mails the Fixer one letter
     with each debt it has not told yet: a failing check, a change
@@ -271,9 +280,8 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on naming a garden: you name a Tendy in
-  the spawn dialog when you start it, and a Tendy can propose a name
-  for its own garden, which you keep or drop from "Needs you".
+- **Running now:** a builder on the next piece from your answers: a
+  Tendy ends only Tendies inside its own garden.
 - **What the first workflow showed about the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
@@ -486,8 +494,6 @@ Not built yet, from both sets of decisions:
 
 - A review of someone else's pull request, which posts only under a
   setting you turn on.
-- You naming a garden when you start it, and a Tendy proposing a
-  name (being built).
 
 ## Ruled on 15 November, to build
 
@@ -742,7 +748,7 @@ part built, `[ ]` is not started.
 - [ ] The Fixer's listener marks its draft ready once the review
       approved
 - [ ] A `pr` action opens a pull request
-- [ ] You name a garden when you start it; a Tendy proposes a name
+- [x] You name a garden when you start it; a Tendy proposes a name
 - [ ] The `pr` tool's listener that keeps a pull request's rules (after
       a listener's calls are judged: it writes to pull requests)
 - [x] A Tendy proposes a change to its own board

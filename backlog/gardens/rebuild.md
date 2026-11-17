@@ -452,7 +452,9 @@ To build from both:
     runs; a stacked or ADR pull request stays a draft and the Fixer is
     told once (answered later that day). Not built.
 8. The person names a garden when starting it. A Tendy proposes a name
-   for its own garden and the person keeps it or not.
+   for its own garden and the person keeps it or not. **Landed 16
+   November**, on one machine: across machines a proposal is refused
+   until the one interface is built.
 9. Scenario 2 starts the Reviewer beside the Builder. **Landed 16
    November.**
 10. `RoleInfo.base`, which nothing reads, goes. **Landed 16 November.**
