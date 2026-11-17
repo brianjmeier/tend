@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, defineTool, doneAll, type Answer, type GatedCall, type Json, type Tend } from "tend"
+import { defineRole, defineTool, doneAll, type Answer, type GatedCall, type Json, type Tend, type Tool } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, startOf, status, TEND, why, type Pull } from "../github/fixtures"
@@ -17,26 +17,27 @@ const NUDGE = "@review-bot please resolve the threads you opened"
 
 const CALLS = Object.keys(pr.actions).map((name) => `pr.${name}`)
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const onWords = defineRole({
+const onWords = defineTool({
   id: "words-safety",
-  tools: [],
-  listens: [],
-  supervises: [
-    {
-      id: "person-said",
-      when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.liftGate" ? call : null),
-      then: async (_tend: Tend, call: GatedCall) => ({ kind: "allow" as const, reason: "the person said so", words: call.caller.who.kind === "tendy" ? { tendy: call.caller.who.tendy, quote: "lift the preview gate on #1" } : null }),
-    },
-  ],
-  skills: [],
   settings: [],
   secrets: [],
-  template: "blank",
-  helpers: [],
-  supervisedBy: [],
-  worksIn: { kind: "folder" },
+  actions: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "lifting gates" }) } },
+  listens: [],
+  publishes: {},
+  supervises: {
+    covers: "owner",
+    supervisors: [
+      {
+        id: "person-said",
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.liftGate" ? call : null),
+        then: async (_tend: Tend, call: GatedCall) => ({ kind: "allow" as const, reason: "the person said so", words: call.caller.who.kind === "tendy" ? { tendy: call.caller.who.tendy, quote: "lift the preview gate on #1" } : null }),
+      },
+    ],
+    helpers: [],
+  },
+  ended: async () => {},
 })
 
 type Heard = { readonly answers: Answer[]; input: Json }
@@ -48,6 +49,7 @@ const lander = (heard: Heard) =>
     secrets: [],
     actions: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
     listens: [],
+    supervises: null,
     publishes: {
       kept: {
         shape: "list",
@@ -61,12 +63,14 @@ const lander = (heard: Heard) =>
     ended: async () => {},
   })
 
-const planted = (): { readonly g: Garden; readonly heard: Heard } => {
+const plantedWith = (supervising: readonly Tool[]): { readonly g: Garden; readonly heard: Heard } => {
   const heard: Heard = { answers: [], input: ONE }
-  const g = garden({ tools: [github, pr, lander(heard)], roles: [role("fixer"), role("reviewer"), onWords] })
+  const g = garden({ tools: [github, pr, lander(heard), ...supervising], roles: [role("fixer"), role("reviewer")] })
   g.choose("github.token", "t0ken")
   return { g, heard }
 }
+
+const planted = (): { readonly g: Garden; readonly heard: Heard } => plantedWith([])
 
 const call = (tend: Tend, name: string, input: Json): Promise<Answer> => tend.call(name, input)
 
@@ -461,10 +465,11 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
     expect([kindOf(replaced), kindOf(lifted)]).toEqual(["denied", "denied"])
     expect(why(lifted)).toBe("only the person lifts a gate, or a call allowed on the person's own words: a Tendy waiting on #1's preview gate never lifts it")
     expect(doneOf(await call(g.press(g.home), "pr.liftGate", { ...ONE, name: "preview" }))).toEqual({ lifted: "preview" })
-    await gateAs(fixer, "preview", "deploy")
-    g.supervise(g.home, "words-safety")
-    expect(doneOf(await call(fixer, "pr.liftGate", { ...ONE, name: "preview" }))).toEqual({ lifted: "preview" })
-    expect(g.world.http.sent()).toEqual([])
+    const words = plantedWith([onWords]).g
+    const heard = words.wear("fixer")
+    await gateAs(heard, "preview", "deploy")
+    expect(doneOf(await call(heard, "pr.liftGate", { ...ONE, name: "preview" }))).toEqual({ lifted: "preview" })
+    expect([g.world.http.sent(), words.world.http.sent()]).toEqual([[], []])
   })
 
   test("a gate whose setter ended still lifts, and saying so is a trouble", async () => {

@@ -9,42 +9,11 @@ const CALLS = ["safety-rules.classify", "safety-rules.decisions", "safety-rules.
 const RULES_AT = "/home/permissions.json"
 const HOME = "/Users/person"
 
-type Press = { readonly call: string; readonly input: Json; answer: Answer | null }
-
 const planted = () => {
-  const presses: Press[] = []
-  const gate = defineRole({
-    id: "gate",
-    tools: CALLS,
-    listens: [],
-    supervises: [
-      {
-        id: "the-persons-press",
-        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "safety-rules.decisions" ? (presses.shift() ?? null) : null),
-        then: async (tend: Tend, _call: GatedCall, press: Press) => {
-          press.answer = await tend.call(press.call, press.input)
-          return { kind: "allow", reason: "the person pressed", words: null }
-        },
-      },
-    ],
-    skills: [],
-    settings: [],
-    secrets: [],
-    template: "blank",
-    helpers: [],
-    supervisedBy: [],
-    worksIn: { kind: "folder" },
-  })
-  const builder = defineRole({ id: "builder", tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
-  const g = garden({ tools: [safetyRulesTool], roles: [gate, builder] })
-  g.supervise(g.home, "gate")
+  const builder = defineRole({ id: "builder", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+  const g = garden({ tools: [{ ...safetyRulesTool, supervises: null }], roles: [builder] })
   const person = g.wear("builder")
-  const press = async (call: string, input: Json): Promise<Answer | null> => {
-    const pressed: Press = { call, input, answer: null }
-    presses.push(pressed)
-    await person.call("safety-rules.decisions", {})
-    return pressed.answer
-  }
+  const press = (call: string, input: Json): Promise<Answer> => g.press(g.home).call(call, input)
   return { g, person, press }
 }
 
@@ -91,8 +60,8 @@ test("the person's decisions are saved, listed, replaced and removed through the
 
 test("a decision is the person's: a Tendy's own save or remove is refused", async () => {
   const { person } = planted()
-  expect(whyOf(await person.call("safety-rules.save", SAVE))).toBe("A decision is the person's own: only their press, through the Safety role, saves or removes one.")
-  expect(whyOf(await person.call("safety-rules.remove", { id: "dec-x" }))).toBe("A decision is the person's own: only their press, through the Safety role, saves or removes one.")
+  expect(whyOf(await person.call("safety-rules.save", SAVE))).toBe("A decision is the person's own: only their press saves or removes one.")
+  expect(whyOf(await person.call("safety-rules.remove", { id: "dec-x" }))).toBe("A decision is the person's own: only their press saves or removes one.")
 })
 
 test("a save that cannot stand is refused and writes nothing", async () => {
@@ -157,9 +126,9 @@ test("without a rules file set, or without HOME, or with a file that is not rule
   expect(await reason()).toBe(`${RULES_AT}: bash.allow must be a list of patterns`)
 })
 
-test("the Safety role answers a gated call with safetyRules.rule, over the stored decisions and the call's project", async () => {
+test("the Safety tool's rule answers a gated call with safetyRules.rule, over the stored decisions and the call's project", async () => {
   const { g, press } = planted()
-  const role = g.wear("gate")
+  const role = g.wear("builder")
   await ready(g, role, { bash: { allow: ["ls*"] } })
   await press("safety-rules.save", { ...SAVE, grants: "allow", pattern: "make *", scope: "project", within: "Billing" })
   const call = (line: string): GatedCall => ({ check: "check-9" as CheckId, caller: role.caller, gated: { kind: "command", line, cwd: "/repo" }, at: "2026-01-05T09:00:00.000Z", madeBy: { kind: "caller" } })

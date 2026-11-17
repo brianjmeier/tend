@@ -85,5 +85,6 @@ export default defineTool({
   },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: async () => {},
 })

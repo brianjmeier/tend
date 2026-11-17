@@ -12,12 +12,10 @@ export default defineRole({
   id: "gardener",
   tools: ["tendy.start", "tendy.peers", "messages.mail", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"],
   listens: [],
-  supervises: [],
   skills: [{ name: "gardening", description: "How the Tendy of Home works. Read it before your first action.", body: GARDENING }],
   settings: [],
   secrets: [],
   template: "home",
   helpers: [],
-  supervisedBy: ["safety"],
   worksIn: { kind: "folder" },
 })

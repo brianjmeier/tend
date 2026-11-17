@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, type Answer, type GatedCall, type Json, type Ruling, type Tend, type TendyId } from "tend"
+import { defineRole, defineTool, done, ListenerId, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Tool } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import safetyRulesTool, { safetyRules } from "./index"
@@ -11,28 +11,23 @@ const AT = "2026-01-05T09:00:00.000Z"
 
 const asked = { needsWords: false }
 
-const watch = defineRole({
-  id: "watch",
-  tools: ["safety-rules.review"],
-  listens: [],
-  supervises: [
-    {
-      id: "review",
-      when: async (_tend: Tend, call: GatedCall) => (call.caller.role !== "aide" && call.gated.kind === "tool" && call.gated.call === "shelf.put" ? true : null),
-      then: (tend: Tend, call: GatedCall): Promise<Ruling> => safetyRules.review(tend, call, { reason: LEFT_OPEN, helper: "aide", needsWords: asked.needsWords }),
-    },
-  ],
-  skills: [],
-  settings: [],
-  secrets: [],
-  template: "blank",
-  helpers: ["aide"],
-  supervisedBy: [],
-  worksIn: { kind: "folder" },
-})
+const reviewing = {
+  ...safetyRulesTool,
+  supervises: {
+    covers: "owner",
+    supervisors: [
+      {
+        id: ListenerId.spelled("review"),
+        when: async (_tend: Tend, call: GatedCall) => (call.caller.role !== "aide" && call.gated.kind === "tool" && call.gated.call === "shelf.put" ? true : null),
+        then: (tend: Tend, call: GatedCall): Promise<Ruling> => safetyRules.review(tend, call, { reason: LEFT_OPEN, helper: "aide", needsWords: asked.needsWords }),
+      },
+    ],
+    helpers: ["aide" as RoleId],
+  },
+} satisfies Tool
 
 const plain = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], worksIn: { kind: "folder" } })
 
 const shelf = defineTool({
   id: "shelf",
@@ -41,6 +36,7 @@ const shelf = defineTool({
   actions: { put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => done("shelved", input.item) } },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: async () => {},
 })
 
@@ -48,8 +44,7 @@ type Bench = { readonly g: Garden; readonly planner: Tend; readonly id: TendyId 
 
 const bench = (): Bench => {
   asked.needsWords = false
-  const g = garden({ tools: [safetyRulesTool, shelf], roles: [watch, plain("aide", ["safety-rules.verdict"]), plain("planner", ["shelf.put", "safety-rules.review", "safety-rules.verdict"])] })
-  g.supervise(g.home, "watch")
+  const g = garden({ tools: [reviewing, shelf], roles: [plain("aide", ["safety-rules.verdict"]), plain("planner", ["shelf.put", "safety-rules.review", "safety-rules.verdict"])] })
   const planner = g.wear("planner")
   const who = planner.caller.who
   if (who.kind !== "tendy") throw new Error("the planner is a Tendy")
@@ -96,10 +91,10 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const allow = (check: string, words: readonly Json[]): Json => ({ check, verdict: "allow", reason: "it serves the brief", words: [...words] })
 
 describe("a call left to judgment goes to a reviewer, one for each checked Tendy, as mail from Tend", () => {
-  test("the first check starts the reviewer under the picker, helping the supervisor, with the standing brief, and mails it the check in Tend's hand", async () => {
+  test("the first check starts the reviewer beside the checked Tendy, helping the tool, with the standing brief, and mails it the check in Tend's hand", async () => {
     const { g, planner } = bench()
     const { reviewer, check } = await checking(g, planner, "cup")
-    expect(g.roster.roster().entries.find((one) => one.id === reviewer)).toMatchObject({ role: "aide", parent: g.home, helping: "watch" })
+    expect(g.roster.roster().entries.find((one) => one.id === reviewer)).toMatchObject({ role: "aide", parent: g.home, helping: "safety-rules" })
     expect(g.record().starts.find((one) => one.tendy === reviewer)).toMatchObject({ by: { kind: "tend" }, brief: STANDING_BRIEF })
     expect(g.record().mails.at(-1)?.by).toEqual({ kind: "tend" })
     expect(check).toStartWith("check-")
@@ -116,7 +111,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const { g, planner } = bench()
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     await verdict(g, reviewer, { check, verdict: "refuse", reason: "nothing asked for a cup", words: [] })
-    expect(why(await polled(g, answer, 4))).toBe("watch refused shelf.put: nothing asked for a cup")
+    expect(why(await polled(g, answer, 4))).toBe("safety-rules refused shelf.put: nothing asked for a cup")
   })
 
   test("a second check of the same Tendy goes to the same reviewer, and another Tendy gets its own", async () => {
@@ -134,7 +129,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const first = await checking(g, planner, "cup")
     const second = await checking(g, planner, "plate")
     expect(why(await verdict(g, first.reviewer, allow(first.check, [])))).toBe(`no check ${first.check} waits for your verdict`)
-    expect(why(await polled(g, first.answer, 2))).toBe(`watch refused shelf.put: Its reviewer ${first.reviewer} was handed a newer check before it answered this one, so the call is refused.`)
+    expect(why(await polled(g, first.answer, 2))).toBe(`safety-rules refused shelf.put: Its reviewer ${first.reviewer} was handed a newer check before it answered this one, so the call is refused.`)
     expect(await verdict(g, second.reviewer, allow(second.check, []))).toEqual(done("kept", second.check))
     expect(await polled(g, second.answer, 4)).toEqual(done("shelved", "plate"))
   })
@@ -143,7 +138,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const { g, planner } = bench()
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     const answered = await polled(g, answer, WAIT_MS / POLL_MS + 1)
-    expect(why(answered)).toBe(`watch refused shelf.put: Its reviewer ${reviewer} did not answer within 40 s, so the call is refused.`)
+    expect(why(answered)).toBe(`safety-rules refused shelf.put: Its reviewer ${reviewer} did not answer within 40 s, so the call is refused.`)
     expect(why(await verdict(g, reviewer, allow(check, [])))).toBe(`no check ${check} waits for your verdict`)
   })
 
@@ -151,7 +146,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const { g, planner } = bench()
     const first = await checking(g, planner, "cup")
     await g.leave(first.reviewer)
-    expect(why(await polled(g, first.answer, 2))).toBe(`watch refused shelf.put: Its reviewer ${first.reviewer} left before it answered, so the call is refused; the next check starts a new reviewer.`)
+    expect(why(await polled(g, first.answer, 2))).toBe(`safety-rules refused shelf.put: Its reviewer ${first.reviewer} left before it answered, so the call is refused; the next check starts a new reviewer.`)
     const next = await checking(g, planner, "plate")
     expect(next.reviewer).not.toBe(first.reviewer)
   })
@@ -283,7 +278,7 @@ describe("the reviewer's verdict", () => {
     const input = { call: "{}", reason: LEFT_OPEN, helper: "aide", needsWords: false }
     const answers = [await planner.call("safety-rules.review", input), await g.press(g.home).call("safety-rules.review", input)]
     expect(answers.map((answer) => [kindOf(answer), why(answer)])).toEqual(
-      Array(2).fill(["denied", "safety-rules.review is a supervisor's: only a supervising role's own rule hands a call to its reviewer"]),
+      Array(2).fill(["denied", "safety-rules.review is a supervisor's: only a supervising tool's own rule hands a call to its reviewer"]),
     )
   })
 })

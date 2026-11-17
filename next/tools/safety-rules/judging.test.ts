@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import type { GatedCall, Ruling } from "tend"
 
-import { callerIn, command, programCall, toolCall } from "../../tools/safety-rules/calls"
-import { PERSON_CHOOSES, readLine, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./rules"
+import { callerIn, command, programCall, toolCall } from "./calls"
+import { PERSON_CHOOSES, readLine, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
 
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }

@@ -39,6 +39,7 @@ export const keeper = defineTool({
   },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: async () => {},
 })
 
@@ -46,13 +47,11 @@ const planner = defineRole({
   id: "planner",
   tools: ["tickets.rows", "tickets.led", "tickets.file", "tickets.closed", "tickets.seed", "tickets.peek"],
   listens: [],
-  supervises: [],
   skills: [],
   settings: [],
   secrets: [],
   template: "garden",
   helpers: [],
-  supervisedBy: [],
   worksIn: { kind: "folder" },
 })
 

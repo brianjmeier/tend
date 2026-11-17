@@ -1,8 +1,8 @@
 import type { Gated, GatedCall, MadeBy, Ruling } from "tend"
 
-import { innerOf, wordsOf } from "../../tools/safety-rules/git"
-import type { Answered } from "../../tools/safety-rules/rules"
-import { readings, unquoted } from "../../tools/safety-rules/shell"
+import { innerOf, wordsOf } from "./git"
+import type { Answered } from "./rules"
+import { readings, unquoted } from "./shell"
 
 export const RULES = ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "shared-rules"] as const
 

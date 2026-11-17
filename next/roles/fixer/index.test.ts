@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
-import { defineRole } from "../../packages/tend/src/index"
+import { defineRole, defineTool, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../tools/github/index"
 import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type Answered } from "../../tools/github/fixtures"
@@ -115,8 +115,8 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(NOT_PICKED.filter((call) => picked.includes(call))).toEqual([])
   })
 
-  test("it is judged by what its garden picks, has no helper and supervises nothing", () => {
-    expect([fixer.template, fixer.supervises, fixer.supervisedBy, fixer.helpers]).toEqual(["garden", [], [], []] as never)
+  test("it says nothing of who judges it and has no helper", () => {
+    expect([fixer.template, "supervises" in fixer, "supervisedBy" in fixer, fixer.helpers]).toEqual(["garden", false, false, []] as never)
   })
 
   test("it declares two listeners, owed and ready, each looking every 120 s", () => {
@@ -200,25 +200,22 @@ const THREAD_LINE = "- answer, owed to @ana: @ana's thread is unresolved"
 
 const refusing = { calls: [] as readonly string[] }
 
-const WARDEN = defineRole({
+const WARDEN = defineTool({
   id: "warden",
-  tools: [],
-  listens: [],
-  supervises: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }],
-  skills: [],
   settings: [],
   secrets: [],
-  template: "blank",
-  helpers: [],
-  supervisedBy: [],
-  worksIn: { kind: "folder" },
+  actions: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
+  listens: [],
+  publishes: {},
+  supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }], helpers: [] },
+  ended: async () => {},
 })
 
 const decoder = new TextDecoder()
 
 const owedGarden = (wearing: "fixer" | "builder") => {
   refusing.calls = []
-  const g = garden({ tools: [github, pr, tendyTool, messagesTool], roles: [gardener, builder, reviewer, fixer, WARDEN] })
+  const g = garden({ tools: [github, pr, tendyTool, messagesTool, WARDEN], roles: [gardener, builder, reviewer, fixer] })
   g.choose("github.token", "t0ken")
   const tend = g.wear(wearing)
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
@@ -328,7 +325,6 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("a refused pr.owes marks nothing, and the next look sends", async () => {
     const { g, tend, look, letters, asked } = owedGarden("fixer")
-    g.supervise(g.home, "warden")
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     refusing.calls = ["pr.owes"]
     await g.advance(OWED_LOOK_MS)
@@ -350,7 +346,6 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("a refused mail marks nothing, and the next look sends", async () => {
     const { g, tend, look, letters } = owedGarden("fixer")
-    g.supervise(g.home, "warden")
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     refusing.calls = ["messages.mail"]
     await look([failing(), failing()])
@@ -537,7 +532,6 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a refused pr.gates marks nothing, and the next look readies it", async () => {
     const { g, tend, look, readied, reads } = readyGarden("fixer")
-    g.supervise(g.home, "warden")
     await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     refusing.calls = ["pr.gates"]
@@ -550,7 +544,6 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
 
   test("a refused mail keeps no told words, and the next look tells it once", async () => {
     const { g, tend, look, drafts } = readyGarden("fixer")
-    g.supervise(g.home, "warden")
     await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     const stacked = stackedRead

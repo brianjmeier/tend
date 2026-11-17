@@ -209,7 +209,6 @@ export default defineRole({
     { id: "review", every: REVIEW_LOOK_MS, when: readyToSend, then: sendToReview },
     { id: "review-back", every: REVIEW_LOOK_MS, when: backFromReview, then: answerBack },
   ],
-  supervises: [],
   skills: [
     { name: "pull-requests", description: "Where your work on a pull request ends. Read it before you open one, and before you touch one that is open.", body: PULL_REQUESTS },
     { name: "fixing", description: "How you act on findings about your pull request.", body: FIXING },
@@ -219,6 +218,5 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: ["builder"],
-  supervisedBy: [],
   worksIn: { kind: "worktree", repository: "builder.repository" },
 })

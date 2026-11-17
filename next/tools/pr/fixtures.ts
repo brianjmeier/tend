@@ -1,4 +1,4 @@
-import { defineRole, type Answer, type GatedCall, type Json, type Ruling, type Tend } from "tend"
+import { defineRole, defineTool, done, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Tool } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
@@ -11,38 +11,39 @@ export const ONE = { owner: "o", repo: "r", number: 1 }
 
 const CALLS = [...Object.keys(pr.actions).map((name) => `pr.${name}`), "github.pulls"]
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const allowing = (id: string, rule: (call: GatedCall) => Ruling) =>
-  defineRole({
+const allowing = (id: string, rule: (call: GatedCall) => Ruling): Tool =>
+  defineTool({
     id,
-    tools: [],
-    listens: [],
-    supervises: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.requestReview" ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }],
-    skills: [],
     settings: [],
     secrets: [],
-    template: "blank",
-    helpers: [],
-    supervisedBy: [],
-    worksIn: { kind: "folder" },
+    actions: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reviewer requests") } },
+    listens: [],
+    publishes: {},
+    supervises: { covers: "owner", supervisors: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.requestReview" ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }], helpers: [] },
+    ended: async () => {},
   })
 
 export const QUOTE = "remember that every kettle change is reviewed by kim"
 
-const wordsSafety = allowing("words-safety", (call) => ({
+export const wordsSafety = allowing("words-safety", (call) => ({
   kind: "allow",
   reason: "the person named these reviewers",
   words: call.caller.who.kind === "tendy" ? { tendy: call.caller.who.tendy, quote: QUOTE } : null,
 }))
 
-const lookalikeSafety = allowing("lookalike-safety", () => ({ kind: "allow", reason: `the person, in words to fixer: “${QUOTE}”`, words: null }))
+export const lookalikeSafety = allowing("lookalike-safety", () => ({ kind: "allow", reason: `the person, in words to fixer: “${QUOTE}”`, words: null }))
 
-export const planted = (token: string | null): Garden => {
-  const g = garden({ tools: [github, pr], roles: [role("fixer"), role("reviewer"), wordsSafety, lookalikeSafety] })
+const plant = (token: string | null, supervising: readonly Tool[]): Garden => {
+  const g = garden({ tools: [github, pr, ...supervising], roles: [role("fixer"), role("reviewer")] })
   if (token !== null) g.choose("github.token", token)
   return g
 }
+
+export const planted = (token: string | null): Garden => plant(token, [])
+
+export const supervisedBy = (token: string | null, supervisor: Tool): Garden => plant(token, [supervisor])
 
 export const call = (tend: Tend, name: string, input: Json): Promise<Answer> => tend.call(name, input)
 

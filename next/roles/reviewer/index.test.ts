@@ -64,8 +64,8 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect([writes, reviewer.tools.filter((call) => ["pr.review", "pr.reply", "push.push", "push.squash"].includes(call))]).toEqual([[], []])
   })
 
-  test("it is judged by what its garden picks, as the Builder is, and has no listener, no helper and supervises nothing", () => {
-    expect([reviewer.template, reviewer.listens, reviewer.supervises, reviewer.supervisedBy, reviewer.helpers]).toEqual(["garden", [], [], builder.supervisedBy, []] as never)
+  test("it says nothing of who judges it, as the Builder does not, and has no listener and no helper", () => {
+    expect([reviewer.template, reviewer.listens, reviewer.helpers, "supervises" in reviewer, "supervisedBy" in builder]).toEqual(["garden", [], [], false, false] as never)
   })
 
   test("it declares reviewer.repository, a text left empty until the person names one, keeps no secret, and works in a worktree of it", () => {

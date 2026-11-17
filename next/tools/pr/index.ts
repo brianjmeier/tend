@@ -238,5 +238,6 @@ export default defineTool({
   },
   listens: [],
   publishes: {},
+  supervises: null,
   ended: (tend, tendy) => endClaims(tend, tendy),
 })

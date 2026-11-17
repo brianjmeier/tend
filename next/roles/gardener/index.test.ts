@@ -4,18 +4,16 @@ import { defineRole } from "tend"
 import { garden } from "tend/testing"
 
 import messagesTool from "../../tools/messages/index"
-import safetyRulesTool from "../../tools/safety-rules/index"
 import tendyTool from "../../tools/tendy/index"
-import safety from "../safety/index"
 import gardener from "./index"
 
-const builder = defineRole({ id: "builder", tools: [], listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role Home's Tendy wears", () => {
-  test("is supervised by Safety from the start, on Home's board, and picks only calls that answer today", () => {
-    expect([gardener.supervisedBy, gardener.template, gardener.tools, gardener.supervises, gardener.listens, gardener.helpers]).toEqual([["safety"], "home", ["tendy.start", "tendy.peers", "messages.mail", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], [], [], []] as never)
+  test("picks no supervisor, is on Home's board, and picks only calls that answer today", () => {
+    expect(["supervisedBy" in gardener, gardener.template, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "home", ["tendy.start", "tendy.peers", "messages.mail", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], false, [], []] as never)
   })
 
   test("its one skill, gardening, names only the calls the role picks", () => {
@@ -29,7 +27,7 @@ describe("the Gardener, the role Home's Tendy wears", () => {
   })
 
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {
-    const g = garden({ tools: [tendyTool, messagesTool, safetyRulesTool], roles: [gardener, safety, builder] })
+    const g = garden({ tools: [tendyTool, messagesTool], roles: [gardener, builder] })
     const home = g.tendOf(g.home)
     const started = await home.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" })
     const peers = await home.call("tendy.peers", {})

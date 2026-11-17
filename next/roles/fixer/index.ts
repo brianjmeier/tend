@@ -190,7 +190,6 @@ export default defineRole({
     { id: "owed", every: OWED_LOOK_MS, when: ownPullRequest, then: tellOwed },
     { id: "ready", every: READY_LOOK_MS, when: approvedPullRequest, then: markReady },
   ],
-  supervises: [],
   skills: [
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
     { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
@@ -199,6 +198,5 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
-  supervisedBy: [],
   worksIn: { kind: "worktree", repository: "fixer.repository" },
 })

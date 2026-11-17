@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId } from "tend"
+import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolId } from "tend"
 import { garden } from "tend/testing"
 
 import tendy from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], supervises: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], supervisedBy: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 const ALL = ["tendy.start", "tendy.startOnce", "tendy.listen", "tendy.unlisten", "tendy.listeners", "tendy.peers"]
 
@@ -163,7 +163,7 @@ describe("tendy.peers", () => {
     const builder = g.wear("builder")
     const other = tendyOf(g.wear("bare"))
     const home = g.roster.roster().entries[0]!
-    g.roster.put({ ...home, id: "t-supervisor-help" as TendyId, name: "help", role: "helper" as RoleId, parent: other, helping: "helper" as RoleId })
+    g.roster.put({ ...home, id: "t-supervisor-help" as TendyId, name: "help", role: "helper" as RoleId, parent: other, helping: "safety-rules" as ToolId })
     g.roster.put({ ...home, id: "t-elsewhere" as TendyId, name: "elsewhere", role: "bare" as RoleId, parent: other })
     g.roster.put({ ...home, id: "t-below" as TendyId, name: "below", role: "bare" as RoleId, parent: tendyOf(builder) })
     const answer = await builder.call("tendy.peers", {})

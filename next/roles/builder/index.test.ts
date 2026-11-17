@@ -11,7 +11,7 @@ import githubTool from "../../tools/github/index"
 import messagesTool from "../../tools/messages/index"
 import prTool from "../../tools/pr/index"
 import tendyTool from "../../tools/tendy/index"
-import { defineRole, type Tend } from "../../packages/tend/src/index"
+import { defineRole, defineTool, done, type Tend } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
 import reviewer from "../reviewer/index"
@@ -66,8 +66,8 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(["tendy.result", "reviewer", "fixer", "approved", "changes wanted", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
-  test("it is judged by what its garden picks, starts Builders as helpers, and draws a garden's board", () => {
-    expect([builder.template, builder.supervises, builder.supervisedBy, builder.helpers]).toEqual(["garden", [], [], ["builder"]] as never)
+  test("it says nothing of who judges it, starts Builders as helpers, and draws a garden's board", () => {
+    expect([builder.template, "supervises" in builder, "supervisedBy" in builder, builder.helpers]).toEqual(["garden", false, false, ["builder"]] as never)
   })
 
   test("it declares two listeners, review and review-back, each looking every 30 s", () => {
@@ -135,23 +135,20 @@ const LOOK_MS = 30_000
 
 const refusing = { calls: [] as readonly string[] }
 
-const WARDEN = defineRole({
+const WARDEN = defineTool({
   id: "warden",
-  tools: [],
-  listens: [],
-  supervises: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }],
-  skills: [],
   settings: [],
   secrets: [],
-  template: "blank",
-  helpers: [],
-  supervisedBy: [],
-  worksIn: { kind: "folder" },
+  actions: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
+  listens: [],
+  publishes: {},
+  supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }], helpers: [] },
+  ended: async () => {},
 })
 
 const loop = () => {
   refusing.calls = []
-  const g = garden({ tools: [tendyTool, messagesTool], roles: [gardener, builder, reviewer, fixer, WARDEN] })
+  const g = garden({ tools: [tendyTool, messagesTool, WARDEN], roles: [gardener, builder, reviewer, fixer] })
   const tend = g.wear("builder")
   const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
   const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
@@ -337,7 +334,6 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
 
   test("a refused mail marks nothing, and the next look sends it", async () => {
     const { g, tend, me, reviewerTend, look, mailsTo } = loop()
-    g.supervise(g.home, "warden")
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(1)
     await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
@@ -351,7 +347,6 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
 
   test("a refused chase marks nothing, and the next look sends it", async () => {
     const { g, tend, reviewers, look, mailsTo } = loop()
-    g.supervise(g.home, "warden")
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(1)
     refusing.calls = ["messages.mail"]
@@ -365,7 +360,6 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
 
   test("a refused start marks nothing, and the next look starts the Reviewer", async () => {
     const { g, tend, name, reviewers, look } = loop()
-    g.supervise(g.home, "warden")
     refusing.calls = ["tendy.startOnce"]
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(2)

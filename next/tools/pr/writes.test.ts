@@ -5,7 +5,7 @@ import type { Garden } from "tend/testing"
 import { WRITE_STALL_MS } from "../github/client"
 import { answer, detail, detailOf, drive, kindOf, ok, pull, status, TEND, why } from "../github/fixtures"
 import pr from "./index"
-import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, QUOTE, REST, writesSent } from "./fixtures"
+import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, lookalikeSafety, ONE, planted, QUOTE, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
 
 const GRAPHQL_URL = "https://api.github.com/graphql"
@@ -218,8 +218,7 @@ describe("pr.requestReview", () => {
   })
 
   test("a request carrying the person's words in its verdict requests and records its source (UPK-186)", async () => {
-    const g = planted("t0ken")
-    g.supervise(g.home, "words-safety")
+    const g = supervisedBy("t0ken", wordsSafety)
     g.world.http.respond("POST", REQUESTED, ok({}))
     const fixer = g.wear("fixer")
     const named = fixer.roster().entries.find((entry) => fixer.caller.who.kind === "tendy" && entry.id === fixer.caller.who.tendy)?.name ?? ""
@@ -229,8 +228,7 @@ describe("pr.requestReview", () => {
   })
 
   test("a lookalike reason without the person's words is refused with the ask route, and nothing is sent (UPK-186)", async () => {
-    const g = planted("t0ken")
-    g.supervise(g.home, "lookalike-safety")
+    const g = supervisedBy("t0ken", lookalikeSafety)
     const answered = await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["kim"] })
     expect([kindOf(answered), why(answered)]).toEqual([
       "denied",
