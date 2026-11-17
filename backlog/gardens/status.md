@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 16 November 2026, 21:20. Branch `t3/gardens-next`, draft
+Updated 16 November 2026, 21:55. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,10 +13,13 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,064 pass outside the app,
+- **Tests:** run on what is committed: 3,066 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - A Tendy ends only Tendies inside its own garden. One it started
+    beside itself, such as a Builder's Reviewer, is refused in words
+    and stays; only you end it.
   - Naming a garden. The spawn dialog has a Name field; left empty,
     Tend picks a name as before, and a name another Tendy goes by is
     refused in the dialog with what you typed kept. A Tendy can
@@ -280,8 +283,8 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the next piece from your answers: a
-  Tendy ends only Tendies inside its own garden.
+- **Running now:** a builder on the Fixer marking its draft pull
+  request ready once its review approved and its check is green.
 - **What the first workflow showed about the pieces** (none blocks,
   each is a small addition if you want it):
   - A listener cannot tell that a turn ended, only that a Tendy rests.
@@ -308,8 +311,8 @@ None. You answered all eight on 16 November, in the thread.
 
 1. **Outside its own garden** a Tendy sees, messages and reads the
    results of the Tendies in the garden it stands in. It ends only
-   Tendies inside its own garden. Not as built: today a Tendy may end
-   one it started beside itself. To change.
+   Tendies inside its own garden. Built: one it started beside itself
+   is yours to end.
 2. **A secret belongs to the machine that uses it.** It is given on
    that machine and never crosses the link. (My lean was that it
    crosses when needed; you chose otherwise.)
@@ -525,6 +528,16 @@ Not built yet, from both sets of decisions:
 ## Calls I made that you may want to overrule
 
 - Nobody ends a Reviewer but you, now by your decision.
+- The garden decides who ends a Tendy, not who started it. A Tendy
+  ends any Tendy inside its own garden, however deep and whoever
+  started it there, and none outside it. So a lead can clear its own
+  garden without asking the Tendy in between. It never ends a Safety
+  reviewer standing in its garden. The other reading of your answer
+  was "only one it started itself, and only inside".
+- The spawn dialog's Name is one line and the brief keeps the focus,
+  since the brief is the one field a start needs.
+- A Tendy is not told whether you kept or dropped the name it
+  proposed.
 - A supervisor picked on one Tendy's own garden does not cover a
   Tendy it starts beside itself, which stands outside that garden.
   Home's Safety still covers it and the start itself is judged. I
@@ -744,7 +757,7 @@ part built, `[ ]` is not started.
 - [x] A listener keeps what it knows per Tendy
 - [x] Handing work to a role and its waiting queue are out of core
 - [x] The review loop built from messages, listeners, roles and results
-- [ ] A Tendy ends only Tendies inside its own garden
+- [x] A Tendy ends only Tendies inside its own garden
 - [ ] The Fixer's listener marks its draft ready once the review
       approved
 - [ ] A `pr` action opens a pull request

@@ -445,8 +445,10 @@ To build from both:
    `next/roles` knows of the loop. Not built: marking the draft ready
    when its review approves.
 11. A Tendy ends only Tendies inside its own garden (answered later
-    that day). Today a Tendy may also end one it started beside
-    itself: to remove.
+    that day). **Landed 16 November**: the garden decides, not who
+    started it. A Tendy ends any Tendy inside its own garden, however
+    deep, and none outside it; one it started beside itself is the
+    person's to end.
 12. The Fixer's listener marks its draft pull request ready once the
     review approved, trying again every two minutes while a check
     runs; a stacked or ADR pull request stays a draft and the Fixer is
