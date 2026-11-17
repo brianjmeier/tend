@@ -53,7 +53,7 @@ describe("Home told how a linked machine runs Tend", () => {
     const b = bench(told)
     await b.machines.start({ devbox: "devbox-host" })
     await settle()
-    expect([b.reached, b.scripts.length, b.machines.links().map((one) => one.machine), b.machines.link(devbox) === null]).toEqual([["devbox-host"], 1, ["devbox"], false])
+    expect([b.reached, b.scripts.length, b.machines.links().map((one) => one.machine), b.machines.reaches(), b.machines.link(devbox) === null]).toEqual([["devbox-host"], 1, ["devbox"], ["devbox"], false])
     expect(b.reported).toEqual([])
     b.life.abort()
   })
@@ -79,17 +79,17 @@ describe("Home started without --far", () => {
     const b = bench(untold)
     await b.machines.start({ devbox: "devbox-host" })
     await b.machines.start({})
-    expect([b.reported, b.reached, b.machines.links()]).toEqual([["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"], [], []])
+    expect([b.reported, b.reached, b.machines.links(), b.machines.reaches()]).toEqual([["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"], [], [], []])
     expect((await b.machines.press({ machine: "devbox", verb: "reconnect" })).kind).toBe("refused")
   })
 })
 
 describe("a daemon on a linked machine", () => {
-  test("lists no links, refuses the setting and every press saying links run from Home, and follows nothing at start", async () => {
+  test("lists no links and reaches Home alone, refuses the setting and every press saying links run from Home, and follows nothing at start", async () => {
     const b = bench(linked)
     await b.machines.start({ devbox: "devbox-host" })
     const pressed = await b.machines.press({ machine: "devbox", verb: "reconnect" })
-    expect([b.machines.links(), b.reported, b.reached]).toEqual([[], [], []])
+    expect([b.machines.links(), b.machines.reaches(), b.reported, b.reached]).toEqual([[], ["local"], [], []])
     expect(b.machines.refusal({})).toContain("links run from Home")
     expect(pressed.kind === "refused" ? pressed.refusal.why : "").toBe("devbox is not pressed here: links run from Home, and this daemon is devbox's")
   })

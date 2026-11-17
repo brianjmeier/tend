@@ -1,17 +1,16 @@
-import { decodeWith, PROCEDURES, type Address, type Addressing, type Decoder, type Hand, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
+import { closest, decodeWith, PROCEDURES, type Address, type Addressing, type Decoder, type Hand, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import { doorOf, handOf, type Caller, type Handler, type Read } from "../serve/index"
 import { callerOf } from "./far"
-import type { Host } from "./forward"
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded"
 import type { KeptByTendy } from "./listings"
 import type { AskAgain, Asked, Keeping, Tried, Waits } from "./waiting"
 
-const STARTED_FROM_HOME: readonly ProcedureName[] = ["tendies.start", "tendies.restore", "tendies.forget"]
+export type Host = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "ended"; readonly machine: MachineId; readonly name: string }
 
-export type Answered = (name: ProcedureName, input: unknown, machine: MachineId, read: Read<unknown>) => Promise<Read<unknown>>
+const TO_THE_ARCHIVE: readonly ProcedureName[] = ["tendies.restore", "tendies.forget"]
 
 export type RouteOptions = {
   readonly machine: MachineId
@@ -19,9 +18,9 @@ export type RouteOptions = {
   readonly keeps: (what: KeptByTendy, id: string) => MachineId | null
   readonly root: () => TendyId | null
   readonly link: (machine: MachineId) => Link | null
+  readonly linked: () => readonly MachineId[]
   readonly clock: Pick<Clock, "now">
   readonly ids: Ids
-  readonly answered: Answered
   readonly waits: Pick<Waits, "holds" | "keep">
 }
 
@@ -39,9 +38,20 @@ type KeptAddress = { readonly kind: "kept"; readonly what: KeptByTendy; readonly
 
 const isKeptByTendy = (address: Address): address is KeptAddress => address.kind === "kept" && (address.what === "ask" || address.what === "thread")
 
-type Target = { readonly kind: "here" } | { readonly kind: "refused"; readonly refusal: Refusal } | { readonly kind: "away"; readonly machine: MachineId; readonly booked: boolean; readonly about: Address }
+type Target = { readonly kind: "here" } | { readonly kind: "refused"; readonly refusal: Refusal } | { readonly kind: "away"; readonly machine: MachineId; readonly about: Address }
 
 const HERE: Target = { kind: "here" }
+
+type MachineAddress = Extract<Address, { readonly kind: "machine" }>
+
+const unlinkedWords = (name: ProcedureName): string => (name === "tendies.start" ? "no Tendy is started there" : `${name} is not asked there`)
+
+const machineTarget = (name: ProcedureName, address: MachineAddress, options: RouteOptions): Target => {
+  const to = address.machine as MachineId
+  if (to === options.machine) return HERE
+  if (options.link(to) !== null) return { kind: "away", machine: to, about: address }
+  return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(address.machine, [options.machine, ...options.linked()]) }, `Tend links no machine ${address.machine}, so ${unlinkedWords(name)}`) }
+}
 
 const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): Target => {
   const resolved = addressOf(name, input, options.root)
@@ -49,13 +59,14 @@ const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): T
   const address = resolved.address
   if (isKeptByTendy(address)) {
     const keeper = options.keeps(address.what, address.id)
-    return keeper === null || keeper === options.machine ? HERE : { kind: "away", machine: keeper, booked: false, about: address }
+    return keeper === null || keeper === options.machine ? HERE : { kind: "away", machine: keeper, about: address }
   }
+  if (address.kind === "machine") return machineTarget(name, address, options)
   if (address.kind !== "tendy") return HERE
   const at = options.host(address.tendy)
   if (at.kind === "here") return HERE
-  if (at.kind === "ended") return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
-  return { kind: "away", machine: at.machine, booked: true, about: address }
+  if (at.kind === "ended" && !TO_THE_ARCHIVE.includes(name)) return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
+  return { kind: "away", machine: at.machine, about: address }
 }
 
 const UNANSWERED: readonly MachineReason["kind"][] = ["unreachable", "signedOut", "deadline"]
@@ -69,7 +80,7 @@ const tried = async (handler: Handler, target: Target, id: string, input: unknow
   if (target.kind === "refused") return answeredAs(handler.name, target.refusal)
   const reached = options.link(target.machine)
   const sent = await forwarded(reached, target.machine, id, handler.name, input as Json, handOf(as), signal, readOf(PROCEDURES[handler.name].answer as Decoder<unknown>), options.clock)
-  if (sent.kind === "answered") return { kind: "answered", read: target.booked ? await options.answered(handler.name, input, target.machine, sent.value) : sent.value }
+  if (sent.kind === "answered") return { kind: "answered", read: sent.value }
   return reached !== null && unanswered(sent.refusal) ? { kind: "silent", refusal: sent.refusal } : answeredAs(handler.name, sent.refusal)
 }
 
@@ -126,9 +137,7 @@ export const askedAgain =
     return tried(door.handler, targetOf(call.procedure, read.value, options), call.id, read.value, as, signal, options)
   }
 
-const routedHere = (handler: Handler, options: RouteOptions): Handler => (STARTED_FROM_HOME.includes(handler.name) ? handler : routed(handler, options))
-
-export const route = (handlers: readonly Handler[], options: RouteOptions): readonly Handler[] => handlers.map((handler) => routedHere(handler, options))
+export const route = (handlers: readonly Handler[], options: RouteOptions): readonly Handler[] => handlers.map((handler) => routed(handler, options))
 
 type Peers = {
   readonly machine: MachineId
@@ -157,6 +166,7 @@ const peerRefusal = (name: ProcedureName, input: unknown, by: Hand, options: Pee
   const resolved = addressOf(name, input, options.root)
   if (resolved.kind === "unheard") return resolved.why
   const address = resolved.address
+  if (address.kind === "machine") return address.machine === machine ? null : `${machine} answers no ${name} about ${address.machine} from a peer: what is about a machine is answered by that machine`
   const about = aboutOf(address, keptFor)
   if (about !== null) return aboutRefusal(name, about, by, options)
   if (isKeptByTendy(address)) return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`

@@ -26,6 +26,7 @@ export type Machines = {
   follow(value: Json): Promise<Answer>
   start(value: Json): Promise<void>
   links(): readonly MachineLink[]
+  reaches(): readonly MachineId[]
   press(pressed: MachinePress): Promise<Answer>
 }
 
@@ -61,6 +62,7 @@ const told = (far: Extract<Told, { readonly kind: "told" }>, options: MachinesOp
       if (followed.kind === "refused") report(AT_START, new Error(followed.refusal.why))
     },
     links: linked.links,
+    reaches: () => linked.links().map((one) => one.machine as MachineId),
     press: linked.press,
   }
 }
@@ -81,6 +83,7 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">): Machines 
     if (why !== null) report(AT_START, new Error(why))
   },
   links: () => [],
+  reaches: () => [],
   press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),
 })
 
@@ -95,6 +98,7 @@ const elsewhere = (machine: MachineId, { upward, listings, life }: MachinesOptio
       if (home !== null) listings.follow(HOME, home, life)
     },
     links: () => [],
+    reaches: () => [HOME],
     press: async (pressed) => refused("invalid", `${pressed.machine} is not pressed here: ${away}`),
   }
 }

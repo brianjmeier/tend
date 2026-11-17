@@ -8,8 +8,7 @@ import type { MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, PING_AFTER_MS, PING_WAIT_MS, serveLink, type Link, type Served } from "../link/index"
 import { reading, type Handler } from "../serve/index"
 import { openWriter, type Writer } from "../state/index"
-import type { Host } from "./forward"
-import { askedAgain, route, type RouteOptions } from "./route"
+import { askedAgain, route, type Host, type RouteOptions } from "./route"
 import { ASK_AGAIN_MS, openWaits, WAITING, WAITING_AT_MOST, waitingCalls, type Waits } from "./waiting"
 
 const devbox = "devbox" as MachineId
@@ -131,9 +130,9 @@ const bench = async (start: Start): Promise<Bench> => {
     keeps: () => null,
     root: () => null,
     link: (machine) => (machine === devbox ? b.linkNow : null),
+    linked: () => [devbox],
     clock: w.clock,
     ids,
-    answered: async (_name, _input, _machine, read) => read,
     waits: b.waits,
   })
   let following: AbortController | null = null

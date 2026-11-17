@@ -195,7 +195,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.write": tendy("home"),
   "settings.secret": DAEMON,
   "machines.links": DAEMON,
-  "machines.press": machine("devbox"),
+  "machines.press": DAEMON,
   "memory.configure": machine("mac"),
   "boards.saveFilter": ROOT,
   "boards.filter": tendy("t-quiet-heron"),

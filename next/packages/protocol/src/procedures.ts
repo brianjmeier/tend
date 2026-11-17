@@ -222,7 +222,7 @@ export const PROCEDURES = {
   "settings.write": procedure(settingChoice, answer, itsTendy, "kept"),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
-  "machines.press": procedure(machinePress, answer, itsMachine, unkept),
+  "machines.press": procedure(machinePress, answer, daemon, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),
   "boards.filter": procedure(boardOf, nullable(filter), itsBoard, unkept),
