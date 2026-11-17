@@ -1518,6 +1518,38 @@ describe("the person changes any Tendy's role", () => {
     expect(rows.filter((row) => (row as { kind: string }).kind === "mail")).toEqual([{ kind: "mail", from: { kind: "tend" }, words: NOTICE }])
   })
 
+  test("words said once the roster wears the new role, before the change has answered, wait for it and reach the Fixer's program, the notice first", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await unbriefedUnder(b, b.roster.home)
+    const token = await conversed(b, tendy)
+    const taking = b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    while (lineView(b).find((one) => one[0] === tendy)?.[2] !== FIXER) await Promise.resolve()
+    b.program.play([{ kind: "say", text: "fixing" }])
+    const said = await b.roster.say({ tendy, words: "go on" })
+    await taking
+    await idle(b, tendy, 1)
+    const plans = b.program.launches()
+    await b.stop()
+    expect([said.kind, plans.length, plans.at(-1)!.skills, plans.at(-1)!.resume]).toEqual(["done", 2, REGISTRY.role(FIXER)!.skills, { kind: "continue", token }])
+    expect(b.program.deliveries().map((one) => one.text)).toEqual([`${NOTICE}\n\ngo on`])
+  })
+
+  test("a second change refused while the first is still on its way does not let words through to the Builder's program", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await unbriefedUnder(b, b.roster.home)
+    await conversed(b, tendy)
+    const taking = b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    while (lineView(b).find((one) => one[0] === tendy)?.[2] !== FIXER) await Promise.resolve()
+    const refused = await b.roster.takeRole({ tendy, role: RoleId.spelled("fixr") }, PERSON, CALLER)
+    b.program.play([{ kind: "say", text: "fixing" }])
+    await b.roster.say({ tendy, words: "go on" })
+    await taking
+    await idle(b, tendy, 1)
+    const plans = b.program.launches()
+    await b.stop()
+    expect([kindOf(refused), plans.length, plans.at(-1)!.skills, b.program.deliveries().map((one) => one.text)]).toEqual(["unknown", 2, REGISTRY.role(FIXER)!.skills, [`${NOTICE}\n\ngo on`]])
+  })
+
   test("a running turn finishes on the Builder's program; words said meanwhile wait, then go to the Fixer's program once the turn ends, the notice first", async () => {
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: NONE })
     b.fake.processes.script("/bun", { kind: "runs" })

@@ -387,6 +387,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const relaunching = new Map<TendyId, Promise<Woken>>()
   const ending = new Set<TendyId>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
+  const changingRole = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
   const home = first.find((record) => record.kind === "live" && record.parent === null)!.id
 
@@ -664,6 +665,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const wake = async (tendy: TendyId): Promise<Woken> => {
     const over = startingOver.get(tendy)
     if (over !== undefined) await over.catch(() => undefined)
+    const changing = changingRole.get(tendy)
+    if (changing !== undefined) await changing
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
@@ -963,7 +966,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (resting) await left
   }
 
-  const takeRole = async (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
+  const takeRole = (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
+    const taken = roleTaken(taking, by, madeBy)
+    const changing: Promise<void> = Promise.allSettled([changingRole.get(taking.tendy), taken]).then(() => {
+      if (changingRole.get(taking.tendy) === changing) changingRole.delete(taking.tendy)
+    })
+    changingRole.set(taking.tendy, changing)
+    return taken
+  }
+
+  const roleTaken = async (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
     const entry = live(taking.tendy)
     if (!isLive(entry)) return entry
     const changer = changerOf(entry.id, by, madeBy)
