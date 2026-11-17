@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 07:37. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 08:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -13,11 +13,18 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,145 pass outside the app
-  (34 fewer: the tests of three deleted modules went with them),
+- **Tests:** run on what is committed: 3,147 pass outside the app,
   three full runs in a row; 537 in the app, the view and the client;
   the four checks clean.
 - **Landed since the last update:**
+  - The first of four parts of mail as a call. What one machine's
+    runtime does to a Tendy on the other now goes through the same
+    calls as everything else, in the name of whoever acts: a Tendy,
+    or Tend itself. Reading what a Tendy was told and ending a Tendy
+    work both ways across the link; before, a Tendy on the second
+    machine could not end one at Home. One machine cannot speak as
+    a Tendy the other runs: such a call is refused in words. A
+    Tendy's garden is now judged over both machines' Tendies.
   - The flip. A Tendy on the second machine is now run whole by that
     machine: its tool calls, the gate, Safety's reviewer beside it,
     its listeners, and its board, pages, asks, comment threads and
@@ -401,13 +408,13 @@ built, and most of boot.
 - **Also fixed:** after repeated refusals a Tendy is now told to
   stop and say in its answer what was refused and why it needed it.
   It was told to ask you.
-- **Running now:** a builder on the first of three parts of the last
-  slice of step two. What a machine's own runtime does to a Tendy on
-  the other (read what it was told, end it) goes through the same
-  calls as everything else, in the name of whoever acts. With it
-  comes the rule that one machine cannot speak as a Tendy the other
-  runs. Mail follows on the same footing, then one leftover kind of
-  caller is deleted. Not committed, not checked.
+- **Running now:** a builder on the second of four parts: each
+  machine names its root Tendy to the other, so on the second
+  machine Home's Tendies stand under a parent it knows, a call
+  about Home's root goes to Home, and a Tendy there under Home's
+  root can name its parent. Mail needs this before it moves. Then
+  mail itself, then one leftover kind of caller is deleted. Not
+  committed, not checked.
 - **What the first half showed:** every change on one machine makes
   the other read its whole list again and save it if it differs. A
   list with one Tendy is one to two kilobytes. Kept as it is; sending
@@ -486,6 +493,10 @@ lean.
    should be believed only from the machine that Tendy runs on, is
    not reachable today (no forwarded call runs as a Tendy) and
    becomes a rule when the first one does.
+   Since 17 November a machine also believes the other when it says
+   "Tend itself asks this": that lets it read what a Tendy here was
+   told and end a helper here. It could already do both in your
+   name. An automated security review raised it.
    Since the flip Home also shows a Tendy the second machine lists
    under one of Home's, though Home never placed it: Tendies there
    start their own children and reviewers. Home runs and judges
@@ -762,9 +773,11 @@ Not built yet, from both sets of decisions:
 - A Tendy's result, words included, is in the list a machine sends
   the other, so a Tendy at Home reads the result of one elsewhere
   from the last list read.
-- A Tendy on the second machine cannot end a Tendy at Home that
-  stands in its garden; it is refused in words until mail and the
-  Tendy's own hand cross the link, in the next slice.
+- A Tendy that the other machine names and that neither machine
+  lists yet is believed to be that machine's: a Tendy just started
+  there is not on a list for a moment, and refusing it would fail
+  its first call across. Naming a Tendy nobody knows gains nothing:
+  it holds no garden.
 - What a tool publishes stays the machine's own for now: two machines
   publish under the same names, and joining them is not designed.
 - Step two of the one interface is cut in four slices, with settings

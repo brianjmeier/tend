@@ -668,9 +668,9 @@ pages, threads) is the shape a peer reads.
   alone and walk the joined roster.
 - 2.4 Mail is a procedure like the rest. A Tendy's hand is believed
   only from the daemon that hosts that Tendy; the rule is written
-  with the first forwarded procedure that runs as a Tendy. In three
+  with the first forwarded procedure that runs as a Tendy. In four
   parts, planned 17 November from a map of the code:
-  - 2.4.1 The table gets a third door beside the app's and a Tendy's
+  - 2.4.1 (landed 17 November) The table gets a third door beside the app's and a Tendy's
     own program's: a daemon's runtime, acting in a Tendy's hand or
     Tend's. A name has one handler per door. Tend's hand is stated
     on a frame and arrives as Tend's. A call from a peer runs at the
@@ -682,15 +682,26 @@ pages, threads) is the shape a peer reads.
     `machines/told.ts` goes. `tendies.end` gains a runtime handler,
     so a Tendy ends one inside its garden on the peer, either way,
     and a garden is judged over the joined roster.
-  - 2.4.2 `mail.deliver` enters the table at the runtime's door,
+    As built: `Caller` gains `{ kind: "runtime", hand }`, `doorOf`
+    in `serve/index.ts` finds a handler by name and door, the rule
+    for a peer's Tendy hand is `unbelieved` in `machines/far.ts`,
+    and the runtime's ports call `asked(name, input, hand)` in
+    `compose.ts`. `tendies.endFromHome` stays for the one start that
+    could not be noted. Not reachable in a test: a Tendy on a linked
+    machine ending one at Home inside its garden, since nothing puts
+    a Tendy at Home under one elsewhere.
+  - 2.4.2 The listing names its daemon's root. A linked daemon's
+    roster holds Home's root, so Home's Tendies there stand under a
+    known parent, a procedure about Home's root goes to Home, and a
+    setting is read up to it. The app's data is unchanged: one root
+    across machines stays open. A daemon answers a peer about its
+    own root only in a Tendy's hand.
+  - 2.4.3 `mail.deliver` enters the table at the runtime's door,
     addressed to the recipient, in the sender's hand. Each daemon
     forwards over its link, keeps what it could not deliver and
     sends it when the link is back; `mail.collect` and Home's
-    courier go. The listing names its daemon's root so a Tendy on a
-    linked machine under Home's root still mails its parent, and the
-    root rule becomes: nothing about a daemon's root in the person's
-    hand or Tend's stated by a peer.
-  - 2.4.3 The hand kind `machine` is deleted from the protocol, the
+    courier go.
+  - 2.4.4 The hand kind `machine` is deleted from the protocol, the
     view and the app.
 
 **Order.** (1) Each procedure declares what it addresses, the hand
