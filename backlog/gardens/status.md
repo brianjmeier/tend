@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 17:59. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 18:08. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,20 +20,22 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,286 pass outside the app,
   three full runs in a row; 588 in the app, the view and the client;
   the four checks clean.
-- **Running now:** nothing is being built. Next I map step 5 of the
-  one interface (Home's note of what it placed, and the calls only
-  Home can make, deleted), since that is what still keeps the second
-  machine's app from starting a Tendy under one of Home's and from
-  showing Home's archive.
+- **Running now:** a builder on step 5 of the one interface:
+  starting, restoring and forgetting a Tendy become ordinary calls
+  that go to the machine that runs it, the same from either
+  machine; each machine decides where its own new Tendy works; both
+  machines show each other's ended Tendies; and Home's note of what
+  it placed elsewhere is deleted, with the four calls only Home
+  could make. Not committed, not checked.
 - **The one interface between machines: step 2 of 6 is built.** Each
   machine runs and keeps what belongs to its own Tendies; mail and
   every change that can wait go through the same table, wait while
   the link is down and are applied once when it is back; the app
   shows what waits. Of step 3, one root across machines is built:
   both machines hand the app the same tree. Step 4 (settings read
-  across the link) looks covered by what is built; I have not
-  checked it line by line, so its box is not ticked. Steps 5 and 6
-  are not started.
+  across the link) is built but for one thing: a value read from
+  the other machine's last listing does not say it is last read.
+  Step 5 is being built. Step 6 is not started.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -77,6 +79,16 @@ weigh when it comes up.
   shows Home's settings as last read, with this machine's own
   secrets. What a tool publishes, and the calls that wait, are each
   machine's own by design.
+- **The app cannot choose the machine for a new Tendy.** It always
+  starts one on its parent's machine, from either machine's app. So
+  the first Tendy on the second machine cannot be started from the
+  app at all today; the daemon can do it and the tests do. My lean:
+  the dialog for a new Tendy gets a choice of machine when more than
+  one is linked. Not built, and not in the part running now.
+- **A setting read from the other machine does not say it is last
+  read.** You ruled that a read with the link down answers what was
+  last read and says so. The value is kept and answered; nothing in
+  the settings page marks it. To build with step 4's last piece.
 - **A second machine before it first hears from Home** shows no
   Tendy and says "This machine has not heard from Home yet". Its
   settings page is empty until then, so a secret cannot be given
@@ -1426,7 +1438,10 @@ part built, `[ ]` is not started.
         either daemon (built: one root across machines, the same
         tree from both sockets; left, with 5: starting under one of
         Home's and Home's archive from the second machine)
-  - [ ] 4. Settings read up the gardens across the link
+  - [~] 4. Settings read up the gardens across the link (built: a
+        setting chosen at Home is read by a Tendy on the second
+        machine, kept with the link down; left: saying it is last
+        read)
   - [ ] 5. Home's note and what it kept for far Tendies deleted
   - [ ] 6. Calls addressed to a machine, and tunnels on your machine
   - [x] A change to a Tendy on the other machine waits while the link
