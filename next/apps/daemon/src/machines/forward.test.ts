@@ -536,7 +536,7 @@ describe("Home notes what it placed on another machine, from what it sent", () =
     for (const [name, input] of [["tendies.takeRole", { tendy: FAR, role: RoleId.spelled("fixer") }], ["tendies.adopt", { tendy: FAR, parent: GONE }]] as const) {
       b.failNoting()
       const read = await run(b, name, input)
-      answers.push(read.kind === "read" ? whyOf(read.answer as Answer) : read.why)
+      answers.push(read.kind === "read" ? whyOf(read.answer as Answer) : (read as Extract<typeof read, { readonly kind: "refused" }>).why)
     }
     expect([answers, b.placed.of(FAR)]).toEqual([
       [
@@ -635,7 +635,7 @@ describe("the archive of a Tendy on another machine, through Home", () => {
 
   const answerOf = async (b: Bench, name: ProcedureName, tendy: TendyId): Promise<Answer> => {
     const read = await run(b, name, { tendy })
-    if (read.kind !== "read") throw new Error(read.why)
+    if (read.kind !== "read") throw new Error(JSON.stringify(read))
     return read.answer as Answer
   }
 

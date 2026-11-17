@@ -306,15 +306,8 @@ describe("what a link that gives no answer means", () => {
   const KEPT: readonly KeptName[] = ["mail.deliver"]
 
   test("every entry says refused or kept, and only mail.deliver is kept: a kept call that timed out may have landed, so it is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
-    const said = names.map((name) => [name, PROCEDURES[name].silent.kind] as const)
-    expect(said.filter(([, kind]) => kind !== "refused" && kind !== "kept")).toEqual([])
-    expect(said.filter(([, kind]) => kind === "kept").map(([name]) => name)).toEqual([...KEPT])
-  })
-
-  test("a letter kept for a silent link is answered queued meanwhile, in words naming the machine whose link it waits for and its recipient", () => {
-    const silent = PROCEDURES["mail.deliver"].silent
-    const meanwhile = silent.meanwhile({ to: TendyId.spelled("t-moss"), body: "hi", key: "k-1" }, "devbox")
-    expect(meanwhile).toEqual({ kind: "queued", condition: { waitsFor: "the link to devbox to carry it to t-moss", on: { kind: "delivery" } } })
-    expect(decodeWith(PROCEDURES["mail.deliver"].answer, meanwhile).kind).toBe("decoded")
+    const said = names.map((name) => [name, PROCEDURES[name].silent] as const)
+    expect(said.filter(([, silent]) => silent !== "refused" && silent !== "kept")).toEqual([])
+    expect(said.filter(([, silent]) => silent === "kept").map(([name]) => name)).toEqual([...KEPT])
   })
 })

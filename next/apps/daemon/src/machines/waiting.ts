@@ -36,7 +36,7 @@ export type WaitsOptions = {
   readonly report: Report
 }
 
-const KEPT_NAMES = (Object.keys(PROCEDURES) as ProcedureName[]).filter((name): name is KeptName => PROCEDURES[name].silent.kind === "kept")
+const KEPT_NAMES = (Object.keys(PROCEDURES) as ProcedureName[]).filter((name): name is KeptName => PROCEDURES[name].silent === "kept")
 
 type Stored = { readonly id: string; readonly procedure: KeptName; readonly input: Json; readonly hand: Hand; readonly machine: string; readonly at: At }
 
@@ -50,6 +50,7 @@ const refusedAnswer = struct<RefusedAnswer>({ kind: words<"refused">(["refused"]
 
 export const refusalOf = (read: Read<unknown>): Refusal | null => {
   if (read.kind === "refused") return refusal(REFUSING[read.error], read.why)
+  if (read.kind === "waits") return refusal("invalid", `a call asked again was answered that it waits for the link to ${read.machine}, where it is applied or refused`)
   const answered = decodeWith(refusedAnswer, read.answer)
   return answered.kind === "decoded" ? answered.value.refusal : null
 }

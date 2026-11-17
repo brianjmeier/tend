@@ -2,7 +2,7 @@ import { closest, CORE_SOURCES, decodeWith, tendyResult, type TendyResult, type 
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
-import { done, refusal as refusalWith, refused, type Refusing } from "../../../packages/tend/src/answers"
+import { done, queued, refusal as refusalWith, refused, type Refusing } from "../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
@@ -32,7 +32,7 @@ import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
-import { mail } from "./mail/index"
+import { mail, type Waited } from "./mail/index"
 import { ANYTHING, models, type ModelsOptions } from "./models/index"
 import type { Listed, Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
@@ -210,9 +210,20 @@ const unread = <A>(refusing: Refusal): Answered<A> => ({ kind: "refused", error:
 
 const REFUSING: Readonly<Record<ReadError, Refusing>> = { gone: "gone", invalid: "invalid", machine: "unreachable", unknown: { kind: "unknown", closest: [] } }
 
-const refusalIn = <A>(read: Answered<A>): A | { readonly kind: "refused"; readonly refusal: Refusal } => (read.kind === "read" ? read.answer : { kind: "refused", refusal: refusalWith(REFUSING[read.error], read.why) })
+type RefusedIn = { readonly kind: "refused"; readonly refusal: Refusal }
+
+const outcomeIn = <A>(read: Answered<A>): A | RefusedIn | Waited => {
+  if (read.kind === "read") return read.answer
+  if (read.kind === "waits") return { kind: "waits", machine: read.machine }
+  return { kind: "refused", refusal: refusalWith(REFUSING[read.error], read.why) }
+}
+
+const linkWaited = (asked: Answer | Waited): Answer => (asked.kind === "waits" ? queued(`the link to ${asked.machine}`, "delivery") : asked)
 
 const untold = (why: string): AnswerOf<"tendies.told"> => ({ kind: "refused", refusal: refusalWith("denied", why) })
+
+const toldIn = (asked: AnswerOf<"tendies.told"> | Waited): AnswerOf<"tendies.told"> =>
+  asked.kind === "waits" ? { kind: "refused", refusal: refusalWith("invalid", `tendies.told is a read and is never kept, yet it was answered that it waits for the link to ${asked.machine}`) } : asked
 
 const doneRead = (answer: Answer): Answered<Done> => {
   if (answer.kind === "done") return answered(answer.done)
@@ -440,7 +451,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     roles: { roles: () => registry().roles().map((info) => info.id) },
     conversations: talks,
     wake: roster.wake,
-    asked: async (by, letter) => refusalIn(await asked("mail.deliver", letter, by)),
+    asked: async (by, letter) => outcomeIn(await asked("mail.deliver", letter, by)),
     under: `${under}/mail`,
     machine,
     life: life.signal,
@@ -485,7 +496,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     worktree: worktreeActs(lookup, repo),
     report,
     start: async (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine }, by, helping),
-    end: async (by, tendy, why) => refusalIn(await asked("tendies.end", { tendy, why }, by)),
+    end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     proposeName: async (tendy, name) => roster.proposeName(tendy, name),
@@ -496,7 +507,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null),
-    told: async (tendy) => refusalIn(await asked("tendies.told", { tendy }, TEND)),
+    told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND))),
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),

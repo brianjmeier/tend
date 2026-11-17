@@ -4,7 +4,7 @@ import { BuildId, TendyId, type Json, type WorkState } from "../../../../package
 import { done } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Data } from "../../../../packages/view/src/index"
-import type { Arrived, Served } from "../../../../packages/world/src/index"
+import type { Arrived, MachineId, Served } from "../../../../packages/world/src/index"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read } from "./index"
 import { pulse } from "./pulse"
 
@@ -28,6 +28,7 @@ const made = () => {
       if (input.tendy === AWAY) return { kind: "refused", error: "machine", why: "the link to devbox is down, so tendies.state got no answer" }
       return input.tendy === GONE ? { kind: "refused", error: "gone", why: "builder 2 has ended" } : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is on the roster` }
     }),
+    reading("tendies.say", "app", async () => ({ kind: "waits", id: "call-7", machine: "devbox" as MachineId })),
     procedure("tendies.end", "app", async (input, as) => {
       calls.push(`app ends ${input.tendy} in ${JSON.stringify(handOf(as))}`)
       return done("ended", input.tendy)
@@ -176,6 +177,12 @@ describe("the door", () => {
       { status: 503, body: { error: { kind: "machine", why: "the link to devbox is down, so tendies.state got no answer" } } },
       { status: 404, body: { error: { kind: "unknown", why: "no Tendy t-nobody is on the roster" } } },
     ])
+  })
+
+  test("a call that waits goes out as its own status and frame, never a 200 or an error frame: 202 with the id it waits under and the machine whose link could not carry it", async () => {
+    const { door } = made()
+    const answer = read(await door(arrived("POST", "/v1/rpc/tendies.say", APP, JSON.stringify({ tendy: AWAY, words: "hello" }))))
+    expect(answer).toEqual({ status: 202, body: { waits: { id: "call-7", machine: "devbox" } } })
   })
 
   test("a request the caller drops cancels the call it made, through a procedure and through the MCP door", async () => {

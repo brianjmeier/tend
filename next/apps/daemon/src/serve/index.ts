@@ -1,6 +1,6 @@
 import { decodeWith, PROCEDURES, type AnswerOf, type Hand, type Health, type InputOf, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import type { Arrived, Serve, Served } from "../../../../packages/world/src/index"
+import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { mcpMessage, type McpDoor } from "./mcp"
 import type { Pulse } from "./pulse"
@@ -18,7 +18,7 @@ export const handOf = (caller: Caller): Hand => {
 
 export type ReadError = "unknown" | "gone" | "machine" | "invalid"
 
-export type Read<T> = { readonly kind: "read"; readonly answer: T } | { readonly kind: "refused"; readonly error: ReadError; readonly why: string }
+export type Read<T> = { readonly kind: "read"; readonly answer: T } | { readonly kind: "refused"; readonly error: ReadError; readonly why: string } | { readonly kind: "waits"; readonly id: string; readonly machine: MachineId }
 
 export type Handler = {
   readonly name: ProcedureName
@@ -78,6 +78,14 @@ const whole = (status: number, value: unknown): Served => ({ kind: "whole", stat
 
 const refusedWith = (kind: ErrorKind, why: string): Served => whole(STATUS[kind], { error: { kind, why } })
 
+const WAITS_STATUS = 202
+
+const answered = (ran: Read<unknown>): Served => {
+  if (ran.kind === "read") return whole(200, ran.answer)
+  if (ran.kind === "waits") return whole(WAITS_STATUS, { waits: { id: ran.id, machine: ran.machine } })
+  return refusedWith(ran.error, ran.why)
+}
+
 const BEARER = "Bearer "
 
 const credentialOf = (arrived: Arrived): string | null => {
@@ -121,8 +129,7 @@ export const serve = (options: ServeOptions): Serve => {
     if (read.kind === "unread") return refusedWith("invalid", `the body of ${name} is not JSON`)
     const input = decodeWith(PROCEDURES[name].input, read.value)
     if (input.kind === "refused") return refusedWith("invalid", input.why)
-    const ran = await options.held(name, () => handler.run(input.value, caller, arrived.signal))
-    return ran.kind === "read" ? whole(200, ran.answer) : refusedWith(ran.error, ran.why)
+    return answered(await options.held(name, () => handler.run(input.value, caller, arrived.signal)))
   }
 
   const lines = async function* (signal: AbortSignal): AsyncGenerator<Uint8Array> {

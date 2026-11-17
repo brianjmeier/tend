@@ -76,6 +76,7 @@ type Machine = {
   readonly life: AbortController
   readonly programs: Map<TendyId, FakeProgram>
   readonly woken: TendyId[]
+  linkDownTo: MachineId | null
   wake: (tendy: TendyId) => Promise<Woken>
   mail: Mail
   open(entry: RosterEntry): Promise<FakeProgram>
@@ -104,9 +105,9 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
         machine.woken.push(tendy)
         return machine.wake(tendy)
       },
-      asked: (by, letter) => {
+      asked: async (by, letter) => {
         asked.push({ by, letter })
-        return machine.mail.deliver(by, letter)
+        return machine.linkDownTo === null ? machine.mail.deliver(by, letter) : { kind: "waits", machine: machine.linkDownTo }
       },
       under: UNDER,
       machine: id,
@@ -126,6 +127,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
     asked,
     programs,
     woken: [],
+    linkDownTo: null,
     wake: async (tendy) => (now.turns.of(tendy) === null ? { kind: "asleep", why: "no program here" } : { kind: "awake" }),
     mail: now.mail,
     open: async (entry) => {
@@ -381,6 +383,13 @@ describe("send resolves the address, then asks the table's mail.deliver in the s
     await home.mail.send(TEND, MOSS.id, "first", null)
     await home.mail.send(TEND, MOSS.id, "second", null)
     expect(home.asked).toEqual([{ by: TEND, letter: { to: MOSS.id, body: "first", key: null } }, { by: TEND, letter: { to: MOSS.id, body: "second", key: null } }])
+  })
+
+  test("a letter the table answers waits for a link is answered queued to its sender, waiting for that link to carry it to the recipient, in the words it had before", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    home.linkDownTo = "devbox" as MachineId
+    const answer = await home.mail.send(by(FERN), "soft moss", "the shelf is ready", "k-1")
+    expect([answer, home.asked.length]).toEqual([{ kind: "queued", condition: { waitsFor: `the link to devbox to carry it to ${MOSS.id}`, on: { kind: "delivery" } } }, 1])
   })
 
   test("the person, a role, an unknown, an ambiguous and an ended name are refused as before, and the table is never asked", async () => {

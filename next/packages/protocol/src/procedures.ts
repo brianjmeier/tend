@@ -178,20 +178,16 @@ export type Address =
   | { readonly kind: "caller" }
   | { readonly kind: "kept"; readonly what: Kept; readonly id: string }
 
-export type Silent<I, A> = { readonly kind: "refused" } | { readonly kind: "kept"; readonly meanwhile: (input: I, machine: string) => A }
+export type Silent = "refused" | "kept"
 
-export type Procedure<I, A, S extends Silent<I, A>> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Address; readonly silent: S }
+export type Procedure<I, A, S extends Silent> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Address; readonly silent: S }
 
-const procedure = <I, A, S extends Silent<I, A>>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Address, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent })
+const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Address, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent })
 
-const unkept = { kind: "refused" } as const
-
-const keptWith = <I, A>(meanwhile: (input: I, machine: string) => A) => ({ kind: "kept", meanwhile }) as const
+const unkept = "refused"
 
 export type Mailing = { readonly to: TendyId; readonly body: string; readonly key: string | null }
 export const mailing = struct<Mailing>({ to: TendyId, body: text, key: nullable(text) })
-
-const mailQueued = (input: Mailing, machine: string): Answer => ({ kind: "queued", condition: { waitsFor: `the link to ${machine} to carry it to ${input.to}`, on: { kind: "delivery" } } })
 
 const daemon = (): Address => ({ kind: "daemon" })
 
@@ -275,12 +271,12 @@ export const PROCEDURES = {
   "gate.judge": procedure(programCall, gateAnswer, caller, unkept),
   "tools.published": procedure(noInput, list(published), daemon, unkept),
   "daemon.report": procedure(noInput, daemonReport, daemon, unkept),
-  "mail.deliver": procedure(mailing, answer, (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }), keptWith(mailQueued)),
+  "mail.deliver": procedure(mailing, answer, (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }), "kept"),
 } as const
 
 export type ProcedureName = keyof typeof PROCEDURES
 
-export type KeptName = { readonly [N in ProcedureName]: (typeof PROCEDURES)[N]["silent"] extends { readonly kind: "kept" } ? N : never }[ProcedureName]
+export type KeptName = { readonly [N in ProcedureName]: (typeof PROCEDURES)[N]["silent"] extends "kept" ? N : never }[ProcedureName]
 
 export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Decoder<infer I> } ? I : never
 

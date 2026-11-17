@@ -38,4 +38,6 @@ export const refusedAs = <A>(name: ProcedureName, refusing: Refusal): Read<A> =>
   return { kind: "refused", error: errorOf(refusing), why: refusing.why }
 }
 
-export const readOf = <A>(answer: Decoder<A>): Decoder<Read<A>> => union<Read<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine", "invalid"]), why: text } })
+type Carried<A> = Exclude<Read<A>, { readonly kind: "waits" }>
+
+export const readOf = <A>(answer: Decoder<A>): Decoder<Carried<A>> => union<Carried<A>>({ read: { answer }, refused: { error: words<ReadError>(["unknown", "gone", "machine", "invalid"]), why: text } })

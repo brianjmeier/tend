@@ -29,7 +29,7 @@ const answering = async (handler: Handler, as: Caller, input: Json, signal: Abor
   return { kind: "answered", value: (await handler.run(read.value, as, signal)) as unknown as Json }
 }
 
-const isKept = (name: ProcedureName): boolean => PROCEDURES[name].silent.kind === "kept"
+const isKept = (name: ProcedureName): boolean => PROCEDURES[name].silent === "kept"
 
 export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"], runsOn: RunsOn, applied: Applied): Served => ({
   call: (id, by, procedure, input, signal, from) => {

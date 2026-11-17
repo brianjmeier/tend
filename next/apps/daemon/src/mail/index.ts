@@ -33,12 +33,14 @@ export type MailOptions = {
   readonly roles: Pick<RoleBook, "roles">
   readonly conversations: Pick<Conversations, "of">
   readonly wake: (tendy: TendyId) => Promise<Woken>
-  readonly asked: (by: Hand, letter: Mailing) => Promise<Answer>
+  readonly asked: (by: Hand, letter: Mailing) => Promise<Answer | Waited>
   readonly under: string
   readonly machine: MachineId
   readonly life: AbortSignal
   readonly report: Report
 }
+
+export type Waited = { readonly kind: "waits"; readonly machine: MachineId }
 
 export type Addressed = { readonly kind: "address"; readonly tendy: TendyId } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -223,7 +225,9 @@ export const mail = (options: MailOptions): Mail => {
     if (from.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
     const resolved = resolve(to)
     if (resolved.kind === "refused") return resolved
-    return asked(from, { to: resolved.entry.id, body, key })
+    const recipient = resolved.entry.id
+    const sent = await asked(from, { to: recipient, body, key })
+    return sent.kind === "waits" ? queued(`the link to ${sent.machine} to carry it to ${recipient}`, "delivery") : sent
   }
 
   const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {

@@ -42,7 +42,7 @@ type Told = { readonly body: string; readonly refusal: Refusal }
 
 const HOSTS: Readonly<Record<string, Host>> = { [FAR]: { kind: "away", machine: devbox }, [ASTRAY]: { kind: "away", machine: laptop }, [NEAR]: { kind: "here" } }
 
-const QUEUED = { kind: "read", answer: { kind: "queued", condition: { waitsFor: `the link to devbox to carry it to ${FAR}`, on: { kind: "delivery" } } } }
+const waitsUnder = (id: string) => ({ kind: "waits", id, machine: devbox })
 
 const bodyOf = (input: Json): string => String((input as { readonly body?: unknown }).body)
 
@@ -81,6 +81,7 @@ type Bench = {
   follow(): void
   restart(): Promise<void>
   kept(): readonly string[]
+  keptIds(): readonly string[]
   linkOver(pipe: FakePipe): Link
 }
 
@@ -156,6 +157,10 @@ const bench = async (start: Start): Promise<Bench> => {
       const read = decodeWith(waitingCalls, b.writer.doc().part(WAITING) ?? [])
       return read.kind === "decoded" ? read.value.map((one) => `${one.procedure} ${one.machine} ${bodyOf(one.input)} ${one.at}`) : [read.why]
     },
+    keptIds: () => {
+      const read = decodeWith(waitingCalls, b.writer.doc().part(WAITING) ?? [])
+      return read.kind === "decoded" ? read.value.map((one) => one.id) : [read.why]
+    },
     linkOver,
   }
   b.linkNow = linkOver(pipe)
@@ -173,9 +178,10 @@ const mend = async (b: Bench): Promise<void> => {
 const AT = new Date(FAKE_START).toISOString()
 
 describe("a call whose entry says kept is kept when its link gives no answer", () => {
-  test("with the link down it is not sent, it is answered queued naming the machine, and it is kept with its procedure, machine, input, hand and when", async () => {
+  test("with the link down it is not sent, it is answered that it waits, under the id it is kept under and for the machine, and it is kept with its procedure, machine, input, hand and when", async () => {
     const b = await bench("down")
-    expect(await b.mail(FAR, "first")).toEqual(QUEUED)
+    expect(await b.mail(FAR, "first")).toEqual(waitsUnder(b.keptIds()[0]!))
+    expect(b.keptIds()).toEqual(["id-1"])
     expect([b.heard, b.here, b.kept()]).toEqual([[], [], [`mail.deliver devbox first ${AT}`]])
     const kept = b.writer.doc().part(WAITING) as unknown as readonly { readonly hand: Hand }[]
     expect(kept.map((one) => one.hand)).toEqual([{ kind: "tendy", tendy: FERN }])
@@ -183,7 +189,7 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
 
   test("with the link still dialing it is kept without waiting for it", async () => {
     const b = await bench("dialing")
-    expect([b.linkNow!.state().kind, await b.mail(FAR, "first"), b.kept()]).toEqual(["dialing", QUEUED, [`mail.deliver devbox first ${AT}`]])
+    expect([b.linkNow!.state().kind, await b.mail(FAR, "first"), b.kept()]).toEqual(["dialing", waitsUnder("id-1"), [`mail.deliver devbox first ${AT}`]])
   })
 
   test("a call the link dropped before it was answered is kept", async () => {
@@ -194,7 +200,7 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
     b.pipe.refuse(devbox, { kind: "unreachable" })
     b.pipe.cut(devbox)
     await settle()
-    expect([await answer, b.heard.map((one) => one.body), b.kept()]).toEqual([QUEUED, ["first"], [`mail.deliver devbox first ${AT}`]])
+    expect([await answer, b.heard.map((one) => [one.id, one.body]), b.kept(), b.keptIds()]).toEqual([waitsUnder("id-1"), [["id-1", "first"]], [`mail.deliver devbox first ${AT}`], ["id-1"]])
   })
 
   test("a call that timed out on a silent link is kept, since it may have landed", async () => {
@@ -203,7 +209,7 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
     const answer = b.mail(FAR, "first")
     b.w.clock.advance(PING_AFTER_MS + PING_WAIT_MS)
     await settle()
-    expect([await answer, b.kept().length]).toEqual([QUEUED, 1])
+    expect([await answer, b.keptIds()]).toEqual([waitsUnder("id-1"), ["id-1"]])
   })
 
   test("any answer the peer gave is the answer, a refusal or a refused frame included, and nothing is kept", async () => {
@@ -230,7 +236,7 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
     expect([answer.answer.kind, answer.answer.refusal.why, b.kept()]).toEqual(["refused", "the link to laptop is down, so mail.deliver got no answer", []])
   })
 
-  test("a call the state document would not keep is refused naming the machine, never answered queued", async () => {
+  test("a call the state document would not keep is refused naming the machine, never answered that it waits", async () => {
     const b = await bench("down")
     await b.writer.close()
     const answer = (await b.mail(FAR, "nowhere to keep it")) as { readonly answer: { readonly kind: string; readonly refusal: { readonly kind: unknown; readonly why: string } } }
@@ -245,15 +251,16 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
 })
 
 describe("a kept call is asked again, in order, through the same routed handler", () => {
-  test("while one waits for a machine, a new one for it goes behind it and is not sent ahead, though the link is back", async () => {
+  test("while one waits for a machine, a new one for it goes behind it and is not sent ahead, though the link is back, and it answers that it waits under its own id", async () => {
     const b = await bench("down")
-    await b.mail(FAR, "first")
+    const first = await b.mail(FAR, "first")
     await mend(b)
     const second = await b.mail(FAR, "second")
     const before = [...b.heard]
+    expect([first, second, b.keptIds()]).toEqual([waitsUnder("id-1"), waitsUnder("id-2"), ["id-1", "id-2"]])
     b.follow()
     await settle()
-    expect([second, before, b.heard.map((one) => [one.name, one.by, one.body])]).toEqual([QUEUED, [], [["mail.deliver", { kind: "tendy", tendy: FERN }, "first"], ["mail.deliver", { kind: "tendy", tendy: FERN }, "second"]]])
+    expect([second, before, b.heard.map((one) => [one.name, one.by, one.body])]).toEqual([waitsUnder("id-2"), [], [["mail.deliver", { kind: "tendy", tendy: FERN }, "first"], ["mail.deliver", { kind: "tendy", tendy: FERN }, "second"]]])
     expect(b.kept()).toEqual([])
   })
 

@@ -379,7 +379,7 @@ describe("what a daemon answers a peer", () => {
   }
 
   const whyOf = (read: Read<unknown>): string => {
-    if (read.kind === "refused") return read.why
+    if (read.kind !== "read") return read.kind === "refused" ? read.why : read.kind
     const answer = read.answer as { readonly kind: string; readonly refusal?: { readonly why: string } }
     return answer.kind === "refused" ? answer.refusal?.why ?? "" : answer.kind
   }

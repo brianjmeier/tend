@@ -1,4 +1,4 @@
-import { decodeWith, PROCEDURES, type Address, type Decoder, type Hand, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type Silent, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, type Address, type Decoder, type Hand, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -62,15 +62,13 @@ const tried = async (handler: Handler, target: Target, id: string, input: unknow
   return reached !== null && unanswered(sent.refusal) ? { kind: "silent", refusal: sent.refusal } : answeredAs(handler.name, sent.refusal)
 }
 
-type Kept = Extract<Silent<unknown, unknown>, { readonly kind: "kept" }>
-
-const kept = async (name: KeptName, silent: Kept, id: string, input: unknown, as: Caller, machine: MachineId, options: RouteOptions): Promise<Read<unknown>> => {
+const kept = async (name: KeptName, id: string, input: unknown, as: Caller, machine: MachineId, options: RouteOptions): Promise<Read<unknown>> => {
   try {
     await options.waits.keep({ id, procedure: name, input: input as Json, hand: handOf(as), machine })
   } catch (error) {
     return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and this daemon's state document did not keep ${name} to ask again: ${String(error)}`))
   }
-  return { kind: "read", answer: silent.meanwhile(input, machine) }
+  return { kind: "waits", id, machine }
 }
 
 const waitsAlready = (machine: MachineId, options: RouteOptions): boolean => {
@@ -78,22 +76,21 @@ const waitsAlready = (machine: MachineId, options: RouteOptions): boolean => {
   return reached !== null && (options.waits.holds(machine) || reached.state().kind !== "connected")
 }
 
-const keptOrTried = async (handler: Handler, silent: Kept, input: unknown, as: Caller, signal: AbortSignal, options: RouteOptions): Promise<Read<unknown>> => {
+const keptOrTried = async (handler: Handler, input: unknown, as: Caller, signal: AbortSignal, options: RouteOptions): Promise<Read<unknown>> => {
   const name = handler.name as KeptName
   const target = targetOf(name, input, options)
   const id = options.ids.mint()
-  if (target.kind === "away" && waitsAlready(target.machine, options)) return kept(name, silent, id, input, as, target.machine, options)
+  if (target.kind === "away" && waitsAlready(target.machine, options)) return kept(name, id, input, as, target.machine, options)
   const answer = await tried(handler, target, id, input, as, signal, options)
   if (answer.kind === "answered") return answer.read
-  return target.kind === "away" ? kept(name, silent, id, input, as, target.machine, options) : refusedAs(name, answer.refusal)
+  return target.kind === "away" ? kept(name, id, input, as, target.machine, options) : refusedAs(name, answer.refusal)
 }
 
 const routed = (handler: Handler, options: RouteOptions): Handler => ({
   name: handler.name,
   opens: handler.opens,
   run: async (input, as, signal) => {
-    const silent = PROCEDURES[handler.name].silent as Silent<unknown, unknown>
-    if (silent.kind === "kept") return keptOrTried(handler, silent, input, as, signal, options)
+    if (PROCEDURES[handler.name].silent === "kept") return keptOrTried(handler, input, as, signal, options)
     const answer = await tried(handler, targetOf(handler.name, input, options), options.ids.mint(), input, as, signal, options)
     return answer.kind === "answered" ? answer.read : refusedAs(handler.name, answer.refusal)
   },
