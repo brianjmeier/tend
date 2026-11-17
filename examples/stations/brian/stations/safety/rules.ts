@@ -323,7 +323,12 @@ const VALUE_FLAGS: readonly string[] = ["-o", "--push-option", "--receive-pack",
 const UNVERIFIABLE = "Push shape not statically verifiable: use an explicit `git push <remote> <branch>` or `HEAD:<branch>` form.";
 const PUSH_WORD = /\b(?:push|send-pack)\b/;
 const PUSH_COMMAND_WORD = /(?<![\w./:@~^-])(?:push|send-pack)(?![\w./:@~^-])/;
-const RUNS_A_COMMAND = /^(?:--upload-pack|--receive-pack|--exec|-O|--open-files-in-pager)/;
+const RUNS_A_COMMAND_LONG: readonly string[] = ["--upload-pack", "--receive-pack", "--exec", "--open-files-in-pager"];
+const RUNS_A_COMMAND_SHORT = /^-[^-]*[Ou]/;
+const runsACommand = (word: string): boolean => {
+	const name = word.split("=")[0]!;
+	return RUNS_A_COMMAND_SHORT.test(word) || (name.length > 2 && RUNS_A_COMMAND_LONG.some((option) => option.startsWith(name)));
+};
 const NEVER_PUSHES: ReadonlySet<string> = new Set([
 	"add", "blame", "branch", "cat-file", "checkout", "cherry", "commit", "count-objects", "describe", "diff", "fetch", "for-each-ref", "grep", "log",
 	"ls-files", "ls-remote", "ls-tree", "merge", "merge-base", "mv", "name-rev", "notes", "pull", "range-diff", "reset", "restore", "rev-list", "rev-parse",
@@ -433,7 +438,7 @@ const gitCallOf = (segment: string): GitCall | null => {
 };
 
 const mayPush = (git: GitCall): boolean => {
-	const readOnly = NEVER_PUSHES.has(git.subcommand ?? "") && !git.rest.some((word) => RUNS_A_COMMAND.test(word));
+	const readOnly = NEVER_PUSHES.has(git.subcommand ?? "") && !git.rest.some(runsACommand);
 	const words = readOnly ? git.globals : [git.subcommand ?? "", ...git.globals, ...git.rest];
 	return words.some((word) => PUSH_COMMAND_WORD.test(word));
 };

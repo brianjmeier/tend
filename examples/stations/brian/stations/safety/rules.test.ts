@@ -238,6 +238,9 @@ describe("a ref, path or argument that says push", () => {
 			"git rebase -x 'git${IFS}push origin br' main",
 			"git fetch --upload-pack='sh -c \"git push origin br\"' origin",
 			"git grep -O'git push origin br' x",
+			"git fetch --upload-p='sh -c \"git push origin br\"' origin",
+			"git ls-remote -u 'git push origin br' origin",
+			"git ls-remote -qu 'git push origin br' origin",
 			"git -c core.sshCommand='sh -c \"git push origin br\"' fetch origin",
 			"git -c core.pager='git push origin br' log",
 		];
