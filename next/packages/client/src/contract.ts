@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { done, PageId, RoleId, TendyId, type InputOf } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
-import { answered, failed, type Scene } from "./fake"
-import { isRefused, lineOf, type Client } from "./index"
+import { answered, failed, waiting, type Scene } from "./fake"
+import { isRefused, isWaits, lineOf, type Client } from "./index"
 
 export type Made = { readonly client: Client; readonly close: () => Promise<void> }
 
@@ -71,6 +71,13 @@ export const clientContract = (name: string, make: MakeClient): void => {
       const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello" }))
       expect(isRefused(answer)).toBe(true)
       expect(answer).toMatchObject({ kind: "invalid", why: "words must be text" })
+    })
+
+    test("a call that waits comes back as a marked wait with the id it waits under and the machine, never as an answer or a refusal", async () => {
+      const scene = sceneOf({ script: { "tendies.say": () => waiting("call-7", "devbox") } })
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello" }))
+      expect([isWaits(answer), isRefused(answer)]).toEqual([true, false])
+      expect(answer).toEqual({ id: "call-7", machine: "devbox" } as never)
     })
 
     test("an unknown procedure is a refusal, not a throw", async () => {

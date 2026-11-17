@@ -65,7 +65,7 @@ const traced = async (root: string): Promise<Seen> => {
     const app = await readFile(`${under}/credentials/app`, "utf8")
     const call = async <N extends ProcedureName>(name: N, input: InputOf<N>): Promise<AnswerOf<N> | Refused> => {
       const sent = await send("POST", `/v1/rpc/${name}`, app, input)
-      return answerOf(name, sent.status, sent.body)
+      return answerOf(name, sent.status, sent.body) as AnswerOf<N> | Refused
     }
 
     const stopStream = new AbortController()

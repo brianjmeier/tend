@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { fixture } from "../../view/src/fake"
 import { clientContract } from "./contract"
 import type { Frame, Scene } from "./fake"
+import { WAITS_STATUS } from "./index"
 import { realClient } from "./real"
 
 const encoder = new TextEncoder()
@@ -25,6 +26,7 @@ const streamOf = (lines: readonly string[], signal: AbortSignal): Response =>
 
 const reply = (frame: Frame): Response => {
   if (frame.kind === "error") return Response.json({ error: frame.error }, { status: frame.status })
+  if (frame.kind === "waits") return Response.json({ waits: { id: frame.id, machine: frame.machine } }, { status: WAITS_STATUS })
   return Response.json(frame.body)
 }
 

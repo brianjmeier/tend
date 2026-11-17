@@ -1,8 +1,8 @@
 import type { InputOf, ProcedureName } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
-import { answerOf, refusal, type Client, type WireError } from "./index"
+import { answerOf, refusal, WAITS_STATUS, type Client, type WireError } from "./index"
 
-export type Frame = { readonly kind: "answer"; readonly body: unknown } | { readonly kind: "error"; readonly status: number; readonly error: WireError }
+export type Frame = { readonly kind: "answer"; readonly body: unknown } | { readonly kind: "error"; readonly status: number; readonly error: WireError } | { readonly kind: "waits"; readonly id: string; readonly machine: string }
 
 export type Script = { readonly [N in ProcedureName]?: (input: InputOf<N>) => Frame }
 
@@ -23,6 +23,8 @@ export type FakeClient = Client & {
 export const answered = (body: unknown): Frame => ({ kind: "answer", body })
 
 export const failed = (status: number, kind: string, why: string): Frame => ({ kind: "error", status, error: { kind, why } })
+
+export const waiting = (id: string, machine: string): Frame => ({ kind: "waits", id, machine })
 
 const UNREACHABLE = "nothing answers at the daemon's address"
 
@@ -51,6 +53,7 @@ export const fakeClient = (scene: Scene): FakeClient => {
       if (scripted === undefined) return answerOf(name, 404, { error: { kind: "unknown", why: `no procedure ${name}` } })
       const frame = scripted(wire(input))
       if (frame.kind === "error") return answerOf(name, frame.status, { error: frame.error })
+      if (frame.kind === "waits") return answerOf(name, WAITS_STATUS, { waits: { id: frame.id, machine: frame.machine } })
       return answerOf(name, 200, wire(frame.body))
     },
     data: (signal, seen) =>

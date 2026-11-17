@@ -42,7 +42,23 @@ export const refusal = (kind: string, why: string): Refused => {
 
 export const isRefused = (value: unknown): value is Refused => typeof value === "object" && value !== null && marks.has(value)
 
-export type Call = <N extends ProcedureName>(name: N, input: InputOf<N>) => Promise<AnswerOf<N> | Refused>
+declare const WAITS: unique symbol
+
+export type Waits = { readonly [WAITS]: true; readonly id: string; readonly machine: string }
+
+const waitMarks = new WeakSet<object>()
+
+export const waits = (id: string, machine: string): Waits => {
+  const made = { id, machine } as Waits
+  waitMarks.add(made)
+  return made
+}
+
+export const isWaits = (value: unknown): value is Waits => typeof value === "object" && value !== null && waitMarks.has(value)
+
+export type Called<N extends ProcedureName> = AnswerOf<N> | Refused | Waits
+
+export type Call = <N extends ProcedureName>(name: N, input: InputOf<N>) => Promise<Called<N>>
 
 export type Client = {
   readonly call: Call
@@ -56,6 +72,10 @@ export const wireError = struct<WireError>({ kind: text, why: text })
 export type ErrorFrame = { readonly error: WireError }
 
 export const errorFrame = struct<ErrorFrame>({ error: wireError })
+
+export type WaitsFrame = { readonly waits: { readonly id: string; readonly machine: string } }
+
+export const waitsFrame = struct<WaitsFrame>({ waits: struct({ id: text, machine: text }) })
 
 const gardenBoard: Decoder<GardenBoard> = { decode: decodeGardenBoard }
 
@@ -92,7 +112,14 @@ export type StreamLine = { readonly sequence: number; readonly data: Data }
 
 export const streamLine = struct<StreamLine>({ sequence: whole, data })
 
-export const answerOf = <N extends ProcedureName>(name: N, status: number, body: unknown): AnswerOf<N> | Refused => {
+export const WAITS_STATUS = 202
+
+export const answerOf = <N extends ProcedureName>(name: N, status: number, body: unknown): Called<N> => {
+  if (status === WAITS_STATUS) {
+    const frame = decodeWith(waitsFrame, body)
+    if (frame.kind === "decoded") return waits(frame.value.waits.id, frame.value.waits.machine)
+    return refusal("undecodable", `${name} answered ${WAITS_STATUS} without a waits frame`)
+  }
   if (status !== 200) {
     const frame = decodeWith(errorFrame, body)
     if (frame.kind === "decoded") return refusal(frame.value.error.kind, frame.value.error.why)
