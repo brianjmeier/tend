@@ -1,10 +1,11 @@
-import { decodeWith, HOME_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, HOME_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type Link, type LinkCredential, type Served } from "../link/index"
 import type { Report } from "../scope/task"
 import { doorOf, type Caller, type Handler } from "../serve/index"
 import type { Pulse } from "../serve/pulse"
+import type { Applied } from "./applied"
 
 export type Procedure = (by: Hand, input: Json, signal: AbortSignal) => ReturnType<Served["call"]>
 
@@ -28,8 +29,10 @@ const answering = async (handler: Handler, as: Caller, input: Json, signal: Abor
   return { kind: "answered", value: (await handler.run(read.value, as, signal)) as unknown as Json }
 }
 
-export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"], runsOn: RunsOn): Served => ({
-  call: (by, procedure, input, signal, from) => {
+const isKept = (name: ProcedureName): boolean => PROCEDURES[name].silent.kind === "kept"
+
+export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"], runsOn: RunsOn, applied: Applied): Served => ({
+  call: (id, by, procedure, input, signal, from) => {
     const own = Object.hasOwn(procedures, procedure) ? procedures[procedure] : undefined
     if (own !== undefined) return own(by, input, signal)
     const unserved = (): Answered => failed(`this machine serves no ${procedure} over its link: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`)
@@ -38,13 +41,15 @@ export const farServed = (procedures: Readonly<Record<string, Procedure>>, socke
     if (door.kind === "none") return unserved()
     if (door.kind === "closed") return failed(door.why)
     const doubted = unbelieved(by, from, runsOn)
-    return doubted === null ? answering(door.handler, as, input, signal) : failed(doubted)
+    if (doubted !== null) return failed(doubted)
+    const { handler } = door
+    return isKept(handler.name) ? applied.once(from, id, signal, () => answering(handler, as, input, signal)) : answering(handler, as, input, signal)
   },
   frames,
 })
 
 export const onceStarted = (served: Served, started: () => boolean): Served => ({
-  call: (by, procedure, input, signal, from) => (started() ? served.call(by, procedure, input, signal, from) : failed(`${procedure} did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet`)),
+  call: (id, by, procedure, input, signal, from) => (started() ? served.call(id, by, procedure, input, signal, from) : failed(`${procedure} did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet`)),
   frames: served.frames,
 })
 
@@ -63,7 +68,7 @@ export type FarSide = { readonly machine: MachineId; readonly credential: LinkCr
 
 export type Serving = { readonly kind: "serving"; readonly link: Link } | { readonly kind: "not-serving"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
 
-export const serveFar = async (side: FarSide, world: Pick<World, "sockets" | "clock" | "ids">, report: Report, life: AbortSignal): Promise<Serving> => {
+export const serveFar = async (side: FarSide, world: Pick<World, "sockets" | "clock">, report: Report, life: AbortSignal): Promise<Serving> => {
   if (side.machine === HOME_MACHINE) return { kind: "not-serving", why: "Home serves no far ends: other machines are reached from Home, never the other way" }
   if (side.credential === null) return { kind: "not-serving", why: `${side.machine} was handed no link credential when it started, so it serves no far ends` }
   const ends = await farEnds(world, side.socket)

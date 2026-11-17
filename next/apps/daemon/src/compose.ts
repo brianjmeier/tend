@@ -19,6 +19,7 @@ import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import type { Link, Served } from "./link/index"
 import { loadCode, type Build } from "./loader/index"
+import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { byHost, fromHomeOverLink, type Host, type Prepared } from "./machines/forward"
 import { endedRefusal } from "./machines/forwarded"
@@ -328,7 +329,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const changes = pulse()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const farListings = listings({ writer, clock: world.clock, report, touched: changes.touch, stopping: unrouting.signal })
+  const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: changes.touch, stopping: unrouting.signal })
   const notes = placedOn({ writer, report, touched: changes.touch })
   const farLive = (): readonly FarTendy[] => (here.kind === "home" ? farListings.tendies().filter((one) => misplacedWhy(one, notes.of(one.id)) === null) : farListings.tendies())
   const onRosterNotInData = (): readonly FarRoot[] => [...farListings.roots(), ...farLive()]
@@ -353,7 +354,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   let upward: Link | null = null
   let started = false
-  const fromPeers: Served = { call: (by, procedure, input, signal, from) => peersServed.call(by, procedure, input, signal, from), frames: (from, signal) => peersServed.frames(from, signal) }
+  const fromPeers: Served = { call: (id, by, procedure, input, signal, from) => peersServed.call(id, by, procedure, input, signal, from), frames: (from, signal) => peersServed.frames(from, signal) }
   const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log })
   const choices = models({ world, writer, ...modelSettings })
   const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
@@ -445,9 +446,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     life: life.signal,
     report,
   })
-  const waitsOpening = openWaits({ writer, clock: world.clock, link: machines.link, tellers: { "mail.deliver": (call, why) => letters.untold(call.hand, call.input, call.machine, call.at, why) }, report })
-  if (waitsOpening.kind === "refused") return { kind: "refused", why: `${state}: ${waitsOpening.why}` }
-  const waits = waitsOpening.waits
+  const waits = openWaits({ writer, clock: world.clock, link: machines.link, tellers: { "mail.deliver": (call, why) => letters.untold(call.hand, call.input, call.machine, call.at, why) }, report })
   const askOpening = await openAsks({ world, writer, lookup, mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report, life: life.signal })
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
@@ -587,7 +586,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const keptHere = (what: KeptByTendy, id: string): TendyId | null => (what === "ask" ? asks.belongsTo(id as AskId) : commenting.belongsTo(id as ThreadId))
   const keeps = (what: KeptByTendy, id: string): MachineId | null => (keptHere(what, id) === null ? farListings.keeping(what, id) : machine)
 
-  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, garden: gardenOf, endedAway: async () => {}, report })
+  const router = byHost({ machine, host: hostOf, link: machines.link, linked: () => machines.links().map((one) => one.machine), prepare, clock: world.clock, ids: world.ids, placed: notes, own: (tendy) => getTendy(roster.roster(), tendy)?.name ?? null, garden: gardenOf, endedAway: async () => {}, report })
   const told = new Set<TendyId>()
   const strayWhy = (one: FarTendy): string => misplacedWhy(one, notes.of(one.id)) ?? "nothing it stands under is on Home's roster"
   const straysTold = async (): Promise<void> => {
@@ -645,7 +644,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
       procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
   ]
-  const tableRoute: RouteOptions = { machine, host: hostOf, keeps, link: machines.link, clock: world.clock, answered: router.answered, waits }
+  const tableRoute: RouteOptions = { machine, host: hostOf, keeps, link: machines.link, clock: world.clock, ids: world.ids, answered: router.answered, waits }
   const handlers = route(table, tableRoute)
 
   const asked = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => {
@@ -676,7 +675,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         }
   const listedOn = (tendy: TendyId): readonly MachineId[] => [...farListings.roots(), ...farListings.tendies()].filter((one) => one.id === tendy).map((one) => one.machine as MachineId)
   const runsOn = (tendy: TendyId): readonly MachineId[] => [...(roster.known(tendy) ? [machine] : []), ...listedOn(tendy)]
-  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn), () => started)
+  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, appliedOn({ files: world.files, under: `${under}/applied`, report })), () => started)
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())
