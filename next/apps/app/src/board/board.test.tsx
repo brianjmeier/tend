@@ -828,8 +828,32 @@ describe("a Tendy on a machine whose link is down", () => {
     expect([heardIn(region("tendy")), heardIn(document.querySelector("[data-tendy-card]"))]).toEqual([[LAST, true], [LAST, true]])
   })
 
+  test("before its floating Tendy is pressed, the figure says it in words with a glyph beside what waits, and tucked away it still says it", () => {
+    const { view } = drawnWith(<Seated board={{ ...HOME_BOARD, tendy: { ...HOME_BOARD.tendy, heard: LAST } }} />)
+    expect([heardIn(floating()), view.getByText("1 ask waits on you.") !== null]).toEqual([[LAST, true], true])
+
+    fireEvent.click(view.getByRole("button", { name: "Talk to juniper" }))
+    expect(heardIn(floating())).toEqual([])
+    fireEvent.click(view.getByRole("button", { name: "Tuck away" }))
+    expect([floating().getAttribute("data-board-tendy"), heardIn(floating())]).toEqual(["tucked", [LAST, true]])
+  })
+
+  test("a floating Tendy with nothing waiting says it alone", () => {
+    drawnWith(<Seated board={{ ...HOME_BOARD, tendy: { ...HOME_BOARD.tendy, bubble: null, heard: LAST } }} />)
+    expect([heardIn(floating()), floating().querySelector("[data-waiting]")]).toEqual([[LAST, true], null])
+  })
+
+  test("in its card, last heard sits on a line of its own, so the facts beside the name are not cut short for it", () => {
+    const { view } = drawnWith(<Seated board={{ ...HOME_BOARD, tendy: { ...HOME_BOARD.tendy, heard: LAST } }} />)
+    fireEvent.click(view.getByRole("button", { name: "Talk to juniper" }))
+    const card = document.querySelector("[data-tendy-card]")!
+    const beside = card.querySelector("[title]")!.parentElement!
+    expect([beside === card, heardIn(beside), heardIn(card)]).toEqual([false, [], [LAST, true]])
+  })
+
   test("with the link connected, neither the header nor the floating Tendy says anything new", () => {
     const { view } = drawnWith(<Seated board={HOME_BOARD} />)
+    expect(heardIn(floating())).toEqual([])
     fireEvent.click(view.getByRole("button", { name: "Talk to juniper" }))
     expect([heardIn(region("tendy")), heardIn(document.querySelector("[data-tendy-card]"))]).toEqual([[], []])
   })

@@ -159,6 +159,8 @@ const footRoom = (seat: Seat): number => {
   return seat.tucked ? spriteHeight("small") + TUCKED_FRAME + SEAT_INSET : spriteHeight("big") + SEAT_INSET
 }
 
+const SAID = "pointer-events-auto flex items-center gap-2 whitespace-nowrap rounded-[12px] border border-line-strong bg-card px-[10px] py-[6px] text-meta text-ink shadow-pop"
+
 const SEAT_PLACE: Readonly<Record<Corner, string>> = {
   "bottom-right": "bottom-4 right-5 flex-col items-end",
   "bottom-left": "bottom-4 left-5 flex-col items-start",
@@ -216,6 +218,11 @@ function Floating({
   if (seat.tucked) {
     return (
       <div data-board-tendy="tucked" data-corner={seat.corner} className={cx(place, "pointer-events-none")} style={offset}>
+        {tendy.heard === null ? null : (
+          <span className={SAID}>
+            <LastHeard words={tendy.heard} className="" />
+          </span>
+        )}
         <button
           type="button"
           aria-label={`Bring ${tendy.name} back`}
@@ -232,8 +239,11 @@ function Floating({
   return (
     <Popover.Root open={open} onOpenChange={(next) => pressed(() => setOpen(next))}>
       <div data-board-tendy="" data-corner={seat.corner} className={cx(place, "pointer-events-none")} style={offset}>
-        {tendy.bubble === null || open ? null : (
-          <span className="pointer-events-auto whitespace-nowrap rounded-[12px] border border-line-strong bg-card px-[10px] py-[6px] text-meta text-ink shadow-pop">{tendy.bubble}</span>
+        {open || (tendy.bubble === null && tendy.heard === null) ? null : (
+          <span className={SAID}>
+            {tendy.bubble}
+            <LastHeard words={tendy.heard} className="" />
+          </span>
         )}
         <Popover.Trigger
           aria-label={tendy.talk === null ? tendy.name : `Talk to ${tendy.name}`}
@@ -255,12 +265,14 @@ function Floating({
               setOpen(false)
             }}
           >
-            <div className="flex min-w-0 items-center gap-2" data-tendy-card="">
-              <span className="min-w-0 truncate text-row-title font-semibold text-ink" title={tendy.name}>
-                {tendy.name}
-              </span>
-              {tendy.role === null ? null : <RoleChip role={tendy.role} palette={tendy.palette} />}
-              <span className="min-w-0 flex-1 truncate text-meta text-muted">{tendy.facts.join(" · ")}</span>
+            <div className="flex min-w-0 flex-col gap-1" data-tendy-card="">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 truncate text-row-title font-semibold text-ink" title={tendy.name}>
+                  {tendy.name}
+                </span>
+                {tendy.role === null ? null : <RoleChip role={tendy.role} palette={tendy.palette} />}
+                <span className="min-w-0 flex-1 truncate text-meta text-muted">{tendy.facts.join(" · ")}</span>
+              </div>
               <LastHeard words={tendy.heard} className="" />
             </div>
             <div className="flex flex-wrap gap-1">

@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { openMenu } from "../../test-support/dom"
+import { Icon, type IconName } from "../kit/icons"
 import { SpawnTendyDialog, type Spawned } from "./spawn"
 
 afterEach(cleanup)
@@ -147,6 +148,9 @@ describe("where the new Tendy runs", () => {
   test("with two, it offers each machine, the one it was opened with chosen at first, and the start goes to the machine chosen", async () => {
     const { placed, dialog, view } = dialogOn(roles("Builder"), { kind: "started" }, TWO_MACHINES, "devbox")
     expect(within(dialog()).getByText("Runs on")).toBeDefined()
+    const glyph = (name: IconName): string => render(<Icon name={name} size={14} />).container.querySelector("svg")!.innerHTML
+    expect(within(dialog()).getByRole("button", { name: "devbox · last heard 5m ago" }).querySelector("svg")!.innerHTML).toBe(glyph("machine"))
+    expect(glyph("machine")).not.toBe(glyph("square"))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "devbox · last heard 5m ago" })))
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Home's machine · this machine", "devbox · last heard 5m ago"])
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Home's machine · this machine" })))

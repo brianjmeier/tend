@@ -85,7 +85,7 @@ export function SpawnTendyDialog({
           </IntakeLine>
           {machines.length > 1 ? (
             <IntakeLine label="Runs on">
-              <IntakeChoice value={place === null ? on : place.label} icon="square" options={machines} onChoose={setOn} />
+              <IntakeChoice value={place === null ? on : place.label} icon="machine" options={machines} onChoose={setOn} />
             </IntakeLine>
           ) : null}
           <IntakeField label="Name">
