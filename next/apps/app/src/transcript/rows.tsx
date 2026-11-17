@@ -11,7 +11,6 @@ const gistOf = (body: string): string => body.split("\n").find((line) => line.tr
 
 function Party({ from, nameOf }: { readonly from: Hand; readonly nameOf: NameOf }) {
   if (from.kind === "tendy") return <span className="font-mono text-fact text-ink">{nameOf(from)}</span>
-  if (from.kind === "machine") return <span className="font-mono text-fact text-ink">{from.machine}</span>
   return <span className="text-ink">{from.kind === "person" ? "you" : "Tend"}</span>
 }
 

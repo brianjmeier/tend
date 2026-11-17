@@ -179,7 +179,6 @@ const whoIn =
   (hand) => {
     if (hand.kind === "person") return "you"
     if (hand.kind === "tend") return "Tend"
-    if (hand.kind === "machine") return hand.machine
     return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
   }
 

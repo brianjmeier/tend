@@ -136,10 +136,10 @@ describe("the person's templates", () => {
     expect(refusalOf(await templates.write(pulls, person)).why).toContain('"github.pulls" is not a source')
   })
 
-  test("only the person writes or removes one: a Tendy, Tend and a machine are denied", async () => {
+  test("only the person writes or removes one: a Tendy and Tend are denied", async () => {
     const { templates } = await bench()
     await templates.write(billing, person)
-    const others: readonly Hand[] = [asMira, { kind: "tend" }, { kind: "machine", machine: "devbox" }]
+    const others: readonly Hand[] = [asMira, { kind: "tend" }]
 
     for (const by of others) {
       expect(refusalOf(await templates.write({ id: "theirs", regions: [] }, by)).kind).toEqual({ kind: "denied" })

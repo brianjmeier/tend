@@ -25,7 +25,6 @@ const byWhom = (line: ArchivedLine, nameOf: (tendy: TendyId) => string): string 
   const by: Hand = line.endedBy
   if (by.kind === "person") return "by you"
   if (by.kind === "tend") return "by Tend"
-  if (by.kind === "machine") return `by ${by.machine}`
   return by.tendy === line.id ? "by itself" : `by ${nameOf(by.tendy)}`
 }
 

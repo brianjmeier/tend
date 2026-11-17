@@ -69,7 +69,6 @@ const hex = (key: string): string => [...encoder.encode(key)].map((byte) => byte
 
 const folderOf = (hand: Hand): string => {
   if (hand.kind === "tendy") return hand.tendy
-  if (hand.kind === "machine") return `_machine-${hand.machine}`
   return `_${hand.kind}`
 }
 
@@ -138,7 +137,6 @@ export const mail = (options: MailOptions): Mail => {
       const entry = lookup.get(from.tendy)
       return entry === null ? from.tendy : `${entry.name} (${entry.id})`
     }
-    if (from.kind === "machine") return `the machine ${from.machine}`
     return from.kind === "tend" ? "Tend" : "the person"
   }
 

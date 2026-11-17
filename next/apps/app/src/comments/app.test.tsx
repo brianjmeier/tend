@@ -101,10 +101,9 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", null, [
             { from: { kind: "tendy", tendy: OTTER }, body: "Finance did.", at: "2026-11-11T11:29:00.000Z" },
             { from: { kind: "tend" }, body: "Delivered.", at: "2026-11-11T11:29:00.000Z" },
-            { from: { kind: "machine", machine: "devbox" }, body: "Seen there.", at: "2026-11-11T11:29:00.000Z" },
           ])])))
     expect(within(canvas()).getByRole("button", { name: "Comments 1" }).getAttribute("aria-expanded")).toBe("true")
-    expect([...canvas().querySelectorAll("[data-said-by]")].map((said) => said.getAttribute("data-said-by"))).toEqual(["you", "dusk otter", "Tend", "devbox"])
+    expect([...canvas().querySelectorAll("[data-said-by]")].map((said) => said.getAttribute("data-said-by"))).toEqual(["you", "dusk otter", "Tend"])
     keyed("Thanks.", "Reply")
     fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))

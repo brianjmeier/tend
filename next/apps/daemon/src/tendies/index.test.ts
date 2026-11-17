@@ -2796,7 +2796,6 @@ describe("a Tendy under one on another machine", () => {
     const name = nameIn(b, child)
     const byOther = await b.roster.end(child, { kind: "tendy", tendy: other }, "done")
     const byTend = await b.roster.end(child, { kind: "tend" }, "done")
-    const byHome = await b.roster.end(child, { kind: "machine", machine: "local" }, "done")
     const beside = startedTendy(await startHere(b, TendyId.spelled("t-on-home"), starter))
     const besideName = nameIn(b, beside)
     const besideByStarter = await b.roster.end(beside, starter, "done")
@@ -2808,7 +2807,7 @@ describe("a Tendy under one on another machine", () => {
     expect([kept, rows]).toEqual([starter, [{ kind: "mail", from: starter, words: FAR_BRIEF }]])
     const wordsFor = (who: string): string => `${who} may be ended by the person or by a Tendy whose garden it stands inside`
     const words = wordsFor(name)
-    expect([byOther, byTend, byHome].map(refusalOf)).toEqual([["denied", words], ["denied", words], ["denied", words]])
+    expect([byOther, byTend].map(refusalOf)).toEqual([["denied", words], ["denied", words]])
     expect([refusalOf(besideByStarter), besideStays]).toEqual([["denied", wordsFor(besideName)], true])
     expect([placedByGarden, byStarter]).toEqual([{ kind: "done", done: { ended: placed } as never }, { kind: "done", done: { ended: child } as never }])
   })

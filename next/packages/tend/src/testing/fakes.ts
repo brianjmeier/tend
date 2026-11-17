@@ -31,7 +31,6 @@ import { wordsOf, type Tend } from "../tend"
 
 export const handKey = (hand: Hand): string => {
   if (hand.kind === "tendy") return `tendy:${hand.tendy}`
-  if (hand.kind === "machine") return `machine:${hand.machine}`
   return hand.kind
 }
 

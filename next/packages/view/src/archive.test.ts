@@ -36,13 +36,9 @@ describe("the archive's rows", () => {
     expect(rows.map((row) => row.restore)).toEqual([{ kind: "offered" }, { kind: "offered" }, { kind: "offered" }, { kind: "notKept", words: NOT_KEPT }])
   })
 
-  test("a machine that ended one says so, a role the data no longer holds reads by its id, and a Tendy it no longer holds is not spelled by its id", () => {
+  test("a role the data no longer holds reads by its id, and a Tendy it no longer holds is not spelled by its id", () => {
     const gone: ArchivedLine = { ...line("t-thistle", "thistle", null), role: RoleId.spelled("pruner"), endedBy: { kind: "tendy", tendy: TendyId.spelled("t-gone") } }
-    const byMachine: ArchivedLine = { ...line("t-vetch", "vetch", null), endedBy: { kind: "machine", machine: "mini" } }
-    expect(archiveView([gone, byMachine], fixture(), FIXTURE_NOW, "").rows.map((row) => row.meta)).toEqual([
-      "pruner · archived 2h ago by a Tendy no longer here",
-      "Builder · archived 2h ago by mini",
-    ])
+    expect(archiveView([gone], fixture(), FIXTURE_NOW, "").rows.map((row) => row.meta)).toEqual(["pruner · archived 2h ago by a Tendy no longer here"])
   })
 
   test("nothing archived is empty", () => {

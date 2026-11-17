@@ -22,7 +22,7 @@ const paramsOf = (written: string): Params => {
 const handName = (roster: Roster, hand: Hand): string => {
   if (hand.kind === "tendy") return getTendy(roster, hand.tendy)?.name ?? hand.tendy
   if (hand.kind === "person") return "the person"
-  return hand.kind === "machine" ? `the machine ${hand.machine}` : "Tend"
+  return "Tend"
 }
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")

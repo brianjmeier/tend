@@ -200,13 +200,8 @@ describe("mail from another Tendy", () => {
     expect(letter.querySelector("[data-folded-body]")).toBeNull()
   })
 
-  test("names Tend and a machine by their own words", () => {
-    const view = wrapped(
-      <>
-        <Entry row={{ kind: "mail", from: { kind: "tend" }, words: "the daemon restarted" }} nameOf={nameOf} />
-        <Entry row={{ kind: "mail", from: { kind: "machine", machine: "devbox" }, words: "disk is low" }} nameOf={nameOf} />
-      </>,
-    )
-    expect([...view.container.querySelectorAll("[aria-expanded]")].map((heading) => heading.textContent)).toEqual(["Message fromTendthe daemon restarted", "Message fromdevboxdisk is low"])
+  test("names Tend by its own word", () => {
+    const view = wrapped(<Entry row={{ kind: "mail", from: { kind: "tend" }, words: "the daemon restarted" }} nameOf={nameOf} />)
+    expect([...view.container.querySelectorAll("[aria-expanded]")].map((heading) => heading.textContent)).toEqual(["Message fromTendthe daemon restarted"])
   })
 })

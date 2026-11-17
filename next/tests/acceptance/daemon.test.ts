@@ -64,7 +64,6 @@ describe("the acceptance harness, composing the real daemon on the fake world", 
   test("throws for the hands nothing serves", () =>
     onOne(async (daemons) => {
       await expect(daemons.daemon(0).call("tendies.list", {}, { kind: "tend" })).rejects.toThrow("nothing serves the tend hand")
-      await expect(daemons.daemon(0).call("tendies.list", {}, { kind: "machine", machine: "devbox" })).rejects.toThrow("nothing serves the machine hand")
     }))
 
   test("answers the daemon's data as it is after a change", () =>
