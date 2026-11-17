@@ -3,12 +3,14 @@ import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
-import { mintLinkCredential, type HomeServes, type Link, type LinkCredential } from "../link/index"
+import { mintLinkCredential, type Link, type LinkCredential, type Served } from "../link/index"
 import type { Report } from "../scope/task"
 import { MACHINES_LINKED, readLinked } from "./linked"
 import { linking } from "./linking"
 import type { Listings } from "./listings"
 import type { FarCommand } from "./start"
+
+const HOME = HOME_MACHINE as MachineId
 
 export type Told = { readonly kind: "told"; readonly far: FarCommand; readonly reach: (alias: string) => Pipe } | { readonly kind: "not-told" }
 
@@ -16,7 +18,7 @@ export type ThisMachine =
   | { readonly kind: "home"; readonly far: Told }
   | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void }
 
-export const machineOf = (here: ThisMachine): MachineId => (here.kind === "home" ? (HOME_MACHINE as MachineId) : here.machine)
+export const machineOf = (here: ThisMachine): MachineId => (here.kind === "home" ? HOME : here.machine)
 
 export type Machines = {
   link(machine: MachineId): Link | null
@@ -32,7 +34,8 @@ export type MachinesOptions = {
   readonly report: Report
   readonly life: AbortSignal
   readonly listings: Pick<Listings, "follow" | "keepOnly">
-  readonly serves: HomeServes
+  readonly serves: Served
+  readonly upward: () => Link | null
   readonly build: BuildId
   readonly log: (entry: Entry) => void
 }
@@ -81,20 +84,23 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">): Machines 
   press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),
 })
 
-const elsewhere = (machine: MachineId): Machines => {
+const elsewhere = (machine: MachineId, { upward, listings, life }: MachinesOptions): Machines => {
   const away = `links run from Home, and this daemon is ${machine}'s`
   return {
-    link: () => null,
+    link: (to) => (to === HOME ? upward() : null),
     refusal: () => `${MACHINES_LINKED} is not written here: ${away}`,
     follow: async () => refused("invalid", `${MACHINES_LINKED} is not followed here: ${away}`),
-    start: async () => undefined,
+    start: async () => {
+      const home = upward()
+      if (home !== null) listings.follow(HOME, home, life)
+    },
     links: () => [],
     press: async (pressed) => refused("invalid", `${pressed.machine} is not pressed here: ${away}`),
   }
 }
 
 export const machinesHere = (here: ThisMachine, options: MachinesOptions): Machines => {
-  if (here.kind === "linked") return elsewhere(here.machine)
+  if (here.kind === "linked") return elsewhere(here.machine, options)
   if (here.far.kind === "told") return told(here.far, options)
   return untold(options.report, options.listings)
 }

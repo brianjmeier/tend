@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { RoleId, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { link, mintLinkCredential, serveLink, type Link } from "../link/index"
+import { farLink, link, linkServing, mintLinkCredential, serveLink, servingNothing, type Link } from "../link/index"
 import { pulse, type Pulse } from "../serve/pulse"
 import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
@@ -28,8 +28,14 @@ const settle = async (): Promise<void> => {
 const tendy = (id: string, machine: string = devbox): FarTendy => ({
   id: TendyId.spelled(id),
   name: id.slice(2),
+  role: RoleId.spelled("builder"),
+  parent: TendyId.spelled("t-garden"),
   machine,
+  supervisors: [RoleId.spelled("safety")],
+  helping: null,
   state: { kind: "idle" },
+  result: { outcome: "landed", at: new Date(FAKE_START).toISOString() },
+  proposedName: "jam shelf",
   line: "",
   startedAt: new Date(FAKE_START).toISOString(),
   activeAt: new Date(FAKE_START).toISOString(),
@@ -113,27 +119,34 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
-  test("a listing holds a Tendy's id, name, machine, state, line and times, and nothing of its role, parent, picks or board", async () => {
+  test("a listing holds the whole line of a Tendy, its role, parent, picks, what it helps, its result and the name it proposed, and no board", async () => {
     const b = await bench()
-    b.far.listed = liveOnly([tendy("t-a")])
+    b.far.listed = liveOnly([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: RoleId.spelled("safety"), result: null, proposedName: null }])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
-    expect(b.listings.tendies()).toEqual([{ id: TendyId.spelled("t-a"), name: "a", machine: devbox, state: { kind: "idle" }, line: "", startedAt: new Date(FAKE_START).toISOString(), activeAt: new Date(FAKE_START).toISOString() }])
+    const kept = b.listings.tendies()
+    b.far.listed = liveOnly([{ ...tendy("t-c"), board: { regions: [] } } as unknown as FarTendy])
+    b.far.moved.touch()
+    await settle()
     b.life.abort()
+    expect(kept).toEqual([tendy("t-a"), { ...tendy("t-b"), parent: null, supervisors: [], helping: RoleId.spelled("safety"), result: null, proposedName: null }])
+    expect(ids(b.listings)).toEqual(["t-a", "t-b"])
+    expect(reported.splice(0).map((one) => one.split(":")[0])).toEqual(["devbox listed its Tendies in a shape this daemon does not read"])
   })
 
-  test("a listing that still carries a role, a parent, picks, a helper's role or a board is not read, and the last one read is kept", async () => {
+  test("a listing whose line lacks a role, a parent, picks, a helper's role, a result or a proposed name, or carries a board, is not read, and the last one read is kept", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-a")])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
-    const carried: readonly Readonly<Record<string, Json>>[] = [{ role: "fixer" }, { parent: "t-home" }, { supervisors: [] }, { helping: null }, { board: {} }]
-    for (const field of carried) {
-      b.far.listed = liveOnly([{ ...tendy("t-b"), ...field } as unknown as FarTendy])
+    const without = (field: string): Json => Object.fromEntries(Object.entries(tendy("t-b")).filter(([key]) => key !== field)) as unknown as Json
+    const carried: readonly Json[] = [without("role"), without("parent"), without("supervisors"), without("helping"), without("result"), without("proposedName"), { ...tendy("t-b"), board: {} } as unknown as Json]
+    for (const line of carried) {
+      b.far.listed = liveOnly([line as unknown as FarTendy])
       b.far.moved.touch()
       await settle()
     }
-    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-a"], carried.map(() => "devbox listed its Tendies in a shape Home does not read")])
+    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-a"], carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
     b.life.abort()
   })
 
@@ -228,7 +241,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       b.far.moved.touch()
       await settle()
     }
-    expect([archivedIds(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["devbox:t-a"], carried.map(() => "devbox listed its Tendies in a shape Home does not read")])
+    expect([archivedIds(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["devbox:t-a"], carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
     b.life.abort()
   })
 
@@ -237,7 +250,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.listed = [tendy("t-a")] as unknown as Json
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
-    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([[], ["devbox listed its Tendies in a shape Home does not read"]])
+    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([[], ["devbox listed its Tendies in a shape this daemon does not read"]])
     b.life.abort()
   })
 
@@ -281,5 +294,51 @@ describe("Home keeps the last listing of each linked machine", () => {
     await again.keepOnly([])
     const afterRestart = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
     expect([kept, stillKept, ids(again), ids(afterRestart), archivedIds(again), again.ended(TendyId.spelled("t-z"))]).toEqual([["t-a"], ["t-a"], [], [], [], null])
+  })
+})
+
+describe("a linked daemon keeps the last listing of Home", () => {
+  const upBench = async () => {
+    const clock = manualClock(FAKE_START)
+    const credential = mintLinkCredential({ random: seededRandom(7n) })
+    const pipe = fakePipe()
+    const life = new AbortController()
+    const asked: Hand[] = []
+    const moved = pulse()
+    const atHome: { listed: FarListing } = { listed: liveOnly([tendy("t-lead", home)]) }
+    const up = farLink(pipe.serve(devbox), home, credential, servingNothing(home), { clock, ids: seqIds() }, report, life.signal)
+    linkServing(devbox, pipe, credential, {
+      call: async (by, procedure) => {
+        asked.push(by)
+        return procedure === FAR_LISTED ? { kind: "answered", value: atHome.listed as unknown as Json } : { kind: "failed", why: `${procedure} is not served` }
+      },
+      frames: ticksOf(moved),
+    }, { clock, ids: seqIds() }, report, life.signal)
+    const writer = await writerOn(fakeWorld(FAKE_START).world)
+    const stopping = new AbortController()
+    const made = listings({ writer, clock, report, touched: () => {}, stopping: stopping.signal })
+    return { clock, life, asked, moved, atHome, up, writer, stopping, listings: made }
+  }
+
+  test("it reads Home's own Tendies over the link Home holds to it, in its machine's hand, and again each time Home's roster moves", async () => {
+    const b = await upBench()
+    b.listings.follow(home, b.up.link, b.life.signal)
+    await settle()
+    const first = ids(b.listings)
+    b.atHome.listed = liveOnly([tendy("t-lead", home), tendy("t-keeper", home), tendy("t-not-home")])
+    b.moved.touch()
+    await settle()
+    b.life.abort()
+    expect([first, ids(b.listings), b.asked.every((by) => by.kind === "machine" && by.machine === devbox)]).toEqual([["t-lead"], ["t-lead", "t-keeper"], true])
+  })
+
+  test("it shows Home's listing again after a restart with the link down", async () => {
+    const b = await upBench()
+    b.listings.follow(home, b.up.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    await settle()
+    const again = listings({ writer: b.writer, clock: b.clock, report, touched: () => {}, stopping: b.stopping.signal })
+    expect([b.up.link.state().kind === "connected", ids(again)]).toEqual([false, ["t-lead"]])
   })
 })

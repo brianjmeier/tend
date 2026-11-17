@@ -5,7 +5,7 @@ import { fakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
-import { mintLinkCredential } from "../link/index"
+import { link, mintLinkCredential, servingNothing, type Link } from "../link/index"
 import { machineOf, machinesHere, type Machines, type ThisMachine } from "./here"
 import type { FarCommand } from "./start"
 
@@ -32,7 +32,7 @@ const bench = (here: (reach: (alias: string) => Pipe) => ThisMachine): Bench => 
   const machines = machinesHere(here((alias) => {
     reached.push(alias)
     return pipe
-  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n) }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: {}, build: BuildId.spelled("home-1"), log: () => {} })
+  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n) }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => null, build: BuildId.spelled("home-1"), log: () => {} })
   return { machines, reported, reached, scripts, life }
 }
 
@@ -92,5 +92,23 @@ describe("a daemon on a linked machine", () => {
     expect([b.machines.links(), b.reported, b.reached]).toEqual([[], [], []])
     expect(b.machines.refusal({})).toContain("links run from Home")
     expect(pressed.kind === "refused" ? pressed.refusal.why : "").toBe("devbox is not pressed here: links run from Home, and this daemon is devbox's")
+  })
+})
+
+describe("a linked daemon's handle on Home", () => {
+  test("is the link it serves to Home, handed out for Home alone, and at start it follows Home's listing over it", async () => {
+    const life = new AbortController()
+    const clock = manualClock(FAKE_START)
+    const credential = mintLinkCredential({ random: seededRandom(8n) })
+    const up = link("local" as MachineId, fakePipe(), credential, { clock, ids: seqIds() }, () => {}, life.signal)
+    const followed: (readonly [MachineId, Link])[] = []
+    let upward: Link | null = null
+    const machines = machinesHere(linked(), { world: { clock, ids: seqIds(), random: seededRandom(3n) }, report: () => {}, life: life.signal, listings: { follow: (machine, over) => { followed.push([machine, over]) }, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => upward, build: BuildId.spelled("devbox-1"), log: () => {} })
+    const before = machines.link("local" as MachineId)
+    upward = up
+    await machines.start({})
+    const handed = [machines.link("local" as MachineId) === up, machines.link(devbox), machines.link("vm" as MachineId)]
+    life.abort()
+    expect<readonly unknown[]>([before, handed, followed.map(([machine, over]) => [String(machine), over === up])]).toEqual([null, [true, null, null], [["local", true]]])
   })
 })

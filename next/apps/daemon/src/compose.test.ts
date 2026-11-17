@@ -1502,7 +1502,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(pair.reports).toEqual([])
   })
 
-  test("words, the transcript, state and hosting run on devbox through Home, in the person's hand; a garden's settings are kept at Home, and devbox lists nothing chosen", async () => {
+  test("words, the transcript, state and hosting run on devbox through Home, in the person's hand; a garden's settings are kept at Home, and devbox's own socket lists them from Home", async () => {
     const pair = await linkedPair()
     const home = await homeOf(pair.home)
     const far = await startOn(pair.home, home, "devbox")
@@ -1519,7 +1519,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     await pair.stop()
     expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox" }, { kind: "agent", words: "heard you on devbox" }]])
     expect([(state.body as { kind: string }).kind, (hosting.body as { role: string }).role, kindOfBody(written.body)]).toEqual(["idle", "builder", "done"])
-    expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true]], [["gate.safety", "reviewing", false]], ["gate.safety", "reviewing", false]])
+    expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true]], [["gate.safety", "yolo", true]], ["gate.safety", "reviewing", false]])
   })
 
   test("mail from a Builder on Home reaches the Builder on devbox as mail from it", async () => {
@@ -1595,6 +1595,103 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["devbox", "local"] }, why: "Tend links no machine devbx, so no Tendy is started there" } })
     expect(launches).toBe(0)
   })
+})
+
+const LEAVE_TOOL = `import { defineTool } from "tend"
+
+export default defineTool({
+  id: "leave",
+  settings: [],
+  secrets: [],
+  actions: {
+    result: { says: "Leaves the caller's result.", input: {}, onlyReads: false, call: async (tend) => tend.leaveResult("landed", "The shelf holds.") },
+    name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.proposeName("jam shelf") },
+  },
+  listens: [],
+  publishes: {},
+  ended: async () => {},
+})
+`
+
+describe("a linked daemon's own socket shows Home's Tendies and reaches them", () => {
+  const homeAndFar = async (pair: Pair): Promise<{ readonly home: TendyId; readonly near: TendyId; readonly far: TendyId }> => {
+    const home = await homeOf(pair.home)
+    const near = await startOn(pair.home, home, "local")
+    const far = await startOn(pair.home, home, "devbox")
+    await listedOn(pair.far(), near)
+    return { home, near, far }
+  }
+
+  test("tendies.list and the data stream on devbox, with devbox's own credential, show a Tendy at Home as living at Home, beside devbox's own", async () => {
+    const pair = await linkedPair()
+    const { home, near, far } = await homeAndFar(pair)
+    const lines = await linesOf(pair.far())
+    const { data } = await firstData(pair.far())
+    await pair.stop()
+    expect(lines.filter((one) => one.parent !== null).map((one) => [one.id, one.parent, one.machine, String(one.role)])).toEqual([[far, home, "devbox", "builder"], [near, home, "local", "builder"]])
+    expect(data.tendies.filter((one) => one.parent !== null).map((one) => [one.id, one.machine])).toEqual([[far, "devbox"], [near, "local"]])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a Tendy at Home that left a result and proposed a name shows both on devbox, its whole line as Home lists it", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/tools/leave.ts`, LEAVE_TOOL)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "leave.result", "leave.name"]`))
+    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO)
+    const { near } = await homeAndFar(pair)
+    await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "leave.result", input: {} })
+    await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "leave.name", input: {} })
+    const onDevbox = await until(async () => (await linesOf(pair.far())).find((one) => one.id === near), (line) => line?.result !== null && line?.proposedName !== null)
+    const atHome = (await linesOf(pair.home)).find((one) => one.id === near)
+    await pair.stop()
+    expect([onDevbox?.result?.outcome, onDevbox?.proposedName]).toEqual(["landed", "jam shelf"])
+    expect(onDevbox).toEqual(atHome)
+  })
+
+  test("words said on devbox to a Tendy at Home reach it in the person's hand, and its state and transcript are read on devbox", async () => {
+    const pair = await linkedPair()
+    const { near } = await homeAndFar(pair)
+    pair.home.program.play([{ kind: "say", text: "heard you at Home" }])
+    const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: near, words: "hello from devbox" })
+    const rows = await until(() => rowsOf(pair.far(), near), (seen) => seen.some((row) => row.kind === "agent"))
+    const state = await rpc(pair.far(), "tendies.state", pair.far().app, { tendy: near })
+    const atHome = await rowsOf(pair.home, near)
+    await pair.stop()
+    expect([kindOfBody(said.body), rows, (state.body as { kind: string }).kind]).toEqual(["done", [{ kind: "person", words: "hello from devbox" }, { kind: "agent", words: "heard you at Home" }], "idle"])
+    expect(atHome).toEqual(rows)
+  })
+
+  test("tendies.hosting of a Tendy at Home, asked on devbox, says it is supervised as Home says, by the picks Home holds", async () => {
+    const pair = await linkedPair()
+    const { home, near } = await homeAndFar(pair)
+    await rpc(pair.home, "tendies.supervise", pair.home.app, { tendy: home, supervisors: ["safety"] })
+    const onDevbox = await rpc(pair.far(), "tendies.hosting", pair.far().app, { tendy: near })
+    const atHome = await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: near })
+    await pair.stop()
+    expect([(onDevbox.body as { supervised: boolean }).supervised, onDevbox.body]).toEqual([true, atHome.body])
+  })
+
+  test("a setting written on devbox for a Tendy on devbox lands in Home's store", async () => {
+    const pair = await linkedPair()
+    const { far } = await homeAndFar(pair)
+    const written = await rpc(pair.far(), "settings.write", pair.far().app, { tendy: far, id: "gate.safety", path: [], value: "yolo" })
+    const atHome = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: far })).body)
+    await pair.stop()
+    expect([kindOfBody(written.body), atHome]).toEqual(["done", [["gate.safety", "yolo", true]]])
+  })
+
+  test("with Home's daemon gone, devbox still lists Home's Tendies, and words to one are refused in the machine's words naming Home and the procedure", async () => {
+    const pair = await linkedPair()
+    const { near } = await homeAndFar(pair)
+    await pair.home.stop()
+    const lines = await linesOf(pair.far())
+    const said = (await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: near, words: "still there?" })).body as unknown as Answer
+    await pair.stopFar()
+    const fault = said.kind === "refused" && said.refusal.kind.kind === "machine" ? said.refusal.kind.fault : null
+    expect([lines.find((one) => one.id === near)?.machine, fault?.id, fault?.procedure]).toEqual(["local", "local", "tendies.say"])
+  }, 30_000)
 })
 
 const partsOf = async (daemon: Daemon): Promise<readonly string[]> => {
@@ -2157,7 +2254,7 @@ describe("Home judges a Tendy on devbox by its own note of what it placed, whate
   })
 
   test("a listed Tendy is paired with Home's note only when the note names the machine that lists it", () => {
-    const listedAs = (id: string): FarTendy => ({ id: TendyId.spelled(id), name: id.slice(2), machine: "devbox", state: { kind: "idle" }, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" })
+    const listedAs = (id: string): FarTendy => ({ id: TendyId.spelled(id), name: id.slice(2), role: RoleId.spelled("fixer"), parent: null, machine: "devbox", supervisors: [], helping: null, state: { kind: "idle" }, result: null, proposedName: null, line: "", startedAt: "2026-01-01T00:00:00.000Z", activeAt: "2026-01-01T00:00:00.000Z" })
     const noteAs = (id: string, machine: string): PlacedTendy => ({ tendy: TendyId.spelled(id), machine: machine as MachineId, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-garden"), supervisors: [] })
     const notes = new Map([[TendyId.spelled("t-here"), noteAs("t-here", "devbox")], [TendyId.spelled("t-vm"), noteAs("t-vm", "vm")]])
     const paired = pairedWith([listedAs("t-here"), listedAs("t-vm"), listedAs("t-none")], (tendy) => notes.get(tendy) ?? null)

@@ -13,3 +13,8 @@ export const joined = <T extends Placed>(here: readonly T[], far: readonly T[]):
   const own = new Set<TendyId>(here.map((one) => one.id))
   return [...here, ...far.filter((one) => held.has(one.id) && !own.has(one.id))]
 }
+
+export const beside = <T extends Placed>(here: readonly T[], far: readonly T[]): readonly T[] => {
+  const own = new Set<TendyId>(here.map((one) => one.id))
+  return [...here, ...far.filter((one) => !own.has(one.id))]
+}

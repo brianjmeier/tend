@@ -1,4 +1,4 @@
-import { at, decodeWith, flag, hand, list, nullable, struct, TendyId, text, workState, type ArchivedLine, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, flag, hand, list, nullable, resultMark, RoleId, struct, TendyId, text, workState, type ArchivedLine, type Hand, type Json, type ResultMark } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Tendy } from "../../../../packages/view/src/index"
 import { sleep, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -11,7 +11,7 @@ export const FAR_LISTED = "tendies.listed"
 
 export const READ_AGAIN_MS = 5_000
 
-export type FarTendy = Omit<Tendy, "board" | "role" | "parent" | "supervisors" | "helping" | "proposedName">
+export type FarTendy = Omit<Tendy, "board"> & { readonly result: ResultMark | null }
 
 export type FarArchived = Omit<ArchivedLine, "role" | "parent">
 
@@ -46,8 +46,14 @@ type Kept = FarListing & { readonly machine: string }
 export const farTendy = struct<FarTendy>({
   id: TendyId,
   name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
   machine: text,
+  supervisors: list(RoleId),
+  helping: nullable(RoleId),
   state: workState,
+  result: nullable(resultMark),
+  proposedName: nullable(text),
   line: text,
   startedAt: at,
   activeAt: at,
@@ -98,7 +104,7 @@ export const listings = (options: ListingsOptions): Listings => {
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
     const read = decodeWith(farListing, forwarded.value)
     if (read.kind === "refused") {
-      report(`${machine} listed its Tendies in a shape Home does not read`, new Error(read.why))
+      report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))
       return false
     }
     await keep(machine, { live: read.value.live.filter((one) => one.machine === machine), archived: read.value.archived })
