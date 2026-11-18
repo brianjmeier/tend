@@ -1,0 +1,345 @@
+import { defineTool, done, getTendy, refusal, refused, text, whole, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+
+import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type Held, type Lease, type Leases } from "./lease"
+import { activity, BLOCKS, bringUp, inspect, NEEDS, prepare, projectOf, reblock, remove, stopKeeping, takeDown, type Driver, type Needs, type Up } from "./supabase"
+
+const LEASES = "leases"
+const CLI = "databases.cli"
+const FOLDER = "databases.folder"
+const MOST = "databases.maxRunning"
+const IDLE = "databases.idleLimit"
+const MINUTE = 60_000
+const PORT_TRIES = 3
+
+export const BUILD_LOOK_MS = 5_000
+export const IDLE_LOOK_MS = MINUTE
+
+const SETTLED: Outcome = { kind: "settled" }
+
+const NOT_A_TENDY = "a database is built for a Tendy, from the worktree it works in: the person and a tool's own hand hold none"
+
+const NO_FOLDER = `no folder is chosen for the databases on this machine: set ${FOLDER} in settings to an absolute path, and each Tendy's database is kept in a folder of its own inside it`
+
+const CLOSED = "the call ended before the lease was kept"
+
+type Changed<T> = { readonly kind: "written"; readonly value: T } | { readonly kind: "closed" }
+
+type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "refused"; readonly answer: Answer }
+
+const leasesIn = async (tend: Tend): Promise<Leases> => leasesOf(await tend.store.get(LEASES))
+
+const change = async <T>(tend: Tend, step: (leases: Leases) => readonly [Leases, T]): Promise<Changed<T>> => {
+  const seen: T[] = []
+  const written = await tend.store.update(LEASES, (kept) => {
+    const [next, value] = step(leasesOf(kept))
+    seen.splice(0, seen.length, value)
+    return asJson(next)
+  })
+  return written.kind === "written" ? { kind: "written", value: seen[0] as T } : { kind: "closed" }
+}
+
+const withLease = (leases: Leases, tendy: string, lease: Lease | null): Leases => {
+  const { [tendy]: _gone, ...others } = leases
+  return lease === null ? others : { ...others, [tendy]: lease }
+}
+
+const read = <T>(tend: Tend, id: string, as: Decoder<T>): Read<T> => {
+  const setting = tend.setting(id, as)
+  return setting.kind === "value" ? { kind: "read", value: setting.value } : { kind: "refused", answer: { kind: "refused", refusal: setting.refusal } }
+}
+
+const settingOf = <T>(tend: Tend, id: string, as: Decoder<T>): T => {
+  const setting = read(tend, id, as)
+  if (setting.kind === "refused") throw new Error(setting.answer.kind === "refused" ? setting.answer.refusal.why : `${id} could not be read`)
+  return setting.value
+}
+
+const driverOf = (tend: Tend): Driver => ({ world: tend.world, cli: settingOf(tend, CLI, text).trim(), signal: tend.signal })
+
+const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+const heldAnswer = async (tend: Tend, tendy: string | null): Promise<Answer> => {
+  const leases = await leasesIn(tend)
+  const held: Held = heldOf(tendy === null ? null : (leases[tendy] ?? null), leases, settingOf(tend, MOST, whole))
+  return done("lease", held as unknown as Json)
+}
+
+const entryOf = (tend: Tend, tendy: string): RosterEntry | null => tend.roster().entries.find((entry) => entry.id === tendy) ?? null
+
+const callerTendy = (tend: Tend): TendyId | null => (tend.caller.kind === "tendy" ? tend.caller.who.tendy : null)
+
+const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
+  const tendy = callerTendy(tend)
+  if (tendy === null) return refused("denied", NOT_A_TENDY)
+  const entry = getTendy(tend.roster(), tendy)
+  const worktree = entry?.worktree ?? null
+  if (worktree === null) return refused("invalid", `${entry?.name ?? tendy} works in no worktree on this machine, and a database is built from the supabase folder of the worktree a Tendy works in`)
+  const folder = read(tend, FOLDER, text)
+  if (folder.kind === "refused") return folder.answer
+  if (folder.value.trim() === "") return refused("invalid", NO_FOLDER)
+  const inspected = await inspect(tend.world, worktree)
+  if (inspected.kind === "refused") return refused("invalid", inspected.why)
+  const ask = { tendy, needs, wanted: inspected.digest, workdir: `${folder.value.trim()}/${tendy}`, at: tend.world.clock.now() }
+  const changed = await change(tend, (leases) => {
+    const next = asked(leases[tendy] ?? null, ask)
+    return [withLease(leases, tendy, next), next]
+  })
+  return changed.kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED)
+}
+
+const release = async (tend: Tend): Promise<Answer> => {
+  const tendy = callerTendy(tend)
+  if (tendy === null) return heldAnswer(tend, null)
+  const changed = await change(tend, (leases) => {
+    const own = leases[tendy] ?? null
+    return [own === null ? leases : withLease(leases, tendy, { ...own, state: { kind: "leaving" } }), null]
+  })
+  return changed.kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED)
+}
+
+const ownLease = async (tend: Tend): Promise<Lease | null> => {
+  const tendy = callerTendy(tend)
+  return tendy === null ? null : ((await leasesIn(tend))[tendy] ?? null)
+}
+
+const toBuild = async (tend: Tend): Promise<Lease | null> => {
+  const own = await ownLease(tend)
+  return own !== null && (own.state.kind === "asked" || own.state.kind === "leaving") ? own : null
+}
+
+const toWatch = async (tend: Tend): Promise<Lease | null> => {
+  const own = await ownLease(tend)
+  return own !== null && own.state.kind === "ready" ? own : null
+}
+
+const failedOutcome = (why: string): Outcome => ({ kind: "failed", refusal: refusal("unreachable", why) })
+
+const removed = async (tend: Tend, own: Lease): Promise<Outcome> => {
+  try {
+    await remove(driverOf(tend), own.workdir, projectOf(own.tendy))
+  } catch (error) {
+    return failedOutcome(`your database could not be removed, and it is tried again on the next look: ${wordsOf(error)}`)
+  }
+  await change(tend, (leases) => {
+    const now = leases[own.tendy] ?? null
+    if (now === null || now.state.kind === "leaving") return [withLease(leases, own.tendy, null), null]
+    return [withLease(leases, own.tendy, { ...now, built: null, block: null }), null]
+  })
+  return SETTLED
+}
+
+type Claimed = { readonly lease: Lease; readonly block: number; readonly built: Built }
+
+const claim = (tendy: string, most: number) => (leases: Leases): readonly [Leases, Claimed | null] => {
+  const now = leases[tendy] ?? null
+  if (now === null || now.state.kind !== "asked") return [leases, null]
+  if (!now.state.building && runningBesides(leases, tendy) >= most) return [leases, null]
+  const block = now.block ?? freeBlock(leases, tendy, [])
+  if (block === null) return [leases, null]
+  const built: Built = { digest: now.wanted, needs: now.needs }
+  const next: Lease = { ...now, block, built, state: { kind: "asked", building: true } }
+  return [withLease(leases, tendy, next), { lease: next, block, built }]
+}
+
+const moveBlock = (tendy: string, tried: readonly number[]) => (leases: Leases): readonly [Leases, number | null] => {
+  const now = leases[tendy] ?? null
+  const block = freeBlock(leases, tendy, tried)
+  if (now === null || block === null) return [leases, null]
+  return [withLease(leases, tendy, { ...now, block }), block]
+}
+
+const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, tried: readonly number[]): Promise<Up> => {
+  const project = projectOf(held.tendy)
+  const up = await bringUp(driver, held.workdir, project, held.needs)
+  if (up.kind !== "port-taken") return up
+  if (tried.length + 1 >= PORT_TRIES) return { kind: "failed", why: `its ports were taken in ${PORT_TRIES} blocks in a row: ${up.why}` }
+  await takeDown(driver, held.workdir, project)
+  const moved = await change(tend, moveBlock(held.tendy, [...tried, block]))
+  if (moved.kind !== "written" || moved.value === null) return { kind: "failed", why: `its ports were taken and no other block is free: ${up.why}` }
+  await reblock(driver.world, held.workdir, project, moved.value)
+  return upWithin(tend, driver, held, moved.value, [...tried, block])
+}
+
+const startedUp = async (tend: Tend, driver: Driver, claimed: Claimed): Promise<Up> => {
+  const held = claimed.lease
+  const worktree = entryOf(tend, held.tendy)?.worktree ?? null
+  if (worktree === null) return { kind: "failed", why: "the worktree it is built from is no longer known on this machine" }
+  try {
+    await prepare(driver.world, worktree, held.workdir, projectOf(held.tendy), claimed.block)
+    return await upWithin(tend, driver, held, claimed.block, [])
+  } catch (error) {
+    return { kind: "failed", why: wordsOf(error) }
+  }
+}
+
+type Settled = { readonly kind: "ready"; readonly letter: string } | { readonly kind: "failed"; readonly letter: string } | { readonly kind: "changed" } | { readonly kind: "leaving" } | { readonly kind: "gone" }
+
+const settle = (tendy: string, built: Built, up: Up, now: number, downWhy: string | null) => (leases: Leases): readonly [Leases, Settled] => {
+  const held = leases[tendy] ?? null
+  const left = downWhy === null ? null : built
+  if (held === null) return [leases, { kind: "gone" }]
+  if (held.state.kind === "leaving") return [withLease(leases, tendy, { ...held, built: up.kind === "up" ? built : left }), { kind: "leaving" }]
+  if (held.state.kind !== "asked" || !sameBuild(built, held)) return [withLease(leases, tendy, { ...held, built: left, state: { kind: "asked", building: false } }), { kind: "changed" }]
+  if (up.kind === "up") return [withLease(leases, tendy, { ...held, usedAt: now, state: { kind: "ready", connect: up.connect, counted: null } }), { kind: "ready", letter: readyLetter(up.connect) }]
+  const why = downWhy === null ? up.why : `${up.why}; and what was started could not be taken down: ${downWhy}`
+  return [withLease(leases, tendy, { ...held, built: left, block: null, state: { kind: "failed", why } }), { kind: "failed", letter: failedLetter(why) }]
+}
+
+const tookDown = async (driver: Driver, held: Lease): Promise<string | null> => {
+  try {
+    await takeDown(driver, held.workdir, projectOf(held.tendy))
+    return null
+  } catch (error) {
+    return wordsOf(error)
+  }
+}
+
+const stillWanted = async (tend: Tend, claimed: Claimed): Promise<boolean> => {
+  const now = (await leasesIn(tend))[claimed.lease.tendy] ?? null
+  return now !== null && now.state.kind === "asked" && sameBuild(claimed.built, now)
+}
+
+const tell = async (tend: Tend, letter: string): Promise<Outcome> => {
+  const me = callerTendy(tend)
+  if (me === null) return SETTLED
+  const told = await tend.mail(me, letter)
+  return told.kind === "refused" ? { kind: "failed", refusal: told.refusal } : SETTLED
+}
+
+const takenDownFirst = async (tend: Tend, driver: Driver, own: Lease): Promise<Outcome | null> => {
+  if (own.built === null || sameBuild(own.built, own)) return null
+  const left = await tookDown(driver, own)
+  if (left !== null) return failedOutcome(`your old database could not be taken down before the new one is built, and it is tried again on the next look: ${left}`)
+  await change(tend, (leases) => {
+    const now = leases[own.tendy] ?? null
+    return [now === null ? leases : withLease(leases, own.tendy, { ...now, built: null }), null]
+  })
+  return null
+}
+
+const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
+  const driver = driverOf(tend)
+  const first = await takenDownFirst(tend, driver, own)
+  if (first !== null) return first
+  const claimed = await change(tend, claim(own.tendy, settingOf(tend, MOST, whole)))
+  if (claimed.kind !== "written" || claimed.value === null) return SETTLED
+  const up = await startedUp(tend, driver, claimed.value)
+  const stays = up.kind === "up" && (await stillWanted(tend, claimed.value))
+  const downWhy = stays ? null : await tookDown(driver, claimed.value.lease)
+  const after = await change(tend, settle(own.tendy, claimed.value.built, up, tend.world.clock.now(), downWhy))
+  if (after.kind !== "written") return SETTLED
+  if (after.value.kind === "gone") await tend.world.files.remove(own.workdir)
+  if (after.value.kind === "ready" || after.value.kind === "failed") return tell(tend, after.value.letter)
+  return SETTLED
+}
+
+const work = async (tend: Tend, seen: Lease): Promise<Outcome> => {
+  const own = (await leasesIn(tend))[seen.tendy] ?? null
+  if (own === null) return SETTLED
+  if (own.state.kind === "leaving") return removed(tend, own)
+  if (own.state.kind === "asked") return build(tend, own)
+  return SETTLED
+}
+
+const sameReady = (held: Lease | null, seen: Lease): held is Lease => held !== null && held.state.kind === "ready" && held.built !== null && seen.built !== null && held.built.digest === seen.built.digest && held.block === seen.block
+
+const watch = async (tend: Tend, seen: Lease): Promise<Outcome> => {
+  if (seen.state.kind !== "ready") return SETTLED
+  const driver = driverOf(tend)
+  const counted = seen.state.counted
+  const atRest = entryOf(tend, seen.tendy)?.state.kind === "idle"
+  const read = await activity(driver, projectOf(seen.tendy), seen.state.connect)
+  const now = tend.world.clock.now()
+  const used = typeof read === "string" || read.connections > 0 || (counted !== null && read.transactions !== counted) || !atRest
+  const nowCounted = typeof read === "string" ? counted : read.transactions
+  const usedAt = used ? now : seen.usedAt
+  if (now - usedAt >= settingOf(tend, IDLE, whole)) {
+    await stopKeeping(driver, seen.workdir)
+    await change(tend, (leases) => {
+      const held = leases[seen.tendy] ?? null
+      return [sameReady(held, seen) ? withLease(leases, seen.tendy, { ...held, state: { kind: "stopped", unusedFor: now - usedAt } }) : leases, null]
+    })
+    return SETTLED
+  }
+  await change(tend, (leases) => {
+    const held = leases[seen.tendy] ?? null
+    if (!sameReady(held, seen) || held.state.kind !== "ready") return [leases, null]
+    return [withLease(leases, seen.tendy, { ...held, usedAt: Math.max(held.usedAt, usedAt), state: { ...held.state, counted: nowCounted } }), null]
+  })
+  return SETTLED
+}
+
+const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
+  const own = (await leasesIn(tend))[tendy] ?? null
+  if (own === null) return
+  await change(tend, (leases) => [withLease(leases, tendy, { ...own, state: { kind: "leaving" } }), null])
+  await remove(driverOf(tend), own.workdir, projectOf(tendy))
+  await change(tend, (leases) => [withLease(leases, tendy, null), null])
+}
+
+const toneOf = (held: Held): "plain" | "ok" | "warn" => {
+  if (held.kind === "ready") return "ok"
+  return held.kind === "failed" ? "warn" : "plain"
+}
+
+const published = async (tend: Tend): Promise<Json> => {
+  const leases = await leasesIn(tend)
+  const most = settingOf(tend, MOST, whole)
+  const items = Object.values(leases)
+    .sort((left, right) => left.tendy.localeCompare(right.tendy))
+    .map((one) => {
+      const held = heldOf(one, leases, most)
+      return { id: one.tendy, title: entryOf(tend, one.tendy)?.name ?? one.tendy, end: one.needs, word: heldWords(held), tone: toneOf(held) }
+    })
+  return { from: "databases", items }
+}
+
+const isWhole = (value: Json, least: number, most: number): boolean => typeof value === "number" && Number.isInteger(value) && value >= least && value <= most
+
+const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim() !== "" ? null : "the Supabase program is a name found on the PATH, such as supabase, or a path to it; it cannot be empty")
+
+const folderRefuses: Refuses = (value) => (typeof value === "string" && (value.trim() === "" || value.trim().startsWith("/")) ? null : "the folder is an absolute path, starting with /, or empty while none is chosen")
+
+const mostRefuses: Refuses = (value) => (isWhole(value, 1, BLOCKS) ? null : `the most databases running is a whole number from 1 to ${BLOCKS}`)
+
+const idleRefuses: Refuses = (value) => (isWhole(value, MINUTE, Number.MAX_SAFE_INTEGER) ? null : "the idle limit is a whole number of milliseconds, a minute (60000) or more")
+
+export default defineTool({
+  id: "databases",
+  settings: [
+    { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text" }, refuses: cliRefuses },
+    { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "text" }, refuses: folderRefuses },
+    { id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "json" }, refuses: mostRefuses },
+    { id: IDLE, label: "Stop a database, keeping its data, once it and its Tendy sit unused this many milliseconds", default: 7_200_000, control: { kind: "json" }, refuses: idleRefuses },
+  ],
+  secrets: [],
+  actions: {
+    lease: {
+      says: "Asks for a database built from the supabase folder of your worktree, on the machine you run on, and answers the lease as it stands. It is built in the background, and you are told when it is ready. Asking again after your migrations, seeds or functions changed builds it again; asking again for a stopped one starts it with its data kept.",
+      input: { needs: { type: "string", enum: NEEDS } },
+      onlyReads: false,
+      call: (tend, input) => lease(tend, input.needs),
+    },
+    held: {
+      says: "Your database as it stands: none, being built (and whether it waits for room), ready with what connects to it, stopped after sitting unused, or failed with why.",
+      input: {},
+      onlyReads: true,
+      call: (tend) => heldAnswer(tend, callerTendy(tend)),
+    },
+    release: {
+      says: "Gives your database back: it is stopped and removed with its data, and nothing of it is left.",
+      input: {},
+      onlyReads: false,
+      call: release,
+    },
+  },
+  listens: [
+    { id: "build", every: BUILD_LOOK_MS, when: toBuild, then: work },
+    { id: "take-back", every: IDLE_LOOK_MS, when: toWatch, then: watch },
+  ],
+  publishes: {
+    leases: { shape: "list", every: MINUTE, read: published },
+  },
+  supervises: null,
+  ended,
+})
