@@ -641,6 +641,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-486 — A ref name that says "push" no longer makes a read-only git command suspect](upkeep/issues/486-ref-names-that-say-push-do-not-make-git-suspect.md) | bug | done |
 | [UPK-487 — The main-thread watch reads the heap size for free instead of walking the whole heap](upkeep/issues/487-main-thread-watch-reads-the-heap-for-free.md) | bug | done |
 | [UPK-488 — A model or program the person picks stays until the person changes it](upkeep/issues/488-a-model-the-person-picks-stays.md) | bug | done |
+| [UPK-489 — Cmd K matches numbers exactly and lists each PR once](upkeep/issues/489-cmd-k-matches-numbers-exactly.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

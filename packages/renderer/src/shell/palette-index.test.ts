@@ -528,3 +528,47 @@ describe("⌘K's archived sessions", () => {
     expect(labels(paletteSections("shelved", world({ archived: many }))).Archived).toHaveLength(5)
   })
 })
+
+describe("a PR number typed in ⌘K (R-714)", () => {
+  const prSections = (prs: readonly { readonly number: number; readonly title: string; readonly author: string }[]) => [
+    { label: "Pull requests", rows: prs.map((pr) => ({ id: `pr:${pr.number}`, title: `#${pr.number} ${pr.title}`, subtitle: `@${pr.author}`, keywords: [pr.author, "get-theo-ai/monorepo"], target: { desk: String(pr.number) } })) },
+    { label: "PR filters", rows: [...new Set(prs.map((pr) => pr.author))].map((author) => ({ id: `author:${author}`, title: `PRs by @${author}`, subtitle: "Filter by author · 1 PR", keywords: [author, "author"], target: { desk: `filters?author=${author}` } })) },
+  ]
+  const prs = [
+    { number: 4459, title: "docs(arch): blueprint covers recurring holds", author: "alanpog" },
+    { number: 4455, title: "feat(db): the workspace overview is served from one stored table", author: "kcharvi" },
+  ]
+  const numbered = (): PaletteWorld => world({
+    stations: [
+      station("fixers-x", "Fixers", [], { presentation: { search: prSections(prs) } }),
+      station("reviewers-x", "Reviewers", [], { presentation: { search: prSections(prs) } }),
+      station("workers", "Workers", [session("w1", "THE-7411 overview table · PR #4455"), session("w2", "#3455 settle holds")]),
+    ],
+  })
+  const labelsOf = (query: string) => paletteSections(query, numbered()).flatMap((section) => section.rows.map((row) => `${section.label}: ${row.label}`))
+
+  test("lists that PR first, then the rows that name it, and never a number one digit off", () => {
+    expect(labelsOf("4455")).toEqual([
+      "Pull requests: #4455 feat(db): the workspace overview is served from one stored table",
+      "Sessions: THE-7411 overview table · PR #4455",
+    ])
+  })
+
+  test("offers a filter row only when its own words match", () => {
+    expect(labelsOf("4455").some((label) => label.includes("PRs by"))).toBe(false)
+    expect(labelsOf("kchar")).toContain("PR filters: PRs by @kcharvi")
+  })
+
+  test("lists each PR once, in one Pull requests section", () => {
+    const sections = paletteSections("blueprint", numbered())
+    expect(sections.filter((section) => section.label === "Pull requests").map((section) => section.rows.map((row) => row.label))).toEqual([
+      ["#4459 docs(arch): blueprint covers recurring holds"],
+    ])
+    expect(paletteSections("kchar", numbered()).filter((section) => section.label === "PR filters").flatMap((section) => section.rows)).toHaveLength(1)
+  })
+})
+
+test("two rows of one station that share a name both stay (R-714)", () => {
+  const twins = station("custom", "Workers", [session("a", "Assess"), session("b", "Assess")], { presentation: { search: [{ label: "Workers", rows: [{ id: "a", title: "Assess deadline", target: { session: "a" } }, { id: "b", title: "Assess deadline", target: { session: "b" } }] }] } })
+  expect(paletteSections("assess", world({ stations: [twins] })).find((section) => section.label === "Workers")?.rows).toHaveLength(2)
+})

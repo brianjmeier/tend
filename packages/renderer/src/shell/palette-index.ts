@@ -253,8 +253,9 @@ export const paletteSections = (
         })
       : [],
   )
-  const allAuthored = worlds.flatMap(({ station, navigation }) =>
+  const allAuthored = onceByLabel(worlds.flatMap(({ station, navigation }) =>
     (station.presentation?.search ?? (navigation === undefined ? [] : [navigation])).map((section) => ({
+      station: station.id,
       label: section.label,
       rows: section.rows.map((row): PaletteEntry => {
         const targetSessionId = "session" in row.target ? row.target.session : undefined
@@ -280,7 +281,7 @@ export const paletteSections = (
         run: { kind: "open", tab: rowTargetTab(station.id, row.target) },
         })
       }),
-    })))
+    }))))
   const allArchived: PaletteEntry[] = world.archived.map((session) => {
     const label = session.displayName.length > 0 ? session.displayName : session.id
     return {
@@ -349,6 +350,23 @@ export const paletteSections = (
     .map(({ label, rows }) => ({ label, rows }))
   const shelf = query.length === 0 ? [] : byBest([section("Archived", keepNamed(allArchived), ARCHIVED_ROWS)])
   return [...leading, ...ranked, ...shelf]
+}
+
+type AuthoredSection = { readonly station: string; readonly label: string; readonly rows: readonly PaletteEntry[] }
+
+const onceByLabel = (sections: readonly AuthoredSection[]): { readonly label: string; readonly rows: readonly PaletteEntry[] }[] => {
+  const merged = new Map<string, { readonly label: string; readonly rows: PaletteEntry[]; readonly listedBy: Map<string, string> }>()
+  for (const { station, label, rows } of sections) {
+    const held = merged.get(label) ?? { label, rows: [], listedBy: new Map<string, string>() }
+    merged.set(label, held)
+    for (const row of rows) {
+      const listedBy = held.listedBy.get(row.label) ?? station
+      if (listedBy !== station) continue
+      held.listedBy.set(row.label, station)
+      held.rows.push(row)
+    }
+  }
+  return [...merged.values()].map(({ label, rows }) => ({ label, rows }))
 }
 
 type Ranked = { readonly match: SearchMatch; readonly picked: boolean; readonly lift: number }
