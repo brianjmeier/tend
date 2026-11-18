@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 02:44. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 04:01. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,10 +20,17 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,348 pass outside the app,
   three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** a builder on the first slice of the `databases`
-  tool. Not committed, not checked, and not yet run against Docker.
-  After it, in the order you gave: a push and a write to a real
-  pull request on the tend repository, and the devbox run last.
+- **Running now:** the checks on the first slice of the `databases`
+  tool: the full suites three times, then the four checks. The
+  builder handed back and nothing of it is committed yet. Run by
+  hand against the real Docker and Supabase CLI on this Mac: a
+  database was built, stopped with its data kept, started again and
+  removed with nothing left, and a broken migration failed in the
+  database's own words. Added since the hand-back: a time limit on
+  each program it runs. After it, in the order you gave: its second
+  slice (the checkout's env file and the seed), a push and a write
+  to a real pull request on the tend repository, and the devbox run
+  last.
 - **A reviewer stands folded under the Tendy it reviews.** It is a
   Tendy under that one in the tree, ended and moved with it, and
   the app shows it only under that Tendy's line, behind the fold a
