@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 09:44. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 09:46. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -129,6 +129,14 @@ None blocks the work. Seven questions are yours when you read
 7. One reading of yours I build on: "rebase it" for pull request
    557 means carry its idea into the rebuild. Its own branch is
    left as it is, since another session's worktree holds it.
+8. Should a Tendy be able to look at its own page as a picture?
+   The installed Tend lets an agent ask for its board as an image,
+   to check what it drew. The rebuild has no such thing. Lean: no,
+   until you miss it. It has no box.
+9. A page a Tendy writes is html with no script, so it is still,
+   never alive: no React, nothing that moves or answers a press.
+   Lean: leave it so; what is alive on a board is a region bound
+   to data.
 
 ### Waiting on you to unblock
 
@@ -1613,6 +1621,9 @@ After the goal review's first reading.
 2. **The nine Claude Code recordings in the Rust port move to
    `backlog/rust-rewrite/`** when the port is deleted, not into
    `next/`.
+4. **No mermaid and no diagrams made of shapes.** "I don't think
+   we need the old mermaid, or shape-based diagrams." A page a
+   Tendy writes as html already holds a drawing or a picture.
 3. **Programs are totally configurable, "exactly like T3 Code
    works".** Your words: "Tend should not care or have a
    preference. It just sits on top of whatever the user uses."
@@ -2265,7 +2276,7 @@ Checks in code, so no reviewer is needed for these again:
 What the installed Tend does that was on no plan (ruled 18
 November: build these; dropped: Ogidoc, the file explorer, the
 memory and disk checks around databases, the sample stations, a
-rollback command of its own):
+rollback command of its own, mermaid and diagrams made of shapes):
 
 - [ ] Programs are yours to list: each one an adapter and how it
       is set up, a Tendy's route names one, Tend prefers none (the
@@ -2278,7 +2289,6 @@ rollback command of its own):
 - [ ] Compaction on request and hand-off to a fresh conversation
 - [ ] Attachments and files given to a Tendy
 - [ ] Saved code
-- [ ] Images, page captures and diagrams on a board
 - [ ] Scheduled Slack messages
 - [ ] The phone's relay (the phone itself is deferred by your
       ruling)
