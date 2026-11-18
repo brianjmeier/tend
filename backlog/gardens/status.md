@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 02:31. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 02:44. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,9 +20,10 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,348 pass outside the app,
   three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** nothing is being built. Next, in the order you
-  gave: the `databases` tool, a push and a write to a real pull
-  request on the tend repository, and the devbox run last.
+- **Running now:** a builder on the first slice of the `databases`
+  tool. Not committed, not checked, and not yet run against Docker.
+  After it, in the order you gave: a push and a write to a real
+  pull request on the tend repository, and the devbox run last.
 - **A reviewer stands folded under the Tendy it reviews.** It is a
   Tendy under that one in the tree, ended and moved with it, and
   the app shows it only under that Tendy's line, behind the fold a
@@ -258,6 +259,30 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **The `databases` tool (first slice being built 18 November).**
+  The old Pantry was two modules with shared databases, template
+  volumes, three slots per agent, memory and disk checks, a fake
+  storage service and an env file written into the checkout. I am
+  not carrying it over whole. Calls in how:
+  - One database per Tendy, built from the `supabase/` folder of
+    the worktree it works in, on the machine it runs on. No
+    sharing, no slots.
+  - Asking records what is wanted and a listener builds it, since
+    a tool's call is cut off after a minute and a build takes
+    several. The Tendy is told when it is ready or failed.
+  - One left unused for two hours is stopped with its data kept,
+    and the same Tendy asking again gets it back. It is removed
+    when its Tendy ends; there is no day-long keep.
+  - When as many run as the limit allows, a new one waits. Nothing
+    stops another Tendy's database to make room.
+  - Where it keeps its folders is a setting with no default, so the
+    tool refuses until you choose one.
+  - Left for the next slice: writing the checkout's env file and
+    running the seed, with the clear refusal when the checkout has
+    no `node_modules`. Not planned: template volumes (every build
+    runs every migration, so it is slower than the old one), the
+    fake storage service, memory and disk checks.
 
 - **Reviewers folded under their Tendy (built 18 November).**
   Three calls in how:
