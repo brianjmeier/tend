@@ -18,7 +18,7 @@ const region = {
 describe("the procedures the acceptance run drives", () => {
   test("a Tendy is started with a role under a parent Tendy on a machine, and it answers as every call does: done names the Tendy it started", () => {
     const start = PROCEDURES["tendies.start"]
-    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", name: null, brief: "Go.", machine: "devbox" }))).toBe(true)
+    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", name: null, brief: "Go.", machine: "devbox", route: null }))).toBe(true)
     expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go." }))).toBe(false)
     expect(decodes(decodeWith(start.input, { role: "builder", garden: "payments", brief: "Go.", machine: "devbox" }))).toBe(false)
     const done = decodeWith(start.answer, { kind: "done", done: { started: "t-1" } })
@@ -30,7 +30,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a start carries a name the person gave or null for Tend to pick one, and a start without the field is refused", () => {
     const start = PROCEDURES["tendies.start"].input
-    const given = { role: "builder", parent: "t-home", brief: "Go.", machine: "mac" }
+    const given = { role: "builder", parent: "t-home", brief: "Go.", machine: "mac", route: null }
     expect([
       decodeWith(start, { ...given, name: "checkout speed" }),
       decodeWith(start, { ...given, name: null }),
@@ -147,8 +147,8 @@ describe("the procedures the acceptance run drives", () => {
   test("a Tendy's hosting names the route it runs on, null when it never launched; a route's model is null when the program chooses its own", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false }
-    expect(decodes(decodeWith(hosting, { ...facts, runsOn: { model: "opus", effort: "high" } }))).toBe(true)
-    expect(decodes(decodeWith(hosting, { ...facts, runsOn: { model: null, effort: null } }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: "opus", effort: "high" } }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: null, effort: null } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: null }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(false)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
@@ -247,6 +247,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.told": tendy("t-quiet-heron"),
   "tendies.landed": tendy("t-quiet-heron"),
   "tendies.hosting": tendy("t-quiet-heron"),
+  "tendies.picks": machine("mac"),
   "tendies.revealed": tendy("t-quiet-heron"),
   "tendies.holdings": tendy("t-quiet-heron"),
   "tendies.settings": tendy("t-quiet-heron"),

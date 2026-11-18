@@ -157,7 +157,12 @@
     "parent": "t-juniper",
     "name": "checkout speed",
     "brief": "Make the checkout page load faster.",
-    "machine": "mac"
+    "machine": "mac",
+    "route": {
+      "program": "pi",
+      "model": "sonnet",
+      "effort": null
+    }
   },
   "tendies.end": {
     "tendy": "t-builder-1",
@@ -197,7 +202,10 @@
   },
   "tendies.pin": {
     "tendy": "t-juniper",
-    "ladder": "agents"
+    "on": {
+      "kind": "ladder",
+      "ladder": "agents"
+    }
   },
   "tendies.unpin": {
     "tendy": "t-juniper"
@@ -219,6 +227,12 @@
   },
   "tendies.hosting": {
     "tendy": "t-quiet-heron"
+  },
+  "tendies.picks": {
+    "kind": "start",
+    "parent": "t-juniper",
+    "role": "builder",
+    "machine": "mac"
   },
   "tendies.revealed": {
     "tendy": "t-quiet-heron"

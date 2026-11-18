@@ -79,6 +79,8 @@ export type SettingId = Id<"SettingId">
 export type ModelId = Id<"ModelId">
 export type SkillName = Id<"SkillName">
 export type ToolId = Id<"ToolId">
+export type LadderName = Id<"LadderName">
+export type Effort = Id<"Effort">
 
 export const ToolId = idKind<ToolId>("ToolId", ONE_WORD, isOneWord)
 export const ComponentId = common<ComponentId>("ComponentId")
@@ -92,6 +94,8 @@ export const BoardId = common<BoardId>("BoardId")
 export const PageId = common<PageId>("PageId")
 export const ThreadId = common<ThreadId>("ThreadId")
 export const ActionId = common<ActionId>("ActionId")
+export const LadderName = common<LadderName>("LadderName")
+export const Effort = common<Effort>("Effort")
 export const SettingId = idKind<SettingId>("SettingId", "1 to 134 letters, digits, '.', '_', ':' or '-', starting with a letter or digit", passesSetting)
 export const ModelId = idKind<ModelId>(
   "ModelId",

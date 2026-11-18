@@ -378,15 +378,59 @@
     "displayName": "quiet-heron",
     "alive": true,
     "role": "builder",
-    "pinned": null,
+    "pinned": {
+      "kind": "route",
+      "route": {
+        "program": "pi",
+        "model": "sonnet",
+        "effort": "high"
+      }
+    },
     "ladders": [
       "second"
     ],
     "worktree": true,
     "runsOn": {
-      "model": "opus",
+      "program": "pi",
+      "model": "sonnet",
       "effort": "high"
     }
+  },
+  "tendies.picks": {
+    "entries": [
+      {
+        "name": "pi",
+        "kind": "pi",
+        "on": true,
+        "models": {
+          "listed": {
+            "models": [
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "efforts": [
+                  "low",
+                  "high"
+                ],
+                "defaultEffort": "high",
+                "preferred": true
+              }
+            ],
+            "at": "2026-11-18T09:00:00.000Z"
+          },
+          "failed": null
+        }
+      },
+      {
+        "name": "claude-code",
+        "kind": "claude-code",
+        "on": false,
+        "models": null
+      }
+    ],
+    "ladders": [
+      "second"
+    ]
   },
   "tendies.revealed": null,
   "tendies.holdings": {

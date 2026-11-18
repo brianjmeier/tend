@@ -278,7 +278,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
   }
 
   const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string): Promise<Spawned> => {
-    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine }))
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route: null }))
     if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
     setStarting(null)

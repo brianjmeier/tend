@@ -183,6 +183,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     models: choices,
     runs: ran,
     conversations: talks,
+    repinned: () => {},
     forget: async (tendy) => choices.forget(tendy),
     elsewhere: () => [],
     endedElsewhere: () => null,
@@ -224,7 +225,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
     report,
-    start: (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine }, by, helping),
+    start: (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
@@ -312,7 +313,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   return {
     home,
     wear: async (role) => {
-      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: home, brief: "", machine }, PERSON, null), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: home, brief: "", machine, route: null }, PERSON, null), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },

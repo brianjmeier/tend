@@ -1,10 +1,8 @@
-import { GRAMMAR, idKind, passes, RoleId, type At, type Id, type ModelId, type ProgramName } from "../../../../packages/protocol/src/index"
+import { LadderName, RoleId, type At, type ModelId, type ProgramName } from "../../../../packages/protocol/src/index"
 import type { Credential, Effort, ModelRefusal, Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "./ledger"
 
-export type LadderName = Id<"LadderName">
-
-export const LadderName = idKind<LadderName>("LadderName", GRAMMAR, passes)
+export { LadderName }
 
 export const REST: RoleId = RoleId.spelled("rest")
 
@@ -101,9 +99,9 @@ export const walkOf = (ladder: Ladder, fence: Fence, has: (account: Account) => 
 
 export type Standing = { readonly route: Route; readonly startedHere: boolean }
 
-export type RoutingEvent = { readonly kind: "refused"; readonly refusal: ModelRefusal } | { readonly kind: "wake" } | { readonly kind: "idle" }
+export type RoutingEvent = { readonly kind: "refused"; readonly refusal: ModelRefusal } | { readonly kind: "wake" } | { readonly kind: "idle" } | { readonly kind: "pinned" }
 
-export type Why = { readonly kind: "left"; readonly refusal: ModelRefusal } | { readonly kind: "freed" }
+export type Why = { readonly kind: "left"; readonly refusal: ModelRefusal } | { readonly kind: "freed" } | { readonly kind: "pinned" }
 
 export type Decision =
   | { readonly kind: "stay" }
@@ -133,6 +131,10 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
     const other = walk.rungs.find((rung) => !sameAccount(accountOf(rung), here) && free(rung)) ?? null
     if (other !== null) return { kind: "move", to: other, why: { kind: "left", refusal: event.refusal } }
     return free(current) ? STAY : hold
+  }
+  if (event.kind === "pinned") {
+    if (best === null) return hold
+    return better ? { kind: "move", to: best, why: { kind: "pinned" } } : STAY
   }
   if (event.kind === "wake") return !free(current) || (better && !standing.startedHere) ? movedUp : STAY
   const offLadder = rankOf(current) === walk.rungs.length

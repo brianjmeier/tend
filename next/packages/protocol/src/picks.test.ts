@@ -1,0 +1,90 @@
+import { describe, expect, test } from "bun:test"
+
+import { decodeWith } from "./decode"
+import { PROCEDURES } from "./procedures"
+
+const kindOf = (read: { readonly kind: string }): string => read.kind
+
+const PICKED = { program: "pi", model: "sonnet", effort: "high" }
+
+describe("a pin holds a ladder the garden names, or one route picked for the Tendy", () => {
+  const pin = PROCEDURES["tendies.pin"].input
+
+  test("a pin on a ladder names it, and a pin on a route names its program, its model or null for the program's own, and its effort or null for the model's own", () => {
+    const pins = [
+      { tendy: "t-1", on: { kind: "ladder", ladder: "agents" } },
+      { tendy: "t-1", on: { kind: "route", route: PICKED } },
+      { tendy: "t-1", on: { kind: "route", route: { program: "pi", model: null, effort: null } } },
+    ]
+    expect(pins.map((one) => decodeWith(pin, one))).toEqual(pins.map((one) => ({ kind: "decoded", value: one as never })))
+  })
+
+  test("the old pin that named a ladder alone, a route with a credential, a route missing its effort and a pin of no kind the table gives are refused", () => {
+    const refused = [
+      { tendy: "t-1", ladder: "agents" },
+      { tendy: "t-1", on: { kind: "route", route: { ...PICKED, credential: { kind: "own" } } } },
+      { tendy: "t-1", on: { kind: "route", route: { program: "pi", model: null } } },
+      { tendy: "t-1", on: { kind: "account", account: "work" } },
+    ]
+    expect(refused.map((one) => kindOf(decodeWith(pin, one)))).toEqual(["refused", "refused", "refused", "refused"])
+  })
+})
+
+describe("a start may name its route", () => {
+  const start = PROCEDURES["tendies.start"].input
+  const named = { role: "builder", parent: "t-home", name: null, brief: "", machine: "mac" }
+
+  test("a start names a picked route or null for the garden's ladder, and one that leaves the route out is refused", () => {
+    const { route: _route, ...without } = { ...named, route: null }
+    expect([decodeWith(start, { ...named, route: PICKED }), decodeWith(start, { ...named, route: null })].map(kindOf)).toEqual(["decoded", "decoded"])
+    expect(kindOf(decodeWith(start, without))).toBe("refused")
+  })
+})
+
+describe("what the app is told about a Tendy's route", () => {
+  const hosting = PROCEDURES["tendies.hosting"].answer
+  const facts = { displayName: "builder 1", alive: true, role: "builder", ladders: ["agents"], worktree: false }
+
+  test("its route names the program it runs on, and its pin is a ladder, a picked route or none", () => {
+    const runsOn = { program: "pi", model: "sonnet", effort: null }
+    const pins = [null, { kind: "ladder", ladder: "agents" }, { kind: "route", route: PICKED }]
+    expect(pins.map((pinned) => kindOf(decodeWith(hosting, { ...facts, pinned, runsOn })))).toEqual(["decoded", "decoded", "decoded"])
+  })
+
+  test("a route that does not name its program, and a pin that is a bare ladder name, are refused", () => {
+    const refused = [
+      { ...facts, pinned: null, runsOn: { model: "sonnet", effort: null } },
+      { ...facts, pinned: "agents", runsOn: null },
+    ]
+    expect(refused.map((one) => kindOf(decodeWith(hosting, one)))).toEqual(["refused", "refused"])
+  })
+})
+
+describe("what may be picked is one read for a Tendy and for a start", () => {
+  const picks = PROCEDURES["tendies.picks"]
+  const offer = { id: "sonnet", name: "Sonnet", efforts: ["low", "high"], defaultEffort: "high", preferred: true }
+  const AT = "2026-11-18T09:00:00.000Z"
+
+  test("it is asked for a Tendy, which it addresses, or for a start, which addresses the machine the start names", () => {
+    const asked = [{ kind: "tendy", tendy: "t-1" }, { kind: "start", parent: "t-home", role: "builder", machine: "devbox" }]
+    const read = asked.map((one) => decodeWith(picks.input, one))
+    expect(read.map((one) => one.kind === "decoded" && picks.addresses(one.value))).toEqual([{ kind: "tendy", tendy: "t-1" as never }, { kind: "machine", machine: "devbox" }])
+  })
+
+  test("a start that leaves its role or machine out is refused", () => {
+    expect([{ kind: "start", parent: "t-home", machine: "devbox" }, { kind: "start", parent: "t-home", role: "builder" }].map((one) => kindOf(decodeWith(picks.input, one)))).toEqual(["refused", "refused"])
+  })
+
+  test("it answers each entry with its name, kind, on or off and its kept models or null when never asked, and the ladders the role may take", () => {
+    const answer = {
+      entries: [
+        { name: "pi", kind: "pi", on: true, models: { listed: { models: [offer], at: AT }, failed: null } },
+        { name: "claude-code", kind: "claude-code", on: false, models: { listed: null, failed: { why: "signed out", at: AT } } },
+        { name: "spare", kind: "pi", on: true, models: null },
+      ],
+      ladders: ["agents"],
+    }
+    expect(decodeWith(picks.answer, answer)).toEqual({ kind: "decoded", value: answer as never })
+    expect(kindOf(decodeWith(picks.answer, { ...answer, entries: [{ name: "pi", kind: "pi", on: true }] }))).toBe("refused")
+  })
+})

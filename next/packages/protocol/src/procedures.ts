@@ -5,13 +5,14 @@ import { letter, type Letter } from "./comments"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
 import type { BoardEdit, Template } from "./garden-template"
-import { ActionId, AskId, CheckId, PageId, RegionId, RoleId, ThreadId, TendyId } from "./ids"
+import { ActionId, AskId, CheckId, PageId, ProgramName, RegionId, RoleId, ThreadId, TendyId } from "./ids"
 import { daemonReport } from "./health"
 import { landing } from "./landing"
 import { machineLink, machinePress, machineReports, memoryFloor, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice } from "./settings"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
+import { picked, pickable, picksOf, pinnedOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
 import { pageBody, subject, view, type PageBody, type Subject } from "./view"
 import { transcriptAt, transcriptPage } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
@@ -54,13 +55,13 @@ export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })
 
-export type RunsOn = { readonly model: string | null; readonly effort: string | null }
+export type RunsOn = { readonly program: ProgramName; readonly model: string | null; readonly effort: string | null }
 
 export type TendyHosting = {
   readonly displayName: string
   readonly alive: boolean
   readonly role: RoleId
-  readonly pinned: string | null
+  readonly pinned: PinnedOn | null
   readonly ladders: readonly string[]
   readonly worktree: boolean
   readonly runsOn: RunsOn | null
@@ -70,10 +71,10 @@ export const tendyHosting = struct<TendyHosting>({
   displayName: text,
   alive: flag,
   role: RoleId,
-  pinned: nullable(text),
+  pinned: nullable(pinnedOn),
   ladders: list(text),
   worktree: flag,
-  runsOn: nullable(struct<RunsOn>({ model: nullable(text), effort: nullable(text) })),
+  runsOn: nullable(struct<RunsOn>({ program: ProgramName, model: nullable(text), effort: nullable(text) })),
 })
 
 export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly string[] } | { readonly kind: "refused"; readonly refusal: Refusal }
@@ -87,8 +88,8 @@ export type Shot = { readonly kind: "png"; readonly png: string } | { readonly k
 export type Capture = { readonly ask: string; readonly shot: Shot }
 export const capture = struct<Capture>({ ask: text, shot: union<Shot>({ png: { png: text }, refused: { why: text } }) })
 
-export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly name: string | null; readonly brief: string; readonly machine: string }
-export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, name: nullable(text), brief: text, machine: text })
+export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly name: string | null; readonly brief: string; readonly machine: string; readonly route: Picked | null }
+export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, name: nullable(text), brief: text, machine: text, route: nullable(picked) })
 
 export const startedBy = (answer: Answer): TendyId | null => {
   if (answer.kind !== "done") return null
@@ -105,8 +106,8 @@ export const renaming = struct<Renaming>({ tendy: TendyId, name: text })
 export type Adopting = { readonly tendy: TendyId; readonly parent: TendyId }
 export const adopting = struct<Adopting>({ tendy: TendyId, parent: TendyId })
 
-export type Pinning = { readonly tendy: TendyId; readonly ladder: string }
-export const pinning = struct<Pinning>({ tendy: TendyId, ladder: text })
+export type Pinning = { readonly tendy: TendyId; readonly on: PinnedOn }
+export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn })
 
 export type RoleWords = { readonly tools: readonly string[]; readonly listens: readonly string[] }
 export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(text) })
@@ -209,6 +210,8 @@ const itsTendy = (input: { readonly tendy: TendyId }): Address => ({ kind: "tend
 
 const itsMachine = (input: { readonly machine: string }): Address => ({ kind: "machine", machine: input.machine })
 
+const picksAddress = (input: PicksOf): Address => (input.kind === "tendy" ? itsTendy(input) : itsMachine(input))
+
 const theRoot = (): Addressing => ({ kind: "root" })
 
 const itsBoard = (input: { readonly board: Subject }): Addressing => {
@@ -266,6 +269,7 @@ export const PROCEDURES = {
   "tendies.told": procedure(tendyOf, telling, itsTendy, unkept),
   "tendies.landed": procedure(tendyOf, landing, itsTendy, unkept),
   "tendies.hosting": procedure(tendyOf, tendyHosting, itsTendy, unkept),
+  "tendies.picks": procedure(picksOf, pickable, picksAddress, unkept),
   "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy, unkept),
   "tendies.holdings": procedure(tendyOf, holdings, itsTendy, unkept),
   "tendies.settings": procedure(tendyOf, list(listedSetting), itsTendy, unkept),

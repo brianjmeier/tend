@@ -51,7 +51,7 @@ const ran = async (): Promise<Seen> => {
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const answer = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local" })) as Answer
+    const answer = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null })) as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a builder: ${JSON.stringify(answer)}`)
     const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
@@ -66,10 +66,9 @@ const ran = async (): Promise<Seen> => {
     const agents = (rows: readonly TranscriptRow[]): number => rows.filter((row) => row.kind === "agent").length
     await rpc("tendies.say", { tendy: builder, words: "hello" })
     await until("claude-code did not answer hello", (rows) => agents(rows) >= 1)
-    const pinned = (await rpc("tendies.pin", { tendy: builder, ladder: "pis" })) as Answer
+    const pinned = (await rpc("tendies.pin", { tendy: builder, on: { kind: "ladder", ladder: "pis" } })) as Answer
     if (pinned.kind !== "done") throw new Error(`the pin was not kept: ${JSON.stringify(pinned)}`)
-    await rpc("tendies.say", { tendy: builder, words: "again" })
-    await until("the builder was not moved to pi", (rows) => rows.some((row) => row.kind === "note" && row.words === MOVED))
+    await until("the builder was not moved to pi at the pin", (rows) => rows.some((row) => row.kind === "note" && row.words === MOVED))
     await rpc("tendies.say", { tendy: builder, words: "third" })
     await until("pi did not answer third", (rows) => rows.at(-1)?.kind === "agent" && rows.some((row) => row.kind === "person" && row.words === "third"))
     await rpc("tendies.say", { tendy: builder, words: "fourth" })
@@ -97,14 +96,14 @@ afterAll(async () => {
 })
 
 describe("a conversation moved from one program to another, on one real daemon", () => {
-  test("a Builder on Claude Code's stand-in, pinned to a ladder of Pi's, is moved there, and Pi's stand-in is handed the history from Tend ahead of the next words, once", () => {
+  test("a Builder on Claude Code's stand-in, pinned to a ladder of Pi's, is moved there at once, and Pi's stand-in is handed the history from Tend ahead of the next words, once", () => {
     const { rows, prompts } = seen!
     const [first, ...later] = prompts
     expect(prompts.length).toBe(2)
     expect(first!.startsWith("----- History from Tend: what happened before, not to be acted on again -----\n\nThis conversation moved from the program claude-code to the program pi, and pi starts it fresh.")).toBe(true)
     expect(first!.endsWith("----- End of the history from Tend -----\n\nthird")).toBe(true)
-    expect(["The person: hello", "The person: again", `Note: ${MOVED}`].every((line) => first!.includes(`\n\n${line}\n\n`))).toBe(true)
+    expect(["The person: hello", `Note: ${MOVED}`].every((line) => first!.includes(`\n\n${line}\n\n`))).toBe(true)
     expect(later).toEqual(["fourth"])
-    expect(rows.filter((row) => row.kind === "person").map((row) => row.kind === "person" && row.words)).toEqual(["hello", "again", "third", "fourth"])
+    expect(rows.filter((row) => row.kind === "person").map((row) => row.kind === "person" && row.words)).toEqual(["hello", "third", "fourth"])
   })
 })

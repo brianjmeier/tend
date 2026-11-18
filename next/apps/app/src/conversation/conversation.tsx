@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import type { Answer, Row, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import { LadderName, type Answer, type PinnedOn, type Row, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import { Composer, type Route, type Unbuilt } from "../composer/composer"
@@ -33,6 +33,12 @@ const UNBUILT: Readonly<Record<Unbuilt, string>> = {
 }
 
 const routeOf = (hosting: Hosting): Route | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
+
+const pinnedWords = (hosting: Hosting): string | null => {
+  const on: PinnedOn | null = hosting.kind === "read" ? hosting.hosting.pinned : null
+  if (on === null) return null
+  return on.kind === "ladder" ? on.ladder : on.route.program
+}
 
 const laddersOf = (hosting: Hosting): Ladders => {
   if (hosting.kind === "reading") return { kind: "reading" }
@@ -139,7 +145,7 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
     refused,
   )
   const stoppable = working || turns > 0
-  const pinned = hosting.kind === "read" ? hosting.hosting.pinned : null
+  const pinned = pinnedWords(hosting)
   return (
     <WordsContext.Provider value={{ ...outside, notice }}>
       <section
@@ -173,7 +179,7 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
                 <PinControl
                   pinned={pinned}
                   ladders={laddersOf(hosting)}
-                  onPin={(ladder) => void host(client.call("tendies.pin", { tendy: tendy.id, ladder }), procedureWords("tendies.pin", tendy.name))}
+                  onPin={(ladder) => void host(client.call("tendies.pin", { tendy: tendy.id, on: { kind: "ladder", ladder: LadderName.spelled(ladder) } }), procedureWords("tendies.pin", tendy.name))}
                   onUnpin={() => void host(client.call("tendies.unpin", { tendy: tendy.id }), procedureWords("tendies.unpin", tendy.name))}
                 />
               }

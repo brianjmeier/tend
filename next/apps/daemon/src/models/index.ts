@@ -5,6 +5,7 @@ import {
   hand,
   landing as landingCodec,
   list,
+  pinnedOn,
   nullable,
   ProgramName,
   struct,
@@ -19,6 +20,8 @@ import {
   type Landing,
   type LandingReason,
   type ModelChoice,
+  type Picked,
+  type PinnedOn,
   type Refusal,
   type RoleId,
   type TendyId,
@@ -53,23 +56,26 @@ export type Usable = { readonly kind: "here" } | { readonly kind: "elsewhere"; r
 
 export type Spawn = { readonly kind: "route"; readonly route: Route } | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export type Pinned = { readonly ladder: LadderName; readonly by: Hand; readonly at: At }
+export type Pinned = { readonly on: PinnedOn; readonly by: Hand; readonly at: At }
 
 export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; readonly why: string }
 
 export const crossingWords = (crossing: Crossing): string =>
   `The ladder ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the ladder or change the rung.`
 
-export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: list one under Programs and name it in a ladder under Models, in the garden's settings."
+export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and name it in a ladder under Models, in the garden's settings."
+
+export const pickedRoute = (picked: Picked): Route => ({ program: picked.program, credential: { kind: "own" }, model: picked.model, effort: picked.effort })
 
 export type Models = {
-  resolveSpawn(garden: TendyId, role: RoleId): Spawn
+  resolveSpawn(garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn
+  pickRefusal(garden: TendyId, role: RoleId, picked: Picked): Refusal | null
   held(garden: TendyId, role: RoleId): string | null
   decide(tendy: TendyId, role: RoleId, standing: Standing, event: RoutingEvent): Decision
   mark(account: Account, refusal: ModelRefusal): Promise<void>
   freeAt(account: Account): At | null
-  pin(tendy: TendyId, role: RoleId, ladder: LadderName, by: Hand): Promise<Answer>
-  unpin(tendy: TendyId, by: Hand): Promise<Answer>
+  pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>
+  unpin(tendy: TendyId, role: RoleId, by: Hand): Promise<Answer>
   pinned(tendy: TendyId): Pinned | null
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[]
   moved(tendy: TendyId, from: Route, to: Route, why: Why): Promise<void>
@@ -106,7 +112,7 @@ const retryCodec = union<Retry>({ at: { at }, never: { why: text } })
 
 const retryRecord = struct<RetryRecord>({ at, refusal: modelRefusal, retried: whole, decision: retryCodec })
 
-const pinned = struct<Pinned>({ ladder: LadderName, by: hand, at })
+const pinned = struct<Pinned>({ on: pinnedOn, by: hand, at })
 
 type KeptTendy = { readonly pin: Pinned | null; readonly retry: RetryRecord | null; readonly landing: Landing | null }
 
@@ -176,9 +182,25 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "refused", refusal: refusal("invalid", why) }
   }
 
-  const resolveSpawn = (garden: TendyId, role: RoleId): Spawn => {
+  const pickRefusal = (garden: TendyId, role: RoleId, picked: Picked): Refusal | null => {
+    const use = usable(garden, picked.program)
+    if (use.kind !== "here") return refusal("invalid", `Picking ${picked.program} was refused: ${use.why}.`)
+    const fenced = fenceRefuses(fenceOf(role), pickedRoute(picked))
+    return fenced === null ? null : refusal("denied", `Picking ${picked.program} was refused: for the role ${role}, ${fenced}.`)
+  }
+
+  const ladderOf = (garden: TendyId, role: RoleId, fence: Fence, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Ladder | null => {
+    const all = ladders(garden)
+    return pin === null ? servingOf(all, role, fence) : (all.find((one) => one.name === pin.ladder) ?? null)
+  }
+
+  const resolveSpawn = (garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn => {
+    if (pin !== null && pin.kind === "route") {
+      const refusing = pickRefusal(garden, role, pin.route)
+      return refusing === null ? { kind: "route", route: pickedRoute(pin.route) } : { kind: "refused", refusal: refusing }
+    }
     const fence = fenceOf(role)
-    const ladder = servingOf(ladders(garden), role, fence)
+    const ladder = ladderOf(garden, role, fence, pin)
     if (ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
     const walked = walkOf(ladder, fence, has).rungs
     const first = walked.find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? walked[0] ?? null
@@ -205,12 +227,15 @@ export const models = (options: ModelsOptions): Models => {
 
   const hereOnly = (garden: TendyId, walk: Walk): Walk => ({ ...walk, rungs: walk.rungs.filter((rung) => usable(garden, rung.program).kind !== "elsewhere") })
 
+  const oneRung = (picked: Picked): Ladder => ({ name: LadderName.spelled(picked.program), rungs: [pickedRoute(picked)], returnOnReset: true, onRefusal: null, serves: [] })
+
   const decide = (tendy: TendyId, role: RoleId, standing: Standing, event: RoutingEvent): Decision => {
     const pin = kept(tendy).pin
     const fence = fenceOf(role)
-    const all = ladders(gardenOf(tendy))
-    const ladder = pin === null ? servingOf(all, role, fence) : (all.find((one) => one.name === pin.ladder) ?? null)
-    const walk = ladder === null ? NOWHERE(fence) : hereOnly(gardenOf(tendy), walkOf(ladder, fence, has))
+    const garden = gardenOf(tendy)
+    const on = pin?.on ?? null
+    const ladder = on !== null && on.kind === "route" ? oneRung(on.route) : ladderOf(garden, role, fence, on)
+    const walk = ladder === null ? NOWHERE(fence) : hereOnly(garden, walkOf(ladder, fence, has))
     return decideOn({ ...standing, startedHere: standing.startedHere && pin === null }, event, walk, ledger())
   }
 
@@ -221,22 +246,37 @@ export const models = (options: ModelsOptions): Models => {
     await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, withMark(read(doc, MARKS, list(mark), []), left)]]))
   }
 
-  const pin = async (tendy: TendyId, role: RoleId, name: LadderName, by: Hand): Promise<Answer> => {
+  const ladderRefusal = (tendy: TendyId, role: RoleId, name: LadderName): Answer | null => {
     const all = ladders(gardenOf(tendy))
     const found = all.find((ladder) => ladder.name === name) ?? null
     if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((ladder) => ladder.name)) }, `There is no ladder named ${name}.`)
     const why = crossingOf(found, fenceOf(role))
-    if (why !== null) return refused("denied", crossingWords({ role, ladder: name, why }))
-    const at = now()
-    await keep(tendy, (was) => ({ ...was, pin: { ladder: name, by, at } }))
-    return doneAll({ pinned: name, at })
+    return why === null ? null : refused("denied", crossingWords({ role, ladder: name, why }))
   }
 
-  const unpin = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+  const routeRefusal = (tendy: TendyId, role: RoleId, picked: Picked): Answer | null => {
+    const refusing = pickRefusal(gardenOf(tendy), role, picked)
+    return refusing === null ? null : { kind: "refused", refusal: refusing }
+  }
+
+  const pinWords = (on: PinnedOn): Json => (on.kind === "ladder" ? on.ladder : on.route.program)
+
+  const pin = async (tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer> => {
+    const refusing = on.kind === "ladder" ? ladderRefusal(tendy, role, on.ladder) : routeRefusal(tendy, role, on.route)
+    if (refusing !== null) return refusing
+    const at = now()
+    await keep(tendy, (was) => ({ ...was, pin: { on, by, at } }))
+    return doneAll({ pinned: pinWords(on), at })
+  }
+
+  const unpin = async (tendy: TendyId, role: RoleId, by: Hand): Promise<Answer> => {
     const was = kept(tendy).pin
     if (was === null) return refused("invalid", `${tendy} is not pinned.`)
+    if (servingOf(ladders(gardenOf(tendy)), role, fenceOf(role)) === null) {
+      return refused("invalid", `${tendy} stays pinned: no ladder in this garden serves the role ${role}, so unpinned it would have no route. Name the role in a ladder under Models first, or pin it on another route.`)
+    }
     await keep(tendy, (kept) => ({ ...kept, pin: null }))
-    return doneAll({ unpinned: was.ladder, by })
+    return doneAll({ unpinned: pinWords(was.on), by })
   }
 
   const pinnable = (garden: TendyId, role: RoleId): readonly LadderName[] => {
@@ -251,7 +291,7 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const landingAfter = (was: Landing | null, from: Route, to: Route, why: Why): Landing | null => {
-    const reason: LandingReason = why.kind === "freed" ? "asAsked" : REASONS[why.refusal.kind]
+    const reason: LandingReason = why.kind === "left" ? REASONS[why.refusal.kind] : "asAsked"
     const landed = choiceOf(to)
     if (was !== null && sameChoice(was.requested, landed)) return null
     if (reason === "asAsked") return was === null ? null : { ...was, landed }
@@ -300,6 +340,7 @@ export const models = (options: ModelsOptions): Models => {
 
   return {
     resolveSpawn,
+    pickRefusal,
     held: heldWhy,
     decide,
     mark: markAccount,

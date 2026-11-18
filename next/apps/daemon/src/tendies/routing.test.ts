@@ -39,6 +39,7 @@ type Bench = {
   readonly ran: Runs
   readonly talks: Conversations
   readonly reported: string[]
+  repinned(): Promise<void>
   say(words: string): Promise<void>
   rows(): Promise<readonly TurnRow[]>
   stop(): Promise<void>
@@ -61,8 +62,9 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   })
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
   const reported: string[] = []
-  const following = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) }).follow(life.signal)
-  const spawn = choices.resolveSpawn(TENDY, BUILDER)
+  const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) })
+  const following = routed.follow(life.signal)
+  const spawn = choices.resolveSpawn(TENDY, BUILDER, null)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
   const launched = await ran.launch({ tendy: TENDY, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null, history: "new" })
   if (launched.kind === "refused") throw new Error(launched.why)
@@ -74,6 +76,10 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
     ran,
     talks,
     reported,
+    repinned: async () => {
+      routed.repinned(TENDY)
+      await settle()
+    },
     say: async (words) => {
       await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words" })
       await settle()
@@ -141,7 +147,7 @@ describe("a Tendy is moved when its route is spent", () => {
 
   test("a pinned Tendy does not leave its pinned ladder: spent there, it holds, and the timer wakes it at the reset to ask again on the same rung", async () => {
     const b = await bench([ladder("main", [ONE, TWO], [BUILDER]), ladder("solo", [ONE], [])], setups(ONE, TWO))
-    await b.choices.pin(TENDY, BUILDER, LadderName.spelled("solo"), PERSON)
+    await b.choices.pin(TENDY, BUILDER, { kind: "ladder", ladder: LadderName.spelled("solo") }, PERSON)
     b.program.play([refusedBy(spent)])
     await b.say("build it")
     const held = [routes(b.program), b.program.deliveries().length]
@@ -242,6 +248,54 @@ describe("a move to another program", () => {
       { kind: "mail", from: { kind: "tend" }, words: "and the tests" },
       { kind: "agent", words: "carried on" },
     ])
+    await b.stop()
+  })
+})
+
+describe("a pin takes effect at once", () => {
+  const PI = ProgramName.spelled("pi")
+  const PICKED: Route = { program: PI, credential: { kind: "own" }, model: null, effort: null }
+
+  test("a resting Tendy pinned on a picked route of another program is moved there before its next words, with the hand-off note and a note that its pin moved it", async () => {
+    const b = await listing([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO), [PI])
+    b.program.play([{ kind: "say", text: "on it" }])
+    await b.say("build it")
+    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: { program: PI, model: null, effort: null } }, PERSON)
+    await b.repinned()
+    const moved = routes(b.program)
+    b.program.play([{ kind: "say", text: "on pi" }])
+    await b.say("and the tests")
+    expect([moved, b.program.launches()[1]?.resume, b.reported]).toEqual([[ONE, PICKED], null, []])
+    expect((await b.rows()).slice(2).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
+      "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed.",
+      { kind: "person", words: "and the tests" },
+      { kind: "agent", words: "on pi" },
+    ])
+    expect(b.choices.land(TENDY, PICKED).reason).toBe("asAsked")
+    await b.stop()
+  })
+
+  test("a pin on a ladder moves a resting Tendy at once too, and unpinning moves it back to the garden's ladder at once", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER]), ladder("second", [TWO], [])], setups(ONE, TWO))
+    await b.choices.pin(TENDY, BUILDER, { kind: "ladder", ladder: LadderName.spelled("second") }, PERSON)
+    await b.repinned()
+    const pinned = routes(b.program)
+    await b.choices.unpin(TENDY, BUILDER, PERSON)
+    await b.repinned()
+    expect([pinned, routes(b.program), b.program.launches().map((plan) => plan.resume?.kind ?? null)]).toEqual([[ONE, TWO], [ONE, TWO, ONE], [null, "continue", "continue"]])
+    await b.stop()
+  })
+
+  test("a pin onto a route whose account is spent leaves the Tendy where it is and moves it once that account frees", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER]), ladder("second", [TWO], [])], setups(ONE, TWO))
+    await b.choices.mark({ program: TWO.program, credential: TWO.credential }, spent)
+    await b.choices.pin(TENDY, BUILDER, { kind: "ladder", ladder: LadderName.spelled("second") }, PERSON)
+    await b.repinned()
+    const held = routes(b.program)
+    b.fake.clock.advance(HOUR_MS)
+    await settle()
+    expect([held, routes(b.program)]).toEqual([[ONE], [ONE, TWO]])
     await b.stop()
   })
 })

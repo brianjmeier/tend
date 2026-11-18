@@ -1,6 +1,6 @@
-import { at, decodedOr, flag, list, ModelId, nullable, struct, text, type At, type Decoder, type Json, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodedOr, keptModels, type At, type Json, type KeptModels, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
-import { Effort, type ModelOffer, type ModelsAnswer } from "../../../../packages/programs/src/index"
+import type { ModelsAnswer } from "../../../../packages/programs/src/index"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -11,10 +11,7 @@ export const ANSWERED_AGAIN_MS = 60 * 60_000
 
 export const FAILED_AGAIN_MS = 60_000
 
-export type KeptModels = {
-  readonly listed: { readonly models: readonly ModelOffer[]; readonly at: At } | null
-  readonly failed: { readonly why: string; readonly at: At } | null
-}
+export type { KeptModels }
 
 export type CatalogsOptions = {
   readonly writer: Writer
@@ -34,13 +31,6 @@ export type Catalogs = {
 }
 
 const SCOPE = "catalogs"
-
-const offerDecoder: Decoder<ModelOffer> = struct<ModelOffer>({ id: ModelId, name: text, efforts: list(Effort), defaultEffort: nullable(Effort), preferred: flag })
-
-const keptDecoder: Decoder<KeptModels> = struct<KeptModels>({
-  listed: nullable(struct({ models: list(offerDecoder), at })),
-  failed: nullable(struct({ why: text, at })),
-})
 
 const keyOf = (entry: ProgramEntry): string =>
   hashOf(new TextEncoder().encode(JSON.stringify([entry.kind, entry.machine, entry.executable, entry.kind === "pi" ? entry.passes : []])))
@@ -73,11 +63,11 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
   let listed: ReadonlyMap<string, ProgramEntry> = new Map()
   let active: ReadonlyMap<string, ProgramEntry> = new Map()
 
-  const read = (key: string): KeptModels | null => decodedOr(keptDecoder, writer.doc().part(partOf(key)), null)
+  const read = (key: string): KeptModels | null => decodedOr(keptModels, writer.doc().part(partOf(key)), null)
 
   const kept = async (key: string, answer: ModelsAnswer): Promise<void> => {
     const stamp = stampOf(clock.now())
-    await writer.commit((doc) => new Map([[partOf(key), jsonOf(keptAfter(decodedOr(keptDecoder, doc.part(partOf(key)), null), answer, stamp))]]))
+    await writer.commit((doc) => new Map([[partOf(key), jsonOf(keptAfter(decodedOr(keptModels, doc.part(partOf(key)), null), answer, stamp))]]))
   }
 
   const later = (key: string, watch: Watch, delayMs: number): void => {

@@ -27,6 +27,7 @@ import {
   type Hand,
   type Json,
   type NameHolder,
+  type PinnedOn,
   type Pinning,
   type Refusal,
   type Renaming,
@@ -56,7 +57,7 @@ import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
 import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
-import { LadderName, type Models } from "../models/index"
+import type { Models } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
@@ -73,7 +74,8 @@ export type TendiesOptions = {
   readonly hostsRoot: boolean
   readonly writer: Writer
   readonly registry: () => Registry
-  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable">
+  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal">
+  readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all">
   readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "notify" | "forget">
   readonly forget: (tendy: TendyId) => Promise<void>
@@ -364,7 +366,7 @@ const openedElsewhere = async (options: TendiesOptions, read: Exclude<Found, { r
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting } = options
+  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting, repinned } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
@@ -525,7 +527,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const role = registry().role(start.role)!
     const place = placeIn(role, start.parent)
     if (place.kind === "refused") return place
-    const spawn = models.resolveSpawn(start.parent, start.role)
+    const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
+    const spawn = models.resolveSpawn(start.parent, start.role, picked)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const entry: Live = {
@@ -573,10 +576,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     records.set(entry.id, latest)
     order.push(entry.id)
     launching.delete(entry.id)
+    if (picked !== null) await pinnedAtStart(latest, picked, by)
     if (latest !== written) await write(latest).catch((error: unknown) => report(`keeping the record of ${entry.name}`, error))
     touched()
     await briefed(latest)
     return done("started", entry.id)
+  }
+
+  const pinnedAtStart = async (entry: Live, on: PinnedOn, by: Hand): Promise<void> => {
+    const pinned = await models.pin(entry.id, entry.role, on, by).catch((error: unknown): Answer => refused("unreachable", whyOf(error)))
+    if (pinned.kind === "refused") report(`pinning ${entry.name} on the route it was started on`, new Error(pinned.refusal.why))
   }
 
   const briefed = async (entry: Live): Promise<void> => {
@@ -594,7 +603,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
-    const spawn = models.resolveSpawn(gardenOf(entry), entry.role)
+    const spawn = models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
     if (spawn.kind === "refused") return { kind: "asleep", why: spawn.refusal.why }
     const routes: Routes = { home: spawn.route, on: spawn.route }
     try {
@@ -800,7 +809,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const role = registry().role(record.role)!
     const place = placeIn(role, placed.parent)
     if (place.kind === "refused") return place
-    const spawn = models.resolveSpawn(placed.parent, record.role)
+    const spawn = models.resolveSpawn(placed.parent, record.role, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const checkout = await checkedOut(record, place, notRestored(record))
     if (checkout.kind === "refused") return checkout
@@ -995,21 +1004,26 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (taking.role === entry.role) return done("role", entry.role)
     const refusing = roleRefusal(entry, taking.role)
     if (refusing !== null) return refusing
-    const spawn = models.resolveSpawn(gardenOf(entry), taking.role)
+    const pinned = models.pinned(entry.id)?.on ?? null
+    const dropped = pinned !== null && !takes(entry, taking.role, pinned) ? pinned : null
+    const spawn = models.resolveSpawn(gardenOf(entry), taking.role, dropped === null ? pinned : null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    const pinned = models.pinned(entry.id)
-    const dropped = pinned !== null && !models.pinnable(gardenOf(entry), taking.role).includes(pinned.ladder) ? pinned.ladder : null
     try {
       await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route } }))
-      if (dropped !== null) await models.unpin(entry.id, by)
+      if (dropped !== null) await models.unpin(entry.id, taking.role, by)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${whyOf(error)})`)
     }
-    if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on the ladder ${dropped}: the role ${taking.role} may not take it.`)
+    if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${taking.role} may not take it.`)
     await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role))
     await retire(entry.id)
     return done("role", taking.role)
   }
+
+  const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
+    on.kind === "ladder" ? models.pinnable(gardenOf(entry), role).includes(on.ladder) : models.pickRefusal(gardenOf(entry), role, on.route) === null
+
+  const pinWords = (on: PinnedOn): string => (on.kind === "ladder" ? `the ladder ${on.ladder}` : on.route.program)
 
   const placeRefusal = (entry: Live, parent: TendyId): Refused | null => {
     const where = `give ${entry.name} Home or a Tendy outside its own garden`
@@ -1043,18 +1057,32 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("parent", adopting.parent)
   }
 
+  const movedNow = async (entry: Live, answer: Answer): Promise<Answer> => {
+    if (answer.kind !== "done") return answer
+    if (runs.live(entry.id) !== null) {
+      repinned(entry.id)
+      return answer
+    }
+    const spawn = models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
+    const routes = spawn.kind === "route" ? { home: spawn.route, on: spawn.route } : null
+    try {
+      await keep(entry.id, (was) => ({ ...was, routes }))
+    } catch (error) {
+      return refused("unreachable", `${entry.name}'s pin is kept, but its next route could not be (${whyOf(error)})`)
+    }
+    return answer
+  }
+
   const pin = async (pinning: Pinning, by: Hand): Promise<Answer> => {
     const entry = live(pinning.tendy)
     if (!isLive(entry)) return entry
-    const ladder = decodeWith(LadderName, pinning.ladder)
-    if (ladder.kind === "refused") return refused("invalid", `${pinning.ladder} cannot name a ladder: ${ladder.why}`)
-    return models.pin(entry.id, entry.role, ladder.value, by)
+    return movedNow(entry, await models.pin(entry.id, entry.role, pinning.on, by))
   }
 
   const unpin = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    return models.unpin(entry.id, by)
+    return movedNow(entry, await models.unpin(entry.id, entry.role, by))
   }
 
   const hosting = (tendy: TendyId): Hosted => {
@@ -1067,10 +1095,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         displayName: entry.name,
         alive: runs.live(entry.id) !== null,
         role: entry.role,
-        pinned: models.pinned(entry.id)?.ladder ?? null,
+        pinned: models.pinned(entry.id)?.on ?? null,
         ladders: models.pinnable(gardenOf(entry), entry.role),
         worktree: entry.worktree !== null,
-        runsOn: on === null ? null : { model: on.model, effort: on.effort },
+        runsOn: on === null ? null : { program: on.program, model: on.model, effort: on.effort },
       },
     }
   }

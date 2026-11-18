@@ -1,4 +1,4 @@
-import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -358,7 +358,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const hostsRoot = here.kind === "home"
-  const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: changes.touch, stopping: unrouting.signal, hostsRoot })
+  const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {
+    changes.touch()
+    catalogued?.heard()
+  }, stopping: unrouting.signal, hostsRoot })
   const farEntries = (): readonly RosterEntry[] => farListings.tendies().map(believedEntry)
   const joinedOf = <T extends { readonly id: TendyId; readonly parent: TendyId | null }>(own: readonly T[], far: readonly T[]): readonly T[] => joined(roster.root(), own, far)
   const judged = async (tendy: TendyId, call: ProgramCall, signal: AbortSignal): Promise<GateAnswer> => {
@@ -413,6 +416,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     models: choices,
     runs: ran,
     conversations: talks,
+    repinned: (tendy) => following.repinned(tendy),
     forget: async (tendy) => {
       following.forget(tendy)
       await choices.forget(tendy)
@@ -531,7 +535,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     writer,
     worktree: worktreeActs(lookup, repo),
     report,
-    start: async (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine }, by, helping),
+    start: async (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping),
     end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
@@ -582,6 +586,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const followed = await machines.follow(valueOf(settings.read(garden, id)))
     return followed.kind === "refused" ? followed : written
   }
+
+  const picksFor = (garden: TendyId, role: RoleId): Pickable => ({
+    entries: programsIn(garden)
+      .filter((entry) => entry.machine === machine)
+      .map((entry) => ({ name: entry.name, kind: entry.kind, on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null })),
+    ladders: choices.pinnable(garden, role),
+  })
 
   const tendyVerbs: readonly Handler[] = [
     procedure("tendies.say", "app", (input) => roster.say(input)),
@@ -686,6 +697,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       procedure("tendies.start", "app", (input, as) => roster.start(input, handOf(as), null)),
+      reading("tendies.picks", "app", async (input) => {
+        if (input.kind === "tendy") {
+          const read = roster.hosting(input.tendy)
+          if (read.kind === "hosting") return answered(picksFor(standing(input.tendy), read.hosting.role))
+          return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
+        }
+        if (input.machine !== machine) return { kind: "refused", error: "invalid", why: `this read names ${input.machine}, and it reached ${machine}, which reads only what its own programs offer` }
+        if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
+        return answered(picksFor(input.parent, input.role))
+      }),
       ...tendyVerbs,
       ...gardenSettings,
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? judged(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),

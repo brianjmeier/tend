@@ -34,7 +34,7 @@ const reloaded = async (root: string): Promise<Seen> => {
     await programmed(socket, app, standingIn(program, ["local"]))
     const roster = async (): Promise<readonly TendyLine[]> => (await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]
     const home = (await roster()).find((tendy) => tendy.parent === null)!
-    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local" })).body as Answer
+    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null })).body as Answer
     const started = startedBy(answer)
     if (started === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
     const tokenFile = `${under}/work/${started}/token`

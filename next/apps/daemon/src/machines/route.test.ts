@@ -264,7 +264,7 @@ describe("the runtime's door", () => {
 describe("a procedure addressed to a machine runs on that machine", () => {
   test("naming this machine it runs here; naming a machine this daemon links it is sent there unchanged, in the caller's hand, and its answer is the caller's", async () => {
     const b = await bench({ reachable: true })
-    const start = { name: null, role: "builder", parent: FAR, brief: "", machine: devbox }
+    const start = { name: null, role: "builder", parent: FAR, brief: "", machine: devbox, route: null }
     const here = await b.run("tendies.start", { ...start, machine: home })
     const there = await b.run("tendies.start", start)
     b.life.abort()
@@ -303,7 +303,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
 
   test("naming a machine this daemon links none of is refused as unknown with the closest names, and nothing runs or is sent", async () => {
     const b = await bench({ reachable: true })
-    const unlinked = await b.run("tendies.start", { name: null, role: "builder", parent: NEAR, brief: "", machine: "devbx" })
+    const unlinked = await b.run("tendies.start", { name: null, role: "builder", parent: NEAR, brief: "", machine: "devbx", route: null })
     b.life.abort()
     expect(unlinked).toEqual({ kind: "read", answer: refused({ kind: "unknown", closest: [devbox, home] }, "Tend links no machine devbx, so no Tendy is started there") })
     expect([b.here, b.away]).toEqual([[], []])
@@ -451,7 +451,7 @@ describe("on a daemon that is not Home", () => {
 
   test("a start naming Home's machine goes to Home in the caller's hand; one naming this machine runs here; one naming a machine neither links is refused with the closest names", async () => {
     const b = await linkedBench()
-    const start = { name: null, role: "builder", parent: AT_HOME, brief: "", machine: home }
+    const start = { name: null, role: "builder", parent: AT_HOME, brief: "", machine: home, route: null }
     const atHome = await b.run("tendies.start", start)
     const here = await b.run("tendies.start", { ...start, machine: devbox })
     const nowhere = await b.run("tendies.start", { ...start, machine: "locl" })
@@ -587,7 +587,7 @@ describe("what a daemon answers a peer", () => {
   for (const [machine, other] of [[home, devbox], [devbox, home]] as const) {
     test(`on ${machine}: a procedure addressed to ${machine} is answered to a peer; one addressed to ${other} or a machine neither is, is refused in words and nothing runs`, async () => {
       const b = peerBench(machine)
-      const start = { name: null, role: "builder", parent: NEAR, brief: "", machine }
+      const start = { name: null, role: "builder", parent: NEAR, brief: "", machine, route: null }
       const answered = await b.run("tendies.start", start)
       const refusals = [await b.run("tendies.start", { ...start, machine: other }), await b.run("tendies.start", { ...start, machine: "vm" })].map(whyOf)
       expect([answered, b.ran]).toEqual([{ kind: "read", answer: done("here", "tendies.start") }, ["tendies.start"]])

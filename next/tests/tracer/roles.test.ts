@@ -121,7 +121,7 @@ const ran = async (root: string): Promise<Seen> => {
     const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
-    const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local" }
+    const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local", route: null }
     const unchosen = await rpc("tendies.start", app, builderStart)
     const remote = await madeRemote(root)
     await rpc("settings.write", app, { tendy: home.id, id: "builder.repository", path: [], value: remote })
@@ -132,7 +132,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builderRows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: builderId, at: null })).body as TranscriptPage).rows.map((one) => one.row)
     for (let reads = 0; reads < READS && lastWords(await builderRows()) === ""; reads += 1) await Bun.sleep(25)
     await rpc("settings.write", app, { tendy: home.id, id: "fixer.repository", path: [], value: remote })
-    const fixerId = startedBy((await rpc("tendies.start", app, { name: null, role: "fixer", parent: home.id, brief: "answer the review on the shelf pull request", machine: "local" })).body as Answer)
+    const fixerId = startedBy((await rpc("tendies.start", app, { name: null, role: "fixer", parent: home.id, brief: "answer the review on the shelf pull request", machine: "local", route: null })).body as Answer)
     const fixerWork = `${under}/worktrees/${fixerId}`
     const fixerLaunched = fixerId !== null && (await appeared(`${fixerWork}/conversations`))
     const seen: Seen = {

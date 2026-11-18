@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useEffect, useState } from "react"
 
 import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { RoleId, TendyId, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { ProgramName, RoleId, TendyId, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock } from "../../../../packages/world/src/fake"
@@ -59,7 +59,7 @@ const HOSTING: TendyHosting = {
   pinned: null,
   ladders: ["us-only", "default"],
   worktree: false,
-  runsOn: { model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
+  runsOn: { program: ProgramName.spelled("claude-code"), model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
 }
 
 const hostingScript = (hosting: TendyHosting): Script => ({ "tendies.hosting": () => answered(hosting) })
@@ -242,11 +242,11 @@ describe("the conversation region", () => {
     expect((await body().findByRole("button", { name: "Provider and model: Claude Opus 5" })).textContent).toBe("Claude Opus 5")
     expect(document.querySelector("[data-level-fact]")!.textContent).toBe("high")
     expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
-    hosted.current = { ...HOSTING, runsOn: { model: "moonshot/Kimi K3", effort: null } }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: "moonshot/Kimi K3", effort: null } }
     show(fixture())
     expect((await body().findByRole("button", { name: "Provider and model: Kimi K3" })).textContent).toBe("Kimi K3")
     expect(document.querySelector("[data-level-fact]")).toBeNull()
-    hosted.current = { ...HOSTING, runsOn: { model: null, effort: null } }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: null, effort: null } }
     show(fixture())
     expect((await body().findByRole("button", { name: "Provider and model: the program's own choice" })).textContent).toBe("the program's own choice")
     hosted.current = { ...HOSTING, runsOn: null }
@@ -271,9 +271,9 @@ describe("the conversation region", () => {
       {
         ...transcriptScript([]),
         "tendies.hosting": () => answered(hosted.current),
-        "tendies.pin": ({ ladder }) => {
-          hosted.current = { ...hosted.current, pinned: ladder }
-          return answered({ kind: "done", done: { pinned: ladder } })
+        "tendies.pin": ({ on }) => {
+          hosted.current = { ...hosted.current, pinned: on }
+          return answered({ kind: "done", done: { pinned: on.kind === "ladder" ? on.ladder : on.route.program } })
         },
         "tendies.unpin": () => {
           hosted.current = { ...hosted.current, pinned: null }
@@ -286,7 +286,7 @@ describe("the conversation region", () => {
     fireEvent.click(await body().findByRole("button", { name: "Pin to a ladder" }))
     fireEvent.click(await body().findByRole("menuitem", { name: "us-only" }))
     expect(await body().findByText("Pinned to us-only")).toBeDefined()
-    expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, ladder: "us-only" }])
+    expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "ladder", ladder: "us-only" } }])
     fireEvent.click(body().getByRole("button", { name: "Unpin" }))
     expect(await body().findByRole("button", { name: "Pin to a ladder" })).toBeDefined()
     expect(client.calls.filter((call) => call.name === "tendies.unpin").map((call) => call.input)).toEqual([{ tendy: REED }])

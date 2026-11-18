@@ -18,6 +18,7 @@ export type RoutingOptions = {
 
 export type Routing = {
   follow(signal: AbortSignal): Promise<void>
+  repinned(tendy: TendyId): void
   forget(tendy: TendyId): void
 }
 
@@ -33,10 +34,13 @@ const REFUSED: Readonly<Record<ModelRefusal["kind"], string>> = {
 
 const LAUNCH_REFUSED: ModelRefusal = { kind: "rate-limited", resets: null }
 
-const movedWords = (from: Route, to: Route, why: Why): string =>
-  why.kind === "left"
-    ? `Tend moved this conversation from ${routeWords(from)} to ${routeWords(to)}: ${routeWords(from)} ${REFUSED[why.refusal.kind]}.`
-    : `Tend moved this conversation from ${routeWords(from)} to ${routeWords(to)}: ${routeWords(to)} is free again.`
+const because = (from: Route, to: Route, why: Why): string => {
+  if (why.kind === "left") return `${routeWords(from)} ${REFUSED[why.refusal.kind]}`
+  if (why.kind === "freed") return `${routeWords(to)} is free again`
+  return "its pin changed"
+}
+
+const movedWords = (from: Route, to: Route, why: Why): string => `Tend moved this conversation from ${routeWords(from)} to ${routeWords(to)}: ${because(from, to, why)}.`
 
 export const routing = (options: RoutingOptions): Routing => {
   const { world, models, turns, runs, conversations, roleOf, report } = options
@@ -144,6 +148,7 @@ export const routing = (options: RoutingOptions): Routing => {
       for await (const { tendy, event } of turns.subscribe(signal)) inOrder(() => heard(tendy, event))
       await serial
     },
+    repinned: (tendy) => inOrder(() => route(tendy, { kind: "pinned" })),
     forget: (tendy) => {
       pending.delete(tendy)
       refusedTurn.delete(tendy)
