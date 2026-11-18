@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 10:51. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 11:13. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,21 +17,21 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed, after the rebase: 3,442
-  pass outside the app and 673 in the app, the view and the
-  client, one run each, the same counts as before it; the old
-  tree's whole suite, 22,390 pass and none fail; the type, layer
-  and station-rule checks clean.
+- **Tests:** run on what is committed: 3,450 pass outside the app,
+  three full runs in a row; 673 in the app, the view and the
+  client, three runs; the four checks clean. The old tree's whole
+  suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
   rebase. What main gained that the rebuild does not hold yet is
   listed under Step 5.
-- **Running now:** the first slice of what you asked on 18
-  November: the rebuild as its own program, `dev.tend`, which
-  never touches the installed one (a builder has it; not handed
-  back yet, nothing of it is committed). Everything you asked
-  that day is one list, Step 5 at the end of the plan, in your
-  order.
+- **The rebuild is its own program, `dev.tend`** (first slice,
+  built). Its guard refuses the installed Tend's four folders by
+  name and accepts its own; the socket has one name; a daemon on
+  another machine is handed none of the installed Tend's names.
+- **Running now:** the automations switch. Everything you asked
+  on 18 November is one list, Step 5 at the end of the plan, in
+  your order.
 - **Programs yours to list: mapped, not built.** Today a daemon
   holds exactly one program, Claude Code, named on its start
   command; every Tendy starts on it and a route to any other is
@@ -863,6 +863,20 @@ describes what the flip of 17 November replaced.
   - Pushed under a lease against the heads that were there. The
     heads before the rebase are kept as local branches named
     `backup/...-before-rebase` until you have looked.
+- The rebuild is the program `dev.tend` and never touches the
+  installed one (18 November).
+  - The guard was wrong: it refused `dev.tend`'s own data folder,
+    the rebuild's intended home, and named none of the installed
+    program's. It now refuses `~/.config/tend`, the two
+    `dev.michiadas.tend` folders and `~/.local/state/tend` by
+    name, each also through a link, and accepts `dev.tend`'s.
+  - One name for the socket, `daemon.sock`, read from the install;
+    38 places in tests and harnesses spelled the old one.
+  - A daemon started on another machine is handed everything of
+    the shell that started it except names beginning `TEND_`.
+  - Checked: 3,450 pass outside the app, three runs; 673 in the
+    app; the four checks clean. The builder stopped before its
+    own runs ended, so these runs are mine.
 - The goal review's first reading (18 November), read-only, by an
   agent that built none of it. Its report is
   `reviews/goal-review-1.md`; what follows from it is Step 6.
@@ -2236,7 +2250,7 @@ acceptance run's last box above.
 
 Its own program, `dev.tend`, beside the installed Tend:
 
-- [ ] Its folder and names: the guard refuses the installed Tend's
+- [x] Its folder and names: the guard refuses the installed Tend's
       folders by name and accepts `dev.tend`'s, one name for the
       socket, and a daemon on another machine is handed none of the
       installed Tend's names
