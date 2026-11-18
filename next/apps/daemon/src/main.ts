@@ -9,6 +9,7 @@ import { parseMachineId, type MachineId } from "../../../packages/world/src/inde
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose"
 import { diagnostics } from "./diagnostics/index"
+import { gitReach } from "./git-reach"
 import { runIsolateChild } from "./isolate/child"
 import { ISOLATE_FLAG } from "./isolate/index"
 import { handedLinkCredential } from "./link/index"
@@ -158,10 +159,7 @@ const composed = await runtime.boot(() =>
     isolate: { program: process.execPath, args: [import.meta.path, ISOLATE_FLAG] },
     build: realBuild(`${resolve(flags.under)}/builds`, { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }),
     report,
-    repo: gitRepo(world, `${resolve(flags.under)}/repos`, [
-      ["PATH", world.env.var("PATH") ?? "/usr/bin:/bin"],
-      ["HOME", world.env.var("HOME") ?? "/"],
-    ]),
+    repo: gitRepo(world, `${resolve(flags.under)}/repos`, gitReach(world.env)),
     worktrees: `${resolve(flags.under)}/worktrees`,
     holder: { pid: process.pid, words: `the tend daemon with pid ${process.pid}` },
     machine,
