@@ -87,7 +87,7 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	squash: "outside",
 	close: "outside",
 	choose: "outside",
-	...Object.fromEntries(WRITE_ACTIONS.filter((name) => name !== "attach" && name !== "openBody").map((name) => [name, "outside" as const])),
+	...Object.fromEntries(WRITE_ACTIONS.filter((name) => name !== "openBody").map((name) => [name, "outside" as const])),
 };
 
 const PRS_READS = ["inspect", "logs", "leases", "overview", "inspectPr", "find", "view", "diff", "checkLogs"];
@@ -487,7 +487,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 	const writeActions = writeActionsOf(writes, repository, reads.repositories, writing, async (tend, input, ctx) => {
 		refuseNoWrites(ctx);
 		return within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller, ctx.checked?.reason ?? null));
-	}, (act) => async (tend, input, ctx) => {
+	}, <I,>(act: (input: I, checkout: string | null) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
 		refuseNoWrites(ctx);
 		return within(activationOf(tend, ctx), async () => act(input, await checkoutOf(ctx.caller)));
 	});

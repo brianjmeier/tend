@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isAbsolute, join, normalize } from "node:path";
+import { extname, isAbsolute, join, normalize } from "node:path";
 
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "../managed-command";
@@ -17,6 +17,14 @@ export const VERDICTS = ["approve", "comment", "request-changes"] as const;
 export const PENDING_MOVES = ["submit", "discard"] as const;
 export const MERGE_METHODS = ["squash", "merge", "rebase"] as const;
 export const ATTACH_TO = ["comment", "body"] as const;
+const IMAGES = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"] as const;
+const VIDEOS = [".mp4", ".mov", ".webm"] as const;
+const kindOf = (file: string): "image" | "video" | null => {
+	const extension = extname(file).toLowerCase();
+	if ((IMAGES as readonly string[]).includes(extension)) return "image";
+	if ((VIDEOS as readonly string[]).includes(extension)) return "video";
+	return null;
+};
 
 type Verdict = (typeof VERDICTS)[number];
 type MergeMethod = (typeof MERGE_METHODS)[number];
@@ -445,16 +453,27 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		return { repo: repo.full, pr: input.pr, done: `Dismissed review ${input.reviewId} on #${input.pr}.`, now: await settled(repo, input.pr) };
 	};
 
-	const attach = async (input: AttachInput) => {
+	const attach = async (input: AttachInput, checkout: string | null) => {
 		const to = oneOf(ATTACH_TO, input.to, "to");
 		if (input.files.length === 0) throw new Refused("attach needs at least one path in files.");
 		const outside = input.files.filter((file) => isAbsolute(file) || normalize(file).split(/[\\/]/).includes(".."));
 		if (outside.length > 0) throw new Refused(`attach reads files only inside your workspace, given relative to it; ${outside.join(", ")} is not. Pass a path like shots/after.png.`);
+		const unknown = input.files.filter((file) => kindOf(file) === null);
+		if (unknown.length > 0) throw new Refused(`attach uploads images (${IMAGES.join(", ")}) and videos (${VIDEOS.join(", ")}); ${unknown.join(", ")} is neither. Nothing was uploaded.`);
+		if (checkout === null) throw new Refused(`You stand in no checkout, so attach has no workspace to read ${input.files.join(", ")} from. Call it from a Worker's checkout.`);
 		const repo = repositoryOf(input.repo);
-		const facts = await factsOf(repo, input.pr);
-		const links = input.files.map((file) => `![${input.caption ?? file}](https://github.com/${repo.full}/blob/${facts.head}/${normalize(file)}?raw=true)`);
-		const next = to === "comment" ? `actions.fixers.comment({ pr: ${input.pr}, body })` : `the description you open with actions.fixers.openBody({ pr: ${input.pr} }) and save with actions.fixers.saveBody({ pr: ${input.pr} })`;
-		throw new Refused(`GitHub has no supported way to upload an image except its web page, so nothing was attached to #${input.pr}. Instead, commit ${input.files.join(", ")} to the branch ${facts.head} and push it, then put ${links.join(" ")} in the body you pass to ${next}.`);
+		await factsOf(repo, input.pr);
+		const title = blank(input.caption) ? [] : ["--title", input.caption!];
+		const argv = ["gh", "attach", "--repo", repo.full, "--json", ...title, String(input.pr), ...input.files.map((file) => join(checkout, normalize(file)))];
+		const result = await writing.run(argv);
+		if (result instanceof Error) throw writing.plainly(result, about(repo, input.pr));
+		if (result.exitCode !== 0) throw new Refused(`gh attach could not upload ${input.files.join(", ")} to #${input.pr}, so nothing was attached: ${(result.stderr.trim() || result.stdout.trim()) || `it exited ${result.exitCode}`}`);
+		const urls = list(field(writing.parsed(result.stdout, about(repo, input.pr)), "files")).map((uploaded) => text(field(uploaded, "url")) ?? "");
+		if (urls.length !== input.files.length || urls.includes("")) throw new Refused(`gh attach answered ${urls.length} links for ${input.files.length} files on #${input.pr}; read its answer before linking: ${result.stdout.trim()}`);
+		const files = input.files.map((file, at) => ({ file, url: urls[at]! }));
+		const markdown = files.map(({ file, url }) => `${kindOf(file) === "image" ? "!" : ""}[${blank(input.caption) ? file : input.caption}](${url})`).join("\n");
+		const next = to === "comment" ? `post markdown with actions.fixers.comment({ pr: ${input.pr}, body })` : `put markdown in the description: ${BODY_TOOLS(input.pr)}`;
+		return { repo: repo.full, pr: input.pr, files, markdown, done: `Uploaded ${input.files.join(", ")} to #${input.pr}; nothing was posted. Now ${next}.` };
 	};
 
 	const guarded = <I extends Target, O>(act: (input: I) => Promise<O>) => writing.guarded(async (input: I): Promise<O> => {
@@ -466,7 +485,8 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		openBody: (input: BodyInput, checkout: string | null) => guarded((target: BodyInput) => openBody(target, checkout))(input),
 		saveBody: (input: BodyInput, checkout: string | null) => guarded((target: BodyInput) => saveBody(target, checkout))(input),
 		reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
-		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy, checked: string | null) => guarded((target: RequestReviewInput) => requestReview(target, by, checked))(input), dismiss: guarded(dismiss), attach: guarded(attach), resolveCodeRabbit: guarded(resolveCodeRabbit),
+		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy, checked: string | null) => guarded((target: RequestReviewInput) => requestReview(target, by, checked))(input), dismiss: guarded(dismiss),
+		attach: (input: AttachInput, checkout: string | null) => guarded((target: AttachInput) => attach(target, checkout))(input), resolveCodeRabbit: guarded(resolveCodeRabbit),
 	};
 };
 

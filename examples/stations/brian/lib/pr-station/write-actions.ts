@@ -1,7 +1,7 @@
 import type { ActionProps, Tend } from "tend";
 
 import { REPLY_OUTCOMES } from "./reply-outcome";
-import { ATTACH_TO, MERGE_METHODS, PENDING_MOVES, VERDICTS, type BodyInput, type PrWrites, type RequestReviewInput } from "./writes";
+import { ATTACH_TO, MERGE_METHODS, PENDING_MOVES, VERDICTS, type PrWrites, type RequestReviewInput } from "./writes";
 
 type Run<Region, Card> = <I,>(act: (input: I) => Promise<unknown>) => (tend: Tend<Region, Card>, input: I, ctx: ActionProps) => Promise<unknown>;
 
@@ -9,7 +9,7 @@ const SAFETY = "It changes GitHub, so it passes Safety like any outward call of 
 const ANSWER = "Answers done (what changed) and now (state, draft, title, base, autoMerge, reviewDecision, url).";
 
 type Requesting<Region, Card> = (tend: Tend<Region, Card>, input: RequestReviewInput, ctx: ActionProps) => Promise<unknown>;
-type InCheckout<Region, Card> = (act: (input: BodyInput, checkout: string | null) => Promise<unknown>) => (tend: Tend<Region, Card>, input: BodyInput, ctx: ActionProps) => Promise<unknown>;
+type InCheckout<Region, Card> = <I,>(act: (input: I, checkout: string | null) => Promise<unknown>) => (tend: Tend<Region, Card>, input: I, ctx: ActionProps) => Promise<unknown>;
 
 export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: string, repositories: readonly string[], run: Run<Region, Card>, requesting: Requesting<Region, Card>, inCheckout: InCheckout<Region, Card>) => {
 	const repo = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${repositories.join(", ")}. Default ${repository}.` } } as const;
@@ -66,9 +66,9 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 	} as const;
 	const attachInput = {
 		...target,
-		files: { type: "array", items: "string", description: "Image paths relative to your workspace, such as shots/after.png." },
-		to: { type: "string", enum: [...ATTACH_TO], description: "comment or body: where the images were meant to go." },
-		caption: { type: "string", optional: true, description: "The images' alt text. Default the file path." },
+		files: { type: "array", items: "string", description: "Image or video paths relative to your workspace, such as shots/after.png or demo.mp4." },
+		to: { type: "string", enum: [...ATTACH_TO], description: "comment or body: where you will put the links; attach itself posts nothing." },
+		caption: { type: "string", optional: true, description: "The link text, also the upload's title. Default the file path." },
 	} as const;
 
 	return {
@@ -125,8 +125,8 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 			input: target, access: "all", run: run(writes.resolveCodeRabbit),
 		},
 		attach: {
-			description: `Put images on a pull request. Inputs: pr, ${repoLine}, files (paths relative to your workspace), to (comment or body), caption (optional, default the path). GitHub offers no supported upload outside its web page, so attach answers how instead: commit the images to the PR's branch, push, and link them with the markdown it gives. Paths outside your workspace are refused. Example: actions.fixers.attach({ pr: 123, files: ["shots/after.png"], to: "comment", caption: "After" }).`,
-			input: attachInput, access: "all", run: run(writes.attach),
+			description: `Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm) for a pull request and answer their links; it posts no comment and writes no branch. Inputs: pr, ${repoLine}, files (paths relative to your checkout), to (comment or body), caption (optional, default the path). Answers files (each file's url) and markdown: images show inline; a video shows as a link, not a player. With to "body", put markdown in the description with actions.fixers.openBody and saveBody; with to "comment", post it with actions.fixers.comment. Paths outside your checkout are refused, and so is a failed upload, with gh attach's own words. ${SAFETY} Example: actions.fixers.attach({ pr: 123, files: ["demo.mp4"], to: "body", caption: "Demo" }).`,
+			input: attachInput, access: "all", run: inCheckout(writes.attach),
 		},
 	} as const;
 };
