@@ -464,9 +464,13 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const repo = repositoryOf(input.repo);
 		await factsOf(repo, input.pr);
 		const title = blank(input.caption) ? [] : ["--title", input.caption!];
+		const unprintable = input.files.filter((file) => /[\n\r\0]/.test(file));
+		if (unprintable.length > 0) throw new Refused("attach takes file names without line breaks or NUL; rename the file and attach it again. Nothing was uploaded.");
 		const resolved = await writing.run(["realpath", "--", checkout, ...input.files.map((file) => join(checkout, normalize(file)))]);
 		if (resolved instanceof Error || resolved.exitCode !== 0) throw new Refused(`attach could not find ${input.files.join(", ")} in your workspace, so nothing was uploaded.`);
-		const [root, ...real] = resolved.stdout.trim().split("\n");
+		const lines = resolved.stdout.replace(/\n$/, "").split("\n");
+		if (lines.length !== input.files.length + 1) throw new Refused(`attach could not resolve ${input.files.join(", ")} one path each, so nothing was uploaded.`);
+		const [root, ...real] = lines;
 		const escaped = input.files.filter((_, at) => real[at] === undefined || !real[at]!.startsWith(`${root}/`));
 		if (escaped.length > 0) throw new Refused(`attach reads files only inside your workspace; ${escaped.join(", ")} leads outside it, through a link. Copy the file into your workspace and attach the copy.`);
 		const argv = ["gh", "attach", "--repo", repo.full, "--json", ...title, String(input.pr), ...real];

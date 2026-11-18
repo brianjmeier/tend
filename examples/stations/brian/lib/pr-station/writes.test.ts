@@ -249,6 +249,12 @@ test("attach refuses a file that leads out of the workspace through a link, and 
 	expect(calls.filter(isAttach)).toEqual([]);
 });
 
+test("attach refuses a file name with a line break, so a path cannot slip into the resolved list", async () => {
+	const { writes, calls } = world(attaching(() => UPLOADED([["a.mp4", "u"]])));
+	expect(await refusal(writes.attach({ pr: 7, files: ["a.mp4\n/home/me/.ssh/id.png"], to: "body" }, "/work/checkout"))).toContain("line breaks");
+	expect(calls.filter(isAttach)).toEqual([]);
+});
+
 test("attach refuses a file that is neither an image nor a video, before uploading", async () => {
 	const { writes, calls } = world(() => undefined);
 	expect(await refusal(writes.attach({ pr: 7, files: ["notes.txt"], to: "body" }, "/work/checkout"))).toContain("notes.txt");
