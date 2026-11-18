@@ -42,7 +42,7 @@ const tinyHarness = (seen: Seen): Harness => ({
 
 const seen = (): Seen => ({ composed: [], stopped: [] })
 
-const tiny = (needs: readonly ModuleId[], daemons: "one" | "two", run: Scenario["run"]): Scenario => ({ name: "tiny", proves: "The arming rule holds.", needs, waitsFor: [], daemons, run })
+const tiny = (needs: readonly ModuleId[], daemons: "one" | "two", run: Scenario["run"]): Scenario => ({ name: "tiny", proves: "The arming rule holds.", needs, waitsFor: [], daemons, automations: "off", run })
 
 describe("the arming rule", () => {
   test("an armed scenario runs once on fresh daemons, and they are stopped after", async () => {

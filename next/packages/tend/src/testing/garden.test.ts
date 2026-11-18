@@ -405,6 +405,22 @@ describe("listeners, draws and the repository", () => {
     expect(tend.listeners()).toEqual([])
   })
 
+  test("with automations chosen off, no listener looks, as the daemon's do not; chosen on again, it looks at its next due time", async () => {
+    const source = "async () => true"
+    const looked: number[] = []
+    const g = garden({ tools: [], roles: [role("planner", [])] })
+    g.isolate.teach(source, async (tend) => {
+      looked.push(tend.world.clock.now())
+      return null
+    })
+    await g.wear("planner").listen({ id: "own", every: 60_000, when: source, then: source })
+    g.choose("automations", "off")
+    expect((await g.advance(180_000)).map((look) => look.seen)).toEqual(["skipped", "skipped", "skipped"])
+    g.choose("automations", "on")
+    await g.advance(60_000)
+    expect(looked).toHaveLength(1)
+  })
+
   test("a Tendy that has gone takes its own listeners with it, however it went", async () => {
     const source = "async () => true"
     const gone = async (leaves: (g: ReturnType<typeof garden>, lead: Tend, tendy: TendyId) => Promise<unknown>): Promise<readonly unknown[]> => {

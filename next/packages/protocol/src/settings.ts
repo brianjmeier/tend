@@ -1,4 +1,4 @@
-import { flag, isRecord, json, list, nullable, struct, text, union, type Json } from "./decode"
+import { flag, isRecord, json, list, nullable, struct, text, union, words, type Json } from "./decode"
 import { SettingId, TendyId } from "./ids"
 
 export type Control =
@@ -58,3 +58,13 @@ export const settingChoice = struct<SettingChoice>({ tendy: TendyId, id: Setting
 export type SecretGiving = { readonly id: SettingId; readonly value: string | null }
 
 export const secretGiving = struct<SecretGiving>({ id: SettingId, value: nullable(text) })
+
+export const AUTOMATIONS_CHOICES = ["off", "on"] as const
+
+export type Automations = (typeof AUTOMATIONS_CHOICES)[number]
+
+export const automations = words<Automations>(AUTOMATIONS_CHOICES)
+
+export type GardenAutomations = { readonly garden: TendyId; readonly automations: Automations }
+
+export const gardenAutomations = struct<GardenAutomations>({ garden: TendyId, automations })

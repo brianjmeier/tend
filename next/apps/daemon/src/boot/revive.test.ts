@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { TendyId } from "../../../../packages/protocol/src/index"
+import { TendyId, type Automations } from "../../../../packages/protocol/src/index"
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
 import { REVIVE_SPACING_MS, reviveCut, type Cut, type Revived } from "./revive"
 
@@ -12,7 +12,7 @@ const settle = async (): Promise<void> => {
   for (let tries = 0; tries < 10; tries += 1) await new Promise((resolve) => { setImmediate(resolve) })
 }
 
-const bench = (cuts: readonly Cut[]) => {
+const benchOf = (cuts: readonly Cut[], automations: (tendy: TendyId) => Automations) => {
   const clock = manualClock(FAKE_START)
   const asked: string[] = []
   const answers = new Map<string, (revived: Revived) => void>()
@@ -28,12 +28,15 @@ const bench = (cuts: readonly Cut[]) => {
         return answer.promise
       },
     },
+    automations,
     clock,
     (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`),
     stop.signal,
   )
   return { clock, asked, reports, stop, done, answer: (tendy: string, revived: Revived) => answers.get(tendy)!(revived) }
 }
+
+const bench = (cuts: readonly Cut[]) => benchOf(cuts, () => "on")
 
 describe("the revive after a restart", () => {
   test("brings cut Tendies back in the order their turns started, one at a time: the next once the one before is up", async () => {
@@ -84,6 +87,20 @@ describe("the revive after a restart", () => {
     b.answer("t-a", { kind: "refused", why: "the daemon is stopping" })
     await b.done
     expect([b.asked, b.clock.pending()]).toEqual([["t-a"], []])
+  })
+
+  test("a Tendy whose garden has automations off is not revived and nothing is armed for it; one in a garden with them on is", async () => {
+    const b = benchOf([cut("t-a", "fern", 10), cut("t-b", "moss", 20), cut("t-c", "ivy", 30)], (tendy) => (tendy === "t-b" ? "on" : "off"))
+    await settle()
+    b.answer("t-b", { kind: "revived" })
+    await b.done
+    expect([b.asked, b.clock.pending(), b.reports]).toEqual([["t-b"], [], []])
+  })
+
+  test("with automations off everywhere it asks nothing and arms nothing", async () => {
+    const b = benchOf([cut("t-a", "fern", 10), cut("t-b", "moss", 20)], () => "off")
+    await b.done
+    expect([b.asked, b.clock.pending(), b.reports]).toEqual([[], [], []])
   })
 
   test("with no cut Tendy it asks nothing and arms nothing", async () => {

@@ -1,5 +1,7 @@
+import { SettingId, type Automations } from "../../packages/protocol/src/index"
 import { Daemons, type Harness } from "./harness"
 import { waitsOn, type ModuleId } from "./modules"
+import { homeTendy, PERSON } from "./steps"
 
 export type Scenario = {
   readonly name: string
@@ -7,6 +9,7 @@ export type Scenario = {
   readonly needs: readonly ModuleId[]
   readonly waitsFor: readonly string[]
   readonly daemons: "one" | "two"
+  readonly automations: Automations
   run(daemons: Daemons): Promise<void>
 }
 
@@ -25,6 +28,7 @@ export const arm = (scenario: Scenario, harness: Harness | null, wired: readonly
     run: async () => {
       const daemons = await Daemons[scenario.daemons](harness)
       try {
+        if (scenario.automations === "on") await daemons.daemon(0).call("settings.write", { tendy: await homeTendy(daemons.daemon(0)), id: SettingId.spelled("automations"), path: [], value: "on" }, PERSON)
         await scenario.run(daemons)
         const unplayed = daemons.unplayed()
         if (unplayed.length > 0) throw new Error(`${scenario.name} ended with its script unplayed: ${unplayed.join("; ")}`)

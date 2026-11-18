@@ -1,10 +1,10 @@
-import { closest, CORE_SOURCES, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, queued, refusal as refusalWith, refused, type Refusing } from "../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
-import { getTendy, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
+import { getTendy, standsIn, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installedTendFolders, installUnder } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
@@ -84,9 +84,17 @@ const CREDENTIAL_BYTES = 32
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
-const TEND_SETTINGS: readonly SettingDecl[] = [{ id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing }, LINKED_SETTING]
+export const AUTOMATIONS = SettingId.spelled("automations")
+
+const TEND_SETTINGS: readonly SettingDecl[] = [
+  { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing },
+  { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing },
+  LINKED_SETTING,
+]
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
+
+export const automationsOf = (value: SettingValue | null): Automations => ((value?.chosen ?? value?.default) === "on" ? "on" : "off")
 
 const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
   const chain: TendyId[] = []
@@ -424,11 +432,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       published: schedule === null ? [] : schedule.published(),
       waiting: waits.listed(),
       machines: machines.entries(),
+      automations: joinedRoster().entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: automationsOf(settings.read(entry.id, AUTOMATIONS)) })),
     }
   }
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
+  const automationsFor = (tendy: TendyId): Automations => {
+    const entry = getTendy(joinedRoster(), tendy)
+    return entry === null ? "off" : automationsOf(settings.read(standsIn(entry), AUTOMATIONS))
+  }
   const kept = templates({ writer, catalogue: CORE_SOURCES })
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry()), touched: changes.touch })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report })
@@ -514,7 +527,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     onMachine: async (on, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, call, input }, TEND, signal))),
   })
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate) })
+  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
   schedule = looking
   loaded.code.watch(() => looking.reload(), loading.signal)
 
@@ -723,7 +736,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
   asks.resume()
   await steps.next("the revive")
-  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, world.clock, report, signal))
+  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   started = true
   changes.touch()

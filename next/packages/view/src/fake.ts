@@ -252,6 +252,7 @@ export const fixture = (): Data => ({
     { kind: "here", machine: "local" },
     { kind: "connected", machine: "devbox" },
   ],
+  automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
 })
 
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"

@@ -274,6 +274,21 @@ function Floating({
                 <span className="min-w-0 flex-1 truncate text-meta text-muted">{tendy.facts.join(" · ")}</span>
               </div>
               <LastHeard words={tendy.heard} className="" />
+              {tendy.automations === "on" ? null : (
+                <div data-automations="off" className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 flex-1 text-meta text-muted">Automations are off. Nothing here starts by itself.</span>
+                  <Press
+                    kind="quiet"
+                    icon="settings"
+                    onClick={() => {
+                      setOpen(false)
+                      void act({ kind: "settings", garden: of })
+                    }}
+                  >
+                    Open settings
+                  </Press>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-1">
               {tendy.canSpawn ? (

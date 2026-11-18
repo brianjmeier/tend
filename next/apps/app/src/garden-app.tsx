@@ -25,7 +25,7 @@ import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette } from "./palette/palette"
 import { RenameTendyDialog, type Renamed } from "./rename/rename"
-import { SettingsPage } from "./settings/settings-page"
+import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
@@ -189,6 +189,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
   const [starting, setStarting] = useState<TendyId | null>(null)
   const [renaming, setRenaming] = useState<TendyId | null>(null)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
+  const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
   const archived = useArchivedWhileOpen(client, jumping !== null)
   const subject = tabs.tabs.active
   const garden = boardOf(data, subject)
@@ -236,6 +237,11 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
     if (act.kind === "keepName") return client.call("tendies.keepName", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropName") return client.call("tendies.dropName", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
+    if (act.kind === "settings") {
+      const first: FirstSection = act.garden === home.id ? "home" : act.garden
+      setSettingsAt((was) => ({ first, times: was.times + 1 }))
+      return tabs.open({ kind: "settings" })
+    }
     const board = { kind: "tendy", tendy: act.tendy } as const
     if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
@@ -328,7 +334,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
             onScreen={onScreen}
             onAct={onAct}
             surfaces={{ conversation }}
-            settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} />}
+            settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} />}
             archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
           />
         </CommentsContext.Provider>

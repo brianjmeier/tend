@@ -187,6 +187,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
       status: 200,
       body: [
         { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "default" }, default: "reviewing", items: null },
+        { setting: { id: "automations", path: [], label: "Automations", value: "off", control: { kind: "select", options: ["off", "on"] } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "off", items: null },
       ],
     })
   })

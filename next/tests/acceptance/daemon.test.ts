@@ -32,7 +32,7 @@ export default defineRole({
 })
 `
 
-const scenarioOf = (run: Scenario["run"]): Scenario => ({ name: "harness", proves: "The harness holds.", needs: [], waitsFor: [], daemons: "one", run })
+const scenarioOf = (run: Scenario["run"]): Scenario => ({ name: "harness", proves: "The harness holds.", needs: [], waitsFor: [], daemons: "one", automations: "off", run })
 
 describe("the acceptance harness, composing the real daemon on the fake world", () => {
   test("answers tendies.list to the person, with Home's Tendy planted", () =>

@@ -40,6 +40,7 @@ export const homeToolOnASchedule: Scenario = {
   ],
   waitsFor: [],
   daemons: "one",
+  automations: "on",
   run: async (daemons) => {
     const home = daemons.daemon(0)
     const board = { kind: "home" } as const

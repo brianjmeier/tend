@@ -11,6 +11,8 @@ import { AppearanceSection } from "./appearance-section"
 import { DeclaredSettings, useDeclared, type Place } from "./declared"
 import type { Garden } from "./gardens"
 
+export type FirstSection = "appearance" | "home" | TendyId
+
 type Section = { readonly kind: "appearance" } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
 
 const SETTINGS_MEASURE_PX = 560
@@ -29,6 +31,7 @@ function GardenSettings({ client, garden, place }: { readonly client: Client; re
 }
 
 export function SettingsPage({
+  first,
   client,
   home,
   gardens,
@@ -36,6 +39,7 @@ export function SettingsPage({
   heard,
   secrets,
 }: {
+  readonly first: FirstSection
   readonly client: Client
   readonly home: TendyId
   readonly gardens: readonly Garden[]
@@ -43,7 +47,7 @@ export function SettingsPage({
   readonly heard: string | null
   readonly secrets: SecretWords
 }) {
-  const [chosen, setChosen] = useState<string>("appearance")
+  const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
   const homeSettings = useDeclared(client, home, HOME_NAME, readHome)
   const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]

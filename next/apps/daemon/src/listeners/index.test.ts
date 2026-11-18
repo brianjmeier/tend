@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, ToolId, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, TendyId, ToolId, type Automations, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
@@ -117,11 +117,11 @@ const tallied = (): Tally => ({
 
 type Told = { readonly tendy: TendyId; readonly words: string }
 
-type Setup = { readonly safety: (garden: TendyId) => Safety; readonly root: () => TendyId | null }
+type Setup = { readonly safety: (garden: TendyId) => Safety; readonly root: () => TendyId | null; readonly automations: (tendy: TendyId) => Automations }
 
-const YOLO: Setup = { safety: () => "yolo", root: () => HOME }
+const YOLO: Setup = { safety: () => "yolo", root: () => HOME, automations: () => "on" }
 
-const REVIEWING: Setup = { safety: () => "reviewing", root: () => HOME }
+const REVIEWING: Setup = { safety: () => "reviewing", root: () => HOME, automations: () => "on" }
 
 type Daemon = {
   readonly fake: FakeWorld
@@ -215,6 +215,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     },
     held: (_name, work) => work(),
     isolate,
+    automations: setup.automations,
   })
   await settle()
   return {
@@ -901,6 +902,50 @@ const twoPickers = (t: Tally, more: readonly Tool[]): Registry => registryOf([ta
 
 const asWho = (tend: Tend): string => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind)
 
+describe("a listener while automations are off", () => {
+  test("a role's listener due three times never looks, records no look and arms its next due; turned on, it looks at its next due time with no restart", async () => {
+    const w = watched()
+    let automations: Automations = "off"
+    const d = await wearing(wornCode(w, [], []), [fern], { ...YOLO, automations: () => automations })
+    await stepped(d, 3 * MINUTE)
+    expect([w.looks, wornOn(d, FERN), d.fake.clock.pending().length, d.told, d.reports]).toEqual([[], [partKey(["listeners", "roles", FERN, WATCHER, "note"])], 1, [], []])
+    expect(d.writer.doc().part(partKey(["listeners", "roles", FERN, WATCHER, "note"]))).toBe(FAKE_START)
+    automations = "on"
+    await stepped(d, MINUTE / 2)
+    expect(w.looks).toEqual([])
+    await stepped(d, MINUTE / 2)
+    expect(w.looks.map((one) => [one.tendy, one.at])).toEqual([[FERN, FAKE_START + 4 * MINUTE]])
+    expect(d.writer.doc().part(partKey(["listeners", "roles", FERN, WATCHER, "note"]))).toBe(FAKE_START + 4 * MINUTE)
+    await d.stop()
+  })
+
+  test("on in one garden and off in the one beside it: only the Tendies standing in the garden that is on look", async () => {
+    const w = watched()
+    const d = await wearing(wornCode(w, [], []), [fern, moss, oak], { ...YOLO, automations: (tendy) => (tendy === OAK ? "on" : "off") })
+    await stepped(d, 2 * MINUTE)
+    expect(lookedBy(w)).toEqual([OAK, OAK])
+    await d.stop()
+  })
+
+  test("a listener a Tendy wrote does not look while off, and looks once on", async () => {
+    let automations: Automations = "off"
+    const d = await wearing(registryOf([tally("v1", tallied(), "look")], [picking(GARDENER, []), picking(WATCHER, [])]), [fern], { ...YOLO, automations: () => automations })
+    const looks: number[] = []
+    d.isolate.teach("async (tend) => true", async (tend) => {
+      looks.push(tend.world.clock.now())
+      return null
+    })
+    const hand = openTend(d.calls.tendyHand(fern, { kind: "written" }, { kind: "caller" })).tend
+    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(done("listening", "ci"))
+    await stepped(d, 3 * MINUTE)
+    expect(looks).toEqual([])
+    automations = "on"
+    await stepped(d, MINUTE)
+    expect(looks).toEqual([FAKE_START + 4 * MINUTE])
+    await d.stop()
+  })
+})
+
 describe("a tool's listener is each picking Tendy's own, judged and told as that Tendy", () => {
   test("a call its Tendy's role does not pick is refused, reported naming the Tendy, and told to that Tendy alone, once", async () => {
     const t = tallied()
@@ -937,7 +982,7 @@ describe("a tool's listener is each picking Tendy's own, judged and told as that
         },
       },
     ])
-    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker, ringer]), twoPickers(t, [guard]), { safety: (garden) => (garden === FERN ? "yolo" : "reviewing"), root: () => HOME })
+    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker, ringer]), twoPickers(t, [guard]), { ...YOLO, safety: (garden) => (garden === FERN ? "yolo" : "reviewing") })
     await stepped(d, MINUTE)
     expect([...outcomes].sort()).toEqual([`${FERN} done`, `${STOCKER} guard refused tally.count: no counting on a schedule`].sort())
     expect(heard).toEqual([{ tendy: { kind: "tendy", tendy: STOCKER }, madeBy: { kind: "listener", listener: "look" as never } }])

@@ -27,8 +27,21 @@ describe("a line of the data stream", () => {
   ]
 
   test("decodes the machines the daemon knows, each with its link's state", () => {
-    const line = lineOf(frame({ ...empty, machines }))
+    const line = lineOf(frame({ ...empty, machines, automations: [] }))
     expect(line.kind === "data" ? line.data.machines : line.why).toEqual(machines as never)
+  })
+
+  test("decodes whether each garden's automations are on or off", () => {
+    const automations = [
+      { garden: "t-home", automations: "off" },
+      { garden: "t-fern", automations: "on" },
+    ]
+    const line = lineOf(frame({ ...empty, machines, automations }))
+    expect(line.kind === "data" ? line.data.automations : line.why).toEqual(automations as never)
+  })
+
+  test("is broken when it does not say whether a garden's automations are on", () => {
+    expect([lineOf(frame({ ...empty, machines })).kind, lineOf(frame({ ...empty, machines, automations: [{ garden: "t-home", automations: "sometimes" }] })).kind]).toEqual(["broken", "broken"])
   })
 
   test("is broken when it does not name the machines", () => {

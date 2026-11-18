@@ -142,6 +142,32 @@ describe("the Settings tab", () => {
   })
 })
 
+describe("a garden whose automations are off", () => {
+  const FERN = TendyId.spelled("t-fern")
+  const sectionShown = (panel: HTMLElement): string | null => within(panel).getByRole("navigation", { name: "Settings sections" }).querySelector('[aria-current="page"]')?.textContent ?? null
+  const openSettingsFromCard = async (): Promise<HTMLElement> => {
+    fireEvent.click(await waitFor(() => document.querySelector("[data-board-tendy] button") as HTMLElement))
+    fireEvent.click(within(document.querySelector("[data-chat-tray]") as HTMLElement).getByRole("button", { name: "Open settings" }))
+    return body().findByRole("tabpanel", { name: "Settings" })
+  }
+
+  test("its floating Tendy's Open settings opens the Settings tab on that garden's section, which reads that garden's settings", async () => {
+    const { client } = mountedOn({}, { open: [{ kind: "tendy", tendy: FERN }], active: { kind: "tendy", tendy: FERN } })
+    const panel = await openSettingsFromCard()
+    expect([selected(), sectionShown(panel)]).toEqual(["Settings", "fern"])
+    await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: FERN }))
+  })
+
+  test("on Home's board it opens Home's section, and a second press after choosing another section opens Home's again", async () => {
+    mounted({})
+    const panel = await openSettingsFromCard()
+    expect(sectionShown(panel)).toBe("Home")
+    fireEvent.click(within(panel).getByRole("button", { name: "Appearance" }))
+    fireEvent.click(body().getByRole("tab", { name: /Home/ }))
+    expect(sectionShown(await openSettingsFromCard())).toBe("Home")
+  })
+})
+
 describe("the Archive tab", () => {
   const CLOVER = TendyId.spelled("t-clover")
   const archived = (): Script => ({ ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()) })

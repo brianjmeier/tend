@@ -116,7 +116,7 @@ const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
 
 const pageSaying = async (client: Client, secrets: SecretWords) => {
   const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
-  const view = await act(async () => render(<SettingsPage client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} secrets={secrets} />))
+  const view = await act(async () => render(<SettingsPage first="appearance" client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} secrets={secrets} />))
   return { view, edge }
 }
 

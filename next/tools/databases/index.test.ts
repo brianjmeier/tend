@@ -237,6 +237,14 @@ describe("databases.lease", () => {
     expect(why(answer)).toContain("databases.folder")
   })
 
+  test("with automations off in its garden it is refused, saying nothing would build it and where to turn them on, and nothing is kept or run", async () => {
+    const { g, tend } = await withBuilder(PROJECT)
+    g.choose("automations", "off")
+    const answer = await tend.call("databases.lease", { needs: "db" })
+    expect([kindOf(answer), why(answer)]).toEqual(["invalid", "automations are off in this garden, so nothing would build a database: the person turns them on in the garden's settings"])
+    expect([leaseOf(await tend.call("databases.held", {})), g.world.processes.ran()]).toEqual([{ kind: "none" }, []])
+  })
+
   test("a first ask is being built, and runs nothing until the listener looks", async () => {
     const { g, tend } = await withBuilder(PROJECT)
     expect(leaseOf(await tend.call("databases.lease", { needs: "db" }))).toEqual({ kind: "building", needs: "db", waits: null })

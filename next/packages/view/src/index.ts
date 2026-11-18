@@ -1,7 +1,9 @@
 import {
   type At,
   type Ask,
+  type Automations,
   type AskId,
+  type GardenAutomations,
   type GardenBoard,
   type MachineEntry,
   type PageFormat,
@@ -42,6 +44,7 @@ export type Data = {
   readonly published: readonly Published[]
   readonly waiting: readonly WaitingCall[]
   readonly machines: readonly MachineEntry[]
+  readonly automations: readonly GardenAutomations[]
 }
 
 export const HOME_NAME = "Home"
@@ -203,6 +206,7 @@ export type FloatingTendy = {
   readonly bubble: string | null
   readonly talk: Talk | null
   readonly canSpawn: boolean
+  readonly automations: Automations
 }
 
 export type ProposalView = { readonly id: string; readonly change: "add" | "move" | "remove"; readonly by: string }
@@ -234,6 +238,7 @@ export type Act =
   | { readonly kind: "discard"; readonly tendy: TendyId }
   | { readonly kind: "lock"; readonly tendy: TendyId }
   | { readonly kind: "dropWaiting"; readonly waiting: string }
+  | { readonly kind: "settings"; readonly garden: TendyId }
 
 export type Acts = (act: Act) => Promise<void> | void
 

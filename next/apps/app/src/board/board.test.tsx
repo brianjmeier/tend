@@ -619,6 +619,23 @@ describe("a garden's board", () => {
     expect(acts).toEqual([{ kind: "spawn", parent: BILLING }])
   })
 
+  test("with its garden's automations off, the Tendy's card says once that nothing here starts by itself, and its press opens that garden's settings; with them on it says nothing of them", () => {
+    const off = drawn({ ...BILLING_BOARD, tendy: { ...BILLING_BOARD.tendy, automations: "off" } })
+    expect(document.querySelector("[data-automations]")).toBeNull()
+    fireEvent.click(off.view.getByRole("button", { name: "Billing rewrite" }))
+    const card = document.querySelector("[data-tendy-card]")!
+    expect(card.querySelectorAll("[data-automations]")).toHaveLength(1)
+    expect(card.querySelector("[data-automations]")!.textContent).toBe("Automations are off. Nothing here starts by itself.Open settings")
+    expect(document.body.textContent!.split("Automations are off.").length - 1).toBe(1)
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "Open settings" }))
+    expect(off.acts).toEqual([{ kind: "settings", garden: BILLING }])
+    expect(document.querySelector("[data-chat-tray]")).toBeNull()
+    off.view.unmount()
+    const on = drawn(BILLING_BOARD)
+    fireEvent.click(on.view.getByRole("button", { name: "Billing rewrite" }))
+    expect([document.querySelector("[data-tendy-card]") === null, document.querySelector("[data-automations]"), document.body.textContent!.includes("Automations")]).toEqual([false, null, false])
+  })
+
   test("the Tendy is carried to the corner it is dropped nearest and stays there; a carry opens nothing, and a short slip of the pointer is still a press", () => {
     const { view } = drawnWith(<Seated board={HOME_BOARD} />)
     const board = document.querySelector("[data-board]") as HTMLElement

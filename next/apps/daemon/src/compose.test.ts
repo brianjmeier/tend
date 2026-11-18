@@ -109,6 +109,11 @@ const yolo = async <D extends Daemon>(daemon: D): Promise<D> => {
   return daemon
 }
 
+const automationsOn = async <D extends Daemon>(daemon: D): Promise<D> => {
+  await rpc(daemon, "settings.write", daemon.app, { tendy: await homeOf(daemon), id: "automations", path: [], value: "on" })
+  return daemon
+}
+
 const started = async (safety: Safety): Promise<Daemon> => startedOn(helperStandIn(realWorld()), ACCEPTANCE, () => imported, NONE, safety)
 
 const startedOn = async (world: World, code: string, build: (under: string) => Build, can: Capabilities, safety: Safety): Promise<Daemon> => {
@@ -841,7 +846,7 @@ describe("the composed daemon reads and serves settings", () => {
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
     expect([before.body, written.body, after.body]).toEqual([{ kind: "done", done: { colour: "grey" } }, { kind: "done", done: { written: "post.colour" } }, { kind: "done", done: { colour: "blue" } }])
-    expect(listedOf(listed.body)).toEqual([["gate.safety", "yolo", true], ["machines.linked", {}, false], ["post.colour", "blue", true]])
+    expect(listedOf(listed.body)).toEqual([["gate.safety", "yolo", true], ["automations", "off", false], ["machines.linked", {}, false], ["post.colour", "blue", true]])
   })
 
   test("settings.write at a garden other than Home writes there: that garden lists it chosen and Home's does not; a value the field cannot take, a Tendy off the roster and a Tendy's own credential are refused", async () => {
@@ -858,8 +863,8 @@ describe("the composed daemon reads and serves settings", () => {
     await daemon.stop()
     expect(kindOfBody(written.body)).toBe("done")
     expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
-      [["gate.safety", "yolo", false], ["post.colour", "blue", true]],
-      [["gate.safety", "yolo", true], ["machines.linked", {}, false], ["post.colour", "grey", false]],
+      [["gate.safety", "yolo", false], ["automations", "off", false], ["post.colour", "blue", true]],
+      [["gate.safety", "yolo", true], ["automations", "off", false], ["machines.linked", {}, false], ["post.colour", "grey", false]],
     ])
     expect([kindOfBody(wrong.body), kindOfBody(nobody.body), nobodyListed.body, asTendy.status]).toEqual(["refused invalid", "refused unknown", [], 401])
   })
@@ -884,7 +889,7 @@ describe("the composed daemon reads and serves settings", () => {
       ["grey", true, { kind: "chosen", at: garden }, { kind: "chosen", at: home }, "grey"],
       ["blue", true, { kind: "chosen", at: home }, { kind: "default" }, "grey"],
     ])
-    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "post.colour"], ["gate.safety", "machines.linked", "post.colour"]])
+    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "post.colour"], ["gate.safety", "automations", "machines.linked", "post.colour"]])
   })
 
   test("a Tendy that ends has its garden's choices forgotten in the same end", async () => {
@@ -918,7 +923,7 @@ describe("the composed daemon reads and serves settings", () => {
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
-    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "machines.linked", "post.colour"]])
+    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "machines.linked", "post.colour"]])
   })
 })
 
@@ -1611,7 +1616,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(kept).toEqual([false, true])
     expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox" }, { kind: "agent", words: "heard you on devbox" }]])
     expect([(state.body as { kind: string }).kind, (hosting.body as { role: string }).role, kindOfBody(written.body)]).toEqual(["idle", "builder", "done"])
-    expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true]], [["gate.safety", "yolo", true]], ["gate.safety", "yolo", true]])
+    expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true], ["automations", "off", false]], [["gate.safety", "yolo", true], ["automations", "off", false]], ["gate.safety", "yolo", true]])
   })
 
   test("mail from a Builder on Home reaches the Builder on devbox as mail from it", async () => {
@@ -1785,7 +1790,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const atHome = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: far })).body)
     const kept = [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", far])))
     await pair.stop()
-    expect([kindOfBody(written.body), atHome, kept]).toEqual(["done", [["gate.safety", "yolo", true]], [false, true]])
+    expect([kindOfBody(written.body), atHome, kept]).toEqual(["done", [["gate.safety", "yolo", true], ["automations", "off", false]], [false, true]])
   })
 
   test("with Home's daemon gone, devbox still lists Home's Tendies, and words to one wait for the link to Home", async () => {
@@ -2175,7 +2180,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     await listedOn(pair.home, far)
     const listed = listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: far })).body)
     await pair.stop()
-    expect([kept, kindOfBody(ended.body), left, kindOfBody(restored.body), listed]).toEqual([[false, true], "done", [false, false], "done", [["gate.safety", "yolo", false]]])
+    expect([kept, kindOfBody(ended.body), left, kindOfBody(restored.body), listed]).toEqual([[false, true], "done", [false, false], "done", [["gate.safety", "yolo", false], ["automations", "off", false]]])
     expect([kindOfBody(whileEnded.body), whyOfBody(whileEnded.body)]).toEqual(["refused gone", `${name} has ended on devbox`])
     expect(pair.reports).toEqual([])
   })
@@ -4437,7 +4442,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() })
+    return automationsOn(await yolo({ under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }))
   }
 
   const publishedOn = async (daemon: Daemon): Promise<readonly PublishedLine[]> => (await rpc(daemon, "tools.published", daemon.app, {})).body as unknown as readonly PublishedLine[]
@@ -4762,7 +4767,7 @@ export default defineRole({
     return code
   }
 
-  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
+  const untouchedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
@@ -4770,6 +4775,8 @@ export default defineRole({
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
   }
+
+  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock))
 
   const marksOn = async (daemon: Daemon): Promise<readonly Mark[]> => {
     const published = (await rpc(daemon, "tools.published", daemon.app, {})).body as unknown as readonly { readonly name: string; readonly value: readonly Mark[] }[]
@@ -4789,6 +4796,43 @@ export default defineRole({
   }
 
   const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < 20 * STEP_MS
+
+  const automationsAt = async (daemon: Daemon, tendy: TendyId, value: string): Promise<string> => kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy, id: "automations", path: [], value })).body)
+
+  test("with nothing chosen a watcher due three times never looks and the data says its garden's automations are off; turned on at Home, it looks on its next minute with no restart", async () => {
+    const code = await watchCode()
+    const under = await scratch()
+    const clock = manualClock(Date.now())
+    const daemon = await untouchedOn(code, under, clock)
+    const home = await homeOf(daemon)
+    const first = clock.now()
+    const watcher = await startUnder(daemon, "watcher", home)
+    const whileOff = await stepped(daemon, clock, () => false, 200)
+    const shown = (await firstData(daemon)).data.automations
+    const turned = await automationsAt(daemon, home, "on")
+    const marks = await stepped(daemon, clock, (seen) => seen.length > 0, 120)
+    await daemon.stop()
+    expect([whileOff, shown.find((one) => one.garden === home)?.automations, turned]).toEqual([[], "off", "done"])
+    expect(marks.map((one) => [one.who, onItsMinute(one.at, first), one.at >= first + 4 * MINUTE_MS])).toEqual([[watcher, true, true]])
+  })
+
+  test("on in one garden and off in the garden beside it: only the watcher standing in the garden that is on looks, and not the garden's own Tendy, which stands in Home", async () => {
+    const code = await watchCode()
+    const under = await scratch()
+    const clock = manualClock(Date.now())
+    const daemon = await untouchedOn(code, under, clock)
+    const home = await homeOf(daemon)
+    const lit = await startUnder(daemon, "watcher", home)
+    const dark = await startUnder(daemon, "quiet", home)
+    expect(await automationsAt(daemon, lit, "on")).toBe("done")
+    const inLit = await startUnder(daemon, "watcher", lit)
+    await startUnder(daemon, "watcher", dark)
+    const marks = await stepped(daemon, clock, (seen) => seen.length >= 2, 200)
+    const shown = (await firstData(daemon)).data.automations
+    await daemon.stop()
+    expect(marks.map((one) => one.who)).toEqual([inLit, inLit])
+    expect([lit, dark, home].map((garden) => shown.find((one) => one.garden === garden)?.automations)).toEqual(["on", "off", "off"])
+  })
 
   test("a Tendy wearing a role that listens looks on its schedule as itself with no words sent to it; its timing stands across a stop and a start; after it takes another role the old listener is quiet", async () => {
     const code = await watchCode()
@@ -4896,7 +4940,7 @@ export default defineRole({
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
+    return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
   }
 
   const beatsOn = async (daemon: Daemon): Promise<readonly Beat[]> => {
@@ -5051,7 +5095,7 @@ export default defineRole({
       },
     }
     const told: ThisMachine = { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
-    const home = await yolo(await clocked(told, homeUnder))
+    const home = await automationsOn(await yolo(await clocked(told, homeUnder)))
     await rpc(home, "settings.write", home.app, { tendy: await homeOf(home), id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
     await until(
       async () => {
@@ -5255,7 +5299,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
+    return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
   }
 
   const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call, input })).body as unknown as Answer
@@ -5364,7 +5408,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
+    return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
   }
 
   const opened = async (): Promise<Daemon> => openedOn(await takingCode(), helperStandIn(realWorld()))
@@ -5509,7 +5553,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
+    return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
   }
 
   const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call, input })).body as unknown as Answer
@@ -5726,7 +5770,7 @@ describe("the review loop, written as the Builder's own listeners, through the d
     repo.serve(parseRemote(SHELF) as Remote)
     const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
+    return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
   }
 
   type Leave = (daemon: Daemon, skill: string, outcome: string, words: string) => Promise<Answer>
@@ -6213,7 +6257,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
 
   type Restarted = Daemon & { readonly reports: readonly string[] }
 
-  const daemonAt = async (under: string, home: string): Promise<Restarted> => {
+  const untouchedAt = async (under: string, home: string): Promise<Restarted> => {
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
@@ -6225,6 +6269,8 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, reports, stop: () => runtime.dispose() })
   }
+
+  const daemonAt = async (under: string, home: string): Promise<Restarted> => automationsOn(await untouchedAt(under, home))
 
   const stateOf = async (daemon: Daemon, tendy: TendyId): Promise<string> => ((await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as { kind: string }).kind
 
@@ -6285,6 +6331,22 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
     expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED }])
     expect(later).toEqual([[], 1, "idle", []])
+  })
+
+  test("with nothing chosen the cut Tendy is not launched again: it stays stopped by the restart, and when the person writes to it, it is launched and hears the person, with no word to continue", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await untouchedAt(under, home)
+    const { cut } = await midTurn(first)
+    await first.stop()
+    const second = await untouchedAt(under, home)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const left = [launchedIn(second), await stateOf(second, cut)]
+    second.program.play([{ kind: "say", text: "picking it up" }])
+    const said = kindOfBody((await rpc(second, "tendies.say", second.app, { tendy: cut, words: "pick up the shelf" })).body)
+    const rows = await until(() => rowsOf(second, cut), (seen) => seen.some((row) => row.kind === "agent" && row.words === "picking it up"))
+    await second.stop()
+    expect([left, said, launchedIn(second), continues(rows), second.reports]).toEqual([[[], "stoppedByDaemon"], "done", [cut], [], []])
   })
 
   test("the crash shape: the state document as it stood mid-turn, put back after the first daemon is gone, is revived the same way", async () => {
@@ -6394,7 +6456,7 @@ describe("the daemon's start, measured, through its socket", () => {
     const watched = diagnosed(world)
     const runtime = createDaemonRuntime()
     const composed = running(await composedBy(world, runtime, under, code, realBuild(`${under}/builds`, SDK), watched.diagnostics))
-    const daemon: Daemon = { under, socket: composed.socket, app: new TextDecoder().decode(await world.files.read(composed.credential)), program: fakeProgram(ProgramName.spelled("stand-in"), NONE, world), stop: () => runtime.dispose() }
+    const daemon = await automationsOn<Daemon>({ under, socket: composed.socket, app: new TextDecoder().decode(await world.files.read(composed.credential)), program: fakeProgram(ProgramName.spelled("stand-in"), NONE, world), stop: () => runtime.dispose() })
     const home = await homeOf(daemon)
     await startUnder(daemon, "looker", home)
     const beating = new AbortController()

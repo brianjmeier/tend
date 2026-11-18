@@ -316,6 +316,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     bubble: bubbleOf(asking(members)),
     talk: talkOn(regions, { kind: "tendy", tendy: owner.id }),
     canSpawn: pickable.length > 0,
+    automations: data.automations.find((one) => one.garden === owner.id)?.automations ?? "off",
   }
 
   return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), tendy }

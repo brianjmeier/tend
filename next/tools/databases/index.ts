@@ -1,4 +1,4 @@
-import { defineTool, done, getTendy, refusal, refused, text, whole, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+import { defineTool, done, getTendy, refusal, refused, text, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -10,6 +10,7 @@ const FOLDER = "databases.folder"
 const MOST = "databases.maxRunning"
 const IDLE = "databases.idleLimit"
 const CHECKOUT = "databases.checkout"
+const AUTOMATIONS = "automations"
 const MINUTE = 60_000
 const PORT_TRIES = 3
 
@@ -23,6 +24,8 @@ const NOT_A_TENDY = "a database is built for a Tendy, from the worktree it works
 const NO_FOLDER = `no folder is chosen for the databases on this machine: set ${FOLDER} in settings to an absolute path, and each Tendy's database is kept in a folder of its own inside it`
 
 const CLOSED = "the call ended before the lease was kept"
+
+const AUTOMATIONS_OFF = "automations are off in this garden, so nothing would build a database: the person turns them on in the garden's settings"
 
 type Changed<T> = { readonly kind: "written"; readonly value: T } | { readonly kind: "closed" }
 
@@ -112,6 +115,9 @@ const callerTendy = (tend: Tend): TendyId | null => (tend.caller.kind === "tendy
 const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
   const tendy = callerTendy(tend)
   if (tendy === null) return refused("denied", NOT_A_TENDY)
+  const automations = read(tend, AUTOMATIONS, words(["off", "on"]))
+  if (automations.kind === "refused") return automations.answer
+  if (automations.value === "off") return refused("invalid", AUTOMATIONS_OFF)
   const entry = getTendy(tend.roster(), tendy)
   const worktree = entry?.worktree ?? null
   if (worktree === null) return refused("invalid", `${entry?.name ?? tendy} works in no worktree on this machine, and a database is built from the supabase folder of the worktree a Tendy works in`)

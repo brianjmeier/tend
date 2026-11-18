@@ -1,4 +1,4 @@
-import type { Answer, Json, Published as PublishedLine, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, Automations, Json, Published as PublishedLine, TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener, Published } from "../../../../packages/tend/src/declare"
 import { sourceName, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
@@ -31,6 +31,7 @@ export type ListenersOptions = {
   readonly touched: () => void
   readonly held: Diagnostics["held"]
   readonly isolate: Isolate
+  readonly automations: (tendy: TendyId) => Automations
 }
 
 export type Listeners = {
@@ -142,7 +143,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, root, registry, lookup, hosts, hands, writer, report, tell, touched, held, isolate } = options
+  const { world, root, registry, lookup, hosts, hands, writer, report, tell, touched, held, isolate, automations } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -237,6 +238,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const look = async (key: string, last: number): Promise<void> => {
     const unit = units.get(key)
     if (unit === undefined || unit.kind !== "listener") return
+    if (automations(unit.looker.entry.id) === "off") {
+      arm(key, last)
+      return
+    }
     await writer.commit(() => new Map([[unit.part, last]]))
     if (running.has(key)) {
       arm(key, last)

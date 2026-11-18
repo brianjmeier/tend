@@ -14,7 +14,7 @@ const BUILDER = TendyId.spelled("t-builder")
 const GONE = TendyId.spelled("t-gone")
 const AWAY = TendyId.spelled("t-away")
 
-const DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [] }
+const DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [], automations: [] }
 
 const made = () => {
   const changes = pulse()

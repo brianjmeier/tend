@@ -1,4 +1,5 @@
 import {
+  AUTOMATIONS_CHOICES,
   askerOf,
   canWrite,
   closest,
@@ -30,7 +31,7 @@ import {
   type RegionId,
   type RoleId,
   type Setting,
-  type SettingId,
+  SettingId,
   type SourceCatalogue,
   type TendyResult,
   type Thread,
@@ -195,24 +196,27 @@ const settledSoon = async (work: Promise<void>): Promise<void> => {
   for (let turn = 0; turn < MICROTASKS && !settled; turn += 1) await Promise.resolve()
 }
 
+const AUTOMATIONS = SettingId.spelled("automations")
+
 export const garden = (planted: Planted): Garden => {
   const fake = fakeWorld(FAKE_START)
   const tools = unique("tool", planted.tools) as Map<ToolId, Tool>
   const roles = unique("role", planted.roles) as Map<RoleId, Role>
   if (!roles.has(GARDENER)) roles.set(GARDENER, BARE_GARDENER)
   const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
-    new Map(
-      [...tools.values(), ...roles.values()].flatMap((owner) => [
+    new Map([
+      [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing }] as const,
+      ...[...tools.values(), ...roles.values()].flatMap((owner) => [
         ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
         ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control, refuses: refusesNothing }] as const),
       ]),
-    )
+    ])
   let settings = declaredSettings()
   const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, result: null }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
-  const chosen = new Map<SettingId, Json>()
+  const chosen = new Map<SettingId, Json>([[AUTOMATIONS, "on"]])
   const openAsks = new Map<AskId, Hand>()
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
@@ -679,7 +683,7 @@ export const garden = (planted: Planted): Garden => {
       return null
     }
     const by = unit.opening.caller.who
-    if (running.has(unit.key)) return { listener: unit.listener, for: by, seen: "skipped" }
+    if (running.has(unit.key) || chosen.get(AUTOMATIONS) !== "on") return { listener: unit.listener, for: by, seen: "skipped" }
     const look = await runWhen(unit.opening, unit.named, unit.when)
     if (look.kind === "nothing") return { listener: unit.listener, for: by, seen: "nothing" }
     if (look.kind === "crashed") {

@@ -20,6 +20,7 @@ export const boardChangedByProposal: Scenario = {
   needs: ["state/state", "state/boot", "link/serve", "gardens/gardens", "gardens/boards"],
   waitsFor: [],
   daemons: "one",
+  automations: "off",
   run: async (daemons) => {
     const home = daemons.daemon(0)
     const files = daemons.world(0).files

@@ -258,6 +258,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     touched: changes.touch,
     held: (_name, work) => work(),
     isolate: watchedIsolate(taught, w),
+    automations: () => "on",
   })
   stops.push(async () => {
     looking.stop()

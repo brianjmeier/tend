@@ -28,6 +28,7 @@ export const roleCodeReloads: Scenario = {
   ],
   waitsFor: [],
   daemons: "one",
+  automations: "off",
   run: async (daemons) => {
     const home = daemons.daemon(0)
     const files = daemons.world(0).files
