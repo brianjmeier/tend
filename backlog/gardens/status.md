@@ -445,14 +445,14 @@ After that:
     child are one program, compiled for the Mac and cross-compiled
     for Linux on the Mac. The roles and tools ship as files beside
     it, so hot reload stays.
-  - The daemon's data is `dev.tend/daemon` on both systems, with
-    the copied builds beside it at `dev.tend/builds`. You said
-    to use `dev.tend` itself once the old keys were gone. I kept
-    the one level down for a reason the keys hid: the first
-    connection puts the program on the machine before any daemon
-    has run there, and the daemon refuses a folder holding files
-    it did not write. Say so and it goes flat, with the builds
-    kept outside `dev.tend`.
+  - The daemon's data is `dev.tend` itself, as you said. The
+    builder running now was briefed with one level down
+    (`dev.tend/daemon`) before you said it; I put that back to
+    the plain folder when it hands back, before anything is
+    committed. Where the copied program sits on a second machine
+    is settled in the next step: the daemon refuses a folder
+    holding files it did not write, so the copy has to leave the
+    daemon's mark or keep the program outside.
   - Your configuration: nothing is read from the installed Tend.
     The set-up flow fills in Claude Code and Pi from where they
     are on the chosen machine; they are used as they are already
@@ -2650,8 +2650,7 @@ Its own program, `dev.tend`, beside the installed Tend:
       that automations are off, and a Tendy that adds a listener
       is told it is only kept
 - [ ] The daemon as one file, with the helper and the isolated
-      child inside it, for the Mac and for Linux, and its data in
-      `dev.tend/daemon` beside the copied builds (a builder is
+      child inside it, for the Mac and for Linux (a builder is
       running)
 - [ ] Home's machine is a choice, not a fixed value
 - [ ] The first connection to a machine copies the daemon there
