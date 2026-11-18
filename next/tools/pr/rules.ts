@@ -74,14 +74,17 @@ export const inert = (words: string): string => words.replaceAll("@", "@\u200b")
 
 export type Changed = { readonly kind: "rules"; readonly rules: Rules } | { readonly kind: "refused"; readonly why: string }
 
-export type Setting = { readonly by: string; readonly person: boolean; readonly at: number; readonly names: Names }
+export type Setting = { readonly by: string; readonly person: boolean; readonly started: readonly string[]; readonly at: number; readonly names: Names }
 
 export const withRules = (book: Rules, next: readonly Rule[], setting: Setting): Changed => {
   const removed = book.rules.filter((kept) => !next.some((rule) => sameRule(rule, kept.rule)))
-  const barred = setting.person ? undefined : removed.find((kept) => kept.rule.kind === "note" || kept.by !== setting.by)
+  const barred = setting.person ? undefined : removed.find((kept) => kept.rule.kind === "note" || (kept.by !== setting.by && !setting.started.includes(kept.by)))
   if (barred?.rule.kind === "note") return { kind: "refused", why: "only the person clears a note" }
   if (barred !== undefined) {
-    return { kind: "refused", why: `only the person or whoever set it removes "${ruleWords(barred.rule)}"; ${setting.names(barred.by)} set it: keep it in the rules, or ask the person` }
+    return {
+      kind: "refused",
+      why: `only the person, whoever set it or the Tendy that started its setter removes "${ruleWords(barred.rule)}"; ${setting.names(barred.by)} set it: keep it in the rules, or ask the person`,
+    }
   }
   const rules = next.reduce<readonly SetRule[]>((so, rule) => {
     if (so.some((kept) => sameRule(kept.rule, rule))) return so
@@ -191,10 +194,14 @@ const waitsOn = (rules: number, unmet: readonly string[]): string => {
 
 const capitalized = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
 
-export const changedNote = (by: string, at: number, before: readonly Rule[], now: Rules, names: Names): Note | null => {
+const clearedWords = (set: SetRule, started: readonly string[], names: Names): string =>
+  started.includes(set.by) ? `${publicWords(set.rule)} for ${inert(names(set.by))}` : publicWords(set.rule)
+
+export const changedNote = (by: string, at: number, kept: readonly SetRule[], now: Rules, started: readonly string[], names: Names): Note | null => {
+  const before = kept.map((set) => set.rule)
   const after = now.rules.map((set) => set.rule)
   const added = after.filter((rule) => !before.some((one) => sameRule(one, rule))).map(publicWords)
-  const removed = before.filter((rule) => !after.some((one) => sameRule(one, rule))).map(publicWords)
+  const removed = kept.filter((set) => !after.some((one) => sameRule(one, set.rule))).map((set) => clearedWords(set, started, names))
   if (added.length === 0 && removed.length === 0) return null
   const changed = [removed.length === 0 ? "" : `cleared ${listed(removed)}`, added.length === 0 ? "" : `added ${listed(added)}`].filter((part) => part !== "").join(" and ")
   const unmet = now.rules.filter((set) => now.unmet.includes(ruleWords(set.rule))).map((set) => publicWords(set.rule))

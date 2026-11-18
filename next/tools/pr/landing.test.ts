@@ -245,12 +245,30 @@ describe("merge rules: who changes them (eeb329f39)", () => {
     await rulesAs(fixer, ["preview", "note: wait for the launch"])
     const theirs = await rulesAs(reviewer, ["note: wait for the launch"])
     const ownNote = await rulesAs(fixer, ["preview"])
-    expect([kindOf(theirs), why(theirs)]).toEqual(["denied", `only the person or whoever set it removes "a preview round passed at this head"; ${nameOf(fixer)} set it: keep it in the rules, or ask the person`])
+    expect([kindOf(theirs), why(theirs)]).toEqual(["denied", `only the person, whoever set it or the Tendy that started its setter removes "a preview round passed at this head"; ${nameOf(fixer)} set it: keep it in the rules, or ask the person`])
     expect([kindOf(ownNote), why(ownNote)]).toEqual(["denied", "only the person clears a note"])
     shows(g, DRAFT)
     comments(g, 1)
     expect(doneOf(await rulesAs(g.press(g.home), [])).rules).toEqual([])
     expect(said(g)[1]).toBe("The person changed this pull request's merge rules: cleared a preview round passed at this head and a note the person must clear. It has no merge rules now.")
+  })
+
+  test("the Tendy that started a rule's setter clears it, and the comment says it cleared it for the setter; a sibling cannot", async () => {
+    const { g } = planted()
+    const starter = g.wear("fixer")
+    const sibling = g.wear("fixer")
+    const child = g.wear("reviewer")
+    const entry = g.roster.roster().entries.find((one) => child.caller.who.kind === "tendy" && one.id === child.caller.who.tendy)!
+    if (starter.caller.who.kind !== "tendy") throw new Error("the starter is a Tendy")
+    g.roster.put({ ...entry, parent: starter.caller.who.tendy })
+    shows(g, DRAFT)
+    comments(g, 1)
+    await rulesAs(child, ["preview"])
+    expect(kindOf(await rulesAs(sibling, []))).toBe("denied")
+    shows(g, DRAFT)
+    comments(g, 1)
+    expect(doneOf(await rulesAs(starter, [])).rules).toEqual([])
+    expect(said(g).at(-1)).toBe(`${nameOf(starter).slice(0, 1).toUpperCase()}${nameOf(starter).slice(1)} changed this pull request's merge rules: cleared a preview round passed at this head for ${nameOf(child)}. It has no merge rules now.`)
   })
 
   test("a rule met is recorded only with a link into that pull request, and only for a rule it has", async () => {

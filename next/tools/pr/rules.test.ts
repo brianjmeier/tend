@@ -42,14 +42,27 @@ describe("parsing a rule", () => {
 })
 
 describe("changing the rules (eeb329f39)", () => {
-  const setting = (by: string, person: boolean) => ({ by, person, at: 1, names })
+  const setting = (by: string, person: boolean, started: readonly string[] = []) => ({ by, person, started, at: 1, names })
 
   test("a Tendy removes a rule it set, never another hand's: that is refused naming who set it", () => {
     const rules = book([set("preview", "tendy:t-1"), set("after: #4", "tendy:t-2")], {})
     const own = withRules(rules, [ruleOf("after: #4")], setting("tendy:t-1", false))
     const other = withRules(rules, [ruleOf("preview")], setting("tendy:t-1", false))
     expect(own.kind === "rules" ? own.rules.rules.map((one) => one.rule) : own).toEqual([{ kind: "after", pr: 4 }])
-    expect(other).toEqual({ kind: "refused", why: 'only the person or whoever set it removes "merges after #4"; moss set it: keep it in the rules, or ask the person' })
+    expect(other).toEqual({ kind: "refused", why: 'only the person, whoever set it or the Tendy that started its setter removes "merges after #4"; moss set it: keep it in the rules, or ask the person' })
+  })
+
+  test("the Tendy that started a rule's setter removes it too, and no other Tendy does", () => {
+    const rules = book([set("preview", "tendy:t-2")], {})
+    const starter = withRules(rules, [], setting("tendy:t-1", false, ["tendy:t-2"]))
+    const stranger = withRules(rules, [], setting("tendy:t-1", false, ["tendy:t-3"]))
+    expect(starter.kind === "rules" ? starter.rules.rules : starter).toEqual([])
+    expect(stranger.kind).toBe("refused")
+  })
+
+  test("a note stays the person's even for the Tendy that started its writer", () => {
+    const rules = book([set("note: wait for the launch", "tendy:t-2")], {})
+    expect(withRules(rules, [], setting("tendy:t-1", false, ["tendy:t-2"]))).toEqual({ kind: "refused", why: "only the person clears a note" })
   })
 
   test("only the person clears a note, even the Tendy that wrote it", () => {
@@ -171,7 +184,7 @@ describe("the comments Tend posts (06264d13f4)", () => {
 
   test("never carry a note's words, a mention or a link a caller supplied", () => {
     const mentioning: Names = (hand) => (hand === "tendy:t-1" ? "@ana https://example.test" : names(hand))
-    const words = [movedNote(judged, "draft", HEAD, mentioning)?.words, changedNote("tendy:t-1", 1, [], unmetRules, mentioning)?.words].join("\n")
+    const words = [movedNote(judged, "draft", HEAD, mentioning)?.words, changedNote("tendy:t-1", 1, [], unmetRules, [], mentioning)?.words].join("\n")
     expect(words).not.toContain("tuesday")
     expect(words).not.toContain("@ana")
     expect(words).not.toContain("https://")
@@ -180,8 +193,14 @@ describe("the comments Tend posts (06264d13f4)", () => {
 
   test("a rule change says what changed and what the pull request waits on now", () => {
     const now = book([set("after: #4", "person"), set("preview", "tendy:t-2")], { unmet: ["a preview round passed at this head"] })
-    expect(changedNote("tendy:t-2", 1, [ruleOf("after: #4")], now, names)?.words).toBe("Moss changed this pull request's merge rules: added a preview round passed at this head. It now waits on: a preview round passed at this head.")
-    expect(changedNote("person", 1, [ruleOf("after: #4")], book([], {}), names)?.words).toBe("The person changed this pull request's merge rules: cleared merges after #4. It has no merge rules now.")
-    expect(changedNote("person", 1, [ruleOf("after: #4")], book([set("after: #4", "person")], {}), names)).toBeNull()
+    expect(changedNote("tendy:t-2", 1, [set("after: #4", "person")], now, [], names)?.words).toBe("Moss changed this pull request's merge rules: added a preview round passed at this head. It now waits on: a preview round passed at this head.")
+    expect(changedNote("person", 1, [set("after: #4", "person")], book([], {}), [], names)?.words).toBe("The person changed this pull request's merge rules: cleared merges after #4. It has no merge rules now.")
+    expect(changedNote("person", 1, [set("after: #4", "person")], book([set("after: #4", "person")], {}), [], names)).toBeNull()
+  })
+
+  test("a rule its setter's starter cleared says it was cleared for the setter", () => {
+    expect(changedNote("tendy:t-1", 1, [set("preview", "tendy:t-2")], book([], {}), ["tendy:t-2"], names)?.words).toBe(
+      "Fern changed this pull request's merge rules: cleared a preview round passed at this head for moss. It has no merge rules now.",
+    )
   })
 })

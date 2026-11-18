@@ -6,7 +6,7 @@ import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
 import { handOf } from "./progress"
 import { fresh, notOpen, repoPath, type PrRef, type Refused } from "./reads"
-import { change, NO_RULES, readRecord, type NamedGate, type PrRecord, type ProofKind, type Rule, type Rules } from "./record"
+import { change, NO_RULES, readRecord, type NamedGate, type PrRecord, type ProofKind, type Rule, type Rules, type SetRule } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import {
   changedNote,
@@ -50,6 +50,12 @@ const ownCode = (tend: Tend): boolean => tend.caller.kind === "tool" || tend.cal
 const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
 
 const entryOf = (tend: Tend, hand: string) => (hand.startsWith(TENDY) ? (tend.roster().entries.find((entry) => entry.id === hand.slice(TENDY.length)) ?? null) : null)
+
+const startedBy = (tend: Tend): readonly string[] => {
+  const who = tend.caller.who
+  if (who.kind !== "tendy") return []
+  return tend.roster().entries.flatMap((entry) => (entry.parent === who.tendy ? [`${TENDY}${entry.id}`] : []))
+}
 
 export const namesOf =
   (tend: Tend): Names =>
@@ -212,7 +218,7 @@ const rulesAnswer = async (tend: Tend, ref: PrRef, kept: Wrote, more: readonly s
   return wrote({ rules: rulesView(now.record.rules, namesOf(tend)), unmet: said.unmet ?? null, wrote: said.wrote ?? [], troubles })
 }
 
-type RulesMoved = { readonly kind: "moved"; readonly before: readonly Rule[] } | { readonly kind: "refused"; readonly why: string }
+type RulesMoved = { readonly kind: "moved"; readonly before: readonly SetRule[] } | { readonly kind: "refused"; readonly why: string }
 
 export const mergeRules = async (tend: Tend, ref: PrRef, written: readonly string[]): Promise<Wrote> => {
   const parsed = written.map((one) => parseRule(one, ref.number))
@@ -222,18 +228,19 @@ export const mergeRules = async (tend: Tend, ref: PrRef, written: readonly strin
   const by = handOf(tend.caller)
   const at = tend.world.clock.now()
   const names = namesOf(tend)
+  const started = startedBy(tend)
   const changed = await change<RulesMoved>(tend, ref, (record) => {
     const book = record.rules ?? NO_RULES
-    const result = withRules(book, next, { by, person: thePerson(tend), at, names })
+    const result = withRules(book, next, { by, person: thePerson(tend), started, at, names })
     if (result.kind === "refused") return { record, value: result }
-    return { record: { ...record, rules: result.rules }, value: { kind: "moved", before: book.rules.map((set) => set.rule) } }
+    return { record: { ...record, rules: result.rules }, value: { kind: "moved", before: book.rules } }
   })
   if (changed.kind === "refused") return changed
   if (changed.value.kind === "refused") return denied(changed.value.why)
   const kept = await keep(tend, ref, { facts: null, open: [] })
   const now = await readRecord(tend, ref)
   if (now.kind === "refused") return now
-  const note = changedNote(by, at, changed.value.before, now.record.rules ?? NO_RULES, names)
+  const note = changedNote(by, at, changed.value.before, now.record.rules ?? NO_RULES, started, names)
   const trouble = note === null ? null : await posted(tend, client(tend), ref, note)
   return rulesAnswer(tend, ref, kept, trouble === null ? [] : [trouble])
 }
