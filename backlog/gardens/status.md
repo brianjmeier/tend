@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 09:40. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 09:44. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -44,8 +44,10 @@ built, and most of boot.
     tree's list of packages, its test setup and its checks.
   - You would lose things on the day the old one goes: fourteen
     things the installed Tend does are not built and were on no
-    plan. They are now Step 6, and which of them you still want
-    is yours to say.
+    plan. You ruled the same day: build all of them but Ogidoc,
+    the file explorer, the memory and disk checks around
+    databases, the sample stations and a rollback command of its
+    own. They are Step 6.
   - Stable is not shown yet: nothing has run on two real
     machines, on Pi, or with a real model behind Safety, and the
     acceptance run uses stand-in roles, not the ones that ship.
@@ -127,15 +129,6 @@ None blocks the work. Seven questions are yours when you read
 7. One reading of yours I build on: "rebase it" for pull request
    557 means carry its idea into the rebuild. Its own branch is
    left as it is, since another session's worktree holds it.
-8. From the goal review: fourteen things the installed Tend does
-   were on no plan (Step 6 lists them). Which does the rebuild
-   need before the old version is deleted? Lean: all of them,
-   except three I would drop until you ask: the memory and disk
-   checks around databases, the sample stations for authors, and
-   a rollback command apart from updates.
-9. The nine Claude Code recordings in the Rust port are the only
-   copy and carry your own setup. Lean: when the port is deleted
-   they move to `backlog/rust-rewrite/`, not into `next/`.
 
 ### Waiting on you to unblock
 
@@ -372,8 +365,14 @@ After that:
     migration step is handed an empty list everywhere, core names
     the Gardener in five files, and a setting is written through
     the app's door only (so only you turn Safety down).
-  - Every one of the fourteen things got a box in Step 6, with
-    Pi first. A box is not a promise of order; say which to drop.
+  - "Programs are totally configurable, like T3 Code" I read as:
+    you list the programs you use, each one an adapter Tend has
+    plus where it is found and how it is set up; a Tendy's model
+    route names one of them; Tend ships no list and prefers none,
+    and with none listed it says so and starts nothing. Adapters
+    exist for Claude Code and Pi. I do not read it as reopening
+    the `codex` and `opencode` adapters you skipped on 17
+    November; say so if it does.
   - The three places that bend a primitive are fixed in the
     branch, not deferred: the unused migration step is deleted;
     which role Home's Tendy wears becomes a choice read by core,
@@ -1602,6 +1601,22 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 18 November: what the rebuild needs before the old version goes
+
+After the goal review's first reading.
+
+1. **Everything the installed Tend does that was on no plan is
+   built, except five.** Dropped: Ogidoc; the file explorer ("100%
+   useless"); the memory and disk checks around databases; the
+   sample stations for authors; a rollback command apart from
+   updates.
+2. **The nine Claude Code recordings in the Rust port move to
+   `backlog/rust-rewrite/`** when the port is deleted, not into
+   `next/`.
+3. **Programs are totally configurable, "exactly like T3 Code
+   works".** Your words: "Tend should not care or have a
+   preference. It just sits on top of whatever the user uses."
+
 ### 18 November: its own program, main's features, the prompts, and forks
 
 0. **A goal reviewer says when the old tree and the Rust port can
@@ -2224,8 +2239,8 @@ The rebuild stands alone:
       Rust port is moved or rewritten: the design page's font, the
       proofs of goals 2 and 7, the module references in
       `rebuild.md`, the sprite sheet named in `README.md`
-- [ ] The nine Claude Code recordings in the Rust port kept
-      somewhere before it goes
+- [ ] The nine Claude Code recordings in the Rust port moved to
+      `backlog/rust-rewrite/` before it goes
 
 No primitive bent:
 
@@ -2247,25 +2262,26 @@ Checks in code, so no reviewer is needed for these again:
 - [ ] A list of what the installed Tend does, each line built,
       planned or dropped by a ruling, checked against this file
 
-What the installed Tend does that was on no plan (yours to drop):
+What the installed Tend does that was on no plan (ruled 18
+November: build these; dropped: Ogidoc, the file explorer, the
+memory and disk checks around databases, the sample stations, a
+rollback command of its own):
 
-- [ ] Pi as a Tendy's program (its adapter is built; the daemon
-      starts only Claude Code)
+- [ ] Programs are yours to list: each one an adapter and how it
+      is set up, a Tendy's route names one, Tend prefers none (the
+      daemon starts only Claude Code today; Pi's adapter is built
+      and wired nowhere). Mapped first
 - [ ] Terminals
 - [ ] Notifications on the desktop
-- [ ] The app updates itself, and a build can be rolled back
+- [ ] The app updates itself
 - [ ] Setting up and updating a second machine
 - [ ] Compaction on request and hand-off to a fresh conversation
 - [ ] Attachments and files given to a Tendy
 - [ ] Saved code
 - [ ] Images, page captures and diagrams on a board
-- [ ] The file explorer
 - [ ] Scheduled Slack messages
-- [ ] Ogidoc
 - [ ] The phone's relay (the phone itself is deferred by your
       ruling)
-- [ ] Memory and disk checks around databases, and the sample
-      stations for authors (lean: drop both)
 
 Proved on something real:
 
