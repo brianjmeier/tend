@@ -567,10 +567,10 @@ describe("a supervisor's helpers", () => {
     return seen.value
   }
 
-  test("a supervisor starts a helper its tool lists, beside the Tendy it judges and in Tend's hand, helping its tool", async () => {
+  test("a supervisor starts a helper its tool lists, under the Tendy it judges and in Tend's hand, helping its tool", async () => {
     const b = await bench(asIs)
     const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees", "inside"))
-    expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${HOME}, helping watch: fix what the watch sees`]])
+    expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${BUILDER}, helping watch: fix what the watch sees`]])
   })
 
   test("a supervisor's end reaches the runtime's end in Tend's hand, its why naming the supervisor", async () => {
@@ -585,11 +585,11 @@ describe("a supervisor's helpers", () => {
     expect([kindOf(answer), whyOf(answer), b.starts]).toEqual(["denied", "watch starts only the helpers its supervises lists, and builder is not one: it lists fixer", []])
   })
 
-  test("a supervisor's start kept under a key starts once for that garden and that supervising tool", async () => {
+  test("a supervisor's start kept under a key starts once for the Tendy it judges and that supervising tool", async () => {
     const b = await bench(asIs)
     const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
     const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
-    expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${HOME}/watch/for-the-builder`]])
+    expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${BUILDER}/watch/for-the-builder`]])
   })
 
   test("a tool's tend.ask, tend.withdraw and tend.close reach the owner of asks in the caller's hand, and answer what it answers", async () => {

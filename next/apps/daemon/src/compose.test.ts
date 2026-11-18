@@ -1224,7 +1224,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
 `
 
 describe("the composed daemon starts a supervisor's helper", () => {
-  test("with nothing picked, a supervising tool starts its helper beside the Tendy whose call it judges; the roster names the tool it helps; a Tendy and the person are refused the same start; the tool ends it; and the Tendy ends with it standing beside", async () => {
+  test("with nothing picked, a supervising tool starts its helper under the Tendy whose call it judges; the roster names the tool it helps; a Tendy and the person are refused the same start; the tool ends it; and ending the Tendy ends the helper under it", async () => {
     const code = await postCode(POST_TOOL)
     await writeFile(`${code}/tools/keep.ts`, KEEP_TOOL)
     await writeFile(`${code}/roles/aide.ts`, plainRole("aide", []))
@@ -1257,14 +1257,14 @@ describe("the composed daemon starts a supervisor's helper", () => {
     const endedLead = (await rpc(daemon, "tendies.end", daemon.app, { tendy: lead, why: "done" })).body
     const left = (await linesOf(daemon)).map((one) => one.id)
     await daemon.stop()
-    expect([helper !== null, looked, listed?.parent, listed?.role, listed?.helping]).toEqual([true, [{ role: "aide", parent: home, helping: "keep" }], home, "aide", "keep"])
+    expect([helper !== null, looked, listed?.parent, listed?.role, listed?.helping]).toEqual([true, [{ role: "aide", parent: lead, helping: "keep" }], lead, "aide", "keep"])
     expect([byPerson, byTendy]).toEqual([
       { kind: "refused", refusal: { kind: { kind: "denied" }, why: words } },
       { kind: "refused", refusal: { kind: { kind: "denied" }, why: words } },
     ])
     expect(notAHelper).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "keep starts only the helpers its supervises lists, and noter is not one: it lists aide" } })
     expect(ended).toEqual([{ kind: "done", done: { ended: helper } }])
-    expect([again !== null && again !== helper, endedLead, left]).toEqual([true, { kind: "done", done: { ended: lead } }, [home, again]])
+    expect([again !== null && again !== helper, endedLead, left]).toEqual([true, { kind: "done", done: { ended: lead } }, [home]])
   })
 })
 
@@ -2180,40 +2180,41 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     expect(pair.reports).toEqual([])
   })
 
-  test("with nothing picked, Safety hands the call its rules leave open, from a Builder on devbox under Home's root, to a reviewer started on devbox beside that Builder, which reads its brief and climbs a garden chain whose read of Home's root is refused; the Builder's program hears the verdict, allowed once and refused once", async () => {
+  test("with nothing picked, Safety hands the call its rules leave open, from a Builder on devbox under Home's root, to a reviewer started on devbox under that Builder and listed under it at Home, which reads its brief and climbs a garden chain whose read of Home's root is refused; the Builder's program hears the verdict, allowed once and refused once", async () => {
     const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing")
     const home = await homeOf(pair.home)
-    await briefedOn(pair, home, "Stock the devbox shelf.")
+    const far = await briefedOn(pair, home, "Stock the devbox shelf.")
     const judged = await judgedTwice(pair, 1)
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     const shownAtHome = await listedOn(pair.home, judged.reviewer.id)
     await pair.stop()
-    expect([judged.reviewer.machine, judged.reviewer.parent, judged.reviewer.helping, launches]).toEqual(["devbox", home, "safety-review", [0, 2]])
-    expect(shownAtHome.find((one) => one.id === judged.reviewer.id)?.machine).toBe("devbox")
+    expect([judged.reviewer.machine, judged.reviewer.parent, judged.reviewer.helping, launches]).toEqual(["devbox", far, "safety-review", [0, 2]])
+    const atHome = shownAtHome.find((one) => one.id === judged.reviewer.id)
+    expect([atHome?.machine, atHome?.parent]).toEqual(["devbox", far])
     expect(judged.briefed).toEqual([true, true])
     expect(judged.heard).toEqual([{ kind: "done", done: { items: ["jam"] } }, "safety-review refused shelf.put: Pickles go in the pantry."])
     expect(pair.reports).toEqual([])
   })
 
-  test("a Builder on devbox under a Tendy at Home has its reviewer started on devbox beside it, under that Tendy at Home, and hears the verdict, allowed once and refused once", async () => {
+  test("a Builder on devbox under a Tendy at Home has its reviewer started on devbox under it, and hears the verdict, allowed once and refused once", async () => {
     const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing")
     const home = await homeOf(pair.home)
     const lead = await startOn(pair.home, home, "local", "reviewing")
-    await briefedOn(pair, lead, "Stock the devbox shelf.")
+    const far = await briefedOn(pair, lead, "Stock the devbox shelf.")
     const judged = await judgedTwice(pair, 1)
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     await pair.stop()
-    expect([judged.reviewer.machine, judged.reviewer.parent, launches]).toEqual(["devbox", lead, [1, 2]])
+    expect([judged.reviewer.machine, judged.reviewer.parent, launches]).toEqual(["devbox", far, [1, 2]])
     expect(judged.heard).toEqual([{ kind: "done", done: { items: ["jam"] } }, "safety-review refused shelf.put: Pickles go in the pantry."])
     expect(pair.reports).toEqual([])
   })
 
-  test("a Builder on devbox ended through Home ends the reviewer that stands beside it on devbox too, and nothing is reported", async () => {
+  test("a Builder on devbox ended through Home ends the reviewer that stands under it on devbox too, and nothing is reported", async () => {
     const pair = await linkedPairOn(await reviewedCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing")
     const far = await briefedOn(pair, await homeOf(pair.home), "Stock the devbox shelf.")
     const judged = await judgedTwice(pair, 1)
     const ended = (await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "the shelf is stocked" })).body
-    const left = await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === judged.reviewer.id))
+    const left = await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === judged.reviewer.id || one.id === far))
     const leftOnDevbox = await until(() => linesOf(pair.far()), (seen) => !seen.some((one) => one.id === judged.reviewer.id))
     const reviewerSays = (await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: judged.reviewer.id, words: "still there?" })).body
     await pair.stop()

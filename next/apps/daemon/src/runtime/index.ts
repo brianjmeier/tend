@@ -255,12 +255,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return next
   }
 
-  const startHelper = async (supervisor: ToolId, beside: TendyId, role: RoleId, brief: string, once: string | null): Promise<Answer> => {
+  const startHelper = async (supervisor: ToolId, under: TendyId, role: RoleId, brief: string, once: string | null): Promise<Answer> => {
     const own = registry().tool(supervisor)
     if (own === null) return refused({ kind: "unknown", closest: [] }, `no tool is called ${supervisor}`)
     if (own.supervises?.helpers.includes(role) !== true) return refused("denied", notAHelperWords(own, role))
-    if (once === null) return start(TEND, beside, role, brief, supervisor)
-    return startOnce(["supervisor", beside, supervisor], TEND, beside, role, brief, "inside", once, supervisor)
+    if (once === null) return start(TEND, under, role, brief, supervisor)
+    return startOnce(["supervisor", under, supervisor], TEND, under, role, brief, "inside", once, supervisor)
   }
 
   const briefed = (role: RoleId, brief: string): Answer | null => {
@@ -321,7 +321,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const caller = tend.caller
       const refusing = briefed(role, brief)
       if (refusing !== null) return refusing
-      if (caller.kind === "supervisor") return startHelper(caller.tool, caller.garden, role, brief, once)
+      if (caller.kind === "supervisor") return startHelper(caller.tool, caller.owner, role, brief, once)
       if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, place, once, null)
       if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy, a supervisor or the person")
       const parent = place === "beside" ? caller.garden : caller.who.tendy

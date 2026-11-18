@@ -130,7 +130,7 @@ const ran = async (root: string): Promise<Seen> => {
     const reviewerSaid = agentWords(await until(() => rowsOf(second, reviewer.id), (rows) => agentWords(rows).length >= 2))
     const ownSaid = await turn(second, reviewer.id, "run `touch by-reviewer`")
     const ended = await second.rpc("tendies.end", { tendy: builder, why: "the shelf is kept" })
-    const left = (await until(() => linesOf(second), (listed) => !listed.some((one) => one.id === reviewer.id))).map((one) => one.id)
+    const left = (await until(() => linesOf(second), (listed) => !listed.some((one) => one.id === reviewer.id || one.id === builder))).map((one) => one.id)
     const seen: Seen = {
       took: 0,
       home,
@@ -171,8 +171,8 @@ describe("the tracer: a call the rules leave to judgment is settled by a reviewe
     await rm(root, { recursive: true, force: true })
   })
 
-  test("the Builder's command the rules leave open starts a reviewer under Home, wearing safety-reviewer, which is no peer of the Tendies it judges", () => {
-    expect(seen.reviewer).toMatchObject({ role: "safety-reviewer", parent: seen.home })
+  test("the Builder's command the rules leave open starts a reviewer under the Builder, wearing safety-reviewer, which is no peer of the Tendies it judges", () => {
+    expect(seen.reviewer).toMatchObject({ role: "safety-reviewer", parent: seen.builder })
     const peers = JSON.stringify(seen.peers.body)
     expect([peers.includes(seen.builder), peers.includes(seen.reviewer!.id)]).toEqual([true, false])
   })

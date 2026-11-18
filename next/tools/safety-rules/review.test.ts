@@ -91,10 +91,10 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const allow = (check: string, words: readonly Json[]): Json => ({ check, verdict: "allow", reason: "it serves the brief", words: [...words] })
 
 describe("a call left to judgment goes to a reviewer, one for each checked Tendy, as mail from Tend", () => {
-  test("the first check starts the reviewer beside the checked Tendy, helping the tool, with the standing brief, and mails it the check in Tend's hand", async () => {
-    const { g, planner } = bench()
+  test("the first check starts the reviewer under the checked Tendy, helping the tool, with the standing brief, and mails it the check in Tend's hand", async () => {
+    const { g, planner, id } = bench()
     const { reviewer, check } = await checking(g, planner, "cup")
-    expect(g.roster.roster().entries.find((one) => one.id === reviewer)).toMatchObject({ role: "aide", parent: g.home, helping: "safety-rules" })
+    expect(g.roster.roster().entries.find((one) => one.id === reviewer)).toMatchObject({ role: "aide", parent: id, helping: "safety-rules" })
     expect(g.record().starts.find((one) => one.tendy === reviewer)).toMatchObject({ by: { kind: "tend" }, brief: STANDING_BRIEF })
     expect(g.record().mails.at(-1)?.by).toEqual({ kind: "tend" })
     expect(check).toStartWith("check-")
@@ -164,13 +164,14 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     expect(g.record().ends.map((one) => one.tendy)).toEqual([seen[0]!])
   })
 
-  test("when the checked Tendy ends, its reviewer ends", async () => {
+  test("when the checked Tendy ends, its reviewer ends with it, once", async () => {
     const { g, planner, id } = bench()
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     await verdict(g, reviewer, allow(check, []))
     await polled(g, answer, 4)
     await g.leave(id)
-    expect(g.record().ends.map((one) => one.tendy)).toEqual([reviewer])
+    const left = g.roster.roster().entries.some((one) => one.id === reviewer)
+    expect([g.record().ends.map((one) => one.tendy), left]).toEqual([[reviewer], false])
   })
 })
 

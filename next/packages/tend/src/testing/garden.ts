@@ -275,7 +275,7 @@ export const garden = (planted: Planted): Garden => {
     return tendy
   }
 
-  const scopeOf = (caller: Caller): string => (caller.kind === "supervisor" ? `supervisor:${caller.garden}:${caller.tool}` : handKey(caller.who))
+  const scopeOf = (caller: Caller): string => (caller.kind === "supervisor" ? `supervisor:${caller.owner}:${caller.tool}` : handKey(caller.who))
 
   const supervising = (): Tool[] => [...tools.values()].filter((tool) => tool.supervises !== null)
 
@@ -287,6 +287,11 @@ export const garden = (planted: Planted): Garden => {
     }
     const starters = startersOf(tools.values(), role)
     return starters.length === 0 ? null : refused("denied", helperStartWords(role, starters))
+  }
+
+  const parentOf = (caller: Caller, place: Place): TendyId => {
+    if (caller.kind === "supervisor") return caller.owner
+    return place === "beside" ? caller.garden : (askerOf(caller.who) ?? caller.garden)
   }
 
   const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Answer => {
@@ -303,7 +308,7 @@ export const garden = (planted: Planted): Garden => {
     if (helper !== null) return helper
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
-    const parent = place === "beside" ? tend.caller.garden : (askerOf(by) ?? tend.caller.garden)
+    const parent = parentOf(tend.caller, place)
     const helping = tend.caller.kind === "supervisor" ? tend.caller.tool : null
     const tendy = plant(role, parent, helping)
     words.brief(tendy, brief)
@@ -772,10 +777,13 @@ export const garden = (planted: Planted): Garden => {
     leave: async (tendy) => {
       const left = getTendy(roster.roster(), tendy)
       if (left === null) return
+      const helpers = roster.roster().entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
+      helpers.forEach((helper) => endNow(helper.id, `${left.name}, which it stands under, ended`))
       roster.remove(tendy)
       forget(tendy)
       const caller = toolCaller(standsIn(left))
-      await Promise.all([...tools.values()].map((tool) => withTend(opening(caller, { kind: "caller" }, toolStore(tool.id), [], tool.id), (tend) => tool.ended(tend, tendy))))
+      const gone = [...helpers.map((helper) => helper.id), tendy]
+      await Promise.all(gone.flatMap((id) => [...tools.values()].map((tool) => withTend(opening(caller, { kind: "caller" }, toolStore(tool.id), [], tool.id), (tend) => tool.ended(tend, id)))))
     },
     swap: (declaration) => {
       if (declaration.kind === "tool") {

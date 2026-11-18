@@ -112,10 +112,10 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
   })
 
   test("a call the rules leave to judgment is settled by the reviewer's verdict: an allow lets it run, a refuse refuses it in the reviewer's reason", async () => {
-    const { g, tend } = planted()
+    const { g, tend, id } = planted()
     await ruled(g, tend, LEFT_OPEN)
     const first = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" }))
-    expect(g.roster.roster().entries.find((one) => one.id === first.reviewer)).toMatchObject({ role: "safety-reviewer", parent: g.home, helping: "safety-rules" })
+    expect(g.roster.roster().entries.find((one) => one.id === first.reviewer)).toMatchObject({ role: "safety-reviewer", parent: id, helping: "safety-rules" })
     expect((await g.tendOf(first.reviewer).call("safety-rules.verdict", { check: first.check, verdict: "allow", reason: "the brief asks for it", words: [] })).kind).toBe("done")
     expect((await answered(g, first.answer)).kind).toBe("done")
     const second = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build another shelf", place: "inside" }))

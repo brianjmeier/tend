@@ -1042,7 +1042,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry)) return entry
     if (by.kind !== "person") return refused("denied", `${entry.name} is given a new parent by the person alone`)
     if (entry.parent === null) return refused("denied", "Home's Tendy grows in no garden: Home is the root garden")
-    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands beside the Tendy it helps judge: it is not moved`)
+    if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps judge: it is not moved`)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
     const refusing = placeRefusal(entry, adopting.parent)
     if (refusing !== null) return refusing

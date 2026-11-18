@@ -565,7 +565,7 @@ export const supervisors = (make: MakeBench): void => {
       expect([await b.press("safety.kept", {}), calls]).toEqual([done("kept", 2), ["denied", "done", "denied", "done"]])
     })
 
-    test("a supervisor is never visible to the Tendy it judges: no mail from it, and the helper it starts stands beside that Tendy, once per Tendy, and is no peer", async () => {
+    test("a supervisor is never visible to the Tendy it judges: no mail from it, and the helper it starts stands under that Tendy, once per Tendy, and is no peer", async () => {
       const helped: TendyId[] = []
       const parents: (TendyId | null)[] = []
       const unheard: string[] = []
@@ -593,7 +593,7 @@ export const supervisors = (make: MakeBench): void => {
       await lead.call("count.peek", {})
       const home = await b.tendOf(b.home)
       expect([helped[0] === helped[1], helped[0] === helped[2]]).toEqual([true, false])
-      expect([parents[0], parents[2]]).toEqual([tendyOf(lead), b.home])
+      expect([parents[0], parents[2]]).toEqual([tendyOf(child), tendyOf(lead)])
       expect(unheard[0]).toBe(`safety supervises ${getTendy(child.roster(), tendyOf(child))?.name}, and a Tendy never hears from its supervisor`)
       expect(lead.roster().entries.map((entry) => entry.id)).not.toContain(helped[0])
       expect(peersOf(home.roster(), tendyOf(child)).map((peer) => peer.id)).not.toContain(helped[0])
@@ -929,7 +929,7 @@ export const places = (make: MakeBench): void => {
       expect(home.roster().entries).toHaveLength(before)
     })
 
-    test("a supervisor starts its helper beside the Tendy whose call it judges, in the garden that Tendy stands in, and beside is refused in words", async () => {
+    test("a supervisor starts its helper under the Tendy whose call it judges, and beside is refused in words", async () => {
       const answers: Answer[] = []
       const parents: (TendyId | null)[] = []
       const starts: SupervisorDeclaration<unknown> = {
@@ -948,7 +948,7 @@ export const places = (make: MakeBench): void => {
       const child = await b.tendOf(startedOf(await lead.start("planner", "Plan the week.", "inside")))
       expect((await child.call("starts.start", { role: "planner", brief: "Plan Monday.", place: "inside" })).kind).toBe("done")
       expect(whyOf(answers[0]!)).toEqual(["invalid", BESIDE_NEEDS_A_TENDY])
-      expect([answers[1]!.kind, parents[0]]).toEqual(["done", tendyOf(lead)])
+      expect([answers[1]!.kind, parents[0]]).toEqual(["done", tendyOf(child)])
     })
 
     test("a key started once in a place answers the same Tendy again; the key in the other place is refused as another role or brief is", async () => {

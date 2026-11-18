@@ -1164,11 +1164,12 @@ describe("a supervisor's helpers", () => {
     await b.stop()
   })
 
-  test("Tend's hand ends a helper and no other Tendy, and the Tendy whose garden a helper stands in does not end it", async () => {
+  test("Tend's hand ends a helper and no other Tendy, and neither the Tendy it stands under nor the garden above that ends it", async () => {
     const b = await bench(fakeWorld(FAKE_START), helped())
-    const helper = await helperUnder(b, b.roster.root()!)
     const builder = await builderUnder(b, b.roster.root()!)
-    const byItsGarden = kindOf(await b.roster.end(helper, { kind: "tendy", tendy: b.roster.root()! }, "done with it"))
+    const helper = await helperUnder(b, builder)
+    const byItsTendy = kindOf(await b.roster.end(helper, { kind: "tendy", tendy: builder }, "done with it"))
+    const byItsGarden = byItsTendy === kindOf(await b.roster.end(helper, { kind: "tendy", tendy: b.roster.root()! }, "done with it")) ? byItsTendy : "differs"
     expect([kindOf(await b.roster.end(builder, TEND, "done with it")), byItsGarden, kindOf(await b.roster.end(helper, TEND, "done with it"))]).toEqual(["denied", "denied", "done"])
     await b.stop()
   })
@@ -1184,6 +1185,21 @@ describe("a supervisor's helpers", () => {
     const child = await builderUnder(b, other)
     expect(kindOf(await b.roster.end(other, PERSON, "done with it"))).toBe("invalid")
     expect(b.roster.roster().entries.some((one) => one.id === child)).toBe(true)
+    await b.stop()
+  })
+
+  test("a Tendy given a new parent keeps its helper under it, and ending it ends that helper once, in Tend's hand", async () => {
+    const b = await bench(fakeWorld(FAKE_START), helped())
+    const home = b.roster.root()!
+    const lead = await builderUnder(b, home)
+    const other = await builderUnder(b, home)
+    const helper = await helperUnder(b, lead)
+    const moved = await b.roster.adopt({ tendy: lead, parent: other }, PERSON)
+    const parentOf = (tendy: TendyId): TendyId | null | undefined => b.roster.roster().entries.find((one) => one.id === tendy)?.parent
+    const placed = [parentOf(lead), parentOf(helper)]
+    expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({ kind: "done", done: { ended: lead } as never })
+    const again = kindOf(await b.roster.end(helper, TEND, "done with it"))
+    expect([moved.kind, placed, recordOf(b, helper).endedBy, again]).toEqual(["done", [other, lead], { kind: "tend" }, "gone"])
     await b.stop()
   })
 
@@ -1929,7 +1945,7 @@ describe("the person gives a Tendy a new parent", () => {
       ["denied", `${own} is given a new parent by the person alone`],
       ["denied", `${own} is given a new parent by the person alone`],
       ["denied", "Home's Tendy grows in no garden: Home is the root garden"],
-      ["denied", `${helperName} is a helper of safety-review and stands beside the Tendy it helps judge: it is not moved`],
+      ["denied", `${helperName} is a helper of safety-review and stands under the Tendy it helps judge: it is not moved`],
       ["gone", `${endedName} has ended`],
       ["unknown", "no Tendy t-nobody is on the roster"],
       ["invalid", `${own} cannot grow in itself: give ${own} Home or a Tendy outside its own garden`],
