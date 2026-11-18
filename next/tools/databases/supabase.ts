@@ -30,7 +30,9 @@ const AUTH: readonly string[] = ["kong", "gotrue", "postgrest", "mailpit"]
 
 const KEPT: { readonly [N in Needs]: readonly string[] } = { db: [], auth: AUTH, full: [...AUTH, "realtime"] }
 
-const PASSED = ["PATH", "HOME", "USER", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "XDG_CONFIG_HOME"]
+const TO_A_SEED = ["PATH", "HOME", "USER", "TMPDIR"]
+
+const PASSED = [...TO_A_SEED, "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "XDG_CONFIG_HOME"]
 
 const PORT_LINE = /^(\s*[a-z_]*port\s*=\s*)(\d+)(.*)$/
 
@@ -219,11 +221,13 @@ const saidBy = (output: Output): string => {
   return output.exit.kind === "not-started" ? `${output.exit.why} ${words}`.trim() : words
 }
 
-const envOf = (world: World): readonly (readonly [string, string])[] =>
-  PASSED.flatMap((name) => {
+const passedOf = (world: World, names: readonly string[]): readonly (readonly [string, string])[] =>
+  names.flatMap((name) => {
     const value = world.env.var(name)
     return value === null ? [] : [[name, value] as const]
   })
+
+const envOf = (world: World): readonly (readonly [string, string])[] => passedOf(world, PASSED)
 
 const commandOf = (driver: Driver, program: string, args: readonly string[]): Command => ({ program, args, cwd: "/", env: envOf(driver.world), stdin: new Uint8Array() })
 
@@ -459,7 +463,7 @@ const exitOf = (output: Output): string => {
 
 export const seed = async (driver: Driver, worktree: string, words: readonly string[], env: readonly (readonly [string, string])[]): Promise<Seeded> => {
   const said = `the seed (${words.join(" ")})`
-  const command: Command = { program: words[0]!, args: words.slice(1), cwd: worktree, env: [...envOf(driver.world), ...env], stdin: new Uint8Array() }
+  const command: Command = { program: words[0]!, args: words.slice(1), cwd: worktree, env: [...passedOf(driver.world, TO_A_SEED), ...env], stdin: new Uint8Array() }
   try {
     const output = await ranCommand(driver, command, SEED_LIMIT_MS, `${said} did not finish within ${SEED_LIMIT_MS / MINUTE} min, so it was stopped`)
     if (succeeded(output)) return { kind: "seeded" }

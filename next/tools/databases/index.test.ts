@@ -823,6 +823,14 @@ describe("the checkout's env file", () => {
     expect([stateOf(await tend.call("databases.held", {})), await read(g, envPathOf(tendy))]).toEqual(["none", ENV_BEFORE])
   })
 
+  test("a file that no longer holds the block is left as it is when the lease is removed, an empty one too", async () => {
+    const { g, tend, tendy } = await readyWith(NO_SEED, "db")
+    await g.world.files.writeAtomic(envPathOf(tendy), encoded(""))
+    await tend.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), (await g.world.files.kind(envPathOf(tendy))).kind]).toEqual(["none", "file"])
+  })
+
   test("a Tendy that ends takes the block out", async () => {
     const { g, tendy } = await readyWith(NO_SEED, "db")
     await g.leave(tendy)
@@ -892,7 +900,12 @@ describe("the seed", () => {
   })
 
   test("runs once after a build from nothing, after the block is written: its words, in the worktree, with the driver's environment and the block's lines", async () => {
-    const { g, tend, tendy } = await readyWith(RECIPE, "auth")
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    g.world.env.set("DOCKER_HOST", "unix:///docker.sock")
+    g.world.env.set("DOCKER_CONFIG", "/home/someone/.docker")
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
     expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED])
     expect(seeds(g)).toEqual([
       {

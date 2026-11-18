@@ -90,8 +90,9 @@ const blockCleared = async (tend: Tend, path: string | null): Promise<string | n
     if ((await tend.world.files.kind(path)).kind !== "file") return null
     const before = decoder.decode(await tend.world.files.read(path))
     const after = withoutBlock(before)
+    if (after === before) return null
     if (after === "") await tend.world.files.remove(path)
-    if (after !== "" && after !== before) await tend.world.files.writeAtomic(path, encoder.encode(after))
+    if (after !== "") await tend.world.files.writeAtomic(path, encoder.encode(after))
     return null
   } catch (error) {
     return `${path} could not be written to take the tool's lines out: ${wordsOf(error)}`
