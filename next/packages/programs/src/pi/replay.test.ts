@@ -23,7 +23,7 @@ const recordings = async (): Promise<readonly Recording[]> => {
   }))
 }
 
-const program = pi(fakeWorld(FAKE_START).world, { executable: "/opt/pi/bin/pi", homes: "/homes", passes: [] })
+const program = pi(fakeWorld(FAKE_START).world, { name: PI, executable: "/opt/pi/bin/pi", homes: "/homes", passes: [] })
 
 describe("Pi's recorded runs", () => {
   test("every recorded scenario of Pi 1.4.0 replays into its expected events, each message read on its own", async () => {

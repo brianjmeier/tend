@@ -1,3 +1,4 @@
+import { tendTool } from "../server"
 import { itemRef, resumeToken, type Interrupt, type ItemOutcome, type ProgramEvent } from "../index"
 
 type Fields = { readonly [key: string]: unknown }
@@ -20,10 +21,6 @@ const parsed = (line: string): Fields | null => {
     return null
   }
 }
-
-const TENDS = /^mcp__tend_[0-9a-f]{16}__(.+)$/
-
-export const tendTool = (name: string): string | null => TENDS.exec(name)?.[1] ?? null
 
 const AGENTS: readonly string[] = ["Task", "Agent"]
 

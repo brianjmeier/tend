@@ -1,10 +1,13 @@
 import type { Hand, ProgramName, Refusal, TendyId } from "../../protocol/src/index"
-import { FileError, succeeded, type Command, type World } from "../../world/src/index"
+import { FileError, succeeded, type Command, type MachineId, type World } from "../../world/src/index"
+import { ADAPTERS, type Adapters } from "./adapters"
+import type { ProgramEntry } from "./entries"
 import {
   gated,
   itemRef,
   renderGuidance,
   resumeToken,
+  type AdapterKind,
   type Capabilities,
   type Delivered,
   type Delivery,
@@ -240,7 +243,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
   }
 }
 
-export const fakeProgram = (name: ProgramName, can: Capabilities, world: World): FakeProgram => {
+export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilities, world: World): FakeProgram => {
   const launches: LaunchPlan[] = []
   const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], deliveries: [], traffic: [], reporters: [] }
 
@@ -260,6 +263,7 @@ export const fakeProgram = (name: ProgramName, can: Capabilities, world: World):
 
   return {
     name,
+    kind,
     can: () => can,
     launch: async (plan, signal): Promise<Launch> => {
       const refused = checked(name, can, plan) ?? (await written(plan))
@@ -289,6 +293,16 @@ export const fakeProgram = (name: ProgramName, can: Capabilities, world: World):
     traffic: () => [...shared.traffic],
   }
 }
+
+export const fakeEntry = (program: Pick<Program, "name" | "kind">, machine: MachineId): ProgramEntry =>
+  program.kind === "pi"
+    ? { kind: "pi", name: program.name, machine, executable: `/programs/${program.name}`, on: true, passes: [] }
+    : { kind: "claude-code", name: program.name, machine, executable: `/programs/${program.name}`, on: true }
+
+export const fakeAdapters = (made: (entry: ProgramEntry) => Program): Adapters => ({
+  "claude-code": { make: (_made, entry) => made(entry), door: ADAPTERS["claude-code"].door },
+  pi: { make: (_made, entry) => made(entry), door: ADAPTERS.pi.door },
+})
 
 type Held = { readonly route: Route; readonly landed: () => void }
 

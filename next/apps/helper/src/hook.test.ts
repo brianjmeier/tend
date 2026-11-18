@@ -3,13 +3,14 @@ import { resolve } from "node:path"
 
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Arrived, Served } from "../../../packages/world/src/index"
-import { DOORS, hook, HOOK_PATIENCE_MS } from "./hook"
+import { ADAPTERS } from "../../../packages/programs/src/adapters"
+import { hook, HOOK_PATIENCE_MS } from "./hook"
 import { installUnder } from "../../../packages/world/src/install"
 
 const SOCKET = installUnder("/under").socket
 const TOKEN = "fedcba9876543210fedcba9876543210"
 const MAIN = resolve(import.meta.dir, "main.ts")
-const DOOR = DOORS["claude-code"]!
+const DOOR = ADAPTERS["claude-code"].door
 
 type Heard = { readonly path: string; readonly authorization: string | null; readonly body: unknown }
 
@@ -141,7 +142,7 @@ describe("whatever keeps the gate from answering blocks the call", () => {
   })
 })
 
-const PI = DOORS.pi!
+const PI = ADAPTERS.pi.door
 
 const piSaid = (tool: string, input: object): string => JSON.stringify({ tool, input, cwd: "/work/tendy" })
 
@@ -200,13 +201,13 @@ describe("the hook job as a process", () => {
   }
 
   test("exits 2, blocking the call, when no daemon listens, for Claude Code and for Pi, and names no program it does not speak for", async () => {
-    const nowhere = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--program", "claude-code"], { TEND_TENDY_TOKEN: TOKEN }, said("Bash", { command: "ls" }))
+    const nowhere = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "claude-code"], { TEND_TENDY_TOKEN: TOKEN }, said("Bash", { command: "ls" }))
     expect([nowhere.code, nowhere.stdout]).toEqual([2, ""])
     expect(nowhere.stderr).toContain("could not be reached")
-    const pi = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--program", "pi"], { TEND_TENDY_TOKEN: TOKEN }, piSaid("bash", { command: "ls" }))
+    const pi = await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "pi"], { TEND_TENDY_TOKEN: TOKEN }, piSaid("bash", { command: "ls" }))
     expect(pi.code).toBe(2)
     expect(JSON.parse(pi.stdout).reason).toContain("could not be reached")
-    expect((await run(["hook", "--socket", installUnder("/nonexistent").socket, "--program", "codex"], { TEND_TENDY_TOKEN: TOKEN }, "")).code).toBe(2)
+    expect((await run(["hook", "--socket", installUnder("/nonexistent").socket, "--kind", "codex"], { TEND_TENDY_TOKEN: TOKEN }, "")).code).toBe(2)
     expect((await run(["hook", "--socket", installUnder("/nonexistent").socket], { TEND_TENDY_TOKEN: TOKEN }, "")).code).toBe(2)
   })
 })

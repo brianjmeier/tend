@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
 import { ProgramName, TendyId, type Hand } from "../../../../packages/protocol/src/index"
-import { claudeCode } from "../../../../packages/programs/src/claude-code/index"
+import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
-import type { Files } from "../../../../packages/world/src/index"
+import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
 import { rowLine } from "./transcript"
@@ -17,7 +17,7 @@ const TEND: Hand = { kind: "tend" }
 const PEER: Hand = { kind: "tendy", tendy: TendyId.spelled("t-peer") }
 const STEERS: Capabilities = { ...NONE, steer: true }
 const QUEUES: Capabilities = { ...NONE, queue: true }
-const CLAUDE_CODE = claudeCode(fakeWorld(FAKE_START).world, { executable: "/bin/claude" }).can()
+const CLAUDE_CODE = ADAPTERS["claude-code"].make({ world: fakeWorld(FAKE_START).world, homes: "/homes" }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: "/bin/claude", on: true }).can()
 
 const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
 
@@ -90,7 +90,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   w.processes.script(HELPER, ends(0))
   return {
     w,
-    program: fakeProgram(ProgramName.spelled("fake"), can, w.world),
+    program: fakeProgram("claude-code", ProgramName.spelled("fake"), can, w.world),
     kept,
     told,
     touches: () => touches,
@@ -250,7 +250,7 @@ describe("a stalled turn", () => {
     expect(await first.conversation.deliver(mail("waiting one"))).toEqual({ kind: "queued" })
     expect(await first.conversation.rest(TEND)).toEqual([mail("waiting one")])
 
-    const steering = fakeProgram(ProgramName.spelled("fake"), STEERS, b.w.world)
+    const steering = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
     const { conversation } = await b.open(steering)
     steering.play([{ kind: "call", tool: "shelf_peek" }])
     expect(await conversation.deliver(person("waiting two"))).toEqual({ kind: "queued" })
@@ -362,7 +362,7 @@ describe("rest and restart", () => {
     expect(b.kept.of(BUILDER)).toBeNull()
 
     const restarted = b.again()
-    const program = fakeProgram(ProgramName.spelled("fake"), NONE, b.w.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
     const next = restarted.open(BUILDER, running, NONE)
     expect(await next.deliver(wake("wake up"))).toEqual({ kind: "held", why: "stopped" })
@@ -519,7 +519,7 @@ describe("turn events", () => {
     const heard = (async () => {
       for await (const { event } of kept.events.subscribe(watching.signal)) told.push(event.kind)
     })()
-    const program = fakeProgram(ProgramName.spelled("fake"), NONE, w.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, w.world)
     const run = await launched(program)
     const conversation = kept.open(BUILDER, run.running, program.can())
     program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
@@ -666,7 +666,7 @@ describe("a conversation retired for a new program", () => {
     const during = b.kept.of(BUILDER) === conversation
     b.freeCalls()
     const held = await retiring
-    const program = fakeProgram(ProgramName.spelled("fake"), NONE, b.w.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
     const next = b.kept.open(BUILDER, running, NONE)
     await settle()

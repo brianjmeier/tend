@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { appendFileSync } from "node:fs"
 
-import { lines } from "../../packages/programs/src/claude-code/lines"
+import { lines } from "../../packages/programs/src/lines"
 
 type Flags = {
   readonly mcpConfig: string

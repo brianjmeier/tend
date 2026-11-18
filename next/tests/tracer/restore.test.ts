@@ -3,9 +3,9 @@ import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { lines } from "../../packages/programs/src/claude-code/lines"
+import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type ArchivedLine, type TendyLine } from "../../packages/protocol/src/index"
-import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
@@ -59,7 +59,7 @@ type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; r
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) {
     daemon.kill("SIGKILL")
@@ -67,6 +67,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   }
   const send = sender(socket)
   const app = await readFile(`${under}/credentials/app`, "utf8")
+  await programmed(socket, app, standingIn(program, ["local"]))
   return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input) }
 }
 

@@ -1,13 +1,15 @@
 import { LANES } from "../../../packages/pipe/src/index"
-import { lines } from "../../../packages/programs/src/claude-code/lines"
+import { lines } from "../../../packages/programs/src/lines"
+import { ADAPTERS, doorOf } from "../../../packages/programs/src/adapters"
+import { KINDS } from "../../../packages/programs/src/entries"
 import { realWorld } from "../../../packages/world/src/real"
-import { DOORS, hook } from "./hook"
+import { hook } from "./hook"
 import { handOver } from "./lane"
 import { relay } from "./relay"
 import { startApart } from "./start"
 
 const TOKEN = "TEND_TENDY_TOKEN"
-const USAGE = `usage: main.ts mcp --socket <path> | main.ts hook --socket <path> --program <name> | main.ts lane --socket <path> <${LANES.join("|")}> | main.ts start --log <path> -- <daemon command…>`
+const USAGE = `usage: main.ts mcp --socket <path> | main.ts hook --socket <path> --kind <kind> | main.ts lane --socket <path> <${LANES.join("|")}> | main.ts start --log <path> -- <daemon command…>`
 
 const refuse = (why: string): never => {
   process.stderr.write(`tend helper: ${why}\n`)
@@ -29,9 +31,9 @@ if (job === "mcp") {
   const token = world.env.var(TOKEN) ?? refuse(`${TOKEN} is not set`)
   await relay({ http: world.http, socket: socket ?? "", token, lines: lines(Bun.stdin.stream()), write: (line) => written(process.stdout, `${line}\n`) })
 } else if (job === "hook") {
-  const [socketFlag, socket, programFlag, program] = rest
-  if (socketFlag !== "--socket" || socket === undefined || programFlag !== "--program" || program === undefined || rest.length !== 4) refuse(USAGE)
-  const door = DOORS[program ?? ""] ?? refuse(`the hook speaks for ${Object.keys(DOORS).join(", ")}, not ${program}`)
+  const [socketFlag, socket, kindFlag, kind] = rest
+  if (socketFlag !== "--socket" || socket === undefined || kindFlag !== "--kind" || kind === undefined || rest.length !== 4) refuse(USAGE)
+  const door = doorOf(ADAPTERS, kind ?? "") ?? refuse(`the hook speaks for ${KINDS.join(", ")}, not ${kind}`)
   const said = await hook({ http: world.http, clock: world.clock, socket: socket ?? "", token: world.env.var(TOKEN), door, stdin: await Bun.stdin.text() })
   await written(process.stdout, said.stdout)
   await written(process.stderr, said.stderr)

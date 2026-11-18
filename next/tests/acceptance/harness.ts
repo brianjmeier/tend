@@ -142,7 +142,7 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
     const world = onClock(clock)
     await written(world.files, texts)
     const install = installUnder(`/machines/${id}`)
-    const program = counted(fakeProgram(PROGRAM, CAN, world.world))
+    const program = counted(fakeProgram("claude-code", PROGRAM, CAN, world.world))
     const reaches = at === 0 ? ids.slice(1) : []
     const repo = fakeRepo()
     const daemon = await harness.compose(world.world, install, { machine: id, program: program.program, pipe, repo, reaches, clock }, CODE)

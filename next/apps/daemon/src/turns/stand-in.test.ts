@@ -3,12 +3,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { TendyId } from "../../../../packages/protocol/src/index"
-import { CLAUDE_CODE, claudeCode } from "../../../../packages/programs/src/claude-code/index"
+import { ProgramName, TendyId } from "../../../../packages/protocol/src/index"
+import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
+import { localMachine } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { conversations, type TurnRow } from "./index"
 
+const CLAUDE_CODE = ProgramName.spelled("claude-code")
 const STAND_IN = resolve(import.meta.dir, "../../../../tests/tracer/stand-in.ts")
 const BUILDER = TendyId.spelled("t-builder")
 
@@ -54,7 +56,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       resume: null,
     }
     await world.files.createDirAll(plan.cwd)
-    const program = claudeCode(world, { executable: STAND_IN })
+    const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes` }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })
     const launch = await program.launch(plan, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
     const kept = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {}, async () => "no move in this test")

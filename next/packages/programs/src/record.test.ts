@@ -22,7 +22,7 @@ const plan = (): LaunchPlan => ({
 })
 
 const run = async (w: FakeWorld, words: string): Promise<{ readonly program: ReturnType<typeof fakeProgram>; readonly events: ProgramEvent[] }> => {
-  const program = fakeProgram(NAME, NONE, w.world)
+  const program = fakeProgram("claude-code", NAME, NONE, w.world)
   program.play([{ kind: "say", text: "Nine o'clock." }])
   const launch = await program.launch(plan(), new AbortController().signal)
   if (launch.kind !== "running") throw new Error("refused")

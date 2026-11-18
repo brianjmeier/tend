@@ -1,7 +1,7 @@
 import { afterAll } from "bun:test"
 
 import { CORE_SOURCES, GARDENER, ProgramName, RoleId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
-import { fakeProgram } from "../../../../../packages/programs/src/fake"
+import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { worktreeActs } from "../../worktrees/acts"
@@ -23,7 +23,7 @@ import { comments } from "../../comments/index"
 import { draws } from "../../draws/index"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
-import { ANYTHING, LadderName, models, type Ladder } from "../../models/index"
+import { ANYTHING, LadderName, models, REST, type Ladder } from "../../models/index"
 import type { Registry } from "../../registry/index"
 import { runs } from "../../runs/index"
 import { createDaemonRuntime } from "../../scope/daemon-runtime"
@@ -38,7 +38,7 @@ import { installUnder } from "../../../../../packages/world/src/install"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], worksIn: { kind: "folder" } })
 
-const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [], returnOnReset: true, onRefusal: null, serves: [] }
+const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }], returnOnReset: true, onRefusal: null, serves: [REST] }
 
 const UNDER = "/bench"
 
@@ -167,10 +167,10 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const scopes = createDaemonRuntime()
   const life = new AbortController()
   const changes = pulse()
-  const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
+  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
   const talks = conversations(world, `${UNDER}/conversations`, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench")
-  const ran = runs({ world, program, scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => talks.open(tendy, running, able) })
-  const choices = models({ world, writer, ladders: () => [SOLO], fenceOf: () => ANYTHING, credentials: () => [] })
+  const ran = runs({ world, adapters: fakeAdapters(() => program), machine, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => talks.open(tendy, running, able) })
+  const choices = models({ world, writer, ladders: () => [SOLO], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => [] })
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
@@ -180,7 +180,6 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     hostsRoot: true,
     writer,
     registry: () => registry,
-    program: program.name,
     models: choices,
     runs: ran,
     conversations: talks,

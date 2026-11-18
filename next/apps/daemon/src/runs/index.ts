@@ -1,7 +1,9 @@
 import type { Hand, Skill, TendyId } from "../../../../packages/protocol/src/index"
+import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
+import { chosenEntry, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gated, sameRoute, tendGuidance, type Capabilities, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
-import type { World } from "../../../../packages/world/src/index"
+import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
 
@@ -9,7 +11,9 @@ export type Helper = { readonly command: string; readonly args: readonly string[
 
 export type RunsOptions = {
   readonly world: World
-  readonly program: Program
+  readonly adapters: Adapters
+  readonly machine: MachineId
+  readonly entries: (tendy: TendyId) => readonly ProgramEntry[]
   readonly scope: DaemonScope
   readonly report: Report
   readonly under: string
@@ -50,7 +54,7 @@ const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toStrin
 const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] : [`Your brief: ${brief}`])
 
 export const runs = (options: RunsOptions): Runs => {
-  const { world, program, scope, report, under, socket, helper, opened } = options
+  const { world, adapters, machine, entries, scope, report, under, socket, helper, opened } = options
   const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
   const starting = new Set<TendyId>()
@@ -68,12 +72,17 @@ export const runs = (options: RunsOptions): Runs => {
     return hex(bytes)
   }
 
-  const helpers = (token: string): { readonly mcp: McpServer; readonly hook: Hook | null } => {
+  const helpers = (token: string, program: Program): { readonly mcp: McpServer; readonly hook: Hook | null } => {
     const env = { [TOKEN_VARIABLE]: token }
     return {
       mcp: { command: helper.command, args: [...helper.args, "mcp", "--socket", socket], env },
-      hook: gated(program.can()) ? { command: helper.command, args: [...helper.args, "hook", "--socket", socket, "--program", program.name], env } : null,
+      hook: gated(program.can()) ? { command: helper.command, args: [...helper.args, "hook", "--socket", socket, "--kind", program.kind], env } : null,
     }
+  }
+
+  const programFor = (tendy: TendyId, route: Route): Program | string => {
+    const chosen = chosenEntry(entries(tendy), machine, route.program)
+    return chosen.kind === "chosen" ? programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry) : chosen.why
   }
 
   const folderOf = async (run: RunId): Promise<string> => {
@@ -82,7 +91,7 @@ export const runs = (options: RunsOptions): Runs => {
     return folder
   }
 
-  const planFor = async (run: RunId, launching: Launching, token: string): Promise<LaunchPlan> => {
+  const planFor = async (run: RunId, launching: Launching, token: string, program: Program): Promise<LaunchPlan> => {
     const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
     if (launching.worktree === null) await world.files.createDirAll(cwd)
     const guidance = tendGuidance()
@@ -92,7 +101,7 @@ export const runs = (options: RunsOptions): Runs => {
       guidance: { items: [...guidance.items, ...briefed(launching.brief)] },
       skills: launching.skills,
       route: launching.route,
-      ...helpers(token),
+      ...helpers(token, program),
       resume: launching.resume === null ? null : { kind: "continue", token: launching.resume },
     }
   }
@@ -102,8 +111,6 @@ export const runs = (options: RunsOptions): Runs => {
     enders.delete(run)
     update(run, (record) => (record.ended === null ? { ...record, ended: { at: at(), why } } : record))
   }
-
-  const refusedRoute = (to: Route): string | null => (to.program === program.name ? null : `this daemon runs only ${program.name}, not ${to.program}`)
 
   const held = async (tendy: TendyId, work: () => Promise<Launched>): Promise<Launched> => {
     if (!scope.accepting) return { kind: "refused", why: "the daemon is stopping" }
@@ -120,12 +127,12 @@ export const runs = (options: RunsOptions): Runs => {
   const launch = async (launching: Launching): Promise<Launched> => {
     const { tendy } = launching
     if (liveRun(records, tendy) !== null || starting.has(tendy)) return { kind: "refused", why: `${tendy} has a live run already` }
-    const wrong = refusedRoute(launching.route)
-    if (wrong !== null) return { kind: "refused", why: wrong }
+    const program = programFor(tendy, launching.route)
+    if (typeof program === "string") return { kind: "refused", why: program }
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      return started(id, tendy, await planFor(id, launching, token), token, launching.home, sameRoute(launching.route, launching.home) ? null : launching.home)
+      return started(id, tendy, program, await planFor(id, launching, token, program), token, launching.home, sameRoute(launching.route, launching.home) ? null : launching.home)
     })
   }
 
@@ -134,14 +141,16 @@ export const runs = (options: RunsOptions): Runs => {
     if (was === null) return { kind: "refused", why: `${tendy} has no live run to move` }
     if (starting.has(tendy)) return { kind: "refused", why: `${tendy} is being launched already` }
     if (was.token === null) return { kind: "refused", why: `${tendy}'s program has not named its conversation yet, so it cannot be carried over` }
-    const wrong = refusedRoute(to)
-    if (wrong !== null) return { kind: "refused", why: wrong }
+    const holding = was.plan.route.program
+    if (to.program !== holding) return { kind: "refused", why: `${tendy}'s conversation is held by the program ${holding}, and Tend does not carry a conversation to another program yet, so it stays on ${holding}` }
+    const program = programFor(tendy, to)
+    if (typeof program === "string") return { kind: "refused", why: program }
     const resume = was.token
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      const plan: LaunchPlan = { ...was.plan, folder: await folderOf(id), route: to, ...helpers(token), resume: { kind: "continue", token: resume } }
-      const launched = await started(id, tendy, plan, token, was.home, sameRoute(to, was.home) ? null : was.plan.route)
+      const plan: LaunchPlan = { ...was.plan, folder: await folderOf(id), route: to, ...helpers(token, program), resume: { kind: "continue", token: resume } }
+      const launched = await started(id, tendy, program, plan, token, was.home, sameRoute(to, was.home) ? null : was.plan.route)
       if (launched.kind === "launched") {
         update(was.id, (record) => ({ ...record, ended: { at: at(), why: { kind: "replaced", by: id } } }))
         enders.get(was.id)?.({ kind: "replaced", by: id })
@@ -150,7 +159,7 @@ export const runs = (options: RunsOptions): Runs => {
     })
   }
 
-  const started = async (id: RunId, tendy: TendyId, plan: LaunchPlan, token: string, home: Route, leftFrom: Route | null): Promise<Launched> => {
+  const started = async (id: RunId, tendy: TendyId, program: Program, plan: LaunchPlan, token: string, home: Route, leftFrom: Route | null): Promise<Launched> => {
     const outcome = Promise.withResolvers<Launched>()
     ownTask(scope, `the run ${id} of ${tendy}`, report, async (signal) => {
       const replaced = new AbortController()

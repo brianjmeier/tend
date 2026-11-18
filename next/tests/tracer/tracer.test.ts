@@ -3,10 +3,10 @@ import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os"
 
 import { answerOf, isRefused, lineOf, type Refused } from "../../packages/client/src/index"
-import { lines } from "../../packages/programs/src/claude-code/lines"
+import { lines } from "../../packages/programs/src/lines"
 import { RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
-import { CODE, MAIN, ORIGIN, PROGRAM, sender, type Sent } from "./daemon"
+import { CODE, MAIN, ORIGIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const SAID = "put jam on the shelf"
@@ -56,7 +56,7 @@ const traced = async (root: string): Promise<Seen> => {
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const told = lines(daemon.stdout)
     const first = await told.next()
@@ -64,6 +64,7 @@ const traced = async (root: string): Promise<Seen> => {
 
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
+    await programmed(socket, app, standingIn(program, ["local"]))
     const call = async <N extends ProcedureName>(name: N, input: InputOf<N>): Promise<AnswerOf<N> | Refused> => {
       const sent = await send("POST", `/v1/rpc/${name}`, app, input)
       return answerOf(name, sent.status, sent.body) as AnswerOf<N> | Refused

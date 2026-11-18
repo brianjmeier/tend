@@ -1,7 +1,7 @@
 import type { Piped } from "../../../world/src/index"
 import type { Delivered, Interrupt, Launched, ProgramEvent, Running } from "../index"
 import { interruptFrame, promptFrame } from "./frames"
-import { lineBytes, lines } from "./lines"
+import { lineBytes, lines } from "../lines"
 import { stopAnswer, translate } from "./translate"
 
 const STOP_PREFIX = "tend-stop-"

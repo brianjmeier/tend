@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { SkillName, type Skill } from "../../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../../world/src/fake"
 import { realWorld } from "../../../world/src/real"
-import { lineBytes, lines } from "../claude-code/lines"
+import { lineBytes, lines } from "../lines"
 import { programContract } from "../contract"
 import { CredentialName, Effort, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { PI, pi } from "./index"
@@ -16,7 +16,7 @@ const SECRET = "0123456789abcdef0123456789abcdef"
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 const PROCESSING = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."
 
-const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--program", "pi"], env: { TEND_HOOK_ONLY: "hook's own" } }
+const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--kind", "pi"], env: { TEND_HOOK_ONLY: "hook's own" } }
 
 const route = (effort: string): Route => ({ program: PI, credential: { kind: "own" }, model: null, effort: Effort.spelled(effort) })
 
@@ -54,7 +54,7 @@ const fake = (): FakeWorld => {
 }
 
 const launchedOn = async (w: FakeWorld, launching: LaunchPlan): Promise<Bench> => {
-  const launch = await pi(w.world, { executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(launching, new AbortController().signal)
+  const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(launching, new AbortController().signal)
   if (launch.kind !== "running") throw new Error(`refused: ${JSON.stringify(launch)}`)
   const program = await w.processes.piped()
   const ran = w.processes.ran().at(-1)
@@ -144,7 +144,7 @@ describe("Pi launched through the world", () => {
   })
 
   test("is missing when the program is not there", async () => {
-    const launch = await pi(fakeWorld(FAKE_START).world, { executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan({}), new AbortController().signal)
+    const launch = await pi(fakeWorld(FAKE_START).world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan({}), new AbortController().signal)
     expect(launch.kind).toBe("missing")
   })
 })
@@ -188,7 +188,7 @@ describe("what a launch writes", () => {
     ]
     for (const change of refused) {
       const w = fake()
-      const launch = await pi(w.world, { executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan(change), new AbortController().signal)
+      const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan(change), new AbortController().signal)
       expect([change, launch.kind]).toEqual([change, "invalid"])
       expect(w.processes.ran()).toEqual([])
       expect(await w.files.list("/").catch(() => [])).toEqual([])
@@ -326,7 +326,7 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
 const world = realWorld()
 
 programContract("Pi on the stand-in", () => ({
-  program: pi(world, { executable: STAND_IN, homes: "/nonexistent/tend-homes", passes: ["PATH", "HOME"] }),
+  program: pi(world, { name: PI, executable: STAND_IN, homes: "/nonexistent/tend-homes", passes: ["PATH", "HOME"] }),
   routes: [route("low"), route("high")],
   world,
   base: (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, ""),

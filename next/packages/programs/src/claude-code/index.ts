@@ -2,7 +2,8 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { ownCall } from "./hook"
-import { launchArgs, launchEnv, pluginFiles, refusal, serverName, toolsAt, versionRefusal } from "./launch"
+import { serverName } from "../server"
+import { launchArgs, launchEnv, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
 import { runningOver } from "./running"
 import { translate } from "./translate"
 
@@ -10,7 +11,7 @@ export const CLAUDE_CODE = ProgramName.spelled("claude-code")
 
 const CAN: Capabilities = { ...NONE, fork: true, blockingHook: true }
 
-export type ClaudeCodeOptions = { readonly executable: string }
+export type ClaudeCodeOptions = { readonly name: ProgramName; readonly executable: string }
 
 const printedVersion = async (world: World, options: ClaudeCodeOptions, plan: LaunchPlan, signal: AbortSignal): Promise<LaunchRefusal | null> => {
   const env = launchEnv(plan, (name) => world.env.var(name))
@@ -31,7 +32,8 @@ const skillsWritten = async (world: World, plan: LaunchPlan): Promise<LaunchRefu
 }
 
 export const claudeCode = (world: World, options: ClaudeCodeOptions): Program => ({
-  name: CLAUDE_CODE,
+  name: options.name,
+  kind: "claude-code",
   can: () => CAN,
   launch: async (plan, signal): Promise<Launch> => {
     const refused = refusal(CAN, plan) ?? (await printedVersion(world, options, plan, signal)) ?? (await skillsWritten(world, plan))

@@ -1,8 +1,8 @@
 import { resolve } from "node:path"
 
 import { LISTENING } from "../../helper/src/start"
-import { claudeCode } from "../../../packages/programs/src/claude-code/index"
-import { lines } from "../../../packages/programs/src/claude-code/lines"
+import { ADAPTERS } from "../../../packages/programs/src/adapters"
+import { lines } from "../../../packages/programs/src/lines"
 import { BuildId, BUILD_GRAMMAR } from "../../../packages/protocol/src/index"
 import { gitRepo } from "../../../packages/repo/src/real"
 import { parseMachineId, type MachineId } from "../../../packages/world/src/index"
@@ -28,13 +28,13 @@ if (process.argv[2] === ISOLATE_FLAG) {
   process.exit(0)
 }
 
-const VALUED = ["--under", "--code", "--program", "--build", MACHINE_FLAG, FAR_FLAG]
+const VALUED = ["--under", "--code", "--build", MACHINE_FLAG, FAR_FLAG]
 
-const USAGE = `usage: bun next/apps/daemon/src/main.ts --under <folder> --code <folder> --program <path> --build <name> [${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG}]`
+const USAGE = `usage: bun next/apps/daemon/src/main.ts --under <folder> --code <folder> --build <name> [${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG}]`
 
 type Here = { readonly kind: "home"; readonly far: string | null } | { readonly kind: "linked"; readonly machine: MachineId }
 
-type Flags = { readonly under: string; readonly code: string; readonly program: string; readonly build: BuildId; readonly here: Here }
+type Flags = { readonly under: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
 const flagsOf = (args: readonly string[]): Flags | string => {
   const read = new Map<string, string>()
@@ -47,14 +47,14 @@ const flagsOf = (args: readonly string[]): Flags | string => {
     else return `unknown flag ${flag}; ${USAGE}`
     at += flag === CREDENTIAL_FLAG ? 1 : 2
   }
-  const missing = ["--under", "--code", "--program", "--build"].filter((flag) => (read.get(flag) ?? "") === "")
+  const missing = ["--under", "--code", "--build"].filter((flag) => (read.get(flag) ?? "") === "")
   if (missing.length > 0) return `${USAGE} (missing ${missing.join(", ")})`
   const named = read.get(MACHINE_FLAG) ?? null
   if ((named === null) !== !handed) return `${MACHINE_FLAG} and ${CREDENTIAL_FLAG} are given together or not at all; ${USAGE}`
   if (named !== null && read.has(FAR_FLAG)) return `${FAR_FLAG} is told to Home alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
   const build = BuildId.parse(read.get("--build")!)
   if (build.kind === "refused") return `--build ${build.refusal.text} is not a build's name: ${BUILD_GRAMMAR}`
-  const flags = { under: read.get("--under")!, code: read.get("--code")!, program: read.get("--program")!, build: build.id }
+  const flags = { under: read.get("--under")!, code: read.get("--code")!, build: build.id }
   if (named === null) return { ...flags, here: { kind: "home", far: read.get(FAR_FLAG) ?? null } }
   const machine = parseMachineId(named)
   if (typeof machine !== "string") return `${MACHINE_FLAG} ${named} is not a machine's name: letters, digits, dots and dashes, at most 64`
@@ -154,7 +154,7 @@ const composed = await runtime.boot(() =>
   compose({
     world,
     runtime,
-    program: claudeCode(world, { executable: resolve(flags.program) }),
+    adapters: ADAPTERS,
     helper: { command: process.execPath, args: [resolve(import.meta.dir, "../../helper/src/main.ts")] },
     isolate: { program: process.execPath, args: [import.meta.path, ISOLATE_FLAG] },
     build: realBuild(`${resolve(flags.under)}/builds`, { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }),

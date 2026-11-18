@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { lines } from "../claude-code/lines"
+import { lines } from "../lines"
 
 type Fields = { readonly [key: string]: unknown }
 

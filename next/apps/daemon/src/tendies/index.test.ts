@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { AskId, GARDENER, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
-import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
+import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, type Capabilities, type Program, type ProgramEvent, type ResumeToken } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseBranch, parseRefName, type Branch, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
-import { ANYTHING, LadderName, models, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
+import { ANYTHING, LadderName, models, NO_PROGRAM_CHOSEN, REST, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
 import { runs, type Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
@@ -97,7 +97,7 @@ type Setup = {
   readonly hostsRoot: boolean
 }
 
-const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [], returnOnReset: true, onRefusal: null, serves: [] }
+const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], returnOnReset: true, onRefusal: null, serves: [REST] }
 
 const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, hostsRoot: true }
 
@@ -139,7 +139,7 @@ const unnamed = (program: FakeProgram): FakeProgram => ({
 })
 
 const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened: OpenedTendies; readonly bench: Omit<Bench, "roster"> }> => {
-  const played = fakeProgram(setup.name, setup.can, fake.world)
+  const played = fakeProgram("claude-code", setup.name, setup.can, fake.world)
   const named = setup.names ? played : unnamed(played)
   const program: Program = setup.launches ? named : refusing(named)
   const runtime = createDaemonRuntime()
@@ -151,8 +151,8 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const kept = conversations(fake.world, "/under/conversations", (tool) => tool, life.signal, touched, async () => "no move in this test")
-  const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) } })
-  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [fakeEntry(program, setup.machine)], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) } })
+  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
   const forgotten: TendyId[] = []
   const trees = worktrees(setup.repo, TREES)
   if ("kind" in trees) throw new Error(trees.why)
@@ -164,7 +164,6 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     hostsRoot: setup.hostsRoot,
     writer,
     registry: () => setup.registry,
-    program: program.name,
     models: choices,
     runs: ran,
     conversations: kept,
@@ -336,7 +335,7 @@ describe("the roster", () => {
     const refused = await fenced.roster.start({ name: null, role: BUILDER, parent: fenced.roster.root()!, brief: "", machine: "local" }, PERSON, null)
     expect(route).toEqual({ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null })
     expect([refused, fenced.program.launches().length, fenced.roster.lines().length, fenced.writer.doc().revision]).toEqual([
-      { kind: "refused", refusal: { kind: { kind: "denied" }, why: "The role builder may not start on this: the program stand-in is outside its fence." } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_PROGRAM_CHOSEN } },
       0,
       1,
       revision,
@@ -602,7 +601,7 @@ describe("words relaunch a Tendy with no live run", () => {
     await other.stop()
     const again = await bench(fake)
     const name = nameIn(again, tendy)
-    expect([said, revision]).toEqual([{ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${name} could not be launched again: this daemon runs only pi, not stand-in` } }, before])
+    expect([said, revision]).toEqual([{ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${name} could not be launched again: the program stand-in is not listed: list it under Programs in the garden's settings` } }, before])
     expect([isPlantName(name), lineView(again).at(-1)]).toEqual([true, [tendy, name, BUILDER, again.roster.root()!, "idle"]])
     await again.stop()
   })
@@ -648,7 +647,7 @@ describe("waking a Tendy with no run", () => {
     expect(answers).toEqual([
       { kind: "asleep", why: `${nameIn(other, ended)} has ended` },
       { kind: "asleep", why: "no Tendy t-nobody is on the roster" },
-      { kind: "asleep", why: `${nameIn(other, kept)} could not be launched again: this daemon runs only pi, not stand-in` },
+      { kind: "asleep", why: `${nameIn(other, kept)} could not be launched again: the program stand-in is not listed: list it under Programs in the garden's settings` },
     ])
     await other.stop()
   })
@@ -911,7 +910,7 @@ describe("Home's Tendy runs", () => {
     const woken = await b.roster.wake(b.roster.root()!)
     const said = await b.roster.say({ tendy: b.roster.root()!, words: "hello" })
     expect([woken, kindOf(said), b.program.launches().length, b.writer.doc().revision]).toEqual([
-      { kind: "asleep", why: "The role gardener may not start on this: the program stand-in is outside its fence." },
+      { kind: "asleep", why: NO_PROGRAM_CHOSEN },
       "unreachable",
       0,
       revision,
@@ -1213,6 +1212,20 @@ describe("a supervisor's helpers", () => {
     await first.stop()
     const again = await bench(fake)
     expect(again.roster.roster().entries.find((one) => one.id === tendy)?.helping).toBeNull()
+    await again.stop()
+  })
+
+  test("a record kept before a conversation named its program holds the program of the route it is on", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    const token = await conversed(first, tendy)
+    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, { ...recordOf(first, tendy), conversation: token }]]))
+    await first.stop()
+    const again = await bench(fake)
+    expect(recordOf(again, tendy).conversation).toEqual(token)
+    await again.roster.say({ tendy, words: "still there?" })
+    expect([again.program.launches().at(-1)!.resume, recordOf(again, tendy).conversation]).toEqual([{ kind: "continue", token }, { token, program: STAND_IN }])
     await again.stop()
   })
 
@@ -1687,7 +1700,7 @@ describe("the person changes any Tendy's role", () => {
     const other = await unbriefedUnder(fenced, fenced.roster.root()!)
     const revision = fenced.writer.doc().revision
     const refused = await fenced.roster.takeRole({ tendy: other, role: FIXER }, PERSON, CALLER)
-    expect([refusalOf(refused), fenced.writer.doc().revision, recordOf(fenced, other).role, fenced.ran.live(other) !== null]).toEqual([["denied", "The role fixer may not start on this: the program stand-in is outside its fence."], revision, BUILDER, true])
+    expect([refusalOf(refused), fenced.writer.doc().revision, recordOf(fenced, other).role, fenced.ran.live(other) !== null]).toEqual([["invalid", NO_PROGRAM_CHOSEN], revision, BUILDER, true])
     await fenced.stop()
   })
 
@@ -2068,6 +2081,23 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await b.stop()
   })
 
+  test("a relaunch whose new route names another program than the one holding its conversation is refused in words, and the conversation is kept", async () => {
+    const elsewhere = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
+    const routed: Setup = { ...OPEN, ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [elsewhere], returnOnReset: true, onRefusal: null, serves: [FIXER] }] }
+    const b = await bench(fakeWorld(FAKE_START), routed)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const token = await conversed(b, tendy)
+    await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    const name = nameIn(b, tendy)
+    const said = await b.roster.say({ tendy, words: "fix it" })
+    expect([refusalOf(said), recordOf(b, tendy).conversation, b.program.launches().length]).toEqual([
+      ["unreachable", `${name}'s conversation is held by the program stand-in, and its route now names other-program: Tend does not carry a conversation from one program to another yet, so ${name} was not launched. Name stand-in in its ladder again, or start it over to begin a new conversation on other-program.`],
+      { token, program: STAND_IN },
+      1,
+    ])
+    await b.stop()
+  })
+
   test("an end that says no why is refused, saying to give one, and the Tendy stays", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
@@ -2095,7 +2125,7 @@ describe("the person restores an ended Tendy", () => {
     const [launches, before, touched] = [b.program.launches().length, b.writer.doc().revision, b.touches()]
     const answer = await b.roster.restore(tendy, PERSON)
     expect([answer, b.writer.doc().revision - before, b.touches() > touched, b.program.launches().length - launches]).toEqual([restored(tendy), 1, true, 0])
-    expect([recordOf(b, tendy), live.conversation === token]).toEqual([live, true])
+    expect([recordOf(b, tendy), (live.conversation as { readonly token: string } | null)?.token === token]).toEqual([live, true])
     expect([lineView(b).find(([id]) => id === tendy), b.roster.archived().some((one) => one.id === tendy), b.roster.ended(tendy)]).toEqual([[tendy, nameIn(b, tendy), BUILDER, lead, "idle"], false, false])
     await b.stop()
     const again = await bench(fake)
@@ -2123,7 +2153,7 @@ describe("the person restores an ended Tendy", () => {
     ;(setup.fences as Map<RoleId, Fence>).set(BUILDER, { ...ANYTHING, programs: [] })
     const before = b.writer.doc().revision
     const refused = await b.roster.restore(tendy, PERSON)
-    expect([refusalOf(refused), b.writer.doc().revision, b.roster.ended(tendy)]).toEqual([["denied", "The role builder may not start on this: the program stand-in is outside its fence."], before, true])
+    expect([refusalOf(refused), b.writer.doc().revision, b.roster.ended(tendy)]).toEqual([["invalid", NO_PROGRAM_CHOSEN], before, true])
     await b.stop()
   })
 
@@ -2779,7 +2809,7 @@ describe("a turn cut off by a restart", () => {
     const revived = await other.roster.revive(tendy)
     const seen = [revived, other.roster.state(tendy), other.roster.cut().length]
     await other.stop()
-    expect(seen).toEqual([{ kind: "refused", why: `${name} could not be launched again: this daemon runs only pi, not stand-in` }, { kind: "stoppedByDaemon" }, 1])
+    expect(seen).toEqual([{ kind: "refused", why: `${name} could not be launched again: the program stand-in is not listed: list it under Programs in the garden's settings` }, { kind: "stoppedByDaemon" }, 1])
   })
 
   test("an ended Tendy and a forgotten one are never revived", async () => {

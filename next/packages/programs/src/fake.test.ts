@@ -51,7 +51,7 @@ const ASKING: Capabilities = { ...NONE, ownApprovalAsks: true }
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
-const fake = (w: FakeWorld, can: Capabilities): FakeProgram => fakeProgram(NAME, can, w.world)
+const fake = (w: FakeWorld, can: Capabilities): FakeProgram => fakeProgram("claude-code", NAME, can, w.world)
 
 type Opened = { readonly running: Running; readonly events: AsyncIterator<ProgramEvent> }
 

@@ -36,7 +36,7 @@ const BLOCKING: Capabilities = { ...NONE, blockingHook: true }
 const ASKING: Capabilities = { ...NONE, ownApprovalAsks: true }
 
 const fake = (w: FakeWorld, can: Capabilities): FakeProgram => {
-  const program = fakeProgram(NAME, can, w.world)
+  const program = fakeProgram("claude-code", NAME, can, w.world)
   const turn: readonly Step[] = [{ kind: "run", line: "true" }, { kind: "fail", line: "false", why: "exit 1" }, { kind: "call", tool: "hours.now" }]
   program.play(turn)
   program.play(turn)

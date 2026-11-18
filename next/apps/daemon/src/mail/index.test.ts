@@ -131,7 +131,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
     wake: async (tendy) => (now.turns.of(tendy) === null ? { kind: "asleep", why: "no program here" } : { kind: "awake" }),
     mail: now.mail,
     open: async (entry) => {
-      const program = fakeProgram(ProgramName.spelled("fake"), NONE, world)
+      const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, world)
       const launch = await program.launch(plan(), now.life.signal)
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
       now.turns.open(entry.id, launch.running, program.can())

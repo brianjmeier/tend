@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { ProgramName, RoleId, TendyId, type Hand } from "../../../../packages/protocol/src/index"
-import { fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
+import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
+import { localMachine } from "../../../../packages/world/src/index"
 import { CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { ANYTHING, LadderName, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type Ladder, type Models } from "../models/index"
@@ -20,6 +21,7 @@ const HOUR_MS = 60 * 60_000
 const on = (program: ProgramName, name: string): Route => ({ program, credential: { kind: "home", name: CredentialName.spelled(name) }, model: null, effort: null })
 const ONE = on(STAND_IN, "one")
 const TWO = on(STAND_IN, "two")
+const OWN: Route = { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }
 const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]): Ladder => ({ name: LadderName.spelled(name), rungs, returnOnReset: true, onRefusal: null, serves })
 const setups = (...routes: readonly Route[]): CredentialSetup[] => routes.map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] }))
 const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: null }
@@ -43,21 +45,21 @@ type Bench = {
 
 const bench = async (ladders: readonly Ladder[], credentials: readonly CredentialSetup[]): Promise<Bench> => {
   const fake = fakeWorld(FAKE_START)
-  const program = fakeProgram(STAND_IN, NONE, fake.world)
+  const program = fakeProgram("claude-code", STAND_IN, NONE, fake.world)
   const runtime = createDaemonRuntime()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const opened = await openWriter(fake.world, "/under/state", "the routing test", [])
   if (opened.kind !== "opened") throw new Error(opened.kind)
-  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders, fenceOf: () => ANYTHING, credentials: () => credentials })
+  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => credentials })
   const talks = conversations(fake.world, "/under/conversations", (tool) => tool, life.signal, () => {}, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
-  const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) } })
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [fakeEntry(program, localMachine())], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) } })
   const reported: string[] = []
   const following = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) }).follow(life.signal)
-  const spawn = choices.resolveSpawn(BUILDER, STAND_IN, null, null)
+  const spawn = choices.resolveSpawn(TENDY, BUILDER)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
   const launched = await ran.launch({ tendy: TENDY, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null })
   if (launched.kind === "refused") throw new Error(launched.why)
@@ -152,7 +154,7 @@ describe("a Tendy is moved when its route is spent", () => {
 
 describe("a refused turn is asked again", () => {
   test("an overloaded turn is asked again on the one timer, the same words, after the backoff and not before", async () => {
-    const b = await bench([], [])
+    const b = await bench([ladder("own", [OWN], [BUILDER])], [])
     b.program.play([refusedBy({ kind: "overloaded" })])
     b.program.play([{ kind: "say", text: "it went through" }])
     await b.say("build it")
@@ -166,7 +168,7 @@ describe("a refused turn is asked again", () => {
   })
 
   test(`at most ${RETRIES_PER_TURN} times per turn, and the last decision says why it stopped`, async () => {
-    const b = await bench([], [])
+    const b = await bench([ladder("own", [OWN], [BUILDER])], [])
     for (let turn = 0; turn <= RETRIES_PER_TURN + 1; turn += 1) b.program.play([refusedBy({ kind: "server-error" })])
     await b.say("build it")
     for (let wait = 0; wait < RETRIES_PER_TURN + 2; wait += 1) {
@@ -178,7 +180,7 @@ describe("a refused turn is asked again", () => {
   })
 
   test("the person's own words call a waiting retry off", async () => {
-    const b = await bench([], [])
+    const b = await bench([ladder("own", [OWN], [BUILDER])], [])
     b.program.play([refusedBy({ kind: "overloaded" })])
     b.program.play([{ kind: "say", text: "on the new words" }])
     await b.say("build it")
@@ -201,7 +203,7 @@ describe("a move whose launch is refused", () => {
     b.program.play([{ kind: "say", text: "after the reset" }])
     b.fake.clock.advance(HOUR_MS)
     await settle()
-    expect(notes).toEqual(["Tend could not move this conversation to pi on the account two, so it stays where it was: this daemon runs only stand-in, not pi."])
+    expect(notes).toEqual(["Tend could not move this conversation to pi on the account two, so it stays where it was: t-builder's conversation is held by the program stand-in, and Tend does not carry a conversation to another program yet, so it stays on stand-in."])
     expect([routes(b.program), piFree, (await b.rows()).at(-1), b.reported]).toEqual([[ONE], stampOf(FAKE_START + 5 * 60_000), { kind: "agent", words: "after the reset" }, []])
     await b.stop()
   })

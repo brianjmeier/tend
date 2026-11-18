@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { lines } from "../../../packages/programs/src/claude-code/lines"
+import { lines } from "../../../packages/programs/src/lines"
 import { realWorld } from "../../../packages/world/src/real"
 import { relay } from "./relay"
 import { installUnder } from "../../../packages/world/src/install"

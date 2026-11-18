@@ -1,5 +1,6 @@
-import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
-import type { Program } from "../../../packages/programs/src/index"
+import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import type { Adapters } from "../../../packages/programs/src/adapters"
+import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, queued, refusal as refusalWith, refused, type Refusing } from "../../../packages/tend/src/answers"
@@ -31,7 +32,7 @@ import { FAR_BUILD } from "./machines/linking"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail, type Waited } from "./mail/index"
-import { ANYTHING, models, type ModelsOptions } from "./models/index"
+import { ANYTHING, laddersIn, laddersRefusal, models, unlistedRefusal, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import type { Listed, Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
@@ -54,7 +55,7 @@ import { sweepEvery, worktrees } from "./worktrees/index"
 export type Composition = {
   readonly world: World
   readonly runtime: DaemonRuntime
-  readonly program: Program
+  readonly adapters: Adapters
   readonly helper: Helper
   readonly isolate: IsolateCommand
   readonly build: Build
@@ -72,9 +73,9 @@ export type Composition = {
   readonly diagnostics: Pick<Diagnostics, "phase" | "held" | "stamps" | "log" | "groups">
 }
 
-export type ModelSettings = Pick<ModelsOptions, "ladders" | "fenceOf" | "credentials">
+export type ModelSettings = Pick<ModelsOptions, "fenceOf" | "credentials">
 
-export const NO_MODEL_SETTINGS: ModelSettings = { ladders: () => [], fenceOf: () => ANYTHING, credentials: () => [] }
+export const NO_MODEL_SETTINGS: ModelSettings = { fenceOf: () => ANYTHING, credentials: () => [] }
 
 export type Composed =
   | { readonly kind: "running"; readonly socket: string; readonly credential: string }
@@ -86,9 +87,19 @@ export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
 export const AUTOMATIONS = SettingId.spelled("automations")
 
+export const PROGRAMS = SettingId.spelled("programs")
+
+export const MODELS_LADDERS = SettingId.spelled("models.ladders")
+
+const NEW_PROGRAM = { name: "", kind: "", machine: "", executable: "", on: true }
+
+const NEW_LADDER = { name: "", rungs: [], returnOnReset: true, onRefusal: null, serves: [] }
+
 const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing },
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing },
+  { id: PROGRAMS, label: "Programs", default: [], control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, refuses: programsRefusal },
+  { id: MODELS_LADDERS, label: "Models", default: [], control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, refuses: laddersRefusal },
   LINKED_SETTING,
 ]
 
@@ -288,7 +299,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 }
 
 const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
-  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, models: modelSettings, secrets, buildId, diagnostics } = composition
+  const { world, runtime, adapters, helper, build, report, repo, holder, machine: here, under, code, home, models: modelSettings, secrets, buildId, diagnostics } = composition
   const machine = machineOf(here)
   await steps.next("the folder")
   const refusal = await refusedUnder(world, under, home)
@@ -359,14 +370,26 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let started = false
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from) => peersServed.call(id, by, procedure, input, signal, from), frames: (from, signal) => peersServed.frames(from, signal) }
   const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
-  const choices = models({ world, writer, ...modelSettings })
+  const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
+  const laddersFor = (garden: TendyId): readonly Ladder[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
+  const standing = (tendy: TendyId): TendyId => {
+    const entry = getTendy(roster.roster(), tendy)
+    return entry === null ? tendy : standsIn(entry)
+  }
+  const usable = (garden: TendyId, program: ProgramName): Usable => {
+    const chosen = chosenEntry(programsIn(garden), machine, program)
+    return chosen.kind === "chosen" ? { kind: "here" } : chosen
+  }
+  const choices = models({ world, writer, ladders: laddersFor, gardenOf: standing, usable, ...modelSettings })
   const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
   const ran = runs({
     world,
-    program,
+    adapters,
+    machine,
+    entries: (tendy) => programsIn(standing(tendy)),
     scope: runtime.scope("programs"),
     report,
     under,
@@ -383,7 +406,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     hostsRoot,
     writer,
     registry,
-    program: program.name,
     models: choices,
     runs: ran,
     conversations: talks,
@@ -537,6 +559,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (repositoriesOf(registry()).includes(id)) {
       const refusing = repositoryRefusal(id, writtenValue(settings.read(garden, id), path, value))
       if (refusing !== null) return refused("invalid", refusing)
+    }
+    if (id === MODELS_LADDERS) {
+      const whole = writtenValue(settings.read(garden, id), path, value)
+      const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
+      if (unlisted !== null) return refused("invalid", `${id} cannot take that value: ${unlisted}`)
     }
     if (id !== MACHINES_LINKED || at.kind !== "home") return settings.write(at, id, path, value)
     const whole = writtenValue(settings.read(garden, id), path, value)

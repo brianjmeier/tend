@@ -1,5 +1,5 @@
 import { isRecord, type GateAnswer, type Json, type ProgramCall } from "../../../protocol/src/index"
-import { readOwnCall, type CallTable, type OwnCall } from "../index"
+import { readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
 
 export const CALLS: CallTable = [
   ["Bash", { kind: "shell", field: "command" }],
@@ -16,10 +16,6 @@ export const CALLS: CallTable = [
 ]
 
 export const ownCall = (tool: string, input: Json): OwnCall => readOwnCall(CALLS, tool, input)
-
-export type HookSaid = { readonly code: number; readonly stdout: string; readonly stderr: string }
-
-export type HookCall = { readonly kind: "call"; readonly call: ProgramCall } | { readonly kind: "unread"; readonly why: string }
 
 const parsed = (stdin: string): unknown => {
   try {

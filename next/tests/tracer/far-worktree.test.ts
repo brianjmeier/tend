@@ -3,10 +3,10 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "n
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { lines } from "../../packages/programs/src/claude-code/lines"
+import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, type Answer, type MachineLink, type TendyLine } from "../../packages/protocol/src/index"
-import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
@@ -83,12 +83,12 @@ const ran = async (root: string): Promise<Seen> => {
   await chmod(`${root}/program`, 0o755)
   await writeFile(`${root}/far.json`, JSON.stringify({
     helper: [process.execPath, HELPER],
-    daemon: [process.execPath, MAIN, "--under", farUnder, "--code", NEXT, "--program", `${root}/program`, "--build", "tracer"],
+    daemon: [process.execPath, MAIN, "--under", farUnder, "--code", NEXT, "--build", "tracer"],
     log: `${root}/far.log`,
     socket: installUnder(farUnder).linkSocket,
   }))
   const bare = await seededRemote(root)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", homeUnder, "--code", NEXT, "--program", `${root}/program`, "--build", "tracer", "--far", `${root}/far.json`], {
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", homeUnder, "--code", NEXT, "--build", "tracer", "--far", `${root}/far.json`], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "inherit",
@@ -98,6 +98,7 @@ const ran = async (root: string): Promise<Seen> => {
     const first = await lines(daemon.stdout).next()
     if (first.done || !first.value.includes(installUnder(homeUnder).socket)) throw new Error(`Home did not say it listens: ${first.value ?? "it ended"}`)
     const app = await readFile(`${homeUnder}/credentials/app`, "utf8")
+    await programmed(installUnder(homeUnder).socket, app, standingIn(`${root}/program`, ["local", "devbox"]))
     const send = sender(installUnder(homeUnder).socket)
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const listed = async (): Promise<readonly TendyLine[]> => (await rpc("tendies.list", {})) as readonly TendyLine[]

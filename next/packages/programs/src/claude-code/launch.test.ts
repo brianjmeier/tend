@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName } from "../../../protocol/src/index"
 import { CredentialName, Effort, NONE, resumeToken, tendGuidance, type LaunchPlan } from "../index"
-import { hookSettings, launchArgs, launchEnv, mcpConfig, refusal, serverName, toolsAt, versionRefusal } from "./launch"
+import { serverName } from "../server"
+import { hookSettings, launchArgs, launchEnv, mcpConfig, refusal, toolsAt, versionRefusal } from "./launch"
 import { installUnder } from "../../../world/src/install"
 
 const SECRET = "0123456789abcdef0123456789abcdef"
 const SERVER = "tend_00112233445566ff"
-const HOOK = { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--program", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
+const HOOK = { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--kind", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
 
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",

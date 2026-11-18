@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chmod, cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
-import { lines } from "../../packages/programs/src/claude-code/lines"
+import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine } from "../../packages/protocol/src/index"
-import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { CODE, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 type Seen = {
@@ -25,12 +25,13 @@ const reloaded = async (root: string): Promise<Seen> => {
   await cp(CODE, code, { recursive: true })
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
+    await programmed(socket, app, standingIn(program, ["local"]))
     const roster = async (): Promise<readonly TendyLine[]> => (await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]
     const home = (await roster()).find((tendy) => tendy.parent === null)!
     const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local" })).body as Answer

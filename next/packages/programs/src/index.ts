@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type Hand, type Id, type Json, type ModelId, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -257,8 +257,21 @@ export type HomeKind = {
   readonly signIn: SignIn | null
 }
 
+export type HookSaid = { readonly code: number; readonly stdout: string; readonly stderr: string }
+
+export type HookCall = { readonly kind: "call"; readonly call: ProgramCall } | { readonly kind: "unread"; readonly why: string }
+
+export type HookDoor = {
+  readonly call: (stdin: string) => HookCall
+  readonly answer: (answer: GateAnswer) => HookSaid
+  readonly blocked: (why: string) => HookSaid
+}
+
+export type AdapterKind = "claude-code" | "pi"
+
 export type Program = {
   readonly name: ProgramName
+  readonly kind: AdapterKind
   can(): Capabilities
   launch(plan: LaunchPlan, signal: AbortSignal): Promise<Launch>
   translate(message: string): readonly ProgramEvent[]

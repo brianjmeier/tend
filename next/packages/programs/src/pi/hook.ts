@@ -1,6 +1,5 @@
 import { isRecord, type GateAnswer, type Json, type ProgramCall } from "../../../protocol/src/index"
-import { readOwnCall, type CallTable, type OwnCall } from "../index"
-import type { HookCall, HookSaid } from "../claude-code/hook"
+import { readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
 import { GATE_SAYS } from "./translate"
 
 export const CALLS: CallTable = [

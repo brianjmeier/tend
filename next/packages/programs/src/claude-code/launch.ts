@@ -1,17 +1,6 @@
-import type { Random } from "../../../world/src/index"
 import { gated, renderGuidance, type Capabilities, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer } from "../index"
 
-export const SERVER_PREFIX = "tend_"
-
-const SERVER_BYTES = 8
-
 export const PASSED_ON = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CLAUDE_CONFIG_DIR"] as const
-
-export const serverName = (random: Random): string => {
-  const bytes = new Uint8Array(SERVER_BYTES)
-  random.fill(bytes)
-  return `${SERVER_PREFIX}${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
-}
 
 export const GATED_FROM = [2, 1, 295] as const
 

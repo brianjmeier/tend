@@ -27,3 +27,31 @@ export const sender =
     const text = await response.text()
     return { status: response.status, body: text === "" ? null : JSON.parse(text) }
   }
+
+type Placed = { readonly name: string; readonly machine: string; readonly executable: string }
+
+export type Listing = ({ readonly kind: "claude-code" } & Placed) | ({ readonly kind: "pi"; readonly passes: readonly string[] } & Placed)
+
+export type Ladder = { readonly name: string; readonly programs: readonly string[]; readonly serves: readonly string[] }
+
+export type Chosen = { readonly programs: readonly Listing[]; readonly ladders: readonly Ladder[] }
+
+const ownRung = (program: string) => ({ program, credential: { kind: "own" }, model: null, effort: null })
+
+export const programmed = async (socket: string, app: string, chosen: Chosen): Promise<void> => {
+  const send = sender(socket)
+  const roster = (await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly { readonly id: string; readonly parent: string | null }[]
+  const home = roster.find((one) => one.parent === null)
+  if (home === undefined) throw new Error("tendies.list shows no Tendy in Home")
+  const programs = chosen.programs.map((listing) => ({ ...listing, on: true }))
+  const ladders = chosen.ladders.map((ladder) => ({ name: ladder.name, rungs: ladder.programs.map(ownRung), returnOnReset: true, onRefusal: null, serves: ladder.serves }))
+  for (const [id, value] of [["programs", programs], ["models.ladders", ladders]] as const) {
+    const written = await send("POST", "/v1/rpc/settings.write", app, { tendy: home.id, id, path: [], value })
+    if ((written.body as { readonly kind: string }).kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(written.body)}`)
+  }
+}
+
+export const standingIn = (executable: string, machines: readonly string[]): Chosen => {
+  const programs = machines.map((machine): Listing => ({ name: machine === "local" ? "claude-code" : `claude-code-${machine}`, kind: "claude-code", machine, executable }))
+  return { programs, ladders: [{ name: "tracer", programs: programs.map((one) => one.name), serves: ["rest"] }] }
+}

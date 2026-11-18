@@ -32,6 +32,9 @@ const SAYS_OLD_WORD = /station/i
 const SKIPPED = new Set(["node_modules", "dist", ".cache"])
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
 const SETTINGS = /^tsconfig.*\.json$/
+const PROGRAMS = "packages/programs/src"
+const ADAPTER_FOLDERS = ["claude-code", "pi"]
+const ADAPTERS = `${PROGRAMS}/adapters.ts`
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
 
@@ -88,9 +91,17 @@ export const checkNext = async (root: string, files: NextFiles): Promise<NextChe
     }
   }
 
+  const adapterOf = (path: string): string | undefined => {
+    const [first, ...rest] = relative(resolve(folder, PROGRAMS), path).split("/")
+    return rest.length > 0 && ADAPTER_FOLDERS.includes(first!) ? first : undefined
+  }
   const refusal = (path: string, specifier: string): string | undefined => {
     if (specifier.startsWith(".") || specifier.startsWith("/")) {
-      return inside(resolve(dirname(path), specifier)) ? undefined : `imports ${specifier}, which is outside ${FOLDER}/`
+      const target = resolve(dirname(path), specifier)
+      if (!inside(target)) return `imports ${specifier}, which is outside ${FOLDER}/`
+      const adapter = adapterOf(target)
+      if (adapter === undefined || adapterOf(path) === adapter || path === resolve(folder, ADAPTERS)) return undefined
+      return `imports ${specifier}, inside the adapter ${adapter}: only ${FOLDER}/${ADAPTERS} imports an adapter`
     }
     if (isBuiltin(specifier) || installed.has(packageOf(specifier)) || mapped(specifier, names)) return undefined
     return `imports ${specifier}, which is neither an installed package nor a name ${FOLDER}/tsconfig.json maps`

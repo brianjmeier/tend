@@ -4,27 +4,32 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { ProgramName, TendyId } from "../../../../packages/protocol/src/index"
-import { fakeProgram } from "../../../../packages/programs/src/fake"
+import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, prompt, resumeToken, type Program, type ProgramEvent, type Route, type Running } from "../../../../packages/programs/src/index"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
-import { command, type Group, type World } from "../../../../packages/world/src/index"
+import { command, type Group, type MachineId, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { runs, TOKEN_VARIABLE } from "./index"
 import { installUnder } from "../../../../packages/world/src/install"
 
 const BUILDER = TendyId.spelled("t-builder")
+const OTHER = TendyId.spelled("t-other")
 const ONE: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "home", name: CredentialName.spelled("one") }, model: null, effort: null }
 const TWO: Route = { ...ONE, credential: { kind: "home", name: CredentialName.spelled("two") } }
 const STAND_IN: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }
 const HELPER = { command: "/opt/bun", args: ["/next/apps/helper/src/main.ts"] }
+const HERE = "local" as MachineId
 const folders: string[] = []
 
 afterAll(async () => {
   await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
 })
 
-const composed = (world: World, program: Program, reads: boolean) => {
+const composed = (world: World, program: Program, reads: boolean) => listing(world, [program], [fakeEntry(program, HERE)], reads)
+
+const listing = (world: World, programs: readonly Program[], listed: readonly ProgramEntry[], reads: boolean) => {
   const runtime = createDaemonRuntime()
   const seen: ProgramEvent[] = []
   const reported: string[] = []
@@ -34,14 +39,16 @@ const composed = (world: World, program: Program, reads: boolean) => {
   }
   const kept = runs({
     world,
-    program,
+    adapters: fakeAdapters((entry) => programs.find((one) => one.name === entry.name)!),
+    machine: HERE,
+    entries: () => listed,
     scope: runtime.scope("runs"),
     report: (what, error) => reported.push(`${what}: ${String(error)}`),
     under: "/under",
     socket: installUnder("/under").socket,
     helper: HELPER,
     opened: (tendy, _run, running) => {
-      if (tendy !== BUILDER) throw new Error(`opened for ${tendy}`)
+      if (tendy !== BUILDER && tendy !== OTHER) throw new Error(`opened for ${tendy}`)
       handed.push(running)
       if (reads) void read(running)
     },
@@ -56,7 +63,7 @@ const settle = async (until: () => boolean): Promise<void> => {
 describe("runs", () => {
   test("a launch draws the run's credential and folders and starts the helper with the credential in its environment", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     const launched = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "build it", route: STAND_IN, home: STAND_IN, resume: null })
     if (launched.kind !== "launched") throw new Error(launched.why)
@@ -78,7 +85,7 @@ describe("runs", () => {
     const fake = fakeWorld(FAKE_START)
     const worktree = `/worktrees/${BUILDER}`
     await fake.world.files.createDirAll(worktree)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     const launched = await kept.launch({ tendy: BUILDER, worktree, skills: [], brief: "", route: ONE, home: ONE, resume: null })
     if (launched.kind !== "launched") throw new Error(launched.why)
@@ -99,20 +106,20 @@ describe("runs", () => {
 
   test("a program with a blocking hook is launched with the helper's hook job, for that program, carrying the run's credential in its environment", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), { ...NONE, blockingHook: true }, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, blockingHook: true }, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     const launched = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null })
     if (launched.kind !== "launched") throw new Error(launched.why)
     const plan = program.launches()[0]!
     const token = plan.mcp.env[TOKEN_VARIABLE]!
-    expect(plan.hook).toEqual({ command: "/opt/bun", args: ["/next/apps/helper/src/main.ts", "hook", "--socket", installUnder("/under").socket, "--program", "stand-in"], env: { [TOKEN_VARIABLE]: token } })
+    expect(plan.hook).toEqual({ command: "/opt/bun", args: ["/next/apps/helper/src/main.ts", "hook", "--socket", installUnder("/under").socket, "--kind", "claude-code"], env: { [TOKEN_VARIABLE]: token } })
     expect(kept.holder(token)).toBe(BUILDER)
     await runtime.dispose()
   })
 
   test("a Tendy has one live run: a second launch is refused, and exactly one run was launched", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     const both = await Promise.all([kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null }), kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null })])
     expect([both.map((one) => one.kind).sort(), program.launches().length]).toEqual([["launched", "refused"], 1])
@@ -121,7 +128,7 @@ describe("runs", () => {
 
   test("the run is handed over once, before any event is read: what is delivered through it reaches the program and its one reader hears it all, the resume token kept on the record", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept, seen, handed } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null })
     program.play([{ kind: "say", text: "on it" }])
@@ -135,7 +142,7 @@ describe("runs", () => {
 
   test("stopping the daemon stops the run: its record says so, its credential opens nothing and nothing more is delivered", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept, handed, seen } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null })
     const token = program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
@@ -146,7 +153,7 @@ describe("runs", () => {
 
   test("the run ends when its one reader reads the program's exit, and runs takes no event from that reader", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept, handed, seen } = composed(fake.world, program, false)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null })
     const token = program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
@@ -164,7 +171,7 @@ describe("runs", () => {
 
   test("a launch runs on the route it was given, and the run records it as where the Tendy was started", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null })
     expect([program.launches()[0]!.route, kept.live(BUILDER)?.home, kept.live(BUILDER)?.leftFrom]).toEqual([ONE, ONE, null])
@@ -173,7 +180,7 @@ describe("runs", () => {
 
   test("a launch that names a conversation resumes it on the route it is given, and keeps the home it names and that it left home", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "build it", route: TWO, home: ONE, resume: resumeToken("conversation-kept") })
     const plan = program.launches()[0]!
@@ -183,7 +190,7 @@ describe("runs", () => {
 
   test("ending a Tendy's run stops it by the hand that ended it, answers once it has ended, and its credential opens nothing", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null })
     const token = program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
@@ -195,18 +202,45 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
-  test("a launch on a program this daemon does not run is refused, and nothing is launched", async () => {
+  test("two listed programs of different kinds run two Tendies at once, each launched on its own adapter with its own kind's hook", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
-    const { runtime, kept } = composed(fake.world, program, true)
-    const launched = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: { ...ONE, program: ProgramName.spelled("pi") }, home: ONE, resume: null })
-    expect([launched, program.launches().length]).toEqual([{ kind: "refused", why: "this daemon runs only stand-in, not pi" }, 0])
+    const claude = fakeProgram("claude-code", ProgramName.spelled("work-claude"), { ...NONE, blockingHook: true }, fake.world)
+    const pi = fakeProgram("pi", ProgramName.spelled("home-pi"), { ...NONE, blockingHook: true }, fake.world)
+    const { runtime, kept } = listing(fake.world, [claude, pi], [fakeEntry(claude, HERE), fakeEntry(pi, HERE)], true)
+    const other = OTHER
+    const onClaude: Route = { ...STAND_IN, program: claude.name }
+    const onPi: Route = { ...STAND_IN, program: pi.name }
+    const both = await Promise.all([
+      kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: onClaude, home: onClaude, resume: null }),
+      kept.launch({ tendy: other, worktree: null, skills: [], brief: "", route: onPi, home: onPi, resume: null }),
+    ])
+    expect(both.map((one) => one.kind)).toEqual(["launched", "launched"])
+    expect([claude.launches().map((plan) => plan.hook?.args.at(-1)), pi.launches().map((plan) => plan.hook?.args.at(-1))]).toEqual([["claude-code"], ["pi"]])
+    expect(kept.all().map((run) => [run.tendy, run.plan.route.program, run.ended])).toEqual([[BUILDER, claude.name, null], [other, pi.name, null]])
+    await runtime.dispose()
+  })
+
+  test("a launch on a program that is not listed, turned off or listed for another machine is refused by the program's name and why, and nothing is launched", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const off = fakeProgram("claude-code", ProgramName.spelled("resting"), NONE, fake.world)
+    const far = fakeProgram("pi", ProgramName.spelled("devbox-pi"), NONE, fake.world)
+    const listed = [fakeEntry(program, HERE), { ...fakeEntry(off, HERE), on: false }, fakeEntry(far, "devbox" as MachineId)]
+    const { runtime, kept } = listing(fake.world, [program, off, far], listed, true)
+    const on = (name: string): Route => ({ ...ONE, program: ProgramName.spelled(name) })
+    const refused = await Promise.all(["pi", "resting", "devbox-pi"].map((name) => kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: on(name), home: on(name), resume: null })))
+    expect(refused).toEqual([
+      { kind: "refused", why: "the program pi is not listed: list it under Programs in the garden's settings" },
+      { kind: "refused", why: "the program resting is turned off: turn it on under Programs in the garden's settings" },
+      { kind: "refused", why: "the program devbox-pi is listed for the machine devbox, not for local, where this Tendy runs" },
+    ])
+    expect([program.launches().length, off.launches().length, far.launches().length]).toEqual([0, 0, 0])
     await runtime.dispose()
   })
 
   test("replacing a Tendy's run launches one on the new route resuming the same conversation, ends the old one as replaced and keeps home and the route it left", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept, seen } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "build it", route: ONE, home: ONE, resume: null })
     await settle(() => kept.live(BUILDER)?.token !== null)
@@ -225,15 +259,30 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
-  test("a replacement that is refused leaves the live run as it was", async () => {
+  test("a replacement that is refused leaves the live run as it was: onto another listed program, or onto its own program once it is turned off", async () => {
     const fake = fakeWorld(FAKE_START)
-    const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, fake.world)
-    const { runtime, kept } = composed(fake.world, program, true)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const pi = fakeProgram("pi", ProgramName.spelled("home-pi"), NONE, fake.world)
+    let listed: readonly ProgramEntry[] = [fakeEntry(program, HERE), fakeEntry(pi, HERE)]
+    const runtime = createDaemonRuntime()
+    const kept = runs({ world: fake.world, adapters: fakeAdapters((entry) => (entry.name === pi.name ? pi : program)), machine: HERE, entries: () => listed, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: HELPER, opened: (_tendy, _run, running) => {
+      void (async () => {
+        for await (const event of running.events()) void event
+      })()
+    } })
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null })
     await settle(() => kept.live(BUILDER)?.token !== null)
     const before = kept.live(BUILDER)!
-    const moved = await kept.replace(BUILDER, { ...TWO, program: ProgramName.spelled("pi") })
-    expect([moved.kind, kept.live(BUILDER), program.launches().length]).toEqual(["refused", before, 1])
+    const moved = await kept.replace(BUILDER, { ...TWO, program: pi.name })
+    listed = [{ ...fakeEntry(program, HERE), on: false }, fakeEntry(pi, HERE)]
+    const turnedOff = await kept.replace(BUILDER, TWO)
+    expect([moved, turnedOff, kept.live(BUILDER), program.launches().length, pi.launches().length]).toEqual([
+      { kind: "refused", why: `${BUILDER}'s conversation is held by the program stand-in, and Tend does not carry a conversation to another program yet, so it stays on stand-in` },
+      { kind: "refused", why: "the program stand-in is turned off: turn it on under Programs in the garden's settings" },
+      before,
+      1,
+      0,
+    ])
     expect((await kept.replace(TendyId.spelled("t-nobody"), TWO)).kind).toBe("refused")
     await runtime.dispose()
   })
@@ -244,7 +293,7 @@ describe("runs", () => {
     folders.push(under)
     const groups: Group[] = []
     const sleeper: Program = {
-      ...fakeProgram(ProgramName.spelled("sleeper"), NONE, world),
+      ...fakeProgram("claude-code", ProgramName.spelled("sleeper"), NONE, world),
       launch: async (plan, signal) => {
         const started = await world.processes.group(command("/bin/sleep", ["600"], plan.cwd))
         if (started.kind !== "started") return { kind: "missing", why: started.kind }
@@ -264,7 +313,7 @@ describe("runs", () => {
       },
     }
     const runtime = createDaemonRuntime()
-    const kept = runs({ world, program: sleeper, scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ world, adapters: fakeAdapters(() => sleeper), machine: HERE, entries: () => [fakeEntry(sleeper, HERE)], scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()

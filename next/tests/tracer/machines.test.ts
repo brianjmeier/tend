@@ -3,10 +3,10 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { lines } from "../../packages/programs/src/claude-code/lines"
+import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { CODE, MAIN, PROGRAM, sender } from "./daemon"
+import { CODE, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
@@ -50,7 +50,7 @@ const homeUnder = (): string => `${root}/home`
 const farUnder = (): string => `${root}/far`
 
 const startHome = async (): Promise<Home> => {
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", homeUnder(), "--code", CODE, "--program", `${root}/program`, "--build", "home-build", "--far", `${root}/far.json`], {
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", homeUnder(), "--code", CODE, "--build", "home-build", "--far", `${root}/far.json`], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "inherit",
@@ -59,6 +59,7 @@ const startHome = async (): Promise<Home> => {
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(installUnder(homeUnder()).socket)) throw new Error(`Home did not say it listens: ${first.value ?? "it ended"}`)
   const app = await readFile(`${homeUnder()}/credentials/app`, "utf8")
+  await programmed(installUnder(homeUnder()).socket, app, standingIn(`${root}/program`, ["local", "devbox"]))
   const send = sender(installUnder(homeUnder()).socket)
   return { daemon, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
 }
@@ -116,7 +117,7 @@ beforeAll(async () => {
   await chmod(`${root}/program`, 0o755)
   await writeFile(`${root}/far.json`, JSON.stringify({
     helper: [process.execPath, HELPER],
-    daemon: [process.execPath, MAIN, "--under", farUnder(), "--code", CODE, "--program", `${root}/program`, "--build", "devbox-build"],
+    daemon: [process.execPath, MAIN, "--under", farUnder(), "--code", CODE, "--build", "devbox-build"],
     log: `${root}/far.log`,
     socket: installUnder(farUnder()).linkSocket,
   }))
@@ -177,6 +178,9 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const near = await builderOn("local")
     const nearToken = await tokenOf(homeUnder(), near)
     const nearName = (await listed()).find((one) => one.id === near)!.name
+    const farApp = await readFile(`${farUnder()}/credentials/app`, "utf8")
+    const farListed = async (): Promise<readonly TendyLine[]> => (await sender(installUnder(farUnder()).socket)("POST", "/v1/rpc/tendies.list", farApp, {})).body as readonly TendyLine[]
+    await until(farListed, (seen) => seen.some((one) => one.id === near), START_WAIT_MS)
     const mailed = (await sender(installUnder(homeUnder()).socket)("POST", "/v1/rpc/tools.call", nearToken, { call: "crew.mail", input: { to: farTendy, body: "the shelf is ready" } })).body
     const there = await answeredBy(farTendy, (seen) => seen.filter((row) => row.kind === "agent").length >= 2)
     const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer
@@ -248,8 +252,8 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   }, 30_000)
 
   test("a daemon given --machine without --link-credential-on-input, or handed a line that is no credential, ends saying so", async () => {
-    const lone = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--program", `${root}/program`, "--build", "tracer", "--machine", "devbox"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-    const handed = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--program", `${root}/program`, "--build", "tracer", "--machine", "devbox", "--link-credential-on-input"], { stdin: new TextEncoder().encode("not a credential\n"), stdout: "pipe", stderr: "pipe" })
+    const lone = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--build", "tracer", "--machine", "devbox"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const handed = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--build", "tracer", "--machine", "devbox", "--link-credential-on-input"], { stdin: new TextEncoder().encode("not a credential\n"), stdout: "pipe", stderr: "pipe" })
     const said = await Promise.all([lone, handed].map(async (one) => [await one.exited, await new Response(one.stderr).text(), await new Response(one.stdout).text()] as const))
     expect(said.map(([exit]) => exit)).toEqual([2, 2])
     expect(said[0]?.[1]).toContain("--machine and --link-credential-on-input are given together or not at all")

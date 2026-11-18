@@ -3,7 +3,7 @@ import { ModelId, ProgramName, RoleId, TendyId, type Hand } from "../../../../pa
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { openWriter, type Writer } from "../state/index"
-import { ANYTHING, JITTER_MS, LadderName, models, parseReset, REST, type CredentialSetup, type Fence, type Ladder, type Models } from "./index"
+import { ANYTHING, JITTER_MS, LadderName, models, NO_PROGRAM_CHOSEN, parseReset, REST, type CredentialSetup, type Fence, type Ladder, type Models, type Usable } from "./index"
 
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
@@ -24,7 +24,9 @@ const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]
 const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   credentials.map((credential) => ({ account: { program: credential.kind === "home" ? CLAUDE : PI, credential }, resets: [] }))
 
-type Setup = { ladders: readonly Ladder[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[] }
+type Setup = { ladders: readonly Ladder[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable> }
+
+const GARDEN = TendyId.spelled("t-home")
 
 const DIR = "/state"
 
@@ -37,7 +39,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials })
+    models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials })
   let current = make()
   return {
     fake,
@@ -52,7 +54,7 @@ const bench = async (setup: Setup) => {
   }
 }
 
-const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")) })
+const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map() })
 
 const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
@@ -62,42 +64,57 @@ const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
 const spentAt = (resets: string | null): ModelRefusal => ({ kind: "spent", window: WindowName.spelled("five_hour"), resets, reason: null })
 
 describe("spawn resolution", () => {
-  test("a spawn naming a program but no credential takes its serving ladder's first rung's credential on that program", async () => {
-    const { models } = await bench(standard())
-    expect(routeOf(models().resolveSpawn(BUILDER, PI, null, null))).toEqual(route(PI, tag("two"), null))
-  })
-
-  test("a spawn naming a program and a model on one of its rungs starts on that rung", async () => {
-    const { models } = await bench(standard())
-    expect(routeOf(models().resolveSpawn(BUILDER, PI, null, ModelId.spelled("other/large")))).toEqual(third)
-  })
-
-  test("a Pi pick with no credential and no Pi rung runs on own", async () => {
-    const { models } = await bench({ ...standard(), ladders: [ladder("main", [first], [BUILDER])] })
-    expect(routeOf(models().resolveSpawn(BUILDER, PI, null, null))).toEqual(route(PI, { kind: "own" }, null))
-  })
-
   test("a spawn naming no program starts on its serving ladder's first rung, never another ladder's", async () => {
     const setup = { ...standard(), ladders: [ladder("rest-ladder", [first], [REST]), ladder("reviewing", [third], [REVIEWER])] }
     const { models } = await bench(setup)
-    expect(routeOf(models().resolveSpawn(REVIEWER, null, null, null))).toEqual(third)
-    expect(routeOf(models().resolveSpawn(BUILDER, null, null, null))).toEqual(first)
+    expect(routeOf(models().resolveSpawn(GARDEN, REVIEWER))).toEqual(third)
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER))).toEqual(first)
   })
 
-  test("a spawn outside the role's fence is refused naming the role and why", async () => {
+  test("a start with no ladder serving the role, or no ladder at all, is refused saying what to choose and where", async () => {
+    const { models } = await bench({ ...standard(), ladders: [ladder("reviewing", [third], [REVIEWER])] })
+    expect(models().resolveSpawn(GARDEN, BUILDER)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_PROGRAM_CHOSEN } })
+    expect(NO_PROGRAM_CHOSEN).toBe("No program is chosen for this garden: list one under Programs and name it in a ladder under Models, in the garden's settings.")
+  })
+
+  test("a start whose first rung names a program it may not use is refused naming the ladder, the program and why, never walking on to the next rung", async () => {
     const setup = standard()
-    setup.fences.set(BUILDER, { ...ANYTHING, programs: [CLAUDE] })
+    setup.refusing.set(CLAUDE, { kind: "refused", why: "the program claude-code is turned off: turn it on under Programs in the garden's settings" })
     const { models } = await bench(setup)
-    expect(models().resolveSpawn(BUILDER, PI, tag("two"), null)).toEqual({
-      kind: "refused",
-      refusal: { kind: { kind: "denied" }, why: "The role builder may not start on this: the program pi is outside its fence." },
-    })
+    const spawn = models().resolveSpawn(GARDEN, BUILDER)
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The ladder main starts the role builder on claude-code, and the program claude-code is turned off: turn it on under Programs in the garden's settings.")
   })
 
-  test("a spawn on a credential this machine does not have is refused", async () => {
-    const { models } = await bench(standard())
-    const spawn = models().resolveSpawn(BUILDER, PI, tag("missing"), null)
-    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("This machine has no credential missing for pi; add it in Settings › Models.")
+  test("a rung on another machine's program is passed over, neither used nor an error; when every rung is, the start is refused naming the first", async () => {
+    const setup = standard()
+    const elsewhere: Usable = { kind: "elsewhere", why: "the program claude-code is listed for the machine devbox, not for local, where this Tendy runs" }
+    setup.refusing.set(CLAUDE, elsewhere)
+    const { models } = await bench(setup)
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER))).toEqual(second)
+    setup.ladders = [ladder("main", [first], [BUILDER])]
+    const spawn = models().resolveSpawn(GARDEN, BUILDER)
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe(`The ladder main starts the role builder on claude-code, and ${elsewhere.why}.`)
+  })
+
+  test("a start's route is the first rung of the ladder that serves the role in the garden it stands in, read for that garden", async () => {
+    const asked: TendyId[] = []
+    const fake = fakeWorld(FAKE_START)
+    const opened = await openWriter(fake.world, DIR, "the models test", [])
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const other = TendyId.spelled("t-garden")
+    const choices = models({
+      world: fake.world,
+      writer: opened.writer,
+      ladders: (garden) => {
+        asked.push(garden)
+        return garden === other ? [ladder("main", [second], [BUILDER])] : [ladder("main", [first], [BUILDER])]
+      },
+      gardenOf: () => GARDEN,
+      usable: () => ({ kind: "here" }),
+      fenceOf: () => ANYTHING,
+      credentials: () => setupOf(home("one"), tag("two")),
+    })
+    expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER)), routeOf(choices.resolveSpawn(other, BUILDER)), asked]).toEqual([first, second, [GARDEN, other]])
   })
 
   test("a key tag is a credential kept by its name, never a key", async () => {
@@ -110,20 +127,20 @@ describe("spawn resolution", () => {
 
   test("a rung this machine does not have is passed over at spawn", async () => {
     const { models } = await bench({ ...standard(), credentials: setupOf(tag("two")) })
-    expect(routeOf(models().resolveSpawn(BUILDER, null, null, null))).toEqual(second)
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER))).toEqual(second)
   })
 
   test("a start every rung refuses is held, naming the setting that refuses it, until the settings change", async () => {
     const setup = { ...standard(), credentials: setupOf() }
     const { models } = await bench(setup)
-    const spawn = models().resolveSpawn(BUILDER, null, null, null)
+    const spawn = models().resolveSpawn(GARDEN, BUILDER)
     const why = "Every rung of the ladder main is refused on this machine for the role builder: it has none of their credentials, or the role's fence refuses them. Change the ladder or the fence in Settings › Models."
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(why)
-    expect(models().held(BUILDER)).toBe(why)
-    expect(models().held(REVIEWER)).toBeNull()
+    expect(models().held(GARDEN, BUILDER)).toBe(why)
+    expect(models().held(GARDEN, REVIEWER)).toBeNull()
     setup.credentials = setupOf(home("one"))
-    expect(models().held(BUILDER)).toBeNull()
-    expect(routeOf(models().resolveSpawn(BUILDER, null, null, null))).toEqual(first)
+    expect(models().held(GARDEN, BUILDER)).toBeNull()
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER))).toEqual(first)
   })
 })
 
@@ -152,11 +169,11 @@ describe("marks and resets", () => {
   test("an added account home is a credential this machine has, after a restart", async () => {
     const setup = { ...standard(), credentials: setupOf() }
     const { models, restart } = await bench(setup)
-    expect(models().resolveSpawn(BUILDER, null, null, null).kind).toBe("refused")
+    expect(models().resolveSpawn(GARDEN, BUILDER).kind).toBe("refused")
     expect(await models().addAccount(CLAUDE, CredentialName.spelled("one"))).toEqual({ kind: "done", done: { added: "one", program: "claude-code" } as never })
     expect((await models().addAccount(CLAUDE, CredentialName.spelled("one"))).kind).toBe("refused")
     await restart()
-    expect(routeOf(models().resolveSpawn(BUILDER, null, null, null))).toEqual(first)
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER))).toEqual(first)
   })
 
   test("an added account's daily reset frees a spend on that window, after a restart", async () => {
@@ -212,8 +229,8 @@ describe("pins", () => {
     setup.fences.set(BUILDER, { ...ANYTHING, programs: [PI] })
     setup.ladders = [...setup.ladders, ladder("pi-only", [second], [])]
     const { models } = await bench(setup)
-    expect(models().pinnable(BUILDER)).toEqual([LadderName.spelled("us-only"), LadderName.spelled("pi-only")])
-    expect(models().pinnable(REVIEWER)).toEqual([LadderName.spelled("main"), LadderName.spelled("us-only"), LadderName.spelled("pi-only")])
+    expect(models().pinnable(GARDEN, BUILDER)).toEqual([LadderName.spelled("us-only"), LadderName.spelled("pi-only")])
+    expect(models().pinnable(GARDEN, REVIEWER)).toEqual([LadderName.spelled("main"), LadderName.spelled("us-only"), LadderName.spelled("pi-only")])
   })
 
   test("no rung outside the role's fence is walked, even on a pinned ladder", async () => {
@@ -232,7 +249,7 @@ describe("pins", () => {
     const setup = standard()
     setup.fences.set(BUILDER, { ...ANYTHING, programs: [CLAUDE] })
     const { models } = await bench(setup)
-    expect(models().crossings()).toEqual([{ role: BUILDER, ladder: LadderName.spelled("main"), why: "rung 2 (pi): the program pi is outside its fence" }])
+    expect(models().crossings(GARDEN)).toEqual([{ role: BUILDER, ladder: LadderName.spelled("main"), why: "rung 2 (pi): the program pi is outside its fence" }])
   })
 })
 

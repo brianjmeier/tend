@@ -1,5 +1,5 @@
 import { WindowName, itemRef, providerReason, type ItemKind, type ItemOutcome, type ModelRefusal, type ProgramEvent } from "../index"
-import { tendTool } from "../claude-code/translate"
+import { tendTool } from "../server"
 
 export const GATE_SAYS = "Tend's gate"
 

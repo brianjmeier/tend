@@ -102,6 +102,22 @@ test("no file in the folder says the old word, in its text or its name, whatever
   ])
 })
 
+test("only the programs package's adapters module imports an adapter: an adapter imports its own folder and the package, never another adapter, and nothing else imports one", async () => {
+  expect(await violations({
+    "next/packages/programs/src/adapters.ts": `import { claudeCode } from "./claude-code/index"\nimport { pi } from "./pi/index"\nexport const all = [claudeCode, pi]\n`,
+    "next/packages/programs/src/lines.ts": `export const lines = 1\n`,
+    "next/packages/programs/src/claude-code/index.ts": `import { lines } from "../lines"\nimport { launch } from "./launch"\nexport const claudeCode = [lines, launch]\n`,
+    "next/packages/programs/src/claude-code/launch.ts": `export const launch = 1\n`,
+    "next/packages/programs/src/pi/index.ts": `import { launch } from "../claude-code/launch"\nexport const pi = launch\n`,
+    "next/packages/programs/src/fake.ts": `import { claudeCode } from "./claude-code/index"\nexport const fake = claudeCode\n`,
+    "next/apps/daemon/src/runs.ts": `import { all } from "../../../packages/programs/src/adapters"\nimport type { Hook } from "../../../packages/programs/src/pi/hook"\nexport const runs = all as unknown as Hook\n`,
+  })).toEqual([
+    "next/apps/daemon/src/runs.ts: imports ../../../packages/programs/src/pi/hook, inside the adapter pi: only next/packages/programs/src/adapters.ts imports an adapter",
+    "next/packages/programs/src/fake.ts: imports ./claude-code/index, inside the adapter claude-code: only next/packages/programs/src/adapters.ts imports an adapter",
+    "next/packages/programs/src/pi/index.ts: imports ../claude-code/launch, inside the adapter claude-code: only next/packages/programs/src/adapters.ts imports an adapter",
+  ])
+})
+
 test("a link is refused, since it can point anywhere", async () => {
   expect(await violations({ "next/packages/a/src/a.ts": `export const a = 1\n` }, ["next/packages/kit"])).toEqual([
     "next/packages/kit: is a link; next/ holds only its own files",

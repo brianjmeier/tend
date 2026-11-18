@@ -74,9 +74,8 @@ export type TendiesOptions = {
   readonly hostsRoot: boolean
   readonly writer: Writer
   readonly registry: () => Registry
-  readonly program: ProgramName
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable">
-  readonly runs: Pick<Runs, "launch" | "end" | "live">
+  readonly runs: Pick<Runs, "launch" | "end" | "live" | "all">
   readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "notify" | "forget">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
@@ -132,6 +131,8 @@ export type OpenedTendies = { readonly kind: "opened"; readonly tendies: Tendies
 
 type Routes = { readonly home: Route; readonly on: Route }
 
+type Held = { readonly token: string; readonly program: ProgramName }
+
 type Turn = { readonly kind: "resting" } | { readonly kind: "running"; readonly since: At }
 
 const RESTING: Turn = { kind: "resting" }
@@ -148,7 +149,7 @@ type Live = {
   readonly startedAt: At
   readonly startedBy: Hand
   readonly brief: string
-  readonly conversation: string | null
+  readonly conversation: Held | null
   readonly routes: Routes | null
   readonly worktree: string | null
   readonly helping: ToolId | null
@@ -164,7 +165,7 @@ type Life =
       readonly machine: string
       readonly startedBy: Hand
       readonly brief: string
-      readonly conversation: string | null
+      readonly conversation: Held | null
       readonly routes: Routes | null
       readonly helping: ToolId | null
     }
@@ -199,6 +200,8 @@ const route = struct<Route>({ program: ProgramName, credential, model: nullable(
 
 const routes = struct<Routes>({ home: route, on: route })
 
+const held = struct<Held>({ token: text, program: ProgramName })
+
 const refName: Decoder<RefName> = {
   decode: (value, where, refuse) => {
     const parsed = typeof value === "string" ? parseRefName(value) : null
@@ -218,7 +221,7 @@ const current: Decoder<Kept> = union<Kept>({
     startedAt: atCodec,
     startedBy: hand,
     brief: text,
-    conversation: nullable(text),
+    conversation: nullable(held),
     routes: nullable(routes),
     worktree: nullable(text),
     helping: nullable(ToolId),
@@ -236,7 +239,7 @@ const current: Decoder<Kept> = union<Kept>({
     endedBy: hand,
     worktree: nullable(givenUp),
     life: union<Life>({
-      kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(text), routes: nullable(routes), helping: nullable(ToolId) },
+      kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(held), routes: nullable(routes), helping: nullable(ToolId) },
       lost: {},
     }),
     result: nullable(tendyResult),
@@ -256,6 +259,18 @@ const withProposedName = (value: unknown): unknown => (isRecord(value) && !("pro
 
 const dropped = (value: Record<string, unknown>, key: string): Record<string, unknown> => Object.fromEntries(Object.entries(value).filter(([field]) => field !== key))
 
+const heldOf = (value: Record<string, unknown>): unknown => {
+  if (typeof value.conversation !== "string") return value.conversation
+  const on = isRecord(value.routes) && isRecord(value.routes.on) ? value.routes.on.program : null
+  return typeof on === "string" ? { token: value.conversation, program: on } : null
+}
+
+const withProgramHeld = (value: unknown): unknown => {
+  if (!isRecord(value)) return value
+  if (value.kind === "live") return { ...value, conversation: heldOf(value) }
+  return isRecord(value.life) && value.life.kind === "kept" ? { ...value, life: { ...value.life, conversation: heldOf(value.life) } } : value
+}
+
 const withoutPicks = (value: unknown): unknown => {
   if (!isRecord(value)) return value
   const rest = dropped(value, "supervisors")
@@ -263,7 +278,7 @@ const withoutPicks = (value: unknown): unknown => {
 }
 
 const kept: Decoder<Kept> = {
-  decode: (value, where, refuse) => current.decode(withoutPicks(withProposedName(withResult(withLife(withHelping(withWorktree(value)))))), where, refuse),
+  decode: (value, where, refuse) => current.decode(withProgramHeld(withoutPicks(withProposedName(withResult(withLife(withHelping(withWorktree(value))))))), where, refuse),
 }
 
 const counted = struct<Index>({ ids: list(TendyId) })
@@ -390,7 +405,7 @@ const openedElsewhere = async (options: TendiesOptions, read: Exclude<Found, { r
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, registry, program, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting } = options
+  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
@@ -403,6 +418,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const owed = new Set<TendyId>()
   const hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
   const root = (): TendyId | null => hostedRoot ?? options.elsewhere().find((one) => one.parent === null)?.id ?? null
+
+  const gardenOf = (entry: Live): TendyId => entry.parent ?? entry.id
 
   const alive = (): readonly Live[] => [...order.flatMap((id) => {
     const record = records.get(id)!
@@ -549,7 +566,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const role = registry().role(start.role)!
     const place = placeIn(role, start.parent)
     if (place.kind === "refused") return place
-    const spawn = models.resolveSpawn(start.role, program, null, null)
+    const spawn = models.resolveSpawn(start.parent, start.role)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const entry: Live = {
@@ -618,7 +635,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
-    const spawn = models.resolveSpawn(entry.role, program, null, null)
+    const spawn = models.resolveSpawn(gardenOf(entry), entry.role)
     if (spawn.kind === "refused") return { kind: "asleep", why: spawn.refusal.why }
     const routes: Routes = { home: spawn.route, on: spawn.route }
     try {
@@ -629,6 +646,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return { kind: "routed", routes }
   }
 
+  const movedRefusal = (entry: Live, on: Route): string | null => {
+    const holding = entry.conversation?.program ?? null
+    if (holding === null || holding === on.program) return null
+    return `${entry.name}'s conversation is held by the program ${holding}, and its route now names ${on.program}: Tend does not carry a conversation from one program to another yet, so ${entry.name} was not launched. Name ${holding} in its ladder again, or start it over to begin a new conversation on ${on.program}.`
+  }
+
   const launchAgain = async (asked: Live): Promise<Woken> => {
     await following
     const kept = find(asked.id)
@@ -637,6 +660,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (role === null) return { kind: "asleep", why: `${entry.name} wears the role ${entry.role}, which is no longer in the code folder` }
     const route = await routed(entry)
     if (route.kind !== "routed") return route
+    const moving = movedRefusal(entry, route.routes.on)
+    if (moving !== null) return { kind: "asleep", why: moving }
     const launched = await runs.launch({
       tendy: entry.id,
       worktree: entry.worktree,
@@ -644,7 +669,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       brief: entry.brief,
       route: route.routes.on,
       home: route.routes.home,
-      resume: entry.conversation === null ? null : resumeToken(entry.conversation),
+      resume: entry.conversation === null ? null : resumeToken(entry.conversation.token),
     })
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
     if (owed.delete(entry.id)) await continued(entry)
@@ -811,7 +836,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const role = registry().role(record.role)!
     const place = placeIn(role, placed.parent)
     if (place.kind === "refused") return place
-    const spawn = models.resolveSpawn(record.role, program, null, null)
+    const spawn = models.resolveSpawn(placed.parent, record.role)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const checkout = await checkedOut(record, place, notRestored(record))
     if (checkout.kind === "refused") return checkout
@@ -1006,10 +1031,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (taking.role === entry.role) return done("role", entry.role)
     const refusing = roleRefusal(entry, taking.role)
     if (refusing !== null) return refusing
-    const spawn = models.resolveSpawn(taking.role, program, null, null)
+    const spawn = models.resolveSpawn(gardenOf(entry), taking.role)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const pinned = models.pinned(entry.id)
-    const dropped = pinned !== null && !models.pinnable(taking.role).includes(pinned.ladder) ? pinned.ladder : null
+    const dropped = pinned !== null && !models.pinnable(gardenOf(entry), taking.role).includes(pinned.ladder) ? pinned.ladder : null
     try {
       await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route } }))
       if (dropped !== null) await models.unpin(entry.id, by)
@@ -1079,7 +1104,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         alive: runs.live(entry.id) !== null,
         role: entry.role,
         pinned: models.pinned(entry.id)?.ladder ?? null,
-        ladders: models.pinnable(entry.role),
+        ladders: models.pinnable(gardenOf(entry), entry.role),
         worktree: entry.worktree !== null,
         model: on?.model ?? null,
         effort: on?.effort ?? null,
@@ -1107,7 +1132,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       following = following.then(work).catch((error: unknown) => report("keeping a Tendy's record", error))
     }
     for await (const { tendy, event } of conversations.events.subscribe(signal)) {
-      if (event.kind === "resumable") inOrder(() => keep(tendy, (was) => ({ ...was, conversation: event.token })))
+      if (event.kind === "resumable") {
+        const program = runs.all().filter((run) => run.tendy === tendy && run.token === event.token).at(-1)?.plan.route.program ?? null
+        if (program !== null) inOrder(() => keep(tendy, (was) => ({ ...was, conversation: { token: event.token, program } })))
+      }
       if (event.kind === "switched") inOrder(() => keep(tendy, (was) => ({ ...was, routes: was.routes === null ? null : { ...was.routes, on: event.route } })))
       if (event.kind === "started") {
         const since = at()

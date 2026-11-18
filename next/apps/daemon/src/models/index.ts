@@ -32,20 +32,25 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { crossingOf, decide as decideOn, fenceRefuses, LadderName, NOWHERE, servingOf, walkOf, type Decision, type Fence, type Ladder, type RoutingEvent, type Standing, type Why } from "./routing"
+import { crossingOf, decide as decideOn, fenceRefuses, LadderName, NOWHERE, servingOf, walkOf, type Decision, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
 export * from "./routing"
 export * from "./timer"
+export * from "./ladders"
 
 export type ModelsOptions = {
   readonly world: Pick<World, "clock" | "random">
   readonly writer: Writer
-  readonly ladders: () => readonly Ladder[]
+  readonly ladders: (garden: TendyId) => readonly Ladder[]
+  readonly gardenOf: (tendy: TendyId) => TendyId
+  readonly usable: (garden: TendyId, program: ProgramName) => Usable
   readonly fenceOf: (role: RoleId) => Fence
   readonly credentials: () => readonly CredentialSetup[]
 }
+
+export type Usable = { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
 
 export type Spawn = { readonly kind: "route"; readonly route: Route } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -56,16 +61,18 @@ export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; rea
 export const crossingWords = (crossing: Crossing): string =>
   `The ladder ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the ladder or change the rung.`
 
+export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: list one under Programs and name it in a ladder under Models, in the garden's settings."
+
 export type Models = {
-  resolveSpawn(role: RoleId, program: ProgramName | null, credential: Credential | null, model: ModelId | null): Spawn
-  held(role: RoleId): string | null
+  resolveSpawn(garden: TendyId, role: RoleId): Spawn
+  held(garden: TendyId, role: RoleId): string | null
   decide(tendy: TendyId, role: RoleId, standing: Standing, event: RoutingEvent): Decision
   mark(account: Account, refusal: ModelRefusal): Promise<void>
   freeAt(account: Account): At | null
   pin(tendy: TendyId, role: RoleId, ladder: LadderName, by: Hand): Promise<Answer>
   unpin(tendy: TendyId, by: Hand): Promise<Answer>
   pinned(tendy: TendyId): Pinned | null
-  pinnable(role: RoleId): readonly LadderName[]
+  pinnable(garden: TendyId, role: RoleId): readonly LadderName[]
   moved(tendy: TendyId, from: Route, to: Route, why: Why): Promise<void>
   land(tendy: TendyId, route: Route): Landing
   retry(tendy: TendyId, refusal: ModelRefusal, retried: number): Promise<Retry>
@@ -73,7 +80,7 @@ export type Models = {
   forget(tendy: TendyId): Promise<void>
   addAccount(program: ProgramName, name: CredentialName): Promise<Answer>
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>
-  crossings(): readonly Crossing[]
+  crossings(garden: TendyId): readonly Crossing[]
 }
 
 const credential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
@@ -138,9 +145,11 @@ const REASONS: Readonly<Record<ModelRefusal["kind"], LandingReason>> = {
 
 const credentialWords = (credential: Credential): string => (credential.kind === "own" ? "own" : credential.name)
 
+const heldKey = (garden: TendyId, role: RoleId): string => `${garden}\n${role}`
+
 export const models = (options: ModelsOptions): Models => {
-  const { world, writer, ladders, fenceOf, credentials } = options
-  const held = new Map<RoleId, { readonly why: string; readonly settings: string }>()
+  const { world, writer, ladders, gardenOf, usable, fenceOf, credentials } = options
+  const held = new Map<string, { readonly why: string; readonly settings: string }>()
 
   const now = (): At => stampOf(world.clock.now())
   const doc = (): Doc => writer.doc()
@@ -154,7 +163,7 @@ export const models = (options: ModelsOptions): Models => {
     return [...credentials().filter((given) => !ours.some((one) => sameAccount(one.account, given.account))), ...ours]
   }
   const has = (wanted: Account): boolean => wanted.credential.kind === "own" || setups().some((setup) => sameAccount(setup.account, wanted))
-  const settingsOf = (role: RoleId): string => JSON.stringify({ ladders: ladders(), fence: fenceOf(role), setups: setups() })
+  const settingsOf = (garden: TendyId, role: RoleId): string => JSON.stringify({ ladders: ladders(garden), fence: fenceOf(role), setups: setups() })
 
   const keep = async (tendy: TendyId, change: (was: KeptTendy) => KeptTendy): Promise<void> => {
     const key = tendyKey(tendy)
@@ -165,56 +174,46 @@ export const models = (options: ModelsOptions): Models => {
     })
   }
 
-  const hold = (role: RoleId, why: string): Spawn => {
-    held.set(role, { why, settings: settingsOf(role) })
+  const hold = (garden: TendyId, role: RoleId, why: string): Spawn => {
+    held.set(heldKey(garden, role), { why, settings: settingsOf(garden, role) })
     return { kind: "refused", refusal: refusal("invalid", why) }
   }
 
-  const startOf = (role: RoleId, program: ProgramName | null, given: Credential | null, model: ModelId | null): Spawn => {
+  const resolveSpawn = (garden: TendyId, role: RoleId): Spawn => {
     const fence = fenceOf(role)
-    const ladder = servingOf(ladders(), role, fence)
-    const rungs = ladder === null ? [] : walkOf(ladder, fence, has).rungs
-    const on = (route: Route): Spawn => ({ kind: "route", route })
-    if (program !== null && given !== null) return on({ program, credential: given, model: null, effort: null })
-    if (program !== null) {
-      const fits = rungs.find((rung) => rung.program === program && model !== null && rung.model === model) ?? null
-      if (fits !== null) return on(fits)
-      return on({ program, credential: rungs.find((rung) => rung.program === program)?.credential ?? { kind: "own" }, model: null, effort: null })
+    const ladder = servingOf(ladders(garden), role, fence)
+    if (ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
+    const walked = walkOf(ladder, fence, has).rungs
+    const first = walked.find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? walked[0] ?? null
+    if (first === null) {
+      return hold(
+        garden,
+        role,
+        `Every rung of the ladder ${ladder.name} is refused on this machine for the role ${role}: it has none of their credentials, or the role's fence refuses them. Change the ladder or the fence in Settings › Models.`,
+      )
     }
-    const first = rungs[0] ?? null
-    if (first !== null) return on(first)
-    if (ladder === null) return { kind: "refused", refusal: refusal("invalid", `No ladder serves the role ${role}, so a start must name its program.`) }
-    return hold(
-      role,
-      `Every rung of the ladder ${ladder.name} is refused on this machine for the role ${role}: it has none of their credentials, or the role's fence refuses them. Change the ladder or the fence in Settings › Models.`,
-    )
+    const use = usable(garden, first.program)
+    if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The ladder ${ladder.name} starts the role ${role} on ${first.program}, and ${use.why}.`) }
+    return { kind: "route", route: first }
   }
 
-  const resolveSpawn = (role: RoleId, program: ProgramName | null, given: Credential | null, model: ModelId | null): Spawn => {
-    const start = startOf(role, program, given, model)
-    if (start.kind === "refused") return start
-    const route: Route = { ...start.route, model: model ?? start.route.model }
-    const why = fenceRefuses(fenceOf(role), route)
-    if (why !== null) return { kind: "refused", refusal: refusal("denied", `The role ${role} may not start on this: ${why}.`) }
-    if (!has(accountOf(route))) {
-      return { kind: "refused", refusal: refusal("invalid", `This machine has no credential ${credentialWords(route.credential)} for ${route.program}; add it in Settings › Models.`) }
-    }
-    return { kind: "route", route }
-  }
-
-  const heldWhy = (role: RoleId): string | null => {
-    const found = held.get(role) ?? null
+  const heldWhy = (garden: TendyId, role: RoleId): string | null => {
+    const key = heldKey(garden, role)
+    const found = held.get(key) ?? null
     if (found === null) return null
-    if (found.settings === settingsOf(role)) return found.why
-    held.delete(role)
+    if (found.settings === settingsOf(garden, role)) return found.why
+    held.delete(key)
     return null
   }
+
+  const hereOnly = (garden: TendyId, walk: Walk): Walk => ({ ...walk, rungs: walk.rungs.filter((rung) => usable(garden, rung.program).kind !== "elsewhere") })
 
   const decide = (tendy: TendyId, role: RoleId, standing: Standing, event: RoutingEvent): Decision => {
     const pin = kept(tendy).pin
     const fence = fenceOf(role)
-    const ladder = pin === null ? servingOf(ladders(), role, fence) : (ladders().find((one) => one.name === pin.ladder) ?? null)
-    const walk = ladder === null ? NOWHERE(fence) : walkOf(ladder, fence, has)
+    const all = ladders(gardenOf(tendy))
+    const ladder = pin === null ? servingOf(all, role, fence) : (all.find((one) => one.name === pin.ladder) ?? null)
+    const walk = ladder === null ? NOWHERE(fence) : hereOnly(gardenOf(tendy), walkOf(ladder, fence, has))
     return decideOn({ ...standing, startedHere: standing.startedHere && pin === null }, event, walk, ledger())
   }
 
@@ -226,7 +225,7 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const pin = async (tendy: TendyId, role: RoleId, name: LadderName, by: Hand): Promise<Answer> => {
-    const all = ladders()
+    const all = ladders(gardenOf(tendy))
     const found = all.find((ladder) => ladder.name === name) ?? null
     if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((ladder) => ladder.name)) }, `There is no ladder named ${name}.`)
     const why = crossingOf(found, fenceOf(role))
@@ -243,9 +242,9 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ unpinned: was.ladder, by })
   }
 
-  const pinnable = (role: RoleId): readonly LadderName[] => {
+  const pinnable = (garden: TendyId, role: RoleId): readonly LadderName[] => {
     const fence = fenceOf(role)
-    return ladders().filter((ladder) => crossingOf(ladder, fence) === null).map((ladder) => ladder.name)
+    return ladders(garden).filter((ladder) => crossingOf(ladder, fence) === null).map((ladder) => ladder.name)
   }
 
   const untilOf = (from: Route, reason: LandingReason): Until => {
@@ -294,8 +293,8 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ scheduled: credentialWords(scheduled.credential), program: scheduled.program })
   }
 
-  const crossings = (): readonly Crossing[] =>
-    ladders().flatMap((ladder) =>
+  const crossings = (garden: TendyId): readonly Crossing[] =>
+    ladders(garden).flatMap((ladder) =>
       ladder.serves.flatMap((role) => {
         const why = crossingOf(ladder, fenceOf(role))
         return why === null ? [] : [{ role, ladder: ladder.name, why }]

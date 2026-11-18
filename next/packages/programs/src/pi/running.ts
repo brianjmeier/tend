@@ -1,6 +1,6 @@
 import type { Piped } from "../../../world/src/index"
 import type { Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
-import { lineBytes, lines } from "../claude-code/lines"
+import { lineBytes, lines } from "../lines"
 import { answerOf, translate, type Answer } from "./translate"
 
 const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]

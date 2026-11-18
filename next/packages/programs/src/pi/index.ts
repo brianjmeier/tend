@@ -1,7 +1,7 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type Program } from "../index"
-import { serverName } from "../claude-code/launch"
+import { serverName } from "../server"
 import { admitted, HOME, launchArgs, launchEnv, prepare, toolsAt } from "./launch"
 import { ownCall } from "./hook"
 import { runningOver } from "./running"
@@ -11,10 +11,11 @@ export const PI = ProgramName.spelled("pi")
 
 const CAN: Capabilities = { ...NONE, steer: true, followUp: true, fork: true, blockingHook: true, toolsListChanged: true }
 
-export type PiOptions = { readonly executable: string; readonly homes: string; readonly passes: readonly string[] }
+export type PiOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string; readonly passes: readonly string[] }
 
 export const pi = (world: World, options: PiOptions): Program => ({
-  name: PI,
+  name: options.name,
+  kind: "pi",
   can: () => CAN,
   launch: async (plan, signal): Promise<Launch> => {
     const admission = admitted(CAN, plan)

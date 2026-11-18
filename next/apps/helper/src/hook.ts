@@ -1,5 +1,4 @@
-import { hookAnswer, hookBlocked, hookCall, type HookCall, type HookSaid } from "../../../packages/programs/src/claude-code/hook"
-import * as pi from "../../../packages/programs/src/pi/hook"
+import type { HookDoor, HookSaid } from "../../../packages/programs/src/index"
 import { decodeWith, PROCEDURES, type GateAnswer } from "../../../packages/protocol/src/index"
 import { sleep, type Clock, type Http, type HttpAnswer, type HttpRequest } from "../../../packages/world/src/index"
 
@@ -7,23 +6,12 @@ export const JUDGE_URL = "http://tend/v1/rpc/gate.judge"
 
 export const HOOK_PATIENCE_MS = 140_000
 
-type Door = {
-  readonly call: (stdin: string) => HookCall
-  readonly answer: (answer: GateAnswer) => HookSaid
-  readonly blocked: (why: string) => HookSaid
-}
-
-export const DOORS: Readonly<Record<string, Door>> = {
-  "claude-code": { call: hookCall, answer: hookAnswer, blocked: hookBlocked },
-  pi: { call: pi.hookCall, answer: pi.hookAnswer, blocked: pi.hookBlocked },
-}
-
 export type HookJob = {
   readonly http: Http
   readonly clock: Clock
   readonly socket: string
   readonly token: string | null
-  readonly door: Door
+  readonly door: HookDoor
   readonly stdin: string
 }
 
