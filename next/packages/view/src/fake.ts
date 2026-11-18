@@ -11,6 +11,7 @@ import {
   starterBoard,
   TendyId,
   ThreadId,
+  ToolId,
   withProposal,
   type ArchivedLine,
   type Ask,
@@ -38,7 +39,7 @@ const BUILDER = RoleId.spelled("builder")
 const FIXER = RoleId.spelled("fixer")
 const PLAN = RoleId.spelled("plan")
 const REVIEWER = RoleId.spelled("reviewer")
-const SAFETY = RoleId.spelled("safety")
+const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer")
 
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
@@ -49,6 +50,10 @@ const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
 const FERN = TendyId.spelled("t-fern")
 const EMBER = TendyId.spelled("t-ember")
 const REED = TendyId.spelled("t-reed")
+const STILL_SEDGE = TendyId.spelled("t-still-sedge")
+const PALE_RUSH = TendyId.spelled("t-pale-rush")
+
+const SAFETY_RULES = ToolId.spelled("safety-rules")
 
 const ASK_CAP = AskId.spelled("ask-cap")
 const ASK_GATE = AskId.spelled("ask-gate")
@@ -94,7 +99,7 @@ const ROLES: readonly RoleInfo[] = [
   roleOf(FIXER, "Fixer", 2, true),
   roleOf(PLAN, "Plan", 3, true),
   roleOf(REVIEWER, "Reviewer", 4, true),
-  roleOf(SAFETY, "Safety", 5, false),
+  roleOf(SAFETY_REVIEWER, "Safety reviewer", 5, false),
 ]
 
 const templateOf = (outcome: Parsed): Template => {
@@ -146,6 +151,8 @@ const tendies = (): readonly Tendy[] =>
     { ...plant(FERN, BUILDER, JUNIPER, { kind: "stalled", silentFor: 18 * 60_000 }), board: withRemoval() },
     { ...plant(EMBER, FIXER, FERN, { kind: "stoppedByDaemon" }), machine: "devbox" },
     { ...plant(REED, BUILDER, MOSS, { kind: "idle" }), proposedName: "rate limiter" },
+    { ...plant(STILL_SEDGE, SAFETY_REVIEWER, FERN, { kind: "working", verb: "judging a check" }), helping: SAFETY_RULES },
+    { ...plant(PALE_RUSH, SAFETY_REVIEWER, REED, { kind: "idle" }), helping: SAFETY_RULES },
   ].map(tendyOf)
 
 const asks = (): readonly Ask[] => [

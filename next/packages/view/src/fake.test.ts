@@ -31,6 +31,16 @@ describe("the fixture", () => {
     expect(below(home.id).some((tendy) => below(tendy.id).some((child) => below(child.id).length > 0))).toBe(true)
   })
 
+  test("holds two Safety reviewers, one under a Tendy that stands directly under Home and one under a Tendy inside a garden, one of them working", () => {
+    const home = homeOf(data)!
+    const reviewers = data.tendies.filter((tendy) => tendy.helping !== null)
+    const parentOf = (id: string | null) => data.tendies.find((tendy) => tendy.id === id)?.parent ?? null
+    const name = data.roles.find((role) => role.id === "safety-reviewer")?.name ?? null
+    expect([reviewers.map((one) => [String(one.role), String(one.helping)]), name]).toEqual([[["safety-reviewer", "safety-rules"], ["safety-reviewer", "safety-rules"]], "Safety reviewer"])
+    expect(reviewers.map((one) => parentOf(one.parent) === home.id).sort()).toEqual([false, true])
+    expect(reviewers.some((one) => one.state.kind === "working")).toBe(true)
+  })
+
   test("holds a Tendy in every state", () => {
     expect([...new Set(data.tendies.map((tendy) => tendy.state.kind))].sort()).toEqual([...STATES].sort())
   })

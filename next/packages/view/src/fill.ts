@@ -148,6 +148,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const homeId = home === null ? null : home.id
   const byId = new Map<string, Tendy>(data.tendies.map((tendy) => [tendy.id, tendy]))
   const childrenOf = (id: TendyId): readonly Tendy[] => data.tendies.filter((tendy) => tendy.parent === id)
+  const startedOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => tendy.helping === null)
+  const helpersOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => tendy.helping !== null)
   const insideOf = (id: TendyId): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...insideOf(child.id)])
   const roleOf = (id: string): RoleInfo | undefined => data.roles.find((role) => role.id === id)
   const roleName = (id: RoleId): string => roleOf(id)?.name ?? id
@@ -191,7 +193,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     heard: heardOf(tendy),
     waiting: data.waiting.filter((call) => isWaiting(call) && tendyOfCall(data, call) === tendy.id).map((call) => waitsWords(waitingWords(data, call), call.machine)),
     moves: movesOf(tendy),
-    started: childrenOf(tendy.id).map(rowOf),
+    started: startedOf(tendy.id).map(rowOf),
+    helpers: helpersOf(tendy.id).map(rowOf),
   })
 
   const optionsOf = (ask: Ask): readonly LetteredOption[] => {
@@ -232,7 +235,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   })
   const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(tendy, ask))), troubles: [], names, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
   const running: readonly RunningItem[] = data.roles.map((role) => ({ name: role.name, line: tendiesWords(data.tendies.filter((tendy) => tendy.role === role.id).length), tone: "plain" }))
-  const inside = insideOf(owner.id).length
+  const inside = insideOf(owner.id).filter((tendy) => tendy.helping === null).length
   const machine = machineOf(owner)
   const facts = isHome
     ? [tendiesWords(inside)]
@@ -264,7 +267,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "tendy":
         return { shape: "tendy", view: header }
       case "tendies":
-        return { shape: "tendies", view: { tendies: childrenOf(owner.id).map(rowOf) } }
+        return { shape: "tendies", view: { tendies: startedOf(owner.id).map(rowOf) } }
       case "asks":
         return { shape: "asks", view: asks }
       case "running":
@@ -274,7 +277,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
         return drawn === null ? null : { shape: "drawing", view: drawn }
       }
       case "conversation":
-        return { shape: "conversation", view: { tendy: owner.id, started: childrenOf(owner.id).map(rowOf) } }
+        return { shape: "conversation", view: { tendy: owner.id, started: startedOf(owner.id).map(rowOf) } }
       case "canvas":
         return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region) } }
       case "list":

@@ -32,6 +32,8 @@ const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
 const FERN = TendyId.spelled("t-fern")
 const EMBER = TendyId.spelled("t-ember")
 const REED = TendyId.spelled("t-reed")
+const STILL_SEDGE = TendyId.spelled("t-still-sedge")
+const PALE_RUSH = TendyId.spelled("t-pale-rush")
 
 const HOME: Subject = { kind: "home" }
 const opened = (tendy: TendyId): Subject => ({ kind: "tendy", tendy })
@@ -141,7 +143,7 @@ describe("the board filled for Home", () => {
       { name: "Fixer", line: "4 Tendies", tone: "plain" },
       { name: "Plan", line: "1 Tendy", tone: "plain" },
       { name: "Reviewer", line: "0 Tendies", tone: "plain" },
-      { name: "Safety", line: "0 Tendies", tone: "plain" },
+      { name: "Safety reviewer", line: "2 Tendies", tone: "plain" },
     ])
   })
 })
@@ -253,10 +255,49 @@ describe("what a Tendy drew on its board", () => {
   })
 })
 
+describe("which Tendies a row started and which help it", () => {
+  const data = fixture()
+  const everyRow = (held: readonly TendyRowView[]): readonly TendyRowView[] => held.flatMap((row) => [row, ...everyRow(row.started), ...everyRow(row.helpers)])
+  const rows = everyRow(viewOf(filled(data, HOME), "gardens", "tendies").tendies)
+  const under = (id: TendyId) => {
+    const row = rows.find((each) => each.id === id)!
+    return [row.started.map((one) => one.id), row.helpers.map((one) => one.id)]
+  }
+
+  test("a Tendy with both, with only Tendies it started, with only helpers, and with neither; a helper's own row has neither", () => {
+    expect([under(FERN), under(MOSS), under(REED), under(DUSK_OTTER), under(STILL_SEDGE)]).toEqual([
+      [[EMBER], [STILL_SEDGE]],
+      [[TIDAL_WREN, QUIET_HERON, DUSK_OTTER, REED], []],
+      [[], [PALE_RUSH]],
+      [[], []],
+      [[], []],
+    ])
+  })
+
+  test("a helper's row is a row like any other: its name, its role's name and its state", () => {
+    expect(rows.find((row) => row.id === STILL_SEDGE)).toMatchObject({ name: "still sedge", role: "Safety reviewer", state: "working", place: "fern" })
+  })
+
+  test("the tendies and conversation sources list what the board's owner started, never a helper, Home's own helper too", () => {
+    const helped = { ...data, tendies: [...data.tendies, { ...data.tendies.find((tendy) => tendy.id === STILL_SEDGE)!, id: TendyId.spelled("t-home-sedge"), parent: JUNIPER }] }
+    expect(viewOf(filled(helped, HOME), "gardens", "tendies").tendies.map((row) => row.id)).toEqual([MOSS, FERN])
+    expect(viewOf(filled(data, opened(FERN)), "conversation", "conversation").started.map((row) => row.id)).toEqual([EMBER])
+    expect(viewOf(filled(data, opened(REED)), "conversation", "conversation").started).toEqual([])
+  })
+
+  test("the count of a garden's Tendies leaves its helpers out", () => {
+    expect([filled(data, opened(FERN)).tendy.facts, filled(data, opened(REED)).tendy.facts, filled(data, HOME).tendy.facts]).toEqual([
+      ["silent 18 min", "in Home", "1 Tendy"],
+      ["idle", "in moss"],
+      ["8 Tendies"],
+    ])
+  })
+})
+
 describe("where a row may move", () => {
   const data = fixture()
   const rows = viewOf(filled(data, HOME), "gardens", "tendies").tendies
-  const everyRow = (held: readonly TendyRowView[]): readonly TendyRowView[] => held.flatMap((row) => [row, ...everyRow(row.started)])
+  const everyRow = (held: readonly TendyRowView[]): readonly TendyRowView[] => held.flatMap((row) => [row, ...everyRow(row.started), ...everyRow(row.helpers)])
   const rowOf = (id: TendyId): TendyRowView => everyRow(rows).find((row) => row.id === id)!
   const PICKABLE = [
     { value: RoleId.spelled("builder"), label: "Builder" },

@@ -153,6 +153,7 @@ export type TendyRowView = {
   readonly waiting: readonly string[]
   readonly moves: Moves
   readonly started: readonly TendyRowView[]
+  readonly helpers: readonly TendyRowView[]
 }
 
 export type TendiesView = { readonly tendies: readonly TendyRowView[] }
