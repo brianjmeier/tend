@@ -3342,13 +3342,9 @@ describe("queued mail the sender chose to land one by one (R-701)", () => {
     const send = (body: string, chosen: "queue" | "one-by-one" | "steer") =>
       world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: chosen, when: "now", body }, { kind: "agent", sessionId: sender })
     const setStatus = async (status: ConversationStatus) => {
-      await world.writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) => session.id === recipient ? mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, status, revision: run.summary.revision + 1 } })) : session),
-        })),
-      }))
+      await world.writer.write((document) =>
+        withTendy(document, recipient, (session) => mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, status, revision: run.summary.revision + 1 } }))),
+      )
       await delivery.settled()
     }
     const runTurn = async () => {

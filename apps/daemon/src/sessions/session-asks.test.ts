@@ -600,7 +600,7 @@ test("a station's waiting ask hears it closed unanswered when the station withdr
   const archived = await world()
   const second = stationAsked()
   await archived.workers.askForStation("s1", second.secret)
-  await archived.writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, alive: false })) })) }))
+  await archived.writer.write((document) => withEachTendy(document, (session) => ({ ...session, alive: false })))
   await archived.host.userVerbs().archive("s1")
   expect(second.closed).toEqual(["its session was archived"])
 })

@@ -28,6 +28,7 @@ const inputOf = (request: StationAskRequest): SessionAskInput => {
   if (options.length > ASK_OPTIONS_MAX) speakably(`A question offers at most ${ASK_OPTIONS_MAX} options.`)
   return {
     context: words(request.context, "context"),
+    about: null,
     questions: [{
       question: words(request.question, "The question"),
       options: options.map((option) => ({ label: words(option.label, "An option's label"), consequence: words(option.consequence, "An option's consequence") })),

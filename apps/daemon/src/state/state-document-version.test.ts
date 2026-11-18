@@ -1946,7 +1946,7 @@ describe("the one-by-one mail rung", () => {
   const oneByOneRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("mail may be sent to land one by one"))
   const withMail = (delivery: string) => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
-    raw.stations[0].sessions[0].mail = {
+    raw.tendies[0].session.mail = {
       revision: 2,
       bytes: 2,
       spoken: 0,
@@ -1962,12 +1962,12 @@ describe("the one-by-one mail rung", () => {
 
   test("mail stored before it keeps its queue delivery, which reads as combined", () => {
     const restored = restore({ ...withMail("steer"), schemaVersion: oneByOneRung })
-    expect(restored.document.stations[0]!.sessions[0]!.mail!.messages.map((message) => message.meta.delivery)).toEqual(["queue", "steer"])
+    expect(tendiesIn(restored.document)[0]!.session.mail!.messages.map((message) => message.meta.delivery)).toEqual(["queue", "steer"])
   })
 
   test("mail sent one by one is kept, and a delivery it does not name is refused", () => {
     const restored = restore(withMail("one-by-one"))
-    expect(restored.document.stations[0]!.sessions[0]!.mail!.messages.map((message) => message.meta.delivery)).toEqual(["queue", "one-by-one"])
+    expect(tendiesIn(restored.document)[0]!.session.mail!.messages.map((message) => message.meta.delivery)).toEqual(["queue", "one-by-one"])
     expect(() => restore(withMail("one-at-a-time"))).toThrow(/delivery must be one of queue, one-by-one, steer/)
   })
 })
