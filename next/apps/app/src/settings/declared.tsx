@@ -11,9 +11,10 @@ import { noticeOf, outcomeOf, toldOf } from "../outcome"
 import { PressMenu } from "../kit/menu"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
-import { groupsOf, isHere, pendingEdits, shown, without, type Edit, type Edits, type Shown } from "./edits"
+import { groupsOf, isHere, pendingEdits, shown, shownItems, without, type Edit, type Edits, type Shown } from "./edits"
+import { ListRows, parsed } from "./list-items"
 import { SecretEntry } from "./secret-entry"
-import { ROW, SECTION_BODY } from "./row"
+import { MARK, ROW, SECTION_BODY } from "./row"
 
 const SEGMENTED_MOST = 4
 
@@ -100,16 +101,6 @@ function TextField({ setting, value, onCommit }: { readonly setting: Setting; re
   )
 }
 
-type Parsed = { readonly kind: "parsed"; readonly value: Json } | { readonly kind: "broken"; readonly why: string }
-
-const parsed = (text: string): Parsed => {
-  try {
-    return { kind: "parsed", value: JSON.parse(text) as Json }
-  } catch (error) {
-    return { kind: "broken", why: `This is not JSON, so nothing was sent: ${error instanceof Error ? error.message : String(error)}` }
-  }
-}
-
 function JsonField({ setting, value, onCommit, onBroken }: { readonly setting: Setting; readonly value: Json; readonly onCommit: (value: Json) => void; readonly onBroken: (why: string) => void }) {
   const written = JSON.stringify(value, null, 2)
   const [draft, setDraft] = useState<string | null>(null)
@@ -162,8 +153,6 @@ const fromWords = (from: From, place: Place): string => {
   if (from.at === place.here) return "chosen here"
   return `from ${place.nameOf(from.at)}`
 }
-
-const MARK = "font-mono text-fact text-muted"
 
 function Note({ notice }: { readonly notice: Notice | undefined }) {
   if (notice === undefined) return null
@@ -232,8 +221,30 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
   )
 }
 
-const SettingAt = ({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) =>
-  listed.setting.control.kind === "secret" ? <SecretRow listed={listed} state={state} place={place} /> : <SettingRow listed={listed} state={state} place={place} />
+function ListRow({ listed, titledBy, state, place }: { readonly listed: ListedSetting; readonly titledBy: string; readonly state: DeclaredState; readonly place: Place }) {
+  const { setting } = listed
+  return (
+    <div data-setting={setting.id}>
+      <ListRows
+        label={setting.label}
+        titledBy={titledBy}
+        items={shownItems(listed, state.edits.get(setting.id), place.here)}
+        isOwn={(from) => isHere(from, place.here)}
+        words={(from) => fromWords(from, place)}
+        write={(own) => state.write(setting, { kind: "value", value: [...own] })}
+        refuse={(why) => state.refuse(setting, why)}
+      />
+      <Note notice={state.notes.get(setting.id)} />
+    </div>
+  )
+}
+
+function SettingAt({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
+  const control = listed.setting.control
+  if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
+  if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} state={state} place={place} />
+  return <SettingRow listed={listed} state={state} place={place} />
+}
 
 export function DeclaredSettings({ settings, place }: { readonly settings: DeclaredState; readonly place: Place }) {
   const { listing } = settings

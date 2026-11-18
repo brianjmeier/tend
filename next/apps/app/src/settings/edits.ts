@@ -1,4 +1,4 @@
-import type { From, Json, ListedSetting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { From, Json, ListedSetting, ListItem, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 
 export type Edit = { readonly kind: "value"; readonly value: Json } | { readonly kind: "default" }
 
@@ -6,7 +6,9 @@ export type Edits = ReadonlyMap<SettingId, Edit>
 
 const same = (one: Json, other: Json): boolean => JSON.stringify(one) === JSON.stringify(other)
 
-const agrees = (edit: Edit, listed: ListedSetting): boolean => (edit.kind === "default" ? !listed.chosen : listed.chosen && same(edit.value, listed.setting.value))
+const ownOf = (listed: ListedSetting): Json => (listed.items === null ? listed.setting.value : listed.items.filter((item) => same(item.from, listed.from)).map((item) => item.value))
+
+const agrees = (edit: Edit, listed: ListedSetting): boolean => (edit.kind === "default" ? !listed.chosen : listed.chosen && same(edit.value, ownOf(listed)))
 
 export const pendingEdits = (edits: Edits, listed: readonly ListedSetting[]): Edits => {
   const kept = [...edits].filter(([id, edit]) => {
@@ -22,6 +24,14 @@ export const shown = (listed: ListedSetting, edit: Edit | undefined, here: Tendy
   if (edit === undefined) return { value: listed.setting.value, from: listed.from }
   if (edit.kind === "value") return { value: edit.value, from: { kind: "chosen", at: here } }
   return { value: listed.setting.value, from: listed.above }
+}
+
+export const shownItems = (listed: ListedSetting, edit: Edit | undefined, here: TendyId): readonly ListItem[] => {
+  const above = (listed.items ?? []).filter((item) => !isHere(item.from, here))
+  if (edit === undefined) return listed.items ?? []
+  if (edit.kind === "default" || !Array.isArray(edit.value)) return above
+  const own: From = { kind: "chosen", at: here }
+  return [...edit.value.map((value: Json) => ({ value, from: own })), ...above]
 }
 
 export const isHere = (from: From, here: TendyId): boolean => from.kind === "chosen" && from.at === here

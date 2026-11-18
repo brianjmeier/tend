@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ListItem, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { fakeAppearanceEdge } from "../../test-support/appearance"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
@@ -24,7 +24,8 @@ const GARDENS = [
 type Declared = { readonly id: string; readonly label: string; readonly control: Control; readonly default: Json }
 
 const SAFETY: Declared = { id: "gate.safety", label: "Safety", control: { kind: "select", options: ["reviewing", "yolo"] }, default: "reviewing" }
-const RULES: Declared = { id: "safety-rules.rulesFile", label: "The shared rules file Safety judges by", control: { kind: "text" }, default: "" }
+const REPOSITORY: Declared = { id: "builder.repository", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
+const DECISIONS: Declared = { id: "safety-rules.decisions", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says" }, default: [] }
 const SOUND: Declared = { id: "agents.sound", label: "Sound", control: { kind: "toggle" }, default: true }
 const LAYOUT: Declared = { id: "agents.layout", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
 const PACE: Declared = { id: "agents.pace", label: "Pace", control: { kind: "select", options: ["slow", "steady", "brisk", "fast", "racing"] }, default: "steady" }
@@ -53,17 +54,25 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
     const at = way.find((one) => chosen.get(one)!.has(id))
     return at === undefined ? { kind: "default" } : { kind: "chosen", at }
   }
+  const itemsOf = (way: readonly TendyId[], each: Declared): ListItem[] => [
+    ...way.flatMap((at) => ((chosen.get(at)!.get(each.id) ?? []) as Json[]).map((value): ListItem => ({ value, from: { kind: "chosen", at } }))),
+    ...(each.default as Json[]).map((value): ListItem => ({ value, from: { kind: "default" } })),
+  ]
   const listed = (here: TendyId): ListedSetting[] =>
     declared.map((each) => {
       const secret = each.control.kind === "secret"
-      const from: From = secret ? (given.has(each.id) ? { kind: "chosen", at: HOME } : { kind: "default" }) : fromIn([here, ...ABOVE.get(here)!], each.id)
-      const value = secret || from.kind === "default" ? each.default : chosen.get(from.at)!.get(each.id)!
+      const way = [here, ...ABOVE.get(here)!]
+      const from: From = secret ? (given.has(each.id) ? { kind: "chosen", at: HOME } : { kind: "default" }) : fromIn(way, each.id)
+      const items = each.control.kind === "list" ? itemsOf(way, each) : null
+      const single = secret || from.kind === "default" ? each.default : chosen.get(from.at)!.get(each.id)!
+      const value = items === null ? single : items.map((item) => item.value)
       return {
         setting: { id: SettingId.spelled(each.id), path: [], label: each.label, control: each.control, value },
         chosen: from.kind === "chosen" && from.at === here,
         from,
         above: secret ? { kind: "default" } : fromIn(ABOVE.get(here)!, each.id),
         default: each.default,
+        items,
       }
     })
   const client = fakeClient({
@@ -174,10 +183,10 @@ describe("appearance", () => {
 
 describe("Home's settings, as they are declared", () => {
   test("one row per setting, grouped by the first part of its id as it is spelled, each saying chosen or default", async () => {
-    const { client } = atHome([SAFETY, RULES, SOUND], ALWAYS)
+    const { client } = atHome([SAFETY, REPOSITORY, SOUND], ALWAYS)
     await openHome(client)
     const groups = [...document.querySelectorAll("[data-setting-group]")].map((group) => group.getAttribute("data-setting-group"))
-    expect(groups).toEqual(["gate", "safety-rules", "agents"])
+    expect(groups).toEqual(["gate", "builder", "agents"])
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined()
     expect(mark("gate.safety")).toBe("default")
   })
@@ -232,17 +241,17 @@ describe("writing, per control", () => {
   })
 
   test("text commits on Enter and on leaving the field, and not while typing", async () => {
-    const home = atHome([RULES], ALWAYS)
+    const home = atHome([REPOSITORY], ALWAYS)
     await openHome(home.client)
-    const field = within(row(RULES.id)).getByRole("textbox", { name: RULES.label })
-    fireEvent.change(field, { target: { value: "/srv/rules.json" } })
+    const field = within(row(REPOSITORY.id)).getByRole("textbox", { name: REPOSITORY.label })
+    fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     expect(home.writes()).toEqual([])
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
-    fireEvent.change(field, { target: { value: "/srv/other.json" } })
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
+    fireEvent.change(field, { target: { value: "/srv/other.git" } })
     await act(async () => void fireEvent.blur(field))
-    await waitFor(() => expect(home.writes().map((write) => write.value)).toEqual(["/srv/rules.json", "/srv/other.json"]))
-    expect((field as HTMLInputElement).value).toBe("/srv/other.json")
+    await waitFor(() => expect(home.writes().map((write) => write.value)).toEqual(["/srv/shelf.git", "/srv/other.git"]))
+    expect((field as HTMLInputElement).value).toBe("/srv/other.git")
   })
 
   test("json is a textarea, and what does not parse is refused before anything is sent", async () => {
@@ -314,7 +323,7 @@ const goTo = async (view: Awaited<ReturnType<typeof page>>["view"], name: string
 
 describe("a garden's settings", () => {
   test("its section lists the garden's settings, read when the section opens and again each time it opens, and never polled", async () => {
-    const shown = atHome([RULES], ALWAYS)
+    const shown = atHome([REPOSITORY], ALWAYS)
     const { view } = await openSection(shown.client, "builder 1")
     expect(within(document.querySelector("[data-page-header]") as HTMLElement).getByText("builder 1")).toBeDefined()
     expect(shown.gardenLists()).toEqual([BUILDER])
@@ -325,53 +334,53 @@ describe("a garden's settings", () => {
   })
 
   test("each row says where its value comes from: default, from Home, from the garden above by its name, or chosen here", async () => {
-    const shown = atHome([RULES, SOUND], ALWAYS)
+    const shown = atHome([REPOSITORY, SOUND], ALWAYS)
     const { view } = await openSection(shown.client, "Home")
-    expect(mark(RULES.id)).toBe("default")
-    await typeInto(RULES.id, "/srv/home.json")
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
+    expect(mark(REPOSITORY.id)).toBe("default")
+    await typeInto(REPOSITORY.id, "/srv/home.git")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
     await goTo(view, "builder 1")
-    await waitFor(() => expect(mark(RULES.id)).toBe("from Home"))
-    expect(fieldOf(RULES.id).value).toBe("/srv/home.json")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("from Home"))
+    expect(fieldOf(REPOSITORY.id).value).toBe("/srv/home.git")
     expect(mark(SOUND.id)).toBe("default")
-    await typeInto(RULES.id, "/srv/builder.json")
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
+    await typeInto(REPOSITORY.id, "/srv/builder.git")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
     await goTo(view, "fixer 2")
-    await waitFor(() => expect(mark(RULES.id)).toBe("from builder 1"))
-    expect(fieldOf(RULES.id).value).toBe("/srv/builder.json")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("from builder 1"))
+    expect(fieldOf(REPOSITORY.id).value).toBe("/srv/builder.git")
   })
 
   test("choosing in a garden writes to that garden's Tendy and leaves Home's as it was; Use what is above clears it and gives Home's back", async () => {
-    const shown = atHome([RULES], ALWAYS)
+    const shown = atHome([REPOSITORY], ALWAYS)
     const { view } = await openSection(shown.client, "Home")
-    await typeInto(RULES.id, "/srv/home.json")
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
+    await typeInto(REPOSITORY.id, "/srv/home.git")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
     await goTo(view, "builder 1")
-    await waitFor(() => expect(mark(RULES.id)).toBe("from Home"))
-    expect(within(row(RULES.id)).queryByRole("button", { name: /^Use / })).toBeNull()
-    await typeInto(RULES.id, "/srv/builder.json")
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
-    expect(within(row(RULES.id)).queryByRole("button", { name: "Use the default" })).toBeNull()
-    await press(within(row(RULES.id)).getByRole("button", { name: "Use what is above" }))
-    await waitFor(() => expect(mark(RULES.id)).toBe("from Home"))
-    expect(fieldOf(RULES.id).value).toBe("/srv/home.json")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("from Home"))
+    expect(within(row(REPOSITORY.id)).queryByRole("button", { name: /^Use / })).toBeNull()
+    await typeInto(REPOSITORY.id, "/srv/builder.git")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
+    expect(within(row(REPOSITORY.id)).queryByRole("button", { name: "Use the default" })).toBeNull()
+    await press(within(row(REPOSITORY.id)).getByRole("button", { name: "Use what is above" }))
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("from Home"))
+    expect(fieldOf(REPOSITORY.id).value).toBe("/srv/home.git")
     expect(shown.writes().map((write) => [write.tendy, write.value])).toEqual([
-      [HOME, "/srv/home.json"],
-      [BUILDER, "/srv/builder.json"],
+      [HOME, "/srv/home.git"],
+      [BUILDER, "/srv/builder.git"],
       [BUILDER, null],
     ])
     await goTo(view, "Home")
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
-    expect(fieldOf(RULES.id).value).toBe("/srv/home.json")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
+    expect(fieldOf(REPOSITORY.id).value).toBe("/srv/home.git")
   })
 
   test("in a garden where nothing above chose it, the row chosen here offers Use the default", async () => {
-    const shown = atHome([RULES], ALWAYS)
+    const shown = atHome([REPOSITORY], ALWAYS)
     await openSection(shown.client, "builder 1")
-    await typeInto(RULES.id, "/srv/builder.json")
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
-    await press(within(row(RULES.id)).getByRole("button", { name: "Use the default" }))
-    await waitFor(() => expect(mark(RULES.id)).toBe("default"))
+    await typeInto(REPOSITORY.id, "/srv/builder.git")
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
+    await press(within(row(REPOSITORY.id)).getByRole("button", { name: "Use the default" }))
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("default"))
   })
 })
 
@@ -466,18 +475,18 @@ const gatedWrites = (inner: Client): Gated => {
 
 describe("saving (ledger 240 #4)", () => {
   test("two edits in flight both land, each carrying its own value", async () => {
-    const home = atHome([SAFETY, RULES], ALWAYS)
+    const home = atHome([SAFETY, REPOSITORY], ALWAYS)
     const gated = gatedWrites(home.client)
     await openHome(gated.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
-    const field = within(row(RULES.id)).getByRole("textbox")
-    fireEvent.change(field, { target: { value: "/srv/rules.json" } })
+    const field = within(row(REPOSITORY.id)).getByRole("textbox")
+    fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     await act(async () => void fireEvent.blur(field))
     await act(async () => gated.open())
-    await waitFor(() => expect(mark(RULES.id)).toBe("chosen here"))
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
     expect(home.writes().map((write) => [write.id, write.value])).toEqual([
       ["gate.safety", "yolo"],
-      [RULES.id, "/srv/rules.json"],
+      [REPOSITORY.id, "/srv/shelf.git"],
     ])
     expect(mark("gate.safety")).toBe("chosen here")
   })
@@ -492,5 +501,133 @@ describe("saving (ledger 240 #4)", () => {
     await act(async () => gated.open())
     await waitFor(() => expect(home.lists()).toBe(2))
     expect(within(row("gate.safety")).getByRole("radio", { name: "yolo" }).getAttribute("aria-checked")).toBe("true")
+  })
+})
+
+describe("a list", () => {
+  const NOTES: Declared = { id: "agents.notes", label: "Notes", control: { kind: "list", titledBy: "says" }, default: [{ says: "Keep it short." }] }
+  const RUN = { says: "Run the tests.", grants: { kind: "allow", on: "command", pattern: "bun test*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
+  const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
+  const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
+
+  const chosenFirst = async (shown: Daemon, tendy: TendyId, id: string, value: Json): Promise<void> => {
+    await shown.client.call("settings.write", { tendy, id: SettingId.spelled(id), path: [], value })
+  }
+
+  const items = (id: string): readonly HTMLElement[] => within(row(id)).queryAllByRole("listitem")
+
+  const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
+    items(id).map((item) => [item.firstElementChild!.textContent!, item.children[1]!.textContent!, within(item).queryByRole("button", { name: "Remove" }) !== null])
+
+  const sent = (shown: Daemon, before: number): readonly Json[] => shown.writes().slice(before).map((write) => write.value)
+
+  test("with no item it is the label and Add, and no rows", async () => {
+    await openHome(atHome([DECISIONS], ALWAYS).client)
+    expect(within(row(DECISIONS.id)).getByText(DECISIONS.label)).toBeDefined()
+    expect(within(row(DECISIONS.id)).getByRole("button", { name: "Add" })).toBeDefined()
+    expect(items(DECISIONS.id)).toEqual([])
+  })
+
+  test("the garden's own items are rows titled by the declared field, chosen here, each with Remove, and each opens to edit", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
+    await openHome(shown.client)
+    expect(seen(DECISIONS.id)).toEqual([
+      ["Run the tests.", "chosen here", true],
+      ["Read the docs.", "chosen here", true],
+    ])
+    expect(within(row(DECISIONS.id)).getByRole("button", { name: "Run the tests." })).toBeDefined()
+  })
+
+  test("items chosen above say where they come from, and have neither Remove nor an edit", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
+    await openSection(shown.client, "builder 1")
+    expect(seen(DECISIONS.id)).toEqual([["Run the tests.", "from Home", false]])
+    expect(within(row(DECISIONS.id)).queryByRole("button", { name: "Run the tests." })).toBeNull()
+  })
+
+  test("mixed, the garden's own come first, then each garden above, nearest first, then the default's", async () => {
+    const shown = atHome([NOTES], ALWAYS)
+    await chosenFirst(shown, HOME, NOTES.id, [{ says: "From Home." }])
+    await chosenFirst(shown, BUILDER, NOTES.id, [{ says: "From the builder." }])
+    await chosenFirst(shown, INNER, NOTES.id, [{ says: "Mine." }])
+    await openSection(shown.client, "fixer 2")
+    expect(seen(NOTES.id)).toEqual([
+      ["Mine.", "chosen here", true],
+      ["From the builder.", "from builder 1", false],
+      ["From Home.", "from Home", false],
+      ["Keep it short.", "default", false],
+    ])
+  })
+
+  test("a row with no such field is titled by its item as compact JSON", async () => {
+    const shown = atHome([NOTES], ALWAYS)
+    await chosenFirst(shown, HOME, NOTES.id, [{ grants: { kind: "readOnlyGit" } }, 7])
+    await openHome(shown.client)
+    expect(seen(NOTES.id).map(([title]) => title)).toEqual(['{"grants":{"kind":"readOnlyGit"}}', "7", "Keep it short."])
+  })
+
+  test("Add opens an empty JSON field: Save sends the garden's own items whole with the new one last, Cancel sends nothing", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    const field = within(row(DECISIONS.id)).getByRole("textbox", { name: `New item for ${DECISIONS.label}` }) as HTMLTextAreaElement
+    expect(field.value).toBe("")
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
+    expect(within(row(DECISIONS.id)).queryByRole("textbox")).toBeNull()
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(DEPLOY) } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests.", "Never deploy."]))
+    expect(sent(shown, before)).toEqual([[RUN, DEPLOY]])
+  })
+
+  test("JSON that is not JSON is said under the row and nothing is sent", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: "{ says: " } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    expect(within(row(DECISIONS.id)).getByRole("alert").textContent).toStartWith("This is not JSON, so nothing was sent")
+    expect(within(row(DECISIONS.id)).getByRole("textbox")).toBeDefined()
+    expect(sent(shown, before)).toEqual([])
+  })
+
+  test("Remove sends the garden's own items whole without that one; items from above are never sent", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await chosenFirst(shown, HOME, DECISIONS.id, [DEPLOY])
+    await chosenFirst(shown, BUILDER, DECISIONS.id, [RUN, READ])
+    await openSection(shown.client, "builder 1")
+    const before = shown.writes().length
+    await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(seen(DECISIONS.id)).toEqual([["Read the docs.", "chosen here", true], ["Never deploy.", "from Home", false]]))
+    await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(seen(DECISIONS.id)).toEqual([["Never deploy.", "from Home", false]]))
+    expect(shown.writes().slice(before)).toEqual([
+      { tendy: BUILDER, id: SettingId.spelled(DECISIONS.id), path: [], value: [READ] },
+      { tendy: BUILDER, id: SettingId.spelled(DECISIONS.id), path: [], value: [] },
+    ])
+  })
+
+  test("an own item opens to its JSON: Save sends the garden's own items whole with that one changed, Cancel sends nothing", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
+    const field = within(row(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement
+    expect(JSON.parse(field.value)).toEqual(READ)
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
+    expect(sent(shown, before)).toEqual([])
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
+    const changed = { ...READ, says: "Read the docs and the notes." }
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(changed) } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests.", "Read the docs and the notes."]))
+    expect(sent(shown, before)).toEqual([[RUN, changed]])
   })
 })
