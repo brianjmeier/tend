@@ -7013,6 +7013,21 @@ describe("a program switch through sessions.configure", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a model or program the person picks is theirs; one a station sets is the station's", async () => {
+    const { writer, host } = await switchWorld()
+    const chosen: unknown[] = []
+    host.wireConversations({
+      configure: async (_id: string, change: { setting: string }, options: { by?: string }) => { chosen.push([change.setting, options.by]) },
+      switchProgram: async (_id: string, _program: unknown, options: { by?: string }) => { chosen.push(["program", options.by]) },
+    } as never)
+    await host.userVerbs().configure({ id: "sess-switch", setting: "model", value: "fake-2" })
+    await host.verbsFor("planner").configure({ id: "sess-switch", setting: "model", value: "fake-2" })
+    await host.userVerbs().configure({ id: "sess-switch", setting: "program", value: "fake-b" })
+    await host.verbsFor("planner").configure({ id: "sess-switch", setting: "program", value: "fake-b" })
+    expect(chosen).toEqual([["model", "person"], ["model", "station"], ["program", "person"], ["program", "station"]])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a continuation admits new work through the input revision without creating a prompt", async () => {
     const { writer, host } = await switchWorld()
     const changes: unknown[] = []

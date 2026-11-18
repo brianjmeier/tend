@@ -154,7 +154,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type SignedOutNotice, type StartFailedNotice, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ChosenBy, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type SignedOutNotice, type StartFailedNotice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { caution, inform, reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
@@ -572,7 +572,7 @@ export type ConversationCustody = {
   switchProgram(
     id: string,
     program: AgentProgram,
-    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string } },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; targetModel?: { value: string }; by?: ChosenBy },
   ): Promise<void>
   relaunch(
     id: string,
@@ -598,7 +598,7 @@ export type ConversationCustody = {
   configure(
     id: string,
     change: ConversationSettingChange,
-    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; by?: ChosenBy },
   ): Promise<void>
   compactAtTurnEnd(id: string, keep: string): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
@@ -2441,6 +2441,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     )
   }
 
+  const chosenBy = (withinStationId: string | undefined): ChosenBy => withinStationId === undefined ? "person" : "station"
+
   const conversationConfigure = async (
     input: ConversationConfigureInput,
     withinStationId?: string,
@@ -2503,6 +2505,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
       await conversationsOr().switchProgram(input.id, program, {
         ...(targetModel === undefined ? {} : { targetModel }),
+        by: chosenBy(withinStationId),
         guard: (_record, ownerStationId) => {
           lease?.assertLive()
           requireOwnership(
@@ -2531,6 +2534,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       input.id,
       { setting: input.setting, value: input.value ?? null },
       {
+        by: chosenBy(withinStationId),
         guard: (_record, ownerStationId) => {
           lease?.assertLive()
           requireOwnership(

@@ -1088,8 +1088,13 @@ const LADDER_HOME: ConversationHome = Object.freeze({ kind: "ladder" })
  *  why its station refuses a route, such as a rung wearing a model over its cap. */
 type Walk = Ladder & { readonly name: string; readonly refusalOf: (route: AgentChoice) => string | undefined }
 
+/** Who chose a conversation's model or program: the person's choice takes
+ *  the conversation off its ladder until they choose again. */
+export type ChosenBy = "person" | "station"
+
 export type RelaunchOptions = {
   guard?: (record: SessionRecord, ownerStationId: string) => void
+  by?: ChosenBy
   source?: AgentProgram
   targetModel?: { value: string }
   effort?: string
@@ -1170,7 +1175,7 @@ export type ConversationHost = {
   configure(
     id: string,
     change: ConversationSettingChange,
-    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; by?: ChosenBy },
   ): Promise<void>
   /** An agent's own compaction: it runs, with `keep` as its instruction, as
    *  soon as the turn that asked for it ends, and the agent is then told to
@@ -4743,7 +4748,7 @@ export const createConversationHost = (options: {
         } = run
         const handoff: ConversationHandoffRecord = { lifecycle: restarts ? "sent" : "pending", from: run.program, nonce: handoffNonce(randomId()), prefix: prefixFile }
         const isBackWhereItLeft = run.leftFrom !== undefined && isSameAccount(run.leftFrom.choice, { program: program.id, ...(account === undefined ? {} : { account }) })
-        const routed = options?.routed ?? (isBackWhereItLeft ? {} : routedAsIs(run))
+        const routed = options?.routed ?? (isBackWhereItLeft || options?.by === "person" ? {} : routedAsIs(run))
         const source = run.stateDir ?? run.sessionFile
         const retired = [...(run.retired ?? []), ...(source !== undefined && isDirectlyInside(source, conversationsDirectory) ? [source] : [])]
         const nextRun: ConversationRunRecord = {
@@ -5885,8 +5890,9 @@ export const createConversationHost = (options: {
   const configure = async (
     id: string,
     change: ConversationSettingChange,
-    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; by?: ChosenBy },
   ): Promise<void> => {
+    const detaches = options?.by === "person" && change.setting === RESERVED_SETTINGS.model
     const effortEntry = running.get(id)
     if (change.setting === RESERVED_SETTINGS.effort && effortEntry?.effort.kind === "relaunch") {
       await relaunchForEffort(id, effortEntry, change, options?.guard)
@@ -5908,7 +5914,7 @@ export const createConversationHost = (options: {
       if (found.session.run?.kind !== "conversation") {
         speakably(`The session "${id}" is not a conversation.`)
       }
-      await recordConfigured(id, worn, options?.guard)
+      await recordConfigured(id, worn, options?.guard, detaches)
       return
     }
     const live = requireRunning(id)
@@ -5946,7 +5952,7 @@ export const createConversationHost = (options: {
     }
     if (change.setting !== RESERVED_SETTINGS.compact) {
       await request(live, { kind: "configure", ...change })
-      if (worn !== undefined) await recordConfigured(id, worn)
+      if (worn !== undefined) await recordConfigured(id, worn, undefined, detaches)
       if (change.setting === RESERVED_SETTINGS.effort && typeof change.value === "string") live.wornEffort = change.value
       return
     }
@@ -5963,6 +5969,7 @@ export const createConversationHost = (options: {
     id: string,
     worn: ConversationConfigured,
     guard?: (record: SessionRecord, ownerStationId: string) => void,
+    detaches = false,
   ): Promise<void> => {
     await writer.writeIfChanged((document) => {
       if (guard !== undefined) {
@@ -5974,8 +5981,10 @@ export const createConversationHost = (options: {
         id,
         (session) => {
           if (session.run?.kind !== "conversation") return session
-          return mapConversationRun(session, (run) => ({
+          return mapConversationRun(session, ({ home, leftFrom, ...run }) => ({
             ...run,
+            ...(detaches || home === undefined ? {} : { home }),
+            ...(detaches || leftFrom === undefined ? {} : { leftFrom }),
             configured: wearing(run.configured, worn),
           }))
         },

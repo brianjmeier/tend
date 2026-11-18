@@ -640,6 +640,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-485 — Asking for Google Cloud access works in every program a Worker runs, not just pi](upkeep/issues/485-every-program-asks-for-google-cloud-access.md) | bug | done |
 | [UPK-486 — A ref name that says "push" no longer makes a read-only git command suspect](upkeep/issues/486-ref-names-that-say-push-do-not-make-git-suspect.md) | bug | done |
 | [UPK-487 — The main-thread watch reads the heap size for free instead of walking the whole heap](upkeep/issues/487-main-thread-watch-reads-the-heap-for-free.md) | bug | done |
+| [UPK-488 — A model or program the person picks stays until the person changes it](upkeep/issues/488-a-model-the-person-picks-stays.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
