@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { NOISY, envContract, filesContract, gaugesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
 import { fakeEnv, fakeGauges, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
 import { command, sleep, type Command } from "./index"
+import { installUnder } from "./install"
 import { realWorld } from "./real"
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
@@ -164,7 +165,7 @@ describe("real adapters, beyond the shared contract", () => {
 
   test("a socket is readable only by its owner, inside a folder only its owner opens, and gone once closed", async () => {
     const root = await scratch()
-    const socket = `${root}/own/tend.sock`
+    const socket = installUnder(`${root}/own`).socket
     const listening = await real.sockets.listen(socket, async () => ({ kind: "whole", status: 200, headers: [], body: new Uint8Array() }))
     if (listening.kind !== "listening") throw new Error(listening.why)
     const modes = [(await stat(`${root}/own`)).mode & 0o777, (await stat(socket)).mode & 0o777]
@@ -178,7 +179,7 @@ describe("real adapters, beyond the shared contract", () => {
     await chmod(`${root}/open`, 0o755)
     await writeFile(`${root}/plain`, "not a socket")
     const serve = async () => ({ kind: "whole", status: 200, headers: [], body: new Uint8Array() }) as const
-    const open = await real.sockets.listen(`${root}/open/tend.sock`, serve)
+    const open = await real.sockets.listen(installUnder(`${root}/open`).socket, serve)
     const over = await real.sockets.listen(`${root}/plain`, serve)
     expect([open.kind, over.kind]).toEqual(["refused", "refused"])
   })

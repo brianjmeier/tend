@@ -8,10 +8,11 @@ import { programContract } from "../contract"
 import { prompt, tendGuidance, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { CLAUDE_CODE, claudeCode } from "./index"
 import { lineBytes, lines } from "./lines"
+import { installUnder } from "../../../world/src/install"
 
 const EXECUTABLE = "/opt/claude/bin/claude"
 const SECRET = "0123456789abcdef0123456789abcdef"
-const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", "/under/tend.sock", "--program", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
+const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--program", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
 const STAND_IN = resolve(import.meta.dir, "../../../../tests/tracer/stand-in.ts")
 
 const route = (model: string): Route => ({ program: CLAUDE_CODE, credential: { kind: "own" }, model: ModelId.spelled(model), effort: null })
@@ -22,7 +23,7 @@ const plan = (): LaunchPlan => ({
   guidance: tendGuidance(),
   skills: [],
   route: route("claude-haiku-5-5"),
-  mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", "/under/tend.sock"], env: { TEND_TENDY_TOKEN: SECRET } },
+  mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
 })

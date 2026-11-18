@@ -20,12 +20,14 @@ export type Install = {
   readonly dataDir: string
   readonly worktrees: string
   readonly socket: string
+  readonly linkSocket: string
   readonly ports: Ports
   readonly version: Version
 }
 
 const BUNDLE = "dev.tend"
 const SOCKET = "daemon.sock"
+const LINK_SOCKET = "link.sock"
 const PERSON_GATEWAY = 7520
 const CHECKOUT_GATEWAYS = { first: 20_000, count: 10_000 }
 
@@ -41,6 +43,7 @@ const named = (home: string, bundle: string, gateway: number, system: System): I
     dataDir,
     worktrees: system === "macos" ? `${dataDir}/worktrees` : `${home}/tend-worktrees/${bundle}`,
     socket: `${dataDir}/${SOCKET}`,
+    linkSocket: `${dataDir}/${LINK_SOCKET}`,
     ports: { gateway, onNetwork: true },
     version: FIRST_VERSION,
   }
@@ -59,9 +62,17 @@ export const installUnder = (dir: string): Install => ({
   dataDir: dir,
   worktrees: `${dir}/worktrees`,
   socket: `${dir}/${SOCKET}`,
+  linkSocket: `${dir}/${LINK_SOCKET}`,
   ports: { gateway: 0, onNetwork: false },
   version: FIRST_VERSION,
 })
+
+export const installedTendFolders = (home: string): readonly string[] => [
+  `${home}/.config/tend`,
+  `${home}/Library/Application Support/dev.michiadas.tend`,
+  `${home}/.local/share/dev.michiadas.tend`,
+  `${home}/.local/state/tend`,
+]
 
 export const stateDir = (install: Install): string => `${install.dataDir}/state`
 

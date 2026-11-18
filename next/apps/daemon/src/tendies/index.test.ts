@@ -23,6 +23,7 @@ import { keptFor, openTendies, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { ListenerId, ToolId } from "../../../../packages/tend/src/ids"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
+import { installUnder } from "../../../../packages/world/src/install"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const BUILDER = RoleId.spelled("builder")
@@ -150,7 +151,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const kept = conversations(fake.world, "/under/conversations", (tool) => tool, life.signal, touched, async () => "no move in this test")
-  const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: "/under/tend.sock", helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) } })
+  const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) } })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
   const forgotten: TendyId[] = []
   const trees = worktrees(setup.repo, TREES)

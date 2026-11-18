@@ -10,6 +10,7 @@ import { farEnds } from "./far"
 import type { FarEnds, Pipe } from "./index"
 import { sshPipe } from "./ssh"
 import { RUNS_HERE, standInSsh } from "./stand-in-ssh"
+import { installUnder } from "../../world/src/install"
 
 const MAIN = resolve(import.meta.dir, "../../../apps/helper/src/main.ts")
 const INSTALLED_SSH = Bun.which("ssh")
@@ -52,7 +53,7 @@ beforeAll(async () => {
   const ssh = join(folder, "ssh")
   await writeFile(ssh, STAND_IN)
   await chmod(ssh, 0o755)
-  const socket = join(folder, "far", "tend.sock")
+  const socket = installUnder(join(folder, "far")).socket
   const served = await farEnds(world, socket)
   if (served.kind !== "serving") throw new Error(served.why)
   void echoing(served.ends)

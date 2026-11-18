@@ -6,6 +6,7 @@ import { resolve } from "node:path"
 import { lines } from "../../../packages/programs/src/claude-code/lines"
 import { realWorld } from "../../../packages/world/src/real"
 import { relay } from "./relay"
+import { installUnder } from "../../../packages/world/src/install"
 
 const TOKEN = "fedcba9876543210fedcba9876543210"
 const MAIN = resolve(import.meta.dir, "main.ts")
@@ -23,7 +24,7 @@ afterEach(async () => {
 const socketPath = async (): Promise<string> => {
   const folder = await mkdtemp(`${tmpdir()}/tend-helper-`)
   folders.push(folder)
-  return `${folder}/tend.sock`
+  return installUnder(folder).socket
 }
 
 const daemon = async (): Promise<{ readonly socket: string; readonly heard: Heard[] }> => {

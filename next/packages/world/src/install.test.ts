@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { appCredential, installForCheckout, installForHome, installUnder, stateDir, type Install, type System } from "./install"
+import { appCredential, installedTendFolders, installForCheckout, installForHome, installUnder, stateDir, type Install, type System } from "./install"
 
 const HOME = "/Users/someone"
 const SYSTEMS: readonly System[] = ["macos", "other"]
 
-const pathsOf = (install: Install): string[] => [install.dataDir, install.worktrees, install.socket, stateDir(install), appCredential(install)]
+const pathsOf = (install: Install): string[] => [install.dataDir, install.worktrees, install.socket, install.linkSocket, stateDir(install), appCredential(install)]
 const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`)
 const overlaps = (a: Install, b: Install): boolean =>
   pathsOf(a).some((one) => pathsOf(b).some((other) => inside(one, other) || inside(other, one)))
@@ -34,12 +34,33 @@ describe("an install", () => {
       expect(paths.filter((path) => inside(path, `${HOME}/.config/tend`))).toEqual([])
     })
 
+    test(`nothing an install derives for a home folder names the installed Tend, dev.michiadas.tend, or sits in one of its folders (${system})`, () => {
+      const installs = [installForHome(HOME, system), installForCheckout(HOME, "/Users/someone/dev/tend", system)]
+      const words = installs.flatMap((install) => [install.bundleId, ...pathsOf(install)])
+      expect(words.filter((word) => word.includes("michiadas"))).toEqual([])
+      expect(words.filter((word) => installedTendFolders(HOME).some((folder) => inside(word, folder)))).toEqual([])
+    })
+
+    test(`the person's install is dev.tend, with the socket daemon.sock and the link socket link.sock in its data folder (${system})`, () => {
+      const install = installForHome(HOME, system)
+      expect([install.bundleId, install.socket, install.linkSocket]).toEqual(["dev.tend", `${install.dataDir}/daemon.sock`, `${install.dataDir}/link.sock`])
+    })
+
     test(`the worktree root has no dot-folder below the home folder (${system})`, () => {
       for (const install of [installForHome(HOME, system), installForCheckout(HOME, "/Users/someone/dev/tend", system)]) {
         expect(install.worktrees.slice(HOME.length + 1).split("/").filter((part) => part.startsWith("."))).toEqual([])
       }
     })
   }
+
+  test("the installed Tend's folders are the same four on every system", () => {
+    expect(installedTendFolders(HOME)).toEqual([
+      `${HOME}/.config/tend`,
+      `${HOME}/Library/Application Support/dev.michiadas.tend`,
+      `${HOME}/.local/share/dev.michiadas.tend`,
+      `${HOME}/.local/state/tend`,
+    ])
+  })
 
   test("a checkout derives the same install every time", () => {
     expect(installForCheckout(HOME, "/Users/someone/dev/tend", "macos")).toEqual(installForCheckout(HOME, "/Users/someone/dev/tend", "macos"))

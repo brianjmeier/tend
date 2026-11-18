@@ -7,6 +7,7 @@ import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, type Answer, type MachineLink, type TendyLine } from "../../packages/protocol/src/index"
 import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
 const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
@@ -84,7 +85,7 @@ const ran = async (root: string): Promise<Seen> => {
     helper: [process.execPath, HELPER],
     daemon: [process.execPath, MAIN, "--under", farUnder, "--code", NEXT, "--program", `${root}/program`, "--build", "tracer"],
     log: `${root}/far.log`,
-    socket: `${farUnder}/link.sock`,
+    socket: installUnder(farUnder).linkSocket,
   }))
   const bare = await seededRemote(root)
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", homeUnder, "--code", NEXT, "--program", `${root}/program`, "--build", "tracer", "--far", `${root}/far.json`], {
@@ -95,9 +96,9 @@ const ran = async (root: string): Promise<Seen> => {
   })
   try {
     const first = await lines(daemon.stdout).next()
-    if (first.done || !first.value.includes(`${homeUnder}/tend.sock`)) throw new Error(`Home did not say it listens: ${first.value ?? "it ended"}`)
+    if (first.done || !first.value.includes(installUnder(homeUnder).socket)) throw new Error(`Home did not say it listens: ${first.value ?? "it ended"}`)
     const app = await readFile(`${homeUnder}/credentials/app`, "utf8")
-    const send = sender(`${homeUnder}/tend.sock`)
+    const send = sender(installUnder(homeUnder).socket)
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const listed = async (): Promise<readonly TendyLine[]> => (await rpc("tendies.list", {})) as readonly TendyLine[]
     const home = (await listed()).find((tendy) => tendy.parent === null)!
@@ -118,7 +119,7 @@ const ran = async (root: string): Promise<Seen> => {
     await git(["add", "shelf.txt"], worktree)
     await git(["commit", "--quiet", "-m", "jam on the shelf"], worktree)
     const committed = await git(["rev-parse", "HEAD"], worktree)
-    const asBuilder = (input: unknown): Promise<Sent> => readFile(`${worktree}/token`, "utf8").then((token) => sender(`${farUnder}/tend.sock`)("POST", "/v1/rpc/tools.call", token, input))
+    const asBuilder = (input: unknown): Promise<Sent> => readFile(`${worktree}/token`, "utf8").then((token) => sender(installUnder(farUnder).socket)("POST", "/v1/rpc/tools.call", token, input))
     const pushed = await asBuilder({ call: "push.push", input: { branch: builder } })
     const onRemote = await git(["--git-dir", bare, "rev-parse", `refs/heads/${builder}`], root).catch((error: unknown) => String(error))
     const other = await asBuilder({ call: "push.push", input: { branch: "main" } })

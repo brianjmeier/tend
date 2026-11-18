@@ -6,6 +6,7 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { startedBy, type Answer, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
 const READS = 400
@@ -85,7 +86,7 @@ const lastWords = (rows: readonly TranscriptRow[]): string => {
 
 const ran = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)

@@ -7,6 +7,7 @@ import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
 const ALIAS = "devbox-host"
@@ -56,9 +57,9 @@ const startHome = async (): Promise<Home> => {
     env: { ...process.env, PATH: `${root}/bin:${process.env.PATH ?? "/usr/bin:/bin"}` },
   })
   const first = await lines(daemon.stdout).next()
-  if (first.done || !first.value.includes(`${homeUnder()}/tend.sock`)) throw new Error(`Home did not say it listens: ${first.value ?? "it ended"}`)
+  if (first.done || !first.value.includes(installUnder(homeUnder()).socket)) throw new Error(`Home did not say it listens: ${first.value ?? "it ended"}`)
   const app = await readFile(`${homeUnder()}/credentials/app`, "utf8")
-  const send = sender(`${homeUnder()}/tend.sock`)
+  const send = sender(installUnder(homeUnder()).socket)
   return { daemon, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
 }
 
@@ -117,7 +118,7 @@ beforeAll(async () => {
     helper: [process.execPath, HELPER],
     daemon: [process.execPath, MAIN, "--under", farUnder(), "--code", CODE, "--program", `${root}/program`, "--build", "devbox-build"],
     log: `${root}/far.log`,
-    socket: `${farUnder()}/link.sock`,
+    socket: installUnder(farUnder()).linkSocket,
   }))
   home = await startHome()
   tendy = ((await running().send("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!.id
@@ -176,7 +177,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const near = await builderOn("local")
     const nearToken = await tokenOf(homeUnder(), near)
     const nearName = (await listed()).find((one) => one.id === near)!.name
-    const mailed = (await sender(`${homeUnder()}/tend.sock`)("POST", "/v1/rpc/tools.call", nearToken, { call: "crew.mail", input: { to: farTendy, body: "the shelf is ready" } })).body
+    const mailed = (await sender(installUnder(homeUnder()).socket)("POST", "/v1/rpc/tools.call", nearToken, { call: "crew.mail", input: { to: farTendy, body: "the shelf is ready" } })).body
     const there = await answeredBy(farTendy, (seen) => seen.filter((row) => row.kind === "agent").length >= 2)
     const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer
     const words = `Mail from ${nearName} (${near}):\n\nthe shelf is ready`
@@ -189,7 +190,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const there = await answeredBy(farTendy, (seen) => seen.at(-1)?.kind === "agent" && seen.some((row) => row.kind === "person" && row.words === "put jam on the shelf"))
     const near = await builderOn("local")
     const nearToken = await tokenOf(homeUnder(), near)
-    const peek = (await sender(`${homeUnder()}/tend.sock`)("POST", "/v1/rpc/tools.call", nearToken, { call: "shelf.peek", input: {} })).body
+    const peek = (await sender(installUnder(homeUnder()).socket)("POST", "/v1/rpc/tools.call", nearToken, { call: "shelf.peek", input: {} })).body
     const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer
     const keptOn = async (under: string): Promise<boolean> => Object.keys((JSON.parse(await readFile(`${under}/state/state.json`, "utf8")) as { readonly parts: Readonly<Record<string, string>> }).parts).some((key) => key.includes("shelf"))
     expect([there.at(-1), peek, ended.kind]).toEqual([{ kind: "agent", words: "I put jam on the shelf." }, { kind: "done", done: { items: [] } }, "done"])

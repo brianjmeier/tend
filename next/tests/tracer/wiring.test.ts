@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RoleId, startedBy, TendyId, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const READS = 400
 
@@ -18,7 +19,7 @@ type Running = {
 }
 
 const daemonOn = async (under: string, program: string, kept: Bun.Subprocess[]): Promise<Running> => {
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   kept.push(daemon)
   const first = await lines(daemon.stdout).next()

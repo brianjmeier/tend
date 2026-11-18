@@ -6,6 +6,7 @@ import { CODE_FOLDER, Daemons } from "./harness"
 import { arm, type Scenario } from "./scenario"
 import { aBuilderOnTheDevbox } from "./scenarios/on-a-second-machine"
 import { PERSON, asTendy, callAs, doneWith, eventually, homeTendy, role, start } from "./steps"
+import { installUnder } from "../../packages/world/src/install"
 
 const onOne = async (run: (daemons: Daemons) => Promise<void>): Promise<void> => {
   const daemons = await Daemons.one(composedHarness)
@@ -38,7 +39,7 @@ describe("the acceptance harness, composing the real daemon on the fake world", 
     onOne(async (daemons) => {
       const listed = await daemons.daemon(0).call("tendies.list", {}, PERSON)
       expect(listed.filter((tendy) => tendy.parent === null)).toHaveLength(1)
-      expect(daemons.world(0).sockets.listening()).toEqual(["/machines/local/tend.sock"])
+      expect(daemons.world(0).sockets.listening()).toEqual([installUnder("/machines/local").socket])
     }))
 
   test("refuses a Tendy's call in words when that Tendy has no run", () =>
@@ -95,7 +96,7 @@ describe("the acceptance harness, composing the real daemon on the fake world", 
     )
     expect(arming.kind).toBe("armed")
     if (arming.kind === "armed") await expect(arming.run()).rejects.toThrow("local's program was given 1 turn(s) to play that no prompt ever took")
-    expect(seen).toEqual(["/machines/local/tend.sock"])
+    expect(seen).toEqual([installUnder("/machines/local").socket])
   })
 
   test("runs two scenarios one after the other on daemons that share nothing", async () => {

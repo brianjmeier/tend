@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RoleId, startedBy, type Answer, type TendyLine } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 type Seen = {
   readonly before: Sent
@@ -19,7 +20,7 @@ const READS = 200
 const reloaded = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
   const code = `${root}/code`
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const program = `${root}/program`
   await cp(CODE, code, { recursive: true })
   await writeFile(program, PROGRAM)

@@ -14,6 +14,7 @@ import type { Output, Serve, Sockets, World } from "../../packages/world/src/ind
 import { filesBuild } from "./build"
 import type { Code, Daemon, Fakes, Harness } from "./harness"
 import { DRIVEN_MS, driven, PERSON } from "./steps"
+import { installUnder } from "../../packages/world/src/install"
 
 const HELPER = { command: "/acceptance/helper", args: [] }
 const ISOLATE = { program: "/acceptance/bun", args: ["/acceptance/daemon/main.ts", "--tend-isolate"] }
@@ -57,7 +58,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
   const kept: Kept = { serve: null }
   const runtime = createDaemonRuntime()
   const composed = await compose({
-    world: keepingServe(world, `${under}/tend.sock`, kept),
+    world: keepingServe(world, installUnder(under).socket, kept),
     runtime,
     program: fakes.program,
     helper: HELPER,
@@ -71,7 +72,6 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     under,
     code: code.folder,
     home: HOME_FOLDER,
-    system: "macos",
     models: NO_MODEL_SETTINGS,
     secrets: fakeSecretStore(),
     buildId: BuildId.spelled("acceptance"),
@@ -169,7 +169,7 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
   let far: Far = { kind: "not-started" }
   const startOn = (credential: LinkCredential): Promise<Composed> =>
     composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {} }).then((composed) => {
-      void bridged(fakes.pipe.serve(fakes.machine), world.sockets, `${composed.under}/link.sock`, life.signal)
+      void bridged(fakes.pipe.serve(fakes.machine), world.sockets, installUnder(composed.under).linkSocket, life.signal)
       return composed
     })
   fakes.pipe.shell(fakes.machine, (script) => {

@@ -3,10 +3,11 @@ import { describe, expect, test } from "bun:test"
 import { ModelId, ProgramName } from "../../../protocol/src/index"
 import { CredentialName, Effort, NONE, resumeToken, tendGuidance, type LaunchPlan } from "../index"
 import { hookSettings, launchArgs, launchEnv, mcpConfig, refusal, serverName, toolsAt, versionRefusal } from "./launch"
+import { installUnder } from "../../../world/src/install"
 
 const SECRET = "0123456789abcdef0123456789abcdef"
 const SERVER = "tend_00112233445566ff"
-const HOOK = { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", "/under/tend.sock", "--program", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
+const HOOK = { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--program", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
 
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
@@ -14,7 +15,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   guidance: tendGuidance(),
   skills: [],
   route: { program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: null, effort: null },
-  mcp: { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", "/under/tend.sock"], env: { TEND_TENDY_TOKEN: SECRET } },
+  mcp: { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
   ...change,
@@ -97,7 +98,7 @@ describe("the MCP config", () => {
         [SERVER]: {
           type: "stdio",
           command: "/usr/local/bin/bun",
-          args: ["/tend/helper/main.ts", "mcp", "--socket", "/under/tend.sock"],
+          args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket],
           env: { TEND_TENDY_TOKEN: "${TEND_TENDY_TOKEN}" },
           alwaysLoad: true,
         },

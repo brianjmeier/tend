@@ -6,6 +6,7 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { startedBy, type Answer, type TendyId, type TendyLine } from "../../packages/protocol/src/index"
 import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
 
@@ -38,7 +39,7 @@ const madeRemote = async (root: string): Promise<string> => {
 type Running = { readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; stop(): Promise<void> }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()

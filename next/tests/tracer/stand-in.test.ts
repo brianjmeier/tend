@@ -8,6 +8,7 @@ import { launchArgs } from "../../packages/programs/src/claude-code/launch"
 import { CLAUDE_CODE, claudeCode } from "../../packages/programs/src/claude-code/index"
 import { prompt, tendGuidance, type LaunchPlan, type ProgramEvent, type Running } from "../../packages/programs/src/index"
 import { realWorld } from "../../packages/world/src/real"
+import { installUnder } from "../../packages/world/src/install"
 
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
@@ -158,7 +159,7 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
   test("a 'put jam on the shelf' turn reaches Tend's socket as the Tendy, is not judged by the hook, and reads back as a done shelf_put", async () => {
     const folder = await mkdtemp(`${tmpdir()}/tend-chain-`)
     folders.push(folder)
-    const socket = `${folder}/tend.sock`
+    const socket = installUnder(folder).socket
     const bearers: (string | null)[] = []
     const paths: string[] = []
     const daemon = Bun.serve({

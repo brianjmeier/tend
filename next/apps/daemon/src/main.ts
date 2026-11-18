@@ -166,7 +166,6 @@ const composed = await runtime.boot(() =>
     under: resolve(flags.under),
     code: resolve(flags.code),
     home: world.env.var("HOME") ?? "/",
-    system: process.platform === "darwin" ? "macos" : "other",
     models: NO_MODEL_SETTINGS,
     secrets: fileSecretStore(world.files, `${resolve(flags.under)}/secrets`),
     buildId: flags.build,

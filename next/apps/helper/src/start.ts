@@ -10,6 +10,8 @@ const NEWLINE = 10
 
 const APART = `log=$1; shift; exec "$@" 2>>"$log"`
 
+const INSTALLED_TEND_NAMES = "TEND_"
+
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
@@ -56,7 +58,7 @@ export const startApart = async (world: Pick<World, "processes" | "clock" | "env
     program: "/bin/sh",
     args: ["-c", APART, "tend-start", log, ...daemon],
     cwd: "/",
-    env: Object.entries(world.env.vars()),
+    env: Object.entries(world.env.vars()).filter(([name]) => !name.startsWith(INSTALLED_TEND_NAMES)),
     stdin: new Uint8Array(),
   })
   if (started.kind !== "started") return refused(1, `the daemon could not start: ${spawnWords(started)}`)

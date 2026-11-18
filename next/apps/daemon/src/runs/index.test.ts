@@ -11,6 +11,7 @@ import { command, type Group, type World } from "../../../../packages/world/src/
 import { realWorld } from "../../../../packages/world/src/real"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { runs, TOKEN_VARIABLE } from "./index"
+import { installUnder } from "../../../../packages/world/src/install"
 
 const BUILDER = TendyId.spelled("t-builder")
 const ONE: Route = { program: ProgramName.spelled("stand-in"), credential: { kind: "home", name: CredentialName.spelled("one") }, model: null, effort: null }
@@ -37,7 +38,7 @@ const composed = (world: World, program: Program, reads: boolean) => {
     scope: runtime.scope("runs"),
     report: (what, error) => reported.push(`${what}: ${String(error)}`),
     under: "/under",
-    socket: "/under/tend.sock",
+    socket: installUnder("/under").socket,
     helper: HELPER,
     opened: (tendy, _run, running) => {
       if (tendy !== BUILDER) throw new Error(`opened for ${tendy}`)
@@ -65,7 +66,7 @@ describe("runs", () => {
       `/under/work/${BUILDER}`,
       `/under/runs/${launched.run}`,
       "/opt/bun",
-      ["/next/apps/helper/src/main.ts", "mcp", "--socket", "/under/tend.sock"],
+      ["/next/apps/helper/src/main.ts", "mcp", "--socket", installUnder("/under").socket],
     ])
     expect([token.length, kept.holder(token), plan.guidance.items.at(-1), kept.all().map((run) => [run.tendy, run.ended])]).toEqual([64, BUILDER, "Your brief: build it", [[BUILDER, null]]])
     expect(plan.mcp.args.some((arg) => arg.includes(token))).toBe(false)
@@ -104,7 +105,7 @@ describe("runs", () => {
     if (launched.kind !== "launched") throw new Error(launched.why)
     const plan = program.launches()[0]!
     const token = plan.mcp.env[TOKEN_VARIABLE]!
-    expect(plan.hook).toEqual({ command: "/opt/bun", args: ["/next/apps/helper/src/main.ts", "hook", "--socket", "/under/tend.sock", "--program", "stand-in"], env: { [TOKEN_VARIABLE]: token } })
+    expect(plan.hook).toEqual({ command: "/opt/bun", args: ["/next/apps/helper/src/main.ts", "hook", "--socket", installUnder("/under").socket, "--program", "stand-in"], env: { [TOKEN_VARIABLE]: token } })
     expect(kept.holder(token)).toBe(BUILDER)
     await runtime.dispose()
   })
@@ -263,7 +264,7 @@ describe("runs", () => {
       },
     }
     const runtime = createDaemonRuntime()
-    const kept = runs({ world, program: sleeper, scope: runtime.scope("runs"), report: () => {}, under, socket: `${under}/tend.sock`, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ world, program: sleeper, scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()

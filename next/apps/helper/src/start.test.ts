@@ -45,6 +45,15 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     expect(fake.processes.live()).toEqual([daemon.group])
   })
 
+  test("the daemon inherits the start job's environment except every name that begins TEND_, so nothing an installed Tend hands its agents reaches it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    fake.processes.script("/bin/sh", { kind: "runs" })
+    for (const [name, value] of [["HOME", "/home/far"], ["PATH", "/usr/bin"], ["TEND_SOCKET", "/installed/tend.sock"], ["TEND_SESSION_TOKEN", "installed's"], ["TEND_TENDY_TOKEN", "a Tendy's"], ["TENDER", "kept"]] as const) fake.env.set(name, value)
+    void startApart(fake.world, LOG, DAEMON, input(`${CREDENTIAL}\n`))
+    await fake.processes.piped()
+    expect([...(fake.processes.ran()[0]?.env ?? [])].sort()).toEqual([["HOME", "/home/far"], ["PATH", "/usr/bin"], ["TENDER", "kept"]])
+  })
+
   test("the daemon's errors go to the log it is given, so nothing of the daemon is left on the ssh's output", async () => {
     const { fake } = starting(`${CREDENTIAL}\n`)
     await fake.processes.piped()

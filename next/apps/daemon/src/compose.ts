@@ -6,7 +6,7 @@ import { done, queued, refusal as refusalWith, refused, type Refusing } from "..
 import { refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
-import { installForHome, type System } from "../../../packages/world/src/install"
+import { installedTendFolders, installUnder } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
@@ -66,7 +66,6 @@ export type Composition = {
   readonly under: string
   readonly code: string
   readonly home: string
-  readonly system: System
   readonly models: ModelSettings
   readonly secrets: SecretStore
   readonly buildId: BuildId
@@ -115,13 +114,12 @@ const canonicalOf = async (world: World, path: string): Promise<string> => {
   return [trimmed(found), ...left].join("/")
 }
 
-export const refusedUnder = async (world: World, under: string, home: string, system: System): Promise<string | null> => {
+export const refusedUnder = async (world: World, under: string, home: string): Promise<string | null> => {
   if (!under.startsWith("/") || under.split("/").includes("..")) return `--under must be an absolute path with no "..", not ${under}`
-  const kept = [`${home}/.config/tend`, installForHome(home, system).dataDir]
   const canonical = await canonicalOf(world, under)
-  for (const folder of kept) {
+  for (const folder of installedTendFolders(home)) {
     const real = await canonicalOf(world, folder)
-    if (within(trimmed(under), folder) || within(canonical, real)) return `--under ${under} is inside ${folder}, which belongs to the installed app`
+    if (within(trimmed(under), folder) || within(canonical, real)) return `--under ${under} is inside ${folder}, which belongs to the installed Tend`
   }
   const found = await world.files.kind(canonical)
   if (found.kind === "missing") return null
@@ -282,10 +280,10 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 }
 
 const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
-  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, system, models: modelSettings, secrets, buildId, diagnostics } = composition
+  const { world, runtime, program, helper, build, report, repo, holder, machine: here, under, code, home, models: modelSettings, secrets, buildId, diagnostics } = composition
   const machine = machineOf(here)
   await steps.next("the folder")
-  const refusal = await refusedUnder(world, under, home, system)
+  const refusal = await refusedUnder(world, under, home)
   if (refusal !== null) return { kind: "refused", why: refusal }
   await madeHere(world, under)
   const trees = worktrees(repo, composition.worktrees)
@@ -329,7 +327,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }
     declarations = read.declarations
   }, loading.signal)
-  const socket = `${under}/tend.sock`
+  const { socket, linkSocket } = installUnder(under)
   const credential = `${under}/credentials/app`
   const app = new Uint8Array(CREDENTIAL_BYTES)
   world.random.fill(app)
@@ -686,14 +684,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     {
       machine,
       credential: handedCredential(here),
-      socket: `${under}/link.sock`,
+      socket: linkSocket,
       served: peersServed,
     },
     world,
     report,
     farLife.signal,
   )
-  if (far.kind === "refused") return { kind: "refused", why: `the link socket ${under}/link.sock: ${far.why}` }
+  if (far.kind === "refused") return { kind: "refused", why: `the link socket ${linkSocket}: ${far.why}` }
   if (here.kind === "linked" && far.kind !== "serving") return { kind: "refused", why: `${machine} serves no link to Home, so Home cannot reach it or the Tendies it hosts: ${far.why}` }
   if (far.kind === "serving") upward = far.link
   const top = roster.root()

@@ -6,6 +6,7 @@ import { answerOf, isRefused, type Refused } from "../../packages/client/src/ind
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const READS = 400
 
@@ -26,7 +27,7 @@ const read = (path: string): Promise<string> => readFile(path, "utf8").catch(() 
 
 const ran = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)

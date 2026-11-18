@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { PLANT_WORDS, RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 type Seen = {
   readonly put: Sent
@@ -30,7 +31,7 @@ const exists = (path: string): Promise<boolean> =>
 type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "pipe">; readonly send: ReturnType<typeof sender>; readonly app: string }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)

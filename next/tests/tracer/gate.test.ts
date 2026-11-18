@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
@@ -43,7 +44,7 @@ const exists = (path: string): Promise<boolean> => stat(path).then(() => true, (
 const gated = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
   const code = `${root}/code`
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const program = `${root}/program`
   await cp(CODE, code, { recursive: true })
   await rm(`${code}/tools/safety-review.ts`)

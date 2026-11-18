@@ -6,6 +6,7 @@ import { answerOf, isRefused, type Refused } from "../../packages/client/src/ind
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { PLANT_WORDS, RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { CODE, MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const READS = 400
 
@@ -26,7 +27,7 @@ const exists = (path: string): Promise<boolean> => stat(path).then(() => true, (
 
 const ran = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)

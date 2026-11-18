@@ -34,6 +34,7 @@ import { conversations } from "../../turns/index"
 import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
 import { roleBookOf, rosterLookup } from "../ports"
+import { installUnder } from "../../../../../packages/world/src/install"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], worksIn: { kind: "folder" } })
 
@@ -168,7 +169,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const changes = pulse()
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
   const talks = conversations(world, `${UNDER}/conversations`, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench")
-  const ran = runs({ world, program, scope: scopes.scope("runs"), report, under: UNDER, socket: `${UNDER}/tend.sock`, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => talks.open(tendy, running, able) })
+  const ran = runs({ world, program, scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => talks.open(tendy, running, able) })
   const choices = models({ world, writer, ladders: () => [SOLO], fenceOf: () => ANYTHING, credentials: () => [] })
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)

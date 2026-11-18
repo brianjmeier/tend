@@ -9,13 +9,14 @@ import { programContract } from "../contract"
 import { CredentialName, Effort, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { PI, pi } from "./index"
 import { addOn, TAG_VARIABLE } from "./launch"
+import { installUnder } from "../../../world/src/install"
 
 const EXECUTABLE = "/opt/pi/bin/pi"
 const SECRET = "0123456789abcdef0123456789abcdef"
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 const PROCESSING = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."
 
-const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", "/under/tend.sock", "--program", "pi"], env: { TEND_HOOK_ONLY: "hook's own" } }
+const HOOK = { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--program", "pi"], env: { TEND_HOOK_ONLY: "hook's own" } }
 
 const route = (effort: string): Route => ({ program: PI, credential: { kind: "own" }, model: null, effort: Effort.spelled(effort) })
 
@@ -27,7 +28,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   guidance: tendGuidance(),
   skills: [skill("review")],
   route: route("high"),
-  mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", "/under/tend.sock"], env: { TEND_TENDY_TOKEN: SECRET } },
+  mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
   ...change,

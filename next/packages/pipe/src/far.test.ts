@@ -5,6 +5,7 @@ import { join } from "node:path"
 
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
 import type { Sockets, Wire } from "../../world/src/index"
+import { installUnder } from "../../world/src/install"
 import { realWorld } from "../../world/src/real"
 import type { FarEnd } from "./index"
 import { NAME_WAIT_MS, farEnds } from "./far"
@@ -130,7 +131,7 @@ describe("the far end on a real socket", () => {
     const folder = await mkdtemp(join(tmpdir(), "tend-far-"))
     folders.push(folder)
     const world = realWorld()
-    const socket = `${folder}/far/tend.sock`
+    const socket = installUnder(`${folder}/far`).socket
     const served = await farEnds(world, socket)
     if (served.kind !== "serving") throw new Error(served.why)
     try {

@@ -7,6 +7,7 @@ import { lines } from "../../packages/programs/src/claude-code/lines"
 import { RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
 import { CODE, MAIN, ORIGIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const SAID = "put jam on the shelf"
 
@@ -51,7 +52,7 @@ const exists = (path: string): Promise<boolean> =>
 
 const traced = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)

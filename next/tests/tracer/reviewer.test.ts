@@ -6,6 +6,7 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/claude-code/lines"
 import { startedBy, type Answer, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { MAIN, PROGRAM, sender, type Sent } from "./daemon"
+import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
 const READS = 1_200
@@ -49,7 +50,7 @@ const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Pr
 type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly asTendy: (token: string, call: string, input: unknown) => Promise<Sent> }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
-  const socket = `${under}/tend.sock`
+  const socket = installUnder(under).socket
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) {

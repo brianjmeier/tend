@@ -10,6 +10,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
 import { conversations, type Conversations, type TurnRow } from "../turns/index"
 import { routing } from "./routing"
+import { installUnder } from "../../../../packages/world/src/install"
 
 const STAND_IN = ProgramName.spelled("stand-in")
 const BUILDER = RoleId.spelled("builder")
@@ -53,7 +54,7 @@ const bench = async (ladders: readonly Ladder[], credentials: readonly Credentia
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
-  const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: "/under/tend.sock", helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) } })
+  const ran = runs({ world: fake.world, program, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) } })
   const reported: string[] = []
   const following = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) }).follow(life.signal)
   const spawn = choices.resolveSpawn(BUILDER, STAND_IN, null, null)
