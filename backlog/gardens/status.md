@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 15:10. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 16:06. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,485 pass outside the app,
+- **Tests:** run on what is committed: 3,508 pass outside the app,
   three full runs in a row; 682 in the app, the view and the
   client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -46,18 +46,22 @@ built, and most of boot.
   two kinds of program run from one daemon. With nothing listed
   a start is refused in words that say what to do, and Home's
   Tendy rests. Pi is wired at last, proved on its stand-in only.
-  Not built yet: hand-off (a move to another program is refused
-  in words until then), asking a program for its models, the
-  app's side, `codex` and `opencode`.
+  Not built yet: asking a program for its models, the app's
+  side, `codex` and `opencode`.
+- **A conversation moves to another program** (hand-off, built).
+  A launch that cannot continue the program's own conversation
+  starts fresh, and Tend's own history of it goes ahead of your
+  next message, once. A move to another program is never
+  refused, and a program that cannot reopen its conversation no
+  longer leaves the Tendy resting.
 - **Three patches removed at the cause** (built). A Tendy's
   record is read as it is written, never converted from an older
   shape; the state file has no migration step; a letter carries
   its sender's name across the link; and a route with no model
   is "the program's own choice", not a made-up name. Two of
   these the goal reviewer had found.
-- **Running now:** hand-off. A move to another program starts a
-  fresh conversation there whose first turn is Tend's own history
-  of the old one, so the move is never refused. Everything you
+- **Next:** Tend asks each listed program for its models and
+  their effort levels and keeps the answer. Everything you
   asked on 18 November is one list, Step 5 at the end of the
   plan, in your order.
 - **The goal reviewer's first reading: the Rust port can go once
@@ -374,6 +378,25 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **Hand-off (18 November).**
+  - A Tendy asked to continue whose program ends before its first
+    turn is started once more, fresh, with the history owed. This
+    also happens when the program had sat idle and was killed for
+    another reason: its own conversation may have been fine, and
+    it gets Tend's thinner history in its place. I kept it because
+    the other ways to tell the two apart are a time limit or a
+    race, and either can leave a Tendy stuck. The fresh start runs
+    no turn by itself, with automations off too.
+  - The history is one fixed size, 256 KiB, newest first. Older
+    rows are in a file in the run's own folder, `tend-history.md`,
+    which the envelope names.
+  - A role change's words and a hand-off can both be owed: the
+    history goes first, then the words, then your message.
+  - If the history file cannot be written, the hand-off stays
+    owed: nothing is sent to the program without it.
+  - Words that were sent to a program that ended before its turn
+    are asked again of the fresh one, so they can appear twice in
+    the history it reads.
 - **Programs, first slice (18 November).**
   - Two settings to fill before anything starts: the list, then a
     ladder that names an entry. I did not make one listed program
@@ -889,6 +912,25 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Hand-off: a conversation moves to another program as Tend's own
+  history (18 November).
+  - A launch that cannot continue the program's own conversation
+    starts fresh and owes one hand-off: the Tendy's rows since the
+    last "Started over.", as plain text between two marked lines
+    that say it is history and not to be acted on again.
+  - Three cases take this one path: the route names another
+    program, the run had not named its conversation yet, and the
+    program could not reopen its own. Both refusals to move are
+    deleted. A note row says what happened in your words.
+  - Owed once: it survives a daemon restart between owing and
+    sending, is never sent twice, and your row in the transcript
+    shows only your own words.
+  - Proved on fakes and, from one real daemon, on the two
+    stand-ins: start on one, move the ladder to the other, say a
+    word, and the second was handed the envelope.
+  - Checked: 3,508 pass outside the app and 682 in the app, three
+    runs each, read from the builder's run files, with no file
+    changed after its last run; the four checks clean.
 - All three branches rebased onto main at alpha.267 (18 November).
   - 772 commits replayed. Where main and the gardens branches both
     changed a file, each was merged by hand: the state file's list
@@ -2496,11 +2538,10 @@ rollback command of its own, mermaid and diagrams made of shapes):
         ladder you wrote, and nothing else, and a route with no
         model is "the program's own choice"; left: a start naming
         its own route from the app)
-  - [ ] Hand-off to a fresh conversation, carrying Tend's own
+  - [x] Hand-off to a fresh conversation, carrying Tend's own
         history (also compaction on request, below)
-  - [~] A conversation records the entry it belongs to (built),
-        and a move to another program hands it off (refused in
-        words until hand-off is built)
+  - [x] A conversation records the entry it belongs to, and a
+        move to another program hands it off
   - [ ] Tend asks each listed program for its models and their
         effort levels and keeps the answer, so nothing is typed
         and a switch is fast
