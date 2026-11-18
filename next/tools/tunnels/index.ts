@@ -3,10 +3,16 @@ import { defineTool, done, refused, succeeded, text, type Answer, type Json, typ
 const SCRIPT = "tunnels.script"
 const HOST = "tunnels.host"
 const USER = "tunnels.user"
+const OPEN_HERE = "tunnels.openHere"
+const CLOSE_HERE = "tunnels.closeHere"
+const LIST_HERE = "tunnels.listHere"
+const NOBODY = ""
 const LOWEST = 1024
 const HIGHEST = 65535
 
 type Tunnel = { readonly port: number; readonly pid: number }
+
+type Listed = { readonly port: number; readonly by: Json }
 
 type Remote = { readonly host: string; readonly user: string }
 
@@ -53,9 +59,8 @@ const runScript = async (tend: Tend, args: readonly string[]): Promise<Read<Outp
 const keptOrRefused = (written: { readonly kind: string }, answer: Answer): Answer =>
   written.kind === "written" ? answer : refused("gone", "the call ended before the tunnels could keep who opened what")
 
-const keepOpener = async (tend: Tend, port: number): Promise<Answer> => {
-  const who = tend.caller.who
-  const written = who.kind === "tendy" ? await tend.store.put(openerKey(port), who.tendy) : await tend.store.remove(openerKey(port))
+const keepOpener = async (tend: Tend, port: number, by: string): Promise<Answer> => {
+  const written = by === NOBODY ? await tend.store.remove(openerKey(port)) : await tend.store.put(openerKey(port), by)
   return keptOrRefused(written, done("url", urlOf(port)))
 }
 
@@ -68,11 +73,11 @@ const tunnelsIn = (stdout: string): Tunnel[] =>
     })
     .sort((left, right) => left.port - right.port)
 
-const open = async (tend: Tend, port: number): Promise<Answer> => {
+const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   const ran = await runScript(tend, [String(port)])
   if (ran.kind === "refused") return ran.answer
   const up = succeeded(ran.value) && /\bup \(PID \d+\)/.test(new TextDecoder().decode(ran.value.stdout))
-  return up ? keepOpener(tend, port) : refused("unreachable", `The tunnel on :${port} did not come up: ${said(ran.value)}`)
+  return up ? keepOpener(tend, port, by) : refused("unreachable", `The tunnel on :${port} did not come up: ${said(ran.value)}`)
 }
 
 const close = async (tend: Tend, port: number): Promise<Answer> => {
@@ -97,6 +102,32 @@ const list = async (tend: Tend): Promise<Answer> => {
   return done("tunnels", listed)
 }
 
+const NO_ROOT = "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the machine Home's Tendy runs on, the person's Mac"
+
+const rootMachine = (tend: Tend): string | null => tend.roster().entries.find((entry) => entry.parent === null)?.machine ?? null
+
+const onRoot = (tend: Tend, call: string, input: Json): Promise<Answer> => {
+  const machine = rootMachine(tend)
+  return machine === null ? Promise.resolve(refused({ kind: "unknown", closest: [] }, NO_ROOT)) : tend.onMachine(machine, call, input)
+}
+
+const openerOf = (tend: Tend): string => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : NOBODY)
+
+const refusalWords = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : `it answered ${answer.kind}`)
+
+const listedIn = (answer: Answer): readonly Listed[] => (answer.kind === "done" && Array.isArray(answer.done.tunnels) ? (answer.done.tunnels as readonly Listed[]) : [])
+
+const closeOpenedBy = async (tend: Tend, tendy: string): Promise<void> => {
+  const machine = rootMachine(tend)
+  if (machine === null) return
+  const listed = await tend.onMachine(machine, LIST_HERE, {})
+  if (listed.kind !== "done") throw new Error(`the tunnels ${tendy} opened stay up on ${machine}: ${refusalWords(listed)}`)
+  const ports = listedIn(listed).filter((one) => one.by === tendy).map((one) => one.port)
+  const closed = await Promise.all(ports.map(async (port) => ({ port, answer: await tend.onMachine(machine, CLOSE_HERE, { port }) })))
+  const left = closed.filter((one) => one.answer.kind !== "done")
+  if (left.length > 0) throw new Error(`the tunnels ${tendy} opened on ${left.map((one) => `:${one.port}`).join(", ")} stay up on ${machine}: ${left.map((one) => refusalWords(one.answer)).join("; ")}`)
+}
+
 const portInput = { port: { type: "number", description: `The remote machine's port to forward, from ${LOWEST} to ${HIGHEST}.` } } as const
 
 export default defineTool({
@@ -112,16 +143,34 @@ export default defineTool({
       says: "Forwards the remote machine's port to http://localhost:<port> on the person's Mac and answers that address.",
       input: portInput,
       onlyReads: false,
-      call: async (tend, input) => portRefusal(input.port) ?? open(tend, input.port),
+      call: async (tend, input) => portRefusal(input.port) ?? onRoot(tend, OPEN_HERE, { port: input.port, by: openerOf(tend) }),
     },
     closeTunnel: {
       says: "Stops the tunnel on a port; one that is not up is already closed.",
       input: portInput,
       onlyReads: false,
-      call: async (tend, input) => portRefusal(input.port) ?? close(tend, input.port),
+      call: async (tend, input) => portRefusal(input.port) ?? onRoot(tend, CLOSE_HERE, { port: input.port }),
     },
     list: {
       says: "Every tunnel that is up, by port, with the Tendy that opened it (by), if one did.",
+      input: {},
+      onlyReads: true,
+      call: (tend) => onRoot(tend, LIST_HERE, {}),
+    },
+    openHere: {
+      says: "Opens the tunnel on this machine and keeps who opened it; tunnels.tunnel runs it on the person's Mac.",
+      input: { ...portInput, by: { type: "string", description: "The Tendy that opens it, or an empty string when the person does." } },
+      onlyReads: false,
+      call: async (tend, input) => portRefusal(input.port) ?? open(tend, input.port, input.by),
+    },
+    closeHere: {
+      says: "Stops the tunnel on a port on this machine; tunnels.closeTunnel runs it on the person's Mac.",
+      input: portInput,
+      onlyReads: false,
+      call: async (tend, input) => portRefusal(input.port) ?? close(tend, input.port),
+    },
+    listHere: {
+      says: "Every tunnel up on this machine, with who opened it; tunnels.list runs it on the person's Mac.",
       input: {},
       onlyReads: true,
       call: list,
@@ -130,5 +179,5 @@ export default defineTool({
   listens: [],
   publishes: {},
   supervises: null,
-  ended: async () => {},
+  ended: closeOpenedBy,
 })

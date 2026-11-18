@@ -151,3 +151,92 @@ describe("tunnels.list", () => {
     expect(why(answer)).toContain("Connection refused")
   })
 })
+
+describe("where a tunnel opens", () => {
+  const DEVBOX = "devbox"
+  const onDevbox = () => {
+    const planting = withRemote()
+    const entry = planting.g.roster.roster().entries.find((one) => planting.builder.caller.who.kind === "tendy" && one.id === planting.builder.caller.who.tendy)!
+    planting.g.roster.put({ ...entry, machine: DEVBOX as never })
+    return { ...planting, opener: entry.id }
+  }
+
+  test("each of the three runs its own inner action on the machine the root runs on, not the caller's, handing it the port and who opened it", async () => {
+    const { g, builder, processes, opener } = onDevbox()
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
+    expect(await builder.call("tunnels.tunnel", { port: 3000 })).toEqual(done("url", "http://localhost:3000"))
+    expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([{ port: 3000, pid: 4242, url: "http://localhost:3000", by: opener }])
+    expect(await builder.call("tunnels.closeTunnel", { port: 3000 })).toEqual(done("closed", 3000))
+    expect(g.record().ranOn).toEqual([
+      { machine: "mac", call: "tunnels.openHere", input: { port: 3000, by: opener } },
+      { machine: "mac", call: "tunnels.listHere", input: {} },
+      { machine: "mac", call: "tunnels.closeHere", input: { port: 3000 } },
+    ] as never)
+  })
+
+  test("with no root on the roster nothing runs anywhere, and each is refused saying the tunnels have no machine to open on", async () => {
+    const { g, builder, processes } = withRemote()
+    g.roster.remove(g.home)
+    const answers = [await builder.call("tunnels.tunnel", { port: 3000 }), await builder.call("tunnels.closeTunnel", { port: 3000 }), await builder.call("tunnels.list", {})]
+    expect(answers.map((one) => [kindOf(one), why(one)])).toEqual(answers.map(() => ["unknown", "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the machine Home's Tendy runs on, the person's Mac"]))
+    expect([g.record().ranOn, processes.ran()]).toEqual([[], []])
+  })
+
+  test("the opener kept is the one the inner action is handed: the person's own open keeps none, and a Tendy's open keeps that Tendy", async () => {
+    const { g, processes } = withRemote()
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    processes.scriptArgs("tunnel", ["4000"], ends(0, "Tunnel :4000 up (PID 4343)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n:4000 PID 4343\n", ""))
+    const person = g.press(g.home)
+    await person.call("tunnels.openHere", { port: 3000, by: "t-handed" })
+    await person.call("tunnels.tunnel", { port: 4000 })
+    expect(tunnelsOf(await person.call("tunnels.list", {}))).toEqual([
+      { port: 3000, pid: 4242, url: "http://localhost:3000", by: "t-handed" },
+      { port: 4000, pid: 4343, url: "http://localhost:4000", by: null },
+    ])
+  })
+
+  test("no role picks an inner action, and a Tendy that names one is refused", async () => {
+    const { builder, processes } = withRemote()
+    const answers = await Promise.all(["tunnels.openHere", "tunnels.closeHere", "tunnels.listHere"].map((call) => builder.call(call, call === "tunnels.listHere" ? {} : { port: 3000, by: "" })))
+    expect(answers.map(kindOf)).toEqual(["denied", "denied", "denied"])
+    expect(processes.ran()).toEqual([])
+  })
+})
+
+describe("when the Tendy that opened a tunnel ends", () => {
+  test("every tunnel it opened is closed on the root's machine, and the others stay up", async () => {
+    const { g, builder, processes } = withRemote()
+    const other = g.wear("builder")
+    const opener = builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : null
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 1)\n", ""))
+    processes.scriptArgs("tunnel", ["4000"], ends(0, "Tunnel :4000 up (PID 2)\n", ""))
+    processes.scriptArgs("tunnel", ["5000"], ends(0, "Tunnel :5000 up (PID 3)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 1\n:4000 PID 2\n:5000 PID 3\n", ""))
+    processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
+    await builder.call("tunnels.tunnel", { port: 3000 })
+    await other.call("tunnels.tunnel", { port: 4000 })
+    await builder.call("tunnels.tunnel", { port: 5000 })
+    const before = processes.ran().length
+    await g.leave(opener!)
+    expect(processes.ran().slice(before).map((one) => one.args)).toEqual([["ls"], ["stop", "3000"], ["stop", "5000"]])
+    expect(g.record().ranOn.slice(3).map((one) => [one.machine, one.call, one.input])).toEqual([["mac", "tunnels.listHere", {}], ["mac", "tunnels.closeHere", { port: 3000 }], ["mac", "tunnels.closeHere", { port: 5000 }]])
+  })
+
+  test("a Tendy that opened none closes nothing", async () => {
+    const { g, builder, processes } = withRemote()
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":4000 PID 2\n", ""))
+    await g.leave(builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home)
+    expect(processes.ran().map((one) => one.args)).toEqual([["ls"]])
+  })
+
+  test("a list the root's machine cannot give leaves the tunnels up and says why, naming the Tendy and the machine", async () => {
+    const { g, builder, processes } = withRemote()
+    processes.scriptArgs("tunnel", ["ls"], ends(2, "", "ssh: connect to host work.example: Connection refused"))
+    const opener = builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home
+    const left = await g.leave(opener).then(() => "left", (error: unknown) => (error instanceof Error ? error.message : String(error)))
+    expect(left).toBe(`the tunnels ${opener} opened stay up on mac: tunnel ls failed: ssh: connect to host work.example: Connection refused`)
+  })
+})
