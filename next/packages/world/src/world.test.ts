@@ -115,6 +115,41 @@ const holdingChild = (lockFile: string, cwd: string): Command => ({
   env: [["PATH", real.env.var("PATH") ?? ""], ["HOME", real.env.var("HOME") ?? cwd]],
 })
 
+const NEXT = join(import.meta.dir, "../../..")
+
+const walksTheHeap = async (): Promise<readonly string[]> => {
+  const found: string[] = []
+  for await (const path of new Bun.Glob("**/*.{ts,tsx}").scan({ cwd: NEXT })) {
+    const text = await Bun.file(join(NEXT, path)).text()
+    if (join(NEXT, path) !== import.meta.path && /bun:jsc|heapStats/.test(text)) found.push(path)
+  }
+  return found
+}
+
+describe("the real heap gauge reads in constant time (R-708)", () => {
+  test("it is the heap in use that process.memoryUsage reports", () => {
+    const read = real.gauges.heapBytes()
+    const after = process.memoryUsage().heapUsed
+    expect(read === null ? null : Math.abs(read - after) < 64 * 1024 * 1024).toBe(true)
+  })
+
+  test("a read that fails answers nothing, and the gauge asks no other source", () => {
+    const usage = process.memoryUsage
+    process.memoryUsage = Object.assign(() => {
+      throw new Error("Failed to get memory usage")
+    }, { rss: usage.rss })
+    try {
+      expect(real.gauges.heapBytes()).toBeNull()
+    } finally {
+      process.memoryUsage = usage
+    }
+  })
+
+  test("nothing under next/ walks the heap: no bun:jsc and no heapStats", async () => {
+    expect(await walksTheHeap()).toEqual([])
+  })
+})
+
 describe("real adapters, beyond the shared contract", () => {
   test("a lock holds against another process and ends with its holder's process", async () => {
     const root = await scratch()
