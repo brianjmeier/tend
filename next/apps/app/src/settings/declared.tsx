@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import type { From, Json, ListedSetting, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { SecretWords } from "../../../../packages/view/src/fill"
 import { procedureWords } from "../../../../packages/view/src/waiting"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx, Icon } from "../kit/icons"
@@ -18,7 +19,7 @@ const SEGMENTED_MOST = 4
 
 type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
-export type Place = { readonly here: TendyId; readonly name: string; readonly nameOf: (at: TendyId) => string }
+export type Place = { readonly here: TendyId; readonly name: string; readonly nameOf: (at: TendyId) => string; readonly secrets: SecretWords }
 
 export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
 
@@ -193,7 +194,7 @@ function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; r
     <div data-setting={setting.id}>
       <div className={ROW}>
         <span className="min-w-0 flex-1 truncate">{setting.label}</span>
-        <span className={MARK}>{given ? "given" : "not given"}</span>
+        <span className={MARK}>{given ? place.secrets.given : place.secrets.notGiven}</span>
         {given && !entering ? (
           <Press kind="ghost" icon="undo" onClick={() => void give(null)}>
             Clear

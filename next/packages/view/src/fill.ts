@@ -103,6 +103,15 @@ export const heardWords = (data: Data, machine: string, now: number): string | n
 export const machineChoices = (data: Data, now: number): readonly Choice<string>[] =>
   data.machines.map((one) => ({ value: one.machine, label: [machineWords(data, one.machine), one.kind === "here" ? "this machine" : "", heardWords(data, one.machine, now) ?? ""].filter(isWords).join(" · ") }))
 
+export type SecretWords = { readonly given: string; readonly notGiven: string }
+
+export const secretWords = (data: Data): SecretWords => {
+  const here = data.machines.find((one) => one.kind === "here") ?? null
+  if (here === null || data.machines.length < 2) return { given: "given", notGiven: "not given" }
+  const on = machineWords(data, here.machine)
+  return { given: `given on ${on}`, notGiven: `not given on ${on}` }
+}
+
 export const homeSettingsWords = (data: Data, now: number): string | null => {
   const machine = rootMachine(data)
   const entry = machine === null ? null : lastHeardOf(data, machine)

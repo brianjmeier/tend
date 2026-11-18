@@ -8,6 +8,7 @@ import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } fr
 import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { fakeAppearanceEdge } from "../../test-support/appearance"
 import { keptAppearance } from "./appearance"
+import type { SecretWords } from "../../../../packages/view/src/fill"
 import { SettingsPage } from "./settings-page"
 
 afterEach(cleanup)
@@ -101,11 +102,15 @@ const ALWAYS = (): null => null
 
 const atHome = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null): Daemon => daemon(declared, refuse, ALWAYS)
 
-const page = async (client: Client) => {
+const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
+
+const pageSaying = async (client: Client, secrets: SecretWords) => {
   const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
-  const view = await act(async () => render(<SettingsPage client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} />))
+  const view = await act(async () => render(<SettingsPage client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} secrets={secrets} />))
   return { view, edge }
 }
+
+const page = (client: Client) => pageSaying(client, PLAIN)
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
@@ -375,6 +380,17 @@ const WORDS = "made-up-secret-words-3f9"
 const secretField = (): HTMLInputElement => within(row(TOKEN.id)).getByLabelText(`${TOKEN.label} value`) as HTMLInputElement
 
 describe("a secret", () => {
+  test("with more than one machine, its row says the machine it is given on, before and after it is given", async () => {
+    const shown = daemon([TOKEN], ALWAYS, ALWAYS)
+    const { view } = await pageSaying(shown.client, { given: "given on devbox", notGiven: "not given on devbox" })
+    await press(view.getByRole("button", { name: "Home" }))
+    await waitFor(() => expect(within(row(TOKEN.id)).getByText("not given on devbox")).toBeDefined())
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
+    fireEvent.change(secretField(), { target: { value: WORDS } })
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(row(TOKEN.id)).getByText("given on devbox")).toBeDefined())
+  })
+
   test("not given, it says so and offers Enter, which opens a password field with Save and Cancel; Save sends it, closes the field and the row says given", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS)
     await openHome(shown.client)

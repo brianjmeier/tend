@@ -2,7 +2,7 @@ import { useCallback, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { TendyId } from "../../../../packages/protocol/src/index"
-import { HOME_NAME } from "../../../../packages/view/src/fill"
+import { HOME_NAME, type SecretWords } from "../../../../packages/view/src/fill"
 import { LastHeard } from "../kit/heard"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
@@ -34,12 +34,14 @@ export function SettingsPage({
   gardens,
   appearance,
   heard,
+  secrets,
 }: {
   readonly client: Client
   readonly home: TendyId
   readonly gardens: readonly Garden[]
   readonly appearance: Appearances
   readonly heard: string | null
+  readonly secrets: SecretWords
 }) {
   const [chosen, setChosen] = useState<string>("appearance")
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
@@ -47,7 +49,7 @@ export function SettingsPage({
   const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
-  const placeOf = (here: TendyId, name: string): Place => ({ here, name, nameOf: placeName })
+  const placeOf = (here: TendyId, name: string): Place => ({ here, name, nameOf: placeName, secrets })
   return (
     <>
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">

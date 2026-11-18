@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, type Answer, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
-import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices } from "../../../packages/view/src/fill"
+import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, secretWords } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
@@ -328,7 +328,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
             onScreen={onScreen}
             onAct={onAct}
             surfaces={{ conversation }}
-            settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} />}
+            settings={<SettingsPage client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} />}
             archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
           />
         </CommentsContext.Provider>
