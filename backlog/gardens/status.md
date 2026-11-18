@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 18:52. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 19:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -79,7 +79,17 @@ built, and most of boot.
   rows, each program with what it offers and when that was
   checked. Seen only on a harness with fake data and in page
   tests, not yet against a real daemon.
-- **Running now:** the `codex` adapter, from its map.
+- **Running now: the first release.** You ruled what it is: the
+  rebuild running on your Mac beside the installed Tend, and on
+  the devbox, on Claude Code and Pi, so you can test it and start
+  moving work to it. Being built: one command that starts the
+  daemon and the page from this checkout in the rebuild's own
+  folders, and one that prepares a second machine. No compiled
+  file, window or installer in this first step.
+- **`codex` and `opencode` come after the release.** They matter
+  when you share Tend with others. The Codex builder was stopped
+  part-way; what it wrote is kept outside the tree, with its map
+  and brief, and nothing of it is committed.
 - **`codex` and `opencode` are mapped, not built.** The Rust port
   holds both adapters against nearly this contract, never run on
   a real program. Codex has no hook that blocks, so Tend judges
@@ -1960,6 +1970,16 @@ describes what the flip of 17 November replaced.
   stays one per daemon, and a tool action opens a pull request.
 
 ## What you decided
+
+### 18 November: the first release
+
+1. **Release means running on your Mac, beside the installed
+   Tend, and on the devbox.**
+2. **It goes out on Claude Code and Pi**, the two programs you
+   use. `codex` and `opencode` follow; they matter when Tend is
+   shared with others.
+3. **Nothing else is postponed.** The order changes: testing it
+   and moving your work to it come first.
 
 ### 18 November: the proposals, answered
 
