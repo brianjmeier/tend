@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 20:47. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 20:59. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -97,12 +97,13 @@ built, and most of boot.
   stand-in program and left nothing running. The Linux file has
   not run on a Linux machine: it is only checked to exist, match
   its hash and be an x86-64 program.
-- **Beside it, read only: what to take from T3 Code's composer.**
-  You asked for a proposal of everything Tend can grab from it
-  rather than reinvent, to build after the QA. A mapper is
-  reading its public source against the rebuild's composer and
-  conversation, topic by topic, and will say for each: take the
-  code, take the idea, or keep ours. It changes nothing.
+- **The composer proposal is written:
+  `backlog/gardens/composer-proposal.md`.** Twenty-three things to
+  take from T3 Code, each with its size and what the daemon must
+  add, seven where Tend is ahead and stays, and an order of eight
+  slices. Its licence (MIT) allows copying, but little can be
+  pasted: most of it comes over as a design written on Tend's own
+  rows and kit. Nothing of it is built; it waits for the QA.
 - **The run-from-a-checkout step was stopped.** It ended in a
   command that printed steps for you to run on the devbox by
   hand, which is the shape you ruled out. Its builder had written
@@ -210,6 +211,10 @@ built, and most of boot.
 ## What is pending
 
 ### Decisions waiting on you
+
+Four more are at the end of `composer-proposal.md` (where a draft
+is kept, a new dependency for the rich input, whether streaming
+goes first, and what was left out). None blocks the release.
 
 1. **What "where Home runs" means.** Built on: it is the machine
    Home's Tendy runs on, as you ruled on 16 November (the two
