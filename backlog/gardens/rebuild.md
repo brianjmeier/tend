@@ -664,7 +664,8 @@ pages, threads) is the shape a peer reads.
   daemon (the `pr` tool's claims, the pulls cache, filed tickets);
   each daemon reads its own secrets, and the app cannot give one to
   a linked daemon until a procedure can name a machine (step 6);
-  the saved Safety decisions are per daemon until Safety's item 5;
+  the saved Safety decisions were per daemon until Safety's item 5
+  made them settings on gardens (landed 17 November);
   a helper beside a Tendy whose parent is on the peer needs the
   peer's listed entries as `elsewhere`; listeners are built on Home
   alone and walk the joined roster.
@@ -1055,7 +1056,24 @@ Home's note and the listing, `TendyHosting.supervised` and
 before still reads, with the field dropped (`withoutPicks` in
 `tendies/index.ts`, and the same in `machines/placed.ts`).
 Item 3 (the reviewer on its Tendy's machine) landed with step 2.3b of
-the one interface. Item 5 is not started.
+the one interface.
+
+Item 5 landed 17 November. A control kind `list` (`{ kind: "list",
+titledBy }`) holds a JSON array on a garden; read at a garden it is
+that garden's items, then each garden's above, then the default's
+(`grown` in `settings/index.ts`); the walk stops at the first garden
+the daemon does not host and takes the peer's joined items.
+`ListedSetting.items` and `GardenValue.items` carry each item with
+where it was chosen. `safety-rules.decisions` is such a list and
+`safety-rules.rules` a `json` setting whose default has every tier
+empty; a decision is `{ says, grants, role, until }` and covers a
+call when it is in force and its role is null or the caller's.
+`save`, `remove`, `scope`, `replaces`, the store's `decisions` key
+and `safety-rules.rulesFile` are gone. `HOME` is still read: it
+expands `~/` in patterns and paths. Not built: a refusal that names
+the garden a bad value was chosen on (a tool's `tend.setting` gets
+the value without its origin); a listing kept before this slice has
+no `items` and is not read until the link next reads.
 
 1. Supervising is declared by a tool: `supervises` leaves the role's
    declaration and `supervisedBy` goes. The `when` and `then` pair, and
@@ -1071,8 +1089,8 @@ the one interface. Item 5 is not started.
    Tendy on another machine keeps the value it last read and uses it
    while the link is down.
 5. The person's saved decisions and the shared rules file become
-   settings on gardens, inherited downwards. Today the decisions are
-   one list in the `safety-rules` tool's store on Home's daemon.
+   settings on gardens, inherited downwards. Landed 17 November:
+   see "Item 5 landed" below.
 6. Others that fit the same concept and are not asked for now: one
    that keeps a Tendy on its goal, a lead that decides on the person's
    behalf, Upkeep's transcript watchers.
@@ -1163,7 +1181,7 @@ the module named, or put to Brian.
 | `turns` | A run whose conversation stops reading its program early stays marked live until the daemon stops. A Tendy's last words, shown on its roster line, are kept in memory only, so they are empty after a restart until it speaks. Paging reads the whole rows file once per Tendy, because the files port has no ranged read. The cache of read transcripts is never trimmed. No program switch or compaction on request (they come with `models`). |
 | Routing of Tendies | A refused launch on a move marks the target as rate limited for five minutes, whatever refused it. The count of retries in a turn is kept in memory. `forget` has no caller, because no Tendy ends yet. No door pins a Tendy to a ladder: `tendies.pin` and `tendies.unpin` come with `tendies` in step 2. The new run is launched before the old one is ended, so both are alive for a moment. |
 | `link` | No slow, busy or updating state. A large request is not sent again after a reconnect. A line that does not decode is dropped without a trace. After it has proved itself a lane may send a line of any size. The near end says whether the person asked, and the far end believes it: both machines are the person's. |
-| `safety-rules` | It reads no git config, hooks or submodules on disk, so read-only git passes only under a saved decision. A wrapper it does not know (`bash -c`, `sudo`, `ssh`) is judged as the command itself, never by what it runs. The starter rules file is not written. Push branch checks and GitHub write detection are not carried. A command bash and sh read differently (`&>` or `>&` aimed at a file) can turn a deny into a review; it is never allowed. |
+| `safety-rules` | It reads no git config, hooks or submodules on disk, so read-only git passes only under a saved decision. A wrapper it does not know (`bash -c`, `sudo`, `ssh`) is judged as the command itself, never by what it runs. No starter rules are written: with none chosen the rules are empty and every call goes to the reviewer. Push branch checks and GitHub write detection are not carried. A command bash and sh read differently (`&>` or `>&` aimed at a file) can turn a deny into a review; it is never allowed. |
 | The gate's hook | Supervisor picks are kept on each Tendy's record since step 2, and a refused pick is a refusal like any other. A program's call the gate has not decided within its wait is refused: a program cannot wait on a queue. The helper does not dial again while a daemon restarts: the command is blocked. A program's own call runs only when a picked supervisor ruled on it and allowed it, or the garden is set to yolo; the settings Tend passes say hooks stay on, which holds against a repository's own settings but not against a policy an organisation manages. |
 | `pi` adapter | Whether a real Pi waits on the add-on's handler and loads its `node:child_process` import is shown only by the old recordings, made with the same add-on shape. Nothing composes Pi yet; whoever does must pass a hook, or every launch is refused. Pi turns the dot in a Tend tool's name into an underscore (`files.give` arrives as `files_give`), which the daemon does not match yet. No models from Pi's catalog. |
 | `claude-code` adapter | Its nine recordings are not in `next/`: the ones in `dioxus/recordings/claude-code` carry the recording machine's own Claude Code setup (its MCP servers, skills, plugins, and in one a summary of private instructions), so they wait for a recording on a clean setup, and that waits for a sign-in the clean setup can use. Whether `/compact` works with slash commands off is not tried. |

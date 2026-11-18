@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 22:18. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 23:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,16 +17,25 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,320 pass outside the app,
-  three full runs in a row; 648 in the app, the view and the
+- **Tests:** run on what is committed: 3,330 pass outside the app,
+  three full runs in a row; 657 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** a builder on what is left of Safety: your saved
-  decisions and the rules as settings on gardens, read down the
-  gardens on both machines, edited on the settings page. Not
-  committed, not checked. After it, in the order you gave:
-  reviewers folded under their Tendy in the tree, the `databases`
-  tool, a push and a write to a real pull request on the tend
-  repository, and the devbox run last.
+- **Running now:** a builder on two gaps I found looking at the
+  decisions on a real page: a decision that is not one, or rules
+  that are not rules, can be written and are only caught when a
+  call is judged, where you never see it; and Add opens an empty
+  field with nothing to say what an item looks like. Being built:
+  the tool that declares a setting says what it accepts, so a bad
+  value is refused where you type it, and Add starts from the shape
+  of an item. Not committed, not checked. After it, in the order
+  you gave: reviewers folded under their Tendy in the tree, the
+  `databases` tool, a push and a write to a real pull request on
+  the tend repository, and the devbox run last.
+- **Safety's decisions and rules are settings on gardens now.**
+  Chosen on the settings page, read down the gardens on both
+  machines, and with the link down a Tendy is judged by what was
+  last read. No decision lives in a tool's memory and no rules are
+  read from a file path.
 - **The one interface between machines: all six steps are built,**
   with two things left open under them. Each machine runs and keeps
   what belongs to its own Tendies; there is one root and both
@@ -61,9 +70,6 @@ Nothing.
 - **Reviewers folded under the Tendy they review** (17 November). A
   change to the tree in the app; a reviewer stays one Tendy per
   reviewed Tendy.
-- **Your saved Safety decisions and the rules file as settings on
-  gardens** (16 November, Safety). Today they are one list kept per
-  machine by the Safety tool.
 - **Giving a secret to the second machine from the app** (16
   November, machines). A Tendy there uses the secrets given on that
   machine, and the app can only give one to the machine it is
@@ -157,8 +163,8 @@ weigh when it comes up.
   Builders on two machines no longer see each other's pull request
   claims; it uses the secrets given on that machine, and the app
   cannot give one there yet (that comes with calls addressed to a
-  machine, step six); your saved Safety decisions are kept per
-  machine until they become settings on gardens. Nothing real runs
+  machine, step six); your saved Safety decisions are settings on
+  gardens and read from both machines. Nothing real runs
   on a second machine today, so none of this breaks anything in use.
 - **A test timed out once, not explained.** In one of a builder's full runs the
   test of stopping a running turn timed out after 5 s. It passed
@@ -204,8 +210,9 @@ Being built now, in this order (one interface between machines):
 
 Then, in this order:
 
-- Safety, what is left: your saved decisions and the rules file as
-  settings on gardens.
+- Safety, what is left: your saved decisions and the rules as
+  settings on gardens. Built; a follow-up that refuses a bad value
+  where you type it is being built.
 - A reviewer shown folded under the Tendy it reviews.
 
 Skipped by your ruling of 17 November, not to be picked up:
@@ -225,8 +232,9 @@ Not started, nothing blocks:
 - `models`, second half: sign-in, Pi's catalog, trying a spent
   account again.
 - Step 2 follow-ups: the storage line; asks undo; the reviewer's
-  model rules; a starter rules file; the palette's Recent across
-  reloads.
+  model rules; the palette's Recent across reloads. (A starter
+  rules file is no longer needed: with no rules chosen every call
+  goes to the reviewer.)
 - A renderer for structured views and their presses (nothing draws
   one yet).
 - The PR roles, what is left: a review of someone else's pull
@@ -256,8 +264,8 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **Safety's decisions and rules as settings (being built 17
-  November).** Five calls in how:
+- **Safety's decisions and rules as settings (built 17 November).**
+  Five calls in how:
   - The rules become a setting's value, not a path to a file. A
     path is read from the disk of the machine that judges, so a
     Tendy on the devbox read Home's path on the devbox's disk, and
@@ -532,6 +540,36 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- What Safety learned from you is settings on gardens. Before,
+  your saved decisions were one list in the Safety tool's memory,
+  one per machine, so a Tendy on the second machine was judged
+  against an empty list; and the rules were a file whose path was a
+  setting, read from the disk of whichever machine judged. Now:
+  - A setting can be a list that grows down the gardens: a garden's
+    own items, then those of each garden above. Every other setting
+    still takes the nearest choice.
+  - Your decisions are such a list. One saved on Home holds
+    everywhere; one saved on a garden holds in it and inside it, on
+    either machine. A decision says what it grants, until when, and
+    may name one role. Its separate scope, its id and the calls
+    that saved and removed one are gone: only you write a setting.
+  - The rules are a setting's value in the shape the file had. With
+    none chosen they are empty and every call goes to the reviewer,
+    where before every call was refused until a file was chosen.
+    The repository's own file in a worktree still only tightens.
+  - Both cross the link like any setting, and with Home's daemon
+    gone a Tendy on the second machine is judged by what was last
+    read.
+  - The settings page draws the list: one row per decision, titled
+    by what it says, with where it comes from; your own have Remove
+    and open to edit, those from above have neither; Add opens a
+    field for a new one.
+  Looked at on a real page against the fake client, light and
+  dark. Not built: saving a decision straight from a call Safety
+  refused (nothing in the app shows refused calls yet). A refusal
+  for rules that are not rules names the setting, not the garden
+  it was chosen on. A decision saved on a Tendy's own section holds
+  for the Tendies it starts, not for its own calls.
 - Step 6 of the one interface: a tool runs its own action on a
   machine it names, and a tunnel opens on Home's machine. Before,
   a Tendy on the second machine that asked for a tunnel had the
@@ -1478,7 +1516,7 @@ part built, `[ ]` is not started.
 - [x] The page comes back by itself after a daemon restart, the board
       kept on screen meanwhile
 - [ ] Follow-ups: the storage line; asks undo; the reviewer's model
-      rules; a starter rules file; the palette's Recent across reloads
+      rules; the palette's Recent across reloads
 
 ### Step 3: gardens, boards, listeners, the PR roles
 
@@ -1599,13 +1637,16 @@ part built, `[ ]` is not started.
   - [x] A change to a Tendy on the other machine waits while the link
         is down and is applied when it is back, like mail (ruled 17
         November)
-- [~] Safety in every role (built: supervising declared by a tool, over every role by construction, the setting read up the gardens, a supervising tool says what it covers, picks deleted, the reviewer on its Tendy's machine; left: your saved decisions and the rules file as settings): supervising declared by a tool, the
+- [x] Safety in every role: supervising declared by a tool, the
       Safety tool on every role by construction, a garden's picks
       gone, the reviewer beside its Tendy on that Tendy's machine,
-      your saved decisions and the rules file as settings on gardens
+      your saved decisions and the rules as settings on gardens
       ("Decided on 16 November: Safety"). The boxes above that speak
       of a supervisor role or its picks are built to the earlier
       design.
+  - [ ] A bad decision or bad rules refused where you type them,
+        and Add starting from the shape of an item (being built)
+  - [ ] Saving a decision from a call Safety refused
 - [ ] A reviewer shown folded under the Tendy it reviews (ruled 17
       November; today each stands in the tree like any Tendy)
 - [ ] The phone gateway (on the module map; the plan names no step for it)
