@@ -1095,7 +1095,7 @@ test("remote board snapshots preserve element anchors and advance when an anchor
 })
 
 test("a machine out of reach is listed with its standing, republishes when it changes, and leaves the list when it clears", () => {
-  const merger = createSnapshotMerger({ local: { current: () => ({ revision: 0, stations: [] }), subscribe: () => () => {} } })
+  const merger = createSnapshotMerger({ local: { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }), subscribe: () => () => {} } })
   const published: WireSnapshot[] = []
   merger.subscribe((snapshot) => published.push(snapshot))
   const machine = merger.machine("brian_theoai_ai@dev-brian", "dev-brian")

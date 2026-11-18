@@ -47,7 +47,7 @@ const connectedClient = (): DaemonChannelClient => ({
 
 const redialing = (options: { readonly reachableAt: () => boolean }) => {
   const clock = testClock({ startsAt: STARTS_AT })
-  const merger: SnapshotMerger = createSnapshotMerger({ local: { current: () => ({ revision: 0, stations: [] }), subscribe: () => () => {} } })
+  const merger: SnapshotMerger = createSnapshotMerger({ local: { current: () => ({ revision: 0, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [] }), subscribe: () => () => {} } })
   const seen: WireMachineOutOfReach[][] = []
   merger.subscribe(() => seen.push(merger.machinesOutOfReach()))
   let attempts = 0

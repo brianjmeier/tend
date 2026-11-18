@@ -588,10 +588,10 @@ describe("createBoardStreamConsumer", () => {
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     const away = { machineId: "brian@dev.internal", label: "dev-brian", since: "2026-11-13T21:56:00.000Z", cause: "the connection dropped", alerting: true }
-    consumer.receive(snapshotLine({ revision: 1, stations: [wireStation()], machinesOutOfReach: [away] }, 2))
+    consumer.receive(snapshotLine({ revision: 1, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [wireStation()], machinesOutOfReach: [away] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].machinesOutOfReach).toEqual([away])
-    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()], machinesOutOfReach: [{ ...away, alerting: "yes" }] }, 3))
+    consumer.receive(snapshotLine({ revision: 2, homeGarden: { board: { template: { id: "home", regions: [] }, proposals: [] }, tendy: { kind: "none" as const } }, stations: [wireStation()], machinesOutOfReach: [{ ...away, alerting: "yes" }] }, 3))
     expect(world.snapshots).toHaveLength(1)
     expect(world.failures[0]).toContain("machinesOutOfReach[0].alerting")
   })
