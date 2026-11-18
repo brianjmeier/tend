@@ -2441,7 +2441,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     changed: () => quickened(),
   })
   const passPreviews = async (facts: readonly GitHubFacts[]): Promise<void> => {
-    try { await previews.pass((n) => facts.find((gh) => gh.number === n && !gh.isMerged)?.previewComments ?? null) }
+    try { await previews.pass((n) => {
+      const gh = facts.find((each) => each.number === n && !each.isMerged)
+      return gh === undefined ? null : { head: gh.head, isCiGreen: gh.isCiDoneAndGreen, comments: gh.previewComments }
+    }) }
     catch (error) { console.warn(`[prs] could not read the preview rounds: ${messageOf(error)}`) }
   }
   const leaseActed = leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true)

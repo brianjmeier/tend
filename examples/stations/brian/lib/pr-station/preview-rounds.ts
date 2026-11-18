@@ -32,22 +32,35 @@ export const stateOf = (round: Round, head: string): string => {
 };
 export const lineOf = (round: Round, head: string): string => `Preview round: ${stateOf(round, head)}`;
 
-export type Advanced = { round: Round; mail: string | null; retry: boolean };
-export const advanced = (round: Round, comments: readonly PreviewComment[], now: number): Advanced => {
-	const events = comments.flatMap((each) => {
+export type PreviewFacts = { head: string; isCiGreen: boolean; comments: readonly PreviewComment[] };
+export type Advanced = { round: Round; mail: string | null; asks: boolean };
+const HELD_BY_CI: readonly Deploy[] = ["waiting for CI", "requested", "never armed"];
+const unmoved = (round: Round): Advanced => ({ round, mail: null, asks: false });
+const heldByCi = (round: Round, facts: PreviewFacts, now: number): Advanced | null => {
+	if (round.result !== null || !HELD_BY_CI.includes(round.deploy)) return null;
+	if (!facts.isCiGreen) {
+		if (round.deploy === "waiting for CI" && round.head === facts.head) return unmoved(round);
+		return { round: { ...round, head: facts.head, deploy: "waiting for CI", retried: false, seen: null }, mail: null, asks: false };
+	}
+	if (round.deploy !== "waiting for CI") return null;
+	return { round: { ...round, head: facts.head, deploy: "requested", askedAt: now, retried: false, seen: null }, mail: null, asks: true };
+};
+export const advanced = (round: Round, facts: PreviewFacts, now: number): Advanced => {
+	const events = facts.comments.flatMap((each) => {
 		const event = eventOf(each.body);
 		const isOwnHead = event !== null && (event.commit === null || round.head.startsWith(event.commit));
 		return each.at > round.askedAt && isOwnHead ? [{ id: each.id, deploy: event.deploy }] : [];
 	});
 	const last = events.at(-1);
-	if (last !== undefined) {
-		if (last.id === round.seen && last.deploy === round.deploy) return { round, mail: null, retry: false };
+	if (last !== undefined && !(last.id === round.seen && last.deploy === round.deploy)) {
 		const next = { ...round, deploy: last.deploy, seen: last.id };
-		return { round: next, mail: last.deploy === round.deploy ? null : `#${round.pr}'s preview ${last.deploy === "live" ? "is live" : `is ${last.deploy}`} (round at ${short(round.head)}).`, retry: false };
+		return { round: next, mail: last.deploy === round.deploy ? null : `#${round.pr}'s preview ${last.deploy === "live" ? "is live" : `is ${last.deploy}`} (round at ${short(round.head)}).`, asks: false };
 	}
-	if (round.deploy !== "requested" || now - round.askedAt < NEVER_ARMED_MS) return { round, mail: null, retry: false };
-	if (!round.retried) return { round: { ...round, askedAt: now, retried: true }, mail: null, retry: true };
-	return { round: { ...round, deploy: "never armed" }, mail: `#${round.pr}'s /preview comment never armed: no deploy reply came within 10 minutes, twice. Read the preview workflow's runs on the PR, then start the round again with actions.fixers.startPreview({ pr: ${round.pr} }).`, retry: false };
+	const held = heldByCi(round, facts, now);
+	if (held !== null) return held;
+	if (last !== undefined || round.deploy !== "requested" || now - round.askedAt < NEVER_ARMED_MS) return unmoved(round);
+	if (!round.retried) return { round: { ...round, askedAt: now, retried: true }, mail: null, asks: true };
+	return { round: { ...round, deploy: "never armed" }, mail: `#${round.pr}'s /preview comment never armed: no deploy reply came within 10 minutes, twice, with CI green at ${short(round.head)}. Read the preview workflow's runs on the PR, then start the round again with actions.fixers.startPreview({ pr: ${round.pr} }).`, asks: false };
 };
 
 export const testedCommentOf = (round: Round, finish: Finish): string => [
@@ -62,7 +75,7 @@ export const testedCommentOf = (round: Round, finish: Finish): string => [
 const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 
 export const previewsPath = (statePath: string): string => `${statePath}.previews.json`;
-const DEPLOYS: readonly Deploy[] = ["requested", "deploying", "live", "failed", "torn down", "never armed"];
+const DEPLOYS: readonly Deploy[] = ["waiting for CI", "requested", "deploying", "live", "failed", "torn down", "never armed"];
 const isText = (value: unknown): value is string => typeof value === "string";
 const isAsk = (value: unknown): value is PreviewAsk => isRecord(value) && isText(value.id) && isText(value.question);
 const isResult = (value: unknown): value is PreviewResult => isRecord(value) && (value.outcome === "passed" || value.outcome === "failed") && isText(value.report) && (value.link === null || isText(value.link));
@@ -134,8 +147,7 @@ export const previewRounds = (deps: PreviewDeps) => {
 		},
 		start: async (pr: number, caller: PreviewCaller) => {
 			const lease = await allowed(pr, caller);
-			await io.github.comment(pr, PREVIEW);
-			const round: Round = { pr, head: lease.head, runner: byOf(caller), deploy: "requested", askedAt: io.now(), retried: false, seen: null, ask: null, result: null };
+			const round: Round = { pr, head: lease.head, runner: byOf(caller), deploy: "waiting for CI", askedAt: io.now(), retried: false, seen: null, ask: null, result: null };
 			await put(round);
 			await deps.requirePreview(pr, actorOf(caller));
 			return { pr, round: lineOf(round, lease.head) };
@@ -168,19 +180,19 @@ export const previewRounds = (deps: PreviewDeps) => {
 			const why = finish.outcome === "passed" && link === null ? ` It passed at ${short(round.head)}, but the head is ${short(lease.head)} now, so the preview rule stays unmet: start a round at this head.` : "";
 			return { pr, round: lineOf(next, lease.head), link, note: why.trim() };
 		},
-		pass: async (commentsOf: (pr: number) => readonly PreviewComment[] | null) => {
+		pass: async (factsOf: (pr: number) => PreviewFacts | null) => {
 			for (const round of rounds.values()) {
-				const comments = commentsOf(round.pr);
-				if (comments === null) {
+				const facts = factsOf(round.pr);
+				if (facts === null) {
 					const kept = new Map(rounds);
 					kept.delete(round.pr);
 					await save(kept);
 					continue;
 				}
-				const moved = advanced(round, comments, io.now());
+				const moved = advanced(round, facts, io.now());
 				if (moved.round === round) continue;
 				try {
-					if (moved.retry) await io.github.comment(round.pr, PREVIEW);
+					if (moved.asks) await io.github.comment(round.pr, PREVIEW);
 					await put(moved.round);
 				} catch (error) {
 					console.warn(`[prs] could not move #${round.pr}'s preview round: ${messageOf(error)}`);

@@ -1358,6 +1358,7 @@ describe("a review pressed with writes: false", () => {
 		await tend.tick();
 		const reviewer = { kind: "session", id: started(tend)[0]!.session, isLead: false } as const;
 		await tend.press.startPreview(3462, reviewer);
+		await tend.tick();
 		expect(tend.happened.filter((event) => event.kind === "commented" && event.body === "/preview")).toHaveLength(1);
 		const finished = await tend.press.finishPreview(3462, reviewer, { outcome: "failed", report: "The upload check failed on real storage.", tested: [{ check: "upload", result: "FINDING", evidence: "run 01J" }] });
 		expect(finished).toMatchObject({ pr: 3462 });

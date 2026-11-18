@@ -1,4 +1,4 @@
-export type Deploy = "requested" | "deploying" | "live" | "failed" | "torn down" | "never armed";
+export type Deploy = "waiting for CI" | "requested" | "deploying" | "live" | "failed" | "torn down" | "never armed";
 export type PreviewComment = { id: string; body: string; at: number };
 export type DeployEvent = { deploy: Deploy; commit: string | null };
 

@@ -46,6 +46,10 @@ const goesLive = async (tend: Tend) => {
 	tend.github(4310, { comments: [deploying(at + MINUTE_MS), live(at + 2 * MINUTE_MS)] });
 	await tend.tick();
 };
+const armed = async (tend: Tend, caller: Parameters<Tend["press"]["startPreview"]>[1] = HOLDER) => {
+	await tend.press.startPreview(4310, caller);
+	await tend.tick();
+};
 const PASSED = { outcome: "passed", report: "Every check passed on real storage and mail.", tested: [{ check: "(a) fresh bytes, once", result: "PASS", evidence: "run 01J" }, { check: "Email intake", result: "PASS", evidence: "router span 9f" }] } as const;
 
 describe("a preview round is a recorded step that holds the merge", () => {
@@ -54,6 +58,7 @@ describe("a preview round is a recorded step that holds the merge", () => {
 		expect(await mergeHold(tend)).toBeNull();
 
 		await tend.press.startPreview(4310, HOLDER);
+		await tend.tick();
 		expect(commented(tend, "/preview")).toHaveLength(1);
 		expect((await tend.store().mergeRules.read(4310)).rules).toEqual([{ rule: "a preview round passed at this head", setBy: PUFFIN }]);
 		await goesLive(tend);
@@ -65,7 +70,7 @@ describe("a preview round is a recorded step that holds the merge", () => {
 
 	test("(b) the deploy comment moves the round to live and mails the runner once; the teardown comment moves it to torn down", async () => {
 		const tend = await standing({ prs: [pr4310()] });
-		await tend.press.startPreview(4310, HOLDER);
+		await armed(tend);
 		await goesLive(tend);
 		await tend.tick();
 
@@ -79,7 +84,7 @@ describe("a preview round is a recorded step that holds the merge", () => {
 
 	test("(c) a /preview comment with no deploy reply in 10 minutes is retried once, then the runner hears it never armed", async () => {
 		const tend = await standing({ prs: [pr4310()] });
-		await tend.press.startPreview(4310, HOLDER);
+		await armed(tend);
 		tend.wait(9);
 		await tend.tick();
 		expect(commented(tend, "/preview")).toHaveLength(2);
@@ -94,7 +99,7 @@ describe("a preview round is a recorded step that holds the merge", () => {
 
 	test("(d) previewAsk puts the question on Brian's board, the round waits on Brian, and his answer reaches the runner", async () => {
 		const tend = await standing({ prs: [pr4310()] });
-		await tend.press.startPreview(4310, HOLDER);
+		await armed(tend);
 		await goesLive(tend);
 		const asked: SessionAskRequest[] = [];
 		let answer: string | null = null;
@@ -116,7 +121,7 @@ describe("a preview round is a recorded step that holds the merge", () => {
 
 	test("(e) a pass at the head records the proof, posts the tested comment once, comments /preview down, and the rule is met", async () => {
 		const tend = await standing({ prs: [pr4310()] });
-		await tend.press.startPreview(4310, HOLDER);
+		await armed(tend);
 		await goesLive(tend);
 
 		await tend.press.finishPreview(4310, HOLDER, PASSED);
@@ -135,7 +140,7 @@ describe("a preview round is a recorded step that holds the merge", () => {
 
 	test("(f) a push after the pass makes the round stale and the rule unmet", async () => {
 		const tend = await standing({ prs: [pr4310()] });
-		await tend.press.startPreview(4310, HOLDER);
+		await armed(tend);
 		await goesLive(tend);
 		await tend.press.finishPreview(4310, HOLDER, PASSED);
 		await tend.tick();
@@ -151,7 +156,7 @@ describe("a preview round is a recorded step that holds the merge", () => {
 		await expect(tend.press.startPreview(4310, STRANGER)).rejects.toThrow("Only #4310's lease holder, its self-reviewer, the Lead or Brian");
 		expect(commented(tend, "/preview")).toEqual([]);
 
-		await tend.press.startPreview(4310, LEAD);
+		await armed(tend, LEAD);
 		await expect(tend.press.finishPreview(4310, STRANGER, PASSED)).rejects.toThrow("Only #4310's lease holder, its self-reviewer, the Lead or Brian");
 		await tend.press.finishPreview(4310, { kind: "brian" }, { ...PASSED, outcome: "failed" });
 		expect(await roundOf(tend)).toBe(`Preview round: failed at ${headOf(4310).slice(0, 7)}`);
@@ -164,43 +169,107 @@ test("(h) the self-review brief says when a round is wanted and runs it with sta
 	expect(brief).toContain("actions.fixers.startPreview");
 	expect(brief).toContain("actions.fixers.finishPreview");
 	expect(brief).toMatch(/upload|fingerprint/);
+	expect(brief).toContain("arms itself by commenting /preview once required CI is green");
 });
 
 describe("a round moves only on its own head's deploy", () => {
 	const HEAD_4452 = "b63605f46".padEnd(40, "0");
 	const ASKED_AT = Date.parse("2026-11-12T15:10:00Z");
 	const round4452: Round = { pr: 4452, head: HEAD_4452, runner: "sess-quiet-jackal", deploy: "requested", askedAt: ASKED_AT, retried: false, seen: null, ask: null, result: null };
+	const factsOf = (comments: readonly { id: string; at: number; body: string }[]) => ({ head: HEAD_4452, isCiGreen: true, comments });
 	const failedAt054931e = { id: "c-failed", at: ASKED_AT + MINUTE_MS, body: "<!-- theo-preview-environment:status -->\n## ❌ Preview failed\n\n**Commit:** `054931e` · **Stack:** `preview-pr-4452`" };
 	const liveAtB63605f = { id: "6827771227", at: ASKED_AT + 2 * MINUTE_MS, body: PR_4452_PREVIEW_COMMENTS["6827771227"]! };
 
 	test("a round at b63605f stays requested when a failed comment names 054931e", () => {
-		const moved = advanced(round4452, [failedAt054931e], ASKED_AT + 2 * MINUTE_MS);
+		const moved = advanced(round4452, factsOf([failedAt054931e]), ASKED_AT + 2 * MINUTE_MS);
 		expect(moved.round.deploy).toBe("requested");
 		expect(moved.mail).toBeNull();
 	});
 
 	test("it goes live on the live comment naming b63605f, and mails the runner", () => {
-		const moved = advanced(round4452, [failedAt054931e, liveAtB63605f], ASKED_AT + 3 * MINUTE_MS);
+		const moved = advanced(round4452, factsOf([failedAt054931e, liveAtB63605f]), ASKED_AT + 3 * MINUTE_MS);
 		expect(moved.round.deploy).toBe("live");
 		expect(moved.mail).toBe("#4452's preview is live (round at b63605f).");
 	});
 
 	test("a round wrongly marked failed on the live comment re-reads as live on the next pass", () => {
-		const moved = advanced({ ...round4452, deploy: "failed", seen: "6827771227" }, [liveAtB63605f], ASKED_AT + 3 * MINUTE_MS);
+		const moved = advanced({ ...round4452, deploy: "failed", seen: "6827771227" }, factsOf([liveAtB63605f]), ASKED_AT + 3 * MINUTE_MS);
 		expect(moved.round.deploy).toBe("live");
 	});
 });
 
 test("startPreview at the same head is allowed again after a failed deploy with no result", async () => {
 	const tend = await standing({ prs: [pr4310()] });
-	await tend.press.startPreview(4310, HOLDER);
+	await armed(tend);
 	const at = tend.now();
 	tend.github(4310, { comments: [comment("c-failed", at + MINUTE_MS, `<!-- theo-preview-environment:status -->\n## ❌ Preview failed\n\n**Commit:** \`${headOf(4310).slice(0, 7)}\``)] });
 	await tend.tick();
 	expect(await roundOf(tend)).toBe(`Preview round: failed at ${headOf(4310).slice(0, 7)}`);
 
 	tend.wait(2);
-	await tend.press.startPreview(4310, HOLDER);
+	await armed(tend);
 	expect(commented(tend, "/preview")).toHaveLength(2);
 	expect(await roundOf(tend)).toBe(`Preview round: requested at ${headOf(4310).slice(0, 7)}`);
+});
+
+describe("a preview round waits for green CI at its head before it comments /preview", () => {
+	const short = (head: string) => head.slice(0, 7);
+	const neverArmed = (tend: Tend) => mailsTo(tend, PUFFIN).filter((body) => body.includes("never armed"));
+
+	test("(a) startPreview with CI running comments nothing, and the round waits for CI", async () => {
+		const tend = await standing({ prs: [pr4310({ ci: "running" })] });
+		await tend.press.startPreview(4310, HOLDER);
+		await tend.tick();
+
+		expect(commented(tend, "/preview")).toEqual([]);
+		expect(await roundOf(tend)).toBe(`Preview round: waiting for CI at ${short(headOf(4310))}`);
+		expect((await tend.store().mergeRules.read(4310)).rules).toEqual([{ rule: "a preview round passed at this head", setBy: PUFFIN }]);
+	});
+
+	test("(b) when CI turns green at the head, the next pass comments /preview once", async () => {
+		const tend = await standing({ prs: [pr4310({ ci: "running" })] });
+		await tend.press.startPreview(4310, HOLDER);
+		await tend.tick();
+		tend.github(4310, { ci: "green" });
+		await tend.tick();
+		await tend.tick();
+
+		expect(commented(tend, "/preview")).toHaveLength(1);
+		expect(await roundOf(tend)).toBe(`Preview round: requested at ${short(headOf(4310))}`);
+	});
+
+	test("(c) with CI red the round never times out or mails never armed, and the CI fix lane is still offered", async () => {
+		const tend = await standing({ prs: [pr4310({ ci: "failing", failingChecks: ["unit"] })] });
+		await tend.press.startPreview(4310, HOLDER);
+		for (const _ of [1, 2, 3]) {
+			tend.wait(11);
+			await tend.tick();
+		}
+
+		expect(commented(tend, "/preview")).toEqual([]);
+		expect(neverArmed(tend)).toEqual([]);
+		expect(await roundOf(tend)).toBe(`Preview round: waiting for CI at ${short(headOf(4310))}`);
+		expect(tend.explain(4310).lanes.fix.outstanding.map((each) => each.id)).toContain(`ci:${headOf(4310)}`);
+	});
+
+	test("(d) a new head while waiting moves the round to it, and it arms on that head's green", async () => {
+		const tend = await standing({ prs: [pr4310({ ci: "failing", failingChecks: ["unit"] })] });
+		await tend.press.startPreview(4310, HOLDER);
+		await tend.tick();
+		tend.github(4310, { head: NEW_HEAD, ci: "running" });
+		await tend.tick();
+		expect(await roundOf(tend)).toBe(`Preview round: waiting for CI at ${short(NEW_HEAD)}`);
+
+		tend.github(4310, { head: NEW_HEAD, ci: "green" });
+		await tend.tick();
+		expect(commented(tend, "/preview")).toHaveLength(1);
+		expect(await roundOf(tend)).toBe(`Preview round: requested at ${short(NEW_HEAD)}`);
+	});
+
+	test("(f) a round stuck never armed on a red head goes back to waiting for CI", () => {
+		const head = "d".repeat(40);
+		const stuck: Round = { pr: 4310, head, runner: PUFFIN, deploy: "never armed", askedAt: 0, retried: true, seen: null, ask: null, result: null };
+		const moved = advanced(stuck, { head, isCiGreen: false, comments: [] }, 60 * MINUTE_MS);
+		expect(moved).toEqual({ round: { ...stuck, deploy: "waiting for CI", retried: false }, mail: null, asks: false });
+	});
 });

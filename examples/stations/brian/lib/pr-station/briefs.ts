@@ -266,8 +266,8 @@ const earlierRound = (earlier: Review, head: string) => earlierRoundWords(
 )
 
 export const SELF_REVIEW_PREVIEW = [
-  "A preview round is wanted when the diff touches document identity, uploads, registration, caching, checkpoints, processing fingerprints or email intake, even with CI green: CI's fakes cannot show how real storage and mail behave, or what the change costs on data that already exists. Then run one yourself, as the `preview-test-round` skill says how to test:",
-  "- actions.fixers.startPreview({ pr }) comments /preview and records the round at this head; the PR does not merge until it passes. Fixers mails you when the preview deploys, goes live, fails or never arms; wait for that mail rather than watching.",
+  "A preview round is wanted when the diff touches document identity, uploads, registration, caching, checkpoints, processing fingerprints or email intake, even when CI passes: CI's fakes cannot show how real storage and mail behave, or what the change costs on data that already exists. Then run one yourself, as the `preview-test-round` skill says how to test:",
+  "- actions.fixers.startPreview({ pr }) records the round at this head; the PR does not merge until it passes. Start it now, even with CI still running: the round waits for CI, follows any new head, and arms itself by commenting /preview once required CI is green at the head. A red CI goes to its fix as usual. Fixers mails you when the preview deploys, goes live, fails or never arms; wait for that mail rather than watching.",
   "- When a check needs the person (send an email, fire an event, delete an object), ask with actions.fixers.previewAsk({ pr, question }); the answer is mailed to you.",
   "- actions.fixers.finishPreview({ pr, outcome: \"passed\" | \"failed\", report, tested }) records the result. tested lists each check as { check, result: PASS | FINDING | NOT RUN, evidence }; a pass at this head posts the \"How this PR was tested\" comment and meets the rule, and Fixers tears the preview down. These comments are the station's, the one exception to posting nothing.",
 ].join("\n")
