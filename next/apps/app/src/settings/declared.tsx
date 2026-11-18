@@ -5,7 +5,7 @@ import type { From, Json, ListedSetting, Setting, SettingId, TendyId } from "../
 import type { SecretWords } from "../../../../packages/view/src/fill"
 import { procedureWords } from "../../../../packages/view/src/waiting"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
-import { cx, Icon } from "../kit/icons"
+import { cx } from "../kit/icons"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf, toldOf } from "../outcome"
 import { PressMenu } from "../kit/menu"
@@ -13,6 +13,7 @@ import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
 import { groupsOf, isHere, pendingEdits, shown, shownItems, without, type Edit, type Edits, type Shown } from "./edits"
 import { ListRows, parsed } from "./list-items"
+import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
 import { MARK, ROW, SECTION_BODY } from "./row"
 
@@ -29,6 +30,7 @@ export type DeclaredState = {
   readonly edits: Edits
   readonly notes: ReadonlyMap<SettingId, Notice>
   readonly write: (setting: Setting, edit: Edit) => void
+  readonly save: (setting: Setting, own: readonly Json[]) => Promise<Notice | null>
   readonly giveSecret: (setting: Setting, value: string | null) => Promise<boolean>
   readonly refuse: (setting: Setting, why: string) => void
 }
@@ -50,16 +52,24 @@ export const useDeclared = (client: Client, here: TendyId, name: string, readLis
     setEdits((held) => pendingEdits(held, listed))
   }, [readListing])
   useEffect(() => void read(), [read])
-  const write = async (setting: Setting, edit: Edit): Promise<void> => {
+  const sent = async (setting: Setting, edit: Edit): Promise<Notice | null> => {
     setNotes((held) => without(held, setting.id))
     setEdits((held) => new Map(held).set(setting.id, edit))
     const answer = await client.call("settings.write", { tendy: here, id: setting.id, path: [], value: edit.kind === "default" ? null : edit.value })
     const told = toldOf(answer, procedureWords("settings.write", name))
-    if (told !== null) {
-      setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
-      note(setting, told)
-    }
+    if (told !== null) setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
     await read()
+    return told
+  }
+  const write = async (setting: Setting, edit: Edit): Promise<void> => {
+    const told = await sent(setting, edit)
+    if (told !== null) note(setting, told)
+  }
+  const save = async (setting: Setting, own: readonly Json[]): Promise<Notice | null> => {
+    const told = await sent(setting, { kind: "value", value: [...own] })
+    if (told === null || told.tone === "error") return told
+    note(setting, told)
+    return null
   }
   const giveSecret = async (setting: Setting, value: string | null): Promise<boolean> => {
     setNotes((held) => without(held, setting.id))
@@ -73,6 +83,7 @@ export const useDeclared = (client: Client, here: TendyId, name: string, readLis
     edits,
     notes,
     write: (setting, edit) => void write(setting, edit),
+    save,
     giveSecret,
     refuse: (setting, why) => note(setting, { words: why, tone: "error" }),
   }
@@ -154,24 +165,6 @@ const fromWords = (from: From, place: Place): string => {
   return `from ${place.nameOf(from.at)}`
 }
 
-function Note({ notice }: { readonly notice: Notice | undefined }) {
-  if (notice === undefined) return null
-  if (notice.tone === "error")
-    return (
-      <p role="alert" className="m-0 pb-1 text-meta text-red">
-        {notice.words}
-      </p>
-    )
-  return (
-    <p role="status" className="m-0 flex items-center gap-[6px] pb-1 text-meta text-muted">
-      <span className="text-faint">
-        <Icon name="clock" size={14} />
-      </span>
-      {notice.words}
-    </p>
-  )
-}
-
 function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
   const [entering, setEntering] = useState(false)
@@ -221,18 +214,19 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
   )
 }
 
-function ListRow({ listed, titledBy, state, place }: { readonly listed: ListedSetting; readonly titledBy: string; readonly state: DeclaredState; readonly place: Place }) {
+function ListRow({ listed, titledBy, starts, state, place }: { readonly listed: ListedSetting; readonly titledBy: string; readonly starts: Json; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
   return (
     <div data-setting={setting.id}>
       <ListRows
         label={setting.label}
         titledBy={titledBy}
+        starts={starts}
         items={shownItems(listed, state.edits.get(setting.id), place.here)}
         isOwn={(from) => isHere(from, place.here)}
         words={(from) => fromWords(from, place)}
         write={(own) => state.write(setting, { kind: "value", value: [...own] })}
-        refuse={(why) => state.refuse(setting, why)}
+        save={(own) => state.save(setting, own)}
       />
       <Note notice={state.notes.get(setting.id)} />
     </div>
@@ -242,7 +236,7 @@ function ListRow({ listed, titledBy, state, place }: { readonly listed: ListedSe
 function SettingAt({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
   const control = listed.setting.control
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
-  if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} state={state} place={place} />
+  if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} starts={control.starts} state={state} place={place} />
   return <SettingRow listed={listed} state={state} place={place} />
 }
 

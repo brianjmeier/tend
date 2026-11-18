@@ -25,7 +25,8 @@ type Declared = { readonly id: string; readonly label: string; readonly control:
 
 const SAFETY: Declared = { id: "gate.safety", label: "Safety", control: { kind: "select", options: ["reviewing", "yolo"] }, default: "reviewing" }
 const REPOSITORY: Declared = { id: "builder.repository", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
-const DECISIONS: Declared = { id: "safety-rules.decisions", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says" }, default: [] }
+const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
+const DECISIONS: Declared = { id: "safety-rules.decisions", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS }, default: [] }
 const SOUND: Declared = { id: "agents.sound", label: "Sound", control: { kind: "toggle" }, default: true }
 const LAYOUT: Declared = { id: "agents.layout", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
 const PACE: Declared = { id: "agents.pace", label: "Pace", control: { kind: "select", options: ["slow", "steady", "brisk", "fast", "racing"] }, default: "steady" }
@@ -505,7 +506,7 @@ describe("saving (ledger 240 #4)", () => {
 })
 
 describe("a list", () => {
-  const NOTES: Declared = { id: "agents.notes", label: "Notes", control: { kind: "list", titledBy: "says" }, default: [{ says: "Keep it short." }] }
+  const NOTES: Declared = { id: "agents.notes", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" } }, default: [{ says: "Keep it short." }] }
   const RUN = { says: "Run the tests.", grants: { kind: "allow", on: "command", pattern: "bun test*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
@@ -568,14 +569,17 @@ describe("a list", () => {
     expect(seen(NOTES.id).map(([title]) => title)).toEqual(['{"grants":{"kind":"readOnlyGit"}}', "7", "Keep it short."])
   })
 
-  test("Add opens an empty JSON field: Save sends the garden's own items whole with the new one last, Cancel sends nothing", async () => {
+  const entry = (id: string): HTMLElement => row(id).querySelector("[data-list-entry]") as HTMLElement
+
+  test("Add opens the field holding what a new item starts as, pretty-printed: Save sends the garden's own items whole with the new one last, Cancel sends nothing", async () => {
     const shown = atHome([DECISIONS], ALWAYS)
     await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     const field = within(row(DECISIONS.id)).getByRole("textbox", { name: `New item for ${DECISIONS.label}` }) as HTMLTextAreaElement
-    expect(field.value).toBe("")
+    expect(field.value).toBe(JSON.stringify(STARTS, null, 2))
+    expect(field.getAttribute("rows")).toBe(String(field.value.split("\n").length))
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
     expect(within(row(DECISIONS.id)).queryByRole("textbox")).toBeNull()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
@@ -585,16 +589,69 @@ describe("a list", () => {
     expect(sent(shown, before)).toEqual([[RUN, DEPLOY]])
   })
 
-  test("JSON that is not JSON is said under the row and nothing is sent", async () => {
+  test("JSON that is not JSON is said under the field, which stays open with what was typed, and nothing is sent; a later good save closes the field and clears the words", async () => {
     const shown = atHome([DECISIONS], ALWAYS)
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: "{ says: " } })
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    expect(within(row(DECISIONS.id)).getByRole("alert").textContent).toStartWith("This is not JSON, so nothing was sent")
-    expect(within(row(DECISIONS.id)).getByRole("textbox")).toBeDefined()
+    expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toStartWith("This is not JSON, so nothing was sent")
+    expect(within(row(DECISIONS.id)).getAllByRole("alert")).toHaveLength(1)
+    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe("{ says: ")
     expect(sent(shown, before)).toEqual([])
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(RUN) } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests."]))
+    expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
+    expect(sent(shown, before)).toEqual([[RUN]])
+  })
+
+  test("saved as it starts, the daemon's refusal is said under the field, which stays open with what was typed; a later good save closes it and clears the words", async () => {
+    const REFUSED = "safety-rules.decisions cannot take that value: item 1 is not a decision: says needs words"
+    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"says":""') ? refusedWrite(REFUSED) : null))
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toBe(REFUSED))
+    expect(within(row(DECISIONS.id)).getAllByRole("alert")).toHaveLength(1)
+    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe(JSON.stringify(STARTS, null, 2))
+    expect(items(DECISIONS.id)).toEqual([])
+    const typed = JSON.stringify({ ...STARTS, says: "" }, null, 1)
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: typed } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(sent(shown, before)).toHaveLength(2))
+    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe(typed)
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(RUN) } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests."]))
+    expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
+    expect(sent(shown, before)).toEqual([[STARTS], [STARTS], [RUN]])
+  })
+
+  test("an own item's field that the daemon refuses says why under that field and stays open with what was typed", async () => {
+    const REFUSED = "safety-rules.decisions cannot take that value: \"Read the docs.\" (item 2) is not a decision: until needs a date and time, like 2027-01-31T17:00:00Z"
+    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"soon"') ? refusedWrite(REFUSED) : null))
+    await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
+    await openHome(shown.client)
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
+    const typed = JSON.stringify({ ...READ, until: "soon" })
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: typed } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toBe(REFUSED))
+    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe(typed)
+    expect([items(DECISIONS.id).length, items(DECISIONS.id)[1]!.contains(entry(DECISIONS.id)), within(row(DECISIONS.id)).getAllByRole("alert").length]).toEqual([2, true, 1])
+  })
+
+  test("a new item that waits for a link is not refused: the field closes and the list says what waits and for which link", async () => {
+    const shown = atHome([DECISIONS], () => waiting("call-9", "devbox"))
+    await openHome(shown.client)
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(RUN) } })
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(row(DECISIONS.id)).getByRole("status").textContent).toBe("A setting for Home waits for the link to devbox."))
+    expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
   })
 
   test("Remove sends the garden's own items whole without that one; items from above are never sent", async () => {
