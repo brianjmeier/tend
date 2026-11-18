@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 16:57. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 17:48. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -69,8 +69,16 @@ built, and most of boot.
 - **Running now:** picking a route. A Tendy is put on a program,
   model and effort level picked from what the programs offer, at
   a start or later, with nothing typed (the daemon's side first,
-  then the app's pages). A map of the `codex` and `opencode`
-  adapters is being read beside it. Everything you
+  then the app's pages). The builder is on its last test runs;
+  nothing of it is committed yet.
+- **`codex` and `opencode` are mapped, not built.** The Rust port
+  holds both adapters against nearly this contract, never run on
+  a real program. Codex has no hook that blocks, so Tend judges
+  its commands through Codex's own approval asks, and commands
+  Codex deems safe are never shown to the gate. OpenCode is
+  gated by a plugin that fails closed, as Pi is. No recording of
+  either exists: both will be proved on stand-ins only. Codex is
+  built after the app's pages, then OpenCode. Everything you
   asked on 18 November is one list, Step 5 at the end of the
   plan, in your order.
 - **The goal reviewer's first reading: the Rust port can go once
@@ -387,6 +395,20 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **Codex, in the brief its builder will get (18 November).**
+  - Its policy is to ask on request inside the read-only sandbox,
+    the 3 November ruling from the Rust port. The gate is weaker
+    than the other programs': it never sees a command Codex
+    itself deems safe.
+  - A resume Codex refuses starts fresh with Tend's history, as
+    for every program, never a quiet new thread.
+  - The env passed to Codex is your list on its entry, as for Pi.
+  - Left out for now: forks, a version floor (none is proved on a
+    real program), and relaunching Codex when Tend's tools
+    change.
+- **Picking a route, in the brief its builder has (18 November).**
+  A picked route uses the program's own sign-in. Choosing an
+  account comes with sign-in.
 - **Models kept by Tend (18 November).**
   - A route is not checked against the kept list. The program is
     the authority on what it takes and already says when it
