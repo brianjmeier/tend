@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 09:46. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 09:48. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -28,8 +28,11 @@ built, and most of boot.
   listed under Step 5.
 - **Running now:** the first slice of what you asked on 18
   November: the rebuild as its own program, `dev.tend`, which
-  never touches the installed one. Everything you asked that day
-  is one list, Step 5 at the end of the plan, in your order.
+  never touches the installed one (a builder has it; not handed
+  back yet, nothing of it is committed). Beside it, read-only: a
+  map of how the programs a Tendy runs on become yours to list,
+  as you ruled. Everything you asked that day is one list, Step 5
+  at the end of the plan, in your order.
 - **The goal reviewer's first reading: the Rust port can go once
   three small things are done; the old version cannot go yet.** A
   fresh agent that built none of it read the whole rebuild
