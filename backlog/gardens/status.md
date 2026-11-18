@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 23:50. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 01:13. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,25 +17,20 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,330 pass outside the app,
-  three full runs in a row; 657 in the app, the view and the
+- **Tests:** run on what is committed: 3,342 pass outside the app,
+  three full runs in a row; 660 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** a builder on two gaps I found looking at the
-  decisions on a real page: a decision that is not one, or rules
-  that are not rules, can be written and are only caught when a
-  call is judged, where you never see it; and Add opens an empty
-  field with nothing to say what an item looks like. Being built:
-  the tool that declares a setting says what it accepts, so a bad
-  value is refused where you type it, and Add starts from the shape
-  of an item. Not committed, not checked. After it, in the order
-  you gave: reviewers folded under their Tendy in the tree, the
+- **Running now:** nothing is being built. Next, in the order you
+  gave: reviewers folded under their Tendy in the tree, the
   `databases` tool, a push and a write to a real pull request on
   the tend repository, and the devbox run last.
 - **Safety's decisions and rules are settings on gardens now.**
   Chosen on the settings page, read down the gardens on both
   machines, and with the link down a Tendy is judged by what was
   last read. No decision lives in a tool's memory and no rules are
-  read from a file path.
+  read from a file path. A decision that is not one, or rules that
+  are not rules, are refused where you type them, in words under
+  the field.
 - **The one interface between machines: all six steps are built,**
   with two things left open under them. Each machine runs and keeps
   what belongs to its own Tendies; there is one root and both
@@ -211,8 +206,8 @@ Being built now, in this order (one interface between machines):
 Then, in this order:
 
 - Safety, what is left: your saved decisions and the rules as
-  settings on gardens. Built; a follow-up that refuses a bad value
-  where you type it is being built.
+  settings on gardens. Built, with a bad value refused where you
+  type it.
 - A reviewer shown folded under the Tendy it reviews.
 
 Skipped by your ruling of 17 November, not to be picked up:
@@ -287,6 +282,13 @@ After that:
   - You add, edit and remove decisions on the settings page, as
     rows of a list. Saving one straight from a call Safety refused
     is not built; nothing in the app shows refused calls yet.
+  - A decision is still typed as JSON, starting from an empty one.
+    A form with a field per part and a date picker is not built.
+  - A tool that declares a setting now has to say what the setting
+    accepts, and a setting whose own default it would refuse stops
+    the tool from loading. Every other setting accepts anything, as
+    before; the repository settings and the linked machines keep
+    their checks where they were.
 
 - **Step 6 (built 17 November): how a tunnel reaches your
   machine.** You said the machine you sit at is reached through
@@ -540,6 +542,24 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A setting says what it accepts, and a bad decision is refused
+  where you type it. Before, anything that was JSON could be saved
+  as a decision or as the rules: a decision that was not one was
+  skipped when a call was judged, where you never saw it, and rules
+  that were not rules had every call refused. Now the tool that
+  declares a setting gives a check with it, and the daemon that
+  holds the garden asks it before anything is kept, on either
+  machine. Safety's rules refuse what the judge could not read;
+  the decisions refuse a list with an item that is not a decision
+  and name it ("until needs a date and time, like
+  2027-01-31T17:00:00Z"). On the page, Add opens holding an empty
+  decision in full, in a field tall enough to show all of it, and
+  what was refused is said directly under the field, which stays
+  open with what you typed. A new item that waits for a link closes
+  the field and says so under the list. Judging still skips a bad
+  item, since one kept earlier or read from the other machine was
+  never checked. Looked at on a real page against the fake client
+  with the real checks, light and dark.
 - What Safety learned from you is settings on gardens. Before,
   your saved decisions were one list in the Safety tool's memory,
   one per machine, so a Tendy on the second machine was judged
@@ -1644,8 +1664,8 @@ part built, `[ ]` is not started.
       ("Decided on 16 November: Safety"). The boxes above that speak
       of a supervisor role or its picks are built to the earlier
       design.
-  - [ ] A bad decision or bad rules refused where you type them,
-        and Add starting from the shape of an item (being built)
+  - [x] A bad decision or bad rules refused where you type them,
+        and Add starting from the shape of an item
   - [ ] Saving a decision from a call Safety refused
 - [ ] A reviewer shown folded under the Tendy it reviews (ruled 17
       November; today each stands in the tree like any Tendy)

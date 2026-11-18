@@ -1075,6 +1075,19 @@ the garden a bad value was chosen on (a tool's `tend.setting` gets
 the value without its origin); a listing kept before this slice has
 no `items` and is not read until the link next reads.
 
+Its follow-up landed 18 November. `SettingDecl.refuses` (required; a
+pure function from the whole value a garden would hold to a
+refusal's words or null; the SDK's `refusesNothing` for a
+declaration with nothing to check) is asked by `settings.write` on
+the daemon that hosts the garden, after the control's own check and
+never for a clear. `defineTool` and `defineRole` refuse a
+declaration whose default its own `refuses` refuses. The `list`
+control gains `starts`, what a new item starts as. Safety's rules
+use `decodeRules` and its decisions `decisionOf`, the same readers
+judging uses, so what is refused at a write is what judging would
+skip or refuse. `repositoryRefusal` and the linked machines' check
+stay in `compose.ts`: both need more than the value.
+
 1. Supervising is declared by a tool: `supervises` leaves the role's
    declaration and `supervisedBy` goes. The `when` and `then` pair, and
    `hear` and `weigh`, stay as they are.
