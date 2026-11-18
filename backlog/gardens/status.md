@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 05:37. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 05:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,9 +20,14 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,441 pass outside the app,
   three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** nothing is being built. Next, in the order you
-  gave: a push and a write to a real pull request on the tend
-  repository, and the devbox run last.
+- **Running now:** a builder on the program that proves a push and
+  a pull request's writes against the real thing. It writes the
+  program and never runs it; I run it, on the tend repository as
+  you said: a scratch branch that is deleted and a scratch draft
+  pull request that is closed within a minute, never merged. Also
+  waiting in the checkout, not committed: two small hardenings of
+  the `databases` tool from the security review. After this, the
+  devbox run.
 - **A Tendy gets a database of its own, and its checkout is
   pointed at it** (the `databases` tool, both slices). A Builder's
   or a Fixer's Tendy asks; the database is built from the
@@ -319,6 +324,14 @@ After that:
     security review of the first slice: without them a Tendy could
     have pointed the tool at another Tendy's database, or had it
     read a file outside its worktree.
+  - **Choosing a seed lets a Tendy run code that Safety does not
+    judge.** The seed command is yours, but what it runs (a script
+    in the Tendy's own worktree) is the Tendy's, and the tool runs
+    it as the daemon's user when the Tendy asks for a database.
+    The old tool did the same. I kept it in code because seeding
+    once is something code can decide. The other way is to have
+    the Tendy run the seed itself, as a command Safety judges; say
+    so and I change it.
   - Records the first slice kept are not read by the second. Nothing
     is installed, so there is nothing to carry over.
   - Not planned: template volumes (every build runs every
