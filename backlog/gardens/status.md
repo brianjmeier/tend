@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 12:22. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 12:54. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,9 +17,9 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,462 pass outside the app,
-  four full runs in a row; 678 in the app, the view and the
-  client, four runs; the four checks clean. The old tree's whole
+- **Tests:** run on what is committed: 3,474 pass outside the app,
+  three full runs in a row; 682 in the app, the view and the
+  client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -32,15 +32,18 @@ built, and most of boot.
 - **Automations are a setting, and they are off** (built). With
   nothing chosen the daemon runs no listener and starts no Tendy
   a restart cut off; you turn them on per garden, with no
-  restart. The line that says they are off is inside a Tendy's
-  card for now; it moves to a band above the board in the slice
-  running now.
-- **Running now:** four small things main gained (the palette
-  staying where you scrolled it, a starter clearing a merge rule
-  its child set, read-only git whatever a ref is called, the
-  memory gauge pinned), with the two things the automations
-  switch left. Everything you asked on 18 November is one list,
-  Step 5 at the end of the plan, in your order.
+  restart. A quiet band over a garden's board says so, with a
+  press to its settings.
+- **Four small things main gained are in** (built): the palette
+  stays where you scrolled it, the Tendy that started a merge
+  rule's setter can clear it, read-only git stays read-only
+  whatever a ref is called, and the memory gauge is pinned to a
+  read that takes constant time.
+- **Running now:** the first slice of programs as your list. The
+  list of programs and the model ladders become settings, the
+  start command names no program, and each Tendy starts on the
+  entry its route names. Everything you asked on 18 November is
+  one list, Step 5 at the end of the plan, in your order.
 - **Programs yours to list: mapped, not built.** Today a daemon
   holds exactly one program, Claude Code, named on its start
   command; every Tendy starts on it and a route to any other is
@@ -361,6 +364,11 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **Who may clear a merge rule (18 November).** "The Tendy that
+  started the setter" is the setter's direct starter, not every
+  Tendy above it. A Tendy started beside another has the garden
+  as its starter, so there it is the garden's Tendy that may
+  clear, not the Tendy that asked for the start.
 - **From the goal review's first reading (18 November).**
   - I checked its main findings against the code before writing
     them here: only Claude Code is wired into the daemon, the
@@ -872,6 +880,29 @@ describes what the flip of 17 November replaced.
   - Pushed under a lease against the heads that were there. The
     heads before the rebase are kept as local branches named
     `backup/...-before-rebase` until you have looked.
+- Four small things main gained, and two the automations switch
+  left (18 November).
+  - The palette's list scrolls itself only when you moved the
+    selection with the keyboard or changed the query. A pointer
+    resting on a list that scrolls under it selects nothing.
+  - A merge rule can be removed by you, by the Tendy that set it,
+    or by the Tendy that started that one, and the record says it
+    was cleared for the setter. A note stays yours alone.
+  - Ten more git commands that only read pass without Safety's
+    reviewer, each refused the moment an option makes git run a
+    program or write. A ref with "push" in its name changes
+    nothing.
+  - The real memory gauge is pinned to a read that takes constant
+    time, and a read that fails answers nothing.
+  - A Tendy that adds a listener while its garden's automations
+    are off is told the listener is kept and will not look until
+    you turn them on.
+  - "Automations are off. Nothing here starts by itself." is a
+    quiet band over the board, seen at once, and no longer a line
+    inside the Tendy's card.
+  - Checked: 3,474 pass outside the app and 682 in the app, three
+    runs each, read from the builder's run files; the four checks
+    clean.
 - Automations are a setting, off until you turn them on (18
   November).
   - One setting on a garden, "Automations", off or on, read for
@@ -2282,11 +2313,10 @@ Its own program, `dev.tend`, beside the installed Tend:
       folders by name and accepts `dev.tend`'s, one name for the
       socket, and a daemon on another machine is handed none of the
       installed Tend's names
-- [~] Automations off as a setting: no listener runs, a Tendy cut
-      off by a restart waits for you, and the app says that
-      automations are off (built; left: the line seen without
-      opening the Tendy's card, and a Tendy adding a listener told
-      the truth while they are off)
+- [x] Automations off as a setting: no listener runs, a Tendy cut
+      off by a restart waits for you, a band over the board says
+      that automations are off, and a Tendy that adds a listener
+      is told it is only kept
 - [ ] Run beside the installed app from this checkout with one
       command, the app as a page in your browser
 - [ ] The daemon as one file, with the helper and the isolated
@@ -2298,11 +2328,12 @@ Its own program, `dev.tend`, beside the installed Tend:
 What main gained that the rebuild lacks:
 
 - [x] All three branches rebased onto main at alpha.267
-- [ ] The small ones: the palette scrolls to the chosen line; a
+- [x] The small ones: the palette stays where you scrolled it; a
       starter clears a merge rule its child set; git commands that
       only read pass without the reviewer; a test pins the memory
-      gauge; "never wait in the foreground" in the skill it belongs
-      to
+      gauge
+- [ ] "Never wait in the foreground", as a line of the Lead's
+      skill (with the prompts, below)
 - [ ] Board comments never refuse you, keep resolved threads as
       history, and "Clear resolved"
 - [ ] Safety counts your board comments and your answers to asks
