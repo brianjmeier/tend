@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 20:51. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 21:03. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -21,9 +21,14 @@ built, and most of boot.
   on the head before the last commit (which touches only the app);
   646 in the app, the view and the client on what is committed,
   three runs; the four checks clean.
-- **Running now:** nothing is being built. Next is step 6 of the
-  one interface: giving a secret to the other machine, tunnels, and
-  managing links from the second machine.
+- **Running now:** a builder on step 6 of the one interface. Today
+  a Tendy on the second machine that asks for a tunnel gets it
+  opened on that machine, which is the wrong one. Being built: a
+  tool can run one of its own actions on a machine it names,
+  through the same table as everything else, and the tunnels tool
+  uses that to open on the machine Home runs on; a Tendy's tunnels
+  close when it ends; the settings page names the machine a secret
+  is given on. Not committed, not checked.
 - **The one interface between machines: steps 1, 2, 3 and 5 of 6
   are built.** Each machine runs and keeps what belongs to its own
   Tendies; there is one root and both machines hand the app the same
@@ -236,6 +241,30 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **Step 6, being built 17 November: how a tunnel reaches your
+  machine.** You said the machine you sit at is reached through
+  the same interface and a tunnel opens there that way. Three calls
+  in how:
+  - A tunnel opens on the machine Home's Tendy runs on, since that
+    is where you sit in every arrangement planned. If Home ever
+    runs on the devbox, this needs a setting that names your
+    machine; none is built.
+  - The one new thing a tool can do across machines is run one of
+    its own actions on a machine it names, in the tool's own hand.
+    The Tendy's call is judged once, on the machine the Tendy runs
+    on, and not again on the other. The other ways were to let a
+    tool run any program on another machine (too much: a tool on
+    the devbox could read what is on your Mac) or to add a call
+    only for tunnels (a tool's concern in Tend's own table).
+  - A secret is not given across the link, as you ruled, so nothing
+    is built for it: you give a secret from the app connected to
+    that machine's daemon, and the settings page will name the
+    machine. How you open the app against the devbox's daemon is
+    for the devbox run.
+  - Links are still listed and pressed only from Home's machine: a
+    link is opened from Home's side, so the second machine has
+    nothing to press. The app shows each link's state from both.
 
 - **One root across machines (built 17 November).** From your line
   that "Home on the devbox" only means the root Tendy runs there:
