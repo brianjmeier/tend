@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 21:49. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 22:08. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,32 +17,27 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** 3,296 pass outside the app, three full runs in a row,
-  on the head before the last commit (which touches only the app);
-  646 in the app, the view and the client on what is committed,
-  three runs; the four checks clean.
-- **Running now:** my own checks of step 6 of the one interface.
-  The builder handed it back: a tool can run one of its own
-  actions on a machine it names, through the same table as
-  everything else, and the tunnels tool uses that to open on the
-  machine Home runs on, where before a Tendy on the second machine
-  got its tunnel on the wrong one; a Tendy's tunnels close when it
-  ends. I added two things on top: a tool is told a Tendy ended
-  only on the machine it ran on (both machines used to tell it),
-  and the settings page names the machine a secret is given on.
-  None of it is committed, and my three full runs are not finished.
-- **The one interface between machines: steps 1, 2, 3 and 5 of 6
-  are built.** Each machine runs and keeps what belongs to its own
-  Tendies; there is one root and both machines hand the app the same
-  tree and the same archive; a Tendy is started, restored and
-  forgotten from either machine by the same calls; changes that can
-  wait do so while the link is down and are applied once; Home
-  keeps no note of what runs elsewhere. The app chooses the machine a new Tendy runs on
-  and says what is last heard while a link is down. Step 4
-  (settings read across the link) is built but for one thing: a
-  tool that reads a setting gets no mark that the value is last
-  read. Step 6 is not started: giving a secret to the other machine,
-  tunnels, and managing links from the second machine.
+- **Tests:** run on what is committed: 3,320 pass outside the app,
+  three full runs in a row; 648 in the app, the view and the
+  client, three runs; the four checks clean.
+- **Running now:** nothing is being built. The one interface
+  between machines is built but for the open points below. Next,
+  in the order you gave: Safety's saved decisions as settings on
+  gardens, reviewers folded under their Tendy in the tree, the
+  `databases` tool, a push and a write to a real pull request on
+  the tend repository, and the devbox run last.
+- **The one interface between machines: all six steps are built,**
+  with two things left open under them. Each machine runs and keeps
+  what belongs to its own Tendies; there is one root and both
+  machines hand the app the same tree and the same archive; a
+  Tendy is started, restored and forgotten from either machine by
+  the same calls; changes that can wait do so while the link is
+  down and are applied once; Home keeps no note of what runs
+  elsewhere; the app chooses the machine a new Tendy runs on and
+  says what is last heard while a link is down; a tunnel asked for
+  on either machine opens on the machine Home runs on. Left open:
+  a tool that reads a setting gets no mark that the value is last
+  read, and links are listed and pressed from Home's machine only.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
   reviewer, a write to a real pull request (to be proved on the tend
@@ -80,10 +75,24 @@ weigh when it comes up.
 
 - **What the two machines still answer differently.** From the
   second machine's app the list of linked machines is empty and its
-  presses are refused (step 6); the settings page shows Home's
-  settings as last read, with this machine's own secrets. What a
+  presses are refused, since a link is opened from Home's side; the
+  app itself shows each link's state from both. The settings page
+  shows Home's settings as last read, with this machine's own
+  secrets, and now names the machine a secret is given on. What a
   tool publishes, and the calls that wait, are each machine's own
   by design. Everything else is the same from both.
+- **A tunnel left up when the link was down.** When a Tendy on the
+  second machine ends while the link to Home is down, its tunnels
+  stay up on Home's machine and the daemon's report says which.
+  Nothing closes them later. My lean: leave it until the devbox
+  run shows it matters.
+- **What a tool on the second machine can now make Home's machine
+  do.** Run that tool's own actions there, in the tool's hand, with
+  Home's settings and secrets, not judged again. The Tendy's call
+  that led to it was judged on its own machine. So the second
+  machine's copy of a tool's code decides the input of an action
+  that runs on your Mac. It can run only what Home's copy of that
+  tool declares.
 - **A call can be judged on a listing one step old.** Each machine
   now decides its own new Tendy's place from what the other last
   listed. So a start sent in the instant after a setting was
@@ -187,8 +196,10 @@ Being built now, in this order (one interface between machines):
    saying a value is last read.
 4. Home's note, and what it kept for Tendies elsewhere, deleted.
    Built.
-5. Calls addressed to a machine (giving a secret there), and tunnels
-   on your machine.
+5. Calls addressed to a machine, and tunnels on your machine.
+   Built: a tool runs its own action on a machine it names, and a
+   tunnel opens on the machine Home runs on. A secret is given on
+   its own machine and does not cross, as you ruled.
 
 Then, in this order:
 
@@ -244,7 +255,7 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **Step 6, being built 17 November: how a tunnel reaches your
+- **Step 6 (built 17 November): how a tunnel reaches your
   machine.** You said the machine you sit at is reached through
   the same interface and a tunnel opens there that way. Three calls
   in how:
@@ -261,12 +272,15 @@ After that:
     only for tunnels (a tool's concern in Tend's own table).
   - A secret is not given across the link, as you ruled, so nothing
     is built for it: you give a secret from the app connected to
-    that machine's daemon, and the settings page will name the
+    that machine's daemon, and the settings page names the
     machine. How you open the app against the devbox's daemon is
     for the devbox run.
   - Links are still listed and pressed only from Home's machine: a
     link is opened from Home's side, so the second machine has
     nothing to press. The app shows each link's state from both.
+  - A tool is told that a Tendy ended only on the machine that
+    Tendy ran on. Before, both machines told every tool, so each
+    clean-up ran twice.
 
 - **One root across machines (built 17 November).** From your line
   that "Home on the devbox" only means the root Tendy runs there:
@@ -493,6 +507,24 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Step 6 of the one interface: a tool runs its own action on a
+  machine it names, and a tunnel opens on Home's machine. Before,
+  a Tendy on the second machine that asked for a tunnel had the
+  tunnel script run on that machine, with Home's settings for it
+  read across the link. Now the tunnels tool, wherever its Tendy
+  runs, asks the machine Home's Tendy runs on: the script runs
+  there with that machine's settings, who opened what is kept
+  there, and the list reads the same from both machines. The call
+  goes through the same table as everything else; with the link
+  down it is refused in words and does not wait. A tool can run
+  only its own actions this way, and only a tool's code can ask.
+  A Tendy's tunnels are closed when it ends (they used to stay
+  up); with the link down they stay and the daemon's report says
+  which. A tool is now told a Tendy ended only on the machine it
+  ran on. The settings page says "given on Home's machine" or "not
+  given on devbox" on a secret's row when there is more than one
+  machine. Checked on two daemons linked over a fake pipe with a
+  stand-in script; no real tunnel was opened.
 - The app names the machines. The data each daemon hands the app
   now lists the machine it runs on and every machine it has a link
   to, each connected or not, with when it was last connected. From
@@ -1248,7 +1280,8 @@ daemon stripped down) is set aside, uncommitted.
 - Taking a role that works in a worktree checks one out. Not built.
 - Git on another machine uses your ssh agent, passed through. Not
   built.
-- A tunnel opens on the machine you sit at. Not built.
+- A tunnel opens on the machine you sit at. Built 17 November, as
+  the machine Home runs on.
 - The Tendy that leads a garden never orchestrates: it surfaces what
   is going on and sets things up when asked; you talk to the Tendies
   under it directly. This holds for every lead, not only Home's.
@@ -1532,10 +1565,12 @@ part built, `[ ]` is not started.
         machines the data names
   - [x] 5. Home's note and what it kept for far Tendies deleted; a
         Tendy is started, restored and forgotten from either machine
-  - [ ] 6. Calls addressed to a machine, and tunnels on your machine
-        (built with 5: the table sends a call to the machine it
-        names; left: giving a secret there, tunnels, links managed
-        from the second machine)
+  - [x] 6. Calls addressed to a machine, and tunnels on your machine
+        (a tool runs its own action on a machine it names; a tunnel
+        opens on the machine Home runs on; the settings page names
+        the machine a secret is given on. Not built, by your ruling
+        or by the link's shape: a secret given across the link,
+        links pressed from the second machine)
   - [x] A change to a Tendy on the other machine waits while the link
         is down and is applied when it is back, like mail (ruled 17
         November)

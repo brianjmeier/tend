@@ -1002,6 +1002,36 @@ settings page their words. The start sends the machine chosen.
 Left of step 4: a tool that reads a setting gets no mark that it is
 last read.
 
+**Step 6, landed 17 November: a tool runs its own action on a machine
+it names.** `tend.onMachine(machine, call, input)` in the SDK asks
+one new procedure, `tools.run` (`{ machine, call, input }`, addressed
+to the machine, never kept), through the router: this machine runs it
+here, a linked one is sent it, any other is refused as unknown, and
+with the link down it is refused in the link's words. Only the
+runtime asks it, in Tend's hand; the app's socket, a Tendy's
+credential and a peer in any other hand are refused. The daemon that
+answers runs the action in the tool's own hand (`toolHand`) over the
+root's garden, with its own world, tool memory, settings and
+secrets, and does not judge it again. `Opening.tool` says whose code
+holds a `tend`, so the SDK refuses another tool's action before
+anything crosses.
+
+The tunnels tool is the first user. `tunnel`, `closeTunnel` and
+`list` each run an inner action (`openHere`, `closeHere`,
+`listHere`) on the machine of the roster entry with no parent; the
+opener crosses in the input. `ended` lists what is up there and
+closes what the ended Tendy opened. The runtime now runs a tool's
+`ended` only on the daemon of the machine the Tendy ran on
+(`RuntimeOptions.machine`); it used to run on every daemon that saw
+the Tendy leave the joined roster.
+
+Calls made, open to overrule: the machine the person sits at is
+taken to be the root's machine; a secret is given on its own machine
+and nothing is built to give one across the link; `machines.links`
+and `machines.press` stay Home's alone, since a link is opened from
+Home's side. Left open: tunnels a Tendy opened stay up when it ends
+with the link down, and nothing closes them later.
+
 ## Decided on 2026-11-16: Safety
 
 The decisions are in `README.md`, "Safety". Safety as built is a role
@@ -1126,7 +1156,7 @@ the module named, or put to Brian.
 | git adapter | A Tendy's own `git config` in its worktree is wiped on Tend's next call. Tend's own checkouts ignore `.gitattributes`, so line-ending and LFS attributes do not apply to them. On git older than 2.40 that switch is ignored and a worktree's attributes are live again; `real.test.ts` fails there. One call at a time per adapter. An ssh remote is not yet checked. |
 | git adapter, by design | A process that already writes inside the clone's own git folder, timed to Tend's calls, can still plant `info/attributes` and a filter together. Git has no switch for that file. The planting is itself a call the gate judges. Not chased further. |
 | `tickets` | Fixtures are hand-written, not recorded. Whether Linear takes a ticket's identifier as `relatedIssueId` needs one real call. |
-| `tunnels` | A tunnel is not closed when the Tendy that opened it ends. |
+| `tunnels` | Fixed 17 November: a tunnel is closed when the Tendy that opened it ends. With the link to the root's machine down it stays up and is reported. |
 | `github` | Reads the first 100 labels, comments and threads of a pull request. Its request budget is not shared with `pr`: `pr` builds on this tool's client and facts by import and reads fresh, counting its requests in its own store. |
 | `pr` | A Tendy may record a preview or test rule as met with any link into the pull request, and a gate lifts on a passed check of the right name, which a pull request's own workflow can supply: both trust the Tendy, and a supervisor ruling on `pr.ruleMet` and `pr.setGate` is where to tighten them. A gate waits for a check only: a gate that waits for a file needs a shared state folder Tend does not have yet. Facts Tend's own code passes to `pr.keepRules` travel as JSON text, because an action's input has no free-form shape yet. A rule change that also drafts posts two comments. A keep turns a gated pull request's auto-merge off and never back on. Nothing calls `pr.keepRules` by itself yet: the listener that keeps every open pull request comes with the roles in step 2. A write goes to whichever repository the call names: only the gate stands between a Tendy and a repository the token reaches, until projects name the repositories Tend manages (step 2). No write has been sent to real GitHub. Not carried: pending reviews, unresolving a thread, reopening, the description edited as a file (R-531, R-532, R-627), the progress comment's 30-second edit throttle. Only the first 100 threads are read, so a thread past them is refused as foreign. A diff covers the first 3,000 files and a log read the first 100 checks at the head. A check that is not a GitHub Actions job has no log to read. A change request from someone with no standing in the repository still holds the land gate until a person dismisses it. Threads carry no severity, and not who opened or last answered them. |
 | `runtime` | A write to the state document that fails ends the call as unreachable; it is not kept and tried again. A start made once can start twice if the daemon dies between the start and keeping its key. A tool's `ended` runs only for tools some role picks. A supervisor's ruling is allow or refuse: nothing asks the person. A request that hangs up does not cancel its call yet. |
@@ -1446,7 +1476,8 @@ How each slice is checked against what Brian saw:
   the record writes in flight), pinned by a test that holds the write.
   Not sized: a request Home sends a linked daemon may run twice after
   a redial; two machines mint plant names apart, so two Tendies on
-  Home's list can share one; `tunnels` opens at Home.
+  Home's list can share one. (`tunnels` opening on the wrong
+  machine is fixed: see step 6 of the one interface.)
 - **The PR roles.** Decided on 16 November ("Decided on 2026-11-16").
   Not built: the Reviewer role, the Builder's listener that starts a
   Reviewer and takes the Fixer role, and the setting under which a
