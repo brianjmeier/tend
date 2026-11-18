@@ -1,6 +1,6 @@
-import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
-import { done, queued, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Action } from "../../../../packages/tend/src/declare"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
 import { CallName, toolOf, type ListenerId, type ToolId } from "../../../../packages/tend/src/ids"
@@ -71,6 +71,7 @@ export type RuntimeOptions = {
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
   readonly listened: () => void
+  readonly automations: (tendy: TendyId) => Automations
   readonly root: () => TendyId | null
   readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
 }
@@ -115,6 +116,8 @@ const NOT_ITS_TENDY = refused("denied", "a board is filled by its Tendy, in its 
 
 const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
 
+const AUTOMATIONS_OFF = "not until the person turns automations on in this garden's settings"
+
 const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a tool and a role declare their own in listens"
 
 const noWorktree = (caller: Caller): Answer => refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`)
@@ -126,7 +129,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, root, onMachine } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -281,7 +284,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (caller.kind !== "tendy") return refused("denied", ONLY_A_TENDY_LISTENS)
     const tendy = caller.who.tendy
     if (source.every < LOOKS_AT_LEAST_MS) return refused("invalid", `${source.id}: every is at least ${LOOKS_AT_LEAST_MS} ms, the shortest a listener may wait between looks, and this one is ${source.every} ms`)
-    let answer = done("listening", source.id)
+    let answer = automations(tendy) === "on" ? done("listening", source.id) : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF })
     await writer.commit((doc) => {
       const own = writtenBy(doc, tendy)
       if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), null]])

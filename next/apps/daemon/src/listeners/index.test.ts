@@ -5,7 +5,7 @@ import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
-import { done, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { defineRole, defineTool, type ListenerDeclaration, type Role, type Supervisor, type Tool } from "../../../../packages/tend/src/declare"
 import { actionOf, ListenerId, toolOf } from "../../../../packages/tend/src/ids"
 import { tendyCaller, type Caller, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
@@ -194,6 +194,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
     held: (_name, work) => work(),
     listened: () => schedule.changed(),
+    automations: setup.automations,
     root: setup.root,
     onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
   })
@@ -936,12 +937,21 @@ describe("a listener while automations are off", () => {
       return null
     })
     const hand = openTend(d.calls.tendyHand(fern, { kind: "written" }, { kind: "caller" })).tend
-    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(done("listening", "ci"))
+    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(doneAll({ kept: "ci", looks: "not until the person turns automations on in this garden's settings" }))
     await stepped(d, 3 * MINUTE)
     expect(looks).toEqual([])
     automations = "on"
     await stepped(d, MINUTE)
     expect(looks).toEqual([FAKE_START + 4 * MINUTE])
+    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(done("listening", "ci"))
+    await d.stop()
+  })
+
+  test("listen answers from the same read the listeners look by: kept for a Tendy whose automations are off, listening for one whose are on", async () => {
+    const d = await wearing(registryOf([tally("v1", tallied(), "look")], [picking(GARDENER, []), picking(WATCHER, [])]), [fern, oak], { ...YOLO, automations: (tendy) => (tendy === OAK ? "on" : "off") })
+    const as = (wearer: RosterEntry) => openTend(d.calls.tendyHand(wearer, { kind: "written" }, { kind: "caller" })).tend
+    const source = { id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" }
+    expect([await as(fern).listen(source), await as(oak).listen(source)]).toEqual([doneAll({ kept: "ci", looks: "not until the person turns automations on in this garden's settings" }), done("listening", "ci")])
     await d.stop()
   })
 })

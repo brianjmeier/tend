@@ -523,6 +523,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     comments: commenting,
     held: diagnostics.held,
     listened: () => schedule?.changed(),
+    automations: automationsFor,
     root: roster.root,
     onMachine: async (on, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, call, input }, TEND, signal))),
   })

@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { CORE_SOURCES, GARDENER, ProgramName, RoleId, startedBy, type Answer, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
+import { CORE_SOURCES, GARDENER, ProgramName, RoleId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -213,6 +213,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: changes.touch })
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
+  const lit = (): Automations => "on"
   const calls = runtime({
     world,
     machine,
@@ -242,6 +243,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     comments: commenting,
     held: (_name, work) => work(),
     listened: () => looking.changed(),
+    automations: lit,
     root: roster.root,
     onMachine: async () => refused("unreachable", "no action runs on another machine on the daemon's bench"),
   })
@@ -258,7 +260,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     touched: changes.touch,
     held: (_name, work) => work(),
     isolate: watchedIsolate(taught, w),
-    automations: () => "on",
+    automations: lit,
   })
   stops.push(async () => {
     looking.stop()

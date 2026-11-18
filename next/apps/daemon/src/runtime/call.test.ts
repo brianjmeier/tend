@@ -339,6 +339,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     },
     held: (_name, work) => work(),
     listened: () => {},
+    automations: () => "on",
     root: () => c.root,
     onMachine: async (machine, call, input) => {
       c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`)

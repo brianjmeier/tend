@@ -70,6 +70,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
       return work()
     },
     listened: () => {},
+    automations: () => "on",
     root: () => HOME,
     onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
   })

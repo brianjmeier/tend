@@ -5293,14 +5293,16 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     return code
   }
 
-  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
+  const untouchedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
     const world = { ...helperStandIn(realWorld()), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
     const composed = running(await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
+    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
   }
+
+  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock))
 
   const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call, input })).body as unknown as Answer
 
@@ -5341,6 +5343,25 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     expect(woken[0]).toEndWith("Looked 2 times: time to merge the branch.")
     expect(after[1]).toEndWith("Looked 3 times: time to merge the branch.")
     expect([removed, quiet.length, listedAfter]).toEqual([done("unlistened", "ci-green"), kept, done("listeners", [])])
+  }, 60_000)
+
+  test("while its garden's automations are off, tendy.listen keeps the listener and says it will not look until the person turns them on; once on it answers listening", async () => {
+    const clock = manualClock(FAKE_START)
+    const code = await listeningCode()
+    const daemon = await untouchedOn(code, await scratch(), clock)
+    const home = await homeOf(daemon)
+    await startUnder(daemon, "builder", home)
+    const token = tendyToken(daemon, 0)
+    const whileOff = await tool(daemon, token, "tendy.listen", LISTENER)
+    const listed = await tool(daemon, token, "tendy.listeners", {})
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "automations", path: [], value: "on" })
+    const whileOn = await tool(daemon, token, "tendy.listen", LISTENER)
+    await daemon.stop()
+    expect([whileOff, listed, whileOn]).toEqual([
+      doneAll({ kept: "ci-green", looks: "not until the person turns automations on in this garden's settings" }),
+      done("listeners", [LISTENER]),
+      done("listening", "ci-green"),
+    ])
   }, 60_000)
 
   test("a Tendy that is ended and forgotten leaves no listener part behind", async () => {
