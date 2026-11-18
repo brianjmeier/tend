@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 09:48. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 09:54. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -29,10 +29,15 @@ built, and most of boot.
 - **Running now:** the first slice of what you asked on 18
   November: the rebuild as its own program, `dev.tend`, which
   never touches the installed one (a builder has it; not handed
-  back yet, nothing of it is committed). Beside it, read-only: a
-  map of how the programs a Tendy runs on become yours to list,
-  as you ruled. Everything you asked that day is one list, Step 5
-  at the end of the plan, in your order.
+  back yet, nothing of it is committed). Everything you asked
+  that day is one list, Step 5 at the end of the plan, in your
+  order.
+- **Programs yours to list: mapped, not built.** Today a daemon
+  holds exactly one program, Claude Code, named on its start
+  command; every Tendy starts on it and a route to any other is
+  refused. A route already names a program, so the change is
+  that the name becomes an entry of your list. Its slices are in
+  Step 6, built after the automations switch.
 - **The goal reviewer's first reading: the Rust port can go once
   three small things are done; the old version cannot go yet.** A
   fresh agent that built none of it read the whole rebuild
@@ -376,6 +381,19 @@ After that:
     migration step is handed an empty list everywhere, core names
     the Gardener in five files, and a setting is written through
     the app's door only (so only you turn Safety down).
+  - Programs, from the map. An entry of your list is: a name of
+    your own, which adapter it uses, the machine it is installed
+    on and where, on or off, and the models it offers (typed by
+    hand until Tend can ask the program). The list is one setting
+    read down the gardens and across the link like every other; a
+    daemon uses the entries of its own machine. Adapters stay
+    inside Tend, as T3 Code's drivers do, behind one module so
+    they can become droppable code the day a third one is wanted.
+  - A move to another program would lose the conversation today
+    without a word: nothing records which program a conversation
+    belongs to. Until hand-off to a fresh conversation is built, a
+    move to another program is refused in words; after it, the
+    move carries Tend's own history across.
   - "Programs are totally configurable, like T3 Code" I read as:
     you list the programs you use, each one an adapter Tend has
     plus where it is found and how it is set up; a Tendy's model
@@ -2281,10 +2299,24 @@ November: build these; dropped: Ogidoc, the file explorer, the
 memory and disk checks around databases, the sample stations, a
 rollback command of its own, mermaid and diagrams made of shapes):
 
-- [ ] Programs are yours to list: each one an adapter and how it
-      is set up, a Tendy's route names one, Tend prefers none (the
-      daemon starts only Claude Code today; Pi's adapter is built
-      and wired nowhere). Mapped first
+- [~] Programs are yours to list, and Tend prefers none (mapped;
+      the daemon starts only Claude Code today and Pi's adapter is
+      wired nowhere)
+  - [ ] One module owns the adapters; nothing else names one
+  - [ ] The daemon holds a list and starts a Tendy on the entry
+        its route names; two programs from one daemon
+  - [ ] The list is a setting, the start command names no
+        program, and with none listed a start says so and starts
+        nothing
+  - [ ] A start names its route; no program, account or model is
+        chosen by Tend when you chose none
+  - [ ] A conversation records the entry it belongs to, and a move
+        to another program is refused in words
+  - [ ] The app: the list on the settings page, the program on a
+        Tendy's row, the model press, the spawn dialog
+  - [ ] Each machine's own entries, read across the link
+  - [ ] Sign-in, asking a program for its models, trying a spent
+        account again (`models`, second half)
 - [ ] Terminals
 - [ ] Notifications on the desktop
 - [ ] The app updates itself
