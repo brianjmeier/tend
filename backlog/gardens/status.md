@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 09:18. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 09:28. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -30,6 +30,13 @@ built, and most of boot.
   November: the rebuild as its own program, `dev.tend`, which
   never touches the installed one. Everything you asked that day
   is one list, Step 5 at the end of the plan, in your order.
+- **A goal reviewer is reading the whole rebuild**, as you asked:
+  a fresh agent that built none of it answers whether the Rust
+  port and the old version are safe to delete, meaning the rebuild
+  stands alone and is a rewrite with no patches. Its brief is
+  `goal-review.md` beside this file. It runs again as groups of
+  Step 5 land, and once more as the gate before anything is
+  deleted.
 - **Two proposals wait for you to read**, in `proposals.md` beside
   this file: the Lead as your front end with the rules every
   prompt is held to, and carrying what a Tendy knows into new work
@@ -337,6 +344,12 @@ After that:
 ## Calls I made that you may want to overrule
 
 - **What you asked on 18 November.**
+  - The goal reviewer is an agent on Opus given only the goal and
+    the code, never my conclusions. Wherever one of its answers
+    can be held by a check in code from then on, I turn it into
+    one, so the reviewer is not needed for that part again. It
+    does not judge "proven stable"; it lists what the proof rests
+    on. That judgement stays yours.
   - The rebase added one commit to each of the two lower branches.
     #554 had two type errors and five failing tests before the
     rebase as well; one commit on it fixes them. On #555 main's
@@ -1550,6 +1563,12 @@ describes what the flip of 17 November replaced.
 
 ### 18 November: its own program, main's features, the prompts, and forks
 
+0. **A goal reviewer says when the old tree and the Rust port can
+   go** (asked later the same day). Your words: "have a goal
+   reviewer check that we are safe to delete (after proven stable)
+   the dioxus and the old TS version, meaning we have successfully
+   rewritten the new version without patches."
+
 1. **The rebuild takes the name the Rust program had, `dev.tend`.**
    Your words: "two separate daemons, two separate apps, two
    separate everything", so you can "run both apps simultaneously
@@ -2074,8 +2093,14 @@ part built, `[ ]` is not started.
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire
 - [ ] The acceptance run on the Mac and the devbox
+- [~] The goal review (`goal-review.md`): a reviewer that built none
+      of it says the rebuild stands alone, is a rewrite with no
+      patches, loses you nothing unplanned and holds the decided
+      models. First reading running; the last one is the gate on
+      the box below
 - [ ] Delete the old tree and the Rust port (`dioxus/`), and move `next/`
-      to the root
+      to the root (after the goal review says safe and the rebuild
+      is proven stable)
 
 ### Step 5: asked on 18 November
 
