@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 14:20. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 15:10. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,480 pass outside the app,
+- **Tests:** run on what is committed: 3,485 pass outside the app,
   three full runs in a row; 682 in the app, the view and the
   client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -49,12 +49,17 @@ built, and most of boot.
   Not built yet: hand-off (a move to another program is refused
   in words until then), asking a program for its models, the
   app's side, `codex` and `opencode`.
-- **Running now:** five things that slice left where a primitive
-  bent: a record converted from an older shape when read, the
-  state file's unused migration step, a made-up model name, mail
-  across machines naming its sender by id, and tests of the
-  list's own rules. Everything you asked on 18 November is one
-  list, Step 5 at the end of the plan, in your order.
+- **Three patches removed at the cause** (built). A Tendy's
+  record is read as it is written, never converted from an older
+  shape; the state file has no migration step; a letter carries
+  its sender's name across the link; and a route with no model
+  is "the program's own choice", not a made-up name. Two of
+  these the goal reviewer had found.
+- **Running now:** hand-off. A move to another program starts a
+  fresh conversation there whose first turn is Tend's own history
+  of the old one, so the move is never refused. Everything you
+  asked on 18 November is one list, Step 5 at the end of the
+  plan, in your order.
 - **The goal reviewer's first reading: the Rust port can go once
   three small things are done; the old version cannot go yet.** A
   fresh agent that built none of it read the whole rebuild
@@ -898,6 +903,25 @@ describes what the flip of 17 November replaced.
   - Pushed under a lease against the heads that were there. The
     heads before the rebase are kept as local branches named
     `backup/...-before-rebase` until you have looked.
+- Three patches removed at the cause, and the list's own tests (18
+  November).
+  - A Tendy's record and the index are read as the shape they
+    are written in. Eight converters that read shapes of earlier
+    builds are gone; an old shape is refused, naming the Tendy
+    and the field.
+  - The state file has no migration step. A file written by a
+    newer build is refused and left untouched, as before.
+  - A route with no model is "the program's own choice", in
+    words. The app can now tell a Tendy that never launched from
+    one whose route names no model.
+  - A letter carries its sender's name across the link, so the
+    daemon that receives it never looks the name up. The test
+    that had waited for the name passes 20 times in a row
+    without the wait; the proof of the fix is the mail module's
+    own test, which fails when the lookup is put back.
+  - Checked: 3,485 pass outside the app and 682 in the app, three
+    runs each, read from the builder's run files; the four checks
+    clean.
 - The programs a Tendy runs on are your list (18 November, first
   slice).
   - Two settings on a garden: "Programs", a list of entries (a
@@ -2434,7 +2458,7 @@ The rebuild stands alone:
 
 No primitive bent:
 
-- [ ] The state file's unused migration step deleted, and no
+- [x] The state file's unused migration step deleted, and no
       record converted from an older shape when read
 - [ ] Core names no role: which role Home's Tendy wears is read,
       not written into core (with the Lead, Step 5)
@@ -2469,9 +2493,9 @@ rollback command of its own, mermaid and diagrams made of shapes):
         nothing
   - [~] No program, account or model is chosen by Tend when you
         chose none (built: a start takes the first rung of the
-        ladder you wrote, and nothing else; left: a made-up model
-        name for a route with none, and a start naming its own
-        route from the app)
+        ladder you wrote, and nothing else, and a route with no
+        model is "the program's own choice"; left: a start naming
+        its own route from the app)
   - [ ] Hand-off to a fresh conversation, carrying Tend's own
         history (also compaction on request, below)
   - [~] A conversation records the entry it belongs to (built),
