@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 16:06. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 16:57. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,508 pass outside the app,
+- **Tests:** run on what is committed: 3,570 pass outside the app,
   three full runs in a row; 682 in the app, the view and the
   client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -46,8 +46,14 @@ built, and most of boot.
   two kinds of program run from one daemon. With nothing listed
   a start is refused in words that say what to do, and Home's
   Tendy rests. Pi is wired at last, proved on its stand-in only.
-  Not built yet: asking a program for its models, the app's
-  side, `codex` and `opencode`.
+  Not built yet: the app's side, `codex` and `opencode`.
+- **Tend asks each listed program for its models** (built). Each
+  adapter asks its program once, on a run that keeps nothing, and
+  the daemon keeps the answer on disk: each model with the effort
+  levels that model takes. It asks again an hour later, a minute
+  after a failure, and at once when you add or change a program.
+  After a restart the kept answer is there before the first ask.
+  Proved on the two stand-ins only: no real program was asked.
 - **A conversation moves to another program** (hand-off, built).
   A launch that cannot continue the program's own conversation
   starts fresh, and Tend's own history of it goes ahead of your
@@ -60,8 +66,11 @@ built, and most of boot.
   its sender's name across the link; and a route with no model
   is "the program's own choice", not a made-up name. Two of
   these the goal reviewer had found.
-- **Next:** Tend asks each listed program for its models and
-  their effort levels and keeps the answer. Everything you
+- **Running now:** picking a route. A Tendy is put on a program,
+  model and effort level picked from what the programs offer, at
+  a start or later, with nothing typed (the daemon's side first,
+  then the app's pages). A map of the `codex` and `opencode`
+  adapters is being read beside it. Everything you
   asked on 18 November is one list, Step 5 at the end of the
   plan, in your order.
 - **The goal reviewer's first reading: the Rust port can go once
@@ -378,6 +387,28 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **Models kept by Tend (18 November).**
+  - A route is not checked against the kept list. The program is
+    the authority on what it takes and already says when it
+    refuses a model; programs take more names than they list.
+  - Tend asks with automations off too. The ask runs no turn and
+    starts no Tendy, and without it nothing could be picked.
+  - The ask is as bare as the installed Tend's: Claude Code in
+    safe mode on a run that keeps no session, Pi with no session,
+    no context files and no skills. The builder had left these
+    flags out; I put them back, since without them an ask would
+    load your hooks, plugins and skills every hour.
+  - Pi does not say which levels a model takes, only whether it
+    reasons and which top levels it maps. So Pi's five base level
+    words are written in its adapter. Claude Code's levels are
+    read per model from its own answer.
+  - Three of Pi's field names are taken on trust (`reasoning`,
+    `thinkingLevelMap`, the level word `max`): they are in T3
+    Code's reading of Pi, and in no recording of ours. A recording
+    with a real Pi would settle them; that needs your word.
+  - One model that does not read makes the whole answer
+    unavailable, and the last good list stays. The builder would
+    drop only that model; I left it strict.
 - **Hand-off (18 November).**
   - A Tendy asked to continue whose program ends before its first
     turn is started once more, fresh, with the history owed. This
@@ -912,6 +943,22 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Tend asks each listed program for its models and keeps the
+  answer (18 November).
+  - The contract every adapter meets gains one question: its
+    models, each with a name, the effort levels it takes, its own
+    default level, and whether it is the program's default.
+  - Each adapter runs its own short exchange and always ends the
+    process: 15 seconds, 1 MiB and 512 models at most. A missing
+    program, a refusal, or an answer that does not read is said in
+    words.
+  - The daemon keeps one answer per program as installed (its
+    kind, machine, path and what it passes on), so two gardens
+    that list one program under two names share it. A failure does
+    not erase the last list.
+  - Checked: 3,570 pass outside the app and 682 in the app; the
+    builder's three runs each, and one more of mine after I
+    changed the flags; the four checks clean.
 - Hand-off: a conversation moves to another program as Tend's own
   history (18 November).
   - A launch that cannot continue the program's own conversation
@@ -2542,9 +2589,10 @@ rollback command of its own, mermaid and diagrams made of shapes):
         history (also compaction on request, below)
   - [x] A conversation records the entry it belongs to, and a
         move to another program hands it off
-  - [ ] Tend asks each listed program for its models and their
+  - [~] Tend asks each listed program for its models and their
         effort levels and keeps the answer, so nothing is typed
-        and a switch is fast
+        and a switch is fast (built: asked and kept; left: picked
+        from in the app)
   - [ ] The app: the list on the settings page, the program on a
         Tendy's row, the model press, the spawn dialog
   - [ ] Each machine's own entries, read across the link
