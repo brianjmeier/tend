@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 05:50. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 07:01. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,17 +17,22 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,441 pass outside the app,
+- **Tests:** run on what is committed: 3,442 pass outside the app,
   three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** a builder on the program that proves a push and
-  a pull request's writes against the real thing. It writes the
-  program and never runs it; I run it, on the tend repository as
-  you said: a scratch branch that is deleted and a scratch draft
-  pull request that is closed within a minute, never merged. Also
-  waiting in the checkout, not committed: two small hardenings of
-  the `databases` tool from the security review. After this, the
-  devbox run.
+- **Running now:** nothing is being built. What is left in the
+  order you gave is the devbox run, with you present and the
+  automations off. I do not start it without you.
+- **A push and a pull request's writes are proved on the real
+  GitHub**, on the tend repository as you said. A program ran the
+  `push` tool and the `pr` tool's own code over the daemon's own
+  git: a scratch branch was pushed, squashed and pushed again
+  under a lease; a scratch draft pull request was opened, read,
+  commented on, given a progress comment that was then edited in
+  place, renamed and closed. It ran twice, so two closed scratch
+  pull requests stay on GitHub, #558 and #559, never merged, each
+  with three comments; the scratch branch is gone. Not sent, ever:
+  a merge, a ready, a review, a request for review.
 - **A Tendy gets a database of its own, and its checkout is
   pointed at it** (the `databases` tool, both slices). A Builder's
   or a Fixer's Tendy asks; the database is built from the
@@ -64,8 +69,9 @@ built, and most of boot.
   read, and links are listed and pressed from Home's machine only.
 - **Not proved anywhere real yet:** two machines (the devbox run
   comes last, with you present), a real model behind the Safety
-  reviewer, a write to a real pull request (to be proved on the tend
-  repository; not done yet).
+  reviewer, and on a real pull request the presses that merge,
+  mark ready, review or ask for review (the other writes were sent
+  to two scratch pull requests on the tend repository).
 
 ## What is pending
 
@@ -235,9 +241,6 @@ Skipped by your ruling of 17 November, not to be picked up:
 
 Not started, nothing blocks:
 
-- A push to a real remote and a write to a real pull request, proved
-  on the tend repository.
-
 - `models`, second half: sign-in, Pi's catalog, trying a spent
   account again.
 - Step 2 follow-ups: the storage line; asks undo; the reviewer's
@@ -273,6 +276,25 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **The proof on the tend repository (18 November).**
+  - It ran twice, so it left two closed scratch pull requests,
+    #558 and #559. The first run did everything it was to prove
+    and then could not delete its scratch branch: the program ran
+    that one git command outside a repository. I deleted the
+    branch, fixed the program and ran it again so that it was seen
+    to end clean. Say so and I ask you before any further run.
+  - While each was open (under a minute) the old Tend's stations
+    could have seen a new open pull request under your account. I
+    did not check whether they did.
+  - A garden's repository must be an ssh address for a push to
+    work. Git is handed only where programs are found and your
+    home folder, and its stored sign-in for https is switched off,
+    so an https address cannot sign in. Nothing says so in the app
+    where the address is typed.
+  - Two hardenings of the `databases` tool from the security
+    review of its second slice: the seed is no longer handed the
+    Docker variables, and removing a lease leaves an env file
+    alone when it no longer holds the tool's block.
 - **The `databases` tool (both slices built 18 November).**
   The old Pantry was two modules with shared databases, template
   volumes, three slots per agent, memory and disk checks, a fake
@@ -643,6 +665,37 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A push and a pull request's writes, proved on the real GitHub
+  with a program run by hand (`next/tests/by-hand/push-pr.ts`).
+  No test suite runs it and the suites still never reach GitHub.
+  - It opens the `push` and `pr` tools as a Tendy made for the
+    run, over the real world and the daemon's own git and
+    worktree code, with the same two values the daemon hands git.
+    It prints every program and every request's method, address
+    and status, never a header or a body.
+  - What it showed, each step with what was expected and what
+    came back: a checkout from the remote over ssh; a push, read
+    back from the remote; a squash to one commit past `main`; a
+    push with no lease refused in the remote's own words
+    ("rejected ... (non-fast-forward)"); a push under the lease
+    accepted; the same lease again, now stale, accepted with the
+    remote unchanged; a draft pull request opened, viewed, a
+    comment posted, a progress comment posted and then edited in
+    place twice, the title changed and read back, the draft press
+    sending nothing because it is a draft, and a close with its
+    comment.
+  - So GitHub takes the requests as the tool writes them, and the
+    tool reads GitHub's real answers.
+  - Clean-up always runs: an open pull request is closed, the
+    worktree given up, the scratch branch deleted, the temporary
+    folder removed. Second run: every step and every clean-up
+    step as expected.
+  - The values the daemon hands git are now one function that the
+    daemon and the program both call.
+  Not proved: merge, auto-merge, ready, review, request for
+  review, dismiss, resolving a bot's thread, and the merge rules,
+  which were left out on purpose; an https address; and any of it
+  from the devbox.
 - A Tendy's checkout is pointed at its database and seeded: the
   second slice of the `databases` tool.
   - One setting, `databases.checkout`, holds a project's recipe:
@@ -1802,6 +1855,8 @@ part built, `[ ]` is not started.
 - [ ] A page that shows a daemon's health and log
 - [ ] A new Home daemon taking over from a running one (after the
       acceptance run)
+- [x] A push and a pull request's writes proved by hand on the real
+      GitHub (the tend repository; never a merge, a ready or a review)
 - [x] A far Tendy's call through Home, and two daemons in the harness
 - [x] What a Tendy on another machine still cannot do, mapped
 - [x] A start on another machine carries where the Tendy works
