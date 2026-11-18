@@ -20,10 +20,11 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,402 pass outside the app,
   three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** nothing is being built. Next, in the order you
-  gave: the second slice of the `databases` tool, a push and a
-  write to a real pull request on the tend repository, and the
-  devbox run last.
+- **Running now:** a builder on the second slice of the `databases`
+  tool: the checkout's env file, the seed, and removing what a
+  Tendy that is gone still holds. Not committed and not checked.
+  After it, in the order you gave: a push and a write to a real
+  pull request on the tend repository, and the devbox run last.
 - **A Tendy gets a database of its own** (first slice of the
   `databases` tool). A Builder's or a Fixer's Tendy asks, the
   database is built from the `supabase/` folder of its worktree on
