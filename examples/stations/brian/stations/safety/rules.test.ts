@@ -225,6 +225,11 @@ describe("a ref, path or argument that says push", () => {
 		}
 	});
 
+	test("git's own inspection commands read as no push, patch-id and merge-tree included", () => {
+		const chain = "git fetch -q origin main:refs/remotes/origin/main && git rev-parse origin/main && git merge-tree --write-tree HEAD origin/main && git diff origin/main...HEAD | git patch-id --stable && git show-branch HEAD origin/main";
+		expect(pushTargetsOf(chain)).toEqual([]);
+	});
+
 	test("a git command that can run another command is still refused when it runs a push", () => {
 		const unreadable = [
 			"timeout 90 sh -c 'git push origin br'",

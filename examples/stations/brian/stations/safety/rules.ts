@@ -332,8 +332,8 @@ const runsACommand = (quoted: string): boolean => {
 };
 const NEVER_PUSHES: ReadonlySet<string> = new Set([
 	"add", "blame", "branch", "cat-file", "checkout", "cherry", "commit", "count-objects", "describe", "diff", "fetch", "for-each-ref", "grep", "log",
-	"ls-files", "ls-remote", "ls-tree", "merge", "merge-base", "mv", "name-rev", "notes", "pull", "range-diff", "reset", "restore", "rev-list", "rev-parse",
-	"rm", "shortlog", "show", "show-ref", "stash", "status", "switch", "tag", "verify-commit", "verify-tag", "worktree",
+	"ls-files", "ls-remote", "ls-tree", "merge", "merge-base", "merge-tree", "mv", "name-rev", "notes", "patch-id", "pull", "range-diff", "reset", "restore", "rev-list", "rev-parse",
+	"rm", "shortlog", "show", "show-branch", "show-ref", "stash", "status", "switch", "tag", "verify-commit", "verify-tag", "worktree",
 ]);
 const GIT_ANYWHERE = /(?:^|[\s"'`(])(?:\S*\/)?git(?:\s|$)/;
 const ALIAS = /alias\./i;
@@ -342,7 +342,7 @@ const GIT_COMMANDS: ReadonlySet<string> = new Set([
 	"check-ref-format", "checkout", "checkout-index", "cherry", "cherry-pick", "clean", "clone", "column", "commit", "commit-graph", "commit-tree",
 	"config", "count-objects", "credential", "describe", "diff", "diff-files", "diff-index", "diff-tree", "difftool", "fetch", "for-each-ref",
 	"format-patch", "fsck", "gc", "grep", "hash-object", "help", "init", "interpret-trailers", "log", "ls-files", "ls-remote", "ls-tree", "maintenance",
-	"merge", "merge-base", "merge-file", "merge-tree", "mktree", "mv", "name-rev", "notes", "prune", "pull", "push", "range-diff", "read-tree",
+	"merge", "merge-base", "merge-file", "merge-tree", "mktree", "mv", "name-rev", "notes", "patch-id", "prune", "pull", "push", "range-diff", "read-tree",
 	"rebase", "reflog", "remote", "repack", "replace", "rerere", "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "send-pack", "shortlog",
 	"show", "show-branch", "show-ref", "sparse-checkout", "stash", "status", "stripspace", "submodule", "subtree", "switch", "symbolic-ref", "tag",
 	"update-index", "update-ref", "var", "verify-commit", "verify-tag", "version", "whatchanged", "worktree", "write-tree",
