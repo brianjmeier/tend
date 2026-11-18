@@ -102,6 +102,17 @@ function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly coun
   )
 }
 
+function AutomationsOff({ of, act }: { readonly of: TendyId; readonly act: Acts }) {
+  return (
+    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px]" data-automations="off">
+      <span className="min-w-0 flex-1 truncate text-meta text-muted">Automations are off. Nothing here starts by itself.</span>
+      <Press kind="quiet" icon="settings" onClick={() => void act({ kind: "settings", garden: of })}>
+        Open settings
+      </Press>
+    </div>
+  )
+}
+
 function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: Acts }) {
   const { conversation } = useContext(Surfacing)
   if (talk.kind === "tendy") {
@@ -274,21 +285,6 @@ function Floating({
                 <span className="min-w-0 flex-1 truncate text-meta text-muted">{tendy.facts.join(" · ")}</span>
               </div>
               <LastHeard words={tendy.heard} className="" />
-              {tendy.automations === "on" ? null : (
-                <div data-automations="off" className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 text-meta text-muted">Automations are off. Nothing here starts by itself.</span>
-                  <Press
-                    kind="quiet"
-                    icon="settings"
-                    onClick={() => {
-                      setOpen(false)
-                      void act({ kind: "settings", garden: of })
-                    }}
-                  >
-                    Open settings
-                  </Press>
-                </div>
-              )}
             </div>
             <div className="flex flex-wrap gap-1">
               {tendy.canSpawn ? (
@@ -338,6 +334,7 @@ export function GardenBoard({ board, onAct, seat, onSeat }: { readonly board: Bo
     <Acting.Provider value={onAct}>
       <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper-deep" data-board={board.id}>
         {board.layout.kind === "changes" ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
+        {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={onAct} />}
         <div className="min-h-0 flex-1 overflow-auto p-2">
           <div className="grid min-h-full grid-cols-12 gap-2" style={{ gridTemplateRows: rowsOf(lastStart) }}>
             {board.regions.map(({ region, view, proposals }) => {

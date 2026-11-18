@@ -145,26 +145,26 @@ describe("the Settings tab", () => {
 describe("a garden whose automations are off", () => {
   const FERN = TendyId.spelled("t-fern")
   const sectionShown = (panel: HTMLElement): string | null => within(panel).getByRole("navigation", { name: "Settings sections" }).querySelector('[aria-current="page"]')?.textContent ?? null
-  const openSettingsFromCard = async (): Promise<HTMLElement> => {
-    fireEvent.click(await waitFor(() => document.querySelector("[data-board-tendy] button") as HTMLElement))
-    fireEvent.click(within(document.querySelector("[data-chat-tray]") as HTMLElement).getByRole("button", { name: "Open settings" }))
+  const openSettingsFromBand = async (): Promise<HTMLElement> => {
+    const band = await waitFor(() => document.querySelector('[data-board] > [data-automations="off"]') as HTMLElement)
+    fireEvent.click(within(band).getByRole("button", { name: "Open settings" }))
     return body().findByRole("tabpanel", { name: "Settings" })
   }
 
-  test("its floating Tendy's Open settings opens the Settings tab on that garden's section, which reads that garden's settings", async () => {
+  test("the band's Open settings over its board opens the Settings tab on that garden's section, which reads that garden's settings", async () => {
     const { client } = mountedOn({}, { open: [{ kind: "tendy", tendy: FERN }], active: { kind: "tendy", tendy: FERN } })
-    const panel = await openSettingsFromCard()
+    const panel = await openSettingsFromBand()
     expect([selected(), sectionShown(panel)]).toEqual(["Settings", "fern"])
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: FERN }))
   })
 
   test("on Home's board it opens Home's section, and a second press after choosing another section opens Home's again", async () => {
     mounted({})
-    const panel = await openSettingsFromCard()
+    const panel = await openSettingsFromBand()
     expect(sectionShown(panel)).toBe("Home")
     fireEvent.click(within(panel).getByRole("button", { name: "Appearance" }))
     fireEvent.click(body().getByRole("tab", { name: /Home/ }))
-    expect(sectionShown(await openSettingsFromCard())).toBe("Home")
+    expect(sectionShown(await openSettingsFromBand())).toBe("Home")
   })
 })
 

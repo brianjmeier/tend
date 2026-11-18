@@ -619,21 +619,29 @@ describe("a garden's board", () => {
     expect(acts).toEqual([{ kind: "spawn", parent: BILLING }])
   })
 
-  test("with its garden's automations off, the Tendy's card says once that nothing here starts by itself, and its press opens that garden's settings; with them on it says nothing of them", () => {
+  test("with its garden's automations off, a quiet band over the board says once that nothing here starts by itself, before any press, and its glyphed press opens that garden's settings; the card says nothing of it; with them on there is no band", () => {
     const off = drawn({ ...BILLING_BOARD, tendy: { ...BILLING_BOARD.tendy, automations: "off" } })
-    expect(document.querySelector("[data-automations]")).toBeNull()
+    const band = document.querySelector('[data-automations="off"]') as HTMLElement
+    expect([band.closest("[data-region]"), band.closest("[data-tendy-card]"), band.parentElement === document.querySelector("[data-board]")]).toEqual([null, null, true])
+    expect(band.textContent).toBe("Automations are off. Nothing here starts by itself.Open settings")
+    expect(band.className.includes("amber")).toBe(false)
+    const press = within(band).getByRole("button", { name: "Open settings" })
+    expect(press.querySelector("svg") === null).toBe(false)
     fireEvent.click(off.view.getByRole("button", { name: "Billing rewrite" }))
-    const card = document.querySelector("[data-tendy-card]")!
-    expect(card.querySelectorAll("[data-automations]")).toHaveLength(1)
-    expect(card.querySelector("[data-automations]")!.textContent).toBe("Automations are off. Nothing here starts by itself.Open settings")
+    expect(document.querySelector("[data-tendy-card] [data-automations]")).toBeNull()
     expect(document.body.textContent!.split("Automations are off.").length - 1).toBe(1)
-    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "Open settings" }))
+    fireEvent.click(press)
     expect(off.acts).toEqual([{ kind: "settings", garden: BILLING }])
-    expect(document.querySelector("[data-chat-tray]")).toBeNull()
     off.view.unmount()
     const on = drawn(BILLING_BOARD)
     fireEvent.click(on.view.getByRole("button", { name: "Billing rewrite" }))
     expect([document.querySelector("[data-tendy-card]") === null, document.querySelector("[data-automations]"), document.body.textContent!.includes("Automations")]).toEqual([false, null, false])
+  })
+
+  test("when the layout has changes and automations are off, the layout band comes first and the automations band after it", () => {
+    drawn({ ...proposing(BILLING_BOARD, BILLING_BOARD.regions[0]!.region.id, [{ id: "proposal-1", change: "remove", by: "you" }]), layout: { kind: "changes", count: 1 }, tendy: { ...BILLING_BOARD.tendy, automations: "off" } })
+    const bands = [...document.querySelectorAll("[data-board] > [data-layout], [data-board] > [data-automations]")].map((band) => (band.hasAttribute("data-layout") ? "layout" : "automations"))
+    expect(bands).toEqual(["layout", "automations"])
   })
 
   test("the Tendy is carried to the corner it is dropped nearest and stays there; a carry opens nothing, and a short slip of the pointer is still a press", () => {
