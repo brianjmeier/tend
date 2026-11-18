@@ -140,10 +140,21 @@ describe("the keyboard owns the selection until the mouse moves", () => {
     const { field } = shown()
     fireEvent.keyDown(field(), { key: "ArrowDown" })
     const row = document.querySelectorAll<HTMLElement>('[role="option"]')[3]!
-    fireEvent.pointerMove(row)
+    fireEvent.pointerMove(row, { clientX: 10, clientY: 40 })
     expect(selectedText()).toBe("ArchiveRestore or delete what was archived")
-    fireEvent.pointerMove(row)
+    fireEvent.pointerMove(row, { clientX: 12, clientY: 44 })
     expect(selectedText()).toBe(row.textContent)
+  })
+
+  test("a list scrolling under a resting pointer does not move the selection", () => {
+    const { field } = shown()
+    fireEvent.keyDown(field(), { key: "ArrowDown" })
+    const rows = document.querySelectorAll<HTMLElement>('[role="option"]')
+    fireEvent.pointerMove(rows[2]!, { clientX: 10, clientY: 40 })
+    fireEvent.wheel(rows[2]!, { deltaY: 120 })
+    fireEvent.pointerMove(rows[3]!, { clientX: 10, clientY: 40 })
+    fireEvent.pointerMove(rows[4]!, { clientX: 10, clientY: 40 })
+    expect(selectedText()).toBe("ArchiveRestore or delete what was archived")
   })
 })
 
@@ -202,6 +213,31 @@ describe("the list scrolls only when the selection moves", () => {
     expect(scrolled).toEqual([])
     fireEvent.keyDown(view.getByRole("combobox"), { key: "ArrowDown" })
     expect(scrolled).toEqual(["palette-archive"])
+  })
+
+  test("a wheel scroll stays where it was put when the data updates, even when the selected row leaves the list", () => {
+    const row = (id: string): PaletteRow => ({ id, icon: "leaf", label: id, parts: [{ text: id, matched: false }], sub: "", run: { kind: "open", subject: { kind: "home" } } })
+    const sectioned = (...ids: readonly string[]): PaletteView => ({ title: "Jump", placeholder: "", sections: [{ label: "Tendies", rows: ids.map(row) }] })
+    const palette = (view: PaletteView) => <JumpPalette view={view} query="" onQuery={() => {}} onRun={() => {}} onClose={() => {}} />
+    const view = render(palette(sectioned("a", "b", "c", "d")))
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "ArrowDown" })
+    const list = view.getByRole("listbox")
+    fireEvent.wheel(list, { deltaY: 400 })
+    list.scrollTop = 400
+    fireEvent.scroll(list)
+    const scrolled = watchScrolls()
+    view.rerender(palette(sectioned("a", "b", "c", "d", "e")))
+    view.rerender(palette(sectioned("a", "c", "d", "e")))
+    expect(selectedText()).toBe("a")
+    expect(scrolled).toEqual([])
+    expect(list.scrollTop).toBe(400)
+  })
+
+  test("a new query brings its first row into view", () => {
+    const { field } = shown()
+    const scrolled = watchScrolls()
+    fireEvent.change(field(), { target: { value: "heron" } })
+    expect(scrolled.length > 0).toBe(true)
   })
 })
 

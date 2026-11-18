@@ -52,6 +52,9 @@ export function JumpPalette({
   const [cursor, setCursor] = useState<string | null>(null)
   const ran = useRef(false)
   const pointerArmed = useRef(false)
+  const pointerAt = useRef<{ readonly x: number; readonly y: number } | null>(null)
+  const reveal = useRef<string | null>(null)
+  const revealedQuery = useRef(query)
   const ordered = useOrderWhileOpen(view.sections, query)
   const flat = ordered.flatMap((section) => section.rows)
   const found = cursor === null ? -1 : flat.findIndex((row) => row.id === cursor)
@@ -73,7 +76,9 @@ export function JumpPalette({
       event.preventDefault()
       if (flat.length === 0) return
       const delta = event.key === "ArrowDown" ? 1 : -1
-      setCursor(flat[(selected + delta + flat.length) % flat.length]?.id ?? null)
+      const next = flat[(selected + delta + flat.length) % flat.length]?.id ?? null
+      reveal.current = next
+      setCursor(next)
       return
     }
     if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -82,7 +87,10 @@ export function JumpPalette({
     if (row !== undefined) run(row)
   }
   useEffect(() => {
-    if (selectedId === undefined) return
+    const queryChanged = revealedQuery.current !== query
+    revealedQuery.current = query
+    if (selectedId === undefined || (!queryChanged && reveal.current !== selectedId)) return
+    reveal.current = null
     document.getElementById(`palette-${selectedId}`)?.scrollIntoView?.({ block: "nearest" })
   }, [selectedId, query])
   const sections = ordered.map((section) => ({
@@ -106,8 +114,10 @@ export function JumpPalette({
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
-      onPointerMove={() => {
-        pointerArmed.current = true
+      onPointerMoveCapture={(event) => {
+        const last = pointerAt.current
+        pointerAt.current = { x: event.clientX, y: event.clientY }
+        pointerArmed.current = last !== null && (last.x !== event.clientX || last.y !== event.clientY)
       }}
     >
       <div className="absolute left-1/2 top-[120px] -translate-x-1/2">
