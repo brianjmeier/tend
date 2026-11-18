@@ -71,9 +71,9 @@ test("an item that is not a decision is skipped and named, and the others still 
   expect(read.skipped).toEqual([
     '"shell" (item 2) is skipped: grants.on is none of command, tool, edit, read, mcp, web, other',
     "item 3 is skipped: it is not an object",
-    '"soon" (item 4) is skipped: until is not a date and time',
+    '"soon" (item 4) is skipped: until needs a date and time, like 2027-01-31T17:00:00Z',
     '"who" (item 5) is skipped: role is neither a role\'s id nor null',
-    "item 6 is skipped: says is not text",
+    "item 6 is skipped: says needs words",
   ])
   expect(rule("make test", read.decisions).kind).toBe("ruled")
   expect(readDecisions([])).toEqual({ decisions: [], skipped: [] })

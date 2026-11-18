@@ -73,6 +73,11 @@ export const decodeRules = (file: Json): Rules | string => {
   }
 }
 
+export const rulesRefusal = (value: Json): string | null => {
+  const rules = decodeRules(value)
+  return typeof rules === "string" ? rules : null
+}
+
 export const narrowing = (file: Json): Rules | null => {
   if (!isFields(file)) return null
   const bash = file.bash ?? {}

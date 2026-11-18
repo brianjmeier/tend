@@ -720,11 +720,11 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
   })
 })
 
-const POST_TOOL = `import { defineTool, done } from "tend"
+const POST_TOOL = `import { defineTool, done, refusesNothing } from "tend"
 
 export default defineTool({
   id: "post",
-  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey", "blue"] } }],
+  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey", "blue"] }, refuses: refusesNothing }],
   secrets: [],
   actions: {
     send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as never, input.body) },
@@ -881,7 +881,7 @@ describe("the composed daemon reads and serves settings", () => {
   })
 
   test("code that declares Tend's own gate.safety refuses the daemon's start in the check's words, naming both", async () => {
-    const code = await postCode(POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    const code = await postCode(POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
     await writeFile(`${code}/roles/poster.ts`, POSTER.replace(/post\./g, "gate."))
     const { runtime, composed } = await composedOn(code, [])
     await runtime.dispose()
@@ -890,7 +890,7 @@ describe("the composed daemon reads and serves settings", () => {
 
   test("a reload whose settings the check refuses keeps the settings it had, and reports the refusal", async () => {
     const daemon = await posted(POST_TOOL)
-    await writeFile(`${daemon.code}/tools/gate.ts`, POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" } }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    await writeFile(`${daemon.code}/tools/gate.ts`, POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
     await writeFile(`${daemon.code}/roles/poster.ts`, POSTER.replace('"post.colour"]', '"post.colour", "gate.colour"]'))
     daemon.clock.advance(BEAT_MS)
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
@@ -3281,14 +3281,14 @@ export default defineTool({
   })
 })
 
-const KEEPER = `import { defineRole } from "tend"
+const KEEPER = `import { defineRole, refusesNothing } from "tend"
 
 export default defineRole({
   id: "keeper",
   tools: ["push.push", "push.squash"],
   listens: [],
   skills: [],
-  settings: [{ id: "keeper.repository", label: "The repository a keeper works in", default: "", control: { kind: "text" } }],
+  settings: [{ id: "keeper.repository", label: "The repository a keeper works in", default: "", control: { kind: "text" }, refuses: refusesNothing }],
   secrets: [],
   template: "garden",
   helpers: [],
@@ -6688,5 +6688,22 @@ describe("what Safety learned from the person is settings on gardens", () => {
     expect([inGarden, besideIt]).toEqual([refusedBy("Not in the devbox garden."), ["done", "done", "done"]])
     expect(atHome).toEqual([refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers.")])
     expect(homeGone).toBe(refusedBy("Nobody lists peers."))
+  }, 90_000)
+
+  test("a decision that is not one, written from Home's socket for a garden on devbox, is refused there in the Safety tool's words and nothing is kept", async () => {
+    const pair = await linkedPairOn(await realRolesCode(), (under) => realBuild(`${under}/builds`, SDK), SHELF_REPO, "reviewing")
+    const home = await homeOf(pair.home)
+    await choose(pair.home, home, "builder.repository", SHELF)
+    await rulesChosen(pair.home, home, PEERS_ALLOWED)
+    await startUnder(pair.home, "builder", home)
+    const garden = await startOn(pair.home, home, "devbox", "reviewing")
+    await listedOn(pair.home, garden)
+    const undated = { ...(refusing("Not in the devbox garden.") as object), until: "soon" }
+    const written = (await rpc(pair.home, "settings.write", pair.home.app, { tendy: garden, id: "safety-rules.decisions", path: [], value: [undated] })).body
+    const listed = (await rpc(pair.far(), "tendies.settings", pair.far().app, { tendy: garden })).body as unknown as readonly ListedSetting[]
+    await pair.stopFar()
+    await pair.home.stop()
+    expect([kindOfBody(written), whyOfBody(written)]).toEqual(["refused invalid", 'safety-rules.decisions cannot take that value: "Not in the devbox garden." (item 1) is not a decision: until needs a date and time, like 2027-01-31T17:00:00Z'])
+    expect(listed.find((one) => String(one.setting.id) === "safety-rules.decisions")).toMatchObject({ chosen: false, items: [] })
   }, 90_000)
 })

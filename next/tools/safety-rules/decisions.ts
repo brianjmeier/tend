@@ -28,14 +28,14 @@ const grantsOf = (value: Json | undefined): Grants | string => {
   if (value.kind === "readOnlyGit") return { kind: "readOnlyGit" }
   if (value.kind !== "allow" && value.kind !== "refuse") return "grants.kind is none of allow, refuse, readOnlyGit"
   if (!ONS.includes(value.on as On)) return `grants.on is none of ${ONS.join(", ")}`
-  if (!isText(value.pattern)) return "grants.pattern is not a pattern"
+  if (!isText(value.pattern)) return "grants.pattern needs a pattern"
   return { kind: value.kind, on: value.on as On, pattern: value.pattern }
 }
 
 const decisionOf = (value: Json): Decision | string => {
   if (!isFields(value)) return "it is not an object"
-  if (!isText(value.says)) return "says is not text"
-  if (!isStamp(value.until)) return "until is not a date and time"
+  if (!isText(value.says)) return "says needs words"
+  if (!isStamp(value.until)) return "until needs a date and time, like 2027-01-31T17:00:00Z"
   if (value.role !== null && !isText(value.role)) return "role is neither a role's id nor null"
   const grants = grantsOf(value.grants)
   if (typeof grants === "string") return grants
@@ -43,6 +43,15 @@ const decisionOf = (value: Json): Decision | string => {
 }
 
 const named = (value: Json, at: number): string => (isFields(value) && isText(value.says) ? `"${value.says}" (item ${at + 1})` : `item ${at + 1}`)
+
+export const decisionsRefusal = (value: Json): string | null => {
+  if (!Array.isArray(value)) return "the decisions must be a list"
+  const refusals = value.flatMap((item: Json, at: number) => {
+    const decision = decisionOf(item)
+    return typeof decision === "string" ? [`${named(item, at)} is not a decision: ${decision}`] : []
+  })
+  return refusals[0] ?? null
+}
 
 export const readDecisions = (items: readonly Json[]): Read => {
   const decisions: Decision[] = []

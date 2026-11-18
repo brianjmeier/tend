@@ -1,9 +1,9 @@
 import { defineTool, doneAll, json, list, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
 
-import { inForce, readDecisions, type Decision, type Read } from "./decisions"
+import { decisionsRefusal, inForce, readDecisions, type Decision, type Read } from "./decisions"
 import { ASK_THROUGH_TEND, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
-import { decodeRules, narrowing, ruleOn, type Answered, type Rules } from "./rules"
+import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
 const RULES = "safety-rules.rules"
 const OWN_RULES = ".pi/permissions.json"
@@ -41,6 +41,8 @@ const ownRules = async (tend: Tend, cwd: string | null): Promise<Rules | null | 
 }
 
 const NO_TIERS = { allow: [], deny: [], check: [], denyAbsolute: [] }
+
+const NEW_DECISION = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
 
 const NO_RULES = { bash: NO_TIERS, tend: { edit: NO_TIERS, read: NO_TIERS, mcp: NO_TIERS, web: NO_TIERS, other: NO_TIERS, tend: NO_TIERS } }
 
@@ -84,8 +86,8 @@ const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Rul
 export default defineTool({
   id: "safety-rules",
   settings: [
-    { id: RULES, label: "The rules Safety judges every call by", default: NO_RULES, control: { kind: "json" } },
-    { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: { kind: "list", titledBy: "says" } },
+    { id: RULES, label: "The rules Safety judges every call by", default: NO_RULES, control: { kind: "json" }, refuses: rulesRefusal },
+    { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: { kind: "list", titledBy: "says", starts: NEW_DECISION }, refuses: decisionsRefusal },
   ],
   secrets: [],
   actions: {
