@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 19:39. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 19:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -79,13 +79,30 @@ built, and most of boot.
   rows, each program with what it offers and when that was
   checked. Seen only on a harness with fake data and in page
   tests, not yet against a real daemon.
-- **Running now: the first release.** You ruled what it is: the
-  rebuild running on your Mac beside the installed Tend, and on
-  the devbox, on Claude Code and Pi, so you can test it and start
-  moving work to it. Being built: one command that starts the
-  daemon and the page from this checkout in the rebuild's own
-  folders, and one that prepares a second machine. No compiled
-  file, window or installer in this first step.
+- **Running now: the first release, in the shape you spelled
+  out.** Installed beside the other Tend; a set-up flow at first
+  launch that picks where Home runs from your ssh hosts; the first
+  connection installs the daemon on that machine by itself. None
+  of the four is built yet. Being built now: the daemon as one
+  file for the Mac and for Linux, which is what gets installed
+  and copied. Then, in order: the first connection copies and
+  starts it; the set-up flow; the window, the launch agent and
+  the install command.
+- **The run-from-a-checkout step was stopped.** It ended in a
+  command that printed steps for you to run on the devbox by
+  hand, which is the shape you ruled out. Its builder had written
+  nothing.
+- **Found on your Mac:** `~/Library/Application Support/dev.tend`
+  already exists and holds a `keys` folder from 5 November (the
+  Rust port's release and Android signing keys). The rebuild's
+  daemon was going to use that folder and would have refused to
+  start there. Its data moves to a folder of its own inside;
+  the keys are not touched.
+- **Not proved anywhere real, and the first real start will meet
+  it:** no real Claude Code or Pi has run under the rebuild, and
+  no real machine has been reached over ssh. Read from their help
+  text only: the installed Claude Code and Pi both accept every
+  flag the rebuild passes.
 - **`codex` and `opencode` come after the release.** They matter
   when you share Tend with others. The Codex builder was stopped
   part-way; what it wrote is kept outside the tree, with its map
@@ -181,8 +198,13 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-None. Everything asked on 18 November is answered and is under
-"What you decided".
+1. **What "where Home runs" means.** Built on: it is the machine
+   Home's Tendy runs on, as you ruled on 16 November (the two
+   daemons are peers). The Mac keeps a small daemon of its own
+   for the window; Home's Tendy and its work live on the machine
+   you pick. Blocks: the first connection and the set-up flow are
+   built on this reading. The one-file daemon running now does
+   not depend on it.
 
 ### Waiting on you to unblock
 
@@ -413,6 +435,31 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **The first release, as I am building it (18 November).**
+  - Order: the daemon as one file, then the first connection
+    copies and starts it, then the set-up flow, then the window,
+    the launch agent and the install command. Nothing is
+    installed on your Mac and no machine is connected to until
+    all four pass against stand-ins, and you are told before the
+    first real one of either.
+  - One file with modes: the daemon, its helper and its isolated
+    child are one program, compiled for the Mac and cross-compiled
+    for Linux on the Mac. The roles and tools ship as files beside
+    it, so hot reload stays.
+  - The daemon's data is `dev.tend/daemon` on both systems, apart
+    from the install's own files and the copied builds. The
+    `keys` folder already under `dev.tend` on your Mac stays as
+    it is.
+  - Your configuration: nothing is read from the installed Tend.
+    The set-up flow fills in Claude Code and Pi from where they
+    are on the chosen machine; they are used as they are already
+    signed in there.
+  - The machine is reached by plain `ssh <host>` from your ssh
+    config, and the Linux file is copied over that same
+    connection, again whenever the two builds differ.
+  - The app's name beside "Tend" in Applications is not chosen
+    yet.
 
 - **The app's pages for programs (18 November).**
   - The picker is a centred overlay in all three places, as the
@@ -1971,6 +2018,16 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 18 November: the first release, step by step
+
+1. **This Tend is installed beside the other.**
+2. **Your configuration, if any, is set beside the other's.**
+3. **Launching the app opens a set-up flow for Home.** It
+   includes choosing where Home runs: an ssh connection, with the
+   devbox in a dropdown because it is in your ssh config.
+4. **That first connection installs the daemon on the devbox by
+   itself.** "No manual installation step."
+
 ### 18 November: the first release
 
 1. **Release means running on your Mac, beside the installed
@@ -2588,13 +2645,23 @@ Its own program, `dev.tend`, beside the installed Tend:
       off by a restart waits for you, a band over the board says
       that automations are off, and a Tendy that adds a listener
       is told it is only kept
-- [ ] Run beside the installed app from this checkout with one
-      command, the app as a page in your browser
 - [ ] The daemon as one file, with the helper and the isolated
-      child inside it
-- [ ] A window of its own (the native shell, no port open)
-- [ ] An install step for the Mac and for the devbox, prepared to
-      one command and never run without your word
+      child inside it, for the Mac and for Linux, and its data in
+      a folder apart from the `keys` already under `dev.tend`
+      (a builder is running)
+- [ ] Home's machine is a choice, not a fixed value
+- [ ] The first connection to a machine copies the daemon there
+      and starts it, with no step by hand, and again when the
+      builds differ
+- [ ] A set-up flow at first launch: where Home runs, picked from
+      the ssh hosts the Mac knows, and the programs found on that
+      machine
+- [ ] A window of its own (the native shell, no port open) and a
+      launch agent that keeps its daemon
+- [ ] One install command for the Mac, never run without your
+      word
+- [ ] The first real start on your Mac with real Claude Code and
+      Pi, then the devbox
 
 What main gained that the rebuild lacks:
 
