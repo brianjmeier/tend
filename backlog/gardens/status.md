@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 07:01. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 09:18. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,12 +17,24 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,442 pass outside the app,
-  three full runs in a row; 673 in the app, the view and the
-  client, three runs; the four checks clean.
-- **Running now:** nothing is being built. What is left in the
-  order you gave is the devbox run, with you present and the
-  automations off. I do not start it without you.
+- **Tests:** run on what is committed, after the rebase: 3,442
+  pass outside the app and 673 in the app, the view and the
+  client, one run each, the same counts as before it; the old
+  tree's whole suite, 22,390 pass and none fail; the type, layer
+  and station-rule checks clean.
+- **All three branches stand on today's main** (alpha.267), rebased
+  on 18 November as you asked. Nothing under `next/` changed in the
+  rebase. What main gained that the rebuild does not hold yet is
+  listed under Step 5.
+- **Running now:** the first slice of what you asked on 18
+  November: the rebuild as its own program, `dev.tend`, which
+  never touches the installed one. Everything you asked that day
+  is one list, Step 5 at the end of the plan, in your order.
+- **Two proposals wait for you to read**, in `proposals.md` beside
+  this file: the Lead as your front end with the rules every
+  prompt is held to, and carrying what a Tendy knows into new work
+  (forks). I build on what each says I would unless you say
+  otherwise.
 - **A push and a pull request's writes are proved on the real
   GitHub**, on the tend repository as you said. A program ran the
   `push` tool and the `pr` tool's own code over the daemon's own
@@ -77,9 +89,23 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-None. The last one, how every program is tested under the one shared
-interface, you answered on 17 November: skip it. It is under "What
-you decided".
+None blocks the work. Seven questions are yours when you read
+`proposals.md`, each with the lean I build on meanwhile:
+
+1. Should a Lead ever speak first? Lean: no.
+2. One Lead on Home, or one per project garden too? Lean: Home
+   only, until a garden asks for one.
+3. Are the skills and briefs of your own setup, outside this
+   repository, part of the prompt pass? Lean: no.
+4. "Forking a Tendy mid-conversation is a later idea" is the
+   decided model's line; your words of 18 November reverse it.
+   Lean: recorded as ruled.
+5. A "Fork" press on a Tendy's row for you? Lean: yes.
+6. A fork of a very long conversation: refused, warned about, or
+   only shown with its size? Lean: shown with its size.
+7. One reading of yours I build on: "rebase it" for pull request
+   557 means carry its idea into the rebuild. Its own branch is
+   left as it is, since another session's worktree holds it.
 
 ### Waiting on you to unblock
 
@@ -87,6 +113,19 @@ Nothing.
 
 ### Decided by you, not built yet
 
+- **The rebuild is its own program, `dev.tend`, run beside the
+  installed Tend with automations off** (18 November). Two
+  daemons, two apps, nothing shared, no data carried over. Step 5,
+  first group; the first slice is being built.
+- **Main's newer features in the rebuild** (18 November). The
+  rebase is done; what main gained that the rebuild lacks is Step
+  5, second group.
+- **Every prompt, skill and tool description short enough to read,
+  and the Lead as a front end, never an orchestrator** (18
+  November). Step 5, third group; proposal in `proposals.md`.
+- **Work begins from the Tendy that already knows, by fork or by a
+  change of role** (18 November, lower priority). Step 5, fourth
+  group; proposal in `proposals.md`.
 - **Giving a secret to the second machine from the app** (16
   November, machines). A Tendy there uses the secrets given on that
   machine, and the app can only give one to the machine it is
@@ -204,7 +243,28 @@ weigh when it comes up.
 Every open box of "The plan in detail", grouped by what it waits on.
 The plan at the bottom has the full wording and everything built.
 
-Being built now, in this order (one interface between machines):
+Being built now, in the order you gave on 18 November (Step 5 of
+the plan has every box):
+
+1. The rebuild as its own program, `dev.tend`: its folder and
+   names (being built), automations off as a setting, run beside
+   the installed app from this checkout with the app as a browser
+   page, then the daemon as one file, a window of its own, and an
+   install step that is never run without your word.
+2. What main gained that the rebuild lacks: five small ones, board
+   comments that keep their history, Safety counting your comments
+   and answers as your words, mail that lands alone or combined, a
+   tool raising a secret or sign-in ask.
+3. The prompts and the Lead: the defects first, then the facts a
+   Lead needs kept as data, the Lead in place of the Gardener,
+   every skill on one screen, and a page that shows the words a
+   role's Tendy is handed.
+4. Carrying what a Tendy knows: a start that is a fork, what a
+   fork inherits, the same first request across launches, forks by
+   default.
+
+Before that, in this order (one interface between machines), all
+built:
 
 1. Mail as a call like the rest, in four parts: the runtime's door
    (built), each machine names its root to the other (built), mail
@@ -276,6 +336,44 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **What you asked on 18 November.**
+  - The rebase added one commit to each of the two lower branches.
+    #554 had two type errors and five failing tests before the
+    rebase as well; one commit on it fixes them. On #555 main's
+    newer tests met the Tendy store; one commit fixes those. Both
+    are test and type fixes, with one line of code in a station's
+    ask.
+  - In the state file's list of versions, main's new step (mail one
+    by one) stands before the gardens' steps. A state file written
+    by an earlier build of these branches would be read wrongly.
+    No such build was ever installed, so no such file exists
+    outside tests.
+  - The rebased #555 was tested whole before I replayed it over the
+    fix on #554 and not again by itself after; the top branch,
+    which holds all of it, was.
+  - `dev.tend`: the daemon is still told one folder and nothing
+    else. Your install is that folder being `dev.tend`'s. The
+    guard names the installed Tend's four folders and refuses
+    them.
+  - Automations off is one setting read down the gardens, off
+    unless you turn it on. Off means no listener runs (a Tendy's
+    own included) and a Tendy cut off by a restart waits for you.
+    The tests turn it on in one place.
+  - Beside the installed app, the rebuild's app is a page in your
+    browser first. A window of its own comes after, through the
+    native shell with no port open.
+  - Nothing is installed on your Mac or the devbox by me. The
+    install step is prepared down to one command and waits for
+    your word.
+  - The Lead is a role like any other, Home's own Tendy unless you
+    choose another, and it replaces today's Gardener. What waits
+    on you is a list on Home's board filled by code, with no model
+    behind it.
+  - A fork is one more input on the call that starts a Tendy, not
+    a new kind of thing. A Builder's own Reviewer and Safety's
+    reviewer never fork.
+  - Pull request 557's own branch is left alone; its idea is
+    carried over, not its code.
 - **The proof on the tend repository (18 November).**
   - It ran twice, so it left two closed scratch pull requests,
     #558 and #559. The first run did everything it was to prove
@@ -665,6 +763,26 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- All three branches rebased onto main at alpha.267 (18 November).
+  - 772 commits replayed. Where main and the gardens branches both
+    changed a file, each was merged by hand: the state file's list
+    of versions, the catalogue's counts, mail delivery, board
+    comments, the session and board lists.
+  - Nothing under `next/` or `backlog/gardens/` differs from before
+    the rebase.
+  - Checked on the rebased branches: #554 18,323 pass and none
+    fail, types clean; #555 18,474 pass and none fail, types
+    clean; the top 22,390 pass and none fail, the rebuild's suites
+    3,442 and 673, the checks clean.
+  - Pushed under a lease against the heads that were there. The
+    heads before the rebase are kept as local branches named
+    `backup/...-before-rebase` until you have looked.
+- Read and mapped for what you asked on 18 November, five maps, no
+  code: what makes the installed Tend one program on a machine and
+  what the rebuild has instead; what it takes to run the rebuild as
+  an app; each thing main gained and whether the rebuild holds it;
+  every word a Tendy is handed today; and what a fork would meet.
+  Their conclusions are Step 5 and `proposals.md`.
 - A push and a pull request's writes, proved on the real GitHub
   with a program run by hand (`next/tests/by-hand/push-pr.ts`).
   No test suite runs it and the suites still never reach GitHub.
@@ -1430,6 +1548,33 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 18 November: its own program, main's features, the prompts, and forks
+
+1. **The rebuild takes the name the Rust program had, `dev.tend`.**
+   Your words: "two separate daemons, two separate apps, two
+   separate everything", so you can "run both apps simultaneously
+   with automations off" and "test it while having the other one
+   as a fallback. No manual migration is required for now."
+2. **Rebase, and bring main's latest features into the gardens
+   version.**
+3. **The Lead is a front end for your agents, not an
+   orchestrator.** It handles your attention: "they are not
+   supposed to overtake my decisions or me doing stuff, they are
+   just supposed to handle what am I doing at each moment in time
+   so that I don't lose track of anything and I'm always doing
+   something". That is the first step of reviewing every prompt,
+   skill and the tools' own words: "all simple, minimal, as few as
+   possible, and I want to be able to read them, so they should be
+   kept short unless I tell you otherwise, and those should be
+   really extreme cases".
+4. **Forking is a pattern to embrace, natively and by default**
+   (lower priority, as a foundation). A Builder turns into the
+   Fixer to reuse what it knows; a project's lead is forked into
+   the Builder of a task "instead of telling the leader to spawn a
+   new agent and passing it all the context". You asked for the
+   concept and its criteria, not the one example of pull request
+   557.
+
 ### 17 November: the last four
 
 1. **Each machine believes the other when it says who asks.** You
@@ -1931,3 +2076,71 @@ part built, `[ ]` is not started.
 - [ ] The acceptance run on the Mac and the devbox
 - [ ] Delete the old tree and the Rust port (`dioxus/`), and move `next/`
       to the root
+
+### Step 5: asked on 18 November
+
+In your order. The first group ends in the devbox run, which is the
+acceptance run's last box above.
+
+Its own program, `dev.tend`, beside the installed Tend:
+
+- [ ] Its folder and names: the guard refuses the installed Tend's
+      folders by name and accepts `dev.tend`'s, one name for the
+      socket, and a daemon on another machine is handed none of the
+      installed Tend's names
+- [ ] Automations off as a setting: no listener runs, a Tendy cut
+      off by a restart waits for you, and the app says that
+      automations are off
+- [ ] Run beside the installed app from this checkout with one
+      command, the app as a page in your browser
+- [ ] The daemon as one file, with the helper and the isolated
+      child inside it
+- [ ] A window of its own (the native shell, no port open)
+- [ ] An install step for the Mac and for the devbox, prepared to
+      one command and never run without your word
+
+What main gained that the rebuild lacks:
+
+- [x] All three branches rebased onto main at alpha.267
+- [ ] The small ones: the palette scrolls to the chosen line; a
+      starter clears a merge rule its child set; git commands that
+      only read pass without the reviewer; a test pins the memory
+      gauge; "never wait in the foreground" in the skill it belongs
+      to
+- [ ] Board comments never refuse you, keep resolved threads as
+      history, and "Clear resolved"
+- [ ] Safety counts your board comments and your answers to asks
+      as your words
+- [ ] Mail lands alone or combined with what waits (changes the
+      SDK, so it is reviewed first)
+- [ ] A tool raises a secret or a sign-in ask
+
+The prompts and the Lead (`proposals.md`, parts 1 and 2):
+
+- [ ] The defects: a brief sent twice, three tools named that do
+      not exist, a skill kept as two copies, two outcomes nothing
+      reads, Safety's rules repeated in every check
+- [ ] What a Lead needs kept as data: what an ask is about, since
+      when a Tendy has worked or idled, whether you have seen a
+      result, a role in trouble
+- [ ] What waits on you as a list on Home's board, filled by code
+- [ ] The Lead in place of the Gardener
+- [ ] Every skill on one screen, and each tool's description the
+      one place the tool is explained
+- [ ] A page that shows the words a role's Tendy is handed
+
+Carrying what a Tendy knows (`proposals.md`, part 3):
+
+- [ ] A start that is a fork: one more input on the call that
+      starts a Tendy, proved with the stand-in program
+- [ ] What a fork inherits: its starter's model and account, a
+      worktree of its own on its starter's branch, first words
+      that give it its new job, and your words to its starter
+      counted by Safety
+- [ ] The same first request at every launch, so a fork, a resume
+      and a change of role are read from cache
+- [ ] Forks by default when a Tendy starts another, with
+      independence declared in a role's code
+- [ ] A "Fork" press on a Tendy's row
+- [ ] With a real program: a fork answers from its starter's
+      conversation in another folder, and how much is cached
