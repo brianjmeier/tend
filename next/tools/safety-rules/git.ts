@@ -137,6 +137,8 @@ const positionalsOf = (rest: readonly string[]): readonly string[] => {
   return [...options.filter((word) => !word.startsWith("-")), ...(end < 0 ? [] : rest.slice(end + 1))]
 }
 
+const runsNoProgram = (rest: readonly string[]): boolean => !rest.some((word) => /^-[A-Za-z]*[uO]/.test(word))
+
 const READS: Readonly<Record<string, (rest: readonly string[]) => boolean>> = {
   log: () => true,
   show: () => true,
@@ -146,7 +148,7 @@ const READS: Readonly<Record<string, (rest: readonly string[]) => boolean>> = {
   "ls-files": () => true,
   "cat-file": () => true,
   blame: () => true,
-  "merge-base": () => true,
+  "merge-base": runsNoProgram,
   describe: () => true,
   shortlog: () => true,
   branch: (rest) => rest.every((word) => BRANCH_LISTING.has(word) || (!word.startsWith("-") && listed(rest))),
@@ -154,6 +156,16 @@ const READS: Readonly<Record<string, (rest: readonly string[]) => boolean>> = {
   remote: (rest) => rest.length === 0 || (rest.length === 1 && rest[0] === "-v"),
   worktree: (rest) => rest[0] === "list" && rest.slice(1).every((word) => word === "--porcelain" || word === "-v"),
   reflog: (rest) => rest[0] === "show",
+  "rev-list": runsNoProgram,
+  "for-each-ref": runsNoProgram,
+  "show-ref": runsNoProgram,
+  "ls-tree": runsNoProgram,
+  "name-rev": runsNoProgram,
+  cherry: runsNoProgram,
+  "range-diff": runsNoProgram,
+  "count-objects": runsNoProgram,
+  "verify-commit": runsNoProgram,
+  "verify-tag": runsNoProgram,
 }
 
 const EXPANDS = /[{}*?[\]]|^~/

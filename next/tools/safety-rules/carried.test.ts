@@ -60,6 +60,57 @@ test("R-623: read-only git under a decision is never a write, a chain, or a word
   }
 })
 
+test("R-703: a word inside a ref never makes read-only git suspect", () => {
+  for (const line of ["git log refs/heads/x-push", "git log --oneline the-6423-push", "git merge-base --is-ancestor a refs/heads/x-push", "git rev-list --count a..refs/heads/x-push", "git show refs/heads/x-push:README.md"]) {
+    expect(rule(line, NO_RULES, [READ_ONLY_GIT]).kind).toBe("ruled")
+  }
+})
+
+test("R-703: each inspection subcommand passes plain, and is refused the moment an option or a config value makes git run a program or write", () => {
+  const plain: Readonly<Record<string, string>> = {
+    "rev-list": "git rev-list --count a..b",
+    "for-each-ref": "git for-each-ref '--format=%(refname)' refs/heads",
+    "show-ref": "git show-ref --heads",
+    "ls-tree": "git ls-tree -r HEAD",
+    "name-rev": "git name-rev HEAD",
+    cherry: "git cherry -v main",
+    "range-diff": "git range-diff main...topic",
+    "count-objects": "git count-objects -v",
+    "verify-commit": "git verify-commit HEAD",
+    "verify-tag": "git verify-tag v1",
+    "merge-base": "git merge-base a b",
+  }
+  const escapes = (subcommand: string): readonly string[] => [
+    `git -c core.pager=./evil ${subcommand} a`,
+    `git -c gpg.program=./evil ${subcommand} a`,
+    `git ${subcommand} --upload-pack=./evil a`,
+    `git ${subcommand} --upload-p=./evil a`,
+    `git ${subcommand} "--upload-pack=./evil" a`,
+    `git ${subcommand} '--upload-pack=./evil' a`,
+    `git ${subcommand} --receive-pack=./evil a`,
+    `git ${subcommand} --exec=./evil a`,
+    `git ${subcommand} --output=/tmp/x a`,
+    `git ${subcommand} --outp=/tmp/x a`,
+    `git ${subcommand} -O./evil a`,
+    `git ${subcommand} -u ./evil a`,
+    `git ${subcommand} -qu ./evil a`,
+    `git ${subcommand} "-u" ./evil a`,
+    `git ${subcommand} \\-u ./evil a`,
+  ]
+  for (const [subcommand, line] of Object.entries(plain)) {
+    expect([subcommand, rule(line, NO_RULES, [READ_ONLY_GIT]).kind]).toEqual([subcommand, "ruled"])
+    for (const escaped of escapes(subcommand)) {
+      expect([escaped, rule(escaped, NO_RULES, [READ_ONLY_GIT]).kind]).toEqual([escaped, "review"])
+    }
+  }
+})
+
+test("R-703: a pack program stays refused however it is spelled", () => {
+  for (const line of ["git ls-remote -qu ./evil origin", 'git fetch "--upload-pack=./evil" origin', "git ls-remote \\-u ./evil origin"]) {
+    expect(rule(line, NO_RULES, [READ_ONLY_GIT]).kind).toBe("review")
+  }
+})
+
 test("R-625: git never runs a program from a planted config, so no pattern or decision calls it read-only", () => {
   const anyGit = commands(["git *"], [], [], [])
   for (const line of [
