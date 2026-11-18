@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 10:22. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 10:33. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -395,6 +395,25 @@ After that:
     belongs to. As you ruled, hand-off is built first, so the move
     carries Tend's own history across from the day it is allowed;
     there is no stage where it is refused.
+  - Hand-off, from its map. It is not a new mechanism: when a
+    launch cannot continue the program's own conversation, it
+    starts fresh and Tend's own history goes ahead of the next
+    turn, once, through the slot that already carries a notice.
+    Code writes it from Tend's rows; the Tendy that is leaving is
+    not asked to write a summary. It carries less than the old
+    version's did, because the rebuild keeps a tool call's name
+    and outcome but not what it was handed or answered.
+  - What is carried is bounded by one fixed size, newest first.
+    What does not fit is left as a file the Tendy is told it can
+    read, not a new tool.
+  - A program's models: one more thing each adapter answers (its
+    models, each with its effort levels and which is usual). The
+    daemon keeps the answer for each entry on each machine, asks
+    again at start, every hour and when the entry changes, and
+    sends it across the link. Nobody adds a model by hand.
+  - Asking Pi for its models can be proved only on the stand-in:
+    its six recordings hold no such exchange, and I record none
+    with a real program without your word.
   - "Programs are totally configurable, like T3 Code" I read as:
     you list the programs you use, each one an adapter Tend has
     plus where it is found and how it is set up; a Tendy's model
