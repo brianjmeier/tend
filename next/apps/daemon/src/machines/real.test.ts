@@ -12,7 +12,7 @@ import { BuildId } from "../../../../packages/protocol/src/index"
 import type { Entry } from "../diagnostics/index"
 import { linking, type Linking } from "./linking"
 
-const HELPER = resolve(import.meta.dir, "../../../helper/src/main.ts")
+const ENTRY = resolve(import.meta.dir, "../tend-daemon.ts")
 const FAR = resolve(import.meta.dir, "far.ts")
 const LINK = resolve(import.meta.dir, "../link/index.ts")
 const START = resolve(import.meta.dir, "../../../helper/src/start.ts")
@@ -59,7 +59,7 @@ const connected = (watched: Link): Promise<boolean> =>
     watched.watch((state) => { if (state.kind === "connected") done(true) }, life.signal)
   }), () => false)
 
-const reach = (socket: string) => (alias: string) => sshPipe(world, { ssh: join(folder, "ssh"), host: () => alias, remote: [process.execPath, HELPER, "lane", "--socket", socket] })
+const reach = (socket: string) => (alias: string) => sshPipe(world, { ssh: join(folder, "ssh"), host: () => alias, remote: [process.execPath, ENTRY, "helper", "lane", "--socket", socket] })
 
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "tend-machines-"))
@@ -71,7 +71,7 @@ beforeAll(async () => {
     credential,
     serves: servingNothing("devbox" as MachineId),
     reach: reach(socket),
-    far: { helper: [process.execPath, HELPER], daemon: [process.execPath, join(folder, "daemon.ts"), socket], log: join(folder, "daemon.log") },
+    far: { helper: [process.execPath, ENTRY, "helper"], daemon: [process.execPath, join(folder, "daemon.ts"), socket], log: join(folder, "daemon.log") },
     world,
     report: (what, error) => { throw new Error(`${what}: ${String(error)}`) },
     life: life.signal,

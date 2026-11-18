@@ -9,7 +9,7 @@ import { installUnder } from "../../../packages/world/src/install"
 
 const SOCKET = installUnder("/under").socket
 const TOKEN = "fedcba9876543210fedcba9876543210"
-const MAIN = resolve(import.meta.dir, "main.ts")
+const MAIN = resolve(import.meta.dir, "../../daemon/src/tend-daemon.ts")
 const DOOR = ADAPTERS["claude-code"].door
 
 type Heard = { readonly path: string; readonly authorization: string | null; readonly body: unknown }
@@ -195,7 +195,7 @@ describe("the helper's hook job speaks for Tend's Pi add-on", () => {
 
 describe("the hook job as a process", () => {
   const run = async (args: readonly string[], env: Readonly<Record<string, string>>, stdin: string) => {
-    const child = Bun.spawn([process.execPath, MAIN, ...args], { stdin: new TextEncoder().encode(stdin), stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "", ...env } })
+    const child = Bun.spawn([process.execPath, MAIN, "helper", ...args], { stdin: new TextEncoder().encode(stdin), stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "", ...env } })
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     return { code, stdout, stderr }
   }

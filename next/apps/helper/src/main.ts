@@ -9,7 +9,7 @@ import { relay } from "./relay"
 import { startApart } from "./start"
 
 const TOKEN = "TEND_TENDY_TOKEN"
-const USAGE = `usage: main.ts mcp --socket <path> | main.ts hook --socket <path> --kind <kind> | main.ts lane --socket <path> <${LANES.join("|")}> | main.ts start --log <path> -- <daemon command…>`
+const USAGE = `usage: tend-daemon helper mcp --socket <path> | tend-daemon helper hook --socket <path> --kind <kind> | tend-daemon helper lane --socket <path> <${LANES.join("|")}> | tend-daemon helper start --log <path> -- <daemon command…>`
 
 const refuse = (why: string): never => {
   process.stderr.write(`tend helper: ${why}\n`)
@@ -22,37 +22,39 @@ const written = (stream: NodeJS.WriteStream, text: string | Uint8Array): Promise
     else stream.write(text, (error) => (error ? reject(error) : resolve()))
   })
 
-const [job, ...rest] = process.argv.slice(2)
-const world = realWorld()
+export const runHelper = async (args: readonly string[]): Promise<void> => {
+  const [job, ...rest] = args
+  const world = realWorld()
 
-if (job === "mcp") {
-  const [flag, socket] = rest
-  if (flag !== "--socket" || socket === undefined || rest.length !== 2) refuse(USAGE)
-  const token = world.env.var(TOKEN) ?? refuse(`${TOKEN} is not set`)
-  await relay({ http: world.http, socket: socket ?? "", token, lines: lines(Bun.stdin.stream()), write: (line) => written(process.stdout, `${line}\n`) })
-} else if (job === "hook") {
-  const [socketFlag, socket, kindFlag, kind] = rest
-  if (socketFlag !== "--socket" || socket === undefined || kindFlag !== "--kind" || kind === undefined || rest.length !== 4) refuse(USAGE)
-  const door = doorOf(ADAPTERS, kind ?? "") ?? refuse(`the hook speaks for ${KINDS.join(", ")}, not ${kind}`)
-  const said = await hook({ http: world.http, clock: world.clock, socket: socket ?? "", token: world.env.var(TOKEN), door, stdin: await Bun.stdin.text() })
-  await written(process.stdout, said.stdout)
-  await written(process.stderr, said.stderr)
-  process.exit(said.code)
-} else if (job === "lane") {
-  const [flag, socket, named] = rest
-  if (flag !== "--socket" || socket === undefined || rest.length !== 3) refuse(USAGE)
-  const lane = LANES.find((known) => known === named) ?? refuse(USAGE)
-  const dialed = await world.sockets.dial(socket ?? "")
-  if (dialed.kind === "dialed") await handOver(dialed.wire, lane, Bun.stdin.stream(), (bytes) => written(process.stdout, bytes))
-  else refuse(`the daemon does not answer on ${socket}: ${dialed.why}`)
-  process.exit(0)
-} else if (job === "start") {
-  const [flag, log, apart, ...daemon] = rest
-  if (flag !== "--log" || log === undefined || apart !== "--" || daemon.length === 0) refuse(USAGE)
-  const said = await startApart(world, log ?? "", daemon, Bun.stdin.stream())
-  await written(process.stdout, said.stdout)
-  await written(process.stderr, said.stderr)
-  process.exit(said.code)
-} else {
-  refuse(USAGE)
+  if (job === "mcp") {
+    const [flag, socket] = rest
+    if (flag !== "--socket" || socket === undefined || rest.length !== 2) refuse(USAGE)
+    const token = world.env.var(TOKEN) ?? refuse(`${TOKEN} is not set`)
+    await relay({ http: world.http, socket: socket ?? "", token, lines: lines(Bun.stdin.stream()), write: (line) => written(process.stdout, `${line}\n`) })
+  } else if (job === "hook") {
+    const [socketFlag, socket, kindFlag, kind] = rest
+    if (socketFlag !== "--socket" || socket === undefined || kindFlag !== "--kind" || kind === undefined || rest.length !== 4) refuse(USAGE)
+    const door = doorOf(ADAPTERS, kind ?? "") ?? refuse(`the hook speaks for ${KINDS.join(", ")}, not ${kind}`)
+    const said = await hook({ http: world.http, clock: world.clock, socket: socket ?? "", token: world.env.var(TOKEN), door, stdin: await Bun.stdin.text() })
+    await written(process.stdout, said.stdout)
+    await written(process.stderr, said.stderr)
+    process.exit(said.code)
+  } else if (job === "lane") {
+    const [flag, socket, named] = rest
+    if (flag !== "--socket" || socket === undefined || rest.length !== 3) refuse(USAGE)
+    const lane = LANES.find((known) => known === named) ?? refuse(USAGE)
+    const dialed = await world.sockets.dial(socket ?? "")
+    if (dialed.kind === "dialed") await handOver(dialed.wire, lane, Bun.stdin.stream(), (bytes) => written(process.stdout, bytes))
+    else refuse(`the daemon does not answer on ${socket}: ${dialed.why}`)
+    process.exit(0)
+  } else if (job === "start") {
+    const [flag, log, apart, ...daemon] = rest
+    if (flag !== "--log" || log === undefined || apart !== "--" || daemon.length === 0) refuse(USAGE)
+    const said = await startApart(world, log ?? "", daemon, Bun.stdin.stream())
+    await written(process.stdout, said.stdout)
+    await written(process.stderr, said.stderr)
+    process.exit(said.code)
+  } else {
+    refuse(USAGE)
+  }
 }

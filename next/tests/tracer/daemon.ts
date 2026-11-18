@@ -1,6 +1,6 @@
 import { resolve } from "node:path"
 
-export const MAIN = resolve(import.meta.dir, "../../apps/daemon/src/main.ts")
+export const MAIN = resolve(import.meta.dir, "../../apps/daemon/src/tend-daemon.ts")
 export const CODE = resolve(import.meta.dir, "../acceptance/code")
 export const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 export const ORIGIN = "http://tend.local"

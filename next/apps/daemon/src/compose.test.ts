@@ -8,6 +8,7 @@ import { join, resolve } from "node:path"
 import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type Stopping, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../../packages/protocol/src/index"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
+import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
 import type { Told } from "../../../packages/tend/src/ports"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
@@ -20,7 +21,7 @@ import type { Data } from "../../../packages/view/src/index"
 import { dataContract } from "../../../packages/view/src/contract"
 import { FAKE_START, manualClock, type ManualClock } from "../../../packages/world/src/fake"
 import { parseBranch, type Branch, type Command, type MachineId, type Output, type World } from "../../../packages/world/src/index"
-import { installedTendFolders, installForHome, installUnder } from "../../../packages/world/src/install"
+import { installedTendFolders, installForHome, installUnder, type Install, type System } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
 import type { Safety } from "./gate/index"
@@ -41,10 +42,10 @@ import { worktrees } from "./worktrees/index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
 const NEXT_ROOT = resolve(import.meta.dir, "../../..")
-const SDK = { tend: resolve(import.meta.dir, "../../../packages/tend/src/index.ts") }
+const SDK = { tend: tendSdk }
 const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
-const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "main.ts"), ISOLATE_FLAG] }
+const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "tend-daemon.ts"), ISOLATE_FLAG] }
 const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" }, tendy_leaveResult: { outcome: "approved", words: "The shelf holds; the jam lid is tight." } }
 const folders: string[] = []
 const HOLDER = { pid: 1, words: "the compose test" }
@@ -488,6 +489,18 @@ describe("the composed daemon, while its code changes", () => {
 })
 
 describe("where the daemon may run", () => {
+  const placedFor = (home: string, system: System): Install => {
+    const placed = installForHome(home, system)
+    if (placed.kind === "refused") throw new Error(placed.why)
+    return placed.install
+  }
+
+  const shortHome = async (): Promise<string> => {
+    const folder = await mkdtemp("/tmp/tend-home-")
+    folders.push(folder)
+    return folder
+  }
+
   const installedTend = async (home: string): Promise<readonly string[]> => {
     const folders = installedTendFolders(home)
     await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })))
@@ -505,16 +518,16 @@ describe("where the daemon may run", () => {
   })
 
   test("accepts dev.tend's own folder, and a folder inside it, on both systems", async () => {
-    const home = await scratch()
+    const home = await shortHome()
     await installedTend(home)
-    const own = [installForHome(home, "macos").dataDir, installForHome(home, "other").dataDir]
+    const own = [placedFor(home, "macos").dataDir, placedFor(home, "other").dataDir]
     await Promise.all(own.map((folder) => mkdir(folder, { recursive: true })))
     const said = await Promise.all(own.flatMap((folder) => [folder, `${folder}/next`]).map((under) => refusedUnder(realWorld(), under, home)))
     expect(said).toEqual([null, null, null, null])
   })
 
   test("a daemon told a folder of the installed Tend is refused and writes nothing; one told dev.tend's folder starts and listens on daemon.sock", async () => {
-    const home = await scratch()
+    const home = await shortHome()
     const folders = await installedTend(home)
     const composedFor = async (under: string): Promise<Composed> => {
       const runtime = createDaemonRuntime()
@@ -525,7 +538,7 @@ describe("where the daemon may run", () => {
     }
     const refusedOnes = await Promise.all([...folders.map((folder) => `${folder}/daemon`), "relative/folder"].map(composedFor))
     const written = await Promise.all(folders.map((folder) => readdir(folder)))
-    const own = installForHome(home, process.platform === "darwin" ? "macos" : "other").dataDir
+    const own = placedFor(home, process.platform === "darwin" ? "macos" : "other").dataDir
     const started = await composedFor(own)
     expect([refusedOnes.map((one) => one.kind), written, started]).toEqual([["refused", "refused", "refused", "refused", "refused"], [[], [], [], []], { kind: "running", socket: `${own}/daemon.sock`, credential: `${own}/credentials/app` }])
   })

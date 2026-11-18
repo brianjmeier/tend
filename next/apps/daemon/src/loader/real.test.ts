@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 
 import * as sdk from "../../../../packages/tend/src/index"
 import { realBuild } from "./real"
 
-const SDK = { tend: resolve(import.meta.dir, "../../../../packages/tend/src/index.ts") }
+const SDK = { tend: sdk }
 const never = new AbortController().signal
 const folders: string[] = []
 
@@ -70,6 +70,28 @@ describe("the real build", () => {
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
     expect(shelf.marker).toBe(sdk.defineTool)
+  })
+
+  test("tend is what the running program holds, not a file: a tool built in a folder with no path to packages/tend gets the values it is handed, and its output names no file of the SDK", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/tools/shelf.ts")
+    await writeFile(entry, `${TOOL}export { defineTool as marker } from "tend"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const held = { ...sdk, defineTool: (tool: unknown) => ({ ...(tool as object), heldBy: "the running program" }) }
+    const shelf = await built(realBuild(join(root, "builds"), { tend: held }), entry)
+    const outputs = (await readdir(join(root, "builds"), { recursive: true, withFileTypes: true })).filter((one) => one.isFile())
+    const texts = await Promise.all(outputs.map((one) => readFile(join(one.parentPath, one.name), "utf8")))
+    expect([shelf.marker === held.defineTool, (shelf.default as unknown as { readonly heldBy: string }).heldBy]).toEqual([true, "the running program"])
+    expect(texts.filter((text) => text.includes("packages/tend") || text.includes(import.meta.dir.split("/next/")[0]!))).toEqual([])
+  })
+
+  test("a specifier under tend that the program does not hold is refused at the build, naming it", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/tools/shelf.ts")
+    await writeFile(entry, `${TOOL}export { garden } from "tend/testing"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const answer = await realBuild(join(root, "builds"), SDK)(join(root, "code"), [entry], never)
+    expect(answer.kind === "refused" ? answer.why.includes("tend/testing") : answer.kind).toBe(true)
   })
 
   test("a tool in a folder of its own is built from its index.ts with the files beside it, and answered under that path", async () => {

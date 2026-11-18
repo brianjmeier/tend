@@ -14,7 +14,7 @@ import type { Command, GroupId, Processes } from "../../../../packages/world/src
 import { realWorld } from "../../../../packages/world/src/real"
 import { CALLS_PER_RUN, ISOLATE_FLAG, isolate, limitedCommand, MESSAGE_CHARACTERS, type IsolateCommand } from "./index"
 
-const CHILD: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "../main.ts"), ISOLATE_FLAG] }
+const CHILD: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "../tend-daemon.ts"), ISOLATE_FLAG] }
 
 const LIMIT_MS = 60_000
 

@@ -14,7 +14,7 @@ const command = refined(list(word), (value) => (value.length === 0 ? "must name 
 
 const farFileCodec = struct<FarFile>({ helper: command, daemon: command, log: word, socket: word })
 
-const SHAPE = `the ${FAR_FLAG} file is JSON naming how a linked machine runs Tend, as { "helper": ["<bun>", "<helper main.ts>"], "daemon": ["<bun>", "<daemon main.ts>", "--under", "<folder>", "--build", "<name>", ...], "log": "<file>", "socket": "<folder>/link.sock" }`
+const SHAPE = `the ${FAR_FLAG} file is JSON naming how a linked machine runs Tend, as { "helper": ["<folder>/tend-daemon", "helper"], "daemon": ["<folder>/tend-daemon", "--under", "<folder>", ...], "log": "<file>", "socket": "<folder>/link.sock" }`
 
 export type ReadFar = { readonly kind: "read"; readonly far: FarFile } | { readonly kind: "refused"; readonly why: string }
 

@@ -3,7 +3,22 @@ import { join, relative } from "node:path"
 
 import type { Build } from "./index"
 
-export type Sdk = Readonly<Record<string, string>>
+export type Sdk = Readonly<Record<string, Readonly<Record<string, unknown>>>>
+
+const HELD = "tend.sdk"
+
+const NAMESPACE = "tend-sdk"
+
+const NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+const sourceOf = (specifier: string, module: Readonly<Record<string, unknown>>): string =>
+  [
+    `const held = globalThis[Symbol.for(${JSON.stringify(HELD)})]?.[${JSON.stringify(specifier)}]`,
+    `if (held === undefined) throw new Error(${JSON.stringify(`the running program holds no ${specifier}`)})`,
+    ...Object.keys(module)
+      .filter((name) => NAME.test(name))
+      .map((name) => `export const ${name} = held[${JSON.stringify(name)}]`),
+  ].join("\n")
 
 const HASHED = /-[a-z0-9]+\.js$/
 
@@ -19,17 +34,17 @@ const sweep = async (outdir: string, kept: ReadonlySet<string>): Promise<void> =
 }
 
 export const realBuild = (outdir: string, sdk: Sdk): Build => {
+  const sources = new Map(Object.entries(sdk).map(([specifier, module]) => [specifier, sourceOf(specifier, module)]))
   const plugin: Bun.BunPlugin = {
     name: "tend-sdk",
     setup(build) {
-      build.onResolve({ filter: /^tend(\/.*)?$/ }, (args) => {
-        const path = sdk[args.path]
-        return path === undefined ? undefined : { path, external: true }
-      })
+      build.onResolve({ filter: /^tend(\/.*)?$/ }, (args) => (sources.has(args.path) ? { namespace: NAMESPACE, path: args.path } : undefined))
+      build.onLoad({ filter: /.*/, namespace: NAMESPACE }, (args) => ({ contents: sources.get(args.path) ?? "", loader: "js" }))
     },
   }
   return async (root, entries, signal) => {
     if (entries.length === 0) return { kind: "built", modules: new Map() }
+    Reflect.set(globalThis, Symbol.for(HELD), sdk)
     await mkdir(outdir, { recursive: true, mode: 0o700 })
     const into = await realpath(outdir)
     const built = await Bun.build({ entrypoints: [...entries], root, outdir: into, naming: "[dir]/[name]-[hash].[ext]", target: "bun", format: "esm", plugins: [plugin], throw: false })

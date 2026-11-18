@@ -10,7 +10,6 @@ import { MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daem
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
-const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
 const ALIAS = "devbox-host"
 const READS = 1_600
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
@@ -82,7 +81,7 @@ const ran = async (root: string): Promise<Seen> => {
   await writeFile(`${root}/program`, PROGRAM)
   await chmod(`${root}/program`, 0o755)
   await writeFile(`${root}/far.json`, JSON.stringify({
-    helper: [process.execPath, HELPER],
+    helper: [process.execPath, MAIN, "helper"],
     daemon: [process.execPath, MAIN, "--under", farUnder, "--code", NEXT, "--build", "tracer"],
     log: `${root}/far.log`,
     socket: installUnder(farUnder).linkSocket,

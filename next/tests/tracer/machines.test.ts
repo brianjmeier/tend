@@ -9,7 +9,6 @@ import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, t
 import { CODE, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
-const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
 const ALIAS = "devbox-host"
 const LOOK_MS = 50
 const START_WAIT_MS = 40_000
@@ -116,7 +115,7 @@ beforeAll(async () => {
   await writeFile(`${root}/program`, PROGRAM)
   await chmod(`${root}/program`, 0o755)
   await writeFile(`${root}/far.json`, JSON.stringify({
-    helper: [process.execPath, HELPER],
+    helper: [process.execPath, MAIN, "helper"],
     daemon: [process.execPath, MAIN, "--under", farUnder(), "--code", CODE, "--build", "devbox-build"],
     log: `${root}/far.log`,
     socket: installUnder(farUnder()).linkSocket,

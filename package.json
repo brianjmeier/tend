@@ -8,6 +8,7 @@
     "build:mobile": "vite build --config apps/mobile/web/vite.config.ts",
     "build:mobile-artifacts": "bash apps/mobile/build-mobile.sh",
     "build:sidecar": "bun run tooling/build/build-sidecar.ts",
+    "build:next": "bun run next/apps/pack/src/main.ts",
     "prepare:native-placeholders": "bun run tooling/build/prepare-native-placeholders.ts",
     "prepare:native-sources": "bun run tooling/build/prepare-wry-android.ts",
     "upgrade:remote-unit": "bun run tooling/maintenance/upgrade-remote-user-service.ts",

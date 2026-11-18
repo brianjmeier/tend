@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test"
 
-import { appCredential, installedTendFolders, installForCheckout, installForHome, installUnder, stateDir, type Install, type System } from "./install"
+import { appCredential, installedTendFolders, installForCheckout as placedForCheckout, installForHome as placedForHome, installUnder, SOCKET_BYTES, stateDir, type Install, type Placed, type System } from "./install"
 
 const HOME = "/Users/someone"
+const FORTY = `/Users/${"p".repeat(33)}`
+
+const placed = (answer: Placed): Install => {
+  if (answer.kind === "refused") throw new Error(answer.why)
+  return answer.install
+}
+const installForHome = (home: string, system: System): Install => placed(placedForHome(home, system))
+const installForCheckout = (home: string, checkout: string, system: System): Install => placed(placedForCheckout(home, checkout, system))
 const SYSTEMS: readonly System[] = ["macos", "other"]
 
 const pathsOf = (install: Install): string[] => [install.dataDir, install.worktrees, install.socket, install.linkSocket, stateDir(install), appCredential(install)]
@@ -82,6 +90,39 @@ describe("an install", () => {
     const under = installUnder("/tmp/run-1")
     expect(pathsOf(under).every((path) => inside(path, "/tmp/run-1"))).toBe(true)
     expect(under.ports).toEqual({ gateway: 0, onNetwork: false })
+  })
+
+  test("the daemon's folder is dev.tend under Application Support on a Mac and under ~/.local/share elsewhere, with both sockets and the app's credential inside it", () => {
+    const mac = installForHome(HOME, "macos")
+    const other = installForHome(HOME, "other")
+    expect([mac.dataDir, mac.socket, mac.linkSocket]).toEqual([
+      `${HOME}/Library/Application Support/dev.tend`,
+      `${HOME}/Library/Application Support/dev.tend/daemon.sock`,
+      `${HOME}/Library/Application Support/dev.tend/link.sock`,
+    ])
+    expect([other.dataDir, other.socket, other.linkSocket]).toEqual([
+      `${HOME}/.local/share/dev.tend`,
+      `${HOME}/.local/share/dev.tend/daemon.sock`,
+      `${HOME}/.local/share/dev.tend/link.sock`,
+    ])
+    expect([appCredential(mac), appCredential(other)]).toEqual([`${mac.dataDir}/credentials/app`, `${other.dataDir}/credentials/app`])
+  })
+
+  test("a home of forty characters keeps both sockets inside the 104 bytes a socket's path may hold, on both systems", () => {
+    expect(FORTY.length).toBe(40)
+    for (const system of SYSTEMS) {
+      const install = installForHome(FORTY, system)
+      expect([install.socket, install.linkSocket].every((socket) => new TextEncoder().encode(socket).length < SOCKET_BYTES)).toBe(true)
+    }
+  })
+
+  test("a home that makes a socket's path longer than 104 bytes is refused in words naming the socket and its length", () => {
+    const long = `/Users/${"x".repeat(60)}`
+    const socket = `${long}/Library/Application Support/dev.tend/daemon.sock`
+    expect(placedForHome(long, "macos")).toEqual({
+      kind: "refused",
+      why: `the daemon's socket would be ${socket}, ${socket.length} bytes, and a socket's path holds fewer than 104: this home folder is too long for Tend to keep its sockets in`,
+    })
   })
 
   test("the state folder is inside the data folder, and the app's credential in a folder beside the socket", () => {

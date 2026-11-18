@@ -25,6 +25,10 @@ export type Install = {
   readonly version: Version
 }
 
+export type Placed = { readonly kind: "placed"; readonly install: Install } | { readonly kind: "refused"; readonly why: string }
+
+export const SOCKET_BYTES = 104
+
 const BUNDLE = "dev.tend"
 const SOCKET = "daemon.sock"
 const LINK_SOCKET = "link.sock"
@@ -36,9 +40,11 @@ const WORD = (1n << 64n) - 1n
 const fnv1a = (text: string): bigint =>
   [...new TextEncoder().encode(text)].reduce((hash, byte) => ((hash ^ BigInt(byte)) * 0x100000001b3n) & WORD, 0xcbf29ce484222325n)
 
-const named = (home: string, bundle: string, gateway: number, system: System): Install => {
+const tooLong = (socket: string): boolean => new TextEncoder().encode(socket).length >= SOCKET_BYTES
+
+const named = (home: string, bundle: string, gateway: number, system: System): Placed => {
   const dataDir = system === "macos" ? `${home}/Library/Application Support/${bundle}` : `${home}/.local/share/${bundle}`
-  return {
+  const install: Install = {
     bundleId: bundle,
     dataDir,
     worktrees: system === "macos" ? `${dataDir}/worktrees` : `${home}/tend-worktrees/${bundle}`,
@@ -47,11 +53,15 @@ const named = (home: string, bundle: string, gateway: number, system: System): I
     ports: { gateway, onNetwork: true },
     version: FIRST_VERSION,
   }
+  const long = [install.socket, install.linkSocket].find(tooLong)
+  if (long === undefined) return { kind: "placed", install }
+  const bytes = new TextEncoder().encode(long).length
+  return { kind: "refused", why: `the daemon's socket would be ${long}, ${bytes} bytes, and a socket's path holds fewer than ${SOCKET_BYTES}: this home folder is too long for Tend to keep its sockets in` }
 }
 
-export const installForHome = (home: string, system: System): Install => named(home, BUNDLE, PERSON_GATEWAY, system)
+export const installForHome = (home: string, system: System): Placed => named(home, BUNDLE, PERSON_GATEWAY, system)
 
-export const installForCheckout = (home: string, checkout: string, system: System): Install => {
+export const installForCheckout = (home: string, checkout: string, system: System): Placed => {
   const hash = fnv1a(checkout)
   const gateway = CHECKOUT_GATEWAYS.first + Number(hash & 0xffffn) % CHECKOUT_GATEWAYS.count
   return named(home, `${BUNDLE}.dev-${hash.toString(16).padStart(16, "0")}`, gateway, system)

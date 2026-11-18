@@ -9,7 +9,7 @@ import { relay } from "./relay"
 import { installUnder } from "../../../packages/world/src/install"
 
 const TOKEN = "fedcba9876543210fedcba9876543210"
-const MAIN = resolve(import.meta.dir, "main.ts")
+const MAIN = resolve(import.meta.dir, "../../daemon/src/tend-daemon.ts")
 
 type Heard = { readonly authorization: string | null; readonly path: string; readonly body: string }
 
@@ -99,7 +99,7 @@ describe("the helper relays its MCP lines to Tend's socket", () => {
 describe("the helper as a process", () => {
   test("carries the credential from its environment, never its arguments, and ends with its input", async () => {
     const { socket, heard } = await daemon()
-    const child = Bun.spawn([process.execPath, MAIN, "mcp", "--socket", socket], {
+    const child = Bun.spawn([process.execPath, MAIN, "helper", "mcp", "--socket", socket], {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "ignore",
@@ -115,7 +115,7 @@ describe("the helper as a process", () => {
   })
 
   test("refuses to start with no credential in its environment", async () => {
-    const child = Bun.spawn([process.execPath, MAIN, "mcp", "--socket", await socketPath()], { stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { PATH: process.env.PATH ?? "" } })
+    const child = Bun.spawn([process.execPath, MAIN, "helper", "mcp", "--socket", await socketPath()], { stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { PATH: process.env.PATH ?? "" } })
     expect(await child.exited).toBe(2)
   })
 })

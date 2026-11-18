@@ -19,7 +19,7 @@ const started = async (build: readonly string[]): Promise<readonly [number, stri
   return [await daemon.exited, await new Response(daemon.stderr).text(), await new Response(daemon.stdout).text()]
 }
 
-const USAGE = "usage: bun next/apps/daemon/src/main.ts --under <folder> --code <folder> --build <name>"
+const USAGE = "usage: bun next/apps/daemon/src/tend-daemon.ts --under <folder> --code <folder> --build <name>"
 
 describe("the daemon is told which build it is, never guesses", () => {
   test("a missing or empty --build is refused with the usage line naming it", async () => {

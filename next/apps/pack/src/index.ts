@@ -1,0 +1,129 @@
+import { BuildId, BUILD_GRAMMAR } from "../../../packages/protocol/src/index"
+import { succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+
+export type PackWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
+
+export type Asked = { readonly repo: string; readonly out: string; readonly bun: string; readonly dirty: boolean }
+
+export type Compile = { readonly folder: string; readonly command: Command }
+
+export type Copy = { readonly from: string; readonly to: string }
+
+export type Plan = { readonly build: BuildId; readonly at: string; readonly compiles: readonly Compile[]; readonly copies: readonly Copy[] }
+
+export type Planned = { readonly kind: "planned"; readonly plan: Plan } | { readonly kind: "refused"; readonly why: string }
+
+export type Shipped = { readonly path: string; readonly bytes: number; readonly sha256: string }
+
+export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[] }
+
+export type Failed = { readonly folder: string; readonly why: string }
+
+export type Packed = { readonly kind: "packed"; readonly at: string; readonly manifest: Manifest; readonly failed: readonly Failed[] } | { readonly kind: "refused"; readonly why: string }
+
+export const PROGRAM = "tend-daemon"
+
+export const MANIFEST = "manifest.json"
+
+const ENTRY = "next/apps/daemon/src/tend-daemon.ts"
+
+const TARGETS = [
+  { folder: "macos-arm64", target: "bun-darwin-arm64" },
+  { folder: "linux-x64", target: "bun-linux-x64" },
+] as const
+
+const CODE_FOLDERS = ["roles", "tools"] as const
+
+const HANDED_ON = ["PATH", "HOME", "TMPDIR"] as const
+
+const TEST = /\.test\.ts$/
+
+const DIRTY = "-dirty"
+
+const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).trim()
+
+const wordsOf = (output: Output): string => {
+  if (output.exit.kind === "not-started") return output.exit.why
+  return textOf(output.stderr) || textOf(output.stdout) || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
+}
+
+const envOf = (env: Env): readonly (readonly [string, string])[] =>
+  HANDED_ON.flatMap((name) => {
+    const value = env.var(name)
+    return value === null ? [] : [[name, value] as const]
+  })
+
+const filesUnder = async (files: Files, folder: string): Promise<readonly string[]> => {
+  const found: string[] = []
+  for (const path of await files.list(folder)) {
+    const kind = (await files.kind(path)).kind
+    if (kind === "folder") found.push(...(await filesUnder(files, path)))
+    if (kind === "file" && !TEST.test(path)) found.push(path)
+  }
+  return found
+}
+
+const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> => {
+  const env = envOf(world.env)
+  const git = (args: readonly string[]): Promise<Output> => world.processes.run({ program: "git", args, cwd: asked.repo, env, stdin: new Uint8Array() }, null)
+  const status = await git(["status", "--porcelain", "--untracked-files=all", "--", "next"])
+  if (!succeeded(status)) return { kind: "refused", why: `git status failed in ${asked.repo}: ${wordsOf(status)}` }
+  const changed = new TextDecoder()
+    .decode(status.stdout)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => line.slice(3))
+  if (changed.length > 0 && !asked.dirty) return { kind: "refused", why: `next/ has changes not committed (${changed.join(", ")}): commit them, or build with --dirty` }
+  const head = await git(["rev-parse", "--short", "HEAD"])
+  if (!succeeded(head)) return { kind: "refused", why: `git rev-parse --short HEAD failed in ${asked.repo}: ${wordsOf(head)}` }
+  const named = BuildId.parse(`${textOf(head.stdout)}${asked.dirty ? DIRTY : ""}`)
+  if (named.kind === "refused") return { kind: "refused", why: `${named.refusal.text} is not a build's name: ${BUILD_GRAMMAR}` }
+  const build = named.id
+  const at = `${asked.out}/${build}`
+  const compiles = TARGETS.map(({ folder, target }) => ({
+    folder,
+    command: {
+      program: asked.bun,
+      args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--outfile", `${at}/${folder}/${PROGRAM}`, `${asked.repo}/${ENTRY}`],
+      cwd: asked.repo,
+      env,
+      stdin: new Uint8Array(),
+    },
+  }))
+  const copies: Copy[] = []
+  for (const folder of CODE_FOLDERS) {
+    const from = `${asked.repo}/next/${folder}`
+    for (const path of await filesUnder(world.files, from)) copies.push({ from: path, to: `${at}/code/${folder}${path.slice(from.length)}` })
+  }
+  return { kind: "planned", plan: { build, at, compiles, copies } }
+}
+
+export const pack = async (world: PackWorld, asked: Asked): Promise<Packed> => {
+  const planned = await planOf(world, asked)
+  if (planned.kind === "refused") return planned
+  const { build, at, compiles, copies } = planned.plan
+  await world.files.remove(at)
+  await world.files.createDirAll(at)
+  const written: string[] = []
+  const failed: Failed[] = []
+  for (const { folder, command } of compiles) {
+    const output = await world.processes.run(command, null)
+    if (succeeded(output)) written.push(`${at}/${folder}/${PROGRAM}`)
+    else failed.push({ folder, why: wordsOf(output) })
+  }
+  for (const copy of copies) {
+    await world.files.writeAtomic(copy.to, await world.files.read(copy.from))
+    written.push(copy.to)
+  }
+  const shipped = await Promise.all(
+    written.map(async (path) => {
+      const bytes = await world.files.read(path)
+      return { path: path.slice(at.length + 1), bytes: bytes.length, sha256: sha256Of(bytes) }
+    }),
+  )
+  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)) }
+  await world.files.writeAtomic(`${at}/${MANIFEST}`, new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`))
+  return { kind: "packed", at, manifest, failed }
+}

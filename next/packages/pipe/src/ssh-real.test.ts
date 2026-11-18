@@ -12,7 +12,7 @@ import { sshPipe } from "./ssh"
 import { RUNS_HERE, standInSsh } from "./stand-in-ssh"
 import { installUnder } from "../../world/src/install"
 
-const MAIN = resolve(import.meta.dir, "../../../apps/helper/src/main.ts")
+const MAIN = resolve(import.meta.dir, "../../../apps/daemon/src/tend-daemon.ts")
 const INSTALLED_SSH = Bun.which("ssh")
 
 const here = "here" as MachineId
@@ -58,7 +58,7 @@ beforeAll(async () => {
   if (served.kind !== "serving") throw new Error(served.why)
   void echoing(served.ends)
   close = served.close
-  pipe = sshPipe(world, { ssh, host: (machine) => HOSTS[machine] ?? null, remote: [process.execPath, MAIN, "lane", "--socket", socket] })
+  pipe = sshPipe(world, { ssh, host: (machine) => HOSTS[machine] ?? null, remote: [process.execPath, MAIN, "helper", "lane", "--socket", socket] })
 })
 
 afterAll(async () => {

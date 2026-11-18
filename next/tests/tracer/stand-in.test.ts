@@ -11,7 +11,7 @@ import { realWorld } from "../../packages/world/src/real"
 import { installUnder } from "../../packages/world/src/install"
 
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
-const HELPER = resolve(import.meta.dir, "../../apps/helper/src/main.ts")
+const ENTRY = resolve(import.meta.dir, "../../apps/daemon/src/tend-daemon.ts")
 const CLAUDE_CODE = ProgramName.spelled("claude-code")
 const TOKEN = "fedcba9876543210fedcba9876543210"
 
@@ -36,8 +36,8 @@ const standIn = (folder: string): Program => ADAPTERS["claude-code"].make({ worl
 
 const helped = (plan: LaunchPlan, socket: string): LaunchPlan => ({
   ...plan,
-  mcp: { command: process.execPath, args: [HELPER, "mcp", "--socket", socket], env: { TEND_TENDY_TOKEN: TOKEN } },
-  hook: { command: process.execPath, args: [HELPER, "hook", "--socket", socket, "--kind", "claude-code"], env: { TEND_TENDY_TOKEN: TOKEN } },
+  mcp: { command: process.execPath, args: [ENTRY, "helper", "mcp", "--socket", socket], env: { TEND_TENDY_TOKEN: TOKEN } },
+  hook: { command: process.execPath, args: [ENTRY, "helper", "hook", "--socket", socket, "--kind", "claude-code"], env: { TEND_TENDY_TOKEN: TOKEN } },
 })
 
 const turnThrough = async (running: Running, said: string): Promise<readonly ProgramEvent[]> => {
