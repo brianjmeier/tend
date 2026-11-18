@@ -262,6 +262,13 @@ export const processesContract = (adapter: string, make: () => Promise<Processes
       await gone.input.close()
     })
 
+    test("a piped program that is killed ends what it prints", async () => {
+      const { processes, cwd, programs } = await make()
+      const cat = await startedPiped(processes.pipe(command(programs.cat, [], cwd)))
+      await cat.group.kill()
+      expect(text(await new Response(cat.output).bytes())).toBe("")
+    })
+
     test("a piped program that says a lot on its error stream never stalls on it, and the last 16 KiB of what it said are kept", async () => {
       const { processes, cwd, programs } = await make()
       const noisy = await startedPiped(processes.pipe(command(programs.sh, ["-c", NOISY], cwd)))

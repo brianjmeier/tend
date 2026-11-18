@@ -174,6 +174,7 @@ export type PipedProgram = {
 export type FakeProcesses = Processes & {
   script(program: string, script: Script): void
   scriptArgs(program: string, args: readonly string[], script: Script): void
+  scriptOnce(program: string, args: readonly string[], script: Script): void
   ran(): Command[]
   live(): GroupId[]
   end(id: GroupId, exit: Exit): void
@@ -191,7 +192,7 @@ const killed: Exit = { kind: "signal", signal: KILLED }
 const memoryPipe = (): { readonly end: Input; readonly stream: ReadableStream<Uint8Array> } => {
   let controller: ReadableStreamDefaultController<Uint8Array> | null = null
   let closed = false
-  const stream = new ReadableStream<Uint8Array>({ start: (opened) => { controller = opened } })
+  const stream = new ReadableStream<Uint8Array>({ start: (opened) => { controller = opened }, cancel: () => { closed = true } })
   const end: Input = {
     write: async (bytes) => {
       if (closed) throw new Error("the pipe is closed")
@@ -208,6 +209,7 @@ const memoryPipe = (): { readonly end: Input; readonly stream: ReadableStream<Ui
 
 export const fakeProcesses = (): FakeProcesses => {
   const scripts = new Map<string, Scripted>()
+  const once: Scripted[] = []
   const ran: Command[] = []
   const held = new Map<string, ((output: Output) => void)[]>()
   const groups = new Map<string, GroupState>()
@@ -217,6 +219,8 @@ export const fakeProcesses = (): FakeProcesses => {
   let boot = 0
 
   const scriptFor = (cmd: Command): Scripted | null => {
+    const first = once.findIndex((scripted) => scripted.program === cmd.program && startsWith(cmd.args, scripted.args))
+    if (first >= 0) return once.splice(first, 1)[0]!
     let found: Scripted | null = null
     for (const scripted of scripts.values()) {
       const fits = scripted.program === cmd.program && startsWith(cmd.args, scripted.args)
@@ -277,6 +281,7 @@ export const fakeProcesses = (): FakeProcesses => {
       }
       scripts.set(key, { program, args: [...args], script })
     },
+    scriptOnce: (program, args, script) => { once.push({ program, args: [...args], script }) },
     ran: () => [...ran],
     live,
     end: (id, exit) => { finish(id, exit) },
@@ -335,7 +340,18 @@ export const fakeProcesses = (): FakeProcesses => {
         await says.end.close()
         await errors.write(started.script.output.stderr)
       } else {
-        hand({ group: started.group.id, sent: input.stream, says: says.end, errors })
+        let over = false
+        void started.group.wait().then(() => {
+          over = true
+          return says.end.close()
+        })
+        const printed: Input = {
+          write: async (bytes) => {
+            if (!over) await says.end.write(bytes)
+          },
+          close: () => says.end.close(),
+        }
+        hand({ group: started.group.id, sent: input.stream, says: printed, errors })
       }
       return { kind: "started", piped: { group: started.group, input: input.end, output: says.stream, errors: () => said.slice() } }
     },

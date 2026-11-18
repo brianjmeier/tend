@@ -146,6 +146,24 @@ describe("fake processes", () => {
     expect(await Promise.all([said(["log"]), said(["status"]), said(["status", "--short", "x"])])).toEqual(["own", "status", "short"])
   })
 
+  test("a script given once answers the next matching run and then gives way to the standing one, each once in the order given", async () => {
+    const processes = fakeProcesses()
+    processes.scriptArgs("supabase", ["status"], ends("up"))
+    processes.scriptOnce("supabase", ["status"], ends("down"))
+    processes.scriptOnce("supabase", ["status"], ends("starting"))
+    const said = async (): Promise<string> => decoded((await processes.run(command("supabase", ["status", "-o", "json"], "/"), null)).stdout)
+    expect([await said(), await said(), await said(), await said()]).toEqual(["down", "starting", "up", "up"])
+    expect(processes.ran().length).toBe(4)
+  })
+
+  test("a script given once wins over a standing one with a longer start of the arguments", async () => {
+    const processes = fakeProcesses()
+    processes.scriptArgs("docker", ["ps", "-a"], ends("standing"))
+    processes.scriptOnce("docker", ["ps"], ends("once"))
+    const said = async (): Promise<string> => decoded((await processes.run(command("docker", ["ps", "-a", "-q"], "/"), null)).stdout)
+    expect([await said(), await said()]).toEqual(["once", "standing"])
+  })
+
   test("a run held by a running script ends once the same program and arguments are scripted to end, with that output", async () => {
     const processes = fakeProcesses()
     processes.scriptArgs("gh", ["pr"], RUNS)
