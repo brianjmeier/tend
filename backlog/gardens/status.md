@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 21:03. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 21:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -21,14 +21,16 @@ built, and most of boot.
   on the head before the last commit (which touches only the app);
   646 in the app, the view and the client on what is committed,
   three runs; the four checks clean.
-- **Running now:** a builder on step 6 of the one interface. Today
-  a Tendy on the second machine that asks for a tunnel gets it
-  opened on that machine, which is the wrong one. Being built: a
-  tool can run one of its own actions on a machine it names,
-  through the same table as everything else, and the tunnels tool
-  uses that to open on the machine Home runs on; a Tendy's tunnels
-  close when it ends; the settings page names the machine a secret
-  is given on. Not committed, not checked.
+- **Running now:** my own checks of step 6 of the one interface.
+  The builder handed it back: a tool can run one of its own
+  actions on a machine it names, through the same table as
+  everything else, and the tunnels tool uses that to open on the
+  machine Home runs on, where before a Tendy on the second machine
+  got its tunnel on the wrong one; a Tendy's tunnels close when it
+  ends. I added two things on top: a tool is told a Tendy ended
+  only on the machine it ran on (both machines used to tell it),
+  and the settings page names the machine a secret is given on.
+  None of it is committed, and my three full runs are not finished.
 - **The one interface between machines: steps 1, 2, 3 and 5 of 6
   are built.** Each machine runs and keeps what belongs to its own
   Tendies; there is one root and both machines hand the app the same
