@@ -2,6 +2,8 @@
 
 Brian's answers: a new update key for the Rust app, releases on GitHub Releases in the tend repo under a `rust-` tag prefix, a free Apple team, and an Android upload key made now.
 
+**18 November 2026:** Brian had the `keys` folder below deleted, since `dev.tend` is now the rebuild's folder. The update key and the Android upload keystore no longer exist; the two Keychain items that held their passwords were left. The rest of this note describes what was there.
+
 ## What exists
 
 | Key | Where | Secret |

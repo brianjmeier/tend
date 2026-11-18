@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 19:50. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 20:00. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -92,12 +92,10 @@ built, and most of boot.
   command that printed steps for you to run on the devbox by
   hand, which is the shape you ruled out. Its builder had written
   nothing.
-- **Found on your Mac:** `~/Library/Application Support/dev.tend`
-  already exists and holds a `keys` folder from 5 November (the
-  Rust port's release and Android signing keys). The rebuild's
-  daemon was going to use that folder and would have refused to
-  start there. Its data moves to a folder of its own inside;
-  the keys are not touched.
+- **The old keys under `dev.tend` on your Mac are deleted**, on
+  your word: the Rust port's update key and Android upload
+  keystore from 5 November. Nothing in use read them. The folder
+  is empty and is the rebuild's.
 - **Not proved anywhere real, and the first real start will meet
   it:** no real Claude Code or Pi has run under the rebuild, and
   no real machine has been reached over ssh. Read from their help
@@ -447,10 +445,14 @@ After that:
     child are one program, compiled for the Mac and cross-compiled
     for Linux on the Mac. The roles and tools ship as files beside
     it, so hot reload stays.
-  - The daemon's data is `dev.tend/daemon` on both systems, apart
-    from the install's own files and the copied builds. The
-    `keys` folder already under `dev.tend` on your Mac stays as
-    it is.
+  - The daemon's data is `dev.tend/daemon` on both systems, with
+    the copied builds beside it at `dev.tend/builds`. You said
+    to use `dev.tend` itself once the old keys were gone. I kept
+    the one level down for a reason the keys hid: the first
+    connection puts the program on the machine before any daemon
+    has run there, and the daemon refuses a folder holding files
+    it did not write. Say so and it goes flat, with the builds
+    kept outside `dev.tend`.
   - Your configuration: nothing is read from the installed Tend.
     The set-up flow fills in Claude Code and Pi from where they
     are on the chosen machine; they are used as they are already
@@ -2027,6 +2029,8 @@ describes what the flip of 17 November replaced.
    devbox in a dropdown because it is in your ssh config.
 4. **That first connection installs the daemon on the devbox by
    itself.** "No manual installation step."
+5. **The old `keys` folder under `dev.tend` on your Mac may be
+   deleted and the folder used.** Done.
 
 ### 18 November: the first release
 
@@ -2647,8 +2651,8 @@ Its own program, `dev.tend`, beside the installed Tend:
       is told it is only kept
 - [ ] The daemon as one file, with the helper and the isolated
       child inside it, for the Mac and for Linux, and its data in
-      a folder apart from the `keys` already under `dev.tend`
-      (a builder is running)
+      `dev.tend/daemon` beside the copied builds (a builder is
+      running)
 - [ ] Home's machine is a choice, not a fixed value
 - [ ] The first connection to a machine copies the daemon there
       and starts it, with no step by hand, and again when the
