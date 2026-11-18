@@ -55,7 +55,10 @@ Station is retired as a word. It was doing three jobs:
 - The conversation is the primary surface of a worker's board.
 - The app uses tabs, not breadcrumbs. A diff view does not matter in Tend.
 - Long-lived against scratch gardens: not a concern for now.
-- Forking a Tendy mid-conversation is a later idea.
+- Forking a Tendy mid-conversation was a later idea; ruled in on
+  2026-11-18. Work begins from the Tendy that already knows, by a fork
+  or a change of role; a start from only a brief is for when not
+  sharing the first one's conclusions is the point (`proposals.md`).
 
 ## Rulings after the comparison, 2026-11-11
 

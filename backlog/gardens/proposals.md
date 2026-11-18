@@ -1,9 +1,13 @@
 # Two proposals for you to read: the Lead and the prompts, and carrying what a Tendy knows
 
 Written 18 November 2026 from what you asked that day. Nothing here
-is built. Each part says what I would build on if you say nothing,
-and what only you can settle. The tasks that follow from both are in
-`status.md`, "Step 5".
+is built. The tasks that follow from both are in `status.md`,
+"Step 5".
+
+**Answered the same day: you agreed with every lean below.** A Lead
+never speaks first; one Lead, on Home; your own setup's skills are
+not in the pass; forking is ruled in; you get a "Fork" press; a long
+fork is shown with its size.
 
 ## 1. A Lead is your front end
 

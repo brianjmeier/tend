@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 10:33. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 10:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -61,11 +61,10 @@ built, and most of boot.
     acceptance run uses stand-in roles, not the ones that ship.
   It runs again as groups land, and once more as the gate before
   anything is deleted.
-- **Two proposals wait for you to read**, in `proposals.md` beside
-  this file: the Lead as your front end with the rules every
-  prompt is held to, and carrying what a Tendy knows into new work
-  (forks). I build on what each says I would unless you say
-  otherwise.
+- **The two proposals are answered** (`proposals.md` beside this
+  file: the Lead as your front end with the rules every prompt is
+  held to, and forks). You agreed with every lean on 18 November;
+  they are under "What you decided".
 - **A push and a pull request's writes are proved on the real
   GitHub**, on the tend repository as you said. A program ran the
   `push` tool and the `pr` tool's own code over the daemon's own
@@ -120,31 +119,17 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-None blocks the work. Seven questions are yours when you read
-`proposals.md`, each with the lean I build on meanwhile:
+One, and it blocks nothing:
 
-1. Should a Lead ever speak first? Lean: no.
-2. One Lead on Home, or one per project garden too? Lean: Home
-   only, until a garden asks for one.
-3. Are the skills and briefs of your own setup, outside this
-   repository, part of the prompt pass? Lean: no.
-4. "Forking a Tendy mid-conversation is a later idea" is the
-   decided model's line; your words of 18 November reverse it.
-   Lean: recorded as ruled.
-5. A "Fork" press on a Tendy's row for you? Lean: yes.
-6. A fork of a very long conversation: refused, warned about, or
-   only shown with its size? Lean: shown with its size.
-7. One reading of yours I build on: "rebase it" for pull request
-   557 means carry its idea into the rebuild. Its own branch is
-   left as it is, since another session's worktree holds it.
-8. Should a Tendy be able to look at its own page as a picture?
-   The installed Tend lets an agent ask for its board as an image,
-   to check what it drew. The rebuild has no such thing. Lean: no,
-   until you miss it. It has no box.
-9. A page a Tendy writes is html with no script, so it is still,
-   never alive: no React, nothing that moves or answers a press.
-   Lean: leave it so; what is alive on a board is a region bound
-   to data.
+1. Should a page a Tendy writes be able to be alive? Today it is
+   html with scripts blocked. You asked how a board is bound to
+   data without scripts; the answer is that the live parts are
+   Tend's own components, each bound to a source, and a Tendy
+   chooses among them (see "Calls I made"). What that leaves out
+   is a live thing no component of the catalogue draws. Lean: a
+   tool hands back a described view (rows, values, presses) that
+   the app draws, which is already on the plan, and a Tendy's own
+   script never runs.
 
 ### Waiting on you to unblock
 
@@ -335,8 +320,9 @@ Skipped by your ruling of 17 November, not to be picked up:
 
 - Claude Code recorded and replayed. The recording lane is built
   and no recording was made. Its adapter stays built and proved
-  only by its own tests, never against a recording.
-- `codex` and `opencode` adapters.
+  only by its own tests, never against a recording. The same
+  holds for `codex` and `opencode`: their adapters are built
+  (Step 6), their recordings are not made.
 
 Not started, nothing blocks:
 
@@ -418,10 +404,20 @@ After that:
     you list the programs you use, each one an adapter Tend has
     plus where it is found and how it is set up; a Tendy's model
     route names one of them; Tend ships no list and prefers none,
-    and with none listed it says so and starts nothing. Adapters
-    exist for Claude Code and Pi. I do not read it as reopening
-    the `codex` and `opencode` adapters you skipped on 17
-    November; say so if it does.
+    and with none listed it says so and starts nothing.
+  - The `codex` and `opencode` adapters are written from the old
+    version's own and from T3 Code's, and proved by the shared
+    suite and a stand-in each. With no recording and no real run,
+    by your ruling of 17 November, neither is known to work
+    against the real program until you run one.
+  - How a board is alive without scripts: a region is one of
+    Tend's own components (ten today: the Tendies list, what
+    needs you, a bound list, the conversation and so on) bound to
+    a source of data, and the board's template is only that
+    pairing. The app draws the component and fills it as the data
+    changes; a tool publishes values and a region shows them with
+    no code of the Tendy's. A page a Tendy writes is a different
+    thing: a still document.
   - The three places that bend a primitive are fixed in the
     branch, not deferred: the unused migration step is deleted;
     which role Home's Tendy wears becomes a choice read by core,
@@ -1650,6 +1646,24 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 18 November: the proposals, answered
+
+1. **A Lead never speaks first.** The board shows what waits.
+2. **One Lead, on Home,** until a garden asks for one.
+3. **The prompt pass covers what Tend hands a Tendy,** not the
+   skills and briefs of your own setup.
+4. **Forking is ruled in.** The model's line "forking a Tendy
+   mid-conversation is a later idea" is replaced.
+5. **You get a "Fork" press on a Tendy's row.**
+6. **A fork of a long conversation is neither refused nor warned
+   about;** its size is shown where the fork is started.
+7. **Pull request 557's idea is carried into the rebuild;** its
+   own branch is left alone.
+8. **A Tendy can look at its own page as a picture.** Yes.
+9. **All four programs are supported: Claude Code, Pi, `codex`
+   and `opencode`.** "What I skipped was the testing, not the
+   programs."
+
 ### 18 November: what the rebuild needs before the old version goes
 
 After the goal review's first reading.
@@ -2045,8 +2059,8 @@ part built, `[ ]` is not started.
       volumes, the fake storage service, memory and disk checks)
 - [ ] `claude-code` recordings on a clean setup (the lane is built, no
       recording made; skipped, ruled 17 November)
-- [ ] `codex` and `opencode` adapters (no recordings; skipped, ruled
-      17 November)
+- [ ] `codex` and `opencode` adapters (ruled 18 November: built,
+      with no recordings; they are with programs in Step 6)
 - [ ] `models` second half: sign-in, Pi's catalog, trying a spent account
       again
 
@@ -2348,6 +2362,8 @@ rollback command of its own, mermaid and diagrams made of shapes):
   - [ ] The app: the list on the settings page, the program on a
         Tendy's row, the model press, the spawn dialog
   - [ ] Each machine's own entries, read across the link
+  - [ ] Adapters for `codex` and `opencode`, proved by the shared
+        suite and a stand-in each
   - [ ] Sign-in and trying a spent account again (`models`,
         second half)
 - [ ] Terminals
@@ -2355,6 +2371,7 @@ rollback command of its own, mermaid and diagrams made of shapes):
 - [ ] The app updates itself
 - [ ] Setting up and updating a second machine
 - [ ] Compaction on request (hand-off is with programs, above)
+- [ ] A Tendy looks at its own page as a picture
 - [ ] Attachments and files given to a Tendy
 - [ ] Saved code
 - [ ] Scheduled Slack messages
