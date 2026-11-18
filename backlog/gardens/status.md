@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 09:28. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 09:40. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -30,13 +30,27 @@ built, and most of boot.
   November: the rebuild as its own program, `dev.tend`, which
   never touches the installed one. Everything you asked that day
   is one list, Step 5 at the end of the plan, in your order.
-- **A goal reviewer is reading the whole rebuild**, as you asked:
-  a fresh agent that built none of it answers whether the Rust
-  port and the old version are safe to delete, meaning the rebuild
-  stands alone and is a rewrite with no patches. Its brief is
-  `goal-review.md` beside this file. It runs again as groups of
-  Step 5 land, and once more as the gate before anything is
-  deleted.
+- **The goal reviewer's first reading: the Rust port can go once
+  three small things are done; the old version cannot go yet.** A
+  fresh agent that built none of it read the whole rebuild
+  (`goal-review.md` is its brief, `reviews/goal-review-1.md` its
+  report). In short:
+  - A rewrite, not a patch: no old word, no patch word, nothing
+    that reads the old version's state. Three places bend a
+    primitive: core names Home's role, the state file keeps a
+    migration step nothing uses, and a link is opened from Home's
+    side only.
+  - It does not stand alone yet: the rebuild borrows the old
+    tree's list of packages, its test setup and its checks.
+  - You would lose things on the day the old one goes: fourteen
+    things the installed Tend does are not built and were on no
+    plan. They are now Step 6, and which of them you still want
+    is yours to say.
+  - Stable is not shown yet: nothing has run on two real
+    machines, on Pi, or with a real model behind Safety, and the
+    acceptance run uses stand-in roles, not the ones that ship.
+  It runs again as groups land, and once more as the gate before
+  anything is deleted.
 - **Two proposals wait for you to read**, in `proposals.md` beside
   this file: the Lead as your front end with the rules every
   prompt is held to, and carrying what a Tendy knows into new work
@@ -113,6 +127,15 @@ None blocks the work. Seven questions are yours when you read
 7. One reading of yours I build on: "rebase it" for pull request
    557 means carry its idea into the rebuild. Its own branch is
    left as it is, since another session's worktree holds it.
+8. From the goal review: fourteen things the installed Tend does
+   were on no plan (Step 6 lists them). Which does the rebuild
+   need before the old version is deleted? Lean: all of them,
+   except three I would drop until you ask: the memory and disk
+   checks around databases, the sample stations for authors, and
+   a rollback command apart from updates.
+9. The nine Claude Code recordings in the Rust port are the only
+   copy and carry your own setup. Lean: when the port is deleted
+   they move to `backlog/rust-rewrite/`, not into `next/`.
 
 ### Waiting on you to unblock
 
@@ -343,6 +366,21 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **From the goal review's first reading (18 November).**
+  - I checked its main findings against the code before writing
+    them here: only Claude Code is wired into the daemon, the
+    migration step is handed an empty list everywhere, core names
+    the Gardener in five files, and a setting is written through
+    the app's door only (so only you turn Safety down).
+  - Every one of the fourteen things got a box in Step 6, with
+    Pi first. A box is not a promise of order; say which to drop.
+  - The three places that bend a primitive are fixed in the
+    branch, not deferred: the unused migration step is deleted;
+    which role Home's Tendy wears becomes a choice read by core,
+    not a name in core (with the Lead); a link opened from either
+    machine stays the open point it was.
+  - Seven checks the reviewer named go into code, so that part of
+    the review is never needed again.
 - **What you asked on 18 November.**
   - The goal reviewer is an agent on Opus given only the goal and
     the code, never my conclusions. Wherever one of its answers
@@ -790,6 +828,9 @@ describes what the flip of 17 November replaced.
   - Pushed under a lease against the heads that were there. The
     heads before the rebase are kept as local branches named
     `backup/...-before-rebase` until you have looked.
+- The goal review's first reading (18 November), read-only, by an
+  agent that built none of it. Its report is
+  `reviews/goal-review-1.md`; what follows from it is Step 6.
 - Read and mapped for what you asked on 18 November, five maps, no
   code: what makes the installed Tend one program on a machine and
   what the rebuild has instead; what it takes to run the rebuild as
@@ -2096,8 +2137,10 @@ part built, `[ ]` is not started.
 - [~] The goal review (`goal-review.md`): a reviewer that built none
       of it says the rebuild stands alone, is a rewrite with no
       patches, loses you nothing unplanned and holds the decided
-      models. First reading running; the last one is the gate on
-      the box below
+      models. First reading done (`reviews/goal-review-1.md`): the
+      Rust port once three things are done, the old version not
+      yet; Step 6 is what it asks for. The last reading is the
+      gate on the box below
 - [ ] Delete the old tree and the Rust port (`dioxus/`), and move `next/`
       to the root (after the goal review says safe and the rebuild
       is proven stable)
@@ -2169,3 +2212,65 @@ Carrying what a Tendy knows (`proposals.md`, part 3):
 - [ ] A "Fork" press on a Tendy's row
 - [ ] With a real program: a fork answers from its starter's
       conversation in another folder, and how much is cached
+
+### Step 6: before anything is deleted (from the goal review)
+
+The rebuild stands alone:
+
+- [ ] `next/` owns its list of packages, its test setup and its
+      checks (today the old tree's `package.json`, `bunfig.toml`
+      and `tooling/`), and the app's suite is seen to pass on them
+- [ ] What `backlog/gardens/` points at in the old tree or the
+      Rust port is moved or rewritten: the design page's font, the
+      proofs of goals 2 and 7, the module references in
+      `rebuild.md`, the sprite sheet named in `README.md`
+- [ ] The nine Claude Code recordings in the Rust port kept
+      somewhere before it goes
+
+No primitive bent:
+
+- [ ] The state file's unused migration step deleted
+- [ ] Core names no role: which role Home's Tendy wears is read,
+      not written into core (with the Lead, Step 5)
+- [ ] A link opened from either machine (open point, as before)
+- [ ] The word "far" for the earlier one-daemon design renamed
+
+Checks in code, so no reviewer is needed for these again:
+
+- [ ] Core names no role and no tool
+- [ ] No patch word in the rebuild's code
+- [ ] No path under `next/` or `backlog/gardens/` leaves for the
+      old tree or the Rust port
+- [ ] No parameter that every caller hands the same value
+- [ ] The acceptance scenarios run on the roles and tools that
+      ship, not only on stand-ins
+- [ ] A list of what the installed Tend does, each line built,
+      planned or dropped by a ruling, checked against this file
+
+What the installed Tend does that was on no plan (yours to drop):
+
+- [ ] Pi as a Tendy's program (its adapter is built; the daemon
+      starts only Claude Code)
+- [ ] Terminals
+- [ ] Notifications on the desktop
+- [ ] The app updates itself, and a build can be rolled back
+- [ ] Setting up and updating a second machine
+- [ ] Compaction on request and hand-off to a fresh conversation
+- [ ] Attachments and files given to a Tendy
+- [ ] Saved code
+- [ ] Images, page captures and diagrams on a board
+- [ ] The file explorer
+- [ ] Scheduled Slack messages
+- [ ] Ogidoc
+- [ ] The phone's relay (the phone itself is deferred by your
+      ruling)
+- [ ] Memory and disk checks around databases, and the sample
+      stations for authors (lean: drop both)
+
+Proved on something real:
+
+- [ ] Goal 2 (the garden screens beside the design, as
+      screenshots) and goal 7 (the app opens on Home as a desktop
+      app) shown on the rebuild, not on the old tree's shell
+- [ ] Two real machines, Pi, and a real model behind Safety's
+      reviewer (the acceptance run's last box)
