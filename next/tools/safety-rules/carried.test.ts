@@ -1,27 +1,26 @@
 import { expect, test } from "bun:test"
 
-import type { TendyId } from "tend"
+import type { RoleId } from "tend"
 
-import { AT, callerIn, command, commands, HOME, programCall } from "./calls"
-import { replacementRefusal, type Decision, type Grants, type Scope } from "./decisions"
+import { callerIn, command, commands, HOME, programCall } from "./calls"
+import type { Decision, Grants } from "./decisions"
 import { DELEGATE, GIT_FILES, PLANTED, ruleOn, type Answered, type Rules } from "./rules"
 
-const decision = (id: string, grants: Grants, scope: Scope): Decision => ({ id, says: "the person's words", grants, scope, until: "2026-02-01T00:00:00.000Z", savedAt: AT, replaces: [] })
+const decision = (says: string, grants: Grants, role: string | null): Decision => ({ says, grants, role: role as RoleId | null, until: "2026-02-01T00:00:00.000Z" })
 
 const NO_RULES = commands([], [], [], [])
 
-const rule = (line: string, rules: Rules, decisions: readonly Decision[], project: string | null = null, caller = callerIn("t-lead", "builder", "t-7")): Answered =>
-  ruleOn(command(line, "/work/tend", caller), { rules, narrow: null, home: HOME, decisions, project })
+const rule = (line: string, rules: Rules, decisions: readonly Decision[], caller = callerIn("t-lead", "builder", "t-7")): Answered =>
+  ruleOn(command(line, "/work/tend", caller), { rules, narrow: null, home: HOME, decisions })
 
-const READ_ONLY_GIT = decision("dec-git", { kind: "readOnlyGit" }, { kind: "garden", garden: "t-lead" as TendyId })
+const READ_ONLY_GIT = decision("read-only git for Builders", { kind: "readOnlyGit" }, "builder")
 
-test("R-623: read-only git passes under a saved decision that covers the Tendy, and only there", () => {
+test("R-623: read-only git passes under a decision that covers the Tendy, and only there", () => {
   for (const line of ["git log --oneline -5", "git --no-pager log FETCH_HEAD", "git show HEAD:README.md", "git status", "git diff", "git branch --show-current", "git rev-parse HEAD", "git worktree list"]) {
-    expect(rule(line, NO_RULES, [READ_ONLY_GIT])).toEqual({ kind: "ruled", ruling: { kind: "allow", reason: "Decision dec-git: read-only git", words: null } })
+    expect(rule(line, NO_RULES, [READ_ONLY_GIT])).toEqual({ kind: "ruled", ruling: { kind: "allow", reason: 'Decision "read-only git for Builders": read-only git', words: null } })
     expect(rule(line, NO_RULES, []).kind).toBe("review")
-    expect(rule(line, NO_RULES, [READ_ONLY_GIT], null, callerIn("t-other", "builder", "t-9")).kind).toBe("review")
+    expect(rule(line, NO_RULES, [READ_ONLY_GIT], callerIn("t-lead", "reviewer", "t-9")).kind).toBe("review")
   }
-  expect(rule("git log --oneline -5", NO_RULES, [READ_ONLY_GIT], null, callerIn("t-1", "lead", "t-lead")).kind).toBe("ruled")
 })
 
 test("R-623: read-only git is the git the shell finds by name: a program called git at a path the call chose is not it", () => {
@@ -31,9 +30,9 @@ test("R-623: read-only git is the git the shell finds by name: a program called 
 })
 
 test("a saved refusal judges a command with its quoting gone too", () => {
-  const refusal = decision("dec-no", { kind: "refuse", on: "command", pattern: "deploy prod*" }, { kind: "everyone" })
+  const refusal = decision("never deploy", { kind: "refuse", on: "command", pattern: "deploy prod*" }, null)
   for (const line of ["deploy prod now", 'deploy pr"od" now', "de'ploy' prod", "deploy pro\\d"]) {
-    expect(rule(line, NO_RULES, [refusal])).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: "Decision dec-no: Matched deploy prod*" } })
+    expect(rule(line, NO_RULES, [refusal])).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: 'Decision "never deploy": Matched deploy prod*' } })
   }
 })
 
@@ -97,35 +96,17 @@ test("R-625: no pattern vouches for a write to git's own files, however the shel
     narrow: null,
     home: HOME,
     decisions: [],
-    project: null,
   })
   expect(edit).toEqual({ kind: "review", reason: GIT_FILES })
 })
 
-test("R-665: a project's decision covers only calls whose ticket is in that project", () => {
-  const push = decision("dec-rls", { kind: "allow", on: "command", pattern: "git push origin *" }, { kind: "project", project: "RLS fail-closed" })
-  expect(rule("git push origin person/rls-1", NO_RULES, [push], "RLS fail-closed")).toEqual({ kind: "ruled", ruling: { kind: "allow", reason: "Decision dec-rls: Matched git push origin *", words: null } })
-  expect(rule("git push origin person/rls-1", NO_RULES, [push], "Billing").kind).toBe("review")
-  expect(rule("git push origin person/rls-1", NO_RULES, [push], null).kind).toBe("review")
-})
-
-test("R-665: a decision replaces only decisions that exist, and a project's only that project's", () => {
-  const project: Scope = { kind: "project", project: "RLS fail-closed" }
-  const stored = [decision("dec-a", { kind: "readOnlyGit" }, project), decision("dec-b", { kind: "readOnlyGit" }, { kind: "project", project: "Billing" }), decision("dec-c", { kind: "readOnlyGit" }, { kind: "everyone" })]
-  expect(replacementRefusal(project, ["dec-a"], stored)).toBeNull()
-  expect(replacementRefusal(project, ["dec-b"], stored)).toBe("dec-b is not a decision of the project RLS fail-closed: a project's decision replaces only that project's")
-  expect(replacementRefusal(project, ["dec-c"], stored)).toBe("dec-c is not a decision of the project RLS fail-closed: a project's decision replaces only that project's")
-  expect(replacementRefusal({ kind: "everyone" }, ["dec-b", "dec-c"], stored)).toBeNull()
-  expect(replacementRefusal({ kind: "everyone" }, ["dec-z"], stored)).toBe("dec-z is no saved decision: read them with safety-rules.decisions")
-})
-
 test("R-615: a program's own subagents are refused and pointed at delegate, whatever a rule or decision allows", () => {
-  const allowEverything = decision("dec-all", { kind: "allow", on: "other", pattern: "*" }, { kind: "everyone" })
+  const allowEverything = decision("anything goes", { kind: "allow", on: "other", pattern: "*" }, null)
   for (const tool of ["Agent", "Task", "subagent"]) {
-    const answer = ruleOn(programCall("other", `${tool} {}`, tool), { rules: NO_RULES, narrow: null, home: HOME, decisions: [allowEverything], project: null })
+    const answer = ruleOn(programCall("other", `${tool} {}`, tool), { rules: NO_RULES, narrow: null, home: HOME, decisions: [allowEverything] })
     expect(answer).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: DELEGATE } })
   }
   expect(DELEGATE).toContain("delegate")
-  const todo = ruleOn(programCall("other", "TodoWrite {}", "TodoWrite"), { rules: NO_RULES, narrow: null, home: HOME, decisions: [allowEverything], project: null })
+  const todo = ruleOn(programCall("other", "TodoWrite {}", "TodoWrite"), { rules: NO_RULES, narrow: null, home: HOME, decisions: [allowEverything] })
   expect(todo.kind).toBe("ruled")
 })

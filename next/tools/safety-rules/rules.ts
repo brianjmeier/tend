@@ -14,7 +14,7 @@ export type Classified = { readonly tier: Tier; readonly reason: string }
 
 export type Answered = { readonly kind: "ruled"; readonly ruling: Settle } | { readonly kind: "review"; readonly reason: string }
 
-export type Given = { readonly rules: Rules; readonly narrow: Rules | null; readonly home: string; readonly decisions: readonly Decision[]; readonly project: string | null }
+export type Given = { readonly rules: Rules; readonly narrow: Rules | null; readonly home: string; readonly decisions: readonly Decision[] }
 
 export const UNMATCHED = "No allow, deny or check rule matched."
 export const UNVOUCHED = "Substitution, redirection or words only the shell can read: a pattern cannot vouch for it."
@@ -58,7 +58,7 @@ const ownLists = (bash: Fields): Fields => Object.fromEntries(TIER_NAMES.filter(
 
 export const decodeRules = (file: Json): Rules | string => {
   try {
-    if (!isFields(file)) throw new Malformed("The rules file must be a JSON object.")
+    if (!isFields(file)) throw new Malformed("The rules must be a JSON object.")
     const bash = file.bash
     if (bash !== undefined && !isFields(bash)) throw new Malformed("bash must be an object of pattern lists")
     const tend = file.tend ?? {}
@@ -117,15 +117,17 @@ const stricter = (shared: Classified | null, narrow: Classified | null): Classif
   return STRICTNESS[narrow.tier] > STRICTNESS[shared.tier] ? narrow : shared
 }
 
-type Grant = { readonly id: string; readonly pattern: string }
+type Grant = { readonly says: string; readonly pattern: string }
 
 type Granted = { readonly allow: readonly Grant[]; readonly refuse: readonly Grant[]; readonly readOnlyGit: string | null }
 
 const NOTHING_GRANTED: Granted = { allow: [], refuse: [], readOnlyGit: null }
 
+const decided = (says: string): string => `Decision "${says}"`
+
 const grantOf = (grants: readonly Grant[], tier: Tier, subject: string, cwd: string | null, home: string): Classified | null => {
   const [best] = grants.filter((grant) => matches(grant.pattern, subject, cwd, home)).sort((a, b) => specificity(b.pattern) - specificity(a.pattern))
-  return best === undefined ? null : said(tier, `Decision ${best.id}: Matched ${best.pattern}`)
+  return best === undefined ? null : said(tier, `${decided(best.says)}: Matched ${best.pattern}`)
 }
 
 const onOf = (gated: Gated): On => {
@@ -136,9 +138,9 @@ const onOf = (gated: Gated): On => {
 
 const grantedBy = (decisions: readonly Decision[], on: On): Granted => {
   const of = (kind: "allow" | "refuse"): Grant[] =>
-    decisions.flatMap(({ id, grants }) => (grants.kind === kind && grants.on === on ? [{ id, pattern: grants.pattern }] : []))
+    decisions.flatMap(({ says, grants }) => (grants.kind === kind && grants.on === on ? [{ says, pattern: grants.pattern }] : []))
   const git = decisions.find(({ grants }) => grants.kind === "readOnlyGit")
-  return { allow: of("allow"), refuse: of("refuse"), readOnlyGit: on === "command" && git !== undefined ? git.id : null }
+  return { allow: of("allow"), refuse: of("refuse"), readOnlyGit: on === "command" && git !== undefined ? git.says : null }
 }
 
 const granting = (verdict: Classified | null, granted: Granted, subject: string, cwd: string | null, home: string): Classified | null => {
@@ -164,7 +166,7 @@ const linkVerdict = (link: string, on: Link): Classified => {
   }
   const own = grantOf(granted.refuse, "deny", unquoted(link), cwd, home) ?? granting(stricter(judged(rules.commands), narrow === null ? null : judged(narrow.commands)), granted, link, cwd, home)
   const readOnly = own === null && granted.readOnlyGit !== null && on.alone && isReadOnlyGit(link)
-  const ruled = readOnly ? said("allow", `Decision ${granted.readOnlyGit}: read-only git`) : (own ?? unmatched)
+  const ruled = readOnly ? said("allow", `${decided(granted.readOnlyGit)}: read-only git`) : (own ?? unmatched)
   const inner = innerOf(link)
   if (inner.kind === "unread") return guarded(ruled.tier === "allow" ? said("check", WRAPPED) : ruled, link, cwd)
   const withInner = inner.kind === "inner" ? (stricter(ruled, linkVerdict(inner.link, on)) ?? ruled) : ruled
@@ -221,7 +223,7 @@ const judge = (call: GatedCall, rules: Rules, narrow: Rules | null, home: string
 export const classify = (call: GatedCall, rules: Rules, narrow: Rules | null, home: string): Classified => judge(call, rules, narrow, home, NOTHING_GRANTED)
 
 export const ruleOn = (call: GatedCall, given: Given): Answered => {
-  const granted = grantedBy(standing(given.decisions, call, given.project), onOf(call.gated))
+  const granted = grantedBy(standing(given.decisions, call), onOf(call.gated))
   const verdict = judge(call, given.rules, given.narrow, given.home, granted)
   if (verdict.tier === "allow") return { kind: "ruled", ruling: { kind: "allow", reason: verdict.reason, words: null } }
   if (verdict.tier === "deny") return { kind: "ruled", ruling: { kind: "refuse", reason: verdict.reason } }

@@ -110,17 +110,16 @@ type Seen = {
 const ran = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
   const program = `${root}/program`
-  const rules = `${root}/rules.json`
+  const rules = { tend: { tend: { allow: ["messages.ask *"] } } }
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  await writeFile(rules, JSON.stringify({ tend: { tend: { allow: ["messages.ask *"] } } }))
   const remote = await seededRemote(root)
   const first = await daemonOn(under, program)
   const started: Running[] = [first]
   try {
     const home = ((await first.rpc("tendies.list", {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     await first.rpc("settings.write", { tendy: home.id, id: "builder.repository", path: [], value: remote })
-    await first.rpc("settings.write", { tendy: home.id, id: "safety-rules.rulesFile", path: [], value: rules })
+    await first.rpc("settings.write", { tendy: home.id, id: "safety-rules.rules", path: [], value: rules })
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local" })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`

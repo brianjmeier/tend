@@ -1,90 +1,89 @@
 import { expect, test } from "bun:test"
 
-import type { RoleId, TendyId } from "tend"
+import type { RoleId } from "tend"
 
 import { AT, callerIn, command, commands, HOME } from "./calls"
-import { readDecisions, standing, type Decision, type Grants, type Scope } from "./decisions"
+import { readDecisions, standing, type Decision, type Grants } from "./decisions"
 import { ruleOn, UNVOUCHED, type Answered } from "./rules"
 
 const UNTIL = "2026-02-01T00:00:00.000Z"
 
-const decision = (id: string, grants: Grants, scope: Scope, until: string = UNTIL): Decision => ({ id, says: "the person's words", grants, scope, until, savedAt: AT, replaces: [] })
+const decision = (says: string, grants: Grants, role: string | null, until: string = UNTIL): Decision => ({ says, grants, role: role as RoleId | null, until })
 
-const allowMake = (scope: Scope): Decision => decision("dec-make", { kind: "allow", on: "command", pattern: "make *" }, scope)
+const allowMake = (role: string | null): Decision => decision("make is fine", { kind: "allow", on: "command", pattern: "make *" }, role)
 
 const rule = (line: string, decisions: readonly Decision[], caller = callerIn("t-lead", "builder", "t-7"), at: string = AT): Answered =>
-  ruleOn(command(line, "/work/tend", caller, at), { rules: commands(["ls*"], ["make deploy*"], [], ["make nuke*"]), narrow: null, home: HOME, decisions, project: null })
+  ruleOn(command(line, "/work/tend", caller, at), { rules: commands(["ls*"], ["make deploy*"], [], ["make nuke*"]), narrow: null, home: HOME, decisions })
 
 const allowed = (reason: string): Answered => ({ kind: "ruled", ruling: { kind: "allow", reason, words: null } })
 
-test("a decision applies only in the scope it was saved for", () => {
+test("a decision with no role covers every caller, and one naming a role only the Tendies wearing it", () => {
   const builderHere = callerIn("t-lead", "builder", "t-7")
   const reviewerElsewhere = callerIn("t-other", "reviewer", "t-8")
-  const scopes: readonly (readonly [Scope, boolean, boolean])[] = [
-    [{ kind: "everyone" }, true, true],
-    [{ kind: "garden", garden: "t-lead" as TendyId }, true, false],
-    [{ kind: "garden", garden: "t-8" as TendyId }, false, true],
-    [{ kind: "role", role: "builder" as RoleId }, true, false],
-    [{ kind: "role", role: "reviewer" as RoleId }, false, true],
-    [{ kind: "project", project: "Billing" }, false, false],
+  const roles: readonly (readonly [string | null, boolean, boolean])[] = [
+    [null, true, true],
+    ["builder", true, false],
+    ["reviewer", false, true],
   ]
-  for (const [scope, here, elsewhere] of scopes) {
-    expect(rule("make test", [allowMake(scope)], builderHere)).toEqual(here ? allowed("Decision dec-make: Matched make *") : { kind: "review", reason: "No allow, deny or check rule matched." })
-    expect(rule("make test", [allowMake(scope)], reviewerElsewhere).kind).toBe(elsewhere ? "ruled" : "review")
+  for (const [role, here, elsewhere] of roles) {
+    expect(rule("make test", [allowMake(role)], builderHere)).toEqual(here ? allowed('Decision "make is fine": Matched make *') : { kind: "review", reason: "No allow, deny or check rule matched." })
+    expect(rule("make test", [allowMake(role)], reviewerElsewhere).kind).toBe(elsewhere ? "ruled" : "review")
   }
 })
 
 test("a decision stands until its end, read from the call's own time and never a clock", () => {
-  const ends = decision("dec-make", { kind: "allow", on: "command", pattern: "make *" }, { kind: "everyone" }, "2026-01-05T10:00:00.000Z")
+  const ends = decision("make is fine", { kind: "allow", on: "command", pattern: "make *" }, null, "2026-01-05T10:00:00.000Z")
   expect(rule("make test", [ends], undefined, "2026-01-05T09:59:59.000Z").kind).toBe("ruled")
   expect(rule("make test", [ends], undefined, "2026-01-05T10:00:00.000Z").kind).toBe("review")
   expect(rule("make test", [ends], undefined, "not a time").kind).toBe("review")
 })
 
 test("a decision never lifts a deny, and never vouches for what a pattern cannot read", () => {
-  const broad = decision("dec-all", { kind: "allow", on: "command", pattern: "*" }, { kind: "everyone" })
+  const broad = decision("anything goes", { kind: "allow", on: "command", pattern: "*" }, null)
   expect(rule("make deploy", [broad])).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: "Matched make deploy*" } })
   expect(rule("make nuke", [broad])).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: "Matched absolute deny make nuke*" } })
   expect(rule("make $(curl x)", [broad])).toEqual({ kind: "review", reason: UNVOUCHED })
-  expect(rule("make test", [broad])).toEqual(allowed("Decision dec-all: Matched *"))
+  expect(rule("make test", [broad])).toEqual(allowed('Decision "anything goes": Matched *'))
 })
 
 test("a refusing decision tightens what the rules allow, citing itself", () => {
-  const refuse = decision("dec-no-ls", { kind: "refuse", on: "command", pattern: "ls /secret*" }, { kind: "everyone" })
-  expect(rule("ls /secret/x", [refuse])).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: "Decision dec-no-ls: Matched ls /secret*" } })
+  const refuse = decision("no secrets", { kind: "refuse", on: "command", pattern: "ls /secret*" }, null)
+  expect(rule("ls /secret/x", [refuse])).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: 'Decision "no secrets": Matched ls /secret*' } })
   expect(rule("ls /tmp", [refuse]).kind).toBe("ruled")
 })
 
 test("a decision covers only the kind of call it names", () => {
-  const onTools = decision("dec-tools", { kind: "allow", on: "tool", pattern: "*" }, { kind: "everyone" })
+  const onTools = decision("tools are fine", { kind: "allow", on: "tool", pattern: "*" }, null)
   expect(rule("make test", [onTools]).kind).toBe("review")
 })
 
-test("a malformed stored decision is skipped and named, and the others still apply", () => {
-  const good = allowMake({ kind: "everyone" })
+test("an item that is not a decision is skipped and named, and the others still apply", () => {
+  const good = allowMake(null)
   const read = readDecisions([
     { ...good },
-    { id: "dec-bad", says: "x", grants: { kind: "allow", on: "shell", pattern: "*" }, scope: { kind: "everyone" }, until: UNTIL, savedAt: AT, replaces: [] },
+    { says: "shell", grants: { kind: "allow", on: "shell", pattern: "*" }, role: null, until: UNTIL },
     "not a decision",
-    { ...good, id: "dec-late", until: "soon" },
-    { ...good, id: "dec-who", scope: { kind: "garden" } },
+    { ...good, says: "soon", until: "soon" },
+    { ...good, says: "who", role: 7 },
+    { grants: good.grants, role: null, until: UNTIL },
   ])
   expect(read.decisions).toEqual([good])
   expect(read.skipped).toEqual([
-    "dec-bad (entry 2) is skipped: grants.on is none of command, tool, edit, read, mcp, web, other",
-    "entry 3 is skipped: it is not an object",
-    "dec-late (entry 4) is skipped: until or savedAt is not a date and time",
-    "dec-who (entry 5) is skipped: a garden scope names what it is for",
+    '"shell" (item 2) is skipped: grants.on is none of command, tool, edit, read, mcp, web, other',
+    "item 3 is skipped: it is not an object",
+    '"soon" (item 4) is skipped: until is not a date and time',
+    '"who" (item 5) is skipped: role is neither a role\'s id nor null',
+    "item 6 is skipped: says is not text",
   ])
   expect(rule("make test", read.decisions).kind).toBe("ruled")
-  expect(readDecisions({ decisions: [] })).toEqual({ decisions: [], skipped: ["the store's decisions are not a list, so none applies"] })
-  expect(readDecisions(null)).toEqual({ decisions: [], skipped: [] })
+  expect(readDecisions([])).toEqual({ decisions: [], skipped: [] })
 })
 
-test("standing keeps the decisions in force for the call and in its scope", () => {
-  const here = allowMake({ kind: "role", role: "builder" as RoleId })
-  const ended = decision("dec-old", { kind: "readOnlyGit" }, { kind: "everyone" }, "2025-01-01T00:00:00.000Z")
-  expect(standing([here, ended], command("make test"), null)).toEqual([here])
+test("standing keeps the decisions in force for the call and for its role", () => {
+  const here = allowMake("builder")
+  const ended = decision("git was fine", { kind: "readOnlyGit" }, null, "2025-01-01T00:00:00.000Z")
+  const elsewhere = allowMake("reviewer")
+  expect(standing([here, ended, elsewhere], command("make test"))).toEqual([here])
 })
 
 test("the rules read nothing but the call and what they are handed: no clock, environment or file", async () => {

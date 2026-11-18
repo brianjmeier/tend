@@ -2125,7 +2125,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     const cut = await colour()
     await pair.home.stop()
     expect(linked).toEqual(cut)
-    expect(JSON.stringify(cut)).toContain(JSON.stringify({ id: "post.colour", value: "blue", from: { kind: "chosen", at: poster } }))
+    expect(JSON.stringify(cut)).toContain(JSON.stringify({ id: "post.colour", value: "blue", from: { kind: "chosen", at: poster }, items: null }))
   })
 
   test("with the link cut, devbox answers for its Tendy what it last read of Home's garden above it", async () => {
@@ -5719,9 +5719,7 @@ describe("the review loop, written as the Builder's own listeners, through the d
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
     const daemon = await openLoop(code, await scratch(), clock, github)
     const home = await homeOf(daemon)
-    const rules = `${await scratch()}/rules.json`
-    await writeFile(rules, JSON.stringify({}))
-    for (const [id, value] of [["gate.safety", safety], ["builder.repository", SHELF], ["reviewer.repository", SHELF], ["fixer.repository", SHELF], ["safety-rules.rulesFile", rules]] as const) {
+    for (const [id, value] of [["gate.safety", safety], ["builder.repository", SHELF], ["reviewer.repository", SHELF], ["fixer.repository", SHELF], ["safety-rules.rules", {}]] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
       if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     }
@@ -6612,4 +6610,83 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
     expect(reported).toEqual([`tunnels.ended crashed for ${far}: the tunnels ${far} opened stay up on local: the link to local is down, so tools.run got no answer`])
   }, 60_000)
+})
+
+describe("what Safety learned from the person is settings on gardens", () => {
+  const PEERS_ALLOWED = { tend: { tend: { allow: ["tendy.peers*"] } } }
+  const UNTIL = "2099-01-01T00:00:00.000Z"
+  const refusing = (says: string): Json => ({ says, grants: { kind: "refuse", on: "tool", pattern: "tendy.peers*" }, role: null, until: UNTIL })
+  const SHELF_REPO: RepoOf = () => {
+    const repo = fakeRepo()
+    repo.serve(parseRemote(SHELF) as Remote)
+    return repo
+  }
+
+  const choose = async (daemon: Daemon, tendy: TendyId, id: string, value: Json): Promise<void> => {
+    const written = await until(async () => (await rpc(daemon, "settings.write", daemon.app, { tendy, id, path: [], value })).body, (body) => kindOfBody(body) === "done")
+    if (kindOfBody(written) !== "done") throw new Error(JSON.stringify(written))
+  }
+
+  const rulesChosen = (daemon: Daemon, home: TendyId, rules: Json): Promise<void> => choose(daemon, home, "safety-rules.rules", rules)
+
+  const peers = async (daemon: Daemon, token: string): Promise<string> => {
+    const body = (await rpc(daemon, "tools.call", token, { call: "tendy.peers", input: {} })).body
+    return kindOfBody(body) === "done" ? "done" : whyOfBody(body).trim().split("\n\n")[0]!
+  }
+
+  const refusedBy = (says: string): string => `safety-rules refused tendy.peers: Decision "${says}": Matched tendy.peers*`
+
+  const firstRefusal = (daemon: () => Daemon, token: string): Promise<string> => longer(() => peers(daemon(), token), (seen) => seen !== "done")
+
+  test("a decision chosen on the root holds two gardens down, one chosen on a garden holds inside it and not beside it, and the rules chosen at Home allow the rest", async () => {
+    const daemon = await buildersAtHome()
+    const home = daemon.home
+    await choose(daemon, home, "gate.safety", "reviewing")
+    await rulesChosen(daemon, home, PEERS_ALLOWED)
+    const outer = await startUnder(daemon, "builder", home)
+    await startUnder(daemon, "builder", outer)
+    await launched(daemon, 3)
+    const [side, outerToken, inner] = [0, 1, 2].map((at) => tendyToken(daemon, at)) as [string, string, string]
+    const before = [await peers(daemon, outerToken), await peers(daemon, inner), await peers(daemon, side)]
+    await choose(daemon, outer, "safety-rules.decisions", [refusing("Not inside the outer garden.")])
+    const onOuter = [await peers(daemon, outerToken), await peers(daemon, inner), await peers(daemon, side)]
+    await choose(daemon, outer, "safety-rules.decisions", null)
+    await choose(daemon, home, "safety-rules.decisions", [refusing("Nobody lists peers.")])
+    await startUnder(daemon, "builder", outer)
+    await launched(daemon, 4)
+    const onRoot = [await peers(daemon, outerToken), await peers(daemon, tendyToken(daemon, 3)), await peers(daemon, side)]
+    await daemon.stop()
+    expect(before).toEqual(["done", "done", "done"])
+    expect(onOuter).toEqual(["done", refusedBy("Not inside the outer garden."), "done"])
+    expect(onRoot).toEqual([refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers.")])
+  }, 60_000)
+
+  test("rules and a decision chosen at Home judge a call of a Tendy on devbox; one chosen on a garden on devbox holds there and not at Home; with Home's daemon gone, devbox judges by what it last read", async () => {
+    const pair = await linkedPairOn(await realRolesCode(), (under) => realBuild(`${under}/builds`, SDK), SHELF_REPO, "reviewing")
+    const home = await homeOf(pair.home)
+    await choose(pair.home, home, "builder.repository", SHELF)
+    await rulesChosen(pair.home, home, PEERS_ALLOWED)
+    await startUnder(pair.home, "builder", home)
+    await startOn(pair.home, home, "devbox", "reviewing")
+    const garden = await startOn(pair.home, home, "devbox", "reviewing")
+    await startOn(pair.home, garden, "devbox", "reviewing")
+    const later = await startOn(pair.home, home, "devbox", "reviewing")
+    await launched(pair.far(), 4)
+    await listedOn(pair.home, later)
+    const near = tendyToken(pair.home, 0)
+    const [far, gardenToken, inner, untouched] = [0, 1, 2, 3].map((at) => tendyToken(pair.far(), at)) as [string, string, string, string]
+    const allowed = await longer(async () => [await peers(pair.home, near), await peers(pair.far(), far), await peers(pair.far(), inner)], (seen) => seen.every((one) => one === "done"))
+    await choose(pair.home, garden, "safety-rules.decisions", [refusing("Not in the devbox garden.")])
+    const inGarden = await firstRefusal(pair.far, inner)
+    const besideIt = [await peers(pair.home, near), await peers(pair.far(), far), await peers(pair.far(), gardenToken)]
+    await choose(pair.home, home, "safety-rules.decisions", [refusing("Nobody lists peers.")])
+    const atHome = [await firstRefusal(() => pair.home, near), await firstRefusal(pair.far, far)]
+    await pair.home.stop()
+    const homeGone = await peers(pair.far(), untouched)
+    await pair.stopFar()
+    expect(allowed).toEqual(["done", "done", "done"])
+    expect([inGarden, besideIt]).toEqual([refusedBy("Not in the devbox garden."), ["done", "done", "done"]])
+    expect(atHome).toEqual([refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers.")])
+    expect(homeGone).toBe(refusedBy("Nobody lists peers."))
+  }, 90_000)
 })

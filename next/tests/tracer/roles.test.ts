@@ -87,7 +87,6 @@ const ran = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
   const socket = `${under}/tend.sock`
   const program = `${root}/program`
-  const rules = `${root}/rules.json`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--program", program, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
@@ -111,8 +110,8 @@ const ran = async (root: string): Promise<Seen> => {
     const infos = (await rpc("roles.list", app, {})).body as readonly RoleInfo[]
     const listedSettings = (await rpc("settings.list", app, {})).body as readonly ListedSetting[]
     const unsetSaid = await turn("run `touch before-rules`")
-    await writeFile(rules, JSON.stringify({ bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["tendy.start *", "push.push *", "pr.view *"] } } }))
-    const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rulesFile", path: [], value: rules })
+    const rules = { bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["tendy.start *", "push.push *", "pr.view *"] } } }
+    const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rules", path: [], value: rules })
     await turn("run `touch allowed`")
     const unmatchedSaid = await turn("run `touch unmatched`")
     const asked = await turn('ask the person "Shall I go on?"')
@@ -188,7 +187,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   })
 
   test("every tool in next/tools and the five roles load together", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rulesFile")]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety-reviewer"], true])
+    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety-reviewer"], true])
   })
 
   test("the Builder and the Fixer are the roles a started Tendy can wear", () => {
@@ -241,11 +240,11 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.skill).toContain("You are the Tendy of Home")
   })
 
-  test("with no rules file chosen, Home's own command is refused naming the setting, and does not run", () => {
-    expect([seen.unset.made, seen.unset.said]).toEqual([false, expect.stringContaining("set safety-rules.rulesFile in Home's settings")])
+  test("with no rules chosen, Home's own command matches no rule and goes to the reviewer, which refuses it here, and it does not run", () => {
+    expect([seen.unset.made, seen.unset.said]).toEqual([false, expect.stringContaining("the stand-in reviewer refuses a call that does not say review-allows")])
   })
 
-  test("once the setting names a rules file, the command it allows runs and an unmatched one goes to the reviewer, which refuses it here", () => {
+  test("once rules are chosen, the command they allow runs and an unmatched one goes to the reviewer, which refuses it here", () => {
     expect(seen.written).toMatchObject({ status: 200, body: { kind: "done" } })
     expect([seen.allowed, seen.unmatched.made, seen.unmatched.said]).toEqual([true, false, expect.stringContaining("the stand-in reviewer refuses a call that does not say review-allows")])
   })

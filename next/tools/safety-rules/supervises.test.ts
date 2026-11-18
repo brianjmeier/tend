@@ -9,7 +9,6 @@ import tendyTool from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
 import { REQUEST_NEEDS_WORDS } from "./judging"
 
-const RULES_AT = "/home/permissions.json"
 const PEERS = "tendy.peers"
 const AT = "2026-01-05T09:00:00.000Z"
 
@@ -34,11 +33,14 @@ const planted = (): Planted => {
   return { g, tend, id: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId) }
 }
 
-const ruled = async (g: Garden, tend: Tend, file: Json): Promise<void> => {
-  g.choose("safety-rules.rulesFile", RULES_AT)
+const homed = (tend: Tend): void => {
   const env = tend.world.env as unknown as { set(name: string, value: string): void }
   env.set("HOME", "/Users/person")
-  await tend.world.files.writeAtomic(RULES_AT, new TextEncoder().encode(JSON.stringify(file)))
+}
+
+const ruled = async (g: Garden, tend: Tend, rules: Json): Promise<void> => {
+  g.choose("safety-rules.rules", rules)
+  homed(tend)
 }
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : `not refused: ${answer.kind}`)
@@ -89,9 +91,15 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
     ] as never)
   })
 
-  test("with no rules file chosen, a call is refused naming the setting", async () => {
-    const { tend } = planted()
-    expect(whyOf(await tend.call(PEERS, {}))).toBe("safety-rules refused tendy.peers: set safety-rules.rulesFile in Home's settings: the shared rules file")
+  test("with no rules chosen, a tool call matches no rule and goes to the reviewer; rules that are not rules refuse it naming the setting", async () => {
+    const { g, tend } = planted()
+    homed(tend)
+    const check = await held(g, () => tend.call(PEERS, {}))
+    expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
+    expect(g.record().mails.at(-1)?.body).toContain("No allow, deny or check rule matched.")
+    const unread = planted()
+    await ruled(unread.g, unread.tend, { tend: { tend: { allow: "tendy.peers *" } } })
+    expect(whyOf(await unread.tend.call(PEERS, {}))).toStartWith("safety-rules refused tendy.peers: safety-rules.rules is not rules (tend.tend.allow must be a list of patterns)")
   })
 
   test("a call the shared rules allow runs without a reviewer, and one they deny is refused in the rules' words", async () => {

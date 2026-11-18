@@ -31,12 +31,12 @@ test("the shared file reads Pi's bash lists and the tend key, ignoring Pi's revi
   expect(rules.tools).toEqual({ allow: ["board.*"], deny: [], check: ["actions.*"], denyAbsolute: [] })
 })
 
-test("a rules file that cannot be read whole is refused, naming where", () => {
+test("rules that cannot be read whole are refused, naming where", () => {
   expect(decodeRules({ bash: { allow: "hg *" } })).toBe("bash.allow must be a list of patterns")
   expect(decodeRules({ bash: { allow: [" "] } })).toBe("bash.allow must be a list of patterns")
   expect(decodeRules({ tend: { files: { allow: [] } } })).toBe('tend names no kind "files"')
   expect(decodeRules({ tend: { edit: { maybe: [] } } })).toBe('tend.edit takes allow, deny, check and denyAbsolute, not "maybe"')
-  expect(decodeRules(["hg *"])).toBe("The rules file must be a JSON object.")
+  expect(decodeRules(["hg *"])).toBe("The rules must be a JSON object.")
 })
 
 test("a command naming a rules file goes to the reviewer even where a broader allow matches", () => {
