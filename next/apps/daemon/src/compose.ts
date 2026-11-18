@@ -1,5 +1,5 @@
 import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type ProgramCall, type Refusal, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
-import type { Adapters } from "../../../packages/programs/src/adapters"
+import { programOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -12,6 +12,7 @@ import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { openAsks, type Asks } from "./asks/index"
 import { reviveCut } from "./boot/revive"
+import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boards, catalogueOf, starterOf, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
@@ -317,6 +318,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let asking: Asks | null = null
+  let catalogued: Catalogs | null = null
   let followed: Promise<void> = Promise.resolve()
   let strayed: Promise<void> = Promise.resolve()
   const unrouting = new AbortController()
@@ -325,6 +327,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     await followed
     await strayed
     schedule?.stop()
+    await catalogued?.stop()
     await calls?.stop()
     await asking?.stop()
     await writer.close()
@@ -458,9 +461,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       automations: joinedRoster().entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: automationsOf(settings.read(entry.id, AUTOMATIONS)) })),
     }
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: changes.touch })
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+    changes.touch()
+    catalogued?.heard()
+  } })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
+  catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => joinedRoster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   const automationsFor = (tendy: TendyId): Automations => {
     const entry = getTendy(joinedRoster(), tendy)
     return entry === null ? "off" : automationsOf(settings.read(standsIn(entry), AUTOMATIONS))
@@ -768,6 +775,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   started = true
+  catalogued.start()
   changes.touch()
   return { kind: "running", socket, credential }
 }
