@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 04:01. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 04:38. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,20 +17,21 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,348 pass outside the app,
+- **Tests:** run on what is committed: 3,402 pass outside the app,
   three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** the checks on the first slice of the `databases`
-  tool: the full suites three times, then the four checks. The
-  builder handed back and nothing of it is committed yet. Run by
-  hand against the real Docker and Supabase CLI on this Mac: a
-  database was built, stopped with its data kept, started again and
-  removed with nothing left, and a broken migration failed in the
-  database's own words. Added since the hand-back: a time limit on
-  each program it runs. After it, in the order you gave: its second
-  slice (the checkout's env file and the seed), a push and a write
-  to a real pull request on the tend repository, and the devbox run
-  last.
+- **Running now:** nothing is being built. Next, in the order you
+  gave: the second slice of the `databases` tool, a push and a
+  write to a real pull request on the tend repository, and the
+  devbox run last.
+- **A Tendy gets a database of its own** (first slice of the
+  `databases` tool). A Builder's or a Fixer's Tendy asks, the
+  database is built from the `supabase/` folder of its worktree on
+  the machine it runs on, and the Tendy is told when it is ready
+  or why it failed. Run against the real Docker and Supabase CLI on
+  this Mac: built, stopped with its data kept, started again,
+  removed with nothing left. Not yet: the checkout's env file and
+  the seed.
 - **A reviewer stands folded under the Tendy it reviews.** It is a
   Tendy under that one in the tree, ended and moved with it, and
   the app shows it only under that Tendy's line, behind the fold a
@@ -227,8 +228,9 @@ Skipped by your ruling of 17 November, not to be picked up:
 
 Not started, nothing blocks:
 
-- The `databases` tool. You allowed starting Docker; it answers here
-  through Kiri, and the Supabase CLI is installed.
+- The `databases` tool, second slice: the checkout's env file, the
+  seed with its refusal when the checkout has no `node_modules`,
+  and a sweep that removes what no living Tendy holds.
 - A push to a real remote and a write to a real pull request, proved
   on the tend repository.
 
@@ -267,7 +269,7 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **The `databases` tool (first slice being built 18 November).**
+- **The `databases` tool (first slice built 18 November).**
   The old Pantry was two modules with shared databases, template
   volumes, three slots per agent, memory and disk checks, a fake
   storage service and an env file written into the checkout. I am
@@ -285,11 +287,24 @@ After that:
     stops another Tendy's database to make room.
   - Where it keeps its folders is a setting with no default, so the
     tool refuses until you choose one.
+  - Every program it runs has a time limit fixed in the code: 15
+    minutes for a start, 3 for a stop, 1 for anything else. One
+    that runs over is stopped and the lease says so. They are not
+    settings.
+  - The Tendy is told by mail from its own listener, so the mail
+    reads as coming from itself. Nothing else can speak to a Tendy
+    from a tool's listener today.
+  - A removal that fails when its Tendy ends is not tried again:
+    the record stays and keeps its ports until the sweep of the
+    next slice. A removal asked for by a living Tendy is tried
+    again every few seconds.
+  - The old check that the Supabase CLI is new enough is dropped;
+    an older one fails at the start with its own words.
   - Left for the next slice: writing the checkout's env file and
     running the seed, with the clear refusal when the checkout has
-    no `node_modules`. Not planned: template volumes (every build
-    runs every migration, so it is slower than the old one), the
-    fake storage service, memory and disk checks.
+    no `node_modules`, and the sweep. Not planned: template volumes
+    (every build runs every migration, so it is slower than the old
+    one), the fake storage service, memory and disk checks.
 
 - **Reviewers folded under their Tendy (built 18 November).**
   Three calls in how:
@@ -595,6 +610,42 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A Tendy gets a database of its own: the first slice of the
+  `databases` tool. The old Pantry was a pool with shared
+  databases, template volumes, slots, and memory and disk checks.
+  This is one rule: one database per Tendy, built from the
+  `supabase/` folder of the worktree it works in, on the machine
+  it runs on.
+  - The Tendy asks and says what it needs: the database alone,
+    with sign-in, or everything. Asking only records it. The
+    Tendy's own listener builds it in ports of its own and mails
+    the Tendy when it is ready, with what connects to it, or when
+    it failed, with the database's own error lines.
+  - Asking again after a migration, a seed or a function changed
+    builds it again. Asking again with nothing changed changes
+    nothing.
+  - Unused for two hours with its Tendy at rest, it is stopped and
+    its data kept; asking again starts it. Given back, or its Tendy
+    ended, it is removed: containers, volumes, network and folder.
+  - Eight run at once on a machine unless you choose another
+    number; one more waits and says how many run.
+  - A program that runs over its time limit is stopped, and the
+    lease says which one and how long it had.
+  - Settings: the Supabase program, the folder the databases are
+    kept in (none chosen: asking is refused, naming the setting),
+    the most running, and how long unused. The Builder and the
+    Fixer can ask; any role can pick the three calls.
+  Run on this Mac against Docker (through Kiri) and Supabase CLI
+  2.109.1, with a small made-up project: built in about half a
+  minute, its one migration applied, a row written, stopped,
+  started again on the same address with the row still there,
+  then removed with no container, volume or network left. A second
+  project with a broken migration failed in the database's own
+  words and left nothing. The log follower found a gap in the fake
+  world, fixed with a rule both worlds are held to: a piped program
+  that is killed ends what it prints. Not proved: on the devbox,
+  with sign-in or everything (only the database alone was built for
+  real), and two built at once.
 - A reviewer stands under the Tendy it reviews. Before, a reviewer
   was started in the garden its Tendy stands in, so it was one more
   Tendy beside it: a line of its own in Home's list, a mark in the
@@ -1591,8 +1642,11 @@ part built, `[ ]` is not started.
       `messages`, `board`, `tendy`, `pr`
 - [x] `models` routing (ladders, fences, spent marks, retries, pins)
 - [x] `pi` adapter (replays its recordings; composed nowhere yet)
-- [ ] Tool: `databases` (allowed 17 November: Docker answers here
-      through Kiri, the Supabase CLI is installed)
+- [~] Tool: `databases` (first slice built 18 November and run
+      against the real Docker and Supabase CLI on this Mac: a Tendy
+      asks, gets its database, loses it unused, and leaves nothing
+      behind. Not built: the checkout's env file, the seed, the
+      sweep)
 - [ ] `claude-code` recordings on a clean setup (the lane is built, no
       recording made; skipped, ruled 17 November)
 - [ ] `codex` and `opencode` adapters (no recordings; skipped, ruled
