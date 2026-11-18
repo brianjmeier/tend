@@ -1,4 +1,4 @@
-import { ask, at, decodeGardenBoard, decodeWith, flag, from, hand, json, list, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { ask, at, decodeGardenBoard, decodeWith, flag, from, hand, json, list, listItem, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -91,7 +91,7 @@ export const farArchived = struct<FarArchived>({
   kept: flag,
 })
 
-const gardenValues = struct<GardenValues>({ garden: TendyId, values: list(struct<GardenValue>({ id: SettingId, value: json, from })) })
+const gardenValues = struct<GardenValues>({ garden: TendyId, values: list(struct<GardenValue>({ id: SettingId, value: json, from, items: nullable(list(listItem)) })) })
 
 const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
 

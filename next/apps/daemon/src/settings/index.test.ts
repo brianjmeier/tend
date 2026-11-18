@@ -445,7 +445,7 @@ describe("a garden hosted on another machine", () => {
     return { writer, settings, touches: () => touches }
   }
 
-  const valued = (setting: SettingId, value: Json, at: TendyId | null): GardenValue => ({ id: setting, value, from: at === null ? { kind: "default" } : { kind: "chosen", at } })
+  const valued = (setting: SettingId, value: Json, at: TendyId | null): GardenValue => ({ id: setting, value, from: at === null ? { kind: "default" } : { kind: "chosen", at }, items: null })
 
   test("a walk up from a garden here stops at the first garden hosted elsewhere and answers what was listed for it, looking no further", async () => {
     const { settings } = await acrossBench(new Map([[FAR_ROOT, [valued(ZONE, "local", FAR_ROOT), valued(MODEL, "small", null)]]]))
@@ -512,7 +512,7 @@ describe("on a daemon that hosts no root", () => {
     return { writer, settings }
   }
 
-  const fromRoot: ReadonlyMap<TendyId, readonly GardenValue[]> = new Map([[ROOT, [{ id: ZONE, value: "home-zone", from: { kind: "chosen", at: ROOT } }, { id: MODEL, value: "small", from: { kind: "default" } }]]])
+  const fromRoot: ReadonlyMap<TendyId, readonly GardenValue[]> = new Map([[ROOT, [{ id: ZONE, value: "home-zone", from: { kind: "chosen", at: ROOT }, items: null }, { id: MODEL, value: "small", from: { kind: "default" }, items: null }]]])
 
   test("the chain of a garden here ends at the root, read from Home's listing; with no root known it ends where its gardens end", async () => {
     const heard = await rootlessBench(ROOT, fromRoot)
@@ -542,5 +542,110 @@ describe("on a daemon that hosts no root", () => {
     const answers = [await heard.settings.write(HOME_SCOPE, MODEL, [], "big"), await unheard.settings.write(HOME_SCOPE, MODEL, [], "big")]
     expect(answers.map(kindOf)).toEqual(["refused unreachable", "refused unreachable"])
     expect([heard.writer.doc().revision, unheard.writer.doc().revision]).toEqual(before)
+  })
+})
+
+describe("a list grows down the gardens", () => {
+  const NOTES = id("hours.notes")
+  const notes = (): Declarations =>
+    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says" } }])], [role(GARDENER, ["hours.now"], []), builder()]))
+  const note = (says: string): Json => ({ says })
+  const at = (garden: TendyId) => ({ kind: "chosen", at: garden }) as const
+  const DEFAULT = { kind: "default" } as const
+  const listBench = async () => {
+    const made = await bench()
+    made.declarations = notes()
+    return made
+  }
+
+  test("with nothing chosen it reads the default's items, and listed says each came from the default", async () => {
+    const { settings } = await listBench()
+    expect(settings.read(INNER, NOTES)).toEqual({ chosen: null, default: [note("from the code")] })
+    expect(listing(settings, INNER, NOTES)).toMatchObject({ chosen: false, from: DEFAULT, above: DEFAULT, setting: { value: [note("from the code")] }, items: [{ value: note("from the code"), from: DEFAULT }] })
+  })
+
+  test("chosen on one garden, it reads that garden's items and then the default's, below it too", async () => {
+    const { settings } = await listBench()
+    expect(kindOf(await settings.write(garden(OUTER), NOTES, [], [note("outer")]))).toBe("done")
+    expect(settings.read(OUTER, NOTES)).toEqual({ chosen: [note("outer"), note("from the code")], default: [note("from the code")] })
+    expect(chosen(settings, INNER, NOTES)).toEqual([note("outer"), note("from the code")])
+    expect(settings.read(HOME, NOTES)).toEqual({ chosen: null, default: [note("from the code")] })
+    expect(listing(settings, OUTER, NOTES)).toMatchObject({ chosen: true, from: at(OUTER), above: DEFAULT, items: [{ value: note("outer"), from: at(OUTER) }, { value: note("from the code"), from: DEFAULT }] })
+  })
+
+  test("chosen on a garden and on gardens above it, it reads the garden's own first, then each above, nearest first, then the default's", async () => {
+    const { settings } = await listBench()
+    await settings.write(HOME_SCOPE, NOTES, [], [note("home")])
+    await settings.write(garden(OUTER), NOTES, [], [note("outer one"), note("outer two")])
+    await settings.write(garden(INNER), NOTES, [], [note("inner")])
+    expect(chosen(settings, INNER, NOTES)).toEqual([note("inner"), note("outer one"), note("outer two"), note("home"), note("from the code")])
+    expect(listing(settings, INNER, NOTES)).toMatchObject({
+      chosen: true,
+      from: at(INNER),
+      above: at(OUTER),
+      items: [
+        { value: note("inner"), from: at(INNER) },
+        { value: note("outer one"), from: at(OUTER) },
+        { value: note("outer two"), from: at(OUTER) },
+        { value: note("home"), from: at(HOME) },
+        { value: note("from the code"), from: DEFAULT },
+      ],
+    })
+    expect(listing(settings, OUTER, NOTES)?.items?.map((one) => one.value)).toEqual([note("outer one"), note("outer two"), note("home"), note("from the code")])
+  })
+
+  test("a garden that chose an empty list still reads what is above it", async () => {
+    const { settings } = await listBench()
+    await settings.write(HOME_SCOPE, NOTES, [], [note("home")])
+    await settings.write(garden(INNER), NOTES, [], [])
+    expect(listing(settings, INNER, NOTES)).toMatchObject({ chosen: true, from: at(INNER), setting: { value: [note("home"), note("from the code")] } })
+  })
+
+  test("a write that is not an array is refused and writes nothing", async () => {
+    const { settings, writer } = await listBench()
+    const before = writer.doc().revision
+    const answers = await Promise.all([note("one"), "[]", 3].map((value) => settings.write(garden(OUTER), NOTES, [], value)))
+    expect(answers.map(kindOf)).toEqual(["refused invalid", "refused invalid", "refused invalid"])
+    expect(writer.doc().revision).toBe(before)
+  })
+
+  test("clearing a garden's own leaves what is above it", async () => {
+    const { settings } = await listBench()
+    await settings.write(HOME_SCOPE, NOTES, [], [note("home")])
+    await settings.write(garden(OUTER), NOTES, [], [note("outer")])
+    expect(kindOf(await settings.write(garden(OUTER), NOTES, [], null))).toBe("done")
+    expect(listing(settings, OUTER, NOTES)).toMatchObject({ chosen: false, from: at(HOME), items: [{ value: note("home"), from: at(HOME) }, { value: note("from the code"), from: DEFAULT }] })
+  })
+
+  test("every other kind still reads the nearest choice alone, and lists no items", async () => {
+    const { settings } = await listBench()
+    await settings.write(HOME_SCOPE, LIMITS, [], [1])
+    await settings.write(garden(OUTER), LIMITS, [], [2])
+    expect(chosen(settings, INNER, LIMITS)).toEqual([2])
+    expect(listing(settings, INNER, LIMITS)?.items).toBeNull()
+  })
+
+  test("a garden above on the other machine: its listed items are joined after this daemon's own, where each was chosen kept, and listed again so", async () => {
+    const FAR_ROOT = TendyId.spelled("t-far-root")
+    const LOCAL = TendyId.spelled("t-local")
+    const farItems = [{ value: note("far root"), from: at(FAR_ROOT) }, { value: note("from the code"), from: DEFAULT }]
+    const listed = new Map<TendyId, readonly GardenValue[]>([[FAR_ROOT, [{ id: NOTES, value: farItems.map((one) => one.value), from: at(FAR_ROOT), items: farItems }]]])
+    const settings = await opened({
+      writer: await writerOn(fakeWorld(FAKE_START)),
+      declarations: notes,
+      above: (one) => (one === LOCAL ? [FAR_ROOT] : []),
+      root: () => HOME,
+      secrets: fakeSecretStore(),
+      homeAlone: [DEFAULTS],
+      gardenAlone: [SAFETY],
+      hosts: (one) => one === HOME || one === LOCAL,
+      far: (one) => listed.get(one) ?? null,
+      touched: () => {},
+    })
+    await settings.write(garden(LOCAL), NOTES, [], [note("local")])
+    const expected = [{ value: note("local"), from: at(LOCAL) }, ...farItems]
+    expect(listing(settings, LOCAL, NOTES)?.items).toEqual(expected)
+    expect(chosen(settings, LOCAL, NOTES)).toEqual(expected.map((one) => one.value))
+    expect(settings.listing([LOCAL])).toEqual([{ garden: LOCAL, values: expect.arrayContaining([{ id: NOTES, value: expected.map((one) => one.value), from: at(LOCAL), items: expected }]) }])
   })
 })

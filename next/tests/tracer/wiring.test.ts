@@ -185,7 +185,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     expect(held.listed).toEqual({
       status: 200,
       body: [
-        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "default" }, default: "reviewing" },
+        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "default" }, default: "reviewing", items: null },
       ],
     })
   })

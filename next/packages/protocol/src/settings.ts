@@ -7,13 +7,15 @@ export type Control =
   | { readonly kind: "text" }
   | { readonly kind: "secret" }
   | { readonly kind: "json" }
+  | { readonly kind: "list"; readonly titledBy: string }
 
-export const control = union<Control>({ select: { options: list(text) }, toggle: {}, text: {}, secret: {}, json: {} })
+export const control = union<Control>({ select: { options: list(text) }, toggle: {}, text: {}, secret: {}, json: {}, list: { titledBy: text } })
 
 export const canWrite = (field: Control, value: Json): boolean => {
   if (field.kind === "select") return typeof value === "string" && field.options.includes(value)
   if (field.kind === "toggle") return typeof value === "boolean"
   if (field.kind === "json") return true
+  if (field.kind === "list") return Array.isArray(value)
   return typeof value === "string"
 }
 
@@ -41,9 +43,13 @@ export type From = { readonly kind: "chosen"; readonly at: TendyId } | { readonl
 
 export const from = union<From>({ chosen: { at: TendyId }, default: {} })
 
-export type ListedSetting = { readonly setting: Setting; readonly chosen: boolean; readonly from: From; readonly above: From; readonly default: Json }
+export type ListItem = { readonly value: Json; readonly from: From }
 
-export const listedSetting = struct<ListedSetting>({ setting, chosen: flag, from, above: from, default: json })
+export const listItem = struct<ListItem>({ value: json, from })
+
+export type ListedSetting = { readonly setting: Setting; readonly chosen: boolean; readonly from: From; readonly above: From; readonly default: Json; readonly items: readonly ListItem[] | null }
+
+export const listedSetting = struct<ListedSetting>({ setting, chosen: flag, from, above: from, default: json, items: nullable(list(listItem)) })
 
 export type SettingChoice = { readonly tendy: TendyId; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 

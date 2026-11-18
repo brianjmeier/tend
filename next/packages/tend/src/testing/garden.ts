@@ -543,7 +543,9 @@ export const garden = (planted: Planted): Garden => {
     setting: (_tend, setting) => {
       const declared = settings.get(setting)
       if (declared === undefined) return null
-      return { chosen: chosen.get(setting) ?? null, default: declared.default }
+      const own = chosen.get(setting) ?? null
+      if (own === null || declared.control.kind !== "list" || !Array.isArray(own) || !Array.isArray(declared.default)) return { chosen: own, default: declared.default }
+      return { chosen: [...own, ...declared.default], default: declared.default }
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     covered: (tend) => coveredFor(roster.roster(), tend.caller),

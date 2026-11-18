@@ -113,7 +113,7 @@ const menuOf = async (line: HTMLElement, verb: string) => {
 
 describe("the Settings tab", () => {
   test("holds the settings page, with a section for every Tendy under Home in the order the gardens list draws them, which reads Home's settings and writes them to Home's Tendy", async () => {
-    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: true }
+    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: true, items: null }
     const client = fakeClient({
       reachable: true,
       stream: [fixture()],

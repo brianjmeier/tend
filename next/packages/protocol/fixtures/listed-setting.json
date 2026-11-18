@@ -21,7 +21,8 @@
     "above": {
       "kind": "default"
     },
-    "default": "light"
+    "default": "light",
+    "items": null
   },
   {
     "setting": {
@@ -42,7 +43,8 @@
       "kind": "chosen",
       "at": "home"
     },
-    "default": false
+    "default": false,
+    "items": null
   },
   {
     "setting": {
@@ -62,7 +64,8 @@
     "above": {
       "kind": "default"
     },
-    "default": null
+    "default": null,
+    "items": null
   },
   {
     "setting": {
@@ -81,7 +84,8 @@
     "above": {
       "kind": "default"
     },
-    "default": null
+    "default": null,
+    "items": null
   },
   {
     "setting": {
@@ -100,6 +104,56 @@
     "above": {
       "kind": "default"
     },
-    "default": null
+    "default": null,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "safety-rules.decisions",
+      "path": [],
+      "label": "What Safety allows or refuses",
+      "value": [
+        {
+          "says": "Run the tests"
+        },
+        {
+          "says": "Read the docs"
+        }
+      ],
+      "control": {
+        "kind": "list",
+        "titledBy": "says"
+      }
+    },
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "payments"
+    },
+    "above": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "default": [],
+    "items": [
+      {
+        "value": {
+          "says": "Run the tests"
+        },
+        "from": {
+          "kind": "chosen",
+          "at": "payments"
+        }
+      },
+      {
+        "value": {
+          "says": "Read the docs"
+        },
+        "from": {
+          "kind": "chosen",
+          "at": "home"
+        }
+      }
+    ]
   }
 ]

@@ -317,7 +317,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a listing carries what each garden there reads for each setting and where it came from, and a garden none lists reads as nothing listed", async () => {
     const b = await bench()
-    const values = [{ garden: TendyId.spelled("t-far-root"), values: [{ id: SettingId.spelled("gate.safety"), value: "yolo", from: { kind: "chosen", at: TendyId.spelled("t-far-root") } }] }, { garden: TendyId.spelled("t-a"), values: [{ id: SettingId.spelled("post.colour"), value: "grey", from: { kind: "default" } }] }] as const
+    const values = [{ garden: TendyId.spelled("t-far-root"), values: [{ id: SettingId.spelled("gate.safety"), value: "yolo", from: { kind: "chosen", at: TendyId.spelled("t-far-root") }, items: null }] }, { garden: TendyId.spelled("t-a"), values: [{ id: SettingId.spelled("post.colour"), value: "grey", from: { kind: "default" }, items: null }] }] as const
     b.far.listed = { live: [tendy("t-a")], archived: [], settings: values, ...NOTHING_KEPT }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -328,7 +328,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   test("a garden's settings are read from the listing of the machine that lists its Tendy, whatever another machine lists for it", async () => {
     const b = await bench()
     const other = "another" as MachineId
-    const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: TendyId.spelled("t-a") } }]
+    const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: TendyId.spelled("t-a") }, items: null }]
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
       [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-b", other)], archived: [], settings: [{ garden: "t-a", values: safety("yolo") }], ...NOTHING_KEPT } as unknown as Json],
       [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [{ garden: "t-a", values: safety("reviewing") }], ...NOTHING_KEPT } as unknown as Json],
@@ -338,10 +338,23 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect(again.settings(TendyId.spelled("t-a"))).toEqual(safety("reviewing"))
   })
 
+  test("a list's items, each with where it was chosen, are kept as listed and read again after a restart with the link down", async () => {
+    const b = await bench()
+    const root = TendyId.spelled("t-far-root")
+    const items = [{ value: { says: "a" }, from: { kind: "chosen", at: root } }, { value: { says: "b" }, from: { kind: "default" } }] as const
+    const decisions: readonly GardenValue[] = [{ id: SettingId.spelled("safety-rules.decisions"), value: items.map((one) => one.value), from: { kind: "chosen", at: root }, items }]
+    b.far.listed = { live: [tendy("t-a")], archived: [], settings: [{ garden: root, values: decisions }], ...NOTHING_KEPT } as unknown as Json
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => undefined, stopping: b.stopping.signal, hostsRoot: true })
+    expect([b.listings.settings(root), again.settings(root)]).toEqual([decisions, decisions])
+  })
+
   test("a garden two machines speak for is read from neither: two that list its Tendy, or two that list values for a garden none lists", async () => {
     const b = await bench()
     const other = "another" as MachineId
-    const safety = (garden: string, value: string) => ({ garden, values: [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "default" } }] })
+    const safety = (garden: string, value: string) => ({ garden, values: [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "default" }, items: null }] })
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
       [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-a", other)], archived: [], settings: [safety("t-a", "yolo"), safety("t-root", "yolo"), safety("t-other-root", "yolo")], ...NOTHING_KEPT } as unknown as Json],
       [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [safety("t-a", "reviewing"), safety("t-root", "reviewing")], ...NOTHING_KEPT } as unknown as Json],
@@ -490,7 +503,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
 const HOME_ROOT = rootOf("t-home-root", home)
 
-const HOME_VALUES = [{ id: SettingId.spelled("post.colour"), value: "blue", from: { kind: "chosen", at: TendyId.spelled("t-home-root") } }] as const
+const HOME_VALUES = [{ id: SettingId.spelled("post.colour"), value: "blue", from: { kind: "chosen", at: TendyId.spelled("t-home-root") }, items: null }] as const
 
 describe("a linked daemon keeps the last listing of Home", () => {
   const upBench = async () => {
@@ -552,7 +565,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
   test("the root's settings are read from the listing that lists it live, whatever another machine lists for it", async () => {
     const b = await upBench()
     const other = "another" as MachineId
-    const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: HOME_ROOT.id } }]
+    const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: HOME_ROOT.id }, items: null }]
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
       [partKey(["machines", "listed", other]), { machine: other, live: [], archived: [], settings: [{ garden: HOME_ROOT.id, values: safety("yolo") }], ...NOTHING_KEPT } as unknown as Json],
       [partKey(["machines", "listed", home]), { machine: home, live: [HOME_ROOT], archived: [], settings: [{ garden: HOME_ROOT.id, values: safety("reviewing") }], ...NOTHING_KEPT } as unknown as Json],

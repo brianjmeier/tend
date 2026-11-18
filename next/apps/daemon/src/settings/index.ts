@@ -1,4 +1,4 @@
-import { canWrite, isRecord, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { canWrite, isRecord, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { SecretDecl, SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolOf, type ToolId } from "../../../../packages/tend/src/ids"
@@ -28,7 +28,7 @@ export type SecretStore = {
   remove(id: SettingId): Promise<void>
 }
 
-export type GardenValue = { readonly id: SettingId; readonly value: Json; readonly from: From }
+export type GardenValue = { readonly id: SettingId; readonly value: Json; readonly from: From; readonly items: readonly ListItem[] | null }
 
 export type GardenValues = { readonly garden: TendyId; readonly values: readonly GardenValue[] }
 
@@ -97,7 +97,7 @@ type Reach = "inherited" | "homeAlone" | "gardenAlone"
 
 type Part = { readonly key: PartKey; readonly at: TendyId }
 
-type Seen = { readonly value: Json; readonly from: From }
+type Seen = { readonly value: Json; readonly from: From; readonly items: readonly ListItem[] | null }
 
 type Choices = { readonly [id: string]: Json }
 
@@ -109,6 +109,8 @@ const choicesIn = (value: Json | null): Choices => (isRecord(value) ? (value as 
 const givenIn = (value: Json | null): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [])
 
 const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+const itemsOf = (value: Json, from: From): readonly ListItem[] => (Array.isArray(value) ? value.map((item: Json) => ({ value: item, from })) : [])
 
 const without = (choices: Choices, id: string): Choices => Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id))
 
@@ -164,11 +166,19 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
 
   const given = (): readonly string[] => givenIn(writer.doc().part(GIVEN_PART))
 
-  const fallen = (declared: Declared): Seen => ({ value: declared.default, from: { kind: "default" } })
+  const fallen = (declared: Declared): Seen => {
+    const from: From = { kind: "default" }
+    return { value: declared.default, from, items: declared.control.kind === "list" ? itemsOf(declared.default, from) : null }
+  }
 
   const listedFor = (garden: TendyId, id: SettingId, declared: Declared): Seen => {
     const found = options.far(garden)?.find((one) => one.id === id)
-    return found === undefined ? fallen(declared) : { value: found.value, from: found.from }
+    return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items }
+  }
+
+  const grown = (own: Json, from: From, further: Seen): Seen => {
+    const items = [...itemsOf(own, from), ...(further.items ?? [])]
+    return { value: items.map((item) => item.value), from, items }
   }
 
   const walked = (part: (key: PartKey) => Json | null, way: readonly TendyId[], id: SettingId, declared: Declared): Seen => {
@@ -176,7 +186,10 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     if (at === undefined) return fallen(declared)
     if (!options.hosts(at)) return listedFor(at, id, declared)
     const choices = choicesIn(part(partOf(at).key))
-    return Object.hasOwn(choices, id) ? { value: choices[id]!, from: { kind: "chosen", at } } : walked(part, rest, id, declared)
+    if (!Object.hasOwn(choices, id)) return walked(part, rest, id, declared)
+    const from: From = { kind: "chosen", at }
+    if (declared.control.kind === "list") return grown(choices[id]!, from, walked(part, rest, id, declared))
+    return { value: choices[id]!, from, items: null }
   }
 
   const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => walked(part, wayUp(garden, reachOf(id, declared)), id, declared)
@@ -187,11 +200,11 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const setting = { id, path: [], label: declared.label, control: declared.control }
     if (declared.control.kind === "secret") {
       const from: From = given().includes(id) ? { kind: "chosen", at: garden } : { kind: "default" }
-      return { setting: { ...setting, value: null }, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null }
+      return { setting: { ...setting, value: null }, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null, items: null }
     }
     const read = seen(part, garden, id, declared)
     const above = walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared).from
-    return { setting: { ...setting, value: read.value }, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default }
+    return { setting: { ...setting, value: read.value }, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default, items: read.items }
   }
 
   const listedIn = (garden: TendyId, id: SettingId, declared: Declared): boolean => {

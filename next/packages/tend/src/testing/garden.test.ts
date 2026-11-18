@@ -258,6 +258,25 @@ describe("settings", () => {
     expect(() => g.write({ ...start, control: { kind: "toggle" } }, 12)).toThrow("is a toggle field, which cannot write 12")
   })
 
+  test("a list reads the person's items and then the default's, the default's alone until the person chooses, and writes only an array", async () => {
+    const notes = defineTool({
+      id: "notes",
+      settings: [{ id: "notes.kept", label: "Kept notes", default: ["from the code"], control: { kind: "list", titledBy: "says" } }],
+      secrets: [],
+      actions: { read: { says: "Reads the kept notes.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("notes.kept", json) as unknown as Json) } },
+      listens: [],
+      publishes: {},
+      supervises: null,
+      ended: async () => {},
+    })
+    const g = garden({ tools: [notes], roles: [role("reader", ["notes.read"])] })
+    const reader = g.wear("reader")
+    expect(await reader.call("notes.read", {})).toEqual(done("read", { kind: "value", value: ["from the code"] }))
+    g.choose("notes.kept", ["mine"])
+    expect(await reader.call("notes.read", {})).toEqual(done("read", { kind: "value", value: ["mine", "from the code"] }))
+    expect(() => g.choose("notes.kept", "mine")).toThrow("is edited with a list field, which cannot write")
+  })
+
   test("a tool that reads a setting nothing declares has a bug its tests meet", async () => {
     const stray = defineTool({
       id: "stray",

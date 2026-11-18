@@ -17,7 +17,8 @@
       "above": {
         "kind": "default"
       },
-      "default": true
+      "default": true,
+      "items": null
     }
   ],
   "settings.write": {
@@ -410,7 +411,8 @@
         "kind": "chosen",
         "at": "t-home"
       },
-      "default": true
+      "default": true,
+      "items": null
     }
   ],
   "tendies.storage": [

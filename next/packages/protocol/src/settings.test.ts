@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { canWrite, listedSetting, writeAt } from "./settings"
+import { canWrite, control, listedSetting, writeAt } from "./settings"
 
 describe("a setting", () => {
   test("writes a value at the place its path names, the rest as it was", () => {
@@ -23,6 +23,12 @@ describe("a setting", () => {
     expect([canWrite({ kind: "text" }, "x"), canWrite({ kind: "secret" }, 1)]).toEqual([true, false])
     expect([canWrite({ kind: "json" }, { days: [1, 2] }), canWrite({ kind: "json" }, null)]).toEqual([true, true])
   })
+
+  test("a list writes an array and nothing else, and names the field that titles its rows", () => {
+    const decisions = { kind: "list", titledBy: "says" } as const
+    expect([canWrite(decisions, []), canWrite(decisions, [{ says: "a" }, 2]), canWrite(decisions, { says: "a" }), canWrite(decisions, null), canWrite(decisions, "[]")]).toEqual([true, true, false, false, false])
+    expect([decodeWith(control, decisions).kind, decodeWith(control, { kind: "list" }).kind]).toEqual(["decoded", "refused"])
+  })
 })
 
 describe("a listed setting", () => {
@@ -31,8 +37,8 @@ describe("a listed setting", () => {
 
   test("says where its value comes from: chosen at a garden it names, or the default", () => {
     const home = { kind: "chosen", at: "t-home" }
-    expect(kindOf({ setting, chosen: false, from: home, above: home, default: "utc" })).toBe("decoded")
-    expect(kindOf({ setting, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "utc" })).toBe("decoded")
+    expect(kindOf({ setting, chosen: false, from: home, above: home, default: "utc", items: null })).toBe("decoded")
+    expect(kindOf({ setting, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "utc", items: null })).toBe("decoded")
     expect(kindOf({ setting, chosen: false, from: { kind: "chosen" }, above: home, default: "utc" })).toBe("refused")
     expect(kindOf({ setting, chosen: false, from: { kind: "above" }, above: home, default: "utc" })).toBe("refused")
     expect(kindOf({ setting, chosen: false, above: home, default: "utc" })).toBe("refused")
@@ -40,12 +46,21 @@ describe("a listed setting", () => {
 
   test("says where its value would come from without this garden's own choice, which is what clearing it gives", () => {
     const here = { kind: "chosen", at: "t-outer" }
-    expect(kindOf({ setting, chosen: true, from: here, above: { kind: "chosen", at: "t-home" }, default: "utc" })).toBe("decoded")
+    expect(kindOf({ setting, chosen: true, from: here, above: { kind: "chosen", at: "t-home" }, default: "utc", items: null })).toBe("decoded")
     expect(kindOf({ setting, chosen: true, from: here, default: "utc" })).toBe("refused")
   })
 
   test("carries its declared default, which may be null and is never left out", () => {
-    expect(kindOf({ setting, chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" }, default: null })).toBe("decoded")
-    expect(kindOf({ setting, chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" } })).toBe("refused")
+    expect(kindOf({ setting, chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" }, default: null, items: null })).toBe("decoded")
+    expect(kindOf({ setting, chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" }, items: null })).toBe("refused")
+  })
+
+  test("a list says where each of its items was chosen; any other setting has no items, and says so", () => {
+    const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says" } }
+    const items = [{ value: { says: "a" }, from: { kind: "chosen", at: "t-outer" } }, { value: { says: "b" }, from: { kind: "default" } }]
+    const here = { kind: "chosen", at: "t-outer" }
+    expect(kindOf({ setting: decisions, chosen: true, from: here, above: { kind: "default" }, default: [{ says: "b" }], items })).toBe("decoded")
+    expect(kindOf({ setting: decisions, chosen: true, from: here, above: { kind: "default" }, default: [], items: [{ value: { says: "a" } }] })).toBe("refused")
+    expect(kindOf({ setting: decisions, chosen: true, from: here, above: { kind: "default" }, default: [] })).toBe("refused")
   })
 })
