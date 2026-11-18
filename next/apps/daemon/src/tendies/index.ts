@@ -58,11 +58,11 @@ import { listenerParts } from "../listeners/index"
 import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { LadderName, type Models } from "../models/index"
 import type { Registry } from "../registry/index"
-import type { Runs } from "../runs/index"
+import type { RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
-import type { Conversation, Conversations, Delivered } from "../turns/index"
+import { STARTED_OVER, type Conversation, type Conversations, type Delivered } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
@@ -554,7 +554,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
     launching.set(entry.id, placed)
-    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: role.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null })
+    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: role.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" })
     if (launched.kind === "refused") {
       await releasing(placed)
       launching.delete(entry.id)
@@ -605,10 +605,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return { kind: "routed", routes }
   }
 
-  const movedRefusal = (entry: Live, on: Route): string | null => {
-    const holding = entry.conversation?.program ?? null
-    if (holding === null || holding === on.program) return null
-    return `${entry.name}'s conversation is held by the program ${holding}, and its route now names ${on.program}: Tend does not carry a conversation from one program to another yet, so ${entry.name} was not launched. Name ${holding} in its ladder again, or start it over to begin a new conversation on ${on.program}.`
+  const heldBy = (run: RunRecord): Held | null => (run.token === null ? null : { token: run.token, program: run.plan.route.program })
+
+  const sameHeld = (a: Held | null, b: Held | null): boolean => a?.token === b?.token && a?.program === b?.program
+
+  const keepHeld = (tendy: TendyId): Promise<void> => {
+    const run = runs.live(tendy)
+    if (run === null || run.plan.resume !== null) return Promise.resolve()
+    const conversation = heldBy(run)
+    return keep(tendy, (was) => (sameHeld(was.conversation, conversation) ? was : { ...was, conversation }))
   }
 
   const launchAgain = async (asked: Live): Promise<Woken> => {
@@ -619,8 +624,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (role === null) return { kind: "asleep", why: `${entry.name} wears the role ${entry.role}, which is no longer in the code folder` }
     const route = await routed(entry)
     if (route.kind !== "routed") return route
-    const moving = movedRefusal(entry, route.routes.on)
-    if (moving !== null) return { kind: "asleep", why: moving }
     const launched = await runs.launch({
       tendy: entry.id,
       worktree: entry.worktree,
@@ -628,9 +631,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       brief: entry.brief,
       route: route.routes.on,
       home: route.routes.home,
-      resume: entry.conversation === null ? null : resumeToken(entry.conversation.token),
+      resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
+      history: "kept",
     })
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
+    await keepHeld(entry.id)
     if (owed.delete(entry.id)) await continued(entry)
     return { kind: "awake" }
   }
@@ -919,7 +924,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${whyOf(error)})`)
     }
-    await conversations.note(entry.id, "Started over.")
+    await conversations.note(entry.id, STARTED_OVER)
     return done("startedOver", entry.id)
   }
 
@@ -1094,7 +1099,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         const program = runs.all().filter((run) => run.tendy === tendy && run.token === event.token).at(-1)?.plan.route.program ?? null
         if (program !== null) inOrder(() => keep(tendy, (was) => ({ ...was, conversation: { token: event.token, program } })))
       }
-      if (event.kind === "switched") inOrder(() => keep(tendy, (was) => ({ ...was, routes: was.routes === null ? null : { ...was.routes, on: event.route } })))
+      if (event.kind === "switched") {
+        inOrder(() => keep(tendy, (was) => ({ ...was, routes: was.routes === null ? null : { ...was.routes, on: event.route } })))
+        inOrder(() => keepHeld(tendy))
+      }
       if (event.kind === "started") {
         const since = at()
         inOrder(() => keep(tendy, (was) => ({ ...was, turn: { kind: "running", since } })))

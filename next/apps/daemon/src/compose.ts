@@ -398,6 +398,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     opened: (tendy, _run, running, can) => {
       talks.open(tendy, running, can)
     },
+    fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
   })
   await steps.next("the Tendies")
   const opening = await openTendies({

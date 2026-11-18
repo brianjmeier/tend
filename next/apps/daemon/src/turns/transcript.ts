@@ -19,6 +19,7 @@ export type Transcript = {
   append(rows: readonly TurnRow[]): Promise<void>
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
+  rows(): Promise<readonly TurnRow[]>
 }
 
 const spanOf = (cursor: Cursor | null, total: number): readonly [number, number] => {
@@ -110,5 +111,10 @@ export const transcript = (files: Files, clock: Clock, path: string): Transcript
     return found
   }
 
-  return { append, page, personLines }
+  const rows = async (): Promise<readonly TurnRow[]> => {
+    await load()
+    return Array.from({ length: lines.length }, (_, n) => rowAt(n).row)
+  }
+
+  return { append, page, personLines, rows }
 }

@@ -6,7 +6,8 @@ import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src
 import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
-import { STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
+import { CLOSES, HISTORY_FILE, OPENS, type HandOffWhy } from "./hand-off"
+import { STALL_SILENCE_MS, STARTED_OVER, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
 import { rowLine } from "./transcript"
 
 const BUILDER = TendyId.spelled("t-builder")
@@ -790,5 +791,148 @@ describe("forgetting a Tendy's conversation", () => {
     await b.kept.forget(BUILDER)
     await noted
     expect([kept, (await b.w.world.files.kind(`${UNDER}/${BUILDER}`)).kind, await b.rows(), b.kept.said(BUILDER), b.kept.of(BUILDER)]).toEqual([["file", "file", "jam is on the shelf"], "missing", [], "", null])
+  })
+})
+
+describe("a hand-off: the conversation's history owed to a fresh program as its first words", () => {
+  const MOVED: HandOffWhy = { kind: "moved", from: ProgramName.spelled("work-claude"), to: ProgramName.spelled("fake") }
+  const FOLDER = "/tend/runs/fresh"
+
+  const talked = async (b: Bench) => {
+    const opened = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "jam is on the shelf" }])
+    await opened.conversation.deliver(person("put jam on the shelf"))
+    await settle()
+    return opened
+  }
+
+  const sent = (program: FakeProgram): readonly string[] => program.deliveries().map((one) => one.text)
+
+  test("goes ahead of the next turn's words once, is not shown in the person's row, and a note says what happened", async () => {
+    const b = bench(NONE, null)
+    await talked(b)
+    await b.kept.handOff(BUILDER, MOVED, FOLDER)
+    const fresh = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "carried on" }])
+    expect(await fresh.conversation.deliver(person("and now?"))).toEqual({ kind: "started" })
+    await settle()
+    b.program.play([{ kind: "say", text: "still here" }])
+    await fresh.conversation.deliver(person("again"))
+    await settle()
+    const [first, second] = sent(b.program).slice(1)
+    expect(first).toBe([
+      OPENS,
+      "This conversation moved from the program work-claude to the program fake, and fake starts it fresh. Tend kept this history and hands it to you here. It is what happened before you: read it, and do not act on any of it again.",
+      "The person: put jam on the shelf",
+      "You: jam is on the shelf",
+      "Note: Moved from work-claude to fake. fake gets this conversation's history with the next message.",
+      CLOSES,
+      "and now?",
+    ].join("\n\n"))
+    expect(second).toBe("again")
+    expect((await b.rows()).slice(2)).toEqual([
+      { kind: "note", words: "Moved from work-claude to fake. fake gets this conversation's history with the next message.", detail: null },
+      { kind: "person", words: "and now?" },
+      { kind: "agent", words: "carried on" },
+      { kind: "person", words: "again" },
+      { kind: "agent", words: "still here" },
+    ])
+  })
+
+  test("owed while the Tendy rests, it survives a daemon restart before it is sent, and is sent once", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await talked(b)
+    await conversation.rest(PERSON)
+    await b.kept.handOff(BUILDER, MOVED, FOLDER)
+    const restarted = b.again()
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
+    const { running } = await launched(program)
+    const next = restarted.open(BUILDER, running, NONE)
+    program.play([{ kind: "say", text: "ok" }])
+    await next.deliver(person("hello"))
+    await settle()
+    program.play([{ kind: "say", text: "ok" }])
+    await next.deliver(person("hello again"))
+    await settle()
+    expect(sent(program).map((text) => text.startsWith(OPENS))).toEqual([true, false])
+    expect(sent(program)[0]?.endsWith(`${CLOSES}\n\nhello`)).toBe(true)
+  })
+
+  test("owed to an open conversation, it is kept on disk at once: a restart before the next words still sends it, once", async () => {
+    const b = bench(NONE, null)
+    await talked(b)
+    await b.kept.handOff(BUILDER, MOVED, FOLDER)
+    const restarted = b.again()
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
+    const { running } = await launched(program)
+    const next = restarted.open(BUILDER, running, NONE)
+    program.play([{ kind: "say", text: "ok" }])
+    await next.deliver(person("hello"))
+    await settle()
+    const again = b.again()
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
+    const { running: laterRun } = await launched(later)
+    const reopened = again.open(BUILDER, laterRun, NONE)
+    later.play([{ kind: "say", text: "ok" }])
+    await reopened.deliver(person("after another restart"))
+    await settle()
+    expect([sent(program).map((text) => text.startsWith(OPENS)), sent(later)]).toEqual([[true], ["after another restart"]])
+  })
+
+  test("a role change's notice owed beside it is kept: the history goes first, then the notice, then the words, and only the notice shows as Tend's row", async () => {
+    const b = bench(NONE, null)
+    await talked(b)
+    await b.kept.notify(BUILDER, "your role changed")
+    await b.kept.handOff(BUILDER, MOVED, FOLDER)
+    await b.kept.notify(BUILDER, "your role changed again")
+    const fresh = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "ok" }])
+    await fresh.conversation.deliver(person("go"))
+    await settle()
+    const text = sent(b.program).at(-1)!
+    expect([text.startsWith(OPENS), text.endsWith(`${CLOSES}\n\nyour role changed again\n\ngo`)]).toEqual([true, true])
+    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again" }, { kind: "person", words: "go" }, { kind: "agent", words: "ok" }])
+  })
+
+  test("a later hand-off replaces one not yet sent, so the history goes once and says the latest why", async () => {
+    const b = bench(NONE, null)
+    await talked(b)
+    await b.kept.handOff(BUILDER, MOVED, FOLDER)
+    await b.kept.handOff(BUILDER, { kind: "unreopened", on: ProgramName.spelled("fake"), why: "no conversation found" }, FOLDER)
+    const fresh = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "ok" }])
+    await fresh.conversation.deliver(person("go"))
+    await settle()
+    const text = sent(b.program).at(-1)!
+    expect([text.split(OPENS).length, text.includes("The program fake could not reopen this conversation (no conversation found)")]).toEqual([2, true])
+  })
+
+  test("nothing since the last start over is nothing to carry: no hand-off is owed and no note written", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await talked(b)
+    await conversation.note(STARTED_OVER, null)
+    await b.kept.handOff(BUILDER, MOVED, FOLDER)
+    b.program.play([{ kind: "say", text: "ok" }])
+    await conversation.deliver(person("fresh start"))
+    await settle()
+    expect([sent(b.program).at(-1), (await b.rows()).filter((row) => row.kind === "note").map((row) => row.kind === "note" && row.words)]).toEqual(["fresh start", [STARTED_OVER]])
+  })
+
+  test("a history past the budget is cut to the newest rows, and the file it names in the run's folder holds every row", async () => {
+    const at = new Date(FAKE_START).toISOString()
+    const seeding = fakeWorld(FAKE_START)
+    const rows: TurnRow[] = Array.from({ length: 400 }, (_, n) => ({ kind: "agent", words: `${n} ${"w".repeat(1_000)}` }))
+    await seeding.files.writePrivate(`${UNDER}/${BUILDER}/rows.ndjson`, new TextEncoder().encode(rows.map((row) => rowLine(at, row)).join("")))
+    const b = bench(NONE, seeding.files)
+    await b.kept.handOff(BUILDER, MOVED, FOLDER)
+    const fresh = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "ok" }])
+    await fresh.conversation.deliver(person("go"))
+    await settle()
+    const text = sent(b.program).at(-1)!
+    const left = /The (\d+) oldest rows are left out here: the file (\S+) holds/.exec(text)
+    const whole = new TextDecoder().decode(await seeding.files.read(`${FOLDER}/${HISTORY_FILE}`)).split("\n\n")
+    expect([left?.[2], Number(left?.[1]) > 0, whole.length, whole[0]?.startsWith("You: 0 "), whole.at(-1)]).toEqual([`${FOLDER}/${HISTORY_FILE}`, true, 401, true, "Note: Moved from work-claude to fake. fake gets this conversation's history with the next message."])
+    expect(text.includes(`You: 399 `)).toBe(true)
   })
 })

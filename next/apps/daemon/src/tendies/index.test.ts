@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { AskId, GARDENER, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { CredentialName, NONE, type Capabilities, type Program, type ProgramEvent, type ResumeToken } from "../../../../packages/programs/src/index"
+import { CredentialName, NONE, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -15,11 +15,12 @@ import { runs, type Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
+import { CLOSES, OPENS } from "../turns/hand-off"
 import { conversations, type Conversations } from "../turns/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing, type Role } from "../../../../packages/tend/src/declare"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { keptFor, openTendies, type OpenedTendies, type Tendies } from "./index"
+import { keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { ListenerId, ToolId } from "../../../../packages/tend/src/ids"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
@@ -95,11 +96,13 @@ type Setup = {
   readonly credentials: readonly CredentialSetup[]
   readonly reported: string[] | null
   readonly hostsRoot: boolean
+  readonly listed: readonly ProgramName[]
+  readonly silent: readonly ProgramName[]
 }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, hostsRoot: true }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, hostsRoot: true, listed: [], silent: [] }
 
 const REPOSITORY = SettingId.spelled("builder.repository")
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
@@ -120,11 +123,11 @@ const choose = (setup: Setup, garden: TendyId, value: Json): void => {
 
 const refusing = (program: FakeProgram): FakeProgram => ({ ...program, launch: async () => ({ kind: "invalid", why: "the program is not installed" }) })
 
-const unnamed = (program: FakeProgram): FakeProgram => ({
+const unnamed = (program: FakeProgram, silent: (plan: LaunchPlan) => boolean): FakeProgram => ({
   ...program,
   launch: async (plan, signal) => {
     const launched = await program.launch(plan, signal)
-    if (launched.kind !== "running") return launched
+    if (launched.kind !== "running" || !silent(plan)) return launched
     const inner = launched.running
     return {
       kind: "running",
@@ -140,7 +143,7 @@ const unnamed = (program: FakeProgram): FakeProgram => ({
 
 const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened: OpenedTendies; readonly bench: Omit<Bench, "roster"> }> => {
   const played = fakeProgram("claude-code", setup.name, setup.can, fake.world)
-  const named = setup.names ? played : unnamed(played)
+  const named = unnamed(played, (plan) => !setup.names || setup.silent.includes(plan.route.program))
   const program: Program = setup.launches ? named : refusing(named)
   const runtime = createDaemonRuntime()
   const writer = await stateWriter(fake.world)
@@ -151,7 +154,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const kept = conversations(fake.world, "/under/conversations", (tool) => tool, life.signal, touched, async () => "no move in this test")
-  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [fakeEntry(program, setup.machine)], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) } })
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder) })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
   const forgotten: TendyId[] = []
   const trees = worktrees(setup.repo, TREES)
@@ -2046,20 +2049,64 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await b.stop()
   })
 
-  test("a relaunch whose new route names another program than the one holding its conversation is refused in words, and the conversation is kept", async () => {
+  test("a change of role whose route names another program launches that program fresh, a note says so, its first words hold the history, and the record then holds the new program's conversation", async () => {
     const elsewhere = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
-    const routed: Setup = { ...OPEN, ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [elsewhere], returnOnReset: true, onRefusal: null, serves: [FIXER] }] }
+    const routed: Setup = { ...OPEN, listed: [elsewhere.program], ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [elsewhere], returnOnReset: true, onRefusal: null, serves: [FIXER] }] }
+    const b = await bench(fakeWorld(FAKE_START), routed)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const token = await conversed(b, tendy)
+    b.program.play([{ kind: "say", text: "on it" }])
+    await b.roster.say({ tendy, words: "build it" })
+    await idle(b, tendy, 1)
+    await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    b.program.play([{ kind: "say", text: "fixing" }])
+    const said = await b.roster.say({ tendy, words: "fix it" })
+    await idle(b, tendy, 2)
+    const plan = b.program.launches().at(-1)!
+    const first = b.program.deliveries().at(-1)!.text
+    const heldNow = (): { readonly token: string; readonly program: string } | null => recordOf(b, tendy).conversation as never
+    while (heldNow()?.program !== elsewhere.program) await settle()
+    const held = heldNow()!
+    expect([kindOf(said), plan.route, plan.resume, held.token === token]).toEqual(["done", elsewhere, null, false])
+    expect(first.startsWith(`${OPENS}\n\nThis conversation moved from the program stand-in to the program other-program, and other-program starts it fresh.`)).toBe(true)
+    expect(first.endsWith(`${CLOSES}\n\n${roleChangedWords({ kind: "person" }, BUILDER, FIXER)}\n\nfix it`)).toBe(true)
+    expect(first.includes("The person: build it\n\nYou: on it")).toBe(true)
+    expect((await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "note")).toEqual([{ kind: "note", words: "Moved from stand-in to other-program. other-program gets this conversation's history with the next message.", detail: null }])
+    await b.stop()
+  })
+
+  test("moved to another program that has not named its new conversation yet, the record holds no token: a relaunch after a restart starts fresh again, never reopening the old program's, and carries the history once more", async () => {
+    const elsewhere = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
+    const routed: Setup = { ...OPEN, listed: [elsewhere.program], silent: [elsewhere.program], ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [elsewhere], returnOnReset: true, onRefusal: null, serves: [FIXER] }] }
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, routed)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await conversed(b, tendy)
+    await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    b.program.play([{ kind: "say", text: "fixing" }])
+    await b.roster.say({ tendy, words: "fix it" })
+    await idle(b, tendy, 1)
+    const held = recordOf(b, tendy).conversation
+    await b.stop()
+    const again = await bench(fake, routed)
+    again.program.play([{ kind: "say", text: "still fixing" }])
+    await again.roster.say({ tendy, words: "go on" })
+    const text = again.program.deliveries().at(-1)?.text ?? ""
+    expect([held, again.program.launches().at(-1)?.resume, text.startsWith(OPENS), text.includes("The program other-program had not named this conversation yet"), text.includes("The person: fix it"), text.endsWith(`${CLOSES}\n\ngo on`)]).toEqual([null, null, true, true, true, true])
+    await again.stop()
+  })
+
+  test("a relaunch on another model of the same program continues the program's own conversation and owes no hand-off", async () => {
+    const sameProgram = { program: STAND_IN, credential: { kind: "own" }, model: ModelId.spelled("other-model"), effort: null } as const
+    const routed: Setup = { ...OPEN, ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [sameProgram], returnOnReset: true, onRefusal: null, serves: [FIXER] }] }
     const b = await bench(fakeWorld(FAKE_START), routed)
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const token = await conversed(b, tendy)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
-    const name = nameIn(b, tendy)
-    const said = await b.roster.say({ tendy, words: "fix it" })
-    expect([refusalOf(said), recordOf(b, tendy).conversation, b.program.launches().length]).toEqual([
-      ["unreachable", `${name}'s conversation is held by the program stand-in, and its route now names other-program: Tend does not carry a conversation from one program to another yet, so ${name} was not launched. Name stand-in in its ladder again, or start it over to begin a new conversation on other-program.`],
-      { token, program: STAND_IN },
-      1,
-    ])
+    b.program.play([{ kind: "say", text: "fixing" }])
+    await b.roster.say({ tendy, words: "fix it" })
+    const plan = b.program.launches().at(-1)!
+    expect([plan.route, plan.resume, b.program.deliveries().at(-1)!.text.includes(OPENS), recordOf(b, tendy).conversation]).toEqual([sameProgram, { kind: "continue", token }, false, { token, program: STAND_IN }])
     await b.stop()
   })
 

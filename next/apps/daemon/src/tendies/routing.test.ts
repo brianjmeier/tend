@@ -9,6 +9,7 @@ import { ANYTHING, LadderName, models, RETRIES_PER_TURN, stampOf, type Credentia
 import { runs, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
+import { CLOSES, OPENS } from "../turns/hand-off"
 import { conversations, type Conversations, type TurnRow } from "../turns/index"
 import { routing } from "./routing"
 import { installUnder } from "../../../../packages/world/src/install"
@@ -43,7 +44,9 @@ type Bench = {
   stop(): Promise<void>
 }
 
-const bench = async (ladders: readonly Ladder[], credentials: readonly CredentialSetup[]): Promise<Bench> => {
+const bench = (ladders: readonly Ladder[], credentials: readonly CredentialSetup[]): Promise<Bench> => listing(ladders, credentials, [])
+
+const listing = async (ladders: readonly Ladder[], credentials: readonly CredentialSetup[], listed: readonly ProgramName[]): Promise<Bench> => {
   const fake = fakeWorld(FAKE_START)
   const program = fakeProgram("claude-code", STAND_IN, NONE, fake.world)
   const runtime = createDaemonRuntime()
@@ -56,12 +59,12 @@ const bench = async (ladders: readonly Ladder[], credentials: readonly Credentia
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
-  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [fakeEntry(program, localMachine())], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) } })
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
   const reported: string[] = []
   const following = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) }).follow(life.signal)
   const spawn = choices.resolveSpawn(TENDY, BUILDER)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
-  const launched = await ran.launch({ tendy: TENDY, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null })
+  const launched = await ran.launch({ tendy: TENDY, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null, history: "new" })
   if (launched.kind === "refused") throw new Error(launched.why)
   await settle()
   return {
@@ -203,8 +206,42 @@ describe("a move whose launch is refused", () => {
     b.program.play([{ kind: "say", text: "after the reset" }])
     b.fake.clock.advance(HOUR_MS)
     await settle()
-    expect(notes).toEqual(["Tend could not move this conversation to pi on the account two, so it stays where it was: t-builder's conversation is held by the program stand-in, and Tend does not carry a conversation to another program yet, so it stays on stand-in."])
+    expect(notes).toEqual(["Tend could not move this conversation to pi on the account two, so it stays where it was: the program pi is not listed: list it under Programs in the garden's settings."])
     expect([routes(b.program), piFree, (await b.rows()).at(-1), b.reported]).toEqual([[ONE], stampOf(FAKE_START + 5 * 60_000), { kind: "agent", words: "after the reset" }, []])
+    await b.stop()
+  })
+})
+
+describe("a move to another program", () => {
+  test("launches it with no resume, the cut-off words reach it after the history, a note says so, and nothing is marked spent or limited for the move", async () => {
+    const PI = on(ProgramName.spelled("pi"), "two")
+    const b = await listing([ladder("main", [ONE, PI], [BUILDER])], setups(ONE, PI), [PI.program])
+    b.program.play([{ kind: "say", text: "on it" }])
+    await b.say("build it")
+    b.program.play([refusedBy(spent)])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("and the tests")
+    const plans = b.program.launches()
+    const first = b.program.deliveries().at(-1)!.text
+    expect([routes(b.program), plans[1]?.resume, b.choices.freeAt({ program: PI.program, credential: PI.credential }), b.reported]).toEqual([[ONE, PI], null, stampOf(FAKE_START), []])
+    expect(first).toBe([
+      OPENS,
+      "This conversation moved from the program stand-in to the program pi, and pi starts it fresh. Tend kept this history and hands it to you here. It is what happened before you: read it, and do not act on any of it again.",
+      "The person: build it",
+      "You: on it",
+      "The person: and the tests",
+      "Note: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "Note: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
+      CLOSES,
+      "and the tests",
+    ].join("\n\n"))
+    expect((await b.rows()).slice(2).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
+      { kind: "person", words: "and the tests" },
+      "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
+      { kind: "mail", from: { kind: "tend" }, words: "and the tests" },
+      { kind: "agent", words: "carried on" },
+    ])
     await b.stop()
   })
 })

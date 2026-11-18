@@ -169,7 +169,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const changes = pulse()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
   const talks = conversations(world, `${UNDER}/conversations`, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench")
-  const ran = runs({ world, adapters: fakeAdapters(() => program), machine, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => talks.open(tendy, running, able) })
+  const ran = runs({ world, adapters: fakeAdapters(() => program), machine, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => talks.open(tendy, running, able), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
   const choices = models({ world, writer, ladders: () => [SOLO], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => [] })
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
