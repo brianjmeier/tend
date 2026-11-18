@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 09:54. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 10:22. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -383,17 +383,18 @@ After that:
     the app's door only (so only you turn Safety down).
   - Programs, from the map. An entry of your list is: a name of
     your own, which adapter it uses, the machine it is installed
-    on and where, on or off, and the models it offers (typed by
-    hand until Tend can ask the program). The list is one setting
+    on and where, and on or off. Its models and their effort
+    levels are not yours to type: Tend asks the program and keeps
+    the answer, as you ruled. The list is one setting
     read down the gardens and across the link like every other; a
     daemon uses the entries of its own machine. Adapters stay
     inside Tend, as T3 Code's drivers do, behind one module so
     they can become droppable code the day a third one is wanted.
   - A move to another program would lose the conversation today
     without a word: nothing records which program a conversation
-    belongs to. Until hand-off to a fresh conversation is built, a
-    move to another program is refused in words; after it, the
-    move carries Tend's own history across.
+    belongs to. As you ruled, hand-off is built first, so the move
+    carries Tend's own history across from the day it is allowed;
+    there is no stage where it is refused.
   - "Programs are totally configurable, like T3 Code" I read as:
     you list the programs you use, each one an adapter Tend has
     plus where it is found and how it is set up; a Tendy's model
@@ -1645,6 +1646,14 @@ After the goal review's first reading.
 4. **No mermaid and no diagrams made of shapes.** "I don't think
    we need the old mermaid, or shape-based diagrams." A page a
    Tendy writes as html already holds a drawing or a picture.
+5. **Hand-off is built first, so a move to another program
+   carries the conversation.** "You can just build handoff first,
+   is part of the list and already there on the TS version."
+6. **Nobody types a program's models.** "Models per entry are
+   cached on Tend, same for provided effort levels, so the user
+   does not have to type anything and switching to a new model
+   and program is fast." The old version does part of this, and
+   T3 Code is the example to read.
 3. **Programs are totally configurable, "exactly like T3 Code
    works".** Your words: "Tend should not care or have a
    preference. It just sits on top of whatever the user uses."
@@ -2310,18 +2319,23 @@ rollback command of its own, mermaid and diagrams made of shapes):
         nothing
   - [ ] A start names its route; no program, account or model is
         chosen by Tend when you chose none
+  - [ ] Hand-off to a fresh conversation, carrying Tend's own
+        history (also compaction on request, below)
   - [ ] A conversation records the entry it belongs to, and a move
-        to another program is refused in words
+        to another program hands it off
+  - [ ] Tend asks each listed program for its models and their
+        effort levels and keeps the answer, so nothing is typed
+        and a switch is fast
   - [ ] The app: the list on the settings page, the program on a
         Tendy's row, the model press, the spawn dialog
   - [ ] Each machine's own entries, read across the link
-  - [ ] Sign-in, asking a program for its models, trying a spent
-        account again (`models`, second half)
+  - [ ] Sign-in and trying a spent account again (`models`,
+        second half)
 - [ ] Terminals
 - [ ] Notifications on the desktop
 - [ ] The app updates itself
 - [ ] Setting up and updating a second machine
-- [ ] Compaction on request and hand-off to a fresh conversation
+- [ ] Compaction on request (hand-off is with programs, above)
 - [ ] Attachments and files given to a Tendy
 - [ ] Saved code
 - [ ] Scheduled Slack messages
