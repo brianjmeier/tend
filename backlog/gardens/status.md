@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 20:42. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 20:47. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -97,6 +97,12 @@ built, and most of boot.
   stand-in program and left nothing running. The Linux file has
   not run on a Linux machine: it is only checked to exist, match
   its hash and be an x86-64 program.
+- **Beside it, read only: what to take from T3 Code's composer.**
+  You asked for a proposal of everything Tend can grab from it
+  rather than reinvent, to build after the QA. A mapper is
+  reading its public source against the rebuild's composer and
+  conversation, topic by topic, and will say for each: take the
+  code, take the idea, or keep ours. It changes nothing.
 - **The run-from-a-checkout step was stopped.** It ended in a
   command that printed steps for you to run on the devbox by
   hand, which is the shape you ruled out. Its builder had written
@@ -2029,6 +2035,18 @@ describes what the flip of 17 November replaced.
   stays one per daemon, and a tool action opens a pull request.
 
 ## What you decided
+
+### 18 November: the composer, after the QA
+
+1. **Copy a lot of T3 Code's composer** instead of reinventing
+   it: how messages are sent optimistically, how compaction is
+   suggested and what you gained is shown, files, pasting,
+   changing models and programs, comments, thinking traces, the
+   overall look.
+2. **Stay critical.** Tend already does some things better, such
+   as showing context % and tokens per second.
+3. **A parallel lane now, the build after the QA.** The proposal
+   is everything that can be grabbed.
 
 ### 18 November: the first release, step by step
 
