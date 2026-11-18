@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 17:48. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 17:52. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,570 pass outside the app,
+- **Tests:** run on what is committed: 3,600 pass outside the app,
   three full runs in a row; 682 in the app, the view and the
   client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -66,11 +66,15 @@ built, and most of boot.
   its sender's name across the link; and a route with no model
   is "the program's own choice", not a made-up name. Two of
   these the goal reviewer had found.
-- **Running now:** picking a route. A Tendy is put on a program,
-  model and effort level picked from what the programs offer, at
-  a start or later, with nothing typed (the daemon's side first,
-  then the app's pages). The builder is on its last test runs;
-  nothing of it is committed yet.
+- **A Tendy's route can be picked** (the daemon's side, built). A
+  pin holds a ladder of the garden's or one picked route: a
+  program, a model and an effort level. A start may name its
+  route and then needs no ladder. A pick, a pin and an unpin move
+  a running Tendy at once. One read tells the app what may be
+  picked, answered by the daemon that would run the Tendy.
+- **Running now:** the app's pages for this. One picker under a
+  conversation, in the spawn dialog and in a ladder's rungs; the
+  programs and the ladders as rows in a garden's settings.
 - **`codex` and `opencode` are mapped, not built.** The Rust port
   holds both adapters against nearly this contract, never run on
   a real program. Codex has no hook that blocks, so Tend judges
@@ -406,9 +410,17 @@ After that:
   - Left out for now: forks, a version floor (none is proved on a
     real program), and relaunching Codex when Tend's tools
     change.
-- **Picking a route, in the brief its builder has (18 November).**
-  A picked route uses the program's own sign-in. Choosing an
-  account comes with sign-in.
+- **Picking a route (18 November).**
+  - A picked route uses the program's own sign-in. Choosing an
+    account comes with sign-in.
+  - A pin on a ladder used to wait for the Tendy's next turn to
+    end before it moved. Now a pin, a pick and an unpin all move
+    it at once.
+  - Unpinning is refused when no ladder in the garden serves the
+    Tendy's role: it would be left with no route.
+  - A change of role keeps the pin when the new role may take it,
+    and now also keeps the Tendy on the pinned route. Before, the
+    pin stayed and the route went back to the ladder's first rung.
 - **Models kept by Tend (18 November).**
   - A route is not checked against the kept list. The program is
     the authority on what it takes and already says when it
@@ -965,6 +977,24 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A Tendy's route is picked from what the programs offer, the
+  daemon's side (18 November).
+  - A pin holds a ladder or one picked route, and a picked route
+    is walked as a ladder of one rung: the same fence, the same
+    refusal words, the same wait when its account is spent.
+  - A pick is refused in words when its program is not listed,
+    is off, is another machine's, or is outside the role's fence.
+  - A start that names a route needs no ladder. With neither, the
+    words now name both ways out.
+  - The app is told the program a Tendy runs on and what it is
+    pinned on.
+  - A programs list that changes on a linked machine wakes the
+    kept models there at once, not at the next hourly ask.
+  - Proved on fakes, on two daemons over the fake pipe, and from
+    one real daemon with the two stand-ins and no ladder.
+  - Checked: 3,600 pass outside the app and 682 in the app, three
+    runs each, read from the builder's run files, with no file
+    changed after its last run; the four checks clean.
 - Tend asks each listed program for its models and keeps the
   answer (18 November).
   - The contract every adapter meets gains one question: its
@@ -2605,8 +2635,8 @@ rollback command of its own, mermaid and diagrams made of shapes):
   - [~] No program, account or model is chosen by Tend when you
         chose none (built: a start takes the first rung of the
         ladder you wrote, and nothing else, and a route with no
-        model is "the program's own choice"; left: a start naming
-        its own route from the app)
+        model is "the program's own choice", and a start may name
+        its own route; left: the spawn dialog's field for it)
   - [x] Hand-off to a fresh conversation, carrying Tend's own
         history (also compaction on request, below)
   - [x] A conversation records the entry it belongs to, and a
@@ -2617,7 +2647,8 @@ rollback command of its own, mermaid and diagrams made of shapes):
         from in the app)
   - [ ] The app: the list on the settings page, the program on a
         Tendy's row, the model press, the spawn dialog
-  - [ ] Each machine's own entries, read across the link
+  - [x] Each machine's own entries and their kept models, read
+        across the link
   - [ ] Adapters for `codex` and `opencode`, proved by the shared
         suite and a stand-in each
   - [ ] Sign-in and trying a spent account again (`models`,
