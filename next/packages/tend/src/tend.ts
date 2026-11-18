@@ -26,7 +26,7 @@ import { inReach, tendiesNamed, type TendyRef } from "./ports"
 import { within, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
-import { CallName, ListenerId, type ToolId } from "./ids"
+import { CallName, ListenerId, toolOf, type ToolId } from "./ids"
 import type { Action, Supervisor } from "./declare"
 import type { Allowed, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
@@ -66,6 +66,7 @@ export type Tend = {
   readonly store: Store
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
+  onMachine(machine: string, call: string, input: Json): Promise<Answer>
   start(role: string, brief: string, place: Place): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
@@ -98,6 +99,7 @@ export type Tend = {
 
 export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
+  onMachine(tend: Tend, machine: string, call: CallName, input: Json): Promise<Answer>
   start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   takeRole(tend: Tend, role: RoleId): Promise<Answer>
@@ -133,6 +135,7 @@ export type Opening = {
   readonly world: World
   readonly store: Store
   readonly allowed: readonly Allowed[]
+  readonly tool: ToolId | null
 }
 
 export type Opened = { readonly tend: Tend; end(): void }
@@ -169,6 +172,10 @@ const resultRefusal = (outcome: string, words: string): string | null => {
 
 const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: you read your own result and those of the Tendies beside you in your garden and below you`
 
+export const RUN_BY_A_TOOL = "only a tool's own code runs one of its actions on a machine: a Tendy, a role and the person call a tool instead"
+
+const notItsOwnWords = (tool: ToolId, call: CallName): string => `${tool} runs only its own actions on a machine, and ${call} is ${toolOf(call)}'s`
+
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
 
 const editCodec: Decoder<BoardEdit> = { decode: (value, _where, refuse) => decodeEdit(value, "edit", refuse) }
@@ -197,7 +204,7 @@ const settingRead = <T>(id: SettingId, value: SettingValue, as: Decoder<T>): Set
 }
 
 export const openTend = (opening: Opening): Opened => {
-  const { host, caller, madeBy, world, allowed } = opening
+  const { host, caller, madeBy, world, allowed, tool } = opening
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
@@ -239,6 +246,12 @@ export const openTend = (opening: Opening): Opened => {
     store,
     signal: ending.signal,
     call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),
+    onMachine: (machine, call, input) =>
+      spelled(CallName, call, (name) => {
+        if (tool === null) return Promise.resolve(refused("denied", RUN_BY_A_TOOL))
+        if (toolOf(name) !== tool) return Promise.resolve(refused("denied", notItsOwnWords(tool, name)))
+        return host.onMachine(tend, machine, name, input)
+      }),
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null))),
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),

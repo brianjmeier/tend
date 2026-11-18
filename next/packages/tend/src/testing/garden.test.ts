@@ -159,6 +159,58 @@ describe("calls", () => {
   })
 })
 
+describe("a tool's own action on a machine it names", () => {
+  const relay = defineTool({
+    id: "relay",
+    settings: [],
+    secrets: [],
+    actions: {
+      here: {
+        says: "Keeps what it was handed and says whose hand it ran in.",
+        input: { item: "string" },
+        onlyReads: true,
+        call: async (tend, input) => {
+          await tend.store.put("kept", input.item)
+          return done("ran", { kind: tend.caller.kind, garden: tend.caller.garden, checked: tend.checked() as unknown as Json })
+        },
+      },
+      send: { says: "Runs relay.here on the machine named.", input: { machine: "string", item: "string" }, onlyReads: false, call: async (tend, input) => tend.onMachine(input.machine, "relay.here", { item: input.item }) },
+      stray: { says: "Names another tool's action.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("mac", "hours.week", {}) },
+      kept: { says: "What relay.here kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) },
+    },
+    listens: [],
+    publishes: {},
+    supervises: null,
+    ended: async () => {},
+  })
+  const RELAY = ["relay.send", "relay.stray", "relay.kept"]
+  const relayed = () => garden({ tools: [hours, relay, reads], roles: [role("planner", RELAY)] })
+
+  test("runs the tool's own action in its own hand over the root's garden, unjudged and unpicked, keeps to the tool's memory, and records the machine named", async () => {
+    const g = relayed()
+    const planner = g.wear("planner")
+    const answer = await planner.call("relay.send", { machine: "devbox", item: "jam" })
+    expect(answer).toEqual(done("ran", { kind: "tool", garden: g.home, checked: [] }))
+    expect(await planner.call("relay.kept", {})).toEqual(done("kept", "jam"))
+    expect(g.record().ranOn).toEqual([{ machine: "devbox", call: "relay.here", input: { item: "jam" } } as never])
+  })
+
+  test("another tool's action is refused in words, and nothing is run or recorded", async () => {
+    const g = relayed()
+    const answer = await g.wear("planner").call("relay.stray", {})
+    expect([kindOf(answer), why(answer)]).toEqual(["denied", "relay runs only its own actions on a machine, and hours.week is hours's"])
+    expect(g.record().ranOn).toEqual([])
+  })
+
+  test("a Tendy's own code and the person's press run no action on a machine: only a tool's code does", async () => {
+    const g = relayed()
+    const own = await g.wear("planner").onMachine("mac", "relay.here", { item: "jam" })
+    const pressed = await g.press(g.home).onMachine("mac", "relay.here", { item: "jam" })
+    expect([own, pressed].map(why)).toEqual(["only a tool's own code runs one of its actions on a machine: a Tendy, a role and the person call a tool instead", "only a tool's own code runs one of its actions on a machine: a Tendy, a role and the person call a tool instead"])
+    expect(g.record().ranOn).toEqual([])
+  })
+})
+
 describe("settings", () => {
   test("a setting reads its declared default until the person chooses, and a null choice clears it", async () => {
     const g = planted()

@@ -9,6 +9,7 @@ export type {
   Paged,
   Planted,
   Pushed,
+  RanOn,
   Recorded,
   Squashed,
   Started,
