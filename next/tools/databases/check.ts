@@ -1,10 +1,11 @@
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import type { World } from "tend"
+import { decodeWith, type Json, type World } from "tend"
 
 import { realWorld } from "../../packages/world/src/real"
-import { activity, bringUp, inspect, prepare, remove, stopKeeping, type Driver, type Up } from "./supabase"
+import { linesFor, recipeDecoder, withBlock, withoutBlock, type Recipe } from "./checkout"
+import { activity, bringUp, inspect, prepare, remove, seed, stopKeeping, type Connect, type Driver, type Up } from "./supabase"
 
 const BLOCK = 40
 
@@ -62,12 +63,46 @@ const step = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
   return work()
 }
 
-const check = async (given: string): Promise<number> => {
+const textIn = async (world: World, path: string): Promise<string> => ((await world.files.kind(path)).kind === "missing" ? "" : new TextDecoder().decode(await world.files.read(path)))
+
+const recipeIn = async (world: World, path: string): Promise<Recipe | string> => {
+  const decoded = decodeWith(recipeDecoder, JSON.parse(await textIn(world, resolve(path))) as Json)
+  return decoded.kind === "decoded" ? decoded.value : decoded.why
+}
+
+const checkedOut = async (world: World, driver: Driver, worktree: string, recipe: Recipe, connect: Connect): Promise<boolean> => {
+  const lines = linesFor(recipe.env, connect)
+  if (recipe.envFile !== "") {
+    const path = `${worktree}/${recipe.envFile}`
+    const written = withBlock(await textIn(world, path), lines)
+    await step(`writing the block into ${path}`, () => world.files.writeAtomic(path, new TextEncoder().encode(written)))
+    console.log(written.split("\n").map((line) => `  | ${line}`).join("\n"))
+  }
+  if (recipe.seed.length === 0) return true
+  const env = recipe.envFile === "" ? [] : lines.map((line) => [line.name, line.value] as const)
+  const seeded = await step(`running the seed (${recipe.seed.join(" ")}) in ${worktree}`, () => seed(driver, worktree, recipe.seed, env))
+  console.log(`  ${seeded.kind === "seeded" ? "seeded" : seeded.why}`)
+  return seeded.kind === "seeded"
+}
+
+const blockOut = async (world: World, worktree: string, recipe: Recipe | null): Promise<void> => {
+  if (recipe === null || recipe.envFile === "") return
+  const path = `${worktree}/${recipe.envFile}`
+  const left = withoutBlock(await textIn(world, path))
+  await step(`taking the block out of ${path}`, () => (left === "" ? world.files.remove(path) : world.files.writeAtomic(path, new TextEncoder().encode(left))))
+}
+
+const check = async (given: string, recipePath: string | null): Promise<number> => {
   const world = logged(realWorld())
   const worktree = resolve(given)
   const workdir = `${tmpdir()}/databases-check-${process.pid}`
   const project = `databases-check-${process.pid}`
   const driver: Driver = { world, cli: "supabase", signal: null }
+  const recipe = recipePath === null ? null : await recipeIn(world, recipePath)
+  if (typeof recipe === "string") {
+    console.log(`the recipe is refused: ${recipe}`)
+    return 1
+  }
   const inspected = await step("reading the supabase folder", () => inspect(world, worktree))
   if (inspected.kind === "refused") {
     console.log(`  refused: ${inspected.why}`)
@@ -79,6 +114,7 @@ const check = async (given: string): Promise<number> => {
     const first = await step("building a db database", () => bringUp(driver, workdir, project, "db"))
     console.log(`  connects with ${upWords(first)}`)
     if (first.kind !== "up") return 1
+    const pointed = recipe === null ? true : await checkedOut(world, driver, worktree, recipe, first.connect)
     const counted = await step("reading its counters through the probe", () => activity(driver, project, first.connect))
     console.log(`  counters ${JSON.stringify(counted)}`)
     const wanted = await migrationsIn(world, worktree)
@@ -90,8 +126,9 @@ const check = async (given: string): Promise<number> => {
     console.log(`  connects with ${upWords(again)}`)
     const found = again.kind === "up" ? await step("reading the row back", () => answered(world, project, "select word from databases_check")) : ""
     console.log(`  the row reads ${JSON.stringify(found)}`)
-    return typeof counted !== "string" && applied === String(wanted) && found === "kept" ? 0 : 1
+    return pointed && typeof counted !== "string" && applied === String(wanted) && found === "kept" ? 0 : 1
   } finally {
+    await blockOut(world, worktree, recipe).catch((error: unknown) => console.log(`  could not take the block out: ${error instanceof Error ? error.message : String(error)}`))
     await step("removing it", () => remove(driver, workdir, project)).catch((error: unknown) => console.log(`  could not remove it: ${error instanceof Error ? error.message : String(error)}`))
   }
 }
@@ -99,8 +136,8 @@ const check = async (given: string): Promise<number> => {
 if (import.meta.main) {
   const given = process.argv[2]
   if (given === undefined) {
-    console.error("usage: bun next/tools/databases/check.ts <folder that holds a supabase/ folder>")
+    console.error("usage: bun next/tools/databases/check.ts <folder that holds a supabase/ folder> [recipe.json]")
     process.exit(2)
   }
-  process.exit(await check(given))
+  process.exit(await check(given, process.argv[3] ?? null))
 }
