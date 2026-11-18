@@ -210,34 +210,43 @@ test("dismiss without a message is refused", async () => {
 
 const UPLOADED = (urls: readonly [string, string][]) => ok({ repo: "acme/widgets", target: "#7", namespace: "issue", number: 7, ref: "refs/uploads/issues/7", sha: "abc123", files: urls.map(([name, url]) => ({ name, url })), markdown: "| table |" });
 const isAttach = (argv: readonly string[]) => argv[0] === "gh" && argv[1] === "attach";
+const isRealpath = (argv: readonly string[]) => argv[0] === "realpath";
+const realpaths = (links: Record<string, string> = {}) => (argv: readonly string[]) => ok(argv.slice(2).map((path) => links[path] ?? path).join("\n"));
+const attaching = (upload: () => ManagedCommandResult, links?: Record<string, string>) => (argv: readonly string[]) => (isRealpath(argv) ? realpaths(links)(argv) : isAttach(argv) ? upload() : undefined);
 
 test("attach uploads a demo mp4 through gh attach and answers its link, posting no comment and pushing nothing", async () => {
 	const url = "https://github.com/acme/widgets/blob/abc123/demo.mp4?raw=true";
-	const { writes, calls } = world((argv) => (isAttach(argv) ? UPLOADED([["demo.mp4", url]]) : undefined));
+	const { writes, calls } = world(attaching(() => UPLOADED([["demo.mp4", url]])));
 	const answer = await writes.attach({ pr: 7, files: ["videos/demo.mp4"], to: "body", caption: "MFA reset demo" }, "/work/checkout");
 	expect(calls.filter(isAttach)).toEqual([["gh", "attach", "--repo", "acme/widgets", "--json", "--title", "MFA reset demo", "7", "/work/checkout/videos/demo.mp4"]]);
 	expect(answer).toMatchObject({ repo: "acme/widgets", pr: 7, files: [{ file: "videos/demo.mp4", url }], markdown: `[MFA reset demo](${url})` });
 	expect(String((answer as { done: string }).done)).toContain("openBody");
-	expect(calls.filter((argv) => !isAttach(argv) && !named(argv, "PrFacts"))).toEqual([]);
+	expect(calls.filter((argv) => !isAttach(argv) && !isRealpath(argv) && !named(argv, "PrFacts"))).toEqual([]);
 	expect(calls.some((argv) => argv.includes("git") || argv.includes("push") || argv.includes("--comment"))).toBe(false);
 });
 
 test("attach to a comment answers markdown for actions.fixers.comment, images inline and videos as links", async () => {
 	const png = "https://github.com/acme/widgets/blob/abc123/after.png?raw=true";
 	const mov = "https://github.com/acme/widgets/blob/abc123/clip.mov?raw=true";
-	const { writes, calls } = world((argv) => (isAttach(argv) ? UPLOADED([["after.png", png], ["clip.mov", mov]]) : undefined));
+	const { writes, calls } = world(attaching(() => UPLOADED([["after.png", png], ["clip.mov", mov]])));
 	const answer = await writes.attach({ pr: 7, files: ["shots/after.png", "clip.mov"], to: "comment" }, "/work/checkout");
 	expect(calls.filter(isAttach)).toEqual([["gh", "attach", "--repo", "acme/widgets", "--json", "7", "/work/checkout/shots/after.png", "/work/checkout/clip.mov"]]);
 	expect(answer).toMatchObject({ markdown: `![shots/after.png](${png})\n[clip.mov](${mov})` });
 	expect(String((answer as { done: string }).done)).toContain("actions.fixers.comment");
-	expect(calls.filter((argv) => !isAttach(argv) && !named(argv, "PrFacts"))).toEqual([]);
+	expect(calls.filter((argv) => !isAttach(argv) && !isRealpath(argv) && !named(argv, "PrFacts"))).toEqual([]);
 });
 
 test("attach refuses with gh attach's own words when it fails, and never says to commit instead", async () => {
-	const { writes } = world((argv) => (isAttach(argv) ? failed("unknown command \"attach\" for \"gh\"") : undefined));
+	const { writes } = world(attaching(() => failed("unknown command \"attach\" for \"gh\"")));
 	const said = await refusal(writes.attach({ pr: 7, files: ["demo.mp4"], to: "body" }, "/work/checkout"));
 	expect(said).toContain("unknown command \"attach\" for \"gh\"");
 	expect(said).not.toContain("commit");
+});
+
+test("attach refuses a file that leads out of the workspace through a link, and uploads nothing", async () => {
+	const { writes, calls } = world(attaching(() => UPLOADED([["demo.mp4", "u"]]), { "/work/checkout/demo.mp4": "/home/me/.ssh/id_ed25519" }));
+	expect(await refusal(writes.attach({ pr: 7, files: ["demo.mp4"], to: "body" }, "/work/checkout"))).toContain("leads outside it");
+	expect(calls.filter(isAttach)).toEqual([]);
 });
 
 test("attach refuses a file that is neither an image nor a video, before uploading", async () => {
