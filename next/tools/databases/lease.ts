@@ -1,8 +1,10 @@
-import { decodedOr, dict, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
+import { decodedOr, dict, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
 import { BLOCKS, NEEDS, type Connect, type Needs } from "./supabase"
 
-export type Built = { readonly digest: string; readonly needs: Needs }
+export type Built = { readonly digest: string; readonly needs: Needs; readonly seeded: readonly string[] | null }
+
+export type Checkout = { readonly envFile: string | null; readonly seeded: readonly string[] | null }
 
 export type State =
   | { readonly kind: "asked"; readonly building: boolean }
@@ -18,6 +20,7 @@ export type Lease = {
   readonly built: Built | null
   readonly block: number | null
   readonly workdir: string
+  readonly envFile: string | null
   readonly usedAt: number
   readonly state: State
 }
@@ -29,7 +32,7 @@ export type Waits = { readonly running: number; readonly most: number }
 export type Held =
   | { readonly kind: "none" }
   | { readonly kind: "building"; readonly needs: Needs; readonly waits: Waits | null }
-  | { readonly kind: "ready"; readonly needs: Needs; readonly connect: Connect }
+  | { readonly kind: "ready"; readonly needs: Needs; readonly connect: Connect; readonly checkout: Checkout }
   | { readonly kind: "stopped"; readonly needs: Needs; readonly unusedFor: number }
   | { readonly kind: "failed"; readonly needs: Needs; readonly why: string }
   | { readonly kind: "leaving"; readonly needs: Needs }
@@ -67,9 +70,10 @@ const lease = struct<Lease>({
   tendy: text,
   needs,
   wanted: text,
-  built: nullable(struct<Built>({ digest: text, needs })),
+  built: nullable(struct<Built>({ digest: text, needs, seeded: nullable(list(text)) })),
   block: nullable(whole),
   workdir: text,
+  envFile: nullable(text),
   usedAt: whole,
   state,
 })
@@ -93,9 +97,9 @@ export const freeBlock = (leases: Leases, tendy: string, tried: readonly number[
 export const sameBuild = (built: Built | null, held: Lease): boolean => built !== null && built.digest === held.wanted && built.needs === held.needs
 
 export const asked = (before: Lease | null, ask: Ask): Lease => {
-  const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, usedAt: ask.at, state: { kind: "asked", building: false } }
+  const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, state: { kind: "asked", building: false } }
   if (before === null) return fresh
-  if (before.state.kind === "failed" || before.state.kind === "leaving") return { ...fresh, built: before.built, block: before.block, workdir: before.workdir }
+  if (before.state.kind === "failed" || before.state.kind === "leaving") return { ...fresh, built: before.built, block: before.block, workdir: before.workdir, envFile: before.envFile }
   const same = before.wanted === ask.wanted && before.needs === ask.needs
   if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, state: { kind: "asked", building: false } }
   if (same) return before
@@ -106,7 +110,7 @@ export const asked = (before: Lease | null, ask: Ask): Lease => {
 export const heldOf = (held: Lease | null, leases: Leases, most: number): Held => {
   if (held === null) return { kind: "none" }
   const state = held.state
-  if (state.kind === "ready") return { kind: "ready", needs: held.needs, connect: state.connect }
+  if (state.kind === "ready") return { kind: "ready", needs: held.needs, connect: state.connect, checkout: { envFile: held.envFile, seeded: held.built?.seeded ?? null } }
   if (state.kind === "stopped") return { kind: "stopped", needs: held.needs, unusedFor: state.unusedFor }
   if (state.kind === "failed") return { kind: "failed", needs: held.needs, why: state.why }
   if (state.kind === "leaving") return { kind: "leaving", needs: held.needs }
@@ -134,6 +138,18 @@ export const connectWords = (connect: Connect): string => {
   return [`Database: ${connect.dbUrl}`, `API: ${connect.apiUrl}`, `Anon key: ${connect.anonKey}`, `Service role key: ${connect.serviceRoleKey}`].join("\n")
 }
 
-export const readyLetter = (connect: Connect): string => `Your ${connect.needs} database is ready.\n${connectWords(connect)}\n\ndatabases.held answers it again whenever you need it.`
+export type EnvWrite = { readonly kind: "none" } | { readonly kind: "written"; readonly path: string } | { readonly kind: "unwritten"; readonly path: string; readonly why: string }
 
-export const failedLetter = (why: string): string => `Your database could not be built: ${why}\n\nFix what it says, then ask again with databases.lease.`
+const envWords = (env: EnvWrite): readonly string[] => {
+  if (env.kind === "written") return [`${env.path} now points at it: the tool keeps its own lines there and takes them out when the database goes.`]
+  if (env.kind === "unwritten") return [`${env.path} could not be written to point at it: ${env.why}`]
+  return []
+}
+
+const seededWords = (seeded: readonly string[] | null): readonly string[] => (seeded === null ? [] : [`It is seeded with ${seeded.join(" ")}: do not seed it again.`])
+
+export const readyLetter = (connect: Connect, env: EnvWrite, seeded: readonly string[] | null): string =>
+  [`Your ${connect.needs} database is ready.\n${connectWords(connect)}`, [...envWords(env), ...seededWords(seeded)].join("\n"), "databases.held answers it again whenever you need it."].filter((part) => part !== "").join("\n\n")
+
+export const failedLetter = (why: string, cleared: string | null): string =>
+  [`Your database could not be built: ${why}`, cleared === null ? "" : cleared, "Fix what it says, then ask again with databases.lease."].filter((part) => part !== "").join("\n\n")

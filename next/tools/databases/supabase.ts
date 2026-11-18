@@ -1,5 +1,7 @@
 import { sleep, succeeded, type Json, type Output, type World } from "tend"
 
+type Command = Parameters<World["processes"]["run"]>[0]
+
 export const NEEDS = ["db", "auth", "full"] as const
 
 export type Needs = (typeof NEEDS)[number]
@@ -13,6 +15,8 @@ export type Activity = { readonly transactions: number; readonly connections: nu
 export type Up = { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string }
 
 export type Inspected = { readonly kind: "inspected"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
+
+export type Seeded = { readonly kind: "seeded" } | { readonly kind: "failed"; readonly why: string }
 
 export type Driver = { readonly world: World; readonly cli: string; readonly signal: AbortSignal | null }
 
@@ -56,6 +60,8 @@ export const STOP_LIMIT_MS = 3 * MINUTE
 
 export const ANSWER_LIMIT_MS = MINUTE
 
+export const SEED_LIMIT_MS = 10 * MINUTE
+
 const LOGS_RETRY_MS = 1_000
 
 const LOGS_GRACE_MS = 2_000
@@ -81,6 +87,42 @@ export const rewriteConfig = (config: string, project: string, block: number): s
       return port === null ? line : `${port[1]}${portBase(block) + (Number(port[2]) % 100)}${port[3]}`
     })
     .join("\n")
+
+const PORT_KEY = /^[a-z_]*port$/
+
+const PLAINLY = 'write project_id and every port each on a line of its own, like project_id = "shop" at the top and port = 54322 under its section'
+
+const portsIn = (value: unknown, at: string): readonly (readonly [string, unknown])[] => {
+  if (typeof value !== "object" || value === null) return []
+  return Object.entries(value).flatMap(([key, inner]) => {
+    const here = at === "" ? key : `${at}.${key}`
+    return PORT_KEY.test(key) ? [[here, inner] as const] : portsIn(inner, here)
+  })
+}
+
+const tomlOf = (text: string): { readonly [key: string]: unknown } | string => {
+  try {
+    return Bun.TOML.parse(text) as { readonly [key: string]: unknown }
+  } catch (error) {
+    return `supabase/config.toml does not read as TOML: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+export const configProblemOf = (moved: string, project: string, block: number): string | null => {
+  const read = tomlOf(moved)
+  if (typeof read === "string") return read
+  if (read.project_id !== project) return `supabase/config.toml does not name its project on a plain line: ${PLAINLY}`
+  const base = portBase(block)
+  const stray = portsIn(read, "").find(([, port]) => !(typeof port === "number" && Number.isInteger(port) && port >= base && port < base + 100))
+  return stray === undefined ? null : `supabase/config.toml sets ${stray[0]} where the tool cannot move it into your own ports: ${PLAINLY}`
+}
+
+const movedConfig = (config: string, project: string, block: number): string => {
+  const moved = rewriteConfig(config, project, block)
+  const problem = configProblemOf(moved, project, block)
+  if (problem !== null) throw new Error(problem)
+  return moved
+}
 
 export const seedPathsOf = (config: string): readonly string[] => {
   const section = /^\[db\.seed\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(config)?.[1] ?? ""
@@ -183,19 +225,21 @@ const envOf = (world: World): readonly (readonly [string, string])[] =>
     return value === null ? [] : [[name, value] as const]
   })
 
-const commandOf = (driver: Driver, program: string, args: readonly string[]) => ({ program, args, cwd: "/", env: envOf(driver.world), stdin: new Uint8Array() })
+const commandOf = (driver: Driver, program: string, args: readonly string[]): Command => ({ program, args, cwd: "/", env: envOf(driver.world), stdin: new Uint8Array() })
 
 const lateWords = (program: string, args: readonly string[], limitMs: number): string => `${[program, ...args.slice(0, 1)].join(" ")} did not finish within ${limitMs / MINUTE} min, so it was stopped`
 
-const ran = async (driver: Driver, program: string, args: readonly string[], limitMs: number): Promise<Output> => {
+const ranCommand = async (driver: Driver, command: Command, limitMs: number, late: string): Promise<Output> => {
   const limit = new AbortController()
-  const timer = driver.world.clock.setTimeout(() => limit.abort(new Error(lateWords(program, args, limitMs))), limitMs)
+  const timer = driver.world.clock.setTimeout(() => limit.abort(new Error(late)), limitMs)
   try {
-    return await driver.world.processes.run(commandOf(driver, program, args), driver.signal === null ? limit.signal : AbortSignal.any([driver.signal, limit.signal]))
+    return await driver.world.processes.run(command, driver.signal === null ? limit.signal : AbortSignal.any([driver.signal, limit.signal]))
   } finally {
     driver.world.clock.clearTimeout(timer)
   }
 }
+
+const ran = (driver: Driver, program: string, args: readonly string[], limitMs: number): Promise<Output> => ranCommand(driver, commandOf(driver, program, args), limitMs, lateWords(program, args, limitMs))
 
 const checked = async (driver: Driver, program: string, args: readonly string[]): Promise<string> => {
   const output = await ran(driver, program, args, ANSWER_LIMIT_MS)
@@ -244,13 +288,26 @@ const digestOf = async (world: World, source: string, config: string, files: rea
   return hash.digest("hex")
 }
 
+const INSPECTED = "inspected"
+
+export const LINKED = "is a link or passes through one"
+
+export const throughLink = async (world: World, root: string, relative: string): Promise<boolean> => {
+  const parts = relative.split("/").filter((part) => part !== "" && part !== ".")
+  const kinds = await Promise.all(parts.map((_, index) => world.files.kind(`${root}/${parts.slice(0, index + 1).join("/")}`)))
+  return kinds.some((found) => found.kind === "symlink")
+}
+
 export const inspect = async (world: World, worktree: string): Promise<Inspected> => {
   const source = `${worktree}/supabase`
+  if (await throughLink(world, worktree, "supabase/config.toml")) return { kind: "refused", why: `supabase/config.toml in your worktree ${worktree} ${LINKED}: a database is built only from plain files and folders of your worktree` }
   if (!(await exists(world, `${source}/config.toml`))) return { kind: "refused", why: `there is no supabase/config.toml in your worktree ${worktree}, so there is no database to build from it` }
   const files = await filesUnder(world, source, "")
   const problem = migrationProblemOf(files.filter((file) => file.startsWith("migrations/") && !file.slice("migrations/".length).includes("/")).map((file) => file.slice("migrations/".length)))
   if (problem !== null) return { kind: "refused", why: problem }
   const config = textOf(await world.files.read(`${source}/config.toml`))
+  const unmoved = configProblemOf(rewriteConfig(config, INSPECTED, 0), INSPECTED, 0)
+  if (unmoved !== null) return { kind: "refused", why: unmoved }
   return { kind: "inspected", digest: await digestOf(world, source, config, files) }
 }
 
@@ -270,14 +327,15 @@ export const prepare = async (world: World, worktree: string, workdir: string, p
   for (const file of files) await copied(world, `${source}/${file}`, `${target}/${file}`)
   const config = textOf(await world.files.read(configOf(workdir)))
   for (const path of contentPathsOf(config)) {
-    if (await exists(world, `${worktree}/${path}`)) await copied(world, `${worktree}/${path}`, `${workdir}/${path}`)
+    const plain = !(await throughLink(world, worktree, path)) && (await world.files.kind(`${worktree}/${path}`)).kind === "file"
+    if (plain) await copied(world, `${worktree}/${path}`, `${workdir}/${path}`)
   }
-  await world.files.writeAtomic(configOf(workdir), encoder.encode(rewriteConfig(config, project, block)))
+  await world.files.writeAtomic(configOf(workdir), encoder.encode(movedConfig(config, project, block)))
 }
 
 export const reblock = async (world: World, workdir: string, project: string, block: number): Promise<void> => {
   const config = textOf(await world.files.read(configOf(workdir)))
-  await world.files.writeAtomic(configOf(workdir), encoder.encode(rewriteConfig(config, project, block)))
+  await world.files.writeAtomic(configOf(workdir), encoder.encode(movedConfig(config, project, block)))
 }
 
 const drained = async (stream: ReadableStream<Uint8Array>): Promise<string> => {
@@ -390,5 +448,24 @@ export const activity = async (driver: Driver, project: string, connect: Connect
     return succeeded(output) ? activityOf(textOf(output.stdout)) : `the counters could not be read: ${causeOf(saidBy(output))}`
   } catch (error) {
     return `the counters could not be read: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+const exitOf = (output: Output): string => {
+  if (output.exit.kind === "code") return `exit ${output.exit.code}`
+  if (output.exit.kind === "signal") return `signal ${output.exit.signal}`
+  return "it did not start"
+}
+
+export const seed = async (driver: Driver, worktree: string, words: readonly string[], env: readonly (readonly [string, string])[]): Promise<Seeded> => {
+  const said = `the seed (${words.join(" ")})`
+  const command: Command = { program: words[0]!, args: words.slice(1), cwd: worktree, env: [...envOf(driver.world), ...env], stdin: new Uint8Array() }
+  try {
+    const output = await ranCommand(driver, command, SEED_LIMIT_MS, `${said} did not finish within ${SEED_LIMIT_MS / MINUTE} min, so it was stopped`)
+    if (succeeded(output)) return { kind: "seeded" }
+    const lines = clipEnd(linesOf(saidBy(output)).join("\n"), SAID_AT_MOST)
+    return { kind: "failed", why: lines === "" ? `${said} failed with ${exitOf(output)}` : `${said} failed with ${exitOf(output)}: ${lines}` }
+  } catch (error) {
+    return { kind: "failed", why: error instanceof Error ? error.message : String(error) }
   }
 }

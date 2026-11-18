@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { activityOf, activityProbeOf, causeOf, connectOf, contentPathsOf, databaseLinesOf, isPortTaken, migrationProblemOf, rewriteConfig, seedPathsOf } from "./supabase"
+import { activityOf, activityProbeOf, causeOf, configProblemOf, connectOf, contentPathsOf, databaseLinesOf, isPortTaken, migrationProblemOf, rewriteConfig, seedPathsOf } from "./supabase"
 
 const RERUN = "Try rerunning the command with --debug to troubleshoot the error."
 
@@ -81,6 +81,19 @@ describe("the folder a database is built from", () => {
   test("its project id and every port move into the block, each keeping its last two digits", () => {
     const config = ['project_id = "shop"', "[api]", "port = 54321", "[db]", "port = 54322", "shadow_port = 54320", "[inbucket]", "smtp_port = 54325 # mail"].join("\n")
     expect(rewriteConfig(config, "databases-t-1", 3)).toBe(['project_id = "databases-t-1"', "[api]", "port = 55321", "[db]", "port = 55322", "shadow_port = 55320", "[inbucket]", "smtp_port = 55325 # mail"].join("\n"))
+  })
+
+  test("a config whose project or a port the move did not reach is named, and one that does not read as TOML", () => {
+    const moved = (config: string): string | null => configProblemOf(rewriteConfig(config, "databases-t-1", 3), "databases-t-1", 3)
+    const plain = ['project_id = "shop"', "[api]", "port = 54321", "[db]", "port = 54322", "[db.pooler]", "port = 54329"].join("\n")
+    expect(moved(plain) === null).toBe(true)
+    expect(moved('"project_id" = "databases-t-2"\n[db]\nport = 54322\n')).toContain("does not name its project on a plain line")
+    expect(moved("[db]\nport = 54322\n")).toContain("does not name its project on a plain line")
+    expect(moved('project_id = "shop"\ndb = { port = 54322 }\n')).toContain("sets db.port where the tool cannot move it")
+    expect(moved('project_id = "shop"\ndb.shadow_port = 54320\n')).toContain("sets db.shadow_port where the tool cannot move it")
+    expect(moved('project_id = "shop"\n[db]\n"port" = 54322\n')).toContain("sets db.port where the tool cannot move it")
+    expect(moved('project_id = "shop"\n[db]\nport = "env(DB_PORT)"\n')).toContain("sets db.port where the tool cannot move it")
+    expect(moved('project_id = """\nshop"""\n')).toContain("does not read as TOML")
   })
 
   test("the seed files are the ones its config names, ./seed.sql when it names none", () => {

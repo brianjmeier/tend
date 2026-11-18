@@ -6,7 +6,8 @@ import { garden } from "tend/testing"
 import builder from "../../roles/builder/index"
 import fixer from "../../roles/fixer/index"
 import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
-import { ANSWER_LIMIT_MS, excludedFor, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
+import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
+import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
 
 const CALLS = ["databases.lease", "databases.held", "databases.release"]
 
@@ -198,6 +199,36 @@ describe("databases.lease", () => {
     expect(why(answer)).toContain("more than one migration with version 20260101000000: 20260101000000_again.sql and 20260101000000_init.sql")
   })
 
+  test("a config that keeps a project or a port of its own is refused, saying how to write it", async () => {
+    const { g, tend } = await withBuilder({ ...PROJECT, "config.toml": `"project_id" = "databases-t-2"\n[db]\nport = 54322\n` })
+    const answer = await tend.call("databases.lease", { needs: "db" })
+    expect([kindOf(answer), stateOf(await tend.call("databases.held", {}))]).toEqual(["invalid", "none"])
+    expect(why(answer)).toContain("supabase/config.toml does not name its project on a plain line: write project_id and every port")
+    expect(g.world.processes.ran()).toEqual([])
+  })
+
+  test("a supabase folder or a config that is a link is refused: only plain files and folders are read", async () => {
+    const linked = async (link: (g: Planted, tendy: string) => Promise<void>): Promise<string> => {
+      const { g, tend, tendy } = await withBuilder({})
+      await link(g, tendy)
+      return why(await tend.call("databases.lease", { needs: "db" }))
+    }
+    const elsewhere = async (g: Planted): Promise<void> => {
+      for (const [path, words] of Object.entries(PROJECT)) await g.world.files.writeAtomic(`/elsewhere/supabase/${path}`, encoded(words))
+    }
+    const folder = await linked(async (g, tendy) => {
+      await elsewhere(g)
+      await g.world.files.createDirAll(worktreeOf(tendy))
+      await g.world.files.symlink("/elsewhere/supabase", `${worktreeOf(tendy)}/supabase`)
+    })
+    const config = await linked(async (g, tendy) => {
+      await elsewhere(g)
+      await g.world.files.createDirAll(`${worktreeOf(tendy)}/supabase`)
+      await g.world.files.symlink("/elsewhere/supabase/config.toml", `${worktreeOf(tendy)}/supabase/config.toml`)
+    })
+    expect([folder, config].map((words) => words.includes("is a link or passes through one"))).toEqual([true, true])
+  })
+
   test("with no folder chosen it is refused, naming the setting", async () => {
     const { g, tend } = await withBuilder(PROJECT)
     g.choose("databases.folder", "")
@@ -253,8 +284,8 @@ describe("databases.lease", () => {
       answers.push(leaseOf(await tend.call("databases.held", {})))
     }
     expect(answers).toEqual([
-      { kind: "ready", needs: "db", connect: { needs: "db", dbUrl: DB_URL } },
-      { kind: "ready", needs: "db", connect: { needs: "db", dbUrl: DB_URL } },
+      { kind: "ready", needs: "db", connect: { needs: "db", dbUrl: DB_URL }, checkout: { envFile: null, seeded: null } },
+      { kind: "ready", needs: "db", connect: { needs: "db", dbUrl: DB_URL }, checkout: { envFile: null, seeded: null } },
     ])
   })
 })
@@ -323,6 +354,7 @@ describe("the build", () => {
       kind: "ready",
       needs: "auth",
       connect: { needs: "auth", dbUrl: DB_URL, apiUrl: "http://127.0.0.1:55021", anonKey: "sb_publishable_x", serviceRoleKey: "sb_secret_y" },
+      checkout: { envFile: null, seeded: null },
     })
     await look(g, BUILD_LOOK_MS * 4)
     const told = mailsTo(g, tendy)
@@ -412,6 +444,20 @@ describe("the build", () => {
     await look(g, BUILD_LOOK_MS)
     const held = leaseOf(await tend.call("databases.held", {})) as { readonly why: string }
     expect(held.why).toBe('Applying migration 20260101000000_init.sql...\nERROR: syntax error at or near "tabel" (SQLSTATE 42601)')
+  })
+
+  test("a template the config names is copied beside the folder, and never one reached through a link", async () => {
+    const templated = `${CONFIG}\n[auth.email.template.invite]\ncontent_path = "./templates/invite.html"\n\n[auth.email.template.recovery]\ncontent_path = "./linked/secret.html"\n`
+    const { g, tend, tendy } = await withBuilder({ ...PROJECT, "config.toml": templated })
+    await g.world.files.writeAtomic(`${worktreeOf(tendy)}/templates/invite.html`, encoded("<p>come in</p>"))
+    await g.world.files.writeAtomic("/elsewhere/secret.html", encoded("not yours"))
+    await g.world.files.symlink("/elsewhere", `${worktreeOf(tendy)}/linked`)
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+    expect(await read(g, `${workdirOf(tendy)}/templates/invite.html`)).toBe("<p>come in</p>")
+    expect((await g.world.files.kind(`${workdirOf(tendy)}/linked/secret.html`)).kind).toBe("missing")
   })
 
   test("a start that does not finish within its limit is stopped: the lease is failed saying so, taken down, and its Tendy is told once", async () => {
@@ -667,6 +713,337 @@ describe("the settings", () => {
       ["databases.folder", ""],
       ["databases.maxRunning", 8],
       ["databases.idleLimit", 7_200_000],
+      ["databases.checkout", { envFile: "", env: {}, seed: [], seedNeeds: "db", seedRequires: "" }],
     ])
+  })
+})
+
+const RECIPE = {
+  envFile: ".env",
+  env: { SUPABASE_DB_URL: "{dbUrl}", DB_PORT: "{dbPort}", API_URL: "{apiUrl}", DB_SSL: "false" },
+  seed: ["bun", "run", "db:seed"],
+  seedNeeds: "auth",
+  seedRequires: "node_modules",
+}
+
+const ENV_BEFORE = "# mine\nSUPABASE_DB_URL=postgresql://elsewhere\nOTHER=1\n"
+
+const SEED = ["bun", "run", "db:seed"]
+
+const envPathOf = (tendy: string): string => `${worktreeOf(tendy)}/.env`
+
+const blockFor = (lines: readonly string[]): string => [BLOCK_BEGIN, ...lines, BLOCK_END].join("\n")
+
+const DB_LINES = [`SUPABASE_DB_URL=${DB_URL}`, "DB_PORT=55022", "DB_SSL=false"]
+
+const AUTH_LINES = [`SUPABASE_DB_URL=${DB_URL}`, "DB_PORT=55022", "API_URL=http://127.0.0.1:55021", "DB_SSL=false"]
+
+const isMissing = async (g: Planted, path: string): Promise<boolean> => (await g.world.files.kind(path)).kind === "missing"
+
+const seeds = (g: Planted): readonly { readonly program: string; readonly args: readonly string[]; readonly cwd: string; readonly env: readonly (readonly [string, string])[] }[] =>
+  g.world.processes.ran().filter((one) => one.program === "bun")
+
+const untilSeeding = async (g: Planted): Promise<boolean> => {
+  for (let turn = 0; turn < 10_000 && seeds(g).length === 0; turn += 1) await Promise.resolve()
+  return seeds(g).length > 0
+}
+
+const withRecipe = async (recipe: Json) => {
+  const planting = await withBuilder(PROJECT)
+  const { g, tendy } = planting
+  g.choose("databases.checkout", recipe)
+  g.world.env.set("PATH", "/usr/bin")
+  g.world.env.set("HOME", "/home/someone")
+  await g.world.files.writeAtomic(envPathOf(tendy), encoded(ENV_BEFORE))
+  await g.world.files.writeAtomic(`${worktreeOf(tendy)}/node_modules/.keep`, encoded(""))
+  g.world.processes.scriptArgs("bun", ["run", "db:seed"], ends(0, "seeded 3 rows\n", ""))
+  return planting
+}
+
+const readyWith = async (recipe: Json, needs: "db" | "auth" | "full") => {
+  const planting = await withRecipe(recipe)
+  notUpOnce(planting.g, planting.tendy)
+  await planting.tend.call("databases.lease", { needs })
+  await look(planting.g, BUILD_LOOK_MS)
+  return planting
+}
+
+const NO_SEED = { ...RECIPE, seed: [] }
+
+describe("the checkout's env file", () => {
+  test("a lease that becomes ready has the block at the end of the worktree's file, with the real values, and the letter and held name the file", async () => {
+    const { g, tend, tendy } = await readyWith(NO_SEED, "db")
+    expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(DB_LINES)}\n`)
+    const held = leaseOf(await tend.call("databases.held", {})) as { readonly checkout: Json }
+    expect(held.checkout).toEqual({ envFile: envPathOf(tendy), seeded: null })
+    await look(g, BUILD_LOOK_MS)
+    const told = mailsTo(g, tendy)
+    expect(told.length).toBe(1)
+    expect(told[0]).toContain(`${envPathOf(tendy)} now points at it`)
+    expect(told[0]).not.toContain("seeded")
+  })
+
+  test("an auth lease writes the lines that use the API too", async () => {
+    const { g, tendy } = await readyWith(NO_SEED, "auth")
+    expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(AUTH_LINES)}\n`)
+  })
+
+  test("a file that is not there is made, and removed again with the lease", async () => {
+    const { g, tend, tendy } = await withRecipe(NO_SEED)
+    await g.world.files.remove(envPathOf(tendy))
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(await read(g, envPathOf(tendy))).toBe(`${blockFor(DB_LINES)}\n`)
+    await tend.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    expect(await isMissing(g, envPathOf(tendy))).toBe(true)
+  })
+
+  test("an env file that is a link is not written through: the lease is ready and the letter says so", async () => {
+    const { g, tend, tendy } = await withRecipe(NO_SEED)
+    await g.world.files.remove(envPathOf(tendy))
+    await g.world.files.writeAtomic("/elsewhere/.env", encoded("THEIRS=1\n"))
+    await g.world.files.symlink("/elsewhere/.env", envPathOf(tendy))
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), await read(g, "/elsewhere/.env"), (await g.world.files.kind(envPathOf(tendy))).kind]).toEqual(["ready", "THEIRS=1\n", "symlink"])
+    await look(g, BUILD_LOOK_MS)
+    expect(mailsTo(g, tendy)[0]).toContain(`${envPathOf(tendy)} could not be written to point at it: it is a link or passes through one`)
+    await tend.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    expect([await read(g, "/elsewhere/.env"), (await g.world.files.kind(envPathOf(tendy))).kind]).toEqual(["THEIRS=1\n", "symlink"])
+  })
+
+  test("release takes the block out and leaves the file as it was, byte for byte", async () => {
+    const { g, tend, tendy } = await readyWith(NO_SEED, "db")
+    await tend.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), await read(g, envPathOf(tendy))]).toEqual(["none", ENV_BEFORE])
+  })
+
+  test("a Tendy that ends takes the block out", async () => {
+    const { g, tendy } = await readyWith(NO_SEED, "db")
+    await g.leave(tendy)
+    expect(await read(g, envPathOf(tendy))).toBe(ENV_BEFORE)
+  })
+
+  test("a rebuild that fails takes the block out, and the letter says why it failed", async () => {
+    const { g, tend, tendy } = await readyWith(NO_SEED, "db")
+    await writeProject(g, tendy, { "migrations/20260101000000_init.sql": "create tabel orders (id int);" })
+    g.world.processes.scriptArgs("supabase", ["start"], ends(1, "", "ERROR: syntax error at or near \"tabel\"\n"))
+    await tend.call("databases.lease", { needs: "db" })
+    notUpOnce(g, tendy)
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
+    expect(await read(g, envPathOf(tendy))).toBe(ENV_BEFORE)
+  })
+
+  test("a database stopped while unused keeps the block, and starting it again writes the same lines", async () => {
+    const { g, tend, tendy } = await readyWith(NO_SEED, "db")
+    g.choose("databases.idleLimit", 3 * IDLE_LOOK_MS)
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    await look(g, 4 * IDLE_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("stopped")
+    expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(DB_LINES)}\n`)
+    await tend.call("databases.lease", { needs: "db" })
+    notUpOnce(g, tendy)
+    await look(g, BUILD_LOOK_MS)
+    expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(DB_LINES)}\n`)
+  })
+
+  test("with no env file chosen, no file is touched", async () => {
+    const { g, tend, tendy } = await withRecipe({ ...NO_SEED, envFile: "" })
+    await g.world.files.remove(envPathOf(tendy))
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), await isMissing(g, envPathOf(tendy))]).toEqual(["ready", true])
+    expect((leaseOf(await tend.call("databases.held", {})) as { readonly checkout: Json }).checkout).toEqual({ envFile: null, seeded: null })
+  })
+
+  test("a file that cannot be written does not fail the lease: the letter says it could not be written and why", async () => {
+    const { g, tend, tendy } = await withRecipe({ ...NO_SEED, envFile: "config" })
+    await g.world.files.createDirAll(`${worktreeOf(tendy)}/config`)
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+    await look(g, BUILD_LOOK_MS)
+    expect(mailsTo(g, tendy)[0]).toContain(`${worktreeOf(tendy)}/config could not be written to point at it: `)
+  })
+})
+
+describe("the seed", () => {
+  test("a lease that asks for less than the seed needs is refused in words, and nothing is kept or run", async () => {
+    const { g, tend } = await withRecipe(RECIPE)
+    const answer = await tend.call("databases.lease", { needs: "db" })
+    expect([kindOf(answer), why(answer)]).toEqual(["invalid", "the seed here (bun run db:seed) needs auth: ask with needs auth or full"])
+    expect([stateOf(await tend.call("databases.held", {})), g.world.processes.ran().length]).toEqual(["none", 0])
+  })
+
+  test("a worktree without what the seed needs is refused in words, and nothing is kept or run", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    await g.world.files.remove(`${worktreeOf(tendy)}/node_modules`)
+    const answer = await tend.call("databases.lease", { needs: "auth" })
+    expect([kindOf(answer), why(answer)]).toEqual(["invalid", `Your worktree ${worktreeOf(tendy)} has no node_modules, which the seed (bun run db:seed) needs. Make it, then ask again.`])
+    expect([stateOf(await tend.call("databases.held", {})), g.world.processes.ran().length]).toEqual(["none", 0])
+  })
+
+  test("runs once after a build from nothing, after the block is written: its words, in the worktree, with the driver's environment and the block's lines", async () => {
+    const { g, tend, tendy } = await readyWith(RECIPE, "auth")
+    expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED])
+    expect(seeds(g)).toEqual([
+      {
+        program: "bun",
+        args: ["run", "db:seed"],
+        cwd: worktreeOf(tendy),
+        env: [["PATH", "/usr/bin"], ["HOME", "/home/someone"], ["SUPABASE_DB_URL", DB_URL], ["DB_PORT", "55022"], ["API_URL", "http://127.0.0.1:55021"], ["DB_SSL", "false"]],
+        stdin: new Uint8Array(),
+      } as never,
+    ])
+    expect((leaseOf(await tend.call("databases.held", {})) as { readonly checkout: Json }).checkout).toEqual({ envFile: envPathOf(tendy), seeded: SEED })
+    await look(g, BUILD_LOOK_MS)
+    expect(mailsTo(g, tendy)[0]).toContain("It is seeded with bun run db:seed: do not seed it again.")
+  })
+
+  test("with no env file chosen, it runs with the driver's environment alone", async () => {
+    await readyWith({ ...RECIPE, envFile: "" }, "auth").then(({ g }) => expect(seeds(g).map((one) => one.env)).toEqual([[["PATH", "/usr/bin"], ["HOME", "/home/someone"]]]))
+  })
+
+  test("is not run again for a database started again from stopped, nor for one found ready", async () => {
+    const { g, tend, tendy } = await readyWith(RECIPE, "auth")
+    expect(stateOf(await tend.call("databases.lease", { needs: "auth" }))).toBe("ready")
+    g.choose("databases.idleLimit", 3 * IDLE_LOOK_MS)
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    await look(g, 4 * IDLE_LOOK_MS)
+    expect(stateOf(await tend.call("databases.lease", { needs: "auth" }))).toBe("building")
+    notUpOnce(g, tendy)
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), seeds(g).length]).toEqual(["ready", 1])
+  })
+
+  test("a seed that fails makes the lease failed with its last lines, takes the database and the block down, and its Tendy is told", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    g.world.processes.scriptArgs("bun", ["run", "db:seed"], ends(1, "seeding orders\n", "error: relation \"orders\" does not exist\n    at seed.ts:12\n"))
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    const held = leaseOf(await tend.call("databases.held", {})) as { readonly kind: string; readonly why: string }
+    expect([held.kind, held.why]).toEqual(["failed", 'the seed (bun run db:seed) failed with exit 1: error: relation "orders" does not exist\nat seed.ts:12\nseeding orders'])
+    expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED, ...takenDown(tendy)])
+    expect(await read(g, envPathOf(tendy))).toBe(ENV_BEFORE)
+    await look(g, BUILD_LOOK_MS)
+    expect(mailsTo(g, tendy)).toEqual([`Your database could not be built: ${held.why}\n\nFix what it says, then ask again with databases.lease.`])
+  })
+
+  test("a seed over its limit is stopped: the lease is failed saying so and the database taken down", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    g.world.processes.scriptOnce("bun", ["run"], RUNS)
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "auth" })
+    await g.advance(BUILD_LOOK_MS)
+    expect(await untilSeeding(g)).toBe(true)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("building")
+    const before = ranCount(g)
+    await look(g, SEED_LIMIT_MS)
+    const held = leaseOf(await tend.call("databases.held", {})) as { readonly kind: string; readonly why: string }
+    expect([held.kind, held.why]).toEqual(["failed", "the seed (bun run db:seed) did not finish within 10 min, so it was stopped"])
+    expect(argsSince(g, before)).toEqual(takenDown(tendy))
+    expect(g.world.processes.live()).toEqual([])
+  })
+
+  test("asking again after a failed seed builds from nothing and seeds again", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    g.world.processes.scriptOnce("bun", ["run"], ends(1, "", "boom\n"))
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.lease", { needs: "auth" }))).toBe("building")
+    const before = ranCount(g)
+    notUpOnce(g, tendy)
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, before)).toEqual([...builtUp(tendy, "auth"), SEED])
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+  })
+
+  test("a build cut off before its seed finished is taken down, built from nothing and seeded", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    g.world.processes.scriptOnce("bun", ["run"], RUNS)
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "auth" })
+    await g.advance(BUILD_LOOK_MS)
+    expect(await untilSeeding(g)).toBe(true)
+    g.restart()
+    const before = ranCount(g)
+    notUpOnce(g, tendy)
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "auth"), SEED])
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+    expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(AUTH_LINES)}\n`)
+  })
+})
+
+describe("what a Tendy that is gone still holds", () => {
+  const twoWith = async () => {
+    const g = planted([role("builder")])
+    g.choose("databases.checkout", NO_SEED)
+    const gone = g.wear("builder")
+    const others = [g.wear("builder"), g.wear("builder")]
+    const tendy = await placed(g, gone, PROJECT)
+    await g.world.files.writeAtomic(envPathOf(tendy), encoded(ENV_BEFORE))
+    notUpOnce(g, tendy)
+    await gone.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    return { g, gone, tendy, others }
+  }
+
+  const itemsOf = (g: Planted): readonly Json[] => (g.published("databases.leases") as { readonly items: readonly Json[] }).items
+
+  test("a lease left leaving by a removal that failed when its Tendy ended is removed by the other Tendies' listeners, at once, with no crash", async () => {
+    const { g, tendy } = await twoWith()
+    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], ends(1, "", "Error: the docker daemon is not answering\n"))
+    const left = await g.leave(tendy).then(
+      () => "removed",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    )
+    expect(left).toContain("supabase stop --no-backup failed")
+    expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(DB_LINES)}\n`)
+    const before = ranCount(g)
+    const acts = (await g.acted()).length
+    await look(g, BUILD_LOOK_MS)
+    const after = await g.acted()
+    expect(after.slice(acts).filter((one) => one.outcome.kind === "crashed")).toEqual([])
+    const stops = argsSince(g, before).filter((one) => one.includes("--no-backup"))
+    expect(stops.length >= 1 && stops.every((one) => one.includes(workdirOf(tendy)))).toBe(true)
+    await look(g, IDLE_LOOK_MS)
+    expect(itemsOf(g)).toEqual([])
+    expect([await isMissing(g, workdirOf(tendy)), await read(g, envPathOf(tendy))]).toEqual([true, ENV_BEFORE])
+  })
+
+  test("its port block is free again for the next one", async () => {
+    const { g, tendy, others } = await twoWith()
+    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], ends(1, "", "Error: no answer\n"))
+    await g.leave(tendy).catch(() => undefined)
+    await look(g, BUILD_LOOK_MS)
+    const next = await placed(g, others[0]!, PROJECT)
+    notUpOnce(g, next)
+    await others[0]!.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(await read(g, `${workdirOf(next)}/supabase/config.toml`)).toContain("port = 55022")
+  })
+
+  test("a leaving lease of a living Tendy is left to that Tendy", async () => {
+    const { g, gone, tendy } = await twoWith()
+    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], RUNS)
+    await gone.call("databases.release", {})
+    await g.advance(BUILD_LOOK_MS)
+    await g.advance(BUILD_LOOK_MS)
+    await g.advance(BUILD_LOOK_MS)
+    const stops = g.world.processes.ran().filter((one) => one.args.includes("--no-backup"))
+    expect(stops.length).toBe(1)
+    expect(stateOf(await gone.call("databases.held", {}))).toBe("leaving")
+    expect(tendy === idOf(gone)).toBe(true)
   })
 })
