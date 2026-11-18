@@ -666,8 +666,9 @@ pages, threads) is the shape a peer reads.
   a linked daemon until a procedure can name a machine (step 6);
   the saved Safety decisions were per daemon until Safety's item 5
   made them settings on gardens (landed 17 November);
-  a helper beside a Tendy whose parent is on the peer needs the
-  peer's listed entries as `elsewhere`; listeners are built on Home
+  a helper beside a Tendy whose parent is on the peer needed the
+  peer's listed entries as `elsewhere` (since 18 November a helper
+  stands under its Tendy, which its own daemon hosts); listeners are built on Home
   alone and walk the joined roster.
 - 2.4 Mail is a procedure like the rest. A Tendy's hand is believed
   only from the daemon that hosts that Tendy; the rule is written
@@ -1088,6 +1089,21 @@ judging uses, so what is refused at a write is what judging would
 skip or refuse. `repositoryRefusal` and the linked machines' check
 stay in `compose.ts`: both need more than the value.
 
+Item 8 landed 18 November. `startHelper` in `runtime/index.ts` is
+given the supervisor's `owner` where it was given its `garden`, so a
+helper's parent is the Tendy it helps; the key that starts one once
+is scoped to that Tendy. No field names whom a helper helps. The
+roster already ended a Tendy's helpers with it and refused Tendies
+under a helper. In the view a row has `started` (children that are
+not helpers) and `helpers`; the `tendies` and `conversation` sources
+list what the owner started. In the app `regions/lines.ts` owns the
+fold rule, the lines and the keyboard steps for every list of lines
+(`gardenLines`, `startedLines`, `withHelpers`, `shownOf`, `stepOf`),
+and `LineTree` in `regions.tsx` draws them; folds stay in
+`ListingKept`. Left as it was: the roster's branch that lets a
+helper start under a Tendy another machine hosts, which a tool that
+covers a whole garden could still reach.
+
 1. Supervising is declared by a tool: `supervises` leaves the role's
    declaration and `supervisedBy` goes. The `when` and `then` pair, and
    `hear` and `weigh`, stay as they are.
@@ -1097,6 +1113,8 @@ stay in `compose.ts`: both need more than the value.
 3. The reviewer stays a separate Tendy in the Safety reviewer role,
    started beside the Tendy whose call it reviews, on that Tendy's
    machine. Today it starts at Home for a Tendy on another machine.
+   (Since 18 November it is started under that Tendy: see "Item 8
+   landed" below.)
 4. One setting turns Safety down, read up the chain of gardens, with
    one row on the settings page (`gate.safety` is this already). A
    Tendy on another machine keeps the value it last read and uses it

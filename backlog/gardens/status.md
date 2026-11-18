@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 01:26. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 02:31. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,13 +17,16 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,342 pass outside the app,
-  three full runs in a row; 660 in the app, the view and the
+- **Tests:** run on what is committed: 3,348 pass outside the app,
+  three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** a builder on reviewers folded under the Tendy
-  they review. Not committed, not checked. After it, in the order
-  you gave: the `databases` tool, a push and a write to a real pull
+- **Running now:** nothing is being built. Next, in the order you
+  gave: the `databases` tool, a push and a write to a real pull
   request on the tend repository, and the devbox run last.
+- **A reviewer stands folded under the Tendy it reviews.** It is a
+  Tendy under that one in the tree, ended and moved with it, and
+  the app shows it only under that Tendy's line, behind the fold a
+  garden has.
 - **Safety's decisions and rules are settings on gardens now.**
   Chosen on the settings page, read down the gardens on both
   machines, and with the link down a Tendy is judged by what was
@@ -62,9 +65,6 @@ Nothing.
 
 ### Decided by you, not built yet
 
-- **Reviewers folded under the Tendy they review** (17 November). A
-  change to the tree in the app; a reviewer stays one Tendy per
-  reviewed Tendy.
 - **Giving a secret to the second machine from the app** (16
   November, machines). A Tendy there uses the secrets given on that
   machine, and the app can only give one to the machine it is
@@ -208,7 +208,7 @@ Then, in this order:
 - Safety, what is left: your saved decisions and the rules as
   settings on gardens. Built, with a bad value refused where you
   type it.
-- A reviewer shown folded under the Tendy it reviews.
+- A reviewer shown folded under the Tendy it reviews. Built.
 
 Skipped by your ruling of 17 November, not to be picked up:
 
@@ -259,7 +259,7 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **Reviewers folded under their Tendy (being built 18 November).**
+- **Reviewers folded under their Tendy (built 18 November).**
   Three calls in how:
   - A reviewer becomes a Tendy under the one it reviews, in the
     tree itself and not only in how the app draws it. You said
@@ -275,6 +275,10 @@ After that:
     settings page.
   - A Tendy's reviewer is not drawn on that Tendy's own board, so
     Home's reviewer is reached from the jump list alone.
+  - A tool that supervises a whole garden, if one ever has
+    helpers, starts them under the garden it stands over and not
+    under the Tendy that made the call. No real tool does; Safety
+    stands over one Tendy.
 
 - **Safety's decisions and rules as settings (built 17 November).**
   Five calls in how:
@@ -559,6 +563,37 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A reviewer stands under the Tendy it reviews. Before, a reviewer
+  was started in the garden its Tendy stands in, so it was one more
+  Tendy beside it: a line of its own in Home's list, a mark in the
+  garden's cluster, a section on the settings page. Moving the
+  reviewed Tendy left its reviewer behind, and nothing but the
+  Safety tool's own memory said whom it reviewed. Now:
+  - A supervising tool's helper is started under the Tendy the tool
+    stands over. Its parent says whom it helps, it ends with that
+    Tendy and moves with it, and it is always on that Tendy's
+    machine and kept by the same daemon. The Tendy still cannot see
+    it, mail it or end it.
+  - Wherever the app draws a Tendy as a line (Home's list at both
+    depths, the lines under "Details", "Tendies it started"), a
+    Tendy with a reviewer has the fold a garden has. Folded unless
+    you opened it or the reviewer needs you; folded, the line takes
+    the most pressing state under it. Opened, the reviewer is a
+    line one step in with its name and "Safety reviewer", and a
+    press opens it.
+  - A reviewer has no mark in a garden's cluster (its Tendy's mark
+    takes the pressing state), is not counted among a garden's
+    Tendies, and has no section on the settings page. The jump list
+    still finds it and says whom it stands under.
+  - The lines under "Details" and "Tendies it started" are now one
+    list moved through with the arrow keys, as Home's list is; each
+    line was its own Tab stop before.
+  Looked at on a real page against the fake client, light and dark:
+  the fold arrow on a second-level line sat on the name and a
+  reviewer's line read louder than the Tendies around it; both
+  fixed. Checked on two daemons linked over a fake pipe: a reviewer
+  started on the second machine is listed at Home under the Tendy
+  it reviews.
 - A setting says what it accepts, and a bad decision is refused
   where you type it. Before, anything that was JSON could be saved
   as a decision or as the rules: a decision that was not one was
@@ -1240,7 +1275,7 @@ describes what the flip of 17 November replaced.
    a call a role's listener may make and its agent may not.
 4. **A reviewer is shown folded under the Tendy it reviews.** Still
    one reviewer per reviewed Tendy, each a Tendy of its own; the tree
-   shows it folded, opened on demand. Not built.
+   shows it folded, opened on demand. Built 18 November.
 
 ### 17 November: what was waiting on you
 
@@ -1684,8 +1719,9 @@ part built, `[ ]` is not started.
   - [x] A bad decision or bad rules refused where you type them,
         and Add starting from the shape of an item
   - [ ] Saving a decision from a call Safety refused
-- [ ] A reviewer shown folded under the Tendy it reviews (ruled 17
-      November; today each stands in the tree like any Tendy)
+- [x] A reviewer shown folded under the Tendy it reviews (ruled 17
+      November; built 18 November: a helper is started under the
+      Tendy it helps, and its line folds it)
 - [ ] The phone gateway (on the module map; the plan names no step for it)
 - [ ] The native shell (`native/tend-shell`) pointed at the new wire
 - [ ] The acceptance run on the Mac and the devbox
