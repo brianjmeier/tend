@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 12:54. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 14:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,474 pass outside the app,
+- **Tests:** run on what is committed: 3,480 pass outside the app,
   three full runs in a row; 682 in the app, the view and the
   client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -39,17 +39,22 @@ built, and most of boot.
   rule's setter can clear it, read-only git stays read-only
   whatever a ref is called, and the memory gauge is pinned to a
   read that takes constant time.
-- **Running now:** the first slice of programs as your list. The
-  list of programs and the model ladders become settings, the
-  start command names no program, and each Tendy starts on the
-  entry its route names. Everything you asked on 18 November is
-  one list, Step 5 at the end of the plan, in your order.
-- **Programs yours to list: mapped, not built.** Today a daemon
-  holds exactly one program, Claude Code, named on its start
-  command; every Tendy starts on it and a route to any other is
-  refused. A route already names a program, so the change is
-  that the name becomes an entry of your list. Its slices are in
-  Step 6, built after the automations switch.
+- **Programs are your list, and Tend prefers none** (first slice,
+  built). The list of programs and the model ladders are two
+  settings on a garden. The daemon's start command names no
+  program; each Tendy starts on the entry its route names, and
+  two kinds of program run from one daemon. With nothing listed
+  a start is refused in words that say what to do, and Home's
+  Tendy rests. Pi is wired at last, proved on its stand-in only.
+  Not built yet: hand-off (a move to another program is refused
+  in words until then), asking a program for its models, the
+  app's side, `codex` and `opencode`.
+- **Running now:** five things that slice left where a primitive
+  bent: a record converted from an older shape when read, the
+  state file's unused migration step, a made-up model name, mail
+  across machines naming its sender by id, and tests of the
+  list's own rules. Everything you asked on 18 November is one
+  list, Step 5 at the end of the plan, in your order.
 - **The goal reviewer's first reading: the Rust port can go once
   three small things are done; the old version cannot go yet.** A
   fresh agent that built none of it read the whole rebuild
@@ -364,6 +369,19 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **Programs, first slice (18 November).**
+  - Two settings to fill before anything starts: the list, then a
+    ladder that names an entry. I did not make one listed program
+    start things by itself: that would be Tend choosing. The
+    spawn dialog naming a program directly comes with the app's
+    side.
+  - The builder converted older records when read and waited in a
+    test for a name to arrive across the link. I took neither as
+    done: both are being removed at the cause in the slice
+    running now, with the state file's unused migration step.
+  - On the settings page the two lists are edited as plain rows
+    for now; a new program row starts empty and is refused until
+    its kind and path are typed.
 - **Who may clear a merge rule (18 November).** "The Tendy that
   started the setter" is the setter's direct starter, not every
   Tendy above it. A Tendy started beside another has the garden
@@ -880,6 +898,34 @@ describes what the flip of 17 November replaced.
   - Pushed under a lease against the heads that were there. The
     heads before the rebase are kept as local branches named
     `backup/...-before-rebase` until you have looked.
+- The programs a Tendy runs on are your list (18 November, first
+  slice).
+  - Two settings on a garden: "Programs", a list of entries (a
+    name of your own, which adapter, the machine, where it is
+    installed, on or off), and "Models", the ladders: which entry
+    and model a role starts on, in your order. Each refuses a bad
+    value where you type it, in words.
+  - One module owns the adapters, Claude Code's and Pi's, and a
+    check fails if anything else names one.
+  - A daemon uses the entries of its own machine. One ladder can
+    serve both machines: a rung on the other machine's entry is
+    passed over.
+  - Gone: the program on the daemon's start command, "this daemon
+    runs only one program", and a start falling back to your own
+    sign-in when you chose nothing.
+  - With nothing listed: Home's Tendy is there and idle, anything
+    said to it or any start answers "No program is chosen for
+    this garden: list one under Programs and name it in a ladder
+    under Models, in the garden's settings." After both are
+    written the next start runs, with no restart.
+  - A conversation records the entry that holds it. A move to
+    another entry is refused and the conversation kept.
+  - The tests' harnesses write both settings in one place: 251
+    tests needed them.
+  - Checked: 3,480 pass outside the app and 682 in the app, three
+    runs each, read from the builder's run files; the four checks
+    clean. A new test starts two Tendies from one real daemon,
+    one on each stand-in.
 - Four small things main gained, and two the automations switch
   left (18 November).
   - The palette's list scrolls itself only when you moved the
@@ -2388,7 +2434,8 @@ The rebuild stands alone:
 
 No primitive bent:
 
-- [ ] The state file's unused migration step deleted
+- [ ] The state file's unused migration step deleted, and no
+      record converted from an older shape when read
 - [ ] Core names no role: which role Home's Tendy wears is read,
       not written into core (with the Lead, Step 5)
 - [ ] A link opened from either machine (open point, as before)
@@ -2414,18 +2461,22 @@ rollback command of its own, mermaid and diagrams made of shapes):
 - [~] Programs are yours to list, and Tend prefers none (mapped;
       the daemon starts only Claude Code today and Pi's adapter is
       wired nowhere)
-  - [ ] One module owns the adapters; nothing else names one
-  - [ ] The daemon holds a list and starts a Tendy on the entry
+  - [x] One module owns the adapters; nothing else names one
+  - [x] The daemon holds a list and starts a Tendy on the entry
         its route names; two programs from one daemon
-  - [ ] The list is a setting, the start command names no
+  - [x] The list is a setting, the start command names no
         program, and with none listed a start says so and starts
         nothing
-  - [ ] A start names its route; no program, account or model is
-        chosen by Tend when you chose none
+  - [~] No program, account or model is chosen by Tend when you
+        chose none (built: a start takes the first rung of the
+        ladder you wrote, and nothing else; left: a made-up model
+        name for a route with none, and a start naming its own
+        route from the app)
   - [ ] Hand-off to a fresh conversation, carrying Tend's own
         history (also compaction on request, below)
-  - [ ] A conversation records the entry it belongs to, and a move
-        to another program hands it off
+  - [~] A conversation records the entry it belongs to (built),
+        and a move to another program hands it off (refused in
+        words until hand-off is built)
   - [ ] Tend asks each listed program for its models and their
         effort levels and keeps the answer, so nothing is typed
         and a switch is fast
