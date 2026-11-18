@@ -1,4 +1,4 @@
-import { defineRole } from "tend"
+import { defineRole, refusesNothing } from "tend"
 
 import { APPROVED, CHANGES_WANTED } from "./outcomes"
 
@@ -17,7 +17,7 @@ export default defineRole({
   tools: ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.peers", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail"],
   listens: [],
   skills: [{ name: "reviewing", description: "How you review a piece of work and leave your result. Read it before you start.", body: REVIEWING }],
-  settings: [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "text" } }],
+  settings: [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],
   secrets: [],
   template: "garden",
   helpers: [],

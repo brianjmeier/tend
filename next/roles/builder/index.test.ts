@@ -11,7 +11,7 @@ import githubTool from "../../tools/github/index"
 import messagesTool from "../../tools/messages/index"
 import prTool from "../../tools/pr/index"
 import tendyTool from "../../tools/tendy/index"
-import { defineRole, defineTool, done, type Tend } from "../../packages/tend/src/index"
+import { defineRole, defineTool, done, refusesNothing, type Tend } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
 import reviewer from "../reviewer/index"
@@ -92,7 +92,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   })
 
   test("it declares builder.repository, a text left empty until the person names one, and keeps no secret of its own", () => {
-    expect([builder.settings, builder.secrets]).toEqual([[{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "text" } }], []] as never)
+    expect([builder.settings, builder.secrets]).toEqual([[{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }], []] as never)
   })
 
   test("its Tendies work in a worktree of the repository builder.repository names", () => {

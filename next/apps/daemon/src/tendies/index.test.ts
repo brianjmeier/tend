@@ -17,7 +17,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { conversations, type Conversations } from "../turns/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
-import type { Role } from "../../../../packages/tend/src/declare"
+import { refusesNothing, type Role } from "../../../../packages/tend/src/declare"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { keptFor, openTendies, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -105,7 +105,7 @@ const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
 
 const inWorktrees = (registry: Registry): Registry =>
-  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text" } }], worksIn: { kind: "worktree", repository: REPOSITORY } }))
+  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text" }, refuses: refusesNothing }], worksIn: { kind: "worktree", repository: REPOSITORY } }))
 
 const worktreeSetup = (): Setup => {
   const repo = fakeRepo()

@@ -1,4 +1,4 @@
-import { decodedOr, defineTool, done, list, refused, struct, text, valueOf, whole, type Json, type Tend } from "tend"
+import { decodedOr, defineTool, done, list, refusesNothing, refused, struct, text, valueOf, whole, type Json, type Tend } from "tend"
 
 type Lease = { readonly tendy: string; readonly database: string; readonly usedAt: number }
 
@@ -27,7 +27,7 @@ const takeBack = async (tend: Tend, idle: readonly Lease[]) => {
 
 export default defineTool({
   id: "databases",
-  settings: [{ id: "databases.idleLimit", label: "Take a database back after it sits unused this many milliseconds", default: 86_400_000, control: { kind: "json" } }],
+  settings: [{ id: "databases.idleLimit", label: "Take a database back after it sits unused this many milliseconds", default: 86_400_000, control: { kind: "json" }, refuses: refusesNothing }],
   secrets: [],
   actions: {
     lease: {

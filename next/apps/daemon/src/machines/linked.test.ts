@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
+import { refusesNothing } from "../../../../packages/tend/src/declare"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { LINKED_SETTING, MACHINES_LINKED, readLinked } from "./linked"
 
 describe("Home's machines.linked setting", () => {
   test("it is Tend's own json setting, an empty map until the person names a machine", () => {
-    expect(LINKED_SETTING).toEqual({ id: MACHINES_LINKED, label: "The machines this one links to, each by its name and the ssh host that reaches it", default: {}, control: { kind: "json" } })
+    expect(LINKED_SETTING).toEqual({ id: MACHINES_LINKED, label: "The machines this one links to, each by its name and the ssh host that reaches it", default: {}, control: { kind: "json" }, refuses: refusesNothing })
     expect(String(MACHINES_LINKED)).toBe("machines.linked")
   })
 

@@ -41,7 +41,7 @@ import { parseMachineId, type Branch, type MachineId, type Push } from "../../..
 import { expandToJsonSchema, type ToolJsonSchema } from "../action-schema"
 import { admit } from "../admission"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
-import { defineRole, type Action, type Listener, type Role, type Tool } from "../declare"
+import { defineRole, refusesNothing, type Action, type Listener, type Refuses, type Role, type Tool } from "../declare"
 import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
 import {
   coveredFor,
@@ -199,11 +199,11 @@ export const garden = (planted: Planted): Garden => {
   const tools = unique("tool", planted.tools) as Map<ToolId, Tool>
   const roles = unique("role", planted.roles) as Map<RoleId, Role>
   if (!roles.has(GARDENER)) roles.set(GARDENER, BARE_GARDENER)
-  const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control }> =>
+  const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
     new Map(
       [...tools.values(), ...roles.values()].flatMap((owner) => [
-        ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control }] as const),
-        ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control }] as const),
+        ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
+        ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control, refuses: refusesNothing }] as const),
       ]),
     )
   let settings = declaredSettings()
@@ -765,6 +765,8 @@ export const garden = (planted: Planted): Garden => {
       if (!canWrite(field.control, value)) throw new Error(`the field on ${field.id} at ${JSON.stringify(field.path)} is a ${field.control.kind} field, which cannot write ${JSON.stringify(value)}`)
       const written = writeAt(chosen.get(field.id) ?? declared.default, field.path, value)
       if (written === null) throw new Error(`the setting ${field.id} holds no place ${JSON.stringify(field.path)}`)
+      const refusal = declared.refuses(written)
+      if (refusal !== null) throw new Error(`${field.id} cannot take that value: ${refusal}`)
       choose(field.id, written)
     },
     leave: async (tendy) => {

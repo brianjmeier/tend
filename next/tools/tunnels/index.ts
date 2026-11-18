@@ -1,4 +1,4 @@
-import { defineTool, done, refused, succeeded, text, type Answer, type Json, type Output, type Tend } from "tend"
+import { defineTool, done, refused, refusesNothing, succeeded, text, type Answer, type Json, type Output, type Tend } from "tend"
 
 const SCRIPT = "tunnels.script"
 const HOST = "tunnels.host"
@@ -133,9 +133,9 @@ const portInput = { port: { type: "number", description: `The remote machine's p
 export default defineTool({
   id: "tunnels",
   settings: [
-    { id: SCRIPT, label: "The tunnel script on this Mac", default: "tunnel", control: { kind: "text" } },
-    { id: HOST, label: "The remote machine the tunnels reach", default: "", control: { kind: "text" } },
-    { id: USER, label: "Your user on the remote machine", default: "", control: { kind: "text" } },
+    { id: SCRIPT, label: "The tunnel script on this Mac", default: "tunnel", control: { kind: "text" }, refuses: refusesNothing },
+    { id: HOST, label: "The remote machine the tunnels reach", default: "", control: { kind: "text" }, refuses: refusesNothing },
+    { id: USER, label: "Your user on the remote machine", default: "", control: { kind: "text" }, refuses: refusesNothing },
   ],
   secrets: [],
   actions: {

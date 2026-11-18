@@ -24,10 +24,11 @@ describe("a setting", () => {
     expect([canWrite({ kind: "json" }, { days: [1, 2] }), canWrite({ kind: "json" }, null)]).toEqual([true, true])
   })
 
-  test("a list writes an array and nothing else, and names the field that titles its rows", () => {
-    const decisions = { kind: "list", titledBy: "says" } as const
+  test("a list writes an array and nothing else, names the field that titles its rows, and says what a new item starts as", () => {
+    const decisions = { kind: "list", titledBy: "says", starts: { says: "" } } as const
     expect([canWrite(decisions, []), canWrite(decisions, [{ says: "a" }, 2]), canWrite(decisions, { says: "a" }), canWrite(decisions, null), canWrite(decisions, "[]")]).toEqual([true, true, false, false, false])
-    expect([decodeWith(control, decisions).kind, decodeWith(control, { kind: "list" }).kind]).toEqual(["decoded", "refused"])
+    expect([decodeWith(control, decisions).kind, decodeWith(control, { kind: "list", titledBy: "says" }).kind, decodeWith(control, { kind: "list", starts: {} }).kind]).toEqual(["decoded", "refused", "refused"])
+    expect(decodeWith(control, decisions)).toEqual({ kind: "decoded", value: decisions } as never)
   })
 })
 
@@ -56,7 +57,7 @@ describe("a listed setting", () => {
   })
 
   test("a list says where each of its items was chosen; any other setting has no items, and says so", () => {
-    const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says" } }
+    const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says", starts: { says: "" } } }
     const items = [{ value: { says: "a" }, from: { kind: "chosen", at: "t-outer" } }, { value: { says: "b" }, from: { kind: "default" } }]
     const here = { kind: "chosen", at: "t-outer" }
     expect(kindOf({ setting: decisions, chosen: true, from: here, above: { kind: "default" }, default: [{ says: "b" }], items })).toBe("decoded")

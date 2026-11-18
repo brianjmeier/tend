@@ -1,4 +1,4 @@
-import { decodeWith, defineRole, dict, flag, json, list, outcomeOf, refusal, struct, text, valueOf, type Got, type Json, type Outcome, type Tend } from "tend"
+import { decodeWith, defineRole, dict, flag, json, list, outcomeOf, refusal, refusesNothing, struct, text, valueOf, type Got, type Json, type Outcome, type Tend } from "tend"
 
 import { REVIEW_APPROVED } from "../reviewer/outcomes"
 
@@ -194,7 +194,7 @@ export default defineRole({
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
     { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
   ],
-  settings: [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "text" } }],
+  settings: [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],
   secrets: [],
   template: "garden",
   helpers: [],

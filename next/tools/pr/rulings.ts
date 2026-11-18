@@ -1,4 +1,4 @@
-import { flag, text, type Control, type Decoder, type SettingDeclaration, type SettingRead, type Tend } from "tend"
+import { flag, refusesNothing, text, type Control, type Decoder, type SettingDeclaration, type SettingRead, type Tend } from "tend"
 
 export type Rulings = {
   readonly followUpsOnceApproved: boolean
@@ -25,6 +25,7 @@ export const SETTINGS: readonly SettingDeclaration[] = (Object.keys(DEFAULT_RULI
   label: LABELS[field],
   default: DEFAULT_RULINGS[field],
   control: controlOf(DEFAULT_RULINGS[field]),
+  refuses: refusesNothing,
 }))
 
 export type RulingsRead = { readonly kind: "rulings"; readonly rulings: Rulings } | Extract<SettingRead<never>, { readonly kind: "refused" }>

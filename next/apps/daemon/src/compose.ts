@@ -3,7 +3,7 @@ import type { Program } from "../../../packages/programs/src/index"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, queued, refusal as refusalWith, refused, type Refusing } from "../../../packages/tend/src/answers"
-import type { SettingDecl } from "../../../packages/tend/src/declare"
+import { refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installForHome, type System } from "../../../packages/world/src/install"
@@ -85,7 +85,7 @@ const CREDENTIAL_BYTES = 32
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
-const TEND_SETTINGS: readonly SettingDecl[] = [{ id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] } }, LINKED_SETTING]
+const TEND_SETTINGS: readonly SettingDecl[] = [{ id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing }, LINKED_SETTING]
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 

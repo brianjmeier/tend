@@ -1,6 +1,6 @@
 import { HOME_MACHINE, isRecord, SettingId, type Json } from "../../../../packages/protocol/src/index"
 import { hostRefusal } from "../../../../packages/pipe/src/ssh"
-import type { SettingDecl } from "../../../../packages/tend/src/declare"
+import { refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 
 export const MACHINES_LINKED = SettingId.spelled("machines.linked")
@@ -10,6 +10,7 @@ export const LINKED_SETTING: SettingDecl = {
   label: "The machines this one links to, each by its name and the ssh host that reaches it",
   default: {},
   control: { kind: "json" },
+  refuses: refusesNothing,
 }
 
 export type Linked = ReadonlyMap<MachineId, string>

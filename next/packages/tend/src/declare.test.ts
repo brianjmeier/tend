@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, type ListenerDeclaration, type RoleDeclaration, type SupervisorDeclaration, type ToolDeclaration } from "tend"
+import { done, refusesNothing, type ListenerDeclaration, type RoleDeclaration, type SupervisorDeclaration, type ToolDeclaration } from "tend"
 import { garden } from "tend/testing"
 import { defineRole, defineTool, type Actions } from "./declare"
 
 const tool = (change: Partial<ToolDeclaration<Actions>>): ToolDeclaration<Actions> => ({
   id: "hours",
-  settings: [{ id: "hours.week", label: "Working hours", default: { zone: "UTC", days: [1, 2, 3, 4, 5], start: 9, end: 18 }, control: { kind: "json" } }],
+  settings: [{ id: "hours.week", label: "Working hours", default: { zone: "UTC", days: [1, 2, 3, 4, 5], start: 9, end: 18 }, control: { kind: "json" }, refuses: refusesNothing }],
   secrets: [],
   actions: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
   listens: [],
@@ -77,18 +77,32 @@ describe("defineTool checks the declaration when the file loads", () => {
   })
 
   test("a setting or secret not declared under the tool's own id is refused", () => {
-    const stray = { id: "other.week", label: "Working hours", default: 1, control: { kind: "json" } } as const
+    const stray = { id: "other.week", label: "Working hours", default: 1, control: { kind: "json" }, refuses: refusesNothing } as const
     expect(() => defineTool(tool({ settings: [stray] }))).toThrow('tool "hours": settings[0].id other.week is not declared under hours')
     expect(() => defineTool(tool({ secrets: [{ id: "hoursly", label: "Token" }] }))).toThrow('tool "hours": secrets[0].id hoursly is not declared under hours')
   })
 
+  test("a setting says what it accepts with a function, and the SDK's refusesNothing accepts every value", () => {
+    const zone = { id: "hours.zone", label: "Zone", default: "UTC", control: { kind: "text" }, refuses: (value: unknown) => (value === "Mars" ? "no clock runs on Mars" : null) } as const
+    const [declared] = defineTool(tool({ settings: [zone] })).settings
+    expect([declared!.refuses("Mars"), declared!.refuses("UTC")]).toEqual(["no clock runs on Mars", null])
+    expect([refusesNothing(null), refusesNothing({ any: ["thing"] })]).toEqual([null, null])
+    expect(() => defineTool(tool({ settings: [{ ...zone, refuses: undefined as never }] }))).toThrow('tool "hours": settings[0].refuses must be a function')
+    expect(() => defineRole(role({ settings: [{ id: "builder.zone", label: "Zone", default: "UTC", control: { kind: "text" } } as never] }))).toThrow('role "builder": settings[0].refuses must be a function')
+  })
+
+  test("a setting whose default it refuses itself is refused when declared, in its own words", () => {
+    const zone = { id: "hours.zone", label: "Zone", default: "Mars", control: { kind: "text" }, refuses: (value: unknown) => (value === "Mars" ? "no clock runs on Mars" : null) } as const
+    expect(() => defineTool(tool({ settings: [zone] }))).toThrow('tool "hours": settings[0].default is refused by its own refuses: no clock runs on Mars')
+  })
+
   test("a setting whose default its own field cannot write is refused", () => {
-    const week = { id: "hours.zone", label: "Zone", default: 3, control: { kind: "text" } } as const
+    const week = { id: "hours.zone", label: "Zone", default: 3, control: { kind: "text" }, refuses: refusesNothing } as const
     expect(() => defineTool(tool({ settings: [week] }))).toThrow('tool "hours": settings[0].default cannot be written by its own text field')
   })
 
   test("two settings with one id, an action input outside the schema grammar, and a tool with no actions are refused", () => {
-    const week = { id: "hours.week", label: "Week", default: 1, control: { kind: "json" } } as const
+    const week = { id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, refuses: refusesNothing } as const
     expect(() => defineTool(tool({ settings: [week, week] }))).toThrow('tool "hours": settings and secrets names hours.week twice')
     const dated = { now: { says: "Now.", input: { when: { type: "date" } } as never, onlyReads: true, call: async () => done("working", true) } }
     expect(() => defineTool(tool({ actions: dated }))).toThrow('tool "hours": actions.now.input')
@@ -176,7 +190,7 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ id: "" }))).toThrow('role "": id not a RoleId')
     expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a CallName')
     expect(() => defineRole(role({ template: "agent" }))).toThrow('role "builder": template "agent" names no starter board: name one of home, garden, blank')
-    expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" } }] }))).toThrow(
+    expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, refuses: refusesNothing }] }))).toThrow(
       'role "builder": settings[0].id hours.week is not declared under builder',
     )
   })
@@ -201,8 +215,8 @@ describe("defineRole checks the declaration when the file loads", () => {
   })
 
   test("a role says where its Tendies work: a folder of their own, or a worktree of the repository one of its own text settings names", () => {
-    const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "text" } } as const
-    const colour = { id: "builder.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey"] } } as const
+    const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "text" }, refuses: refusesNothing } as const
+    const colour = { id: "builder.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey"] }, refuses: refusesNothing } as const
     expect(defineRole(role({})).worksIn).toEqual({ kind: "folder" })
     expect(defineRole(role({ settings: [repository], worksIn: { kind: "worktree", repository: "builder.repository" } })).worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
     expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "builder.repository" } }))).toThrow(

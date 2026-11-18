@@ -7,9 +7,9 @@ export type Control =
   | { readonly kind: "text" }
   | { readonly kind: "secret" }
   | { readonly kind: "json" }
-  | { readonly kind: "list"; readonly titledBy: string }
+  | { readonly kind: "list"; readonly titledBy: string; readonly starts: Json }
 
-export const control = union<Control>({ select: { options: list(text) }, toggle: {}, text: {}, secret: {}, json: {}, list: { titledBy: text } })
+export const control = union<Control>({ select: { options: list(text) }, toggle: {}, text: {}, secret: {}, json: {}, list: { titledBy: text, starts: json } })
 
 export const canWrite = (field: Control, value: Json): boolean => {
   if (field.kind === "select") return typeof value === "string" && field.options.includes(value)

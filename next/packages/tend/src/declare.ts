@@ -22,7 +22,11 @@ import { ActionName, CallName, ListenerId, PublishedName, ToolId } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import type { Tend } from "./tend"
 
-export type SettingDecl = { readonly id: SettingId; readonly label: string; readonly default: Json; readonly control: Control }
+export type Refuses = (value: Json) => string | null
+
+export const refusesNothing: Refuses = () => null
+
+export type SettingDecl = { readonly id: SettingId; readonly label: string; readonly default: Json; readonly control: Control; readonly refuses: Refuses }
 
 export type SecretDecl = { readonly id: SettingId; readonly label: string }
 
@@ -88,7 +92,7 @@ export type Role = {
   readonly worksIn: WorksIn
 }
 
-export type SettingDeclaration = { readonly id: string; readonly label: string; readonly default: Json; readonly control: Control }
+export type SettingDeclaration = { readonly id: string; readonly label: string; readonly default: Json; readonly control: Control; readonly refuses: Refuses }
 
 export type SecretDeclaration = { readonly id: string; readonly label: string }
 
@@ -198,7 +202,10 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     const id = spelledAs(SettingId, setting.id, `${field}.id`, fault)
     if (!isUnder(owner, id)) fault(`${field}.id`, `${id} is not declared under ${owner}: name it ${owner} or ${owner}.<name>`)
     if (!canWrite(setting.control, setting.default)) fault(`${field}.default`, `cannot be written by its own ${setting.control.kind} field`)
-    return { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), control: structuredClone(setting.control) }
+    const refuses = fn(setting.refuses, `${field}.refuses`, fault)
+    const refusal = refuses(setting.default)
+    if (refusal !== null) fault(`${field}.default`, `is refused by its own refuses: ${refusal}`)
+    return { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), control: structuredClone(setting.control), refuses }
   })
 
 const secretsOf = (owner: string, secrets: unknown, fault: Fault): readonly SecretDecl[] =>

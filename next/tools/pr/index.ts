@@ -1,4 +1,4 @@
-import { defineTool, doneAll, refused, text, type Answer, type SettingDeclaration, type Tend } from "tend"
+import { defineTool, doneAll, refused, refusesNothing, text, type Answer, type SettingDeclaration, type Tend } from "tend"
 
 import { client } from "../github/client"
 import { gates } from "./gates"
@@ -32,7 +32,7 @@ const judged = async (tend: Tend, ref: { readonly owner: string; readonly repo: 
   return found.kind === "found" ? judge(found, read.rulings, kept.record) : refusing(found)
 }
 
-const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text" } }
+const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text" }, refuses: refusesNothing }
 
 const nudgeOf = (tend: Tend): string | null => {
   const read = tend.setting(BOT_NUDGE, text)

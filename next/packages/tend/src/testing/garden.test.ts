@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, json, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
+import { defineRole, defineTool, done, json, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
 import { fixtureRole, fixtureTool, garden } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -15,9 +15,9 @@ const role = (id: string, tools: readonly string[]): Role =>
 const hours = defineTool({
   id: "hours",
   settings: [
-    { id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" } },
-    { id: "hours.days", label: "Working days", default: 5, control: { kind: "json" } },
-    { id: "hours.greeting", label: "Greeting", default: "hello", control: { kind: "text" } },
+    { id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" }, refuses: refusesNothing },
+    { id: "hours.days", label: "Working days", default: 5, control: { kind: "json" }, refuses: refusesNothing },
+    { id: "hours.greeting", label: "Greeting", default: "hello", control: { kind: "text" }, refuses: refusesNothing },
   ],
   secrets: [{ id: "hours.token", label: "Calendar token" }],
   actions: {
@@ -258,10 +258,42 @@ describe("settings", () => {
     expect(() => g.write({ ...start, control: { kind: "toggle" } }, 12)).toThrow("is a toggle field, which cannot write 12")
   })
 
+  test("write asks the declaration about the whole value the setting would hold, and refuses in its words what it refuses", async () => {
+    const asked: Json[] = []
+    const late = defineTool({
+      id: "late",
+      settings: [
+        {
+          id: "late.week",
+          label: "Week",
+          default: { start: 9, end: 18 },
+          control: { kind: "json" },
+          refuses: (value) => {
+            asked.push(value)
+            return JSON.stringify(value).includes("25") ? "no day has 25 hours" : null
+          },
+        },
+      ],
+      secrets: [],
+      actions: { week: { says: "Reads the week.", input: {}, onlyReads: true, call: async (tend) => done("week", tend.setting("late.week", json) as unknown as Json) } },
+      listens: [],
+      publishes: {},
+      supervises: null,
+      ended: async () => {},
+    })
+    const g = garden({ tools: [late], roles: [role("reader", ["late.week"])] })
+    const end = { id: "late.week" as never, path: ["end"], label: "End", value: 18, control: { kind: "json" } } as const
+    asked.length = 0
+    expect(() => g.write(end, 25)).toThrow("late.week cannot take that value: no day has 25 hours")
+    g.write(end, 17)
+    expect(asked).toEqual([{ start: 9, end: 25 }, { start: 9, end: 17 }])
+    expect(await g.wear("reader").call("late.week", {})).toEqual(done("week", { kind: "value", value: { start: 9, end: 17 } }))
+  })
+
   test("a list reads the person's items and then the default's, the default's alone until the person chooses, and writes only an array", async () => {
     const notes = defineTool({
       id: "notes",
-      settings: [{ id: "notes.kept", label: "Kept notes", default: ["from the code"], control: { kind: "list", titledBy: "says" } }],
+      settings: [{ id: "notes.kept", label: "Kept notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing }],
       secrets: [],
       actions: { read: { says: "Reads the kept notes.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("notes.kept", json) as unknown as Json) } },
       listens: [],

@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId } from "../../packages/protocol/src/index"
+import { refusesNothing } from "../../packages/tend/src/declare"
 import { CallName, toolOf } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import builder from "../builder/index"
@@ -70,7 +71,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
 
   test("it declares reviewer.repository, a text left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
     expect([reviewer.settings, reviewer.secrets, reviewer.worksIn]).toEqual([
-      [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "text" } }],
+      [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],
       [],
       { kind: "worktree", repository: "reviewer.repository" },
     ] as never)

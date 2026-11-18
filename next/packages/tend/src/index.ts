@@ -1,4 +1,4 @@
-export { COVERS, defineRole, defineTool } from "./declare"
+export { COVERS, defineRole, defineTool, refusesNothing } from "./declare"
 export type {
   Action,
   ActionDeclaration,
@@ -8,6 +8,7 @@ export type {
   ListenerDeclaration,
   PublishDeclaration,
   Published,
+  Refuses,
   Role,
   RoleDeclaration,
   SecretDecl,

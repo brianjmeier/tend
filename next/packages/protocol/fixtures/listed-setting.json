@@ -122,7 +122,10 @@
       ],
       "control": {
         "kind": "list",
-        "titledBy": "says"
+        "titledBy": "says",
+        "starts": {
+          "says": ""
+        }
       }
     },
     "chosen": true,

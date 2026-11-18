@@ -1,6 +1,6 @@
 import { canWrite, isRecord, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { SecretDecl, SettingDecl } from "../../../../packages/tend/src/declare"
+import { refusesNothing, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolOf, type ToolId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Registry } from "../registry/index"
@@ -14,6 +14,7 @@ type Declared = {
   readonly label: string
   readonly default: Json
   readonly control: Control
+  readonly refuses: Refuses
 }
 
 const opaque: unique symbol = Symbol("declarations")
@@ -62,8 +63,8 @@ const ownerWords = (owner: Owner): string => (owner.kind === "tend" ? "Tend" : `
 const isUnder = (owner: string, id: string): boolean => id === owner || id.startsWith(`${owner}.`)
 
 const declaredOf = (owner: Owner, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
-  ...settings.map((setting) => [setting.id, { owner, label: setting.label, default: setting.default, control: setting.control }] as const),
-  ...secrets.map((secret) => [secret.id, { owner, label: secret.label, default: null, control: { kind: "secret" } }] as const),
+  ...settings.map((setting) => [setting.id, { owner, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
+  ...secrets.map((secret) => [secret.id, { owner, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing }] as const),
 ]
 
 export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
@@ -258,6 +259,11 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       }
       if (!canWrite(declared.control, whole)) {
         answer = refused("invalid", `${id} cannot take that value: its ${declared.control.kind} field cannot write it`)
+        return new Map()
+      }
+      const refusal = declared.refuses(whole)
+      if (refusal !== null) {
+        answer = refused("invalid", `${id} cannot take that value: ${refusal}`)
         return new Map()
       }
       return new Map([[part.key, { ...choices, [id]: whole }]])
