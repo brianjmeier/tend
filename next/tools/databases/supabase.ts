@@ -1,0 +1,394 @@
+import { sleep, succeeded, type Json, type Output, type World } from "tend"
+
+export const NEEDS = ["db", "auth", "full"] as const
+
+export type Needs = (typeof NEEDS)[number]
+
+export type Connect =
+  | { readonly needs: "db"; readonly dbUrl: string }
+  | { readonly needs: "auth" | "full"; readonly dbUrl: string; readonly apiUrl: string; readonly anonKey: string; readonly serviceRoleKey: string }
+
+export type Activity = { readonly transactions: number; readonly connections: number }
+
+export type Up = { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string }
+
+export type Inspected = { readonly kind: "inspected"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
+
+export type Driver = { readonly world: World; readonly cli: string; readonly signal: AbortSignal | null }
+
+export const PROJECT_LABEL = "com.supabase.cli.project"
+
+export const BLOCKS = 100
+
+const SERVICES = ["gotrue", "realtime", "storage-api", "imgproxy", "kong", "mailpit", "postgrest", "postgres-meta", "studio", "edge-runtime", "logflare", "vector", "supavisor"] as const
+
+const AUTH: readonly string[] = ["kong", "gotrue", "postgrest", "mailpit"]
+
+const KEPT: { readonly [N in Needs]: readonly string[] } = { db: [], auth: AUTH, full: [...AUTH, "realtime"] }
+
+const PASSED = ["PATH", "HOME", "USER", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "XDG_CONFIG_HOME"]
+
+const PORT_LINE = /^(\s*[a-z_]*port\s*=\s*)(\d+)(.*)$/
+
+const PROJECT_LINE = /^\s*project_id\s*=/
+
+const MIGRATION_FILE = /^(\d+)_.*\.sql$/
+
+const PORT_TAKEN = ["address already in use", "port is already allocated"]
+
+const SERVER_TROUBLE: readonly RegExp[] = [/\bPANIC:/, /\bFATAL:/, /\bERROR:/]
+
+const CLIENT_LINE = /\s[^\s@[\]]+@[^\s@[\]]+\s+[A-Z]+:/
+
+const ERROR_LINE = /^(error|fatal)\b/i
+
+const DATABASE_NAME = /^[A-Za-z0-9_]+$/
+
+const SAID_AT_MOST = 800
+
+const DATABASE_SAID_AT_MOST = 600
+
+const MINUTE = 60_000
+
+export const START_LIMIT_MS = 15 * MINUTE
+
+export const STOP_LIMIT_MS = 3 * MINUTE
+
+export const ANSWER_LIMIT_MS = MINUTE
+
+const LOGS_RETRY_MS = 1_000
+
+const LOGS_GRACE_MS = 2_000
+
+const NOT_COPIED = new Set([".temp", ".branches"])
+
+const decoder = new TextDecoder()
+
+const encoder = new TextEncoder()
+
+export const excludedFor = (needs: Needs): readonly string[] => SERVICES.filter((service) => !KEPT[needs].includes(service))
+
+export const projectOf = (tendy: string): string => `databases-${tendy}`
+
+export const portBase = (block: number): number => 55_000 + 100 * block
+
+export const rewriteConfig = (config: string, project: string, block: number): string =>
+  config
+    .split("\n")
+    .map((line) => {
+      if (PROJECT_LINE.test(line)) return `project_id = "${project}"`
+      const port = PORT_LINE.exec(line)
+      return port === null ? line : `${port[1]}${portBase(block) + (Number(port[2]) % 100)}${port[3]}`
+    })
+    .join("\n")
+
+export const seedPathsOf = (config: string): readonly string[] => {
+  const section = /^\[db\.seed\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(config)?.[1] ?? ""
+  const listed = /sql_paths\s*=\s*\[([\s\S]*?)\]/.exec(section)
+  if (listed === null) return ["./seed.sql"]
+  return [...listed[1]!.matchAll(/"([^"]+)"|'([^']+)'/g)].map((match) => match[1] ?? match[2]!)
+}
+
+export const contentPathsOf = (config: string): readonly string[] =>
+  [...config.matchAll(/^\s*content_path\s*=\s*(?:"([^"]+)"|'([^']+)')/gm)]
+    .map((match) => (match[1] ?? match[2]!).replace(/^\.\//, ""))
+    .filter((path) => !path.startsWith("/") && !path.split("/").includes("..") && !path.startsWith("supabase/"))
+
+const listOf = (names: readonly string[]): string => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
+
+const byVersion = (left: string, right: string): number => left.length - right.length || left.localeCompare(right)
+
+export const migrationProblemOf = (files: readonly string[]): string | null => {
+  const versions = new Map<string, string[]>()
+  files.forEach((file) => {
+    const version = MIGRATION_FILE.exec(file)?.[1]
+    if (version !== undefined) versions.set(version, [...(versions.get(version) ?? []), file])
+  })
+  const sorted = [...versions.keys()].sort(byVersion)
+  const shared = sorted.find((version) => versions.get(version)!.length > 1)
+  if (shared === undefined) return null
+  return (
+    `supabase/migrations has more than one migration with version ${shared}: ${listOf([...versions.get(shared)!].sort())}. ` +
+    "Supabase records each version once, so the second one fails with a duplicate key and the database never comes up. " +
+    `Give one of them a new, unused version (the newest here is ${sorted.at(-1)}), then ask again.`
+  )
+}
+
+const linesOf = (text: string): readonly string[] =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+
+const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
+
+const clipEnd = (text: string, most: number): string => (text.length <= most ? text : `…${text.slice(-(most - 1))}`)
+
+export const causeOf = (said: string): string => {
+  const lines = linesOf(said.replace(/\r\n?/g, "\n"))
+  const at = lines.findIndex((line) => ERROR_LINE.test(line))
+  if (at !== -1) return clip(lines.slice(Math.max(0, at - 1)).join("\n"), SAID_AT_MOST)
+  return clipEnd(lines.join("\n"), SAID_AT_MOST)
+}
+
+const isDatabaseTrouble = (line: string): boolean => !CLIENT_LINE.test(line) && SERVER_TROUBLE.some((pattern) => pattern.test(line))
+
+export const databaseLinesOf = (logs: string): string => clip(linesOf(logs).filter(isDatabaseTrouble).slice(-3).join("\n"), DATABASE_SAID_AT_MOST)
+
+export const isPortTaken = (said: string): boolean => PORT_TAKEN.some((words) => said.includes(words))
+
+const isRecord = (value: unknown): value is { readonly [key: string]: unknown } => typeof value === "object" && value !== null && !Array.isArray(value)
+
+const named = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null)
+
+export const connectOf = (status: unknown, needs: Needs): Connect | string => {
+  const fields = isRecord(status) ? status : {}
+  const listed = Object.keys(fields).sort().join(", ") || "nothing"
+  const dbUrl = named(fields.DB_URL)
+  if (dbUrl === null) return `supabase status did not name the database URL (it named ${listed})`
+  if (needs === "db") return { needs, dbUrl }
+  const apiUrl = named(fields.API_URL) ?? named(fields.REST_URL)?.replace(/\/rest\/v1\/?$/, "") ?? null
+  const anonKey = named(fields.ANON_KEY) ?? named(fields.PUBLISHABLE_KEY)
+  const serviceRoleKey = named(fields.SERVICE_ROLE_KEY) ?? named(fields.SECRET_KEY)
+  if (apiUrl === null || anonKey === null || serviceRoleKey === null) return `supabase status did not name the API, its keys and the database URL (it named ${listed})`
+  return { needs, dbUrl, apiUrl, anonKey, serviceRoleKey }
+}
+
+export const activityOf = (stdout: string): Activity | string => {
+  const [transactions, connections] = stdout.trim().split("|").map(Number)
+  if (transactions === undefined || connections === undefined || !Number.isSafeInteger(transactions) || !Number.isSafeInteger(connections)) return `pg_stat_database answered "${stdout.trim()}", not its counters`
+  return { transactions, connections }
+}
+
+export const activityProbeOf = (connect: Connect): { readonly url: string; readonly sql: string } | string => {
+  const url = new URL(connect.dbUrl)
+  const database = url.pathname.slice(1)
+  if (!DATABASE_NAME.test(database)) return `the database name "${database}" is not one whose counters are read`
+  url.hostname = "127.0.0.1"
+  url.port = "5432"
+  url.pathname = "/template1"
+  return { url: url.toString(), sql: `select xact_commit + xact_rollback, numbackends from pg_stat_database where datname = '${database}'` }
+}
+
+const textOf = (bytes: Uint8Array): string => decoder.decode(bytes)
+
+const saidBy = (output: Output): string => {
+  const words = `${textOf(output.stderr)}\n${textOf(output.stdout)}`.trim()
+  return output.exit.kind === "not-started" ? `${output.exit.why} ${words}`.trim() : words
+}
+
+const envOf = (world: World): readonly (readonly [string, string])[] =>
+  PASSED.flatMap((name) => {
+    const value = world.env.var(name)
+    return value === null ? [] : [[name, value] as const]
+  })
+
+const commandOf = (driver: Driver, program: string, args: readonly string[]) => ({ program, args, cwd: "/", env: envOf(driver.world), stdin: new Uint8Array() })
+
+const lateWords = (program: string, args: readonly string[], limitMs: number): string => `${[program, ...args.slice(0, 1)].join(" ")} did not finish within ${limitMs / MINUTE} min, so it was stopped`
+
+const ran = async (driver: Driver, program: string, args: readonly string[], limitMs: number): Promise<Output> => {
+  const limit = new AbortController()
+  const timer = driver.world.clock.setTimeout(() => limit.abort(new Error(lateWords(program, args, limitMs))), limitMs)
+  try {
+    return await driver.world.processes.run(commandOf(driver, program, args), driver.signal === null ? limit.signal : AbortSignal.any([driver.signal, limit.signal]))
+  } finally {
+    driver.world.clock.clearTimeout(timer)
+  }
+}
+
+const checked = async (driver: Driver, program: string, args: readonly string[]): Promise<string> => {
+  const output = await ran(driver, program, args, ANSWER_LIMIT_MS)
+  if (!succeeded(output)) throw new Error(`${program} ${args.join(" ")} failed: ${causeOf(saidBy(output))}`)
+  return textOf(output.stdout)
+}
+
+const docker = (driver: Driver, args: readonly string[]): Promise<string> => checked(driver, "docker", args)
+
+const supabase = (driver: Driver, workdir: string, args: readonly string[], limitMs: number): Promise<Output> => ran(driver, driver.cli, [...args, "--workdir", workdir], limitMs)
+
+const labelled = (project: string): string => `label=${PROJECT_LABEL}=${project}`
+
+const containersOf = async (driver: Driver, project: string): Promise<readonly string[]> => linesOf(await docker(driver, ["ps", "-a", "-q", "--filter", labelled(project)]))
+
+const configOf = (workdir: string): string => `${workdir}/supabase/config.toml`
+
+const exists = async (world: World, path: string): Promise<boolean> => (await world.files.kind(path)).kind !== "missing"
+
+const nameIn = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
+
+const filesUnder = async (world: World, root: string, at: string): Promise<readonly string[]> => {
+  const listed = await world.files.list(at === "" ? root : `${root}/${at}`)
+  const found = await Promise.all(
+    listed.map(async (path): Promise<readonly string[]> => {
+      const relative = at === "" ? nameIn(path) : `${at}/${nameIn(path)}`
+      const kind = (await world.files.kind(path)).kind
+      if (kind === "folder") return at === "" && NOT_COPIED.has(nameIn(path)) ? [] : filesUnder(world, root, relative)
+      return kind === "file" ? [relative] : []
+    }),
+  )
+  return found.flat()
+}
+
+const isSeed = (patterns: readonly string[]) => (file: string): boolean => patterns.some((pattern) => new Bun.Glob(pattern.replace(/^\.\//, "")).match(file))
+
+const digestOf = async (world: World, source: string, config: string, files: readonly string[]): Promise<string> => {
+  const seeds = isSeed(seedPathsOf(config))
+  const hashed = files.filter((file) => file.startsWith("migrations/") || file.startsWith("functions/") || seeds(file)).sort()
+  const hash = new Bun.CryptoHasher("sha256")
+  hash.update(config.split("\n").filter((line) => !PROJECT_LINE.test(line) && !PORT_LINE.test(line)).join("\n"))
+  for (const file of hashed) {
+    hash.update(`\0${file}\0`)
+    hash.update(await world.files.read(`${source}/${file}`))
+  }
+  return hash.digest("hex")
+}
+
+export const inspect = async (world: World, worktree: string): Promise<Inspected> => {
+  const source = `${worktree}/supabase`
+  if (!(await exists(world, `${source}/config.toml`))) return { kind: "refused", why: `there is no supabase/config.toml in your worktree ${worktree}, so there is no database to build from it` }
+  const files = await filesUnder(world, source, "")
+  const problem = migrationProblemOf(files.filter((file) => file.startsWith("migrations/") && !file.slice("migrations/".length).includes("/")).map((file) => file.slice("migrations/".length)))
+  if (problem !== null) return { kind: "refused", why: problem }
+  const config = textOf(await world.files.read(`${source}/config.toml`))
+  return { kind: "inspected", digest: await digestOf(world, source, config, files) }
+}
+
+const parentOf = (path: string): string => path.slice(0, path.lastIndexOf("/"))
+
+const copied = async (world: World, from: string, to: string): Promise<void> => {
+  await world.files.createDirAll(parentOf(to))
+  await world.files.writeAtomic(to, await world.files.read(from))
+}
+
+export const prepare = async (world: World, worktree: string, workdir: string, project: string, block: number): Promise<void> => {
+  const source = `${worktree}/supabase`
+  const target = `${workdir}/supabase`
+  await world.files.remove(target)
+  await world.files.createDirAll(target)
+  const files = await filesUnder(world, source, "")
+  for (const file of files) await copied(world, `${source}/${file}`, `${target}/${file}`)
+  const config = textOf(await world.files.read(configOf(workdir)))
+  for (const path of contentPathsOf(config)) {
+    if (await exists(world, `${worktree}/${path}`)) await copied(world, `${worktree}/${path}`, `${workdir}/${path}`)
+  }
+  await world.files.writeAtomic(configOf(workdir), encoder.encode(rewriteConfig(config, project, block)))
+}
+
+export const reblock = async (world: World, workdir: string, project: string, block: number): Promise<void> => {
+  const config = textOf(await world.files.read(configOf(workdir)))
+  await world.files.writeAtomic(configOf(workdir), encoder.encode(rewriteConfig(config, project, block)))
+}
+
+const drained = async (stream: ReadableStream<Uint8Array>): Promise<string> => {
+  const chunks: string[] = []
+  for await (const chunk of stream) chunks.push(decoder.decode(chunk, { stream: true }))
+  return chunks.join("")
+}
+
+const followLogs = async (driver: Driver, project: string, watching: AbortSignal): Promise<string> => {
+  while (!watching.aborted) {
+    const started = await driver.world.processes.pipe(commandOf(driver, "docker", ["logs", "--follow", "--tail", "400", `supabase_db_${project}`]))
+    if (started.kind !== "started") return ""
+    const piped = started.piped
+    const stop = (): void => {
+      void piped.group.kill()
+    }
+    watching.addEventListener("abort", stop, { once: true })
+    const [exit, out] = await Promise.all([piped.group.wait(), drained(piped.output)])
+    watching.removeEventListener("abort", stop)
+    const said = `${out}\n${textOf(piped.errors())}`
+    if ((exit.kind === "code" && exit.code === 0) || watching.aborted) return said
+    await sleep(driver.world.clock, LOGS_RETRY_MS, watching).catch(() => undefined)
+  }
+  return ""
+}
+
+const graced = async (driver: Driver, logs: Promise<string>): Promise<string> => {
+  const grace = new AbortController()
+  const late = sleep(driver.world.clock, LOGS_GRACE_MS, grace.signal).then(
+    () => "",
+    () => "",
+  )
+  const said = await Promise.race([logs, late])
+  grace.abort()
+  return said
+}
+
+const status = async (driver: Driver, workdir: string, needs: Needs): Promise<Connect | string> => {
+  const output = await supabase(driver, workdir, ["status", "-o", "json"], ANSWER_LIMIT_MS)
+  if (!succeeded(output)) return `supabase status failed: ${causeOf(saidBy(output))}`
+  const parsed = ((): Json | string => {
+    try {
+      return JSON.parse(textOf(output.stdout)) as Json
+    } catch {
+      return `supabase status did not answer JSON: ${clip(textOf(output.stdout).trim(), SAID_AT_MOST)}`
+    }
+  })()
+  return typeof parsed === "string" ? parsed : connectOf(parsed, needs)
+}
+
+const start = async (driver: Driver, workdir: string, project: string, needs: Needs): Promise<Up | null> => {
+  const watching = new AbortController()
+  const logs = followLogs(driver, project, watching.signal)
+  const excluded = excludedFor(needs)
+  try {
+    const output = await supabase(driver, workdir, ["start", ...(excluded.length === 0 ? [] : ["-x", excluded.join(",")])], START_LIMIT_MS)
+    if (succeeded(output)) return null
+    const said = saidBy(output)
+    const database = databaseLinesOf(await graced(driver, logs))
+    if (isPortTaken(said)) return { kind: "port-taken", why: causeOf(said) }
+    return { kind: "failed", why: database === "" ? causeOf(said) : `the database said: ${database}` }
+  } finally {
+    watching.abort()
+    await logs
+  }
+}
+
+export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs): Promise<Up> => {
+  try {
+    const before = await status(driver, workdir, needs)
+    const started = typeof before === "string" ? await start(driver, workdir, project, needs) : null
+    if (started !== null) return started
+    const ids = await containersOf(driver, project)
+    if (ids.length > 0) await docker(driver, ["update", "--restart=no", ...ids])
+    const after = await status(driver, workdir, needs)
+    return typeof after === "string" ? { kind: "failed", why: `the database started, but ${after}` } : { kind: "up", connect: after }
+  } catch (error) {
+    return { kind: "failed", why: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export const stopKeeping = async (driver: Driver, workdir: string): Promise<void> => {
+  const output = await supabase(driver, workdir, ["stop"], STOP_LIMIT_MS)
+  if (!succeeded(output)) throw new Error(`supabase stop failed: ${causeOf(saidBy(output))}`)
+}
+
+export const takeDown = async (driver: Driver, workdir: string, project: string): Promise<void> => {
+  if (await exists(driver.world, configOf(workdir))) {
+    const output = await supabase(driver, workdir, ["stop", "--no-backup"], STOP_LIMIT_MS)
+    if (!succeeded(output)) throw new Error(`supabase stop --no-backup failed: ${causeOf(saidBy(output))}`)
+  }
+  const containers = await containersOf(driver, project)
+  if (containers.length > 0) await docker(driver, ["rm", "-f", ...containers])
+  const volumes = linesOf(await docker(driver, ["volume", "ls", "-q", "--filter", labelled(project)]))
+  if (volumes.length > 0) await docker(driver, ["volume", "rm", ...volumes])
+  const networks = linesOf(await docker(driver, ["network", "ls", "-q", "--filter", labelled(project)]))
+  if (networks.length > 0) await docker(driver, ["network", "rm", ...networks])
+}
+
+export const remove = async (driver: Driver, workdir: string, project: string): Promise<void> => {
+  await takeDown(driver, workdir, project)
+  await driver.world.files.remove(workdir)
+}
+
+export const activity = async (driver: Driver, project: string, connect: Connect): Promise<Activity | string> => {
+  const probe = activityProbeOf(connect)
+  if (typeof probe === "string") return probe
+  try {
+    const output = await ran(driver, "docker", ["exec", `supabase_db_${project}`, "psql", probe.url, "-tA", "-c", probe.sql], ANSWER_LIMIT_MS)
+    return succeeded(output) ? activityOf(textOf(output.stdout)) : `the counters could not be read: ${causeOf(saidBy(output))}`
+  } catch (error) {
+    return `the counters could not be read: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
