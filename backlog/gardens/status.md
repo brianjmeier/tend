@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 17 November 2026, 22:08. Branch `t3/gardens-next`, draft
+Updated 17 November 2026, 22:18. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,12 +20,13 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,320 pass outside the app,
   three full runs in a row; 648 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** nothing is being built. The one interface
-  between machines is built but for the open points below. Next,
-  in the order you gave: Safety's saved decisions as settings on
-  gardens, reviewers folded under their Tendy in the tree, the
-  `databases` tool, a push and a write to a real pull request on
-  the tend repository, and the devbox run last.
+- **Running now:** a builder on what is left of Safety: your saved
+  decisions and the rules as settings on gardens, read down the
+  gardens on both machines, edited on the settings page. Not
+  committed, not checked. After it, in the order you gave:
+  reviewers folded under their Tendy in the tree, the `databases`
+  tool, a push and a write to a real pull request on the tend
+  repository, and the devbox run last.
 - **The one interface between machines: all six steps are built,**
   with two things left open under them. Each machine runs and keeps
   what belongs to its own Tendies; there is one root and both
@@ -254,6 +255,30 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **Safety's decisions and rules as settings (being built 17
+  November).** Five calls in how:
+  - The rules become a setting's value, not a path to a file. A
+    path is read from the disk of the machine that judges, so a
+    Tendy on the devbox read Home's path on the devbox's disk, and
+    "uses what it last read" could not hold. The cost: Tend no
+    longer follows edits to the rules file you share with Pi. You
+    paste the file's contents into Home's settings once, and edit
+    them there after. The repository's own file in a worktree is
+    still read and still only tightens.
+  - With no rules chosen, the rules are empty and every call goes
+    to the reviewer, where today every call is refused until a
+    file is chosen. No starter set of rules is written.
+  - A decision holds in the garden it is saved on and every garden
+    inside it. Its own "scope" goes: a garden is a project, so the
+    project and garden scopes are the garden it is saved on. It
+    can still be narrowed to one role.
+  - A decision saved in a Tendy's section holds for the Tendies it
+    starts, like every setting but one: turning Safety down is read
+    at the Tendy itself. I did not change either.
+  - You add, edit and remove decisions on the settings page, as
+    rows of a list. Saving one straight from a call Safety refused
+    is not built; nothing in the app shows refused calls yet.
 
 - **Step 6 (built 17 November): how a tunnel reaches your
   machine.** You said the machine you sit at is reached through
