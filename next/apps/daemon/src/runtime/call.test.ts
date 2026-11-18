@@ -35,6 +35,7 @@ type Control = {
   held: Promise<void>
   bySupervisor: (tend: Tend) => Promise<void>
   byTool: (tend: Tend) => Promise<void>
+  root: TendyId | null
 }
 
 const control = (): Control => ({
@@ -45,6 +46,7 @@ const control = (): Control => ({
   held: Promise.resolve(),
   bySupervisor: async () => {},
   byTool: async () => {},
+  root: HOME,
 })
 
 const kept = <T extends string>(found: T | NameRefusal): T => {
@@ -124,6 +126,8 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
       },
       who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
       relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
+      far: { says: "Runs probe.who on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "probe.who", { from: "far" }) },
+      stray: { says: "Runs shelf.peek on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "shelf.peek", {}) },
       start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief, "inside") },
       end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
       setting: {
@@ -191,7 +195,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
     ended: async () => {},
   })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash"]
   return {
     tools: [shelf, probe, git, { ...safetyRulesTool, supervises: null }, watch],
     roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict"])],
@@ -260,6 +264,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
   const reports: string[] = []
   const calls = runtime({
     world: fake.world,
+    machine: localMachine(),
     registry,
     lookup: fakeLookup(roster),
     admit: wrap(admission(roster.roster, () => roleBookOf(registry())), c),
@@ -334,6 +339,11 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
     },
     held: (_name, work) => work(),
     listened: () => {},
+    root: () => c.root,
+    onMachine: async (machine, call, input) => {
+      c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`)
+      return done("ranOn", machine)
+    },
   })
   return {
     ...shared,
@@ -417,6 +427,48 @@ describe("the order of a call", () => {
   })
 })
 
+describe("a tool's own action run on a machine", () => {
+  test("a tool's action asks the machine it names to run one of the tool's own actions, and answers what that machine answered", async () => {
+    const b = await bench(recording)
+    const answer = await call(b, "probe.far", {})
+    expect([answer, b.c.events]).toEqual([done("ranOn", "devbox"), ["admit probe.far", 'on devbox probe.who {"from":"far"}']])
+  })
+
+  test("naming another tool's action is refused in words, and nothing is asked", async () => {
+    const b = await bench(recording)
+    const answer = await call(b, "probe.stray", {})
+    expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["denied", "probe runs only its own actions on a machine, and shelf.peek is shelf's", ["admit probe.stray"]])
+  })
+
+  test("asked to run an action here, the runtime runs it in the tool's own hand over the root's garden, with this daemon's memory for the tool and its settings, and nothing admits or judges it", async () => {
+    const b = await bench(recording)
+    b.watch()
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    const who = await b.calls.run("probe.who", {}, null)
+    const put = await b.calls.run("shelf.put", { item: "jam" }, null)
+    const colour = await b.calls.run("probe.setting", { id: "probe.colour" }, null)
+    const events = [...b.c.events]
+    b.c.ruling = async () => ({ kind: "allow", reason: "it reads", words: null })
+    const peeked = await call(b, "shelf.peek", {})
+    expect([who, put, colour, events]).toEqual([done("who", { kind: "tool", garden: HOME }), done("items", ["jam"]), done("setting", "blue"), ["tool shelf.put"]])
+    expect(peeked).toEqual(done("items", ["jam"]))
+  })
+
+  test("with no root heard yet, it is refused in words saying this daemon has not heard from Home, and nothing runs", async () => {
+    const b = await bench(recording)
+    b.c.root = null
+    const answer = await b.calls.run("shelf.put", { item: "jam" }, null)
+    expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["unknown", "shelf.put is run over the root's garden, and this daemon has not heard from Home yet which Tendy is the root: ask again once the link to Home has listed it", []])
+  })
+
+  test("an action no tool declares is refused as unknown, and one that is no call as invalid", async () => {
+    const b = await bench(recording)
+    const unknown = await b.calls.run("shelf.dust", {}, null)
+    const unspelled = await b.calls.run("shelf", {}, null)
+    expect([kindOf(unknown), whyOf(unknown), kindOf(unspelled), b.c.events]).toEqual(["unknown", "no tool action is called shelf.dust", "invalid", []])
+  })
+})
+
 describe("one admission rule, on the garden and on the runtime", () => {
   test("a call made from a Tend opened as a Builder that has since become a Fixer is admitted as a Fixer on both", async () => {
     const b = await bench(asIs)
@@ -452,6 +504,23 @@ describe("one admission rule, on the garden and on the runtime", () => {
     expect([...onRuntime, onGarden].map(kindOf)).toEqual(["unknown", "unknown", "unknown"])
     expect(onRuntime.map(whyOf)).toEqual([`no Tendy ${BUILDER} is on the roster`, `no Tendy ${BUILDER} is on the roster`])
     expect(whyOf(onGarden)).toBe(`no Tendy ${ofTendy(tend)} is on the roster`)
+  })
+
+  test("when a Tendy leaves the roster, a tool's ended runs on the daemon of the machine it ran on, and on no other", async () => {
+    const b = await bench(asIs)
+    const far = TendyId.spelled("t-far")
+    const seen: string[] = []
+    b.c.byTool = async () => {
+      seen.push("ended")
+    }
+    b.roster.put(entry(far, "builder", HOME, null, "devbox" as MachineId))
+    b.roster.remove(far)
+    await flush()
+    const afterFar = [...seen]
+    b.roster.remove(BUILDER)
+    await flush()
+    await b.calls.stop()
+    expect([afterFar, seen]).toEqual([[], ["ended"]])
   })
 
   test("a supervisor is admitted to its own tool's actions and a tool to every call, on both", async () => {

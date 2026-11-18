@@ -1296,9 +1296,34 @@ const FAKE_REPO: RepoOf = () => fakeRepo()
 
 const composedAs = (machine: ThisMachine, under: string, reports: string[]) => composedWith(ACCEPTANCE, () => imported, FAKE_REPO, machine, under, reports)
 
+const TUNNEL_SCRIPT = "/stand-in/tunnel"
+
+type Tunnelled = { readonly under: string; readonly args: readonly string[]; readonly env: readonly (readonly [string, string])[] }
+
+const tunnelled: Tunnelled[] = []
+
+const said = (stdout: string): Output => ({ exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(stdout), stderr: new Uint8Array() })
+
+const tunnelStandIn = (world: World, under: string): World => {
+  const up = new Map<string, number>()
+  const run = async (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
+    if (cmd.program !== TUNNEL_SCRIPT) return world.processes.run(cmd, signal)
+    tunnelled.push({ under, args: cmd.args, env: cmd.env })
+    const [first, port] = cmd.args
+    if (first === "ls") return said([...up].map(([open, pid]) => `:${open} PID ${pid}\n`).join(""))
+    if (first === "stop") {
+      up.delete(port ?? "")
+      return said("")
+    }
+    up.set(first ?? "", up.size + 7)
+    return said(`Tunnel :${first} up (PID ${up.get(first ?? "")})\n`)
+  }
+  return { ...world, processes: { ...world.processes, run } }
+}
+
 const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[]) => {
   const runtime = createDaemonRuntime()
-  const world = helperStandIn(realWorld())
+  const world = tunnelStandIn(helperStandIn(realWorld()), under)
   const program = fakeProgram(ProgramName.spelled("stand-in"), NONE, world)
   const composed = await compose({ world, runtime, program, helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), system: "macos", models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   return { runtime, composed, program }
@@ -6489,3 +6514,102 @@ const linkedData = async (): Promise<Data> => {
 const LINKED_DATA = await linkedData()
 
 dataContract("a linked daemon, its listings settled", () => LINKED_DATA)
+
+describe("a tool's own action is run on a machine through tools.run", () => {
+  const RUN = { machine: "local", call: "shelf.put", input: { item: "jam" } }
+
+  test("from the app's socket and with a Tendy's credential it is refused in words, and nothing is put on the shelf", async () => {
+    const daemon = await started("yolo")
+    await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const asApp = await rpc(daemon, "tools.run", daemon.app, RUN)
+    const asTendy = await rpc(daemon, "tools.run", token, RUN)
+    const peeked = (await rpc(daemon, "tools.call", token, { call: "shelf.peek", input: {} })).body
+    await daemon.stop()
+    const words = "tools.run is the runtime's to call, in a Tendy's hand or Tend's"
+    expect([asApp.status, asApp.body, asTendy.status, asTendy.body]).toEqual([401, { error: { kind: "unauthorized", why: words } }, 401, { error: { kind: "unauthorized", why: words } }])
+    expect(peeked).toEqual({ kind: "done", done: { items: [] } })
+  })
+
+  test("over its link a daemon answers it only in Tend's hand: in the person's it is refused at the door, in a Tendy's by the handler; a daemon that has not heard from Home refuses it saying so", async () => {
+    const under = await scratch()
+    const credential = mintLinkCredential(realWorld())
+    const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under)
+    const life = new AbortController()
+    const near = link(DEVBOX, socketPipe(`${under}/link.sock`), credential, realWorld(), () => {}, life.signal)
+    const asked = { ...RUN, machine: "devbox" }
+    const inTends = await near.request("r-1", { kind: "tend" }, "tools.run", asked, null)
+    const inPersons = await near.request("r-2", { kind: "person" }, "tools.run", asked, null)
+    const inTendys = await near.request("r-3", { kind: "tendy", tendy: TendyId.spelled("t-stranger") }, "tools.run", asked, null)
+    const elsewhere = await near.request("r-4", { kind: "tend" }, "tools.run", { ...RUN, machine: "vm" }, null)
+    life.abort()
+    await daemon.stop()
+    const answerOf = (one: typeof inTends): Json => (one.kind === "answered" ? ((one.value as { readonly answer: Json }).answer ?? one.value) : one.fault.reason)
+    expect(answerOf(inTends)).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: "shelf.put is run over the root's garden, and this daemon has not heard from Home yet which Tendy is the root: ask again once the link to Home has listed it" } })
+    expect(answerOf(inPersons)).toEqual("tools.run is the runtime's to call, in a Tendy's hand or Tend's")
+    expect(answerOf(inTendys)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "tools.run is asked in Tend's hand alone: a tool runs one of its own actions on a machine through its own code, never in a Tendy's hand" } })
+    expect(answerOf(elsewhere)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "devbox answers no tools.run about vm from a peer: what is about a machine is answered by that machine" } })
+  })
+})
+
+describe("a tunnel opens on the machine the root runs on, whichever machine asks", () => {
+  const TUNNEL_CALLS = ["tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"]
+
+  const tunnelCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/tools/tunnels.ts`, await readFile(join(NEXT_ROOT, "tools/tunnels/index.ts"), "utf8"))
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", ${TUNNEL_CALLS.map((one) => JSON.stringify(one)).join(", ")}]`))
+    return code
+  }
+
+  const tunnelPair = async (): Promise<{ readonly pair: Severable; readonly root: TendyId; readonly far: TendyId; readonly farToken: string; readonly nearToken: string }> => {
+    const pair = await linkedPairOn(await tunnelCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo")
+    const root = await homeOf(pair.home)
+    const chosen: readonly (readonly [string, string])[] = [["tunnels.script", TUNNEL_SCRIPT], ["tunnels.host", "work.example"], ["tunnels.user", "builder"]]
+    for (const [id, value] of chosen) await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id, path: [], value })
+    const far = await startOn(pair.home, root, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    await startOn(pair.home, root, "local", "yolo")
+    return { pair, root, far, farToken: tendyToken(pair.far(), 0), nearToken: tendyToken(pair.home, 0) }
+  }
+
+  const ranOn = (pair: Severable): readonly (readonly [string, string])[] => tunnelled.filter((one) => one.under === pair.home.under || one.under === pair.far().under).map((one) => [one.under === pair.home.under ? "local" : "devbox", one.args.join(" ")])
+
+  test("a Tendy on devbox opens one: the script runs in Home's world with Home's settings and never on devbox, the opener is in Home's memory for the tool, both machines list it the same, and the Tendy's end closes it at Home", async () => {
+    const { pair, far, farToken, nearToken } = await tunnelPair()
+    const opened = (await rpc(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } })).body
+    const env = tunnelled.find((one) => one.under === pair.home.under)?.env ?? []
+    const fromFar = (await rpc(pair.far(), "tools.call", farToken, { call: "tunnels.list", input: {} })).body
+    const fromNear = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
+    const parts = [await partsOf(pair.home), await partsOf(pair.far())]
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "shipped" })
+    await until(async () => ranOn(pair), (ran) => ran.some(([, args]) => args === "stop 3000"))
+    const ran = ranOn(pair)
+    await pair.stop()
+    expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
+    expect(env).toEqual([["WORK_HOST", "work.example"], ["WORK_USER", "builder"]])
+    expect([fromFar, fromNear]).toEqual([0, 1].map(() => ({ kind: "done", done: { tunnels: [{ port: 3000, pid: 7, url: "http://localhost:3000", by: far }] } })))
+    expect(parts.map((held) => held.some((part) => part.startsWith(partKey(["tools", "tunnels"]))))).toEqual([true, false])
+    expect(ran.filter(([on]) => on === "devbox")).toEqual([])
+    expect(ran.slice(0, 3)).toEqual([["local", "3000"], ["local", "ls"], ["local", "ls"]])
+    expect(ran).toContainEqual(["local", "stop 3000"])
+  }, 30_000)
+
+  test("a Tendy at Home opens one at Home as before; with Home's daemon gone, a Tendy on devbox is refused in the link's words naming Home's machine and tools.run, nothing runs on devbox, and its end leaves the tunnels up and reports why", async () => {
+    const { pair, far, farToken, nearToken } = await tunnelPair()
+    const near = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.tunnel", input: { port: 4000 } })).body
+    await pair.home.stop()
+    await until(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    const cut = (await rpc(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } })).body as unknown as Answer
+    await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "shipped" })
+    const reported = await until(async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended crashed for ${far}`)), (seen) => seen.length > 0)
+    const ran = ranOn(pair)
+    await pair.stopFar()
+    const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
+    expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
+    expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
+    expect(reported).toEqual([`tunnels.ended crashed for ${far}: the tunnels ${far} opened stay up on local: the link to local is down, so tools.run got no answer`])
+  }, 60_000)
+})

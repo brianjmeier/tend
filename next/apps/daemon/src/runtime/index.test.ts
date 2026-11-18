@@ -37,6 +37,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const runner = runtime({
     world,
+    machine: localMachine(),
     registry: () => loaded.registry,
     lookup: fakeLookup(roster),
     admit: admission(roster.roster, () => roleBookOf(loaded.registry)),
@@ -69,6 +70,8 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
       return work()
     },
     listened: () => {},
+    root: () => HOME,
+    onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner, held }

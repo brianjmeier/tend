@@ -218,6 +218,10 @@ const untold = (why: string): AnswerOf<"tendies.told"> => ({ kind: "refused", re
 const toldIn = (asked: AnswerOf<"tendies.told"> | Waited): AnswerOf<"tendies.told"> =>
   asked.kind === "waits" ? { kind: "refused", refusal: refusalWith("invalid", `tendies.told is a read and is never kept, yet it was answered that it waits for the link to ${asked.machine}`) } : asked
 
+const ranIn = (asked: Answer | Waited): Answer => (asked.kind === "waits" ? refused("invalid", `tools.run is never kept, yet it was answered that it waits for the link to ${asked.machine}`) : asked)
+
+const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a tool runs one of its own actions on a machine through its own code, never in a Tendy's hand"
+
 const doneRead = (answer: Answer): Answered<Done> => {
   if (answer.kind === "done") return answered(answer.done)
   if (answer.kind === "refused") return unread(answer.refusal)
@@ -477,6 +481,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const running = callRuntime({
     world,
+    machine,
     registry,
     lookup,
     admit: admission(joinedRoster, () => roleBookOf(registry())),
@@ -507,6 +512,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     comments: commenting,
     held: diagnostics.held,
     listened: () => schedule?.changed(),
+    root: roster.root,
+    onMachine: async (on, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, call, input }, TEND, signal))),
   })
   calls = running
   const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate) })
@@ -637,18 +644,21 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? judged(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),
       procedure("tools.published", "app", async () => looking.published()),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
+      procedure("tools.run", "runtime", async (input, as, signal) => (as.kind === "runtime" && as.hand.kind === "tend" ? running.run(input.call, input.input, signal) : refused("denied", RUN_IN_TENDS_HAND))),
       procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
       procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
   ]
   const tableRoute: RouteOptions = { machine, host: hostOf, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits }
   const handlers = route(table, tableRoute)
 
-  const asked = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => {
+  const askedIn = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => {
     const as = callerOf(by)
     const door = doorOf(handlers, name, as)
-    if (door.kind === "open") return (await door.handler.run(input, as, unrouting.signal)) as Answered<AnswerOf<N>>
+    if (door.kind === "open") return (await door.handler.run(input, as, AbortSignal.any([unrouting.signal, signal]))) as Answered<AnswerOf<N>>
     return { kind: "refused", error: "invalid", why: door.kind === "closed" ? door.why : `${name} is not served by this daemon` }
   }
+
+  const asked = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => askedIn(name, input, by, unrouting.signal)
 
   const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.root }
   const servedBoth: Readonly<Record<string, Procedure>> = {

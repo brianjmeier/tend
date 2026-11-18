@@ -167,6 +167,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   const isolate = fakeIsolate()
   const calls = runtime({
     world: fake.world,
+    machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
     admit: admission(roster.roster, () => roleBookOf(code)),
@@ -193,6 +194,8 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     comments: { reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
     held: (_name, work) => work(),
     listened: () => schedule.changed(),
+    root: setup.root,
+    onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
   })
   const schedule = listeners({
     world: fake.world,

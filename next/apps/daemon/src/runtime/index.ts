@@ -29,7 +29,7 @@ import {
   type Telling,
 } from "../../../../packages/tend/src/ports"
 import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
-import { sleep, type World } from "../../../../packages/world/src/index"
+import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, type Check, type GateTurns, type Safety } from "../gate/index"
@@ -44,6 +44,7 @@ import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writte
 
 export type RuntimeOptions = {
   readonly world: World
+  readonly machine: MachineId
   readonly registry: () => Registry
   readonly lookup: TendyLookup
   readonly admit: Admit
@@ -70,6 +71,8 @@ export type RuntimeOptions = {
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
   readonly listened: () => void
+  readonly root: () => TendyId | null
+  readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
 }
 
 export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId } | { readonly kind: "written" }
@@ -79,6 +82,7 @@ export type LiveCall = { readonly check: CheckId; readonly caller: Caller; reado
 export type Runtime = {
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
+  run(call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   judge(tendy: TendyId, gated: Gated, signal: AbortSignal | null): Promise<GateAnswer>
   live(): readonly LiveCall[]
   cancel(check: CheckId): boolean
@@ -122,7 +126,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, root, onMachine } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -131,8 +135,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const toolStore = (tool: ToolId): Store => storeOver(writer, ["tools", tool])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[]): Opening => ({ host, caller, madeBy, world, store, allowed })
-  const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolStore(over.tool), [])
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], tool: ToolId | null): Opening => ({ host, caller, madeBy, world, store, allowed, tool })
+  const toolHand = (garden: TendyId, tool: ToolId, madeBy: MadeBy): Opening => opening(toolCaller(garden), madeBy, toolStore(tool), [], tool)
+  const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolStore(over.tool), [], over.tool)
 
   const checker: Checker = {
     check: async (gated) => {
@@ -199,7 +204,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const code = registry()
     const action = code.action(call)
     if (action === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool action is called ${call}`)
-    if (caller.kind === "person") return runTool(opening(caller, madeBy, toolStore(toolOf(call)), []), call, action, input, signal)
+    if (caller.kind === "person") return runTool(opening(caller, madeBy, toolStore(toolOf(call)), [], toolOf(call)), call, action, input, signal)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
@@ -208,7 +213,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (judgment === null || signal.aborted) return cancelled(signal)
     if (judgment.kind === "pending") return queued(`the gate to decide ${check}`, "gate")
     if (judgment.kind === "refused") return judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason)
-    return runTool(opening(caller, madeBy, toolStore(toolOf(call)), judgment.allowed), call, action, input, signal)
+    return runTool(opening(caller, madeBy, toolStore(toolOf(call)), judgment.allowed, toolOf(call)), call, action, input, signal)
   }
 
   const called = async (caller: Caller, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {
@@ -297,8 +302,21 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return done("unlistened", id)
   }
 
+  const ownRun = async (name: string, input: Json, from: AbortSignal | null): Promise<Answer> => {
+    const parsed = CallName.parse(name)
+    if (parsed.kind === "refused") return refused("invalid", `${name} is not a call: name it tool.action`)
+    const call = parsed.id
+    const over = root()
+    if (over === null) return refused({ kind: "unknown", closest: [] }, `${call} is run over the root's garden, and this daemon has not heard from Home yet which Tendy is the root: ask again once the link to Home has listed it`)
+    const action = registry().action(call)
+    if (action === null) return refused({ kind: "unknown", closest: closest(call, Object.keys(registry().tool(toolOf(call))?.actions ?? {}).map((one) => `${toolOf(call)}.${one}`)) }, `no tool action is called ${call}`)
+    const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
+    return runTool(toolHand(over, toolOf(call), { kind: "caller" }), call, action, input, signal)
+  }
+
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
+    onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
     start: async (tend, role, brief, place, once) => {
       const caller = tend.caller
       const refusing = briefed(role, brief)
@@ -359,7 +377,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     toolsPicked(code).forEach((id) => {
       const tool = code.tool(id)
       if (tool === null) return
-      const ran = withTend(opening(toolCaller(standsIn(left)), { kind: "caller" }, toolStore(id), []), (tend) => tool.ended(tend, left.id)).catch((error: unknown) =>
+      const ran = withTend(toolHand(standsIn(left), id, { kind: "caller" }), (tend) => tool.ended(tend, left.id)).catch((error: unknown) =>
         report(`${id}.ended crashed for ${left.id}`, error),
       )
       endings.add(ran)
@@ -371,7 +389,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   lookup.watch((roster) => {
     const left = [...known.values()].filter((entry) => getTendy(roster, entry.id) === null)
     known = new Map(roster.entries.map((entry) => [entry.id, entry]))
-    left.forEach(ending)
+    left.filter((entry) => entry.machine === machine).forEach(ending)
   }, life.signal)
 
   return {
@@ -385,6 +403,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (getTendy(roster, garden) === null) return Promise.resolve(refused({ kind: "unknown", closest: closest(garden, roster.entries.map((entry) => entry.id)) }, `no garden ${garden} is on the roster`))
       return called(personCaller(garden), call, input, { kind: "caller" }, signal)
     },
+    run: ownRun,
     judge: judgeOwn,
     live: () => [...live.values()].map((one) => one.line),
     cancel: (check) => {
@@ -396,9 +415,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     journal: () => judged.journal(),
     allowOnce: (check, by) => judged.allowOnce(check, by),
     dismiss: (check, by) => judged.dismiss(check, by),
-    toolHand: (garden, tool, madeBy) => opening(toolCaller(garden), madeBy, toolStore(tool), []),
+    toolHand,
     supervisorHand,
-    tendyHand: (entry, from, madeBy) => opening(tendyCaller(entry), madeBy, from.kind === "tool" ? toolStore(from.tool) : tendyStore(entry.id), []),
+    tendyHand: (entry, from, madeBy) => (from.kind === "tool" ? opening(tendyCaller(entry), madeBy, toolStore(from.tool), [], from.tool) : opening(tendyCaller(entry), madeBy, tendyStore(entry.id), [], null)),
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))
       await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])

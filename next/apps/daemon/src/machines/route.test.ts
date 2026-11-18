@@ -52,6 +52,7 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tendies.start": { kind: "read", answer: { kind: "done", done: { started: "on devbox" } } },
   "tendies.restore": { kind: "read", answer: { kind: "done", done: { restored: "on devbox" } } },
   "tendies.forget": { kind: "read", answer: { kind: "done", done: { forgotten: "on devbox" } } },
+  "tools.run": { kind: "read", answer: { kind: "done", done: { ran: "on devbox" } } },
 }
 
 const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
@@ -90,7 +91,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     })
   const answering = (name: ProcedureName): unknown => HERE_ANSWERS[name] ?? done("here", name)
   const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget"]
-  const handlers = route([...names.map((name) => handler(name, () => answering(name), "app")), handler("tendies.end", () => answering("tendies.end"), "runtime")], {
+  const handlers = route([...names.map((name) => handler(name, () => answering(name), "app")), handler("tendies.end", () => answering("tendies.end"), "runtime"), handler("tools.run", () => answering("tools.run"), "runtime")], {
     machine: home,
     host: (tendy) => {
       const at = HOSTS[tendy]
@@ -271,6 +272,35 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tendies.start", APP]], [{ name: "tendies.start", by: { kind: "person" }, input: start }]])
   })
 
+  test("a tool's own action named on this machine runs here in Tend's hand; named on a machine this daemon links it is sent there unchanged in Tend's hand, and its answer is the caller's; named on one it links none of it is refused as unknown with the closest names", async () => {
+    const b = await bench({ reachable: true })
+    const TEND = { kind: "runtime", hand: { kind: "tend" } } as const
+    const run = { machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "t-near" } }
+    const here = await b.run("tools.run", { ...run, machine: home }, TEND)
+    const there = await b.run("tools.run", run, TEND)
+    const unlinked = await b.run("tools.run", { ...run, machine: "devbx" }, TEND)
+    b.life.abort()
+    expect([here, there, unlinked]).toEqual([{ kind: "read", answer: done("here", "tools.run") }, AWAY_ANSWERS["tools.run"]!, { kind: "read", answer: refused({ kind: "unknown", closest: [devbox, home] }, "Tend links no machine devbx, so tools.run is not asked there") }])
+    expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tools.run", TEND]], [{ name: "tools.run", by: { kind: "tend" }, input: run }]])
+  })
+
+  test("with the link to the machine named down, a tool's own action is refused at once in the link's words naming the machine and tools.run, is not kept, and nothing runs here", async () => {
+    const pipe = fakePipe()
+    pipe.refuse(devbox, { kind: "unreachable" })
+    const life = new AbortController()
+    const clock = manualClock(FAKE_START)
+    const down = link(devbox, pipe, mintLinkCredential({ random: seededRandom(9n) }), { clock }, report, life.signal)
+    const ran: string[] = []
+    const [run] = route([reading("tools.run", "runtime", async () => {
+      ran.push("tools.run")
+      return { kind: "read", answer: done("here", "tools.run") as never }
+    })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("tools.run is never kept") } } })
+    const answer = await run!.run({ machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "" } }, { kind: "runtime", hand: { kind: "tend" } }, life.signal)
+    life.abort()
+    const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
+    expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tools.run", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so tools.run got no answer", []])
+  })
+
   test("naming a machine this daemon links none of is refused as unknown with the closest names, and nothing runs or is sent", async () => {
     const b = await bench({ reachable: true })
     const unlinked = await b.run("tendies.start", { name: null, role: "builder", parent: NEAR, brief: "", machine: "devbx" })
@@ -323,7 +353,7 @@ describe("what is never sent", () => {
   test("a handler keeps its name and whom it opens to", async () => {
     const b = await bench({ reachable: true })
     b.life.abort()
-    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime"))
+    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
   })
 })
 

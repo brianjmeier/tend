@@ -214,6 +214,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const calls = runtime({
     world,
+    machine,
     registry: () => registry,
     lookup,
     admit: admission(roster.roster, () => roleBookOf(registry)),
@@ -240,6 +241,8 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     comments: commenting,
     held: (_name, work) => work(),
     listened: () => looking.changed(),
+    root: roster.root,
+    onMachine: async () => refused("unreachable", "no action runs on another machine on the daemon's bench"),
   })
   const looking = listeners({
     world,
