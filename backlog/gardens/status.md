@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 11:13. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 12:22. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,9 +17,9 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,450 pass outside the app,
-  three full runs in a row; 673 in the app, the view and the
-  client, three runs; the four checks clean. The old tree's whole
+- **Tests:** run on what is committed: 3,462 pass outside the app,
+  four full runs in a row; 678 in the app, the view and the
+  client, four runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -29,9 +29,18 @@ built, and most of boot.
   built). Its guard refuses the installed Tend's four folders by
   name and accepts its own; the socket has one name; a daemon on
   another machine is handed none of the installed Tend's names.
-- **Running now:** the automations switch. Everything you asked
-  on 18 November is one list, Step 5 at the end of the plan, in
-  your order.
+- **Automations are a setting, and they are off** (built). With
+  nothing chosen the daemon runs no listener and starts no Tendy
+  a restart cut off; you turn them on per garden, with no
+  restart. The line that says they are off is inside a Tendy's
+  card for now; it moves to a band above the board in the slice
+  running now.
+- **Running now:** four small things main gained (the palette
+  staying where you scrolled it, a starter clearing a merge rule
+  its child set, read-only git whatever a ref is called, the
+  memory gauge pinned), with the two things the automations
+  switch left. Everything you asked on 18 November is one list,
+  Step 5 at the end of the plan, in your order.
 - **Programs yours to list: mapped, not built.** Today a daemon
   holds exactly one program, Claude Code, named on its start
   command; every Tendy starts on it and a route to any other is
@@ -863,6 +872,25 @@ describes what the flip of 17 November replaced.
   - Pushed under a lease against the heads that were there. The
     heads before the rebase are kept as local branches named
     `backup/...-before-rebase` until you have looked.
+- Automations are a setting, off until you turn them on (18
+  November).
+  - One setting on a garden, "Automations", off or on, read for
+    the garden a Tendy stands in. Turning it on for a project's
+    garden turns on the listeners of the Tendies in it, not of
+    that garden's own Tendy, which stands in the garden above.
+  - Off: no listener looks, whether a role's, a tool's or one a
+    Tendy wrote, and nothing is recorded as a look. A Tendy cut
+    off by a restart stays as it was and carries on when you
+    write to it. Asking for a database is refused in words,
+    because a listener builds it.
+  - Still on, because they start no work: the sweep of worktrees
+    of Tendies that are gone, your own changes that waited for a
+    link, keeping a linked machine's daemon started, mail waking
+    its Tendy, and Safety's reviewer.
+  - The tests that are about listeners or revive turn it on in
+    their harness: 190 tests needed it on.
+  - Checked: 3,462 pass outside the app and 678 in the app, the
+    builder's three runs and one of mine; the four checks clean.
 - The rebuild is the program `dev.tend` and never touches the
   installed one (18 November).
   - The guard was wrong: it refused `dev.tend`'s own data folder,
@@ -2254,9 +2282,11 @@ Its own program, `dev.tend`, beside the installed Tend:
       folders by name and accepts `dev.tend`'s, one name for the
       socket, and a daemon on another machine is handed none of the
       installed Tend's names
-- [ ] Automations off as a setting: no listener runs, a Tendy cut
+- [~] Automations off as a setting: no listener runs, a Tendy cut
       off by a restart waits for you, and the app says that
-      automations are off
+      automations are off (built; left: the line seen without
+      opening the Tendy's card, and a Tendy adding a listener told
+      the truth while they are off)
 - [ ] Run beside the installed app from this checkout with one
       command, the app as a page in your browser
 - [ ] The daemon as one file, with the helper and the isolated
