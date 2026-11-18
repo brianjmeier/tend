@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 20:00. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 20:42. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,604 pass outside the app,
+- **Tests:** run on what is committed: 3,632 pass outside the app,
   three full runs in a row; 707 in the app, the view and the
   client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -83,11 +83,20 @@ built, and most of boot.
   out.** Installed beside the other Tend; a set-up flow at first
   launch that picks where Home runs from your ssh hosts; the first
   connection installs the daemon on that machine by itself. None
-  of the four is built yet. Being built now: the daemon as one
-  file for the Mac and for Linux, which is what gets installed
-  and copied. Then, in order: the first connection copies and
-  starts it; the set-up flow; the window, the launch agent and
-  the install command.
+  of the four is built yet. Built: the daemon as one file for the
+  Mac and for Linux, which is what gets installed and copied.
+  Being built now: the first connection copies it to a machine
+  and starts it. Then the set-up flow, then the window, the
+  launch agent and the install command.
+- **Tend is one file a machine runs** (built). `bun run
+  build:next` writes one program for the Mac (63 MB) and one for
+  Linux (82 MB), with the roles and tools as a folder beside it;
+  no `bun`, checkout or dependencies are needed where it runs.
+  The Mac file was run from a folder away from the checkout:
+  it listened, loaded every role and tool, ran a Tendy on the
+  stand-in program and left nothing running. The Linux file has
+  not run on a Linux machine: it is only checked to exist, match
+  its hash and be an x86-64 program.
 - **The run-from-a-checkout step was stopped.** It ended in a
   command that printed steps for you to run on the devbox by
   hand, which is the shape you ruled out. Its builder had written
@@ -446,13 +455,14 @@ After that:
     for Linux on the Mac. The roles and tools ship as files beside
     it, so hot reload stays.
   - The daemon's data is `dev.tend` itself, as you said. The
-    builder running now was briefed with one level down
-    (`dev.tend/daemon`) before you said it; I put that back to
-    the plain folder when it hands back, before anything is
-    committed. Where the copied program sits on a second machine
-    is settled in the next step: the daemon refuses a folder
-    holding files it did not write, so the copy has to leave the
-    daemon's mark or keep the program outside.
+    copied program sits outside it on a second machine, at
+    `~/.local/lib/dev.tend/<build>/`, so the daemon's rule about
+    a folder holding files it did not write is untouched.
+  - A compiled file carries its build name and refuses to be
+    told another. A home folder so long that a socket's path
+    would pass 104 bytes is refused in words at the start.
+  - The roles and tools take the SDK from the running program,
+    not from a file, whether Tend runs compiled or from source.
   - Your configuration: nothing is read from the installed Tend.
     The set-up flow fills in Claude Code and Pi from where they
     are on the chosen machine; they are used as they are already
@@ -2649,13 +2659,12 @@ Its own program, `dev.tend`, beside the installed Tend:
       off by a restart waits for you, a band over the board says
       that automations are off, and a Tendy that adds a listener
       is told it is only kept
-- [ ] The daemon as one file, with the helper and the isolated
-      child inside it, for the Mac and for Linux (a builder is
-      running)
+- [x] The daemon as one file, with the helper and the isolated
+      child inside it, for the Mac and for Linux
 - [ ] Home's machine is a choice, not a fixed value
 - [ ] The first connection to a machine copies the daemon there
       and starts it, with no step by hand, and again when the
-      builds differ
+      builds differ (a builder is running)
 - [ ] A set-up flow at first launch: where Home runs, picked from
       the ssh hosts the Mac knows, and the programs found on that
       machine
