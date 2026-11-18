@@ -64,11 +64,14 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   ...resumed(plan),
 ]
 
-export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null): readonly (readonly [string, string])[] => {
-  const kept = PASSED_ON.flatMap((name): (readonly [string, string])[] => {
+export const passedOn = (read: (name: string) => string | null): readonly (readonly [string, string])[] =>
+  PASSED_ON.flatMap((name): (readonly [string, string])[] => {
     const value = read(name)
     return value === null ? [] : [[name, value]]
   })
+
+export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null): readonly (readonly [string, string])[] => {
+  const kept = passedOn(read)
   const named = new Map<string, string>([...kept, ...Object.entries(plan.mcp.env), ...Object.entries(plan.hook?.env ?? {})])
   return [...named.entries()]
 }

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake"
-import { checkProgram, checkTranslation, type ProgramSubject } from "./contract"
+import { checkProgram, checkTranslation, programClauses, type ProgramSubject } from "./contract"
 import { fakeProgram, type FakeProgram, type Step } from "./fake"
 import {
   CredentialName,
@@ -16,6 +16,8 @@ import {
   type Capabilities,
   type Interrupt,
   type LaunchPlan,
+  type ModelOffer,
+  type ModelsAnswer,
   type Program,
   type ProgramEvent,
   type Route,
@@ -162,6 +164,50 @@ describe("the contract passes", () => {
 
     expect(await w.files.read(setup)).toEqual(written)
     expect(await w.files.list("/home/someone/.fake")).toEqual([setup])
+  })
+})
+
+const MODELS_CLAUSE = Object.keys(programClauses).find((name) => name.startsWith("asked for its models"))!
+
+const offer = (id: string, efforts: readonly string[], defaultEffort: string | null, preferred: boolean): ModelOffer => ({
+  id: ModelId.spelled(id),
+  name: id.toUpperCase(),
+  efforts: efforts.map((level) => Effort.spelled(level)),
+  defaultEffort: defaultEffort === null ? null : Effort.spelled(defaultEffort),
+  preferred,
+})
+
+const offering = async (answer: ModelsAnswer): Promise<string | null> => {
+  const w = fakeWorld(FAKE_START)
+  const program = fake(w, BLOCKING)
+  program.offer(answer)
+  try {
+    await programClauses[MODELS_CLAUSE]!({ subject: subjectOf(w, program), plan: {} as LaunchPlan, ends: [] })
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+describe("the contract on an adapter's models", () => {
+  test("passes a list whose models each name their own levels and default, one preferred", async () => {
+    expect(await offering({ kind: "listed", models: [offer("large", ["low", "high"], "high", true), offer("small", [], null, false)] })).toBeNull()
+  })
+
+  test("passes an answer that says why there is none", async () => {
+    expect(await offering({ kind: "unavailable", why: "signed out" })).toBeNull()
+  })
+
+  test.each([
+    ["an empty list", { kind: "listed", models: [] }, "listed no models"],
+    ["a model twice", { kind: "listed", models: [offer("large", [], null, false), offer("large", [], null, false)] }, "listed a model twice"],
+    ["two preferred", { kind: "listed", models: [offer("large", [], null, true), offer("small", [], null, true)] }, "prefers more than one model"],
+    ["a default outside its levels", { kind: "listed", models: [offer("large", ["low"], "high", false)] }, "default effort high is not among its levels"],
+    ["a level twice", { kind: "listed", models: [offer("large", ["low", "low"], null, false)] }, "names an effort level twice"],
+    ["a nameless model", { kind: "listed", models: [{ ...offer("large", [], null, false), name: " " }] }, "large has no name"],
+    ["no words", { kind: "unavailable", why: "" }, "without saying why"],
+  ] as const)("fails %s", async (_, answer, said) => {
+    expect(await offering(answer as ModelsAnswer)).toContain(said)
   })
 })
 

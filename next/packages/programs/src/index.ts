@@ -269,6 +269,18 @@ export type HookDoor = {
 
 export type AdapterKind = "claude-code" | "pi"
 
+export type ModelOffer = {
+  readonly id: ModelId
+  readonly name: string
+  readonly efforts: readonly Effort[]
+  readonly defaultEffort: Effort | null
+  readonly preferred: boolean
+}
+
+export type ModelsAnswer =
+  | { readonly kind: "listed"; readonly models: readonly ModelOffer[] }
+  | { readonly kind: "unavailable"; readonly why: string }
+
 export type Program = {
   readonly name: ProgramName
   readonly kind: AdapterKind
@@ -277,6 +289,7 @@ export type Program = {
   translate(message: string): readonly ProgramEvent[]
   ownCall(tool: string, input: Json): OwnCall | null
   home(): HomeKind | null
+  models(signal: AbortSignal): Promise<ModelsAnswer>
 }
 
 const REASON_AT_MOST = 120

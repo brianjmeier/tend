@@ -166,13 +166,16 @@ export const launchArgs = (plan: LaunchPlan, server: string, prepared: Prepared)
   prepared.conversation,
 ]
 
-export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null, passes: readonly string[], prepared: Prepared): readonly (readonly [string, string])[] => {
-  const tag: readonly (readonly [string, string])[] = plan.route.credential.kind === "tag" ? [[TAG_VARIABLE, plan.route.credential.name]] : []
-  const kept = passes
+export const passedOn = (read: (name: string) => string | null, passes: readonly string[]): readonly (readonly [string, string])[] =>
+  passes
     .filter((name) => name !== TAG_VARIABLE)
     .flatMap((name): (readonly [string, string])[] => {
       const value = read(name)
       return value === null ? [] : [[name, value]]
     })
+
+export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null, passes: readonly string[], prepared: Prepared): readonly (readonly [string, string])[] => {
+  const tag: readonly (readonly [string, string])[] = plan.route.credential.kind === "tag" ? [[TAG_VARIABLE, plan.route.credential.name]] : []
+  const kept = passedOn(read, passes)
   return [...new Map<string, string>([...kept, ...Object.entries(plan.mcp.env), ...Object.entries(plan.hook?.env ?? {}), ...tag, ...prepared.home]).entries()]
 }

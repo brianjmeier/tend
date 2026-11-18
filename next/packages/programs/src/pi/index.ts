@@ -2,7 +2,9 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type Program } from "../index"
 import { serverName } from "../server"
-import { admitted, HOME, launchArgs, launchEnv, prepare, toolsAt } from "./launch"
+import { admitted, HOME, launchArgs, launchEnv, passedOn, prepare, toolsAt } from "./launch"
+import { exchanged, MODELS_CWD } from "../models"
+import { hearing, MODELS_ARGS, modelsAsked } from "./models"
 import { ownCall } from "./hook"
 import { runningOver } from "./running"
 import { translate } from "./translate"
@@ -41,4 +43,15 @@ export const pi = (world: World, options: PiOptions): Program => ({
   translate,
   ownCall,
   home: () => HOME,
+  models: (signal) =>
+    exchanged(
+      world,
+      {
+        who: "Pi",
+        command: { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: passedOn((name) => world.env.var(name), options.passes), stdin: new Uint8Array() },
+        asked: modelsAsked(),
+        hear: hearing(),
+      },
+      signal,
+    ),
 })

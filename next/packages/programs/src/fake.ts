@@ -20,6 +20,7 @@ import {
   type LaunchPlan,
   type LaunchRefusal,
   type ModelRefusal,
+  type ModelsAnswer,
   type Program,
   type ProgramEvent,
   type Route,
@@ -47,6 +48,7 @@ export type FakeProgram = Program & {
   play(turn: readonly Step[]): void
   refuseDelivery(why: string): void
   refuseStop(why: string): void
+  offer(answer: ModelsAnswer): void
   report(agent: string): void
   launches(): readonly LaunchPlan[]
   deliveries(): readonly Delivery[]
@@ -67,6 +69,7 @@ type Shared = {
   readonly deliveries: Delivery[]
   readonly traffic: Traffic[]
   readonly reporters: ((agent: string) => void)[]
+  readonly offers: ModelsAnswer[]
 }
 
 const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
@@ -245,7 +248,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
 
 export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilities, world: World): FakeProgram => {
   const launches: LaunchPlan[] = []
-  const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], deliveries: [], traffic: [], reporters: [] }
+  const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], deliveries: [], traffic: [], reporters: [], offers: [] }
 
   const written = async (plan: LaunchPlan): Promise<LaunchRefusal | null> => {
     try {
@@ -282,6 +285,8 @@ export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilit
     },
     ownCall: () => null,
     home: () => null,
+    models: async () => shared.offers.shift() ?? { kind: "unavailable", why: `${name} was given no models to answer` },
+    offer: (answer) => { shared.offers.push(answer) },
     play: (turn) => { shared.turns.push(turn) },
     refuseDelivery: (why) => { shared.refusedDeliveries.push(why) },
     refuseStop: (why) => { shared.refusedStops.push(why) },

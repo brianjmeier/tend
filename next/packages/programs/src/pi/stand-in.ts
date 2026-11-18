@@ -5,6 +5,13 @@ type Fields = { readonly [key: string]: unknown }
 
 const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
 const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]
+const LISTING = "--no-session"
+const LISTING_ARGS = ["--mode", "rpc", LISTING, "--no-context-files", "--no-skills"]
+const MODELS = [
+  { provider: "stand-in", id: "plain", name: "Stand-in Plain", reasoning: false },
+  { provider: "stand-in", id: "thinker", name: "Stand-in Thinker", reasoning: true, thinkingLevelMap: { low: "low", high: "high" } },
+  { provider: "stand-in", id: "deep", name: "Stand-in Deep", reasoning: true, thinkingLevelMap: { xhigh: "xhigh", max: null } },
+]
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 
 const refuse = (why: string): never => {
@@ -13,6 +20,21 @@ const refuse = (why: string): never => {
 }
 
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
+
+const listing = (args: readonly string[]): boolean => {
+  if (!args.includes(LISTING)) return false
+  if (args.join(" ") !== LISTING_ARGS.join(" ")) refuse(`a run with ${LISTING} takes exactly ${LISTING_ARGS.join(" ")}`)
+  return true
+}
+
+const answerModels = async (): Promise<void> => {
+  for await (const line of lines(Bun.stdin.stream())) {
+    const frame: unknown = line.trim() === "" ? {} : JSON.parse(line)
+    const command = isFields(frame) ? frame : {}
+    if (command.type === "get_state") say({ id: command.id, type: "response", command: "get_state", success: true, data: { model: MODELS[1], thinkingLevel: "medium" } })
+    if (command.type === "get_available_models") say({ id: command.id, type: "response", command: "get_available_models", success: true, data: { models: MODELS } })
+  }
+}
 
 const flagsOf = (args: readonly string[]): Map<string, string> => {
   const seen = new Map<string, string>()
@@ -64,6 +86,10 @@ const loaded = async (path: string): Promise<ToolCall> => {
 }
 
 const main = async (): Promise<void> => {
+  if (listing(process.argv.slice(2))) {
+    await answerModels()
+    return
+  }
   const flags = flagsOf(process.argv.slice(2))
   const held = await loaded(flags.get("--extension")!)
   let calls = 0

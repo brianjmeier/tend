@@ -3,7 +3,9 @@ import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { ownCall } from "./hook"
 import { serverName } from "../server"
-import { launchArgs, launchEnv, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
+import { launchArgs, launchEnv, passedOn, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
+import { exchanged, MODELS_CWD } from "../models"
+import { heardModels, MODELS_ARGS, modelsAsked } from "./models"
 import { runningOver } from "./running"
 import { translate } from "./translate"
 
@@ -56,4 +58,15 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
   translate,
   ownCall,
   home: () => null,
+  models: (signal) =>
+    exchanged(
+      world,
+      {
+        who: "Claude Code",
+        command: { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: passedOn((name) => world.env.var(name)), stdin: new Uint8Array() },
+        asked: [modelsAsked()],
+        hear: heardModels,
+      },
+      signal,
+    ),
 })

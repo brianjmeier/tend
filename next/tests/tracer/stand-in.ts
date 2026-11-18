@@ -4,6 +4,7 @@ import { appendFileSync } from "node:fs"
 import { lines } from "../../packages/programs/src/lines"
 
 type Flags = {
+  readonly listing: boolean
   readonly mcpConfig: string
   readonly resume: string | null
   readonly fork: boolean
@@ -24,9 +25,16 @@ type Server = {
 }
 
 const VERSION = "2.1.300 (Claude Code)"
-const SWITCHES = new Set(["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions"])
+const SWITCHES = new Set(["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions", "--no-session-persistence", "--safe-mode"])
 const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir"])
 const REQUIRED = ["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
+const LISTING = "--no-session-persistence"
+const LISTING_ONLY = ["-p", "--verbose", "--input-format", "--output-format", "--safe-mode", LISTING]
+const MODELS = [
+  { value: "default", resolvedModel: "stand-in-large", displayName: "Default (recommended)", description: "Stand-in Large", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
+  { value: "stand-in-large", resolvedModel: "stand-in-large", displayName: "Stand-in Large", description: "Stand-in Large", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high"] },
+  { value: "stand-in-small", resolvedModel: "stand-in-small", displayName: "Stand-in Small", description: "Stand-in Small" },
+]
 const SHELF = /^put (.+) on the shelf$/i
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const ASK = /^ask the person "([^"]+)"$/i
@@ -57,10 +65,12 @@ const flagsOf = (args: readonly string[]): Flags => {
     else refuse(`Claude Code takes no ${JSON.stringify(flag)} here`)
     at += VALUED.has(flag) ? 2 : 1
   }
-  for (const flag of REQUIRED) if (!seen.has(flag)) refuse(`${flag} is missing`)
+  if (seen.has(LISTING) && [...seen.keys()].some((flag) => !LISTING_ONLY.includes(flag))) refuse(`a run that keeps nothing takes only ${LISTING_ONLY.join(" ")}`)
+  for (const flag of seen.has(LISTING) ? LISTING_ONLY : REQUIRED) if (!seen.has(flag)) refuse(`${flag} is missing`)
+  if (seen.has("--safe-mode") && !seen.has(LISTING)) refuse("--safe-mode is only for a run that keeps nothing")
   if (seen.get("--input-format") !== "stream-json" || seen.get("--output-format") !== "stream-json") refuse("input and output are stream-json")
   if (seen.has("--settings") !== seen.has("--dangerously-skip-permissions")) refuse("the permission prompts are skipped exactly when a hook is set")
-  return { mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null) }
+  return { listing: seen.has(LISTING), mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null) }
 }
 
 const hooksOf = (settings: string | null): readonly Hooked[] => {
@@ -156,12 +166,24 @@ const textOf = (frame: Fields): string => {
   return (Array.isArray(content) ? content : []).map((block) => String(fieldsOf(block).text ?? "")).join("")
 }
 
+const answerModels = async (): Promise<void> => {
+  for await (const line of lines(Bun.stdin.stream())) {
+    const frame = line.trim() === "" ? {} : fieldsOf(JSON.parse(line))
+    const initialize = frame.type === "control_request" && fieldsOf(frame.request).subtype === "initialize"
+    if (frame.type === "control_request") say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: initialize ? { commands: [], models: MODELS } : {} } })
+  }
+}
+
 const main = async (): Promise<void> => {
   if (process.argv.length === 3 && process.argv[2] === "--version") {
     process.stdout.write(`${VERSION}\n`)
     return
   }
   const flags = flagsOf(process.argv.slice(2))
+  if (flags.listing) {
+    await answerModels()
+    return
+  }
   const conversation = flags.resume !== null && !flags.fork ? flags.resume : crypto.randomUUID()
   appendFileSync("conversations", `${conversation}\n`)
   const server = await connect(flags.mcpConfig)

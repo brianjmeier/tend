@@ -16,6 +16,7 @@ import {
   type LaunchPlan,
   type McpServer,
   type Mode,
+  type ModelsAnswer,
   type Program,
   type ProgramEvent,
   type Route,
@@ -120,6 +121,20 @@ const refusedAsInvalid = async (bench: Bench, plan: LaunchPlan, why: string): Pr
   if (launched.kind !== "invalid") fail(why)
 }
 
+const answerFault = (answer: ModelsAnswer): string | null => {
+  if (answer.kind === "unavailable") return answer.why.trim() === "" ? "it says it has no models without saying why" : null
+  const ids = answer.models.map((model) => model.id)
+  if (ids.length === 0) return "it listed no models, which is an unavailable answer, not a list"
+  if (new Set(ids).size !== ids.length) return `it listed a model twice: ${shown(ids)}`
+  if (answer.models.filter((model) => model.preferred).length > 1) return "it prefers more than one model"
+  const nameless = answer.models.find((model) => model.name.trim() === "")
+  if (nameless !== undefined) return `${nameless.id} has no name`
+  const twice = answer.models.find((model) => new Set(model.efforts).size !== model.efforts.length)
+  if (twice !== undefined) return `${twice.id} names an effort level twice: ${shown(twice.efforts)}`
+  const astray = answer.models.find((model) => model.defaultEffort !== null && !model.efforts.includes(model.defaultEffort))
+  return astray === undefined ? null : `${astray.id}'s default effort ${astray.defaultEffort} is not among its levels ${shown(astray.efforts)}`
+}
+
 export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<void>>> = {
   "a launch writes nothing into the working folder and carries the plan's guidance, naming where the tools are, and the plan's MCP server and hook": async (bench) => {
     const { plan } = bench
@@ -208,6 +223,19 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const between = await opened.running.stop()
     if (between.kind !== "nothing-running") fail(`a stop between turns said it interrupted one: ${shown(between)}`)
     await prompted(opened, RUN_A_COMMAND)
+  },
+
+  "asked for its models, it lists each once with a name and a default effort among its own levels, or says why it has none": async (bench) => {
+    const { program, world } = bench.subject
+    const end = new AbortController()
+    bench.ends.push(end)
+    const timer = new AbortController()
+    const late = sleep(world.clock, WAIT_MS, timer.signal).then(() => null, () => null)
+    const answer = await Promise.race([program.models(end.signal), late])
+    timer.abort()
+    if (answer === null) return fail(`no answer about its models within ${WAIT_MS / 1000} s`)
+    const fault = answerFault(answer)
+    if (fault !== null) fail(`its answer about its models is not one Tend keeps: ${fault}`)
   },
 
   "a delivery mode mid-turn is taken exactly when the port advertises it": async (bench) => {

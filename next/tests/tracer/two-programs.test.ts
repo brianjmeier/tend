@@ -71,7 +71,7 @@ const ran = async (): Promise<Seen> => {
       throw new Error(`${tendy} was not answered`)
     }
     const [builderRows, reviewerRows] = await Promise.all([answered(builder), answered(reviewer)])
-    const launched = [...new Set((await readFile(`${root}/launched`, "utf8")).trim().split("\n"))].sort()
+    const launched = [...new Set((await readFile(`${root}/launched`, "utf8")).trim().split("\n"))].filter((line) => !line.endsWith(" /")).sort()
     return { builder, reviewer, launched, builderRows, reviewerRows }
   } finally {
     daemon.kill("SIGTERM")
