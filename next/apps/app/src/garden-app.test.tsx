@@ -230,7 +230,7 @@ describe("the palette", () => {
     await act(async () => commandK())
     expect(labels()).toEqual([
       ["Actions", ["Spawn a Tendy", "Archive"]],
-      ["Tendies", ["Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "fern", "ember", "reed"]],
+      ["Tendies", ["Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "fern", "ember", "reed", "still sedge", "pale rush"]],
     ])
   })
 

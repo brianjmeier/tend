@@ -34,6 +34,7 @@ import { EmptyState, FOCUS_RING, pressClass, STATE_WORD, StateDot, type DotState
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
+import { gardenLines, pressingAmong, pressingIn, shownOf, startedLines, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 
 export const Acting = createContext<Acts>(() => {})
 
@@ -371,31 +372,90 @@ function WaitingCount({ row }: { readonly row: TendyRowView }) {
 
 const tipWords = (row: TendyRowView, words: readonly string[]): string => [...words, row.heard ?? "", ...row.waiting].filter((part) => part !== "").join(" · ")
 
-function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonly depth: number; readonly placed: boolean }) {
+export type Listing = Folds & { readonly fold: (tendy: TendyId, folded: boolean) => void }
+
+const Listed = createContext<Listing | null>(null)
+
+export function ListingKept({ current, children }: { readonly current: TendyId | null; readonly children: ReactNode }) {
+  const [folds, setFolds] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
+  const listing = useMemo<Listing>(() => ({ current, folds, fold: (tendy, folded) => setFolds((held) => new Map([...held, [tendy, folded]])) }), [current, folds])
+  return <Listed.Provider value={listing}>{children}</Listed.Provider>
+}
+
+const useListing = (): Listing => {
+  const listing = useContext(Listed)
+  if (listing === null) throw new Error("A list of Tendies is drawn outside the shell that keeps its folds.")
+  return listing
+}
+
+type Stop = { readonly stop: boolean; readonly onStop: (tendy: TendyId) => void }
+
+function LineTree({ label, lines, children }: { readonly label: string; readonly lines: readonly ListedLine[]; readonly children: (stopOf: (line: ListedLine) => Stop) => ReactNode }) {
   const act = useAct()
-  const open = () => act(opened(row))
+  const { current, fold } = useListing()
+  const [cursor, setCursor] = useState<TendyId | null>(null)
+  const stop = [cursor, current].find((id) => lines.some((line) => line.row.id === id)) ?? lines[0]?.row.id ?? null
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+    const at = items.indexOf(event.target as HTMLElement)
+    const step = at === -1 ? null : stepOf(lines, at, event.key)
+    if (step === null) return
+    event.preventDefault()
+    if (step.kind === "go") items[step.to]?.focus()
+    if (step.kind === "fold") fold(step.tendy, step.folded)
+    if (step.kind === "open") void act(opened(lines[at]!.row))
+  }
+  return (
+    <div role="tree" aria-label={label} className="@container" onKeyDown={onKeyDown}>
+      {children((line) => ({ stop: line.row.id === stop, onStop: setCursor }))}
+    </div>
+  )
+}
+
+function FoldButton({ folded, onFold, className }: { readonly folded: boolean; readonly onFold: (folded: boolean) => void; readonly className: string }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={folded ? "Unfold" : "Fold"}
+      className={cx("flex h-5 w-3 flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink", className)}
+      onClick={(event) => {
+        keep(event)
+        onFold(!folded)
+      }}
+    >
+      <Icon name={folded ? "chevron_r" : "chevron_d"} size={11} />
+    </button>
+  )
+}
+
+function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; readonly placed: boolean } & Stop) {
+  const act = useAct()
+  const { current, fold } = useListing()
+  const { row, depth } = line
+  const shown = shownOf(line, current)
+  const folded = line.fold === "folded"
   return (
     <div
-      role="button"
-      tabIndex={0}
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-expanded={line.fold === "leaf" ? undefined : !folded}
+      tabIndex={stop ? 0 : -1}
       data-tendy={row.id}
       data-depth={depth}
       title={tipWords(row, [row.line])}
       className={cx("flex h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover", FOCUS_RING)}
       style={{ paddingLeft: 6 + depth * LINE_STEP }}
-      onClick={open}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
-        event.preventDefault()
-        open()
-      }}
+      onClick={() => act(opened(row))}
+      onFocus={() => onStop(row.id)}
     >
-      <StateDot state={ROW_STATE[row.state]} size={6} className="" />
-      <Sprite palette={row.palette} size="mini" pose={POSE_OF[row.state]} ahead={null} />
+      {line.fold === "leaf" ? <span className="w-3 flex-none" /> : <FoldButton folded={folded} onFold={(next) => fold(row.id, next)} className="" />}
+      <StateDot state={ROW_STATE[shown.state]} size={6} className="" />
+      <Sprite palette={row.palette} size="mini" pose={POSE_OF[shown.state]} ahead={null} />
       <span className="w-[92px] flex-none truncate font-medium text-ink @[560px]:w-[128px]">{row.name}</span>
-      <span className="sr-only">{STATE_WORD[ROW_STATE[row.state]]}</span>
+      <span className="sr-only">{STATE_WORD[ROW_STATE[shown.state]]}</span>
       <RoleChip role={row.role} palette={row.palette} />
-      <span className={cx("min-w-0 flex-1 truncate", row.state === "needs" ? "text-ink" : "text-muted")}>{placed ? `in ${row.place} · ${row.line}` : row.line}</span>
+      <span className={cx("min-w-0 flex-1 truncate", shown.state === "needs" ? "text-ink" : "text-muted")}>{placed ? `in ${row.place} · ${shown.words}` : shown.words}</span>
       {row.machine === null ? null : (
         <span className="hidden flex-none whitespace-nowrap text-meta text-muted @[560px]:inline" data-machine={row.machine}>
           on {row.machine}
@@ -403,11 +463,21 @@ function TendyLine({ row, depth, placed }: { readonly row: TendyRowView; readonl
       )}
       <LastHeard words={row.heard} className="hidden @[560px]:inline-flex" />
       <WaitingCount row={row} />
+      <NeedsCount count={shown.waiting} />
       <span className={cx(FACT, "flex-none")}>{row.age}</span>
       <span className="flex flex-none" onClick={keep} onKeyDown={keep}>
         <MenuButton items={rowMenu(row, act)} label="More" size={13} box={24} width={280} />
       </span>
     </div>
+  )
+}
+
+function NeedsCount({ count }: { readonly count: number }) {
+  if (count < 2) return null
+  return (
+    <span data-waiting="" className="ml-[6px] flex-none font-semibold tabular-nums text-amber">
+      {count}
+    </span>
   )
 }
 
@@ -429,18 +499,19 @@ const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" 
 
 function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
   const act = useAct()
+  const state = pressingAmong([row, ...row.helpers])
   return (
     <Tip text={saidOf(row)}>
       <button
         type="button"
         data-tendy-mark={row.id}
-        data-state={row.state}
+        data-state={state}
         aria-label={`Open ${row.name}`}
         className={cx("relative flex flex-none cursor-pointer rounded-press border-0 bg-transparent p-[3px] hover:bg-hover", FOCUS_RING)}
         onClick={() => act(opened(row))}
       >
-        <Sprite palette={row.palette} size="mark" pose={POSE_OF[row.state]} ahead={order * STAGGER_MS} />
-        {row.state === "needs" ? <span aria-hidden="true" className="absolute right-0 top-0 h-[7px] w-[7px] rounded-full bg-amber" /> : null}
+        <Sprite palette={row.palette} size="mark" pose={POSE_OF[state]} ahead={order * STAGGER_MS} />
+        {state === "needs" ? <span aria-hidden="true" className="absolute right-0 top-0 h-[7px] w-[7px] rounded-full bg-amber" /> : null}
       </button>
     </Tip>
   )
@@ -456,36 +527,32 @@ function TendyCluster({ rows }: { readonly rows: readonly TendyRowView[] }) {
   )
 }
 
-function TendyLines({ rows }: { readonly rows: readonly TendyRowView[] }) {
-  return (
-    <div className="@container">
-      {placedOf(rows, 0).map(({ row, depth }) => (
-        <TendyLine key={row.id} row={row} depth={depth} placed={false} />
-      ))}
-    </div>
-  )
+function TendyLines({ label, rows }: { readonly label: string; readonly rows: readonly TendyRowView[] }) {
+  const lines = startedLines(rows, 0, useListing())
+  return <LineTree label={label} lines={lines}>{(stopOf) => lines.map((line) => <TendyLine key={line.row.id} line={line} placed={false} {...stopOf(line)} />)}</LineTree>
 }
 
-function TendiesByState({ rows }: { readonly rows: readonly TendyRowView[] }) {
-  const all = placedOf(rows, 0)
+type Filed = { readonly state: FaceState; readonly placed: boolean; readonly lines: readonly ListedLine[] }
+
+function TendiesByState({ label, rows }: { readonly label: string; readonly rows: readonly TendyRowView[] }) {
+  const listing = useListing()
+  const filed: readonly Filed[] = placedOf(rows, 0).map(({ row, depth }) => ({ state: pressingAmong([row, ...row.helpers]), placed: depth > 0, lines: withHelpers(row, 0, [], listing) }))
+  const plates = PLATES.map((plate) => ({ ...plate, held: filed.filter((each) => each.state === plate.state) })).filter((plate) => plate.held.length > 0)
+  const lines = plates.flatMap((plate) => plate.held.flatMap((each) => each.lines))
   return (
-    <div className="@container">
-      {PLATES.map(({ state, label }) => {
-        const filed = all.filter(({ row }) => row.state === state)
-        if (filed.length === 0) return null
-        return (
+    <LineTree label={label} lines={lines}>
+      {(stopOf) =>
+        plates.map(({ state, label: plateLabel, held }) => (
           <div key={state} data-plate={state}>
             <div className="flex h-7 items-center gap-2 px-[10px] text-meta font-medium text-muted">
-              {label}
-              <span className={FACT}>{filed.length}</span>
+              {plateLabel}
+              <span className={FACT}>{held.length}</span>
             </div>
-            {filed.map(({ row, depth }) => (
-              <TendyLine key={row.id} row={row} depth={0} placed={depth > 0} />
-            ))}
+            {held.flatMap((each) => each.lines.map((line) => <TendyLine key={line.row.id} line={line} placed={each.placed && line.depth === 0} {...stopOf(line)} />))}
           </div>
-        )
-      })}
-    </div>
+        ))
+      }
+    </LineTree>
   )
 }
 
@@ -518,122 +585,24 @@ function Folding({ label, rows, lines }: { readonly label: string; readonly rows
 }
 
 function Tendies({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
-  return <Folding label={title ?? "Tendies"} rows={view.tendies} lines={<TendiesByState rows={view.tendies} />} />
+  const label = title ?? "Tendies"
+  return <Folding label={label} rows={view.tendies} lines={<TendiesByState label={label} rows={view.tendies} />} />
 }
 
 function TendiesStarted({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
-  return <Folding label={title ?? "Tendies it started"} rows={view.tendies} lines={<TendyLines rows={view.tendies} />} />
+  const label = title ?? "Tendies it started"
+  return <Folding label={label} rows={view.tendies} lines={<TendyLines label={label} rows={view.tendies} />} />
 }
 
 const GARDEN_INSET = 8
 
 const WORDS_INSET = 42.5
 
-const URGENCY: readonly FaceState[] = PLATES.map((plate) => plate.state)
-
-const insideOf = (row: TendyRowView): readonly TendyRowView[] => placedOf(row.started, 0).map((placed) => placed.row)
-
-const pressingAmong = (rows: readonly TendyRowView[]): FaceState => URGENCY.find((state) => rows.some((row) => row.state === state)) ?? "idle"
-
-const pressingIn = (row: TendyRowView): FaceState => pressingAmong([row, ...insideOf(row)])
-
-const byPressing = (rows: readonly TendyRowView[]): readonly TendyRowView[] => [...rows].sort((left, right) => URGENCY.indexOf(pressingIn(left)) - URGENCY.indexOf(pressingIn(right)))
-
-export type Listing = {
-  readonly current: TendyId | null
-  readonly folds: ReadonlyMap<TendyId, boolean>
-  readonly fold: (tendy: TendyId, folded: boolean) => void
-}
-
-const Listed = createContext<Listing | null>(null)
-
-export function ListingKept({ current, children }: { readonly current: TendyId | null; readonly children: ReactNode }) {
-  const [folds, setFolds] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
-  const listing = useMemo<Listing>(() => ({ current, folds, fold: (tendy, folded) => setFolds((held) => new Map([...held, [tendy, folded]])) }), [current, folds])
-  return <Listed.Provider value={listing}>{children}</Listed.Provider>
-}
-
-const useListing = (): Listing => {
-  const listing = useContext(Listed)
-  if (listing === null) throw new Error("A gardens list is drawn outside the shell that keeps its folds.")
-  return listing
-}
-
-type Fold = "leaf" | "open" | "folded"
-
-type ListedLine = { readonly row: TendyRowView; readonly depth: 0 | 1; readonly fold: Fold }
-
-const foldOf = (row: TendyRowView, { current, folds }: Listing): Fold => {
-  if (row.started.length === 0) return "leaf"
-  const unasked = row.id !== current && !insideOf(row).some((each) => each.state === "needs" || each.id === current)
-  return (folds.get(row.id) ?? unasked) ? "folded" : "open"
-}
-
-const linesIn = (rows: readonly TendyRowView[], listing: Listing): readonly ListedLine[] =>
-  byPressing(rows).flatMap((row) => {
-    const fold = foldOf(row, listing)
-    const inside = fold === "open" ? byPressing(row.started).map((started): ListedLine => ({ row: started, depth: 1, fold: "leaf" })) : []
-    return [{ row, depth: 0, fold }, ...inside]
-  })
-
-type Step = { readonly kind: "go"; readonly to: number } | { readonly kind: "fold"; readonly tendy: TendyId; readonly folded: boolean } | { readonly kind: "open" }
-
-const stepOf = (lines: readonly ListedLine[], at: number, key: string): Step | null => {
-  const line = lines[at]!
-  const go = (to: number): Step => ({ kind: "go", to: Math.min(lines.length - 1, Math.max(0, to)) })
-  const into = (): Step | null => {
-    if (line.fold === "leaf") return null
-    return line.fold === "folded" ? { kind: "fold", tendy: line.row.id, folded: false } : go(at + 1)
-  }
-  const out = (): Step | null => {
-    if (line.fold === "open") return { kind: "fold", tendy: line.row.id, folded: true }
-    const parent = lines
-      .slice(0, at)
-      .map((each): number => each.depth)
-      .lastIndexOf(line.depth - 1)
-    return parent === -1 ? null : go(parent)
-  }
-  const steps = new Map<string, () => Step | null>([
-    ["ArrowDown", () => go(at + 1)],
-    ["ArrowUp", () => go(at - 1)],
-    ["Home", () => go(0)],
-    ["End", () => go(lines.length - 1)],
-    ["ArrowRight", into],
-    ["ArrowLeft", out],
-    ["Enter", () => ({ kind: "open" })],
-    [" ", () => ({ kind: "open" })],
-  ])
-  return steps.get(key)?.() ?? null
-}
-
 const WORDS_VOICE: Readonly<Record<FaceState, string>> = { needs: "text-amber", working: "text-ink", idle: "text-muted" }
 
 const tipOf = (row: TendyRowView): string => tipWords(row, [saidOf(row), row.machine === null ? "" : `on ${row.machine}`])
 
-type Shown = {
-  readonly words: string
-  readonly state: FaceState
-  readonly marked: boolean
-  readonly waiting: number
-}
-
-const shownOf = ({ row, fold }: ListedLine, current: TendyId | null): Shown => {
-  const away = fold === "open" ? [] : insideOf(row)
-  const asking = [row, ...away].find((each) => each.state === "needs")
-  return {
-    words: (asking ?? row).line,
-    state: pressingAmong([row, ...away]),
-    marked: row.id === current || away.some((each) => each.id === current),
-    waiting: away.filter((each) => each.state === "needs").length,
-  }
-}
-
-type LineProps = {
-  readonly line: ListedLine
-  readonly stop: boolean
-  readonly current: TendyId | null
-  readonly onStop: (tendy: TendyId) => void
-}
+type LineProps = { readonly line: ListedLine; readonly current: TendyId | null } & Stop
 
 const useItem = ({ line, stop, current, onStop }: LineProps) => {
   const act = useAct()
@@ -642,6 +611,7 @@ const useItem = ({ line, stop, current, onStop }: LineProps) => {
     role: "treeitem",
     "aria-level": line.depth + 1,
     "aria-current": shown.marked ? "true" : undefined,
+    "aria-expanded": line.fold === "leaf" ? undefined : line.fold === "open",
     tabIndex: stop ? 0 : -1,
     "data-garden": line.row.id,
     "data-depth": line.depth,
@@ -668,41 +638,22 @@ function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: b
   )
 }
 
-function GardenLine(props: LineProps & { readonly onFold: Listing["fold"] }) {
+function GardenLine(props: LineProps) {
   const { row, fold } = props.line
+  const { fold: folding } = useListing()
   const { words, state, waiting, item, ground } = useItem(props)
   const pressing = pressingIn(row)
-  const folded = fold === "folded"
   return (
-    <div {...item} aria-expanded={fold === "leaf" ? undefined : !folded} title={tipOf(row)} className={cx(ground, "py-[3px]")} style={{ paddingLeft: GARDEN_INSET }}>
+    <div {...item} title={tipOf(row)} className={cx(ground, "py-[3px]")} style={{ paddingLeft: GARDEN_INSET }}>
       <div className="flex h-6 min-w-0 items-center">
-        {fold === "leaf" ? (
-          <span className="w-3 flex-none" />
-        ) : (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={folded ? "Unfold" : "Fold"}
-            className="flex h-5 w-3 flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink"
-            onClick={(event) => {
-              keep(event)
-              props.onFold(row.id, !folded)
-            }}
-          >
-            <Icon name={folded ? "chevron_r" : "chevron_d"} size={11} />
-          </button>
-        )}
+        {fold === "leaf" ? <span className="w-3 flex-none" /> : <FoldButton folded={fold === "folded"} onFold={(next) => folding(row.id, next)} className="" />}
         <span className={cx("relative ml-[2px] flex flex-none", pressing === "idle" && "opacity-50 dark:opacity-100")}>
           <Sprite palette={row.palette} size="small" pose={POSE_OF[pressing]} ahead={null} />
           {pressing === "idle" ? null : <StateDot state={ROW_STATE[pressing]} size={6} className="absolute -right-[2px] top-0" />}
         </span>
         <span className="ml-[6px] min-w-0 flex-1 truncate text-ui font-medium text-ink">{row.name}</span>
         <WaitingCount row={row} />
-        {waiting < 2 ? null : (
-          <span data-waiting="" className="ml-[6px] flex-none font-semibold tabular-nums text-amber">
-            {waiting}
-          </span>
-        )}
+        <NeedsCount count={waiting} />
         <LineEnd row={row} waits={state === "needs"} />
       </div>
       {words === "" ? null : (
@@ -715,47 +666,59 @@ function GardenLine(props: LineProps & { readonly onFold: Listing["fold"] }) {
   )
 }
 
+const insetOf = (depth: number): number => GARDEN_INSET + WORDS_INSET + (depth - 1) * LINE_STEP
+
+const Rule = () => <span aria-hidden="true" className="absolute inset-y-0 w-px bg-line-strong" style={{ left: GARDEN_INSET + 6 }} />
+
 function InsideLine(props: LineProps) {
-  const { row } = props.line
-  const { words, state, item, ground } = useItem(props)
+  const { row, fold, depth } = props.line
+  const { fold: folding } = useListing()
+  const { words, state, waiting, item, ground } = useItem(props)
   return (
-    <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center")} style={{ paddingLeft: GARDEN_INSET + WORDS_INSET }}>
-      <span aria-hidden="true" className="absolute inset-y-0 w-px bg-line-strong" style={{ left: GARDEN_INSET + 6 }} />
+    <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center")} style={{ paddingLeft: insetOf(depth) }}>
+      <Rule />
+      {fold === "leaf" ? null : <FoldButton folded={fold === "folded"} onFold={(next) => folding(row.id, next)} className="absolute -ml-[15px]" />}
       <span data-said={state} className={cx("min-w-0 flex-1 truncate", WORDS_VOICE[state])}>
         {words === "" ? row.name : words}
       </span>
       <span className="sr-only">{STATE_WORD[ROW_STATE[state]]}</span>
       <WaitingCount row={row} />
+      <NeedsCount count={waiting} />
+      <LineEnd row={row} waits={state === "needs"} />
+    </div>
+  )
+}
+
+function HelperLine(props: LineProps) {
+  const { row, depth } = props.line
+  const { state, item, ground } = useItem(props)
+  return (
+    <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center gap-[6px]")} style={{ paddingLeft: insetOf(depth) }}>
+      <Rule />
+      <span data-said={state} className={cx("min-w-0 truncate", WORDS_VOICE[state])}>
+        {row.name}
+      </span>
+      <span className={cx(FACT, "min-w-0 flex-1 truncate")}>{row.role}</span>
+      <span className="sr-only">{STATE_WORD[ROW_STATE[state]]}</span>
       <LineEnd row={row} waits={state === "needs"} />
     </div>
   )
 }
 
 function Gardens({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
-  const act = useAct()
   const listing = useListing()
-  const { current, fold } = listing
-  const [cursor, setCursor] = useState<TendyId | null>(null)
-  const lines = linesIn(view.tendies, listing)
-  const stop = [cursor, current].find((id) => lines.some((line) => line.row.id === id)) ?? lines[0]?.row.id ?? null
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const at = lines.findIndex((line) => line.row.id === (event.target as HTMLElement).getAttribute("data-garden"))
-    const step = at === -1 ? null : stepOf(lines, at, event.key)
-    if (step === null) return
-    event.preventDefault()
-    if (step.kind === "go") event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')[step.to]?.focus()
-    if (step.kind === "fold") fold(step.tendy, step.folded)
-    if (step.kind === "open") void act(opened(lines[at]!.row))
+  const lines = gardenLines(view.tendies, listing)
+  const lineOf = (line: ListedLine, stop: Stop) => {
+    const props = { line, current: listing.current, ...stop }
+    if (line.depth === 0) return <GardenLine key={line.row.id} {...props} />
+    return line.kind === "helper" ? <HelperLine key={line.row.id} {...props} /> : <InsideLine key={line.row.id} {...props} />
   }
   return (
     <>
       <RegionHeading title={title} count={view.tendies.length} voice="quiet" end={null} />
-      <div role="tree" aria-label={title ?? "Gardens"} className="@container" onKeyDown={onKeyDown}>
-        {lines.map((line) => {
-          const props = { line, stop: line.row.id === stop, current, onStop: setCursor }
-          return line.depth === 0 ? <GardenLine key={line.row.id} {...props} onFold={fold} /> : <InsideLine key={line.row.id} {...props} />
-        })}
-      </div>
+      <LineTree label={title ?? "Gardens"} lines={lines}>
+        {(stopOf) => lines.map((line) => lineOf(line, stopOf(line)))}
+      </LineTree>
     </>
   )
 }
@@ -890,7 +853,7 @@ function Started({ rows }: { readonly rows: readonly TendyRowView[] }) {
   if (rows.length === 0) return null
   return (
     <section data-started="" className="max-h-[40vh] overflow-y-auto">
-      <Folding label="Tendies it started" rows={rows} lines={<TendyLines rows={rows} />} />
+      <Folding label="Tendies it started" rows={rows} lines={<TendyLines label="Tendies it started" rows={rows} />} />
     </section>
   )
 }

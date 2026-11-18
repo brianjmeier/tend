@@ -6,6 +6,6 @@ export type Garden = { readonly id: TendyId; readonly name: string }
 export const gardensOf = (data: Data): readonly Garden[] => {
   const home = homeOf(data)
   if (home === null) return []
-  const under = (id: TendyId): readonly Garden[] => data.tendies.filter((tendy) => tendy.parent === id).flatMap((tendy) => [{ id: tendy.id, name: tendy.name }, ...under(tendy.id)])
+  const under = (id: TendyId): readonly Garden[] => data.tendies.filter((tendy) => tendy.parent === id && tendy.helping === null).flatMap((tendy) => [{ id: tendy.id, name: tendy.name }, ...under(tendy.id)])
   return under(home.id)
 }
