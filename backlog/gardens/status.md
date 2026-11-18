@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 01:13. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 01:26. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,10 +20,10 @@ built, and most of boot.
 - **Tests:** run on what is committed: 3,342 pass outside the app,
   three full runs in a row; 660 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** nothing is being built. Next, in the order you
-  gave: reviewers folded under their Tendy in the tree, the
-  `databases` tool, a push and a write to a real pull request on
-  the tend repository, and the devbox run last.
+- **Running now:** a builder on reviewers folded under the Tendy
+  they review. Not committed, not checked. After it, in the order
+  you gave: the `databases` tool, a push and a write to a real pull
+  request on the tend repository, and the devbox run last.
 - **Safety's decisions and rules are settings on gardens now.**
   Chosen on the settings page, read down the gardens on both
   machines, and with the link down a Tendy is judged by what was
@@ -258,6 +258,23 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **Reviewers folded under their Tendy (being built 18 November).**
+  Three calls in how:
+  - A reviewer becomes a Tendy under the one it reviews, in the
+    tree itself and not only in how the app draws it. You said
+    "started implicitly beside it" on 16 November; today it is a
+    sibling of the Tendy it reviews, except Home's, which is already
+    under Home. Under it, one rule covers both, the reviewer ends
+    and moves with its Tendy, and nothing new has to record whom it
+    reviews. The reviewed Tendy still cannot see, mail or end it.
+  - The app shows a reviewer only under its Tendy's line, behind
+    the same fold a garden has: folded until you open it or it
+    needs you, and a folded line takes the most pressing state under
+    it. It has no mark in a garden's cluster and no section on the
+    settings page.
+  - A Tendy's reviewer is not drawn on that Tendy's own board, so
+    Home's reviewer is reached from the jump list alone.
 
 - **Safety's decisions and rules as settings (built 17 November).**
   Five calls in how:
