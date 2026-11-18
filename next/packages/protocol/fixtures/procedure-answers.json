@@ -488,6 +488,12 @@
       }
     }
   },
+  "tools.run": {
+    "kind": "done",
+    "done": {
+      "url": "http://localhost:3000"
+    }
+  },
   "gate.judge": {
     "kind": "refuse",
     "reason": "safety refused it: the tests write outside the worktree"

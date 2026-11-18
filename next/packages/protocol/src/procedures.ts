@@ -144,6 +144,9 @@ export const roleTaking = struct<RoleTaking>({ tendy: TendyId, role: RoleId })
 export type ToolCall = { readonly call: string; readonly input: Json }
 export const toolCall = struct<ToolCall>({ call: text, input: json })
 
+export type ToolRun = { readonly machine: string; readonly call: string; readonly input: Json }
+export const toolRun = struct<ToolRun>({ machine: text, call: text, input: json })
+
 const boardEdit: Decoder<BoardEdit> = { decode: decodeEdit }
 
 export type Proposing = { readonly board: Subject; readonly edit: BoardEdit }
@@ -282,6 +285,7 @@ export const PROCEDURES = {
   "comments.reply": procedure(replyOn, doneCodec, keptBy("thread", (input: ReplyOn) => input.thread), "kept"),
   "comments.resolve": procedure(resolving, doneCodec, keptBy("thread", (input: Resolving) => input.thread), "kept"),
   "tools.call": procedure(toolCall, answer, caller, unkept),
+  "tools.run": procedure(toolRun, answer, itsMachine, unkept),
   "gate.judge": procedure(programCall, gateAnswer, caller, unkept),
   "tools.published": procedure(noInput, list(published), daemon, unkept),
   "daemon.report": procedure(noInput, daemonReport, daemon, unkept),

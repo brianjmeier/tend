@@ -297,6 +297,14 @@
       "body": "Ready for review."
     }
   },
+  "tools.run": {
+    "machine": "mac",
+    "call": "tunnels.openHere",
+    "input": {
+      "port": 3000,
+      "by": "t-builder-1"
+    }
+  },
   "gate.judge": {
     "tool": "Bash",
     "input": {

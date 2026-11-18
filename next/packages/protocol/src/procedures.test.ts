@@ -75,6 +75,15 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(call, { call: "shelf.put", input: { item: "jam" }, as: { kind: "person" } }))).toBe(false)
   })
 
+  test("a tool's own action run on a machine names the machine, the call and its input; it addresses the machine named, is never kept, and answers as every call does", () => {
+    const run = PROCEDURES["tools.run"]
+    const asked = { machine: "devbox", call: "tunnels.openHere", input: { port: 3000, by: "t-1" } }
+    expect(decodeWith(run.input, asked)).toEqual({ kind: "decoded", value: asked })
+    expect([decodeWith(run.input, { call: "tunnels.openHere", input: null }).kind, decodeWith(run.input, { ...asked, tool: "tunnels" }).kind, decodeWith(run.input, { ...asked, as: { kind: "tend" } }).kind]).toEqual(["refused", "refused", "refused"])
+    expect([run.addresses(asked), run.silent]).toEqual([{ kind: "machine", machine: "devbox" }, "refused"])
+    expect([decodeWith(run.answer, { kind: "done", done: { url: "http://localhost:3000" } }).kind, decodeWith(run.answer, { kind: "refused", refusal: { kind: { kind: "denied" }, why: "no" } }).kind]).toEqual(["decoded", "decoded"])
+  })
+
   test("a program's own call is judged by its tool, input, kind, subject and folder, and the gate answers allow or refuse with a reason, nothing else", () => {
     const judge = PROCEDURES["gate.judge"]
     const call = { tool: "Read", input: { file_path: "/w/a.ts" }, call: "read", subject: "/w/a.ts", cwd: "/w" }
@@ -255,6 +264,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "comments.reply": kept("thread", "t-1"),
   "comments.resolve": kept("thread", "t-1"),
   "tools.call": CALLER,
+  "tools.run": machine("mac"),
   "gate.judge": CALLER,
   "tools.published": DAEMON,
   "daemon.report": DAEMON,
