@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 17:52. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 18:52. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,600 pass outside the app,
-  three full runs in a row; 682 in the app, the view and the
+- **Tests:** run on what is committed: 3,604 pass outside the app,
+  three full runs in a row; 707 in the app, the view and the
   client, three runs; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
@@ -72,9 +72,14 @@ built, and most of boot.
   route and then needs no ladder. A pick, a pin and an unpin move
   a running Tendy at once. One read tells the app what may be
   picked, answered by the daemon that would run the Tendy.
-- **Running now:** the app's pages for this. One picker under a
-  conversation, in the spawn dialog and in a ladder's rungs; the
-  programs and the ladders as rows in a garden's settings.
+- **The app picks it** (built). One picker, under a conversation,
+  in the spawn dialog and in a ladder's rungs: a program, then
+  its models by the names the program gave, then that model's
+  effort levels. Programs and Models in a garden's settings are
+  rows, each program with what it offers and when that was
+  checked. Seen only on a harness with fake data and in page
+  tests, not yet against a real daemon.
+- **Running now:** the `codex` adapter, from its map.
 - **`codex` and `opencode` are mapped, not built.** The Rust port
   holds both adapters against nearly this contract, never run on
   a real program. Codex has no hook that blocks, so Tend judges
@@ -399,6 +404,21 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **The app's pages for programs (18 November).**
+  - The picker is a centred overlay in all three places, as the
+    palette is. Anchored under its press it ran off the bottom of
+    the window in the spawn dialog and in settings.
+  - The separate pin control under a conversation is gone: the
+    picker is the one place a Tendy's route is chosen. The ladders
+    come first in it, then the programs.
+  - A program's path is still typed when you add it. Finding the
+    programs installed on a machine is not built.
+  - The press under a conversation names the model by its id until
+    the picker is opened; the picker names it properly.
+  - Seen and left: a settings group's small caption repeats the
+    section's name in lower case ("programs" over "Programs").
+    Every settings group does this; it is one fix for the page,
+    not for these two.
 - **Codex, in the brief its builder will get (18 November).**
   - Its policy is to ask on request inside the read-only sandbox,
     the 3 November ruling from the Rust port. The gate is weaker
@@ -977,6 +997,26 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The app picks a program, a model and an effort level, with
+  nothing typed (18 November).
+  - One picker used under a conversation (it pins a picked route
+    or a ladder, or unpins), in the spawn dialog ("Runs on", sent
+    with the start) and for each rung of a ladder in settings.
+  - It says when a program was never asked, and why its last ask
+    failed while still offering its last list; with no program on
+    it offers one press to the garden's settings.
+  - Settings: a program is a row with its kind, machine, path, an
+    on-off switch and what it offers; a ladder is its name, the
+    roles it serves and its rungs, moved up and down. Fields the
+    page does not draw are kept when a ladder is written back.
+  - A start's read names the ladder that would serve the role, so
+    the dialog asks for a program exactly when none does.
+  - After looking at the builder's pictures I fixed five things:
+    the picker's place, check marks on rows only being looked at,
+    the order, one label, and the dialog's wrong default.
+  - Checked: 3,604 pass outside the app and 707 in the app; the
+    builder's three runs each, and one more of mine on the final
+    files; the four checks clean.
 - A Tendy's route is picked from what the programs offer, the
   daemon's side (18 November).
   - A pin holds a ladder or one picked route, and a picked route
@@ -2632,21 +2672,20 @@ rollback command of its own, mermaid and diagrams made of shapes):
   - [x] The list is a setting, the start command names no
         program, and with none listed a start says so and starts
         nothing
-  - [~] No program, account or model is chosen by Tend when you
-        chose none (built: a start takes the first rung of the
-        ladder you wrote, and nothing else, and a route with no
-        model is "the program's own choice", and a start may name
-        its own route; left: the spawn dialog's field for it)
+  - [x] No program, account or model is chosen by Tend when you
+        chose none (a start takes the first rung of the ladder
+        you wrote, or the route you pick in the spawn dialog, and
+        nothing else; a route with no model is "the program's own
+        choice")
   - [x] Hand-off to a fresh conversation, carrying Tend's own
         history (also compaction on request, below)
   - [x] A conversation records the entry it belongs to, and a
         move to another program hands it off
-  - [~] Tend asks each listed program for its models and their
+  - [x] Tend asks each listed program for its models and their
         effort levels and keeps the answer, so nothing is typed
-        and a switch is fast (built: asked and kept; left: picked
-        from in the app)
-  - [ ] The app: the list on the settings page, the program on a
-        Tendy's row, the model press, the spawn dialog
+        and a switch is fast
+  - [x] The app: the list on the settings page, the program on a
+        Tendy's press, the model press, the spawn dialog
   - [x] Each machine's own entries and their kept models, read
         across the link
   - [ ] Adapters for `codex` and `opencode`, proved by the shared
