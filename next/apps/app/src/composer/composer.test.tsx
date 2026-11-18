@@ -16,6 +16,7 @@ const composing = (working: boolean, refusal: string | null, route: Route | null
   const sent: string[] = []
   const unbuilt: Unbuilt[] = []
   const stops: string[] = []
+  const routes: string[] = []
   const Held = () => {
     const [draft, setDraft] = useState("")
     return (
@@ -26,7 +27,9 @@ const composing = (working: boolean, refusal: string | null, route: Route | null
         working={working}
         refusal={refusal}
         route={route}
-        pin={<button type="button" aria-label="Pin to a ladder"><svg /></button>}
+        onRoute={() => routes.push("route")}
+        picker={null}
+        routeRefusal={null}
         stop={stop}
         onSend={() => sent.push(draft)}
         onStop={() => stops.push("stop")}
@@ -35,7 +38,7 @@ const composing = (working: boolean, refusal: string | null, route: Route | null
     )
   }
   const view = render(<Held />)
-  return { view, sent, unbuilt, stops, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
+  return { view, sent, unbuilt, stops, routes, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
 }
 
 describe("the composer box", () => {
@@ -57,40 +60,33 @@ describe("the composer box", () => {
     expect(sent).toEqual([])
   })
 
-  test("the bottom bar keeps attach, the model, pin and the round send in their places, each with a glyph", () => {
+  test("the bottom bar keeps attach, what it runs on and the round send in their places, each with a glyph", () => {
     const { view } = composing(false, null)
     const bar = view.container.querySelector("[data-composer] textarea + div")!
-    expect([...bar.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Attach", "Provider and model: choose model", "Pin to a ladder", "Send"])
+    expect([...bar.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Attach", "Runs on: Choose a program", "Send"])
     expect([...bar.querySelectorAll("button")].every((button) => button.querySelector("svg") !== null)).toBe(true)
     const send = view.getByRole("button", { name: "Send" })
     expect(send.className).toContain("size-[26px]")
     expect(send.className).toContain("bg-ink")
   })
 
-  test("a control the daemon does not serve yet is still pressed and says which it was", () => {
-    const { view, unbuilt } = composing(false, null)
+  test("Attach, which the daemon does not serve yet, is still pressed and says so; the route press asks for the picker", () => {
+    const { view, unbuilt, routes } = composing(false, null)
     fireEvent.click(view.getByRole("button", { name: "Attach" }))
-    fireEvent.click(view.getByRole("button", { name: "Provider and model: choose model" }))
-    expect(unbuilt).toEqual(["attach", "model"])
+    fireEvent.click(view.getByRole("button", { name: "Runs on: Choose a program" }))
+    expect([unbuilt, routes]).toEqual([["attach"], ["route"]])
   })
 
-  test("the model press names the short model and the effort beside it; with no route it reads Model, and a route with no model reads the program's own choice", () => {
-    const { view } = composing(false, null, { model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" })
-    const press = view.getByRole("button", { name: "Provider and model: Claude Opus 5" })
-    expect(press.textContent).toBe("Claude Opus 5")
-    expect(press.getAttribute("title")).toBe("Claude Opus 5")
-    const effort = view.container.querySelector("[data-level-fact]")!
-    expect(effort.textContent).toBe("high")
-    expect(effort.getAttribute("title")).toBe("Effort")
-    expect(press.closest("[data-provider-control]")!.nextElementSibling).toBe(effort)
+  test("the route press names the program, the short model and the effort; with no route it asks for a program, and a route with no model names the program's own choice", () => {
+    const { view } = composing(false, null, { program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" })
+    const press = view.getByRole("button", { name: "Runs on: work-pi · Claude Opus 5 · high" })
+    expect([press.textContent, press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual(["work-pi · Claude Opus 5 · high", "work-pi · Claude Opus 5 · high", true])
     cleanup()
     const bare = composing(false, null)
-    expect(bare.view.getByRole("button", { name: "Provider and model: choose model" }).textContent).toBe("Model")
-    expect(bare.view.container.querySelector("[data-level-fact]")).toBeNull()
+    expect(bare.view.getByRole("button", { name: "Runs on: Choose a program" }).textContent).toBe("Choose a program")
     cleanup()
-    const own = composing(false, null, { model: null, effort: null })
-    const ownPress = own.view.getByRole("button", { name: "Provider and model: the program's own choice" })
-    expect([ownPress.textContent, ownPress.getAttribute("title"), own.view.container.querySelector("[data-level-fact]")]).toEqual(["the program's own choice", "the program's own choice", null])
+    const own = composing(false, null, { program: "work-pi", model: null, effort: null })
+    expect(own.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" }).textContent).toBe("work-pi · the program's own choice")
   })
 
   test("while the Tendy works and the box is empty, the send press is a red Stop; words make it Send again", () => {

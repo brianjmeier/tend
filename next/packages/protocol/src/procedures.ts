@@ -5,7 +5,7 @@ import { letter, type Letter } from "./comments"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
 import type { BoardEdit, Template } from "./garden-template"
-import { ActionId, AskId, CheckId, PageId, ProgramName, RegionId, RoleId, ThreadId, TendyId } from "./ids"
+import { ActionId, AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, ThreadId, TendyId } from "./ids"
 import { daemonReport } from "./health"
 import { landing } from "./landing"
 import { machineLink, machinePress, machineReports, memoryFloor, storageLine } from "./machines"
@@ -62,7 +62,7 @@ export type TendyHosting = {
   readonly alive: boolean
   readonly role: RoleId
   readonly pinned: PinnedOn | null
-  readonly ladders: readonly string[]
+  readonly ladders: readonly LadderName[]
   readonly worktree: boolean
   readonly runsOn: RunsOn | null
 }
@@ -72,7 +72,7 @@ export const tendyHosting = struct<TendyHosting>({
   alive: flag,
   role: RoleId,
   pinned: nullable(pinnedOn),
-  ladders: list(text),
+  ladders: list(LadderName),
   worktree: flag,
   runsOn: nullable(struct<RunsOn>({ program: ProgramName, model: nullable(text), effort: nullable(text) })),
 })

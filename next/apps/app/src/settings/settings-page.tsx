@@ -1,8 +1,10 @@
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import type { TendyId } from "../../../../packages/protocol/src/index"
+import type { RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, type SecretWords } from "../../../../packages/view/src/fill"
+import type { Choice } from "../../../../packages/view/src/index"
+import { picksOf } from "../outcome"
 import { LastHeard } from "../kit/heard"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
@@ -38,6 +40,9 @@ export function SettingsPage({
   appearance,
   heard,
   secrets,
+  machines,
+  roles,
+  now,
 }: {
   readonly first: FirstSection
   readonly client: Client
@@ -46,6 +51,9 @@ export function SettingsPage({
   readonly appearance: Appearances
   readonly heard: string | null
   readonly secrets: SecretWords
+  readonly machines: readonly Choice<string>[]
+  readonly roles: readonly Choice<RoleId>[]
+  readonly now: number
 }) {
   const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
@@ -53,7 +61,10 @@ export function SettingsPage({
   const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
-  const placeOf = (here: TendyId, name: string): Place => ({ here, name, nameOf: placeName, secrets })
+  const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
+  const homePicks = useMemo(() => readPicks(home), [readPicks, home])
+  const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
+  const placeOf = (here: TendyId, name: string): Place => ({ here, name, nameOf: placeName, secrets, machines, roles, now, readPicks: here === home ? homePicks : (gardenPicks.get(here) ?? homePicks) })
   return (
     <>
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">

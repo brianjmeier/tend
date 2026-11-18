@@ -82,6 +82,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
     script: {
       "settings.list": () => answered(listed(HOME)),
       "tendies.settings": ({ tendy }) => answered(listed(tendy)),
+      "tendies.picks": () => answered({ entries: [], ladders: [] }),
       "settings.write": (choice) => {
         const refusal = refuse(choice)
         if (refusal !== null) return refusal
@@ -116,7 +117,7 @@ const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
 
 const pageSaying = async (client: Client, secrets: SecretWords) => {
   const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
-  const view = await act(async () => render(<SettingsPage first="appearance" client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} secrets={secrets} />))
+  const view = await act(async () => render(<SettingsPage first="appearance" client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} roles={[]} now={0} />))
   return { view, edge }
 }
 

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import type { From, Json, ListedSetting, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { From, Json, ListedSetting, ListItem, RoleId, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/fill"
+import type { Choice } from "../../../../packages/view/src/index"
 import { procedureWords } from "../../../../packages/view/src/waiting"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx } from "../kit/icons"
@@ -12,7 +13,10 @@ import { PressMenu } from "../kit/menu"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
 import { groupsOf, isHere, pendingEdits, shown, shownItems, without, type Edit, type Edits, type Shown } from "./edits"
+import { LadderRows, MODELS_LADDERS } from "./ladders"
 import { ListRows, parsed } from "./list-items"
+import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
+import { ProgramRows, PROGRAMS } from "./programs"
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
 import { MARK, ROW, SECTION_BODY } from "./row"
@@ -21,7 +25,16 @@ const SEGMENTED_MOST = 4
 
 type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
-export type Place = { readonly here: TendyId; readonly name: string; readonly nameOf: (at: TendyId) => string; readonly secrets: SecretWords }
+export type Place = {
+  readonly here: TendyId
+  readonly name: string
+  readonly nameOf: (at: TendyId) => string
+  readonly secrets: SecretWords
+  readonly machines: readonly Choice<string>[]
+  readonly roles: readonly Choice<RoleId>[]
+  readonly now: number
+  readonly readPicks: ReadMachinePicks
+}
 
 export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
 
@@ -233,15 +246,21 @@ function ListRow({ listed, titledBy, starts, state, place }: { readonly listed: 
   )
 }
 
-function SettingAt({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
+function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks }) {
   const control = listed.setting.control
+  if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => fromWords(item.from, place)} />
+  if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <LadderRows listed={listed} state={state} place={place} picks={picks} words={(item) => fromWords(item.from, place)} />
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
   if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} starts={control.starts} state={state} place={place} />
   return <SettingRow listed={listed} state={state} place={place} />
 }
 
+const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])
+
 export function DeclaredSettings({ settings, place }: { readonly settings: DeclaredState; readonly place: Place }) {
   const { listing } = settings
+  const routed = listing.kind === "read" && listing.listed.some((each) => each.setting.id === PROGRAMS || each.setting.id === MODELS_LADDERS)
+  const picks = useMachinePicks(place.readPicks, routed ? machinesNamed(place.machines.map((one) => one.value), programItems(listing)) : [], listing)
   if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${place.name}'s settings.`}</EmptyState>
   if (listing.kind === "refused")
     return (
@@ -256,7 +275,7 @@ export function DeclaredSettings({ settings, place }: { readonly settings: Decla
         <section key={group.name} aria-label={group.name} data-setting-group={group.name}>
           <h3 className="m-0 mt-2 flex h-7 items-center px-[10px] text-meta font-medium text-muted">{group.name}</h3>
           {group.listed.map((listed) => (
-            <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} />
+            <SettingAt key={listed.setting.id} listed={listed} state={settings} place={place} picks={picks} />
           ))}
         </section>
       ))}

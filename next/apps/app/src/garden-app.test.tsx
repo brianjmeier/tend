@@ -63,7 +63,7 @@ const homeProposing = (): Data => {
   return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, board: { ...tendy.board, proposals: [proposal] } } : tendy)) }
 }
 
-const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }
+const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) }
 
 const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING)
 
@@ -430,9 +430,11 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     expect(body().getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer", "Plan", "Reviewer"])
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
 
+    expect(callsTo(client, "tendies.picks")).toContainEqual({ kind: "start", parent: JUNIPER, role: "builder", machine: "local" })
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null }])
     expect(body().queryByRole("dialog")).toBeNull()
     const before = fixture()
@@ -445,6 +447,7 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     fireEvent.click(within(body().getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in moss" })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
     await act(async () => fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, name: null, brief: "Tidy the README", machine: "local", route: null }])
@@ -459,6 +462,7 @@ describe("the garden shell on the daemon's data", () => {
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
     const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
     fireEvent.input(name, { target: { value: "reed" } })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "reed", brief: "Add the products test", machine: "local", route: null }])
@@ -914,6 +918,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     return body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
   }
   const startWith = async (dialog: HTMLElement) => {
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Spawn/ })))
   }
@@ -927,7 +932,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("with one machine the dialog offers no choice of where, and starts on the parent's machine", async () => {
     const { client } = mounted({ script: STARTED, stream: [{ ...fixture(), machines: [{ kind: "here", machine: "local" }] }] })
     const dialog = await spawnOnHome()
-    expect(within(dialog).queryByText("Runs on")).toBeNull()
+    expect(within(dialog).queryByText("Machine")).toBeNull()
     await startWith(dialog)
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null }])
   })

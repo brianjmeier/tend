@@ -78,6 +78,7 @@ export type Models = {
   unpin(tendy: TendyId, role: RoleId, by: Hand): Promise<Answer>
   pinned(tendy: TendyId): Pinned | null
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[]
+  serving(garden: TendyId, role: RoleId): LadderName | null
   moved(tendy: TendyId, from: Route, to: Route, why: Why): Promise<void>
   land(tendy: TendyId, route: Route): Landing
   retry(tendy: TendyId, refusal: ModelRefusal, retried: number): Promise<Retry>
@@ -284,6 +285,8 @@ export const models = (options: ModelsOptions): Models => {
     return ladders(garden).filter((ladder) => crossingOf(ladder, fence) === null).map((ladder) => ladder.name)
   }
 
+  const serving = (garden: TendyId, role: RoleId): LadderName | null => servingOf(ladders(garden), role, fenceOf(role))?.name ?? null
+
   const untilOf = (from: Route, reason: LandingReason): Until => {
     const free = freeAtOn(ledger(), accountOf(from))
     if (free !== null) return { kind: "at", at: free }
@@ -349,6 +352,7 @@ export const models = (options: ModelsOptions): Models => {
     unpin,
     pinned: (tendy) => kept(tendy).pin,
     pinnable,
+    serving,
     moved,
     land,
     retry,

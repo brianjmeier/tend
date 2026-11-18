@@ -78,6 +78,11 @@ describe("spawn resolution", () => {
     expect(NO_PROGRAM_CHOSEN).toBe("No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and name it in a ladder under Models, in the garden's settings.")
   })
 
+  test("serving names the ladder a role would start on, and nothing when the garden's ladders serve other roles only", async () => {
+    const { models } = await bench({ ...standard(), ladders: [ladder("reviewing", [third], [REVIEWER])] })
+    expect([models().serving(GARDEN, REVIEWER), models().serving(GARDEN, BUILDER), models().pinnable(GARDEN, BUILDER)]).toEqual([LadderName.spelled("reviewing"), null, [LadderName.spelled("reviewing")]])
+  })
+
   test("a start whose first rung names a program it may not use is refused naming the ladder, the program and why, never walking on to the next rung", async () => {
     const setup = standard()
     setup.refusing.set(CLAUDE, { kind: "refused", why: "the program claude-code is turned off: turn it on under Programs in the garden's settings" })

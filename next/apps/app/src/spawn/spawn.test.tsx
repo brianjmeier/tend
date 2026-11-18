@@ -3,10 +3,11 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { RoleId } from "../../../../packages/protocol/src/index"
+import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { openMenu } from "../../test-support/dom"
 import { Icon, type IconName } from "../kit/icons"
+import type { Picks } from "../kit/route-picker"
 import { SpawnTendyDialog, type Spawned } from "./spawn"
 
 afterEach(cleanup)
@@ -15,35 +16,62 @@ const roles = (...names: readonly string[]): readonly Choice<RoleId>[] => names.
 
 type Start = { readonly role: RoleId; readonly name: string | null; readonly brief: string }
 
+const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true }
+
+const SERVED: Pickable = {
+  entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
+  ladders: [LadderName.spelled("agents")],
+}
+
+const UNSERVED: Pickable = { ...SERVED, ladders: [] }
+
+type Asked = { readonly role: RoleId; readonly machine: string }
+
+type Offers = (asked: Asked) => Picks
+
 const ONE_MACHINE: readonly Choice<string>[] = [{ value: "local", label: "Home's machine · this machine" }]
 
 const TWO_MACHINES: readonly Choice<string>[] = [...ONE_MACHINE, { value: "devbox", label: "devbox · last heard 5m ago" }]
 
-const dialogOn = (offered: readonly Choice<RoleId>[], answer: Spawned, machines: readonly Choice<string>[], machine: string) => {
+const dialogOn = (offered: readonly Choice<RoleId>[], answer: Spawned, machines: readonly Choice<string>[], machine: string, offers: Offers) => {
   const started: Start[] = []
   const placed: string[] = []
   const cancelled: string[] = []
+  const routes: (Picked | null)[] = []
+  const asked: Asked[] = []
+  const settings: string[] = []
   const shown = (held: readonly Choice<RoleId>[]) => (
     <SpawnTendyDialog
       garden="Home"
       roles={held}
       machines={machines}
       machine={machine}
-      onStart={async (role, name, brief, on) => {
+      readPicks={async (role, on) => {
+        asked.push({ role, machine: on })
+        return offers({ role, machine: on })
+      }}
+      onSettings={() => settings.push("settings")}
+      onStart={async (role, name, brief, on, route) => {
         started.push({ role, name, brief })
         placed.push(on)
+        routes.push(route)
         return answer
       }}
       onCancel={() => cancelled.push("cancel")}
     />
   )
   const view = render(shown(offered))
-  return { view, started, placed, cancelled, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Spawn a Tendy in Home" }) }
+  return { view, started, placed, cancelled, routes, asked, settings, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Spawn a Tendy in Home" }) }
 }
 
-const dialogWith = (offered: readonly Choice<RoleId>[], answer: Spawned) => dialogOn(offered, answer, ONE_MACHINE, "local")
+const SERVING: Offers = () => ({ kind: "read", pickable: SERVED })
 
-const typed = (dialog: HTMLElement, words: string) => fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: words } })
+const dialogWith = (offered: readonly Choice<RoleId>[], answer: Spawned) => dialogOn(offered, answer, ONE_MACHINE, "local", SERVING)
+
+const typed = async (dialog: HTMLElement, words: string): Promise<void> => {
+  await act(async () => {})
+  fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: words } })
+}
 
 const nameBox = (dialog: HTMLElement): HTMLInputElement => within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
 
@@ -57,7 +85,7 @@ describe("the Spawn a Tendy dialog", () => {
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer"])
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Fixer" })))
-    typed(dialog(), "  Add the products test  ")
+    await typed(dialog(), "  Add the products test  ")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
 
     expect(started).toEqual([{ role: RoleId.spelled("fixer"), name: null, brief: "Add the products test" }])
@@ -67,7 +95,7 @@ describe("the Spawn a Tendy dialog", () => {
     const sent = async (name: string): Promise<string | null | undefined> => {
       const { started, dialog, view } = dialogWith(roles("Builder"), { kind: "started" })
       fireEvent.input(nameBox(dialog()), { target: { value: name } })
-      typed(dialog(), "Tidy the README")
+      await typed(dialog(), "Tidy the README")
       await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
       view.unmount()
       return started[0]?.name
@@ -89,21 +117,21 @@ describe("the Spawn a Tendy dialog", () => {
     const why = "shelf keeper is taken by shelf keeper: type a name no other Tendy here goes by."
     const { dialog } = dialogWith(roles("Builder"), { kind: "refused", why })
     fireEvent.input(nameBox(dialog()), { target: { value: "shelf keeper" } })
-    typed(dialog(), "Tidy the README")
+    await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect([within(dialog()).getByText(why) !== null, nameBox(dialog()).value]).toEqual([true, "shelf keeper"])
   })
 
   test("⌘↵ starts it from the words", async () => {
     const { started, dialog } = dialogWith(roles("Builder"), { kind: "started" })
-    typed(dialog(), "Tidy the README")
+    await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.keyDown(within(dialog()).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
     expect(started).toEqual([{ role: RoleId.spelled("builder"), name: null, brief: "Tidy the README" }])
   })
 
   test("a refused start stays open, says why, keeps the words, and may be tried again", async () => {
     const { started, dialog } = dialogWith(roles("Builder"), { kind: "refused", why: "the daemon does not serve tendies.start" })
-    typed(dialog(), "Tidy the README")
+    await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect(within(dialog()).getByText("the daemon does not serve tendies.start")).toBeDefined()
     expect((within(dialog()).getByRole("textbox", { name: "What it is for" }) as HTMLTextAreaElement).value).toBe("Tidy the README")
@@ -119,10 +147,10 @@ describe("the Spawn a Tendy dialog", () => {
     expect(cancelled).toEqual(["cancel", "cancel", "cancel"])
   })
 
-  test("with no role to give it says so and cannot start", () => {
+  test("with no role to give it says so and cannot start", async () => {
     const { dialog } = dialogWith([], { kind: "started" })
     expect(within(dialog()).getByText("No role can be given to a new Tendy.")).toBeDefined()
-    typed(dialog(), "Tidy the README")
+    await typed(dialog(), "Tidy the README")
     expect((within(dialog()).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -130,7 +158,7 @@ describe("the Spawn a Tendy dialog", () => {
     const { started, dialog, rerender } = dialogWith(roles("Reviewer", "Builder"), { kind: "started" })
     rerender(roles("Builder"))
     expect(within(dialog()).getByRole("button", { name: "Builder" })).toBeDefined()
-    typed(dialog(), "Tidy the README")
+    await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect(started.map((each) => each.role)).toEqual([RoleId.spelled("builder")])
   })
@@ -139,31 +167,97 @@ describe("the Spawn a Tendy dialog", () => {
 describe("where the new Tendy runs", () => {
   test("with one machine, the dialog offers no choice of where, and the start goes to it", async () => {
     const { placed, dialog } = dialogWith(roles("Builder"), { kind: "started" })
-    expect(within(dialog()).queryByText("Runs on")).toBeNull()
-    typed(dialog(), "Tidy the README")
+    expect(within(dialog()).queryByText("Machine")).toBeNull()
+    await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect(placed).toEqual(["local"])
   })
 
   test("with two, it offers each machine, the one it was opened with chosen at first, and the start goes to the machine chosen", async () => {
-    const { placed, dialog, view } = dialogOn(roles("Builder"), { kind: "started" }, TWO_MACHINES, "devbox")
-    expect(within(dialog()).getByText("Runs on")).toBeDefined()
+    const { placed, dialog, view } = dialogOn(roles("Builder"), { kind: "started" }, TWO_MACHINES, "devbox", SERVING)
+    expect(within(dialog()).getByText("Machine")).toBeDefined()
     const glyph = (name: IconName): string => render(<Icon name={name} size={14} />).container.querySelector("svg")!.innerHTML
     expect(within(dialog()).getByRole("button", { name: "devbox · last heard 5m ago" }).querySelector("svg")!.innerHTML).toBe(glyph("machine"))
     expect(glyph("machine")).not.toBe(glyph("square"))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "devbox · last heard 5m ago" })))
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Home's machine · this machine", "devbox · last heard 5m ago"])
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Home's machine · this machine" })))
-    typed(dialog(), "Tidy the README")
+    await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect(placed).toEqual(["local"])
   })
 
   test("a start on a machine whose link is down is answered by the daemon's refusal, shown in the dialog", async () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
-    const { placed, dialog } = dialogOn(roles("Builder"), { kind: "refused", why }, TWO_MACHINES, "devbox")
-    typed(dialog(), "Tidy the README")
+    const { placed, dialog } = dialogOn(roles("Builder"), { kind: "refused", why }, TWO_MACHINES, "devbox", SERVING)
+    await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Spawn/ })))
     expect([placed, within(dialog()).getByText(why) !== null]).toEqual([["devbox"], true])
+  })
+})
+
+describe("what the new Tendy runs on", () => {
+  const spawnPress = (dialog: HTMLElement): HTMLButtonElement => within(dialog).getByRole("button", { name: /^Spawn/ }) as HTMLButtonElement
+
+  test("when a ladder serves the role, the garden's ladder is chosen and the start sends no route", async () => {
+    const { dialog, routes, asked } = dialogWith(roles("Builder"), { kind: "started" })
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: The garden's ladder" })).toBeDefined()
+    expect(asked).toEqual([{ role: RoleId.spelled("builder"), machine: "local" }])
+    await typed(dialog(), "Tidy the README")
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect(routes).toEqual([null])
+  })
+
+  test("when none does, nothing is chosen, the start is off, and the dialog says a program must be picked; a picked route is sent", async () => {
+    const { dialog, routes, view } = dialogOn(roles("Builder"), { kind: "started" }, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }))
+    const press = await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })
+    expect(within(dialog()).getByText("No ladder serves this role here: pick a program for it to run on.")).toBeDefined()
+    await typed(dialog(), "Tidy the README")
+    expect(spawnPress(dialog()).disabled).toBe(true)
+    await act(async () => fireEvent.click(press))
+    const picker = within(view.getByRole("dialog", { name: "What the new Tendy runs on" }))
+    expect(picker.queryByRole("group", { name: "Ladders" })).toBeNull()
+    await act(async () => fireEvent.click(picker.getByRole("option", { name: "Opus X" })))
+    await act(async () => fireEvent.click(picker.getByRole("option", { name: "high" })))
+    expect(within(dialog()).getByRole("button", { name: "Runs on: work-pi · Opus X · high" })).toBeDefined()
+    expect(within(dialog()).queryByText(/No ladder serves/)).toBeNull()
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect(routes).toEqual([{ program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }])
+  })
+
+  test("Escape in the picker closes the picker and leaves the dialog open", async () => {
+    const { dialog, view, cancelled } = dialogWith(roles("Builder"), { kind: "started" })
+    const press = await within(dialog()).findByRole("button", { name: "Runs on: The garden's ladder" })
+    await act(async () => fireEvent.click(press))
+    fireEvent.keyDown(view.getByRole("listbox", { name: "What the new Tendy runs on" }), { key: "Escape" })
+    expect([view.queryByRole("dialog", { name: "What the new Tendy runs on" }), cancelled]).toEqual([null, []])
+  })
+
+  test("it reads again when the role or the machine changes; a picked route whose program is still on stays chosen", async () => {
+    const offers: Offers = ({ machine }) => ({ kind: "read", pickable: machine === "devbox" ? SERVED : UNSERVED })
+    const { dialog, view, asked } = dialogOn(roles("Builder", "Fixer"), { kind: "started" }, TWO_MACHINES, "local", offers)
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })).toBeDefined()
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Fixer" })))
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Home's machine · this machine" })))
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "devbox · last heard 5m ago" })))
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: The garden's ladder" })).toBeDefined()
+    expect(asked).toEqual([
+      { role: RoleId.spelled("builder"), machine: "local" },
+      { role: RoleId.spelled("fixer"), machine: "local" },
+      { role: RoleId.spelled("fixer"), machine: "devbox" },
+    ])
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Runs on/ })))
+    await act(async () => fireEvent.click(view.getByRole("option", { name: "the program's own choice" })))
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Fixer" })))
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Builder" })))
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: work-pi · the program's own choice" })).toBeDefined()
+  })
+
+  test("a read that is refused says why, and nothing is chosen", async () => {
+    const { dialog } = dialogOn(roles("Builder"), { kind: "started" }, ONE_MACHINE, "local", () => ({ kind: "refused", why: "the link to devbox is down" }))
+    expect(await within(dialog()).findByText("the link to devbox is down")).toBeDefined()
+    await typed(dialog(), "Tidy the README")
+    expect(spawnPress(dialog()).disabled).toBe(true)
   })
 })

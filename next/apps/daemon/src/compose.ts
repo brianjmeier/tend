@@ -1,4 +1,4 @@
-import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -587,11 +587,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return followed.kind === "refused" ? followed : written
   }
 
-  const picksFor = (garden: TendyId, role: RoleId): Pickable => ({
+  const picksFor = (garden: TendyId, ladders: readonly LadderName[]): Pickable => ({
     entries: programsIn(garden)
       .filter((entry) => entry.machine === machine)
       .map((entry) => ({ name: entry.name, kind: entry.kind, on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null })),
-    ladders: choices.pinnable(garden, role),
+    ladders,
   })
 
   const tendyVerbs: readonly Handler[] = [
@@ -700,12 +700,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("tendies.picks", "app", async (input) => {
         if (input.kind === "tendy") {
           const read = roster.hosting(input.tendy)
-          if (read.kind === "hosting") return answered(picksFor(standing(input.tendy), read.hosting.role))
-          return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
+          if (read.kind !== "hosting") return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
+          const garden = standing(input.tendy)
+          return answered(picksFor(garden, choices.pinnable(garden, read.hosting.role)))
         }
         if (input.machine !== machine) return { kind: "refused", error: "invalid", why: `this read names ${input.machine}, and it reached ${machine}, which reads only what its own programs offer` }
+        if (input.kind === "garden") return answered(picksFor(input.garden, laddersFor(input.garden).map((ladder) => ladder.name)))
         if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
-        return answered(picksFor(input.parent, input.role))
+        const serving = choices.serving(input.parent, input.role)
+        return answered(picksFor(input.parent, serving === null ? [] : [serving]))
       }),
       ...tendyVerbs,
       ...gardenSettings,

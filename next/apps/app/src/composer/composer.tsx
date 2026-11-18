@@ -6,9 +6,9 @@ import { FOCUS_RING, IconButton } from "../kit/primitives"
 import { sendsOnEnter } from "./keys"
 import { shortModel } from "./names"
 
-export type Unbuilt = "attach" | "model"
+export type Unbuilt = "attach"
 
-export type Route = { readonly model: string | null; readonly effort: string | null }
+export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null }
 
 export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | { readonly kind: "stillStopping" }
 
@@ -21,44 +21,43 @@ export type ComposerProps = {
   readonly working: boolean
   readonly refusal: string | null
   readonly route: Route | null
-  readonly pin: ReactNode
+  readonly onRoute: () => void
+  readonly picker: ReactNode
+  readonly routeRefusal: string | null
   readonly stop: Stop
   readonly onSend: () => void
   readonly onStop: () => void
   readonly onUnbuilt: (control: Unbuilt) => void
 }
 
-const modelNamed = (route: Route | null): string | null => {
-  if (route === null) return null
-  return route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
+const NO_ROUTE = "Choose a program"
+
+export const routeWords = (route: Route | null): string => {
+  if (route === null) return NO_ROUTE
+  const model = route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
+  return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
-function ModelPress({ named, onPress }: { readonly named: string | null; readonly onPress: () => void }) {
+function RoutePress({ route, open, onPress }: { readonly route: Route | null; readonly open: boolean; readonly onPress: () => void }) {
+  const words = routeWords(route)
   return (
-    <div className="relative flex min-w-0 shrink-0 items-center" data-provider-control="">
-      <button
-        type="button"
-        aria-label={`Provider and model: ${named ?? "choose model"}`}
-        title={named ?? "Choose model"}
-        className={cx("flex h-6 min-w-0 max-w-[200px] cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-[6px] text-meta text-muted hover:bg-hover", FOCUS_RING)}
-        onClick={onPress}
-      >
-        <span className="truncate text-ui text-ink">{named ?? "Model"}</span>
-        <Icon name="chevron_d" size={10} />
-      </button>
-    </div>
+    <button
+      type="button"
+      aria-label={`Runs on: ${words}`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      title={words}
+      data-route-press=""
+      className={cx("flex h-6 min-w-0 max-w-[320px] cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] text-ui text-ink", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
+      onClick={onPress}
+    >
+      <span className="truncate">{words}</span>
+      <Icon name="chevron_d" size={10} />
+    </button>
   )
 }
 
-function EffortFact({ effort }: { readonly effort: string }) {
-  return (
-    <span className="inline-flex h-6 items-center whitespace-nowrap rounded-press px-2 text-ui font-medium text-muted" title="Effort" data-level-fact="">
-      {effort}
-    </span>
-  )
-}
-
-export function Composer({ placeholder, draft, onDraft, working, refusal, route, pin, stop, onSend, onStop, onUnbuilt }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, refusal, route, onRoute, picker, routeRefusal, stop, onSend, onStop, onUnbuilt }: ComposerProps) {
   const stops = working && draft.trim() === ""
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   return (
@@ -84,9 +83,7 @@ export function Composer({ placeholder, draft, onDraft, working, refusal, route,
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={() => onUnbuilt("attach")} />
-          <ModelPress named={modelNamed(route)} onPress={() => onUnbuilt("model")} />
-          {route === null || route.effort === null ? null : <EffortFact effort={route.effort} />}
-          {pin}
+          <RoutePress route={route} open={picker !== null} onPress={onRoute} />
           <span className="flex-1" />
           <button
             type="button"
@@ -98,6 +95,12 @@ export function Composer({ placeholder, draft, onDraft, working, refusal, route,
           </button>
         </div>
       </div>
+      {picker}
+      {routeRefusal === null ? null : (
+        <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
+          {routeRefusal}
+        </p>
+      )}
       {refusal === null ? null : (
         <p role="alert" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
           Not delivered: {refusal}

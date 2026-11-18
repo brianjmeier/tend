@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { LadderName, type Answer, type PinnedOn, type Row, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import type { Answer, PinnedOn, Row, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import { Composer, type Route, type Unbuilt } from "../composer/composer"
-import { PinControl, type Ladders } from "../composer/pin"
 import { placeholderOf } from "../composer/placeholder"
 import type { Notice } from "../kit/refusal"
 import { Icon } from "../kit/icons"
-import { outcomeOf, toldOf, waitsForOf, type Outcome } from "../outcome"
+import { RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
+import { outcomeOf, picksOf, toldOf, waitsForOf, type Outcome } from "../outcome"
 import { WordsContext, type Outside } from "../transcript/markdown"
 import type { NameOf } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
@@ -29,21 +29,17 @@ export const NOTHING_HELD: Held = { draft: "", queued: [] }
 
 const UNBUILT: Readonly<Record<Unbuilt, string>> = {
   attach: "Attaching files",
-  model: "Choosing a model",
 }
 
 const routeOf = (hosting: Hosting): Route | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
 
-const pinnedWords = (hosting: Hosting): string | null => {
-  const on: PinnedOn | null = hosting.kind === "read" ? hosting.hosting.pinned : null
-  if (on === null) return null
-  return on.kind === "ladder" ? on.ladder : on.route.program
+const choiceOf = (on: PinnedOn | null): RouteChoice => {
+  if (on === null) return { kind: "garden" }
+  return on.kind === "ladder" ? { kind: "ladder", ladder: on.ladder } : { kind: "picked", picked: on.route }
 }
 
-const laddersOf = (hosting: Hosting): Ladders => {
-  if (hosting.kind === "reading") return { kind: "reading" }
-  return { kind: "read", names: hosting.kind === "read" ? hosting.hosting.ladders : [] }
-}
+const chosenOf = (hosting: Hosting): RouteChoice | null => (hosting.kind === "read" ? choiceOf(hosting.hosting.pinned) : null)
+
 
 const backInBox = (withdrawn: readonly string[], draft: string): string => [...withdrawn, draft].filter((part) => part.trim() !== "").join("\n\n")
 
@@ -88,9 +84,10 @@ export type TalkProps = {
   readonly notice: (notice: Notice) => void
   readonly held: Held
   readonly onHeld: (change: (held: Held) => Held) => void
+  readonly onSettings: (garden: TendyId) => void
 }
 
-export function Talk({ client, data, tendy, every, started, now, viewer, outside, leaves, notice, held, onHeld }: TalkProps) {
+export function Talk({ client, data, tendy, every, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings }: TalkProps) {
   const { transcript, again } = useTranscript(client, tendy.id, data, every)
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data)
   const [sending, setSending] = useState(false)
@@ -127,10 +124,28 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
 
   const refused = (why: string) => notice({ words: why, tone: "error" })
 
-  const host = async (call: Promise<Answer | Refused | Waits>, what: string) => {
+  const [picking, setPicking] = useState<Picks | null>(null)
+  const [routeRefusal, setRouteRefusal] = useState<string | null>(null)
+
+  const openPicker = (): void => {
+    if (picking !== null) return setPicking(null)
+    setPicking({ kind: "reading" })
+    setRouteRefusal(null)
+    void client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }).then((called) => setPicking((was) => (was === null ? null : picksOf(called))))
+  }
+
+  const pinned = async (call: Promise<Answer | Refused | Waits>, what: string): Promise<void> => {
     const told = toldOf(await call, what)
+    if (told !== null && told.tone === "error") return setRouteRefusal(told.words)
     if (told !== null) return notice(told)
     hostAgain()
+  }
+
+  const choose = (choice: RouteChoice): void => {
+    setPicking(null)
+    if (choice.kind === "garden") return void pinned(client.call("tendies.unpin", { tendy: tendy.id }), procedureWords("tendies.unpin", tendy.name))
+    const on: PinnedOn = choice.kind === "ladder" ? { kind: "ladder", ladder: choice.ladder } : { kind: "route", route: choice.picked }
+    void pinned(client.call("tendies.pin", { tendy: tendy.id, on }), procedureWords("tendies.pin", tendy.name))
   }
 
   const working = tendy.state.kind === "working"
@@ -145,7 +160,6 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
     refused,
   )
   const stoppable = working || turns > 0
-  const pinned = pinnedWords(hosting)
   return (
     <WordsContext.Provider value={{ ...outside, notice }}>
       <section
@@ -175,14 +189,24 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
               working={working}
               refusal={refusal}
               route={routeOf(hosting)}
-              pin={
-                <PinControl
-                  pinned={pinned}
-                  ladders={laddersOf(hosting)}
-                  onPin={(ladder) => void host(client.call("tendies.pin", { tendy: tendy.id, on: { kind: "ladder", ladder: LadderName.spelled(ladder) } }), procedureWords("tendies.pin", tendy.name))}
-                  onUnpin={() => void host(client.call("tendies.unpin", { tendy: tendy.id }), procedureWords("tendies.unpin", tendy.name))}
-                />
+              onRoute={openPicker}
+              picker={
+                picking === null ? null : (
+                  <RoutePicker
+                    title={`What ${tendy.name} runs on`}
+                    picks={picking}
+                    chosen={chosenOf(hosting)}
+                    ladders="each"
+                    onChoose={choose}
+                    onSettings={() => {
+                      setPicking(null)
+                      onSettings(tendy.parent ?? tendy.id)
+                    }}
+                    onClose={() => setPicking(null)}
+                  />
+                )
               }
+              routeRefusal={routeRefusal}
               stop={stopper.stop}
               onSend={() => void send()}
               onStop={stopper.press}

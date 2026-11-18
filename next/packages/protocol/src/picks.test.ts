@@ -51,6 +51,11 @@ describe("what the app is told about a Tendy's route", () => {
     expect(pins.map((pinned) => kindOf(decodeWith(hosting, { ...facts, pinned, runsOn })))).toEqual(["decoded", "decoded", "decoded"])
   })
 
+  test("the ladders it may take are ladder names, and a name no ladder may have is refused", () => {
+    const runsOn = { program: "pi", model: null, effort: null }
+    expect([kindOf(decodeWith(hosting, { ...facts, pinned: null, runsOn })), kindOf(decodeWith(hosting, { ...facts, ladders: [""], pinned: null, runsOn }))]).toEqual(["decoded", "refused"])
+  })
+
   test("a route that does not name its program, and a pin that is a bare ladder name, are refused", () => {
     const refused = [
       { ...facts, pinned: null, runsOn: { model: "sonnet", effort: null } },
@@ -69,6 +74,13 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
     const asked = [{ kind: "tendy", tendy: "t-1" }, { kind: "start", parent: "t-home", role: "builder", machine: "devbox" }]
     const read = asked.map((one) => decodeWith(picks.input, one))
     expect(read.map((one) => one.kind === "decoded" && picks.addresses(one.value))).toEqual([{ kind: "tendy", tendy: "t-1" as never }, { kind: "machine", machine: "devbox" }])
+  })
+
+  test("a settings page asks for a garden on a machine, which it addresses, with no role", () => {
+    const read = decodeWith(picks.input, { kind: "garden", garden: "t-home", machine: "devbox" })
+    expect(read).toEqual({ kind: "decoded", value: { kind: "garden", garden: "t-home" as never, machine: "devbox" } })
+    expect(read.kind === "decoded" && picks.addresses(read.value)).toEqual({ kind: "machine", machine: "devbox" })
+    expect(kindOf(decodeWith(picks.input, { kind: "garden", garden: "t-home" }))).toBe("refused")
   })
 
   test("a start that leaves its role or machine out is refused", () => {

@@ -1,5 +1,7 @@
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   ArchiveRestore,
   Bot,
   Check,
@@ -26,6 +28,7 @@ import {
   Settings,
   Shapes,
   Square,
+  SquareTerminal,
   Trash2,
   Undo2,
   Wrench,
@@ -66,6 +69,9 @@ const ICONS = {
   trash: Trash2,
   comment: MessageSquare,
   pencil: Pencil,
+  program: SquareTerminal,
+  up: ArrowUp,
+  down: ArrowDown,
 } as const
 
 export type IconName = keyof typeof ICONS

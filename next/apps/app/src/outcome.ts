@@ -1,7 +1,8 @@
 import { isRefused, isWaits, type Refused, type Waits } from "../../../packages/client/src/index"
-import type { Answer } from "../../../packages/protocol/src/index"
+import type { Answer, Pickable } from "../../../packages/protocol/src/index"
 import { waitsWords } from "../../../packages/view/src/waiting"
 import type { Notice } from "./kit/refusal"
+import type { Picks } from "./kit/route-picker"
 
 export type Outcome<A> =
   | { readonly kind: "answer"; readonly answer: A }
@@ -34,4 +35,9 @@ export const toldOf = (called: Answer | Refused | Waits, what: string): Notice |
   if (isWaits(called)) return { words: `${waitsWords(what, called.machine)}.`, tone: "info" }
   const why = noticeOf(called)
   return why === null ? null : { words: why, tone: "error" }
+}
+
+export const picksOf = (called: Pickable | Refused | Waits): Picks => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" ? { kind: "read", pickable: outcome.answer } : { kind: "refused", why: outcome.why }
 }

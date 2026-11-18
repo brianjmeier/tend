@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
-import { startedBy, type Answer, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
-import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, secretWords } from "../../../packages/view/src/fill"
+import { startedBy, type Answer, type Picked, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/fill"
 import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
@@ -19,7 +19,7 @@ import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
-import { noticeOf, outcomeOf, toldOf, waitsForOf } from "./outcome"
+import { noticeOf, outcomeOf, picksOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/tip"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
@@ -28,7 +28,7 @@ import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { GardenShell } from "./shell/shell"
 import { useTabs, type HeldTabs, type Opening } from "./shell/tabs"
-import { SpawnTendyDialog, type Spawned } from "./spawn/spawn"
+import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { WordsContext, type Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
@@ -277,8 +277,11 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
     throw new Error(outcome.why)
   }
 
-  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string): Promise<Spawned> => {
-    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route: null }))
+  const startingId = startingIn?.id ?? null
+  const readPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : picksOf(await client.call("tendies.picks", { kind: "start", parent: startingId, role, machine }))), [client, startingId])
+
+  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null): Promise<Spawned> => {
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route }))
     if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
     setStarting(null)
@@ -320,6 +323,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
         notice={setNotice}
         held={holds.get(tendy) ?? NOTHING_HELD}
         onHeld={holding(tendy)}
+        onSettings={(garden) => void onAct({ kind: "settings", garden })}
       />
     )
   }
@@ -334,7 +338,7 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
             onScreen={onScreen}
             onAct={onAct}
             surfaces={{ conversation }}
-            settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} />}
+            settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} />}
             archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
           />
         </CommentsContext.Provider>
@@ -355,7 +359,12 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
           roles={roles}
           machines={machineChoices(data, now)}
           machine={startingIn.machine}
-          onStart={(role, name, brief, machine) => start(startingIn, role, name, brief, machine)}
+          readPicks={readPicks}
+          onSettings={() => {
+            setStarting(null)
+            void onAct({ kind: "settings", garden: startingIn.id })
+          }}
+          onStart={(role, name, brief, machine, route) => start(startingIn, role, name, brief, machine, route)}
           onCancel={() => setStarting(null)}
         />
       )}

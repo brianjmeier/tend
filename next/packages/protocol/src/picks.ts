@@ -25,5 +25,8 @@ export const pickEntry = struct<PickEntry>({ name: ProgramName, kind: text, on: 
 export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[] }
 export const pickable = struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName) })
 
-export type PicksOf = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "start"; readonly parent: TendyId; readonly role: RoleId; readonly machine: string }
-export const picksOf = union<PicksOf>({ tendy: { tendy: TendyId }, start: { parent: TendyId, role: RoleId, machine: text } })
+export type PicksOf =
+  | { readonly kind: "tendy"; readonly tendy: TendyId }
+  | { readonly kind: "start"; readonly parent: TendyId; readonly role: RoleId; readonly machine: string }
+  | { readonly kind: "garden"; readonly garden: TendyId; readonly machine: string }
+export const picksOf = union<PicksOf>({ tendy: { tendy: TendyId }, start: { parent: TendyId, role: RoleId, machine: text }, garden: { garden: TendyId, machine: text } })
