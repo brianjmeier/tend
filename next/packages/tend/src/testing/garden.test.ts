@@ -421,6 +421,36 @@ describe("listeners, draws and the repository", () => {
     expect(await gone((g, _lead, tendy) => g.leave(tendy))).toEqual([])
   })
 
+  test("a restart forgets every listener's run in flight, as a daemon that stopped and started again does, and keeps what the stores hold", async () => {
+    const stuck = defineTool({
+      id: "stuck",
+      settings: [],
+      secrets: [],
+      actions: { kept: { says: "What the stuck listener kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("runs")) } },
+      listens: [
+        {
+          id: "hang",
+          every: 1_000,
+          when: async () => true,
+          then: async (tend) => {
+            await tend.store.update("runs", (runs) => (typeof runs === "number" ? runs + 1 : 1))
+            await new Promise(() => {})
+            return { kind: "settled" }
+          },
+        },
+      ],
+      publishes: {},
+      supervises: null,
+      ended: async () => {},
+    })
+    const g = garden({ tools: [stuck], roles: [role("waiter", ["stuck.kept"])] })
+    const waiter = g.wear("waiter")
+    expect((await g.advance(2_000)).map((look) => look.seen)).toEqual(["acting", "skipped"])
+    g.restart()
+    expect((await g.advance(1_000)).map((look) => look.seen)).toEqual(["acting"])
+    expect(await waiter.call("stuck.kept", {})).toEqual(done("kept", 2))
+  })
+
   test("draws, pages, pushes and squashes are kept with the hand that made them", async () => {
     const g = planted()
     const tend = g.wear("planner")

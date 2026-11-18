@@ -118,6 +118,7 @@ export type Garden = RoleBook & {
   choose(id: string, value: Json): void
   write(field: Setting, value: Json): void
   leave(tendy: TendyId): Promise<void>
+  restart(): void
   swap(declaration: { readonly kind: "tool"; readonly tool: Tool } | { readonly kind: "role"; readonly role: Role }): void
   record(): Recorded
 }
@@ -784,6 +785,9 @@ export const garden = (planted: Planted): Garden => {
       const caller = toolCaller(standsIn(left))
       const gone = [...helpers.map((helper) => helper.id), tendy]
       await Promise.all(gone.flatMap((id) => [...tools.values()].map((tool) => withTend(opening(caller, { kind: "caller" }, toolStore(tool.id), [], tool.id), (tend) => tool.ended(tend, id)))))
+    },
+    restart: () => {
+      running.clear()
     },
     swap: (declaration) => {
       if (declaration.kind === "tool") {
