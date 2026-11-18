@@ -144,16 +144,18 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(secret.answer, { kind: "done", done: { kept: "hours.token" } }))).toBe(true)
   })
 
-  test("a Tendy's hosting names the model and effort it runs on, each null when it never launched", () => {
+  test("a Tendy's hosting names the route it runs on, null when it never launched; a route's model is null when the program chooses its own", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false }
-    expect(decodes(decodeWith(hosting, { ...facts, model: "opus", effort: "high" }))).toBe(true)
-    expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, runsOn: { model: "opus", effort: "high" } }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, runsOn: { model: null, effort: null } }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, runsOn: null }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(false)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
   })
 
   test("nothing picks a supervisor: tendies.supervise is no procedure, and a Tendy's hosting carries no word of being supervised", () => {
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, model: null, effort: null }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null }
     expect(["tendies.supervise" in PROCEDURES, decodes(decodeWith(PROCEDURES["tendies.hosting"].answer, { ...facts, supervised: true }))]).toEqual([false, false])
   })
 
@@ -293,9 +295,9 @@ describe("what each procedure addresses", () => {
 
 describe("mail is a procedure of the table", () => {
   const deliver = PROCEDURES["mail.deliver"]
-  const letter = { to: "t-moss", body: "The shelf is ready.", key: "k-1" }
+  const letter = { to: "t-moss", from: "quiet fern", body: "The shelf is ready.", key: "k-1" }
 
-  test("a letter names its recipient by id, the body and the key its caller gave or none, and it addresses the recipient", () => {
+  test("a letter names its recipient by id, its sender's words, the body and the key its caller gave or none, and it addresses the recipient", () => {
     const read = [letter, { ...letter, key: null }].map((one) => decodeWith(deliver.input, one))
     expect(read).toEqual([{ kind: "decoded", value: letter as never }, { kind: "decoded", value: { ...letter, key: null } as never }])
     expect(read.map((one) => one.kind === "decoded" && addressOf("mail.deliver", one.value))).toEqual([tendy("t-moss"), tendy("t-moss")])

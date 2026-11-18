@@ -33,7 +33,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
   const held: string[] = []
   const world = fakeWorld(FAKE_START).world
   const roster = fakeRoster([entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME), ...more])
-  const opened = await openWriter(world, "/state", "the runtime test", [])
+  const opened = await openWriter(world, "/state", "the runtime test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const runner = runtime({
     world,

@@ -23,7 +23,7 @@ const key = (text: string): PartKey => parsePartKey(text) as PartKey
 const HOLDS = `
 import { openWriter } from ${JSON.stringify(join(import.meta.dir, "index.ts"))}
 import { realWorld } from ${JSON.stringify(join(import.meta.dir, "../../../../packages/world/src/real.ts"))}
-const answer = await openWriter(realWorld(), process.argv[1], "process " + process.pid, [])
+const answer = await openWriter(realWorld(), process.argv[1], "process " + process.pid)
 console.log(answer.kind === "opened" ? "opened" : answer.kind + " " + JSON.stringify(answer))
 if (answer.kind === "opened") setInterval(() => answer.writer.doc(), 60_000)
 `
@@ -50,7 +50,7 @@ describe("the state writer on real files", () => {
     const first = await holder(dir)
     expect(first.said).toBe("opened")
 
-    const refused = await openWriter(realWorld(), dir, "the test", [])
+    const refused = await openWriter(realWorld(), dir, "the test")
     expect(refused).toEqual({ kind: "held", holder: `process ${first.pid}` })
     const second = await holder(dir)
     expect(second.said).toBe(`held ${JSON.stringify({ kind: "held", holder: `process ${first.pid}` })}`)
@@ -58,7 +58,7 @@ describe("the state writer on real files", () => {
 
     first.child.kill("SIGKILL")
     await first.child.exited
-    const after = await openWriter(realWorld(), dir, "the test", [])
+    const after = await openWriter(realWorld(), dir, "the test")
     expect(after.kind).toBe("opened")
     if (after.kind === "opened") await after.writer.close()
   })
@@ -67,7 +67,7 @@ describe("the state writer on real files", () => {
     const dir = await temporary()
     const world = realWorld()
     await world.files.writePrivate(join(dir, "state.json"), new TextEncoder().encode("broken"))
-    const answer = await openWriter(world, dir, "the test", [])
+    const answer = await openWriter(world, dir, "the test")
     if (answer.kind !== "opened") throw new Error("the state folder did not open")
     for (const value of [1, 2, 3, 4, 5]) await answer.writer.commit(() => new Map([[key("notes/a"), value]]))
     await answer.writer.close()

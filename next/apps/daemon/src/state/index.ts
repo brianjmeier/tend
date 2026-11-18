@@ -36,11 +36,6 @@ export type Writer = {
   close(): Promise<void>
 }
 
-export type Rung = {
-  readonly from: number
-  migrate(parts: ReadonlyMap<PartKey, Json>): ReadonlyMap<PartKey, Json>
-}
-
 export type Opened =
   | { readonly kind: "opened"; readonly writer: Writer; readonly setAside: string | null }
   | { readonly kind: "held"; readonly holder: string }
@@ -58,19 +53,13 @@ type Place = Pick<World, "files" | "clock">
 
 type Held = {
   readonly doc: Doc
-  readonly version: number
   readonly values: ReadonlyMap<PartKey, Json>
   readonly hashes: ReadonlyMap<PartKey, string>
 }
 
 const UNNAMED = "a writer that has not named itself yet"
 
-const versionOf = (ladder: readonly Rung[]): number => {
-  ladder.forEach((rung, at) => {
-    if (rung.from !== at + 1) throw new Error(`rung ${at} of the state ladder starts at ${rung.from}, not ${at + 1}`)
-  })
-  return ladder.length + 1
-}
+const VERSION = 1
 
 const docOf = (revision: number, values: ReadonlyMap<PartKey, Json>): Doc => {
   const keys = [...values.keys()].sort()
@@ -85,18 +74,16 @@ const take = async (files: Files, dir: string, holder: string): Promise<{ readon
 
 const settled = (): void => undefined
 
-type Kept = { readonly writer: Writer; climb(values: ReadonlyMap<PartKey, Json>, version: number): Promise<Doc> }
-
-const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: Held): Kept => {
+const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: Held): Writer => {
   let held = first
   let tail: Promise<void> = Promise.resolve()
   let letGo = false
   const watchers = new Set<(doc: Doc) => void>()
 
-  const write = async (values: ReadonlyMap<PartKey, Json>, hashes: ReadonlyMap<PartKey, string>, fresh: ReadonlyMap<string, Uint8Array>, version: number): Promise<Doc> => {
+  const write = async (values: ReadonlyMap<PartKey, Json>, hashes: ReadonlyMap<PartKey, string>, fresh: ReadonlyMap<string, Uint8Array>): Promise<Doc> => {
     const revision = held.doc.revision + 1
-    await land(files, dir, slots, { version, revision, parts: hashes }, fresh)
-    held = { doc: docOf(revision, values), version, values, hashes }
+    await land(files, dir, slots, { version: VERSION, revision, parts: hashes }, fresh)
+    held = { doc: docOf(revision, values), values, hashes }
     for (const heard of [...watchers]) heard(held.doc)
     return held.doc
   }
@@ -120,7 +107,7 @@ const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: He
     }
     const same = hashes.size === held.hashes.size && [...hashes].every(([key, hash]) => held.hashes.get(key) === hash)
     if (same) return held.doc
-    return write(values, hashes, fresh, held.version)
+    return write(values, hashes, fresh)
   }
 
   const queued = <T>(work: () => Promise<T>): Promise<T> => {
@@ -129,7 +116,7 @@ const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: He
     return done
   }
 
-  const writer: Writer = {
+  return {
     doc: () => held.doc,
     commit: (change) => queued(() => apply(change)),
     watch: (heard, signal) => {
@@ -144,20 +131,6 @@ const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: He
       await lock.release()
     },
   }
-  return {
-    writer,
-    climb: (values, version) => {
-      const hashes = new Map<PartKey, string>()
-      const fresh = new Map<string, Uint8Array>()
-      for (const [key, value] of values) {
-        const bytes = encodeJson(value)
-        const hash = hashOf(bytes)
-        hashes.set(key, hash)
-        fresh.set(hash, bytes)
-      }
-      return queued(() => write(values, hashes, fresh, version))
-    },
-  }
 }
 
 type Booted = { readonly generation: number; readonly index: Index; readonly values: ReadonlyMap<PartKey, Json> }
@@ -166,7 +139,7 @@ type Found =
   | { readonly kind: "found"; readonly booted: Booted | null; readonly unreadable: readonly Unreadable[]; readonly slots: Slots }
   | { readonly kind: "newer"; readonly version: number }
 
-const find = async (files: Files, dir: string, ours: number): Promise<Found> => {
+const find = async (files: Files, dir: string): Promise<Found> => {
   const reads: Read[] = []
   for (let generation = 0; generation <= KEPT; generation += 1) reads.push(await readIndex(files, dir, generation))
   const unreadable: Unreadable[] = []
@@ -175,7 +148,7 @@ const find = async (files: Files, dir: string, ours: number): Promise<Found> => 
   for (const [generation, read] of reads.entries()) {
     if (read.kind === "broken") unreadable.push({ generation, bytes: read.bytes, index: null })
     if (read.kind === "index" && booted === null) {
-      if (read.index.version > ours) return { kind: "newer", version: read.index.version }
+      if (read.index.version > VERSION) return { kind: "newer", version: read.index.version }
       const values = await readParts(files, dir, read.index)
       if (values === null) {
         unreadable.push({ generation, bytes: read.bytes, index: read.index })
@@ -188,9 +161,8 @@ const find = async (files: Files, dir: string, ours: number): Promise<Found> => 
   return { kind: "found", booted, unreadable, slots }
 }
 
-const opening = async (world: Place, dir: string, lock: Lock, ladder: readonly Rung[]): Promise<Opened> => {
-  const ours = versionOf(ladder)
-  const found = await find(world.files, dir, ours)
+const opening = async (world: Place, dir: string, lock: Lock): Promise<Opened> => {
+  const found = await find(world.files, dir)
   if (found.kind === "newer") return found
   let aside: string | null = null
   if (found.unreadable.length > 0) {
@@ -200,25 +172,19 @@ const opening = async (world: Place, dir: string, lock: Lock, ladder: readonly R
   }
   const booted = found.booted
   const values = booted?.values ?? new Map<PartKey, Json>()
-  const version = booted?.index.version ?? ours
-  const kept = writerOn(world.files, dir, lock, found.slots, {
+  const writer = writerOn(world.files, dir, lock, found.slots, {
     doc: docOf(booted?.index.revision ?? 0, values),
-    version,
     values,
     hashes: booted?.index.parts ?? new Map(),
   })
-  if (version < ours) {
-    const climbed = ladder.slice(version - 1).reduce((parts, rung) => rung.migrate(parts), values)
-    await kept.climb(new Map(climbed), ours)
-  }
-  return { kind: "opened", writer: kept.writer, setAside: aside }
+  return { kind: "opened", writer, setAside: aside }
 }
 
-export const openWriter = async (world: Place, dir: string, holder: string, ladder: readonly Rung[]): Promise<Opened> => {
+export const openWriter = async (world: Place, dir: string, holder: string): Promise<Opened> => {
   const taken = await take(world.files, dir, holder)
   if (taken.kind === "held") return taken
   try {
-    const opened = await opening(world, dir, taken.lock, ladder)
+    const opened = await opening(world, dir, taken.lock)
     if (opened.kind !== "opened") await taken.lock.release()
     return opened
   } catch (error) {

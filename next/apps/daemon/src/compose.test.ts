@@ -685,13 +685,13 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     const home = await homeOf(daemon)
     const refused = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "", machine: "local" })).body
     const toHome = (await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello" })).body
-    const hosting = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy: home })).body as { readonly alive: boolean; readonly model: Json }
+    const hosting = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy: home })).body as { readonly alive: boolean; readonly runsOn: Json }
     const launchedBefore = daemon.program.launches().length
     await programmed(daemon)
     const tendy = await startBuilder(daemon)
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
-    expect([kindOfBody(refused), whyOfBody(refused), kindOfBody(toHome), whyOfBody(toHome), hosting.alive, hosting.model, launchedBefore]).toEqual(["refused invalid", NO_PROGRAM_CHOSEN, "refused unreachable", NO_PROGRAM_CHOSEN, false, null, 0])
+    expect([kindOfBody(refused), whyOfBody(refused), kindOfBody(toHome), whyOfBody(toHome), hosting.alive, hosting.runsOn, launchedBefore]).toEqual(["refused invalid", NO_PROGRAM_CHOSEN, "refused unreachable", NO_PROGRAM_CHOSEN, false, null, 0])
     expect([typeof tendy, routes]).toEqual(["string", [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }]])
   })
 
@@ -780,12 +780,12 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const home = await rpc(daemon, "tendies.hosting", daemon.app, { tendy: await homeOf(daemon) })
     const name = await nameOn(daemon, tendy)
     await daemon.stop()
-    expect(started.body).toMatchObject({ alive: true, pinned: null, model: null, effort: null })
+    expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null } })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: "agents", ladders: ["agents"], worktree: false, model: "opus-x", effort: "high" },
+      body: { displayName: name, alive: true, role: "builder", pinned: "agents", ladders: ["agents"], worktree: false, runsOn: { model: "opus-x", effort: "high" } },
     })
-    expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, model: null, effort: null })
+    expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, runsOn: null })
   })
 
   test("tendies.hosting of a Tendy that is not on the roster, or that has ended, is refused in an error frame", async () => {
@@ -992,7 +992,7 @@ describe("the composed daemon reads and serves settings", () => {
     await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "post.colour", path: [], value: "blue" })
     const ended = await rpc(daemon, "tendies.end", daemon.app, { tendy: garden, why: "done" })
     await daemon.stop()
-    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const parts = [opened.writer.doc().part(partKey(["settings", "gardens", garden])), opened.writer.doc().part(partKey(["settings", "home"]))]
     await opened.writer.close()
@@ -2863,7 +2863,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await until(() => linkKind(home), (kind) => kind === "connected")
     const hosted = await startBuilder(home)
     const up = far.upward()!
-    const letter = { to: hosted, body: "let me in", key: "k-1" }
+    const letter = { to: hosted, from: "Tend", body: "let me in", key: "k-1" }
     const asHosted = await up.request("r-7", { kind: "tendy", tendy: hosted }, "mail.deliver", letter, null)
     const inTends = await up.request("r-8", { kind: "tend" }, "mail.deliver", { ...letter, to: root }, null)
     const delivered = await until(async () => home.program.deliveries().length, (count) => count > 0)
@@ -4038,7 +4038,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     const open = await raiseAsk(first, token)
     const answered = await raiseAsk(first, token)
     await first.stop()
-    const writing = await openWriter(realWorld(), `${first.under}/state`, "the compose test", [])
+    const writing = await openWriter(realWorld(), `${first.under}/state`, "the compose test")
     if (writing.kind !== "opened") throw new Error(writing.kind)
     const key = partKey(["asks", answered.id])
     const part = writing.writer.doc().part(key) as { readonly [field: string]: Json }
@@ -4511,7 +4511,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy: builder })
     const unknown = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy: builder } })
     await daemon.stop()
-    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const part = opened.writer.doc().part(partKey(["boards", builder]))
     await opened.writer.close()
@@ -4795,7 +4795,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done again" })
     const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy })
     await daemon.stop()
-    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const part = opened.writer.doc().part(partKey(["draws", tendy]))
     await opened.writer.close()
@@ -6361,7 +6361,7 @@ export default defineTool({
     await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done again" })
     const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy })
     await daemon.stop()
-    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading", [])
+    const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test, reading")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const part = opened.writer.doc().part(partKey(["comments", tendy]))
     await opened.writer.close()
@@ -6405,7 +6405,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
   }
 
   const turnKept = async (state: string, tendy: TendyId): Promise<string> => {
-    const opened = await openWriter(realWorld(), state, "the compose test", [])
+    const opened = await openWriter(realWorld(), state, "the compose test")
     if (opened.kind !== "opened") return opened.kind
     const record = opened.writer.doc().part(partKey(["roster", "tendies", tendy])) as { readonly turn: { readonly kind: string } } | null
     await opened.writer.close()

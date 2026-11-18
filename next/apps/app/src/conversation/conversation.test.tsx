@@ -59,8 +59,7 @@ const HOSTING: TendyHosting = {
   pinned: null,
   ladders: ["us-only", "default"],
   worktree: false,
-  model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)",
-  effort: "high",
+  runsOn: { model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
 }
 
 const hostingScript = (hosting: TendyHosting): Script => ({ "tendies.hosting": () => answered(hosting) })
@@ -243,10 +242,16 @@ describe("the conversation region", () => {
     expect((await body().findByRole("button", { name: "Provider and model: Claude Opus 5" })).textContent).toBe("Claude Opus 5")
     expect(document.querySelector("[data-level-fact]")!.textContent).toBe("high")
     expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
-    hosted.current = { ...HOSTING, model: "moonshot/Kimi K3", effort: null }
+    hosted.current = { ...HOSTING, runsOn: { model: "moonshot/Kimi K3", effort: null } }
     show(fixture())
     expect((await body().findByRole("button", { name: "Provider and model: Kimi K3" })).textContent).toBe("Kimi K3")
     expect(document.querySelector("[data-level-fact]")).toBeNull()
+    hosted.current = { ...HOSTING, runsOn: { model: null, effort: null } }
+    show(fixture())
+    expect((await body().findByRole("button", { name: "Provider and model: the program's own choice" })).textContent).toBe("the program's own choice")
+    hosted.current = { ...HOSTING, runsOn: null }
+    show(fixture())
+    expect((await body().findByRole("button", { name: "Provider and model: choose model" })).textContent).toBe("Model")
   })
 
   test("a hosting that cannot be read leaves the controls drawn with nothing chosen and says nothing else", async () => {

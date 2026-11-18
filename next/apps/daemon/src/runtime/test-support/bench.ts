@@ -161,7 +161,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     if (what.startsWith("the listener ")) return
     throw new Error(`${what}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench", [])
+  const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const writer = opened.writer
   const scopes = createDaemonRuntime()

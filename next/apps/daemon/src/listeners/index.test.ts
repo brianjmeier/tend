@@ -144,7 +144,7 @@ const settle = async (): Promise<void> => {
 }
 
 const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, setup: Setup): Promise<Daemon> => {
-  const opened = await openWriter(fake.world, DIR, "the listeners bench", [])
+  const opened = await openWriter(fake.world, DIR, "the listeners bench")
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   let code = first
   const reports: string[] = []

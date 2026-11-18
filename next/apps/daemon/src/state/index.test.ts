@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test"
 import type { Json } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files } from "../../../../packages/world/src/index"
-import { generations, openWriter, parsePartKey, restore, type Change, type Doc, type PartKey, type Rung, type Writer } from "./index"
+import { generations, openWriter, parsePartKey, restore, type Change, type Doc, type PartKey, type Writer } from "./index"
+import { encodeIndex } from "./disk"
 
 const DIR = "/home/someone/tend/state"
 
@@ -54,14 +55,14 @@ const bench = (): Bench => {
   return { fake, recorder, place: { files: recorder.files, clock: fake.clock } }
 }
 
-const opened = async (place: Bench["place"], holder: string, ladder: readonly Rung[]): Promise<{ readonly writer: Writer; readonly setAside: string | null }> => {
-  const answer = await openWriter(place, DIR, holder, ladder)
+const opened = async (place: Bench["place"], holder: string): Promise<{ readonly writer: Writer; readonly setAside: string | null }> => {
+  const answer = await openWriter(place, DIR, holder)
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   return answer
 }
 
-const reopened = async (place: Bench["place"], ladder: readonly Rung[]): Promise<Doc> => {
-  const { writer } = await opened(place, "the reader", ladder)
+const reopened = async (place: Bench["place"]): Promise<Doc> => {
+  const { writer } = await opened(place, "the reader")
   const doc = writer.doc()
   await writer.close()
   return doc
@@ -89,11 +90,11 @@ describe("part keys", () => {
 describe("the state writer", () => {
   test("a committed change is read back by the next writer on the same folder, same parts and revision", async () => {
     const { place } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     const landed = await writer.commit(() => put([["gardens/home", { name: "Home" }], ["tendies/t-1", [1, "two", null, true]]]))
     await writer.close()
 
-    const read = await reopened(place, [])
+    const read = await reopened(place)
     expect(read.revision).toBe(landed.revision)
     expect(read.revision).toBe(1)
     expect(partsOf(read)).toEqual({ "gardens/home": { name: "Home" }, "tendies/t-1": [1, "two", null, true] })
@@ -101,7 +102,7 @@ describe("the state writer", () => {
 
   test("commits not awaited land in call order, each seeing the last, and watch hears each revision once", async () => {
     const { place } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     const heard: number[] = []
     const stopped: number[] = []
     const stop = new AbortController()
@@ -129,7 +130,7 @@ describe("the state writer", () => {
 
   test("a commit writes only the part it changed and the index, never the other 299", async () => {
     const { place, recorder } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put(Array.from({ length: 300 }, (_, at) => [`prs/pr-${at}`, { number: at, title: `pull request ${at}`, body: "x".repeat(200) }] as const)))
     recorder.handed.length = 0
 
@@ -143,7 +144,7 @@ describe("the state writer", () => {
 
   test("a part whose bytes a kept document already names is not written again", async () => {
     const { place, recorder } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", "before"]]))
     await writer.commit(() => put([["notes/a", "after"]]))
     recorder.handed.length = 0
@@ -156,7 +157,7 @@ describe("the state writer", () => {
 
   test("a change that is empty, or that sets what is there, writes nothing and keeps the revision", async () => {
     const { place, recorder } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1]]))
     recorder.handed.length = 0
 
@@ -168,17 +169,17 @@ describe("the state writer", () => {
 
   test("a removed part is gone from the next revision", async () => {
     const { place } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1], ["notes/b", 2]]))
     await writer.commit(() => put([["notes/a", null]]))
     await writer.close()
 
-    expect(partsOf(await reopened(place, []))).toEqual({ "notes/b": 2 })
+    expect(partsOf(await reopened(place))).toEqual({ "notes/b": 2 })
   })
 
   test("a write that fails on a part leaves the last complete revision readable", async () => {
     const { place, recorder } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1], ["notes/b", 1]]))
     recorder.failNext("writePrivate", ".json")
 
@@ -186,28 +187,28 @@ describe("the state writer", () => {
     expect(writer.doc().revision).toBe(1)
     await writer.close()
 
-    const read = await reopened(place, [])
+    const read = await reopened(place)
     expect(read.revision).toBe(1)
     expect(partsOf(read)).toEqual({ "notes/a": 1, "notes/b": 1 })
   })
 
   test("a write that fails on the index after the parts landed leaves the last complete revision readable", async () => {
     const { place, recorder } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1], ["notes/b", 1]]))
     recorder.failNext("writePrivate", "/state.json")
 
     await expect(writer.commit(() => put([["notes/a", 2], ["notes/b", 2]]))).rejects.toThrow("the disk refused")
     await writer.close()
 
-    const read = await reopened(place, [])
+    const read = await reopened(place)
     expect(read.revision).toBe(1)
     expect(partsOf(read)).toEqual({ "notes/a": 1, "notes/b": 1 })
   })
 
   test("a writer that let go refuses later commits", async () => {
     const { place } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.close()
     await expect(writer.commit(() => put([["notes/a", 1]]))).rejects.toThrow("let go")
   })
@@ -216,12 +217,12 @@ describe("the state writer", () => {
 describe("one writer per folder", () => {
   test("a second open while one writer holds the folder answers held, naming the holder; after close it opens", async () => {
     const { place } = bench()
-    const { writer } = await opened(place, "daemon 41 since 09:00", [])
+    const { writer } = await opened(place, "daemon 41 since 09:00")
 
-    expect(await openWriter(place, DIR, "daemon 42", [])).toEqual({ kind: "held", holder: "daemon 41 since 09:00" })
+    expect(await openWriter(place, DIR, "daemon 42")).toEqual({ kind: "held", holder: "daemon 41 since 09:00" })
     await writer.close()
 
-    const next = await openWriter(place, DIR, "daemon 42", [])
+    const next = await openWriter(place, DIR, "daemon 42")
     expect(next.kind).toBe("opened")
     if (next.kind === "opened") await next.writer.close()
   })
@@ -234,7 +235,7 @@ describe("a document the writer cannot read", () => {
     const { place, fake } = bench()
     await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("{ not json"))
 
-    const { writer, setAside } = await opened(place, "daemon 1", [])
+    const { writer, setAside } = await opened(place, "daemon 1")
 
     expect(setAside).toBe(`${DIR}/${stamp}`)
     expect(writer.doc().revision).toBe(0)
@@ -245,13 +246,13 @@ describe("a document the writer cannot read", () => {
 
   test("an index naming a part that is not there is set aside with the parts it still has", async () => {
     const { place, fake } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/kept", "here"], ["notes/lost", "gone"]]))
     await writer.close()
     const index = JSON.parse(new TextDecoder().decode(await fake.files.read(`${DIR}/state.json`))) as { parts: Record<string, string> }
     await fake.files.remove(`${DIR}/parts/${index.parts["notes/lost"]}.json`)
 
-    const again = await opened(place, "daemon 2", [])
+    const again = await opened(place, "daemon 2")
 
     expect(again.setAside).toBe(`${DIR}/${stamp}`)
     expect(again.writer.doc().keys()).toEqual([])
@@ -263,13 +264,13 @@ describe("a document the writer cannot read", () => {
 
   test("when the current document cannot be read the writer opens on the newest kept one that can", async () => {
     const { place, fake } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1]]))
     await writer.commit(() => put([["notes/a", 2]]))
     await writer.close()
     await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("[]"))
 
-    const again = await opened(place, "daemon 2", [])
+    const again = await opened(place, "daemon 2")
 
     expect(again.setAside).toBe(`${DIR}/${stamp}`)
     expect(again.writer.doc().revision).toBe(1)
@@ -280,10 +281,10 @@ describe("a document the writer cannot read", () => {
   test("a second document set aside in the same instant gets its own folder", async () => {
     const { place, fake } = bench()
     await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("first"))
-    await (await opened(place, "daemon 1", [])).writer.close()
+    await (await opened(place, "daemon 1")).writer.close()
     await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("second"))
 
-    const again = await opened(place, "daemon 2", [])
+    const again = await opened(place, "daemon 2")
 
     expect(again.setAside).toBe(`${DIR}/${stamp}-2`)
     expect(await tree(fake.files, `${DIR}/${stamp}`)).toEqual({ [`${DIR}/${stamp}/state.json`]: "first" })
@@ -293,7 +294,7 @@ describe("a document the writer cannot read", () => {
 
 describe("kept generations", () => {
   const committed = async (place: Bench["place"], values: readonly number[]): Promise<void> => {
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     for (const value of values) await writer.commit(() => put([["notes/a", value], [`notes/at-${value}`, value]]))
     await writer.close()
   }
@@ -320,7 +321,7 @@ describe("kept generations", () => {
 
     expect(await restore(place, DIR, "the helper", third)).toEqual({ kind: "restored" })
 
-    const read = await reopened(place, [])
+    const read = await reopened(place)
     expect(read.revision).toBe(5)
     expect(partsOf(read)).toEqual({ "notes/a": 2, "notes/at-1": 1, "notes/at-2": 2 })
     expect((await generations(place.files, DIR)).map((generation) => generation.revision)).toEqual([4, 3, 2])
@@ -332,7 +333,7 @@ describe("kept generations", () => {
     const before = await tree(fake.files, DIR)
     const [first] = await generations(place.files, DIR)
     if (first === undefined) throw new Error("nothing is kept")
-    const { writer } = await opened(place, "daemon 2", [])
+    const { writer } = await opened(place, "daemon 2")
 
     expect(await restore(place, DIR, "the helper", first)).toEqual({ kind: "held", holder: "daemon 2" })
     await writer.close()
@@ -348,49 +349,31 @@ describe("kept generations", () => {
 
     expect(await restore(place, DIR, "the helper", first)).toEqual({ kind: "missing" })
     expect(await restore(place, DIR, "the helper", { number: 3, revision: 1, version: 1 })).toEqual({ kind: "missing" })
-    expect((await reopened(place, [])).revision).toBe(3)
+    expect((await reopened(place)).revision).toBe(3)
   })
 })
 
 describe("the schema version", () => {
-  const titled: Rung = {
-    from: 1,
-    migrate: (parts) => new Map([...parts].map(([at, value]) => [at, { title: value }])),
-  }
-
-  test("a document newer than the ladder reaches answers newer and is left untouched", async () => {
+  test("a state file written by a newer build is refused with its version and left untouched", async () => {
     const { place, fake } = bench()
-    const { writer } = await opened(place, "daemon 1", [titled])
-    await writer.commit(() => put([["notes/a", 1]]))
-    await writer.close()
+    await fake.files.writePrivate(`${DIR}/state.json`, encodeIndex({ version: 2, revision: 1, parts: new Map() }))
     const before = await tree(fake.files, DIR)
 
-    expect(await openWriter(place, DIR, "an older daemon", [])).toEqual({ kind: "newer", version: 2 })
+    expect(await openWriter(place, DIR, "an older daemon")).toEqual({ kind: "newer", version: 2 })
     expect(await tree(fake.files, DIR)).toEqual({ ...before, [`${DIR}/writer.lock`]: "an older daemon" })
-    expect((await opened(place, "daemon 1", [titled])).setAside).toBeNull()
   })
 
-  test("an older document climbs the rungs, keeps the one before as a generation, and opens at the new version", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1", [])
+  test("a state file of this build's version opens as it was written, and every write keeps that version", async () => {
+    const { place, fake } = bench()
+    const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", "first"]]))
     await writer.close()
 
-    const climbed = await opened(place, "daemon 2", [titled])
-
-    expect(climbed.writer.doc().revision).toBe(2)
-    expect(partsOf(climbed.writer.doc())).toEqual({ "notes/a": { title: "first" } })
-    await climbed.writer.close()
-    expect(await generations(place.files, DIR)).toEqual([{ number: 1, revision: 1, version: 1 }])
-    const again = await reopened(place, [titled])
-    expect(again.revision).toBe(2)
-    expect(partsOf(again)).toEqual({ "notes/a": { title: "first" } })
-  })
-
-  test("a ladder whose rungs do not go 1, 2, 3 is refused", async () => {
-    const { place } = bench()
-    await expect(openWriter(place, DIR, "daemon 1", [{ ...titled, from: 2 }])).rejects.toThrow("starts at 2")
-    expect((await openWriter(place, DIR, "daemon 1", [])).kind).toBe("opened")
+    const again = await opened(place, "daemon 2")
+    expect(again.writer.doc().revision).toBe(1)
+    expect(partsOf(again.writer.doc())).toEqual({ "notes/a": "first" })
+    await again.writer.close()
+    expect(JSON.parse(new TextDecoder().decode(await fake.files.read(`${DIR}/state.json`))).version).toBe(1)
   })
 })
 
@@ -398,7 +381,7 @@ describe("privacy", () => {
   test("everything the writer writes goes through the private write", async () => {
     const { place, fake, recorder } = bench()
     await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode("broken"))
-    const { writer } = await opened(place, "daemon 1", [])
+    const { writer } = await opened(place, "daemon 1")
     for (const value of [1, 2, 3, 4, 5]) await writer.commit(() => put([["notes/a", value]]))
     await writer.close()
     const [first] = await generations(place.files, DIR)

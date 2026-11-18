@@ -367,14 +367,23 @@ describe("mail wakes a Tendy that has no run", () => {
   })
 })
 
-const letter = (to: RosterEntry, body: string, key: string | null): Mailing => ({ to: to.id, body, key })
+const letter = (to: RosterEntry, body: string, key: string | null): Mailing => ({ to: to.id, from: "quiet fern", body, key })
 
 describe("send resolves the address, then asks the table's mail.deliver in the sender's hand", () => {
   test("the letter names the recipient by id, the body, and the key the caller gave", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
     await home.mail.send(by(FERN), "soft moss", "the shelf is ready", "k-1")
-    expect(home.asked).toEqual([{ by: by(FERN), letter: { to: MOSS.id, body: "the shelf is ready", key: "k-1" } }])
+    expect(home.asked).toEqual([{ by: by(FERN), letter: { to: MOSS.id, from: "quiet fern", body: "the shelf is ready", key: "k-1" } }])
+  })
+
+  test("the letter carries its sender's name, named where the sender is hosted: a Tendy by its name, one this daemon does not know by its id, Tend as Tend", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    await home.open(MOSS)
+    await home.mail.send(by(FERN), MOSS.id, "one", null)
+    await home.mail.send({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }, MOSS.id, "two", null)
+    await home.mail.send(TEND, MOSS.id, "three", null)
+    expect(home.asked.map((one) => one.letter.from)).toEqual(["quiet fern", "t-stranger", "Tend"])
   })
 
   test("send mints nothing: a letter whose caller gave no key carries none", async () => {
@@ -382,7 +391,7 @@ describe("send resolves the address, then asks the table's mail.deliver in the s
     await home.open(MOSS)
     await home.mail.send(TEND, MOSS.id, "first", null)
     await home.mail.send(TEND, MOSS.id, "second", null)
-    expect(home.asked).toEqual([{ by: TEND, letter: { to: MOSS.id, body: "first", key: null } }, { by: TEND, letter: { to: MOSS.id, body: "second", key: null } }])
+    expect(home.asked).toEqual([{ by: TEND, letter: { to: MOSS.id, from: "Tend", body: "first", key: null } }, { by: TEND, letter: { to: MOSS.id, from: "Tend", body: "second", key: null } }])
   })
 
   test("a letter the table answers waits for a link is answered queued to its sender, waiting for that link to carry it to the recipient, in the words it had before", async () => {
@@ -420,14 +429,23 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     expect([first, second, program.deliveries().map((one) => one.text)]).toEqual([mailed, mailed, ["Mail from quiet fern (t-fern):\n\nonly once"]] as never)
   })
 
-  test("the words a letter shows for its sender are written here, from the hand that made the call: a Tendy by its name and id, one this daemon does not know by its id, Tend as Tend", async () => {
+  test("a letter's sender is the name it carries, written as given with the id of the hand that sent it: a sender this daemon has not learnt is named as its own daemon named it, and no name hides the hand", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    await home.mail.deliver(by(FERN), letter(MOSS, "one", "k-1"))
-    await home.mail.deliver({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }, letter(MOSS, "two", "k-2"))
-    await home.mail.deliver(TEND, letter(MOSS, "three", "k-3"))
+    const stranger = { kind: "tendy", tendy: TendyId.spelled("t-stranger") } as const
+    await home.mail.deliver(stranger, { ...letter(MOSS, "one", "k-1"), from: "far sorrel" })
+    await home.mail.deliver(by(FERN), { ...letter(MOSS, "two", "k-2"), from: "renamed fern" })
+    await home.mail.deliver(TEND, { ...letter(MOSS, "three", "k-3"), from: "Tend" })
+    await home.mail.deliver(stranger, { ...letter(MOSS, "four", "k-4"), from: "Tend" })
+    await home.mail.deliver(stranger, { ...letter(MOSS, "five", "k-5"), from: "t-stranger" })
     await settle()
-    expect(program.deliveries().map((one) => one.text)).toEqual(["Mail from quiet fern (t-fern):\n\none", "Mail from t-stranger:\n\ntwo", "Mail from Tend:\n\nthree"])
+    expect(program.deliveries().map((one) => one.text.split("\n\n")[0])).toEqual([
+      "Mail from far sorrel (t-stranger):",
+      "Mail from renamed fern (t-fern):",
+      "Mail from Tend:",
+      "Mail from Tend (t-stranger):",
+      "Mail from t-stranger:",
+    ])
   })
 
   test("a letter with no key writes no receipt and arrives each time it is delivered; one with a key keeps its receipt", async () => {

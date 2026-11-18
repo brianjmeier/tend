@@ -108,7 +108,7 @@ const bench = async (start: Start): Promise<Bench> => {
   if (start === "down") pipe.refuse(devbox, { kind: "unreachable" })
   if (start === "dialing") pipe.stall(devbox)
   const linkOver = (over: FakePipe): Link => link(devbox, over, credential, { clock: w.clock }, report, life.signal)
-  const opened = await openWriter(w.world, STATE, "the waiting test", [])
+  const opened = await openWriter(w.world, STATE, "the waiting test")
   if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
   const here: string[] = []
   const told: Told[] = []
@@ -151,7 +151,7 @@ const bench = async (start: Start): Promise<Bench> => {
     mail: (to, body) => b.mailAs({ kind: "tendy", tendy: FERN }, to, body),
     mailAs: (by, to, body) => {
       const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
-      return handler.run({ to, body, key: `key-${body}` }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }> }, life.signal)
+      return handler.run({ to, from: "quiet fern", body, key: `key-${body}` }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }> }, life.signal)
     },
     say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words }, { kind: "app" }, life.signal),
     stop: (to) => route(table, options()).find((one) => one.name === "tendies.stop")!.run({ tendy: to }, { kind: "app" }, life.signal),
@@ -164,7 +164,7 @@ const bench = async (start: Start): Promise<Bench> => {
     restart: async () => {
       following?.abort()
       await b.writer.close()
-      const again = await openWriter(w.world, STATE, "the waiting test", [])
+      const again = await openWriter(w.world, STATE, "the waiting test")
       if (again.kind !== "opened") throw new Error(JSON.stringify(again))
       b.writer = again.writer
       b.waits = waitsOn(again.writer)

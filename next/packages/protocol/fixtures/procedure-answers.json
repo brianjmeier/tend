@@ -383,8 +383,10 @@
       "second"
     ],
     "worktree": true,
-    "model": "opus",
-    "effort": "high"
+    "runsOn": {
+      "model": "opus",
+      "effort": "high"
+    }
   },
   "tendies.revealed": null,
   "tendies.holdings": {

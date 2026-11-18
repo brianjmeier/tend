@@ -32,9 +32,7 @@ const UNBUILT: Readonly<Record<Unbuilt, string>> = {
   model: "Choosing a model",
 }
 
-const NO_ROUTE: Route = { model: null, effort: null }
-
-const routeOf = (hosting: Hosting): Route => (hosting.kind === "read" ? { model: hosting.hosting.model, effort: hosting.hosting.effort } : NO_ROUTE)
+const routeOf = (hosting: Hosting): Route | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
 
 const laddersOf = (hosting: Hosting): Ladders => {
   if (hosting.kind === "reading") return { kind: "reading" }

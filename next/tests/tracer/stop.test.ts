@@ -105,9 +105,9 @@ describe("the tracer: the person stops a Builder's turn on a real daemon and let
     await rm(root, { recursive: true, force: true })
   })
 
-  test("tendies.hosting names the Builder's role, that it is alive, and the model of its route: none, on the program's own sign-in", () => {
+  test("tendies.hosting names the Builder's role, that it is alive, and the route it is on: no model, the program's own choice", () => {
     const name = isRefused(seen.hosting) ? "" : seen.hosting.displayName
-    expect(seen.hosting).toMatchObject({ role: "builder", alive: true, model: null, effort: null })
+    expect(seen.hosting).toMatchObject({ role: "builder", alive: true, runsOn: { model: null, effort: null } })
     expect(PLANT_WORDS.map((word) => `${word[0]!.toUpperCase()}${word.slice(1)}`)).toContain(name)
   })
 

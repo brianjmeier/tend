@@ -8,11 +8,11 @@ import { Composer, type Route, type Stop, type Unbuilt } from "./composer"
 
 afterEach(cleanup)
 
-const NO_ROUTE: Route = { model: null, effort: null }
+const NO_ROUTE: Route | null = null
 
 const NOT_STOPPING: Stop = { kind: "none" }
 
-const composing = (working: boolean, refusal: string | null, route: Route = NO_ROUTE, stop: Stop = NOT_STOPPING) => {
+const composing = (working: boolean, refusal: string | null, route: Route | null = NO_ROUTE, stop: Stop = NOT_STOPPING) => {
   const sent: string[] = []
   const unbuilt: Unbuilt[] = []
   const stops: string[] = []
@@ -74,7 +74,7 @@ describe("the composer box", () => {
     expect(unbuilt).toEqual(["attach", "model"])
   })
 
-  test("the model press names the short model and the effort beside it; with no model it reads Model", () => {
+  test("the model press names the short model and the effort beside it; with no route it reads Model, and a route with no model reads the program's own choice", () => {
     const { view } = composing(false, null, { model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" })
     const press = view.getByRole("button", { name: "Provider and model: Claude Opus 5" })
     expect(press.textContent).toBe("Claude Opus 5")
@@ -87,6 +87,10 @@ describe("the composer box", () => {
     const bare = composing(false, null)
     expect(bare.view.getByRole("button", { name: "Provider and model: choose model" }).textContent).toBe("Model")
     expect(bare.view.container.querySelector("[data-level-fact]")).toBeNull()
+    cleanup()
+    const own = composing(false, null, { model: null, effort: null })
+    const ownPress = own.view.getByRole("button", { name: "Provider and model: the program's own choice" })
+    expect([ownPress.textContent, ownPress.getAttribute("title"), own.view.container.querySelector("[data-level-fact]")]).toEqual(["the program's own choice", "the program's own choice", null])
   })
 
   test("while the Tendy works and the box is empty, the send press is a red Stop; words make it Send again", () => {

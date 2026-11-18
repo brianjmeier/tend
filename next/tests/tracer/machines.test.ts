@@ -178,9 +178,6 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const near = await builderOn("local")
     const nearToken = await tokenOf(homeUnder(), near)
     const nearName = (await listed()).find((one) => one.id === near)!.name
-    const farApp = await readFile(`${farUnder()}/credentials/app`, "utf8")
-    const farListed = async (): Promise<readonly TendyLine[]> => (await sender(installUnder(farUnder()).socket)("POST", "/v1/rpc/tendies.list", farApp, {})).body as readonly TendyLine[]
-    await until(farListed, (seen) => seen.some((one) => one.id === near), START_WAIT_MS)
     const mailed = (await sender(installUnder(homeUnder()).socket)("POST", "/v1/rpc/tools.call", nearToken, { call: "crew.mail", input: { to: farTendy, body: "the shelf is ready" } })).body
     const there = await answeredBy(farTendy, (seen) => seen.filter((row) => row.kind === "agent").length >= 2)
     const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer

@@ -33,7 +33,7 @@ const DIR = "/state"
 const bench = async (setup: Setup) => {
   const fake = fakeWorld(FAKE_START)
   const open = async (): Promise<Writer> => {
-    const opened = await openWriter(fake.world, DIR, "the models test", [])
+    const opened = await openWriter(fake.world, DIR, "the models test")
     if (opened.kind !== "opened") throw new Error(`the state document did not open: ${opened.kind}`)
     return opened.writer
   }
@@ -99,7 +99,7 @@ describe("spawn resolution", () => {
   test("a start's route is the first rung of the ladder that serves the role in the garden it stands in, read for that garden", async () => {
     const asked: TendyId[] = []
     const fake = fakeWorld(FAKE_START)
-    const opened = await openWriter(fake.world, DIR, "the models test", [])
+    const opened = await openWriter(fake.world, DIR, "the models test")
     if (opened.kind !== "opened") throw new Error(opened.kind)
     const other = TendyId.spelled("t-garden")
     const choices = models({
@@ -294,6 +294,17 @@ describe("the landing record", () => {
     expect(models().land(builder, third).requested).toEqual({ program: CLAUDE, model: ModelId.spelled("big") })
     await models().moved(builder, third, first, { kind: "freed" })
     expect(models().land(builder, first).reason).toBe("asAsked")
+  })
+
+  test("a route that names no model lands as the program's own choice, kept as null on disk and read back after a restart", async () => {
+    const { models, restart } = await bench(standard())
+    const builder = tendy("builder-1")
+    const own = { ...first, model: null }
+    const elsewhere = { ...second, model: null }
+    expect(models().land(builder, own)).toEqual({ requested: { program: CLAUDE, model: null }, landed: { program: CLAUDE, model: null }, reason: "asAsked", until: { kind: "checking" } })
+    await models().moved(builder, own, elsewhere, { kind: "left", refusal: { kind: "rate-limited", resets: null } })
+    await restart()
+    expect([models().land(builder, elsewhere).requested, models().land(builder, elsewhere).landed]).toEqual([{ program: CLAUDE, model: null }, { program: PI, model: null }])
   })
 
   test("a signed-out move waits on a sign-in", async () => {

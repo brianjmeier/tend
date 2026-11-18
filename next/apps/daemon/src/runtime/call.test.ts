@@ -254,7 +254,7 @@ type Bench = Shared & {
 
 const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readonly Tool[], wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
   const { c, fake, roster, acted, starts, ends, mailed, asked } = shared
-  const opened = await openWriter(fake.world, DIR, "the bench", [])
+  const opened = await openWriter(fake.world, DIR, "the bench")
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const fixture = planted(c)
   const watched = registryOf(order(fixture.tools), fixture.roles)

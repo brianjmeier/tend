@@ -56,7 +56,7 @@ const helpingWith = (registry: Registry, helpers: readonly RoleId[]): Registry =
 }
 
 const stateWriter = async (world: World): Promise<Writer> => {
-  const opened = await openWriter(world, "/under/state", "the tendies test", [])
+  const opened = await openWriter(world, "/under/state", "the tendies test")
   if (opened.kind !== "opened") throw new Error(`the state document did not open: ${opened.kind}`)
   return opened.writer
 }
@@ -521,13 +521,13 @@ describe("the roster is kept on the state document", () => {
     await b.stop()
   })
 
-  test("a Tendy kept with a role-and-number name, beside an index that counts names, keeps that name after a restart, and the next is named by a plant word", async () => {
+  test("a Tendy kept with a role-and-number name keeps that name after a restart, and the next is named by a plant word", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
     const old = await builderUnder(first, first.roster.root()!)
     await named(first, old)
     await first.writer.commit(() => new Map<never, Json>([
-      [partKey(["roster", "index"]) as never, { named: 3, ids: [first.roster.root()!, old] }],
+      [partKey(["roster", "index"]) as never, { ids: [first.roster.root()!, old] }],
       [partKey(["roster", "tendies", old]) as never, { ...recordOf(first, old), name: "builder 3" }],
     ]))
     await first.stop()
@@ -540,7 +540,7 @@ describe("the roster is kept on the state document", () => {
   test("a document whose index names a Tendy with no record, or holds a record the index does not name, is refused naming the id", async () => {
     const missing = fakeWorld(FAKE_START)
     const writer = await stateWriter(missing.world)
-    await writer.commit(() => new Map<never, Json>([[partKey(["roster", "index"]) as never, { named: 0, ids: ["t-lost"] }]]))
+    await writer.commit(() => new Map<never, Json>([[partKey(["roster", "index"]) as never, { ids: ["t-lost"] }]]))
     await writer.close()
     const lost = await opening(missing, OPEN)
     await lost.bench.stop()
@@ -548,7 +548,7 @@ describe("the roster is kept on the state document", () => {
     const stray = fakeWorld(FAKE_START)
     const first = await bench(stray)
     const home = first.roster.root()!
-    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", "t-stray"]) as never, { kind: "ended", id: "t-stray", name: "builder 9", role: "builder", parent: home, startedAt: "2026-11-14T09:00:00.000Z", endedAt: "2026-11-14T09:00:00.000Z", endedBy: { kind: "person" } }]]))
+    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", "t-stray"]) as never, { kind: "ended", id: "t-stray", name: "builder 9", role: "builder", parent: home, startedAt: "2026-11-14T09:00:00.000Z", endedAt: "2026-11-14T09:00:00.000Z", endedBy: { kind: "person" }, worktree: null, life: { kind: "lost" }, result: null, proposedName: null }]]))
     await first.stop()
     const strayed = await opening(stray, OPEN)
     await strayed.bench.stop()
@@ -556,6 +556,30 @@ describe("the roster is kept on the state document", () => {
     expect([lost.opened.kind, strayed.opened.kind]).toEqual(["refused", "refused"])
     expect(lost.opened.kind === "refused" && lost.opened.why).toContain("t-lost")
     expect(strayed.opened.kind === "refused" && strayed.opened.why).toContain("t-stray")
+  })
+
+  test("a record in a shape Tend no longer writes is refused naming the Tendy and the field, never converted", async () => {
+    const shapes = [
+      (record: { readonly [field: string]: Json }): Json => ({ ...record, conversation: "tok-1" }),
+      (record: { readonly [field: string]: Json }): Json => Object.fromEntries(Object.entries(record).filter(([field]) => field !== "helping")),
+      (record: { readonly [field: string]: Json }): Json => ({ ...record, supervisors: ["fixer"] }),
+    ]
+    const whys: string[] = []
+    for (const shape of shapes) {
+      const fake = fakeWorld(FAKE_START)
+      const first = await bench(fake)
+      const tendy = await builderUnder(first, first.roster.root()!)
+      const old = shape(recordOf(first, tendy))
+      await first.stop()
+      const writer = await stateWriter(fake.world)
+      await writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, old]]))
+      await writer.close()
+      const again = await opening(fake, OPEN)
+      await again.bench.stop()
+      whys.push(again.opened.kind === "refused" ? again.opened.why : "opened")
+      expect(again.opened.kind === "refused" && again.opened.why).toContain(`the record of the Tendy ${tendy}`)
+    }
+    expect(whys.map((why) => ["conversation", "helping", "supervisors"].filter((field) => why.includes(field)))).toEqual([["conversation"], ["helping"], ["supervisors"]])
   })
 })
 
@@ -795,10 +819,10 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: ["solo"], worktree: false, model: null, effort: null },
+      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: ["solo"], worktree: false, runsOn: { model: null, effort: null } },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual("solo")
-    expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.model]).toEqual(["home", GARDENER, false, null])
+    expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual(["home", GARDENER, false, null])
   })
 
   test("an unknown Tendy is refused naming the closest, and an ended one is gone", async () => {
@@ -1107,21 +1131,6 @@ describe("a role whose Tendies work in a worktree", () => {
     expect([kindOf(await b.roster.end(tendy, PERSON, "done with it")), recordOf(b, tendy).worktree, await heldOwners(b), b.roster.lines().length]).toEqual(["done", { kind: "kept", at, why: `${at} has changes that are not committed` }, [tendy], 1])
     await b.stop()
   })
-
-  test("a record kept before Tendies held worktrees reads as holding none", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const tendy = await builderUnder(first, first.roster.root()!)
-    const gone = await builderUnder(first, first.roster.root()!)
-    await first.roster.end(gone, PERSON, "done with it")
-    const { worktree: _live, ...oldLive } = recordOf(first, tendy)
-    const { worktree: _ended, ...oldEnded } = recordOf(first, gone)
-    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, oldLive], [partKey(["roster", "tendies", gone]) as never, oldEnded]]))
-    await first.stop()
-    const again = await bench(fake)
-    expect([again.roster.roster().entries.find((one) => one.id === tendy)?.worktree, again.roster.ended(gone)]).toEqual([null, true])
-    await again.stop()
-  })
 })
 
 describe("a supervisor's helpers", () => {
@@ -1201,50 +1210,6 @@ describe("a supervisor's helpers", () => {
     const again = kindOf(await b.roster.end(helper, TEND, "done with it"))
     expect([moved.kind, placed, recordOf(b, helper).endedBy, again]).toEqual(["done", [other, lead], { kind: "tend" }, "gone"])
     await b.stop()
-  })
-
-  test("a record kept before Tendies helped anyone reads as helping nobody", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const tendy = await builderUnder(first, first.roster.root()!)
-    const { helping: _helping, ...old } = recordOf(first, tendy)
-    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, old]]))
-    await first.stop()
-    const again = await bench(fake)
-    expect(again.roster.roster().entries.find((one) => one.id === tendy)?.helping).toBeNull()
-    await again.stop()
-  })
-
-  test("a record kept before a conversation named its program holds the program of the route it is on", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const tendy = await builderUnder(first, first.roster.root()!)
-    const token = await conversed(first, tendy)
-    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, { ...recordOf(first, tendy), conversation: token }]]))
-    await first.stop()
-    const again = await bench(fake)
-    expect(recordOf(again, tendy).conversation).toEqual(token)
-    await again.roster.say({ tendy, words: "still there?" })
-    expect([again.program.launches().at(-1)!.resume, recordOf(again, tendy).conversation]).toEqual([{ kind: "continue", token }, { token, program: STAND_IN }])
-    await again.stop()
-  })
-
-  test("a record kept while gardens picked supervisors opens, live or ended, and the picks are dropped: they are not read, served or written back", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const live = await builderUnder(first, first.roster.root()!)
-    const gone = await builderUnder(first, first.roster.root()!)
-    await first.roster.end(gone, PERSON, "done with it")
-    const ended = recordOf(first, gone)
-    const picked = [[live, { ...recordOf(first, live), supervisors: ["fixer"] }], [gone, { ...ended, life: { ...(ended.life as { readonly [field: string]: Json }), supervisors: ["fixer"] } }]] as const
-    await first.writer.commit(() => new Map<never, Json>(picked.map(([tendy, record]) => [partKey(["roster", "tendies", tendy]) as never, record])))
-    await first.stop()
-    const again = await bench(fake)
-    await again.roster.rename({ tendy: live, name: "sorrel" }, PERSON)
-    expect(["supervisors" in recordOf(again, live), "supervisors" in (recordOf(again, gone).life as object), "supervisors" in again.roster.lines().find((one) => one.id === live)!]).toEqual([false, true, false])
-    expect(kindOf(await again.roster.restore(gone, PERSON))).toBe("done")
-    expect([again.roster.lines().map((one) => one.id), "supervisors" in recordOf(again, gone)]).toEqual([[again.roster.root()!, live, gone], false])
-    await again.stop()
   })
 })
 
@@ -2042,12 +2007,12 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await again.stop()
   })
 
-  test("a record ended before whys were kept reads: it is listed with no why and its earlier life not kept, its name is still taken and it is gone to every verb", async () => {
+  test("a record ended with its life not kept reads: it is listed with no why, its name is still taken and it is gone to every verb", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
     const live = await builderUnder(first, first.roster.root()!)
     const old = TendyId.spelled("t-old")
-    const slim = { kind: "ended", id: old, name: "sorrel", role: BUILDER, parent: first.roster.root()!, startedAt: "2026-11-14T09:00:00.000Z", endedAt: "2026-11-14T10:00:00.000Z", endedBy: PERSON, worktree: null }
+    const slim = { kind: "ended", id: old, name: "sorrel", role: BUILDER, parent: first.roster.root()!, startedAt: "2026-11-14T09:00:00.000Z", endedAt: "2026-11-14T10:00:00.000Z", endedBy: PERSON, worktree: null, life: { kind: "lost" }, result: null, proposedName: null }
     await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "index"]) as never, { ids: [first.roster.root()!, live, old] }], [partKey(["roster", "tendies", old]) as never, slim]]))
     await first.stop()
     const again = await bench(fake)
@@ -2165,7 +2130,7 @@ describe("the person restores an ended Tendy", () => {
     const live = await builderUnder(first, first.roster.root()!)
     await endedNow(first, lead)
     const old = TendyId.spelled("t-old")
-    const slim = { kind: "ended", id: old, name: "sorrel", role: BUILDER, parent: first.roster.root()!, startedAt: "2026-11-14T09:00:00.000Z", endedAt: "2026-11-14T10:00:00.000Z", endedBy: PERSON, worktree: null }
+    const slim = { kind: "ended", id: old, name: "sorrel", role: BUILDER, parent: first.roster.root()!, startedAt: "2026-11-14T09:00:00.000Z", endedAt: "2026-11-14T10:00:00.000Z", endedBy: PERSON, worktree: null, life: { kind: "lost" }, result: null, proposedName: null }
     const ids = (first.writer.doc().part(partKey(["roster", "index"])) as { readonly ids: readonly string[] }).ids
     await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "index"]) as never, { ids: [...ids, old] }], [partKey(["roster", "tendies", old]) as never, slim]]))
     await first.stop()
@@ -3046,18 +3011,6 @@ describe("a result a Tendy leaves is kept with it", () => {
     expect([kindOf(b.roster.resultOf(tendy)), b.writer.doc().part(partKey(["roster", "tendies", tendy]))]).toEqual(["unknown", null])
     await b.stop()
   })
-
-  test("a record kept before results were kept reads as one that left none", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const tendy = await builderUnder(first, first.roster.root()!)
-    const { result: _result, ...old } = recordOf(first, tendy)
-    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, old]]))
-    await first.stop()
-    const again = await bench(fake)
-    expect([kindOf(again.roster.resultOf(tendy)), markOf(again, tendy)]).toEqual(["done", [null, null]])
-    await again.stop()
-  })
 })
 
 describe("the person names a Tendy at its start", () => {
@@ -3213,18 +3166,6 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
     expect(kindOf(await third.roster.restore(tendy, PERSON))).toBe("done")
     expect(proposalOf(third, tendy)).toBe("shelf keeper")
     await third.stop()
-  })
-
-  test("a record kept before proposals were kept reads as one with none", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const tendy = await builderUnder(first, first.roster.root()!)
-    const { proposedName: _proposed, ...old } = recordOf(first, tendy)
-    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", tendy]) as never, old]]))
-    await first.stop()
-    const again = await bench(fake)
-    expect(proposalOf(again, tendy)).toBe(null)
-    await again.stop()
   })
 })
 

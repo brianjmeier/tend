@@ -16,7 +16,7 @@ const asMira: Hand = { kind: "tendy", tendy: mira }
 type Bench = { readonly fake: FakeWorld; readonly writer: Writer; readonly templates: Templates }
 
 const opened = async (fake: FakeWorld): Promise<Bench> => {
-  const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "templates test", [])
+  const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "templates test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   return { fake, writer: answer.writer, templates: templates({ writer: answer.writer, catalogue: CORE_SOURCES }) }
 }

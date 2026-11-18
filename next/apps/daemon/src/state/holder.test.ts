@@ -7,9 +7,9 @@ import { openWriter } from "./index"
 describe("the state's holder, as the lock records it", () => {
   test("a second open reads the holder's process and words back from the lock, as the first recorded them", async () => {
     const { world } = fakeWorld(FAKE_START)
-    const first = await openWriter(world, "/under/state", holderLine({ pid: 4242, words: "the tend daemon with pid 4242" }), [])
+    const first = await openWriter(world, "/under/state", holderLine({ pid: 4242, words: "the tend daemon with pid 4242" }))
     expect(first.kind).toBe("opened")
-    const second = await openWriter(world, "/under/state", holderLine({ pid: 4343, words: "the tend daemon with pid 4343" }), [])
+    const second = await openWriter(world, "/under/state", holderLine({ pid: 4343, words: "the tend daemon with pid 4343" }))
     if (second.kind !== "held") throw new Error(second.kind)
     expect([holderOf(second.holder), holderWords(second.holder)]).toEqual([{ pid: 4242, words: "the tend daemon with pid 4242" }, "the tend daemon with pid 4242"])
   })

@@ -5,7 +5,6 @@ import {
   hand,
   landing as landingCodec,
   list,
-  ModelId,
   nullable,
   ProgramName,
   struct,
@@ -127,9 +126,7 @@ const read = <T>(doc: Doc, key: PartKey, decoder: Decoder<T>, otherwise: T): T =
   return decoded.value
 }
 
-const DEFAULT_MODEL = ModelId.spelled("default")
-
-const choiceOf = (route: Route): ModelChoice => ({ program: route.program, model: route.model ?? DEFAULT_MODEL })
+const choiceOf = (route: Route): ModelChoice => ({ program: route.program, model: route.model })
 
 const sameChoice = (a: ModelChoice, b: ModelChoice): boolean => a.program === b.program && a.model === b.model
 

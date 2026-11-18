@@ -49,7 +49,7 @@ const bench = async (ladders: readonly Ladder[], credentials: readonly Credentia
   const runtime = createDaemonRuntime()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const opened = await openWriter(fake.world, "/under/state", "the routing test", [])
+  const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => credentials })
   const talks = conversations(fake.world, "/under/conversations", (tool) => tool, life.signal, () => {}, async (tendy, to) => {

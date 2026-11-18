@@ -53,7 +53,7 @@ type Bench = {
 const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"]): Promise<Bench> => {
   const life = new AbortController()
   lives.push(life)
-  const writing = await openWriter(fake.world, STATE, "the asks test", [])
+  const writing = await openWriter(fake.world, STATE, "the asks test")
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   let touched = 0
   const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, touched: () => { touched += 1 }, report: (what) => { reported.push(what) }, life: life.signal })

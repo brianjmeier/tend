@@ -240,7 +240,7 @@ describe("a daemon still starting", () => {
 describe("a call whose entry says kept is applied once per id from each sending machine", () => {
   const vm = "vm" as MachineId
   const TEND: Hand = { kind: "tend" }
-  const letter = (body: string): Json => ({ to: ASH, body, key: null })
+  const letter = (body: string): Json => ({ to: ASH, from: "Tend", body, key: null })
   const GONE = refused("gone", "t-ash has ended")
 
   type Kept = { readonly files: MemFiles; readonly delivered: string[]; readonly held: (() => void)[]; holding: boolean; served(): ReturnType<typeof farServed>; restart(): void }

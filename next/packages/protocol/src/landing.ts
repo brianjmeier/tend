@@ -1,11 +1,13 @@
 import { at, nullable, struct, text, union, words, type At } from "./decode"
 import { ModelId, ProgramName } from "./ids"
 
-export type ModelChoice = { readonly program: ProgramName; readonly model: ModelId }
+export type ModelChoice = { readonly program: ProgramName; readonly model: ModelId | null }
 
-export const modelChoice = struct<ModelChoice>({ program: ProgramName, model: ModelId })
+export const modelChoice = struct<ModelChoice>({ program: ProgramName, model: nullable(ModelId) })
 
-export const modelChoiceWords = (choice: ModelChoice): string => `${choice.program} ${choice.model}`
+export const PROGRAMS_OWN_CHOICE = "the program's own choice"
+
+export const modelChoiceWords = (choice: ModelChoice): string => (choice.model === null ? `${choice.program} (${PROGRAMS_OWN_CHOICE})` : `${choice.program} ${choice.model}`)
 
 export type LandingReason = "asAsked" | "budgetSpent" | "rateLimited" | "signedOut" | "contentRefused" | "unavailable"
 

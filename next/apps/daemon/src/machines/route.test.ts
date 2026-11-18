@@ -615,7 +615,7 @@ describe("with the link down, what each entry of the table says", () => {
   test("every entry that says kept, about a Tendy on a machine whose link is down, answers that it waits and is on the list; every entry that says refused is refused in the machine's words and is not", async () => {
     const fixtures = JSON.parse(await Bun.file(new URL("../../../../packages/protocol/fixtures/procedure-inputs.json", import.meta.url)).text()) as Record<string, Record<string, unknown>>
     const w = fakeWorld(FAKE_START)
-    const opened = await openWriter(w.world, "/tend/state", "the route test", [])
+    const opened = await openWriter(w.world, "/tend/state", "the route test")
     if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
     const pipe = fakePipe()
     pipe.refuse(devbox, { kind: "unreachable" })

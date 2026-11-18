@@ -83,6 +83,8 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
   return done("mailed", to)
 }
 
+const senderWords = (by: Hand, name: string): string => (by.kind !== "tendy" || name === by.tendy ? name : `${name} (${by.tendy})`)
+
 const undelivered = (to: string, why: string): string => `Your mail to ${to} was not delivered: ${why}.`
 
 export const mail = (options: MailOptions): Mail => {
@@ -131,10 +133,7 @@ export const mail = (options: MailOptions): Mail => {
   }
 
   const senderName = (from: Hand): string => {
-    if (from.kind === "tendy") {
-      const entry = lookup.get(from.tendy)
-      return entry === null ? from.tendy : `${entry.name} (${entry.id})`
-    }
+    if (from.kind === "tendy") return lookup.get(from.tendy)?.name ?? from.tendy
     return from.kind === "tend" ? "Tend" : "the person"
   }
 
@@ -222,17 +221,17 @@ export const mail = (options: MailOptions): Mail => {
     const resolved = resolve(to)
     if (resolved.kind === "refused") return resolved
     const recipient = resolved.entry.id
-    const sent = await asked(from, { to: recipient, body, key })
+    const sent = await asked(from, { to: recipient, from: senderName(from), body, key })
     return sent.kind === "waits" ? queued(`the link to ${sent.machine} to carry it to ${recipient}`, "delivery") : sent
   }
 
   const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {
     if (by.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
-    const { to, body, key } = letter
+    const { to, from, body, key } = letter
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    const delivering = (): Promise<Answer> => here(by, senderName(by), entry.id, body)
+    const delivering = (): Promise<Answer> => here(by, senderWords(by, from), entry.id, body)
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 

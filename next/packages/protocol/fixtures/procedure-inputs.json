@@ -319,6 +319,7 @@
   "daemon.report": {},
   "mail.deliver": {
     "to": "t-quiet-heron",
+    "from": "soft moss",
     "body": "The shelf is ready.",
     "key": "k-7"
   },

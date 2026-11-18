@@ -5,7 +5,6 @@ import {
   GARDENER,
   growsFrom,
   hand,
-  isRecord,
   nameRefusal,
   tidiedName,
   list,
@@ -211,7 +210,7 @@ const refName: Decoder<RefName> = {
 
 const givenUp = union<GivenUp>({ removed: {}, archived: { ref: refName }, kept: { at: text, why: text } })
 
-const current: Decoder<Kept> = union<Kept>({
+const kept: Decoder<Kept> = union<Kept>({
   live: {
     id: TendyId,
     name: text,
@@ -247,47 +246,7 @@ const current: Decoder<Kept> = union<Kept>({
   },
 })
 
-const withWorktree = (value: unknown): unknown => (isRecord(value) && !("worktree" in value) ? { ...value, worktree: null } : value)
-
-const withHelping = (value: unknown): unknown => (isRecord(value) && value.kind === "live" && !("helping" in value) ? { ...value, helping: null } : value)
-
-const withLife = (value: unknown): unknown => (isRecord(value) && value.kind === "ended" && !("life" in value) ? { ...value, life: { kind: "lost" } } : value)
-
-const withResult = (value: unknown): unknown => (isRecord(value) && !("result" in value) ? { ...value, result: null } : value)
-
-const withProposedName = (value: unknown): unknown => (isRecord(value) && !("proposedName" in value) ? { ...value, proposedName: null } : value)
-
-const dropped = (value: Record<string, unknown>, key: string): Record<string, unknown> => Object.fromEntries(Object.entries(value).filter(([field]) => field !== key))
-
-const heldOf = (value: Record<string, unknown>): unknown => {
-  if (typeof value.conversation !== "string") return value.conversation
-  const on = isRecord(value.routes) && isRecord(value.routes.on) ? value.routes.on.program : null
-  return typeof on === "string" ? { token: value.conversation, program: on } : null
-}
-
-const withProgramHeld = (value: unknown): unknown => {
-  if (!isRecord(value)) return value
-  if (value.kind === "live") return { ...value, conversation: heldOf(value) }
-  return isRecord(value.life) && value.life.kind === "kept" ? { ...value, life: { ...value.life, conversation: heldOf(value.life) } } : value
-}
-
-const withoutPicks = (value: unknown): unknown => {
-  if (!isRecord(value)) return value
-  const rest = dropped(value, "supervisors")
-  return isRecord(rest.life) ? { ...rest, life: dropped(rest.life, "supervisors") } : rest
-}
-
-const kept: Decoder<Kept> = {
-  decode: (value, where, refuse) => current.decode(withProgramHeld(withoutPicks(withProposedName(withResult(withLife(withHelping(withWorktree(value))))))), where, refuse),
-}
-
-const counted = struct<Index>({ ids: list(TendyId) })
-
-const withoutCounter = (value: unknown): unknown => (isRecord(value) ? dropped(value, "named") : value)
-
-const index: Decoder<Index> = {
-  decode: (value, where, refuse) => counted.decode(withoutCounter(value), where, refuse),
-}
+const index = struct<Index>({ ids: list(TendyId) })
 
 const ROSTER = "roster"
 const INDEX = partKey([ROSTER, "index"])
@@ -1106,8 +1065,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         pinned: models.pinned(entry.id)?.ladder ?? null,
         ladders: models.pinnable(gardenOf(entry), entry.role),
         worktree: entry.worktree !== null,
-        model: on?.model ?? null,
-        effort: on?.effort ?? null,
+        runsOn: on === null ? null : { model: on.model, effort: on.effort },
       },
     }
   }

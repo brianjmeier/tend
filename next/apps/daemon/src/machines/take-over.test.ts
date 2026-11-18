@@ -12,13 +12,13 @@ const settle = async (): Promise<void> => {
 }
 
 const held = async (fake: FakeWorld): Promise<Writer> => {
-  const opened = await openWriter(fake.world, STATE, holderLine({ pid: 7, words: "the tend daemon with pid 7" }), [])
+  const opened = await openWriter(fake.world, STATE, holderLine({ pid: 7, words: "the tend daemon with pid 7" }))
   if (opened.kind !== "opened") throw new Error(opened.kind)
   return opened.writer
 }
 
 const taking = (fake: FakeWorld, asked: number[], stops: (pid: number) => void): Promise<TakenOver> =>
-  takeOver(() => openWriter(fake.world, STATE, holderLine({ pid: 8, words: "the tend daemon with pid 8" }), []), (pid) => {
+  takeOver(() => openWriter(fake.world, STATE, holderLine({ pid: 8, words: "the tend daemon with pid 8" })), (pid) => {
     asked.push(pid)
     stops(pid)
   }, fake.clock)

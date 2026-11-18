@@ -54,6 +54,8 @@ export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })
 
+export type RunsOn = { readonly model: string | null; readonly effort: string | null }
+
 export type TendyHosting = {
   readonly displayName: string
   readonly alive: boolean
@@ -61,8 +63,7 @@ export type TendyHosting = {
   readonly pinned: string | null
   readonly ladders: readonly string[]
   readonly worktree: boolean
-  readonly model: string | null
-  readonly effort: string | null
+  readonly runsOn: RunsOn | null
 }
 
 export const tendyHosting = struct<TendyHosting>({
@@ -72,8 +73,7 @@ export const tendyHosting = struct<TendyHosting>({
   pinned: nullable(text),
   ladders: list(text),
   worktree: flag,
-  model: nullable(text),
-  effort: nullable(text),
+  runsOn: nullable(struct<RunsOn>({ model: nullable(text), effort: nullable(text) })),
 })
 
 export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly string[] } | { readonly kind: "refused"; readonly refusal: Refusal }
@@ -195,8 +195,8 @@ const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>
 
 const unkept = "refused"
 
-export type Mailing = { readonly to: TendyId; readonly body: string; readonly key: string | null }
-export const mailing = struct<Mailing>({ to: TendyId, body: text, key: nullable(text) })
+export type Mailing = { readonly to: TendyId; readonly from: string; readonly body: string; readonly key: string | null }
+export const mailing = struct<Mailing>({ to: TendyId, from: text, body: text, key: nullable(text) })
 
 export type WaitingOf = { readonly id: string }
 export const waitingOf = struct<WaitingOf>({ id: text })

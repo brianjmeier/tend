@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 
+import { PROGRAMS_OWN_CHOICE } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton } from "../kit/primitives"
 import { sendsOnEnter } from "./keys"
@@ -19,7 +20,7 @@ export type ComposerProps = {
   readonly onDraft: (draft: string) => void
   readonly working: boolean
   readonly refusal: string | null
-  readonly route: Route
+  readonly route: Route | null
   readonly pin: ReactNode
   readonly stop: Stop
   readonly onSend: () => void
@@ -27,8 +28,12 @@ export type ComposerProps = {
   readonly onUnbuilt: (control: Unbuilt) => void
 }
 
-function ModelPress({ model, onPress }: { readonly model: string | null; readonly onPress: () => void }) {
-  const named = model === null ? null : shortModel(model)
+const modelNamed = (route: Route | null): string | null => {
+  if (route === null) return null
+  return route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
+}
+
+function ModelPress({ named, onPress }: { readonly named: string | null; readonly onPress: () => void }) {
   return (
     <div className="relative flex min-w-0 shrink-0 items-center" data-provider-control="">
       <button
@@ -79,8 +84,8 @@ export function Composer({ placeholder, draft, onDraft, working, refusal, route,
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={() => onUnbuilt("attach")} />
-          <ModelPress model={route.model} onPress={() => onUnbuilt("model")} />
-          {route.effort === null ? null : <EffortFact effort={route.effort} />}
+          <ModelPress named={modelNamed(route)} onPress={() => onUnbuilt("model")} />
+          {route === null || route.effort === null ? null : <EffortFact effort={route.effort} />}
           {pin}
           <span className="flex-1" />
           <button

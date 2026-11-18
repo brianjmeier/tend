@@ -84,7 +84,7 @@ type Far = { listed: FarListing | Json; serving: boolean; readonly asked: Hand[]
 type Bench = { readonly clock: ManualClock; readonly far: Far; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly stopping: AbortController; readonly touches: () => number; listings: Listings }
 
 const writerOn = async (world: ReturnType<typeof fakeWorld>["world"]): Promise<Writer> => {
-  const opened = await openWriter(world, "/home/state", "the listings test", [])
+  const opened = await openWriter(world, "/home/state", "the listings test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   return opened.writer
 }
