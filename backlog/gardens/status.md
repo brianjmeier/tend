@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 04:38. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 05:37. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,22 +17,23 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,402 pass outside the app,
+- **Tests:** run on what is committed: 3,441 pass outside the app,
   three full runs in a row; 673 in the app, the view and the
   client, three runs; the four checks clean.
-- **Running now:** a builder on the second slice of the `databases`
-  tool: the checkout's env file, the seed, and removing what a
-  Tendy that is gone still holds. Not committed and not checked.
-  After it, in the order you gave: a push and a write to a real
-  pull request on the tend repository, and the devbox run last.
-- **A Tendy gets a database of its own** (first slice of the
-  `databases` tool). A Builder's or a Fixer's Tendy asks, the
-  database is built from the `supabase/` folder of its worktree on
-  the machine it runs on, and the Tendy is told when it is ready
-  or why it failed. Run against the real Docker and Supabase CLI on
-  this Mac: built, stopped with its data kept, started again,
-  removed with nothing left. Not yet: the checkout's env file and
-  the seed.
+- **Running now:** nothing is being built. Next, in the order you
+  gave: a push and a write to a real pull request on the tend
+  repository, and the devbox run last.
+- **A Tendy gets a database of its own, and its checkout is
+  pointed at it** (the `databases` tool, both slices). A Builder's
+  or a Fixer's Tendy asks; the database is built from the
+  `supabase/` folder of its worktree on the machine it runs on;
+  the checkout's env file gets the lines that point at it and the
+  project's seed is run once; the Tendy is told when it is ready
+  or why it failed. How a project's checkouts are pointed and
+  seeded is one setting on its garden. Run against the real Docker
+  and Supabase CLI on this Mac: built, pointed, seeded, stopped
+  with its data kept, started again, removed with nothing left and
+  the env file as it was.
 - **A reviewer stands folded under the Tendy it reviews.** It is a
   Tendy under that one in the tree, ended and moved with it, and
   the app shows it only under that Tendy's line, behind the fold a
@@ -229,9 +230,6 @@ Skipped by your ruling of 17 November, not to be picked up:
 
 Not started, nothing blocks:
 
-- The `databases` tool, second slice: the checkout's env file, the
-  seed with its refusal when the checkout has no `node_modules`,
-  and a sweep that removes what no living Tendy holds.
 - A push to a real remote and a write to a real pull request, proved
   on the tend repository.
 
@@ -270,7 +268,7 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **The `databases` tool (first slice built 18 November).**
+- **The `databases` tool (both slices built 18 November).**
   The old Pantry was two modules with shared databases, template
   volumes, three slots per agent, memory and disk checks, a fake
   storage service and an env file written into the checkout. I am
@@ -295,17 +293,38 @@ After that:
   - The Tendy is told by mail from its own listener, so the mail
     reads as coming from itself. Nothing else can speak to a Tendy
     from a tool's listener today.
-  - A removal that fails when its Tendy ends is not tried again:
-    the record stays and keeps its ports until the sweep of the
-    next slice. A removal asked for by a living Tendy is tried
-    again every few seconds.
+  - A removal that fails when its Tendy ends is tried again by
+    the next look of any other Tendy that can ask for a database.
+    With no such Tendy alive, it waits for one.
   - The old check that the Supabase CLI is new enough is dropped;
     an older one fails at the start with its own words.
-  - Left for the next slice: writing the checkout's env file and
-    running the seed, with the clear refusal when the checkout has
-    no `node_modules`, and the sweep. Not planned: template volumes
-    (every build runs every migration, so it is slower than the old
-    one), the fake storage service, memory and disk checks.
+  - How a project's checkouts are pointed and seeded is one
+    setting, chosen on the project's garden: the env file, its
+    lines, the seed command, and what the seed needs. With none
+    chosen nothing is written and nothing is seeded. The old tool
+    had the monorepo's keys and seed command in its code.
+  - The tool keeps one marked block at the end of the env file and
+    touches no other line. Lines of yours that set the same names
+    stay, and the block wins because it comes last. The old tool
+    rewrote your lines and restored them from a saved copy.
+  - A seed that fails is not run again: the lease fails with the
+    seed's words, and asking again builds from nothing. The old
+    tool tried once more. The seed's time limit is 10 minutes.
+  - A build cut off before its seed finished is built again from
+    nothing, so no database is ever handed over half seeded.
+  - A `supabase/config.toml` that keeps a project name or a port
+    where the tool cannot move it (a quoted key, an inline table)
+    is refused, saying how to write it; so is a `supabase` folder
+    or an env file that is a link. Both came from the automated
+    security review of the first slice: without them a Tendy could
+    have pointed the tool at another Tendy's database, or had it
+    read a file outside its worktree.
+  - Records the first slice kept are not read by the second. Nothing
+    is installed, so there is nothing to carry over.
+  - Not planned: template volumes (every build runs every
+    migration, so it is slower than the old one), the fake storage
+    service, memory and disk checks, removing Docker stacks that no
+    record names.
 
 - **Reviewers folded under their Tendy (built 18 November).**
   Three calls in how:
@@ -611,6 +630,36 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A Tendy's checkout is pointed at its database and seeded: the
+  second slice of the `databases` tool.
+  - One setting, `databases.checkout`, holds a project's recipe:
+    the env file, its lines with marks for what connects (the
+    database's address and port, the API's address and keys), the
+    seed command, the least a lease must ask for when there is a
+    seed, and a path the seed needs. A wrong recipe is refused
+    where you type it, naming the field.
+  - When a database becomes ready the tool writes one marked block
+    at the end of the checkout's env file. A line that needs
+    something this lease does not have is left out. The block
+    stays while the database is stopped and is taken out when it
+    is removed or fails; a file that held nothing else is removed.
+  - The seed runs once, after a build from nothing, in the
+    worktree, with the block's values. Not again after a stop.
+    Asking is refused, before anything is recorded, when the seed
+    needs more than was asked for, or when the path it needs is
+    not there ("Your worktree ... has no node_modules, which the
+    seed (bun run db:seed) needs. Make it, then ask again.").
+  - A lease left behind by a Tendy that is gone is removed by the
+    next look of any Tendy that can ask for a database.
+  - The config check and the refusal of links described under
+    "Calls I made".
+  Run on this Mac against the real Docker and Supabase CLI with a
+  made-up project and recipe: the block was written under the
+  folder's own lines (the API line left out for a database-only
+  lease), the seed ran in the folder and wrote a row to the real
+  database, and afterwards the env file was byte for byte as
+  before. Not proved: on the devbox, a real project's seed, and a
+  lease with sign-in or everything.
 - A Tendy gets a database of its own: the first slice of the
   `databases` tool. The old Pantry was a pool with shared
   databases, template volumes, slots, and memory and disk checks.
@@ -1643,11 +1692,11 @@ part built, `[ ]` is not started.
       `messages`, `board`, `tendy`, `pr`
 - [x] `models` routing (ladders, fences, spent marks, retries, pins)
 - [x] `pi` adapter (replays its recordings; composed nowhere yet)
-- [~] Tool: `databases` (first slice built 18 November and run
-      against the real Docker and Supabase CLI on this Mac: a Tendy
-      asks, gets its database, loses it unused, and leaves nothing
-      behind. Not built: the checkout's env file, the seed, the
-      sweep)
+- [x] Tool: `databases` (built 18 November and run against the real
+      Docker and Supabase CLI on this Mac: a Tendy asks, gets its
+      database with its checkout pointed at it and seeded, loses it
+      unused, and leaves nothing behind. Not planned: template
+      volumes, the fake storage service, memory and disk checks)
 - [ ] `claude-code` recordings on a clean setup (the lane is built, no
       recording made; skipped, ruled 17 November)
 - [ ] `codex` and `opencode` adapters (no recordings; skipped, ruled
