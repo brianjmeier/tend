@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 10:49. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 10:51. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -119,17 +119,8 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-One, and it blocks nothing:
-
-1. Should a page a Tendy writes be able to be alive? Today it is
-   html with scripts blocked. You asked how a board is bound to
-   data without scripts; the answer is that the live parts are
-   Tend's own components, each bound to a source, and a Tendy
-   chooses among them (see "Calls I made"). What that leaves out
-   is a live thing no component of the catalogue draws. Lean: a
-   tool hands back a described view (rows, values, presses) that
-   the app draws, which is already on the plan, and a Tendy's own
-   script never runs.
+None. Everything asked on 18 November is answered and is under
+"What you decided".
 
 ### Waiting on you to unblock
 
@@ -1660,6 +1651,10 @@ describes what the flip of 17 November replaced.
 7. **Pull request 557's idea is carried into the rebuild;** its
    own branch is left alone.
 8. **A Tendy can look at its own page as a picture.** Yes.
+10. **A Tendy's own script never runs on a page.** What is alive
+    on a board is one of Tend's components bound to data; for a
+    live thing no component draws, a tool hands back a described
+    view and the app draws it.
 9. **All four programs are supported: Claude Code, Pi, `codex`
    and `opencode`.** "What I skipped was the testing, not the
    programs."
