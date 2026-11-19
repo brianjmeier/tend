@@ -1,4 +1,4 @@
-import type { From, Json, ListedSetting, ListItem, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { From, Json, ListedSetting, ListItem, SettingId } from "../../../../packages/protocol/src/index"
 
 export type Edit = { readonly kind: "value"; readonly value: Json } | { readonly kind: "default" }
 
@@ -20,21 +20,20 @@ export const pendingEdits = (edits: Edits, listed: readonly ListedSetting[]): Ed
 
 export type Shown = { readonly value: Json; readonly from: From }
 
-export const shown = (listed: ListedSetting, edit: Edit | undefined, here: TendyId): Shown => {
+export const shown = (listed: ListedSetting, edit: Edit | undefined, here: From): Shown => {
   if (edit === undefined) return { value: listed.setting.value, from: listed.from }
-  if (edit.kind === "value") return { value: edit.value, from: { kind: "chosen", at: here } }
+  if (edit.kind === "value") return { value: edit.value, from: here }
   return { value: listed.setting.value, from: listed.above }
 }
 
-export const shownItems = (listed: ListedSetting, edit: Edit | undefined, here: TendyId): readonly ListItem[] => {
+export const shownItems = (listed: ListedSetting, edit: Edit | undefined, here: From): readonly ListItem[] => {
   const above = (listed.items ?? []).filter((item) => !isHere(item.from, here))
   if (edit === undefined) return listed.items ?? []
   if (edit.kind === "default" || !Array.isArray(edit.value)) return above
-  const own: From = { kind: "chosen", at: here }
-  return [...edit.value.map((value: Json) => ({ value, from: own })), ...above]
+  return [...edit.value.map((value: Json) => ({ value, from: here })), ...above]
 }
 
-export const isHere = (from: From, here: TendyId): boolean => from.kind === "chosen" && from.at === here
+export const isHere = (from: From, here: From): boolean => from.kind !== "default" && same(from, here)
 
 export const without = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> => {
   if (!map.has(key)) return map

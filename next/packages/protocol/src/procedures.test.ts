@@ -225,6 +225,8 @@ const kept = (what: "ask" | "thread" | "run" | "check" | "capture", id: string):
 const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.list": DAEMON,
   "settings.write": tendy("home"),
+  "settings.listHere": DAEMON,
+  "settings.writeHere": DAEMON,
   "settings.secret": DAEMON,
   "machines.links": DAEMON,
   "machines.press": DAEMON,
@@ -251,6 +253,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.restore": tendy("t-builder-1"),
   "tendies.forget": tendy("t-builder-1"),
   "tendies.start": machine("mac"),
+  "tendies.startHome": machine("mac"),
   "tendies.end": tendy("t-builder-1"),
   "tendies.say": tendy("t-builder-1"),
   "tendies.transcript": tendy("t-builder-1"),
@@ -366,8 +369,8 @@ describe("what a link that gives no answer means", () => {
     expect(KEPT_NAMES).toEqual(KEPT)
   })
 
-  test("what acts on the turn that runs now, wipes a conversation, starts, restores or forgets, or drops what waits, is refused with the link down", () => {
-    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.withdraw", "tendies.steer", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.restore", "tendies.forget", "waiting.drop"]
+  test("what acts on the turn that runs now, wipes a conversation, starts a Tendy or Home, restores or forgets, or drops what waits, is refused with the link down", () => {
+    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.withdraw", "tendies.steer", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.startHome", "tendies.restore", "tendies.forget", "waiting.drop"]
     expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(refusedOnes.map((name) => [name, "refused"]))
   })
 

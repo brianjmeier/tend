@@ -6,7 +6,7 @@ import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
 import { fakeSecretStore } from "../../apps/daemon/src/settings/fake"
 import type { FarEnd, FarEnds } from "../../packages/pipe/src/index"
-import { BuildId, DIALING_MACHINE, SettingId, type Hand, type TendyId } from "../../packages/protocol/src/index"
+import { BuildId, DIALING_MACHINE, SettingId, type Hand, type TendyId, type TendyLine } from "../../packages/protocol/src/index"
 import { fakeAdapters, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
@@ -195,9 +195,7 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
 }
 
 const linkedFrom = async (home: Daemon, fakes: Fakes): Promise<void> => {
-  const gardener = (await home.call("tendies.list", {}, PERSON)).find((tendy) => tendy.parent === null)
-  if (gardener === undefined) throw new Error("Home's Tendy was never planted, so nothing can write machines.linked")
-  const linked = await home.call("settings.write", { tendy: gardener.id, id: SettingId.spelled("machines.linked"), path: [], value: Object.fromEntries(fakes.reaches.map((machine) => [machine, String(machine)])) }, PERSON)
+  const linked = await home.call("settings.writeHere", { id: SettingId.spelled("machines.linked"), path: [], value: Object.fromEntries(fakes.reaches.map((machine) => [machine, String(machine)])) }, PERSON)
   if (linked.kind !== "done") throw new Error(`Home refused machines.linked: ${linked.kind === "refused" ? linked.refusal.why : linked.kind}`)
   const notConnected = (links: readonly { readonly machine: string; readonly link: { readonly kind: string } }[]): readonly string[] =>
     fakes.reaches.filter((machine) => links.find((one) => one.machine === machine)?.link.kind !== "connected").map(String)
@@ -208,9 +206,18 @@ const linkedFrom = async (home: Daemon, fakes: Fakes): Promise<void> => {
 
 const programNamed = (machine: string): string => (machine === DIALING_MACHINE ? String(PROGRAM) : `${PROGRAM}-${machine}`)
 
-const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
+const homeStarted = async (home: Daemon): Promise<TendyLine> => {
+  const kept = (await home.call("tendies.list", {}, PERSON)).find((tendy) => tendy.parent === null)
+  if (kept !== undefined) return kept
+  const started = await home.call("tendies.startHome", { machine: DIALING_MACHINE }, PERSON)
+  if (started.kind !== "done") throw new Error(`Home was not started: ${started.kind === "refused" ? started.refusal.why : started.kind}`)
   const gardener = (await home.call("tendies.list", {}, PERSON)).find((tendy) => tendy.parent === null)
-  if (gardener === undefined) throw new Error("Home's Tendy was never planted, so nothing can write the programs and ladders")
+  if (gardener === undefined) throw new Error("Home was started, and tendies.list shows no Tendy in Home")
+  return gardener
+}
+
+const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
+  const gardener = await homeStarted(home)
   const machines = [DIALING_MACHINE, ...fakes.reaches.map(String)]
   const programs = machines.map((machine) => ({ name: programNamed(machine), kind: "claude-code", machine, executable: `/acceptance/programs/${programNamed(machine)}`, on: true }))
   const rungs = machines.map((machine) => ({ program: programNamed(machine), credential: { kind: "own" }, model: null, effort: null }))

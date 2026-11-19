@@ -39,9 +39,9 @@ export const writeAt = (now: Json, path: readonly string[], value: Json): Json |
   return written === null ? null : { ...now, [key]: written }
 }
 
-export type From = { readonly kind: "chosen"; readonly at: TendyId } | { readonly kind: "default" }
+export type From = { readonly kind: "chosen"; readonly at: TendyId } | { readonly kind: "machine" } | { readonly kind: "default" }
 
-export const from = union<From>({ chosen: { at: TendyId }, default: {} })
+export const from = union<From>({ chosen: { at: TendyId }, machine: {}, default: {} })
 
 export type ListItem = { readonly value: Json; readonly from: From }
 
@@ -54,6 +54,10 @@ export const listedSetting = struct<ListedSetting>({ setting, chosen: flag, from
 export type SettingChoice = { readonly tendy: TendyId; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 
 export const settingChoice = struct<SettingChoice>({ tendy: TendyId, id: SettingId, path: list(text), value: json })
+
+export type SettingHere = { readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
+
+export const settingHere = struct<SettingHere>({ id: SettingId, path: list(text), value: json })
 
 export type SecretGiving = { readonly id: SettingId; readonly value: string | null }
 

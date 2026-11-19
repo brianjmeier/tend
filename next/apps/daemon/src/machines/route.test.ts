@@ -420,7 +420,7 @@ describe("on a daemon that is not Home", () => {
     const b = await linkedBench(null)
     const locked = await b.run("boards.lock", { board: { kind: "home" } })
     b.life.abort()
-    expect(locked).toEqual({ kind: "refused", error: "unknown", why: "boards.lock is about Home's board, and this daemon has not yet heard from Home which Tendy is Home's: ask again once the link to Home has listed it" })
+    expect(locked).toEqual({ kind: "refused", error: "unknown", why: "boards.lock is about Home's board, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it" })
     expect([b.atHome, b.here]).toEqual([[], []])
   })
 
@@ -507,16 +507,15 @@ describe("what a daemon answers a peer", () => {
   }
 
   for (const machine of [home, devbox]) {
-    test(`on ${machine}: about the root it hosts, a peer is answered as about any Tendy it hosts, its page and Home's board included, but a setting of the root is written on this machine alone`, async () => {
+    test(`on ${machine}: about the root it hosts, a peer is answered as about any Tendy it hosts, its page, Home's board and a write of its settings included`, async () => {
       const b = peerBench(machine)
       const answered = [
         await b.run("tendies.state", { tendy: ROOT }),
         await b.run("boards.page", { tendy: ROOT, page: "notes" }),
         await b.run("boards.lock", { board: { kind: "home" } }),
+        await b.run("settings.write", { tendy: ROOT, id: "gate.safety", path: [], value: "yolo" }),
       ].map((one) => one.kind)
-      const written = whyOf(await b.run("settings.write", { tendy: ROOT, id: "machines.linked", path: [], value: null }))
-      expect([answered, b.ran]).toEqual([["read", "read", "read"], ["tendies.state", "boards.page", "boards.lock"]])
-      expect(written).toBe(`${machine} answers no settings.write about its own root from a peer: what is this machine's own is asked on this machine`)
+      expect([answered, b.ran]).toEqual([["read", "read", "read", "read"], ["tendies.state", "boards.page", "boards.lock", "settings.write"]])
     })
   }
 

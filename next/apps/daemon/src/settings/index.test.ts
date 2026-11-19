@@ -106,7 +106,7 @@ const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => 
     above: (garden) => ABOVE.get(garden) ?? [HOME],
     root: () => HOME,
     secrets,
-    homeAlone: [DEFAULTS],
+    thisMachine: [DEFAULTS],
     gardenAlone: [SAFETY],
     ...across,
   })
@@ -121,6 +121,7 @@ const bench = async (): Promise<Bench> => {
 }
 
 const HOME_SCOPE = { kind: "home" } as const
+const MACHINE_SCOPE = { kind: "machine" } as const
 const garden = (at: TendyId) => ({ kind: "garden", garden: at }) as const
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? `refused ${answer.refusal.kind.kind}` : answer.kind)
@@ -149,7 +150,7 @@ describe("declarations", () => {
     const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing }
     const taken = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]), [own])
     expect(taken.kind).toBe("declared")
-    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), homeAlone: [], gardenAlone: [], ...ALL_HERE })
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
     const gate = defineTool({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
@@ -232,17 +233,24 @@ describe("one write path", () => {
   })
 })
 
-describe("Home alone and garden alone", () => {
-  test("a setting chosen for all of Home refuses a garden's write, every garden reads Home's, and only Home lists it", async () => {
+describe("this machine's own and garden alone", () => {
+  test("a setting that is this machine's own refuses a write in any garden's settings, Home's too, is chosen under this machine, and is listed there alone, chosen on this machine", async () => {
     const { settings, writer } = await bench()
     const before = writer.doc().revision
-    expect(kindOf(await settings.write(garden(INNER), DEFAULTS, [], "pr-board"))).toBe("refused invalid")
-    expect(writer.doc().revision).toBe(before)
-    expect(kindOf(await settings.write(HOME_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
-    expect(chosen(settings, INNER, DEFAULTS)).toBe("pr-board")
-    expect(listing(settings, HOME, DEFAULTS)).toMatchObject({ chosen: true, from: { kind: "chosen", at: HOME } })
-    expect([listing(settings, INNER, DEFAULTS), listing(settings, OUTER, TOKEN)]).toEqual([undefined, undefined])
+    const inGardens = [await settings.write(garden(INNER), DEFAULTS, [], "pr-board"), await settings.write(HOME_SCOPE, DEFAULTS, [], "pr-board")]
+    expect([inGardens.map(kindOf), writer.doc().revision]).toEqual([["refused invalid", "refused invalid"], before])
+    expect(kindOf(await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
+    expect([settings.here(DEFAULTS), chosen(settings, INNER, DEFAULTS)]).toEqual([{ chosen: "pr-board", default: "blank" }, "pr-board"])
+    expect(settings.listedHere()).toEqual([{ setting: { id: DEFAULTS, path: [], label: expect.any(String), control: expect.anything(), value: "pr-board" }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "blank", items: null }])
+    expect([listing(settings, HOME, DEFAULTS), listing(settings, INNER, DEFAULTS), listing(settings, OUTER, TOKEN)]).toEqual([undefined, undefined, undefined])
     expect(listing(settings, INNER, ZONE)).toBeDefined()
+  })
+
+  test("a garden's setting is not written under this machine, and a secret never as a setting, and nothing is written", async () => {
+    const { settings, writer } = await bench()
+    const before = writer.doc().revision
+    const answers = [await settings.write(MACHINE_SCOPE, ZONE, [], "utc"), await settings.write(MACHINE_SCOPE, TOKEN, [], "s3cret-text")]
+    expect([answers.map(kindOf), writer.doc().revision, settings.here(ZONE)]).toEqual([["refused invalid", "refused invalid"], before, null])
   })
 
   test("a setting chosen for one garden alone is read by no other garden, not one under it and not from Home", async () => {
@@ -318,7 +326,7 @@ describe("secrets", () => {
     await settings.keepSecret(TOKEN, "s3cret-text")
     await writer.close()
     const unreadable: SecretStore = { read: async () => { throw new Error("the keychain is locked") }, keep: async () => {}, remove: async () => {} }
-    const opening = await settingsOn({ writer: await writerOn(fake), declarations: fixture, above: () => [], root: () => HOME, secrets: unreadable, homeAlone: [], gardenAlone: [], ...ALL_HERE })
+    const opening = await settingsOn({ writer: await writerOn(fake), declarations: fixture, above: () => [], root: () => HOME, secrets: unreadable, thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(opening).toEqual({ kind: "refused", why: "the secret hours.token could not be read: the keychain is locked" })
   })
 })
@@ -434,7 +442,7 @@ describe("a garden hosted on another machine", () => {
       above: (at) => UP.get(at) ?? [],
       root: () => HOME,
       secrets,
-      homeAlone: [DEFAULTS],
+      thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
       hosts: (at) => HOSTED.includes(at),
       far: (at) => listed.get(at) ?? null,
@@ -468,9 +476,9 @@ describe("a garden hosted on another machine", () => {
     expect([settings.read(FAR_ROOT, MODEL), settings.read(LOCAL, MODEL)]).toEqual([{ chosen: null, default: "small" }, { chosen: null, default: "small" }])
   })
 
-  test("a setting for all of Home is read from this daemon's own Home, whatever a listing carries for it", async () => {
+  test("a setting of this machine's own is read from this machine, whatever a listing carries for it", async () => {
     const { settings } = await acrossBench(new Map([[PEER, [valued(DEFAULTS, "from-afar", PEER)]]]))
-    await settings.write(HOME_SCOPE, DEFAULTS, [], "pr-board")
+    await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board")
     expect([chosen(settings, PEER, DEFAULTS), chosen(settings, LOCAL, DEFAULTS)]).toEqual(["pr-board", "pr-board"])
   })
 
@@ -485,9 +493,9 @@ describe("a garden hosted on another machine", () => {
     expect(touches()).toBe(3)
   })
 
-  test("what a daemon lists for its gardens, its Home among them: each value and where it came from, and nothing for all of Home and no secret", async () => {
+  test("what a daemon lists for its gardens, its Home among them: each value and where it came from, and nothing of this machine's own and no secret", async () => {
     const { settings } = await acrossBench(new Map([[FAR_ROOT, [valued(ZONE, "local", FAR_ROOT)]]]))
-    await settings.write(HOME_SCOPE, DEFAULTS, [], "pr-board")
+    await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board")
     await settings.write(HOME_SCOPE, MODEL, [], "home-model")
     await settings.write(garden(LOCAL), SAFETY, [], "yolo")
     await settings.keepSecret(TOKEN, "s3cret-text")
@@ -508,7 +516,7 @@ describe("on a daemon that hosts no root", () => {
   const rootlessBench = async (heard: TendyId | null, listed: ReadonlyMap<TendyId, readonly GardenValue[]>) => {
     const writer = await writerOn(fakeWorld(FAKE_START))
     const secrets = fakeSecretStore()
-    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, homeAlone: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {} })
+    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, thisMachine: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {} })
     return { writer, settings }
   }
 
@@ -521,7 +529,7 @@ describe("on a daemon that hosts no root", () => {
     expect(listing(heard.settings, MINE, ZONE)).toMatchObject({ chosen: false, from: { kind: "chosen", at: ROOT }, setting: { value: "home-zone" } })
   })
 
-  test("the root's settings are listed as Home lists them, with this machine's secrets, given or not, and nothing declared for Home alone; no secret's value", async () => {
+  test("the root's settings are listed as Home lists them, with this machine's secrets, given or not, and nothing of this machine's own; no secret's value", async () => {
     const { settings } = await rootlessBench(ROOT, fromRoot)
     await settings.keepSecret(TOKEN, "s3cret-text")
     const listed = settings.listed(ROOT)
@@ -535,13 +543,15 @@ describe("on a daemon that hosts no root", () => {
     expect(JSON.stringify(listed)).not.toContain("s3cret-text")
   })
 
-  test("a choice for all of Home is not written here, root known or not, and nothing is written", async () => {
+  test("a choice for all of Home is not written here, root known or not, and nothing is written; this machine's own is written and read with no root known", async () => {
     const heard = await rootlessBench(ROOT, fromRoot)
     const unheard = await rootlessBench(null, fromRoot)
     const before = [heard.writer.doc().revision, unheard.writer.doc().revision]
     const answers = [await heard.settings.write(HOME_SCOPE, MODEL, [], "big"), await unheard.settings.write(HOME_SCOPE, MODEL, [], "big")]
     expect(answers.map(kindOf)).toEqual(["refused unreachable", "refused unreachable"])
     expect([heard.writer.doc().revision, unheard.writer.doc().revision]).toEqual(before)
+    expect(kindOf(await unheard.settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
+    expect([unheard.settings.here(DEFAULTS)?.chosen, unheard.settings.listedHere().map((one) => one.setting.value)]).toEqual(["pr-board", ["pr-board"]])
   })
 })
 
@@ -707,7 +717,7 @@ describe("a list grows down the gardens", () => {
       above: (one) => (one === LOCAL ? [FAR_ROOT] : []),
       root: () => HOME,
       secrets: fakeSecretStore(),
-      homeAlone: [DEFAULTS],
+      thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
       hosts: (one) => one === HOME || one === LOCAL,
       far: (one) => listed.get(one) ?? null,

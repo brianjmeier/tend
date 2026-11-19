@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import type { From, Json, ListedSetting, ListItem, RoleId, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, From, Json, ListedSetting, ListItem, RoleId, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/fill"
 import type { Choice } from "../../../../packages/view/src/index"
 import { procedureWords } from "../../../../packages/view/src/waiting"
@@ -26,7 +26,7 @@ const SEGMENTED_MOST = 4
 type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
 export type Place = {
-  readonly here: TendyId
+  readonly here: From
   readonly name: string
   readonly nameOf: (at: TendyId) => string
   readonly secrets: SecretWords
@@ -38,6 +38,8 @@ export type Place = {
 
 export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
 
+export type WriteSetting = (id: SettingId, value: Json | null) => Promise<Answer | Refused | Waits>
+
 export type DeclaredState = {
   readonly listing: Listing
   readonly edits: Edits
@@ -48,7 +50,7 @@ export type DeclaredState = {
   readonly refuse: (setting: Setting, why: string) => void
 }
 
-export const useDeclared = (client: Client, here: TendyId, name: string, readListing: ReadListing): DeclaredState => {
+export const useDeclared = (client: Client, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
   const [listing, setListing] = useState<Listing>({ kind: "reading" })
   const [edits, setEdits] = useState<Edits>(new Map())
   const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
@@ -68,7 +70,7 @@ export const useDeclared = (client: Client, here: TendyId, name: string, readLis
   const sent = async (setting: Setting, edit: Edit): Promise<Notice | null> => {
     setNotes((held) => without(held, setting.id))
     setEdits((held) => new Map(held).set(setting.id, edit))
-    const answer = await client.call("settings.write", { tendy: here, id: setting.id, path: [], value: edit.kind === "default" ? null : edit.value })
+    const answer = await writeSetting(setting.id, edit.kind === "default" ? null : edit.value)
     const told = toldOf(answer, procedureWords("settings.write", name))
     if (told !== null) setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
     await read()
@@ -174,7 +176,8 @@ function Field({ setting, now, state }: { readonly setting: Setting; readonly no
 
 const fromWords = (from: From, place: Place): string => {
   if (from.kind === "default") return "default"
-  if (from.at === place.here) return "chosen here"
+  if (isHere(from, place.here)) return "chosen here"
+  if (from.kind === "machine") return "chosen on this machine"
   return `from ${place.nameOf(from.at)}`
 }
 

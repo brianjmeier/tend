@@ -73,7 +73,6 @@ import { placeOf, type Place, type Placing } from "./place"
 export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly machine: MachineId
-  readonly hostsRoot: boolean
   readonly writer: Writer
   readonly registry: () => Registry
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal">
@@ -92,6 +91,8 @@ export type TendiesOptions = {
 
 export type Tendies = {
   root(): TendyId | null
+  homeOn(): string | null
+  startHome(machine: string, by: Hand): Promise<Answer>
   start(start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer>
   say(saying: Saying): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
@@ -324,49 +325,17 @@ const found = (writer: Writer): Found => {
   return { kind: "found", records }
 }
 
+export const homeRunsWords = (machine: string): string => `Home already runs on ${machine}. Moving it to another machine is not built.`
+
 export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {
-  const { world, writer, report, machine } = options
-  const at = (): At => new Date(world.clock.now()).toISOString()
+  const { writer, report } = options
   const read = found(writer)
   const gardener = options.registry().role(GARDENER)
   if (gardener === null) return { kind: "refused", why: `the code folder holds no ${GARDENER}, so Home's Tendy has no role to wear` }
   if (read.kind === "refused") return { kind: "refused", why: `${read.why}; Tend does not open a roster whose index and records disagree` }
-  if (!options.hostsRoot) return openedElsewhere(options, read)
-  if (read.kind === "fresh") {
-    const home: Live = {
-      kind: "live",
-      id: TendyId.spelled(`t-${world.ids.mint()}`),
-      name: "home",
-      role: GARDENER,
-      parent: null,
-      machine,
-      startedAt: at(),
-      startedBy: { kind: "tend" },
-      brief: "",
-      conversation: null,
-      routes: null,
-      worktree: null,
-      helping: null,
-      turn: RESTING,
-      result: null,
-      proposedName: null,
-    }
-    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [home.id] }], [keyOf(home.id), home]]))
-    return { kind: "opened", tendies: roster(options, [home], report) }
-  }
-  const home = read.records.find((record) => record.kind === "live" && record.parent === null) ?? null
-  if (home === null) return { kind: "refused", why: "the roster holds no Home Tendy" }
-  return { kind: "opened", tendies: roster(options, read.records, report) }
-}
-
-const openedElsewhere = async (options: TendiesOptions, read: Exclude<Found, { readonly kind: "refused" }>): Promise<OpenedTendies> => {
-  if (read.kind === "fresh") {
-    await options.writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [] }]]))
-    return { kind: "opened", tendies: roster(options, [], options.report) }
-  }
-  const rooted = read.records.find((record) => record.parent === null)
-  if (rooted !== undefined) return { kind: "refused", why: `the roster holds ${rooted.id}, a Tendy that stands under nothing, but the root runs on Home's machine and not on this one: this state was kept when every machine made a root of its own, so start this daemon on a new folder` }
-  return { kind: "opened", tendies: roster(options, read.records, options.report) }
+  if (read.kind === "found") return { kind: "opened", tendies: roster(options, read.records, report) }
+  await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [] }]]))
+  return { kind: "opened", tendies: roster(options, [], report) }
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
@@ -381,8 +350,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startingOver = new Map<TendyId, Promise<Answer>>()
   const changingRole = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
-  const hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
+  let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
   const root = (): TendyId | null => hostedRoot ?? options.elsewhere().find((one) => one.parent === null)?.id ?? null
+  const homeOn = (): string | null => (hostedRoot === null ? (options.elsewhere().find((one) => one.parent === null)?.machine ?? null) : machine)
 
   const gardenOf = (entry: Live): TendyId => entry.parent ?? entry.id
 
@@ -605,6 +575,45 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const start = (start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer> =>
     started(start, by, { helping, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
 
+  const homeStarted = async (by: Hand): Promise<Answer> => {
+    const runsOn = homeOn()
+    if (runsOn !== null) return refused("invalid", homeRunsWords(runsOn))
+    const home: Live = {
+      kind: "live",
+      id: TendyId.spelled(`t-${world.ids.mint()}`),
+      name: "home",
+      role: GARDENER,
+      parent: null,
+      machine,
+      startedAt: at(),
+      startedBy: by,
+      brief: "",
+      conversation: null,
+      routes: null,
+      worktree: null,
+      helping: null,
+      turn: RESTING,
+      result: null,
+      proposedName: null,
+    }
+    try {
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, home.id] }], [keyOf(home.id), home]]))
+    } catch (error) {
+      return refused("unreachable", `Home was not started on ${machine}: its record could not be kept (${whyOf(error)})`)
+    }
+    records.set(home.id, home)
+    order.push(home.id)
+    hostedRoot = home.id
+    touched()
+    return done("started", home.id)
+  }
+
+  const startHome = (on: string, by: Hand): Promise<Answer> => {
+    if (by.kind !== "person") return Promise.resolve(refused("denied", "Home is started by the person alone"))
+    if (on !== machine) return Promise.resolve(refused("invalid", `this start of Home names ${on}, and it reached ${machine}, which starts Home only on itself: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`))
+    return inTurn(() => homeStarted(by))
+  }
+
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
     const spawn = models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
@@ -775,7 +784,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const underRoot = (record: Ended): Placed => {
     const above = root()
-    if (above === null) return refusedWith({ kind: "unknown", closest: [] }, `${record.name} grew in a garden this daemon does not hold, and it has not yet heard from Home which Tendy is Home's: restore it once the link to Home has listed it`)
+    if (above === null) return refusedWith({ kind: "unknown", closest: [] }, `${record.name} grew in a garden this daemon does not hold, and no Home is known to it yet: start Home, or restore it once the machine Home runs on has listed it`)
     return { kind: "placed", parent: above }
   }
 
@@ -1233,6 +1242,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   return {
     root,
+    homeOn,
+    startHome,
     start,
     say,
     wake,

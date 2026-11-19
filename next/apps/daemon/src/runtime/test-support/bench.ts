@@ -29,7 +29,7 @@ import { runs } from "../../runs/index"
 import { createDaemonRuntime } from "../../scope/daemon-runtime"
 import { pulse } from "../../serve/pulse"
 import { openWriter } from "../../state/index"
-import { openTendies } from "../../tendies/index"
+import { openTendies, type Tendies } from "../../tendies/index"
 import { conversations } from "../../turns/index"
 import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
@@ -177,7 +177,6 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const tending = await openTendies({
     world,
     machine,
-    hostsRoot: true,
     writer,
     registry: () => registry,
     models: choices,
@@ -195,8 +194,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   })
   if (tending.kind === "refused") throw new Error(tending.why)
   const roster = tending.tendies
-  const home = roster.root()
-  if (home === null) throw new Error("the bench's roster holds no root")
+  const home = await rootOf(roster, machine)
   const following = roster.follow(life.signal)
   const lookup = rosterLookup(roster.roster, roster.ended, changes, report)
   const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, asked: (by, letter) => letters.deliver(by, letter), under: `${UNDER}/mail`, machine, life: life.signal, report })
@@ -337,6 +335,14 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     comment: (letter, key) => commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
   }
+}
+
+const rootOf = async (roster: Tendies, machine: string): Promise<TendyId> => {
+  const kept = roster.root()
+  if (kept !== null) return kept
+  const started = await roster.startHome(machine, { kind: "person" })
+  if (started.kind !== "done") throw new Error(`the bench did not start Home: ${JSON.stringify(started)}`)
+  return roster.root()!
 }
 
 export const daemonBench: MakeBench = (tools, roles) => daemon(tools, roles)

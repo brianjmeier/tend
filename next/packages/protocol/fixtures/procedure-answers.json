@@ -27,6 +27,36 @@
       "written": "agents.sound"
     }
   },
+  "settings.listHere": [
+    {
+      "setting": {
+        "id": "machines.linked",
+        "path": [],
+        "label": "The machines this one links to",
+        "value": {
+          "devbox": "devbox-host"
+        },
+        "control": {
+          "kind": "json"
+        }
+      },
+      "chosen": true,
+      "from": {
+        "kind": "machine"
+      },
+      "above": {
+        "kind": "default"
+      },
+      "default": {},
+      "items": null
+    }
+  ],
+  "settings.writeHere": {
+    "kind": "done",
+    "done": {
+      "written": "machines.linked"
+    }
+  },
   "settings.secret": {
     "kind": "done",
     "done": {
@@ -210,6 +240,12 @@
     "kind": "done",
     "done": {
       "started": "t-builder-1"
+    }
+  },
+  "tendies.startHome": {
+    "kind": "done",
+    "done": {
+      "started": "t-home-1"
     }
   },
   "tendies.end": {

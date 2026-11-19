@@ -57,7 +57,7 @@ export type ListingsOptions = {
   readonly report: Report
   readonly touched: () => void
   readonly stopping: AbortSignal
-  readonly hostsRoot: boolean
+  readonly holdsRoot: () => boolean
 }
 
 type Kept = FarListing & { readonly machine: string }
@@ -127,7 +127,7 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
 const HOME_READS: Hand = { kind: "tend" }
 
 export const listings = (options: ListingsOptions): Listings => {
-  const { writer, clock, ids, report, touched, stopping, hostsRoot } = options
+  const { writer, clock, ids, report, touched, stopping, holdsRoot } = options
   const held = new Map<MachineId, FarListing>()
   const toldRoots = new Set<TendyId>()
 
@@ -157,10 +157,11 @@ export const listings = (options: ListingsOptions): Listings => {
       return false
     }
     const listed = listedBy(machine, read.value)
-    const roots = hostsRoot ? listed.live.filter((one) => one.parent === null && !toldRoots.has(one.id)) : []
+    const rooted = holdsRoot()
+    const roots = rooted ? listed.live.filter((one) => one.parent === null && !toldRoots.has(one.id)) : []
     roots.forEach((one) => toldRoots.add(one.id))
     roots.forEach((one) => report(`${machine} listed ${one.id}, which stands under nothing, and the root runs on this machine, so it is not kept`, new Error("there is one root")))
-    await keep(machine, hostsRoot ? rootless(listed) : listed)
+    await keep(machine, rooted ? rootless(listed) : listed)
     return true
   }
 

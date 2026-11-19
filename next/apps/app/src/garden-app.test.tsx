@@ -136,7 +136,7 @@ describe("the Settings tab", () => {
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
     const sections = within(within(panel).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)
-    expect(sections).toEqual(["Appearance", "Keyboard", "Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"])
+    expect(sections).toEqual(["Appearance", "Keyboard", "This machine", "Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"])
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))
@@ -783,9 +783,55 @@ describe("the garden shell on the daemon's data", () => {
       expect(lostLine()).toBeNull()
     })
 
-    test("data with no root, as on a second machine before Home's first listing, says this machine has not heard from Home", async () => {
-      mounted({ stream: [{ ...fixture(), tendies: [] }] })
+    test("data with no root on a linked machine, before Home's first listing, says this machine has not heard from Home", async () => {
+      mounted({ stream: [{ ...fromDevboxFixture(), tendies: [] }] })
       expect(await body().findByText("This machine has not heard from Home yet."))
+    })
+  })
+
+  describe("the first page, on the machine you sit at before Home is started", () => {
+    const ALONE: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }] }
+    const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:00:00.000Z" }] }
+    const question = () => body().findByRole("heading", { name: "Where should Home run?" })
+    const startPress = () => body().getByRole("button", { name: /^Start Home/ })
+    const starts = (calls: readonly { readonly name: string; readonly input: unknown }[]) => calls.filter((call) => call.name === "tendies.startHome").map((call) => call.input)
+
+    test("with this machine alone, it asks where Home should run, offers this machine chosen, and one press with a glyph", async () => {
+      mounted({ stream: [ALONE] })
+      expect(await question()).toBeDefined()
+      const choices = body().getAllByRole("radio")
+      expect(choices.map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")])).toEqual([["This machine", "true"]])
+      expect([startPress().textContent, startPress().querySelector("svg") !== null]).toEqual(["Start Home here", true])
+      expect(body().queryByText("This machine has not heard from Home yet.")).toBeNull()
+    })
+
+    test("with a linked machine, each is a choice with how lately it was heard, and the press starts Home on the one chosen", async () => {
+      const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, "tendies.startHome": () => answered({ kind: "done", done: { started: "t-home" } }) } })
+      await question()
+      expect(body().getAllByRole("radio").map((one) => one.textContent)).toEqual(["This machine", "devboxlast heard 30m ago"])
+      await act(async () => void fireEvent.click(body().getByRole("radio", { name: "devbox" })))
+      expect(startPress().textContent).toBe("Start Home on devbox")
+      await act(async () => void fireEvent.click(startPress()))
+      expect(starts(client.calls)).toEqual([{ machine: "devbox" }])
+    })
+
+    test("a refused start says the daemon's words under the press, and choosing again clears them", async () => {
+      const why = "Home already runs on devbox. Moving it to another machine is not built."
+      mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, "tendies.startHome": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
+      await question()
+      await act(async () => void fireEvent.click(startPress()))
+      expect((await body().findByRole("alert")).textContent).toBe(why)
+      await act(async () => void fireEvent.click(body().getByRole("radio", { name: "devbox" })))
+      expect(body().queryByRole("alert")).toBeNull()
+    })
+
+    test("once a root is heard, the board is in its place", async () => {
+      const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, "tendies.startHome": () => answered({ kind: "done", done: { started: "t-juniper" } }) } })
+      await question()
+      await act(async () => void fireEvent.click(startPress()))
+      await act(async () => client.show(fixture()))
+      await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+      expect(body().queryByRole("heading", { name: "Where should Home run?" })).toBeNull()
     })
   })
 

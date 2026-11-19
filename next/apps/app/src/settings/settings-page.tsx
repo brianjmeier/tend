@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import type { RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import type { From, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, type SecretWords } from "../../../../packages/view/src/fill"
 import type { Choice } from "../../../../packages/view/src/index"
 import { picksOf } from "../outcome"
@@ -10,13 +10,14 @@ import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import type { Appearances } from "./appearance"
 import { AppearanceSection } from "./appearance-section"
-import { DeclaredSettings, useDeclared, type Place } from "./declared"
+import { DeclaredSettings, useDeclared, type Place, type WriteSetting } from "./declared"
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
+import type { ReadMachinePicks } from "./machine-picks"
 
-export type FirstSection = "appearance" | "keyboard" | "home" | TendyId
+export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
-type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
+type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "machine" } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
 
 const SETTINGS_MEASURE_PX = 560
 
@@ -25,13 +26,32 @@ const keyOf = (section: Section): string => (section.kind === "garden" ? section
 const nameOf = (section: Section): string => {
   if (section.kind === "appearance") return "Appearance"
   if (section.kind === "keyboard") return "Keyboard"
+  if (section.kind === "machine") return THIS_MACHINE
   if (section.kind === "home") return HOME_NAME
   return section.garden.name
 }
 
+const THIS_MACHINE = "This machine"
+
+const MACHINE: From = { kind: "machine" }
+
+const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
+
+const writtenAt =
+  (client: Client, tendy: TendyId): WriteSetting =>
+  (id, value) =>
+    client.call("settings.write", { tendy, id, path: [], value })
+
 function GardenSettings({ client, garden, place }: { readonly client: Client; readonly garden: Garden; readonly place: Place }) {
   const read = useCallback(() => client.call("tendies.settings", { tendy: garden.id }), [client, garden.id])
-  return <DeclaredSettings settings={useDeclared(client, garden.id, garden.name, read)} place={place} />
+  const write = useMemo(() => writtenAt(client, garden.id), [client, garden.id])
+  return <DeclaredSettings settings={useDeclared(client, write, garden.name, read)} place={place} />
+}
+
+function MachineSettings({ client, place }: { readonly client: Client; readonly place: Place }) {
+  const read = useCallback(() => client.call("settings.listHere", {}), [client])
+  const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeHere", { id, path: [], value }), [client])
+  return <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} />
 }
 
 export function SettingsPage({
@@ -59,14 +79,16 @@ export function SettingsPage({
 }) {
   const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
-  const homeSettings = useDeclared(client, home, HOME_NAME, readHome)
-  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
+  const writeHome = useMemo(() => writtenAt(client, home), [client, home])
+  const homeSettings = useDeclared(client, writeHome, HOME_NAME, readHome)
+  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, { kind: "machine" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
-  const placeOf = (here: TendyId, name: string): Place => ({ here, name, nameOf: placeName, secrets, machines, roles, now, readPicks: here === home ? homePicks : (gardenPicks.get(here) ?? homePicks) })
+  const placeOf = (here: From, name: string, picks: ReadMachinePicks): Place => ({ here, name, nameOf: placeName, secrets, machines, roles, now, readPicks: picks })
+  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks)
   return (
     <>
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
@@ -102,6 +124,7 @@ export function SettingsPage({
           <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
             {section.kind === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
             {section.kind === "keyboard" ? <KeyboardSection /> : null}
+            {section.kind === "machine" ? <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks)} /> : null}
             {section.kind === "home" ? (
               <>
                 {heard === null ? null : (
@@ -109,10 +132,10 @@ export function SettingsPage({
                     <LastHeard words={heard} className="" />
                   </p>
                 )}
-                <DeclaredSettings settings={homeSettings} place={placeOf(home, HOME_NAME)} />
+                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks)} />
               </>
             ) : null}
-            {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={placeOf(section.garden.id, section.garden.name)} /> : null}
+            {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={gardenPlace(section.garden)} /> : null}
           </div>
         </div>
       </div>

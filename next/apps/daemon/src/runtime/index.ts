@@ -310,7 +310,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (parsed.kind === "refused") return refused("invalid", `${name} is not a call: name it tool.action`)
     const call = parsed.id
     const over = root()
-    if (over === null) return refused({ kind: "unknown", closest: [] }, `${call} is run over the root's garden, and this daemon has not heard from Home yet which Tendy is the root: ask again once the link to Home has listed it`)
+    if (over === null) return refused({ kind: "unknown", closest: [] }, `${call} is run over the root's garden, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it`)
     const action = registry().action(call)
     if (action === null) return refused({ kind: "unknown", closest: closest(call, Object.keys(registry().tool(toolOf(call))?.actions ?? {}).map((one) => `${toolOf(call)}.${one}`)) }, `no tool action is called ${call}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])

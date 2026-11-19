@@ -94,7 +94,7 @@ const gardener = async (): Promise<string> => ((await running().send("tendies.li
 const linkAll = async (): Promise<void> => {
   const tendy = await gardener()
   await running().send("settings.write", { tendy, id: "gate.safety", path: [], value: "yolo" })
-  const answer = (await running().send("settings.write", { tendy, id: "machines.linked", path: [], value: { devbox: ALIAS } })) as Answer
+  const answer = (await running().send("settings.writeHere", { id: "machines.linked", path: [], value: { devbox: ALIAS } })) as Answer
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
 }
 

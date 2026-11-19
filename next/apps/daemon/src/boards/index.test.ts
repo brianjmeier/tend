@@ -123,7 +123,7 @@ describe("a kept board", () => {
     const revision = on.writer.doc().revision
     root.heard = HOME
     const first = await proposalOf(on, HOME_BOARD, running, PERSON)
-    expect([unheard, revision]).toEqual([{ kind: "refused", reasons: ["Home's board is the root's, and this daemon has not yet heard from Home which Tendy is Home's: ask again once the link to Home has listed it."] }, before])
+    expect([unheard, revision]).toEqual([{ kind: "refused", reasons: ["Home's board is the root's, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it."] }, before])
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([first])
   })
 

@@ -6,6 +6,14 @@
     "path": [],
     "value": false
   },
+  "settings.listHere": {},
+  "settings.writeHere": {
+    "id": "machines.linked",
+    "path": [],
+    "value": {
+      "devbox": "devbox-host"
+    }
+  },
   "settings.secret": {
     "id": "calendar.token",
     "value": "made-up-words"
@@ -163,6 +171,9 @@
       "model": "sonnet",
       "effort": null
     }
+  },
+  "tendies.startHome": {
+    "machine": "mac"
   },
   "tendies.end": {
     "tendy": "t-builder-1",

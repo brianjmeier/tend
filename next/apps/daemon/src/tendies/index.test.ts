@@ -20,7 +20,7 @@ import { conversations, type Conversations } from "../turns/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing, type Role } from "../../../../packages/tend/src/declare"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import { homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { ListenerId, ToolId } from "../../../../packages/tend/src/ids"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
@@ -98,14 +98,13 @@ type Setup = {
   readonly fences: ReadonlyMap<RoleId, Fence>
   readonly credentials: readonly CredentialSetup[]
   readonly reported: string[] | null
-  readonly hostsRoot: boolean
   readonly listed: readonly ProgramName[]
   readonly silent: readonly ProgramName[]
 }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, hostsRoot: true, listed: [], silent: [] }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [] }
 
 const REPOSITORY = SettingId.spelled("builder.repository")
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
@@ -168,7 +167,6 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
-    hostsRoot: setup.hostsRoot,
     writer,
     registry: () => setup.registry,
     models: choices,
@@ -207,10 +205,18 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, touches: () => touches, rows, stop } }
 }
 
-const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
+const rootless = async (fake: FakeWorld, setup: Setup): Promise<Bench> => {
   const { opened, bench: made } = await opening(fake, setup)
   if (opened.kind === "refused") throw new Error(opened.why)
   return { ...made, roster: opened.tendies }
+}
+
+const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
+  const made = await rootless(fake, setup)
+  if (made.roster.root() !== null) return made
+  const started = await made.roster.startHome(setup.machine, PERSON)
+  if (started.kind !== "done") throw new Error(JSON.stringify(started))
+  return made
 }
 
 const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 1) })
@@ -273,16 +279,61 @@ const PLANT = `(?:${PLANT_NAMES.join("|")})`
 const upcoming = (fake: FakeWorld): TendyId => TendyId.spelled(`t-id-${Number(fake.world.ids.mint().slice("id-".length)) + 1}`)
 
 describe("the roster", () => {
-  test("on a daemon that hosts the root, the root is its own parentless Tendy", async () => {
-    const b = await bench(fakeWorld(FAKE_START))
-    const own = b.roster.lines().filter((one) => one.parent === null).map((one) => one.id)
-    expect([own, b.roster.root()]).toEqual([[b.roster.root()!], own[0] ?? null])
+  test("a fresh, rootless roster opens with an empty index and no root; Home started by the person is its own parentless Gardener, kept, and the root", async () => {
+    const b = await rootless(fakeWorld(FAKE_START), OPEN)
+    const before = [b.roster.lines(), b.roster.root(), b.roster.homeOn(), b.writer.doc().part(partKey(["roster", "index"]))]
+    const started = await b.roster.startHome("local", PERSON)
+    const home = startedTendy(started)
+    const own = b.roster.lines().filter((one) => one.parent === null).map((one) => [one.id, one.role, one.machine])
+    expect([before, own, b.roster.root(), b.roster.homeOn(), b.writer.doc().part(partKey(["roster", "index"])), recordOf(b, home).startedBy]).toEqual([[[], null, null, { ids: [] }], [[home, GARDENER, "local"]], home, "local", { ids: [home] }, PERSON])
     await b.stop()
   })
 
-  test("on a daemon that hosts no root, fresh state opens an empty roster, and the root is none until a peer lists one, then the parentless Tendy it lists", async () => {
+  test("Home is started once: asked again it is refused naming the machine it runs on, whether that is this machine or one a peer lists", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const again = await b.roster.startHome("local", PERSON)
+    const told: RosterEntry[] = [{ id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, result: null }]
+    const far = await rootless(fakeWorld(FAKE_START), { ...OPEN, elsewhere: told })
+    const there = await far.roster.startHome("local", PERSON)
+    expect([refusalOf(again), refusalOf(there), far.roster.lines(), far.roster.homeOn()]).toEqual([["invalid", homeRunsWords("local")], ["invalid", "Home already runs on devbox. Moving it to another machine is not built."], [], "devbox"])
+    await b.stop()
+    await far.stop()
+  })
+
+  test("Home is started by the person alone, and only on the machine the start names", async () => {
+    const b = await rootless(fakeWorld(FAKE_START), OPEN)
+    const byTendy = await b.roster.startHome("local", { kind: "tendy", tendy: TendyId.spelled("t-other") })
+    const byTend = await b.roster.startHome("local", { kind: "tend" })
+    const elsewhere = await b.roster.startHome("devbox", PERSON)
+    expect([refusalOf(byTendy)[0], refusalOf(byTend)[0], refusalOf(elsewhere)[0], b.roster.lines(), b.roster.root()]).toEqual(["denied", "denied", "invalid", [], null])
+    await b.stop()
+  })
+
+  test("two starts of Home at once make one root", async () => {
+    const b = await rootless(fakeWorld(FAKE_START), OPEN)
+    const both = await Promise.all([b.roster.startHome("local", PERSON), b.roster.startHome("local", PERSON)])
+    expect([both.map((one) => one.kind), b.roster.lines().length]).toEqual([["done", "refused"], 1])
+    await b.stop()
+  })
+
+  test("a roster opened again on kept state with a root hosts it, and on kept state without one hosts none and makes none", async () => {
+    const withRoot = fakeWorld(FAKE_START)
+    const first = await bench(withRoot)
+    const home = first.roster.root()!
+    await first.stop()
+    const again = await rootless(withRoot, OPEN)
+    const without = fakeWorld(FAKE_START)
+    const bare = await rootless(without, OPEN)
+    await bare.stop()
+    const bareAgain = await rootless(without, OPEN)
+    expect([again.roster.root(), again.roster.homeOn(), bareAgain.roster.root(), bareAgain.roster.lines()]).toEqual([home, "local", null, []])
+    await again.stop()
+    await bareAgain.stop()
+  })
+
+  test("on a rootless roster, the root is none until a peer lists one, then the parentless Tendy it lists", async () => {
     const told: RosterEntry[] = []
-    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: "devbox" as MachineId, hostsRoot: false, elsewhere: told })
+    const b = await rootless(fakeWorld(FAKE_START), { ...OPEN, machine: "devbox" as MachineId, elsewhere: told })
     const before = [b.roster.lines(), b.roster.data().tendies, b.roster.root()]
     const root: RosterEntry = { id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, result: null }
     told.push({ ...root, id: TendyId.spelled("t-lead"), name: "Sorrel", role: BUILDER, parent: root.id })
@@ -292,20 +343,10 @@ describe("the roster", () => {
     await b.stop()
   })
 
-  test("a daemon that hosts no root refuses to open kept state that holds a parentless Tendy, saying why", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const root = first.roster.root()!
-    await first.stop()
-    const { opened, bench: again } = await opening(fake, { ...OPEN, hostsRoot: false })
-    await again.stop()
-    expect(opened).toEqual({ kind: "refused", why: `the roster holds ${root}, a Tendy that stands under nothing, but the root runs on Home's machine and not on this one: this state was kept when every machine made a root of its own, so start this daemon on a new folder` })
-  })
-
-  test("with no root known, an ended Tendy whose parent no machine lists is not restored, in words; once the root is known it is restored under it", async () => {
+  test("on a rootless roster, an ended Tendy whose parent no machine lists is not restored, in words; once the root is known it is restored under it", async () => {
     const told: RosterEntry[] = []
     const devbox = "devbox" as MachineId
-    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, hostsRoot: false, elsewhere: told })
+    const b = await rootless(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, elsewhere: told })
     const lead: RosterEntry = { id: TendyId.spelled("t-gone"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, result: null }
     told.push(lead)
     const tendy = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead.id, brief: "", machine: devbox, route: null }, PERSON, null))
@@ -315,7 +356,7 @@ describe("the roster", () => {
     const root: RosterEntry = { id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, result: null }
     told.push(root)
     const heard = await b.roster.restore(tendy, PERSON)
-    expect([refusalOf(unheard), kindOf(heard), recordOf(b, tendy).parent]).toEqual([["unknown", `${nameIn(b, tendy)} grew in a garden this daemon does not hold, and it has not yet heard from Home which Tendy is Home's: restore it once the link to Home has listed it`], "done", root.id])
+    expect([refusalOf(unheard), kindOf(heard), recordOf(b, tendy).parent]).toEqual([["unknown", `${nameIn(b, tendy)} grew in a garden this daemon does not hold, and no Home is known to it yet: start Home, or restore it once the machine Home runs on has listed it`], "done", root.id])
     await b.stop()
   })
 
@@ -2033,7 +2074,7 @@ describe("a new Tendy's name", () => {
     await b.stop()
     const devbox = "devbox" as MachineId
     const onHome: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, result: null }
-    const far = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, hostsRoot: false, elsewhere: [onHome] })
+    const far = await rootless(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, elsewhere: [onHome] })
     const fromHome = startedTendy(await far.roster.start({ name: null, role: BUILDER, parent: onHome.id, brief: "", machine: devbox, route: null }, PERSON, null))
     const names = [nameIn(b, b.roster.root()!), ...[byPerson, byTendy, helper].map((one) => nameIn(b, one)), nameIn(far, fromHome)]
     await far.stop()

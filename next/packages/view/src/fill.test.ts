@@ -20,7 +20,7 @@ import {
   type WaitingCall,
 } from "../../protocol/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture, LEASES } from "./fake"
-import { fillBoard } from "./fill"
+import { fillBoard, homeKnownOf } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 
 const JUNIPER = TendyId.spelled("t-juniper")
@@ -441,5 +441,30 @@ describe("calls that wait for a link", () => {
     const askIn = (shown: Data) => viewOf(filled(shown, HOME), "asks", "asks").asks.find((ask) => ask.key === "ask-cap")!.waitsFor
     expect([askIn({ ...data, waiting: [answering(null)] }), askIn({ ...data, waiting: [answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })] }), askIn(data)]).toEqual(["devbox", null, null])
     expect(rowIn({ ...data, waiting: [answering(null)] }, TIDAL_WREN).waiting).toEqual(["An answer to tidal wren's ask waits for the link to devbox"])
+  })
+})
+
+describe("what a window opens on, by whether a root is heard", () => {
+  test("data with a root opens on Home", () => {
+    const data = fixture()
+    expect(homeKnownOf(data, FIXTURE_NOW)).toEqual({ kind: "home", home: data.tendies.find((one) => one.parent === null)! })
+  })
+
+  test("with no root on the machine you sit at, it asks where Home should run: this machine first, then each linked machine with how lately it was heard", () => {
+    const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }, { kind: "notConnected", machine: "studio", lastConnected: "2026-11-11T09:30:00.000Z" }, { kind: "notConnected", machine: "attic", lastConnected: null }] }
+    expect(homeKnownOf(data, FIXTURE_NOW)).toEqual({
+      kind: "place",
+      places: [
+        { kind: "here", machine: "local", label: "This machine" },
+        { kind: "connected", machine: "devbox", label: "devbox" },
+        { kind: "notConnected", machine: "studio", label: "studio", heard: "last heard 2h ago" },
+        { kind: "notConnected", machine: "attic", label: "attic", heard: "not heard from yet" },
+      ],
+    })
+  })
+
+  test("with no root on a linked machine, it has not heard from Home", () => {
+    const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null }] }
+    expect(homeKnownOf(data, FIXTURE_NOW)).toEqual({ kind: "unheard" })
   })
 })

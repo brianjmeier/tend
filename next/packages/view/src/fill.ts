@@ -2,6 +2,7 @@ import {
   CORE_SOURCES,
   COMPONENTS,
   decodeWith,
+  DIALING_MACHINE,
   GARDENER,
   growsFrom,
   list,
@@ -102,6 +103,26 @@ export const heardWords = (data: Data, machine: string, now: number): string | n
 
 export const machineChoices = (data: Data, now: number): readonly Choice<string>[] =>
   data.machines.map((one) => ({ value: one.machine, label: [machineWords(data, one.machine), one.kind === "here" ? "this machine" : "", heardWords(data, one.machine, now) ?? ""].filter(isWords).join(" · ") }))
+
+export type HomePlace =
+  | { readonly kind: "here"; readonly machine: string; readonly label: string }
+  | { readonly kind: "connected"; readonly machine: string; readonly label: string }
+  | { readonly kind: "notConnected"; readonly machine: string; readonly label: string; readonly heard: string }
+
+export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place"; readonly places: readonly HomePlace[] } | { readonly kind: "unheard" }
+
+const placeOf = (one: MachineEntry, now: number): HomePlace => {
+  if (one.kind === "here") return { kind: "here", machine: one.machine, label: "This machine" }
+  if (one.kind === "connected") return { kind: "connected", machine: one.machine, label: one.machine }
+  return { kind: "notConnected", machine: one.machine, label: one.machine, heard: heardSince(one.lastConnected, now) }
+}
+
+export const homeKnownOf = (data: Data, now: number): HomeKnown => {
+  const home = homeOf(data)
+  if (home !== null) return { kind: "home", home }
+  const dialing = data.machines.some((one) => one.kind === "here" && one.machine === DIALING_MACHINE)
+  return dialing ? { kind: "place", places: data.machines.map((one) => placeOf(one, now)) } : { kind: "unheard" }
+}
 
 export type SecretWords = { readonly given: string; readonly notGiven: string }
 

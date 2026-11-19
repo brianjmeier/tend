@@ -65,7 +65,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       const way = [here, ...ABOVE.get(here)!]
       const from: From = secret ? (given.has(each.id) ? { kind: "chosen", at: HOME } : { kind: "default" }) : fromIn(way, each.id)
       const items = each.control.kind === "list" ? itemsOf(way, each) : null
-      const single = secret || from.kind === "default" ? each.default : chosen.get(from.at)!.get(each.id)!
+      const single = secret || from.kind !== "chosen" ? each.default : chosen.get(from.at)!.get(each.id)!
       const value = items === null ? single : items.map((item) => item.value)
       return {
         setting: { id: SettingId.spelled(each.id), path: [], label: each.label, control: each.control, value },
@@ -140,13 +140,13 @@ const row = (id: string): HTMLElement => document.querySelector(`[data-setting="
 const mark = (id: string): string => within(row(id)).getByText(/^(chosen here|default|from .+|given|not given)$/).textContent!
 
 describe("the frame", () => {
-  test("a header says Settings and the section, beside a list of sections: Appearance, Keyboard, Home, then each garden by its name", async () => {
+  test("a header says Settings and the section, beside a list of sections: Appearance, Keyboard, This machine, Home, then each garden by its name", async () => {
     const { view } = await page(atHome([], ALWAYS).client)
     const header = document.querySelector("[data-page-header]") as HTMLElement
     expect(within(header).getByText("Settings")).toBeDefined()
     expect(within(header).getByText("Appearance")).toBeDefined()
     const nav = view.getByRole("navigation", { name: "Settings sections" })
-    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "Home", "builder 1", "fixer 2"])
+    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "This machine", "Home", "builder 1", "fixer 2"])
     expect(within(nav).getByRole("button", { name: "Appearance" }).getAttribute("aria-current")).toBe("page")
   })
 
@@ -323,6 +323,49 @@ const goTo = async (view: Awaited<ReturnType<typeof page>>["view"], name: string
   await press(view.getByRole("button", { name }))
   await waitFor(() => expect(document.querySelector("[data-setting]")).not.toBeNull())
 }
+
+const LINKED: Declared = { id: "machines.linked", label: "Linked machines", control: { kind: "json" }, default: {} }
+
+const machineDaemon = () => {
+  let kept: Json | null = null
+  const listedHere = (): ListedSetting[] => [
+    {
+      setting: { id: SettingId.spelled(LINKED.id), path: [], label: LINKED.label, control: LINKED.control, value: kept ?? LINKED.default },
+      chosen: kept !== null,
+      from: kept === null ? { kind: "default" } : { kind: "machine" },
+      above: { kind: "default" },
+      default: LINKED.default,
+      items: null,
+    },
+  ]
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered([]),
+      "settings.listHere": () => answered(listedHere()),
+      "settings.writeHere": (choice) => {
+        kept = choice.value
+        return answered({ kind: "done", done: { written: choice.id } })
+      },
+    },
+  })
+  return { client, writes: () => client.calls.filter((call) => call.name === "settings.writeHere" || call.name === "settings.write").map((call) => [call.name, call.input]) }
+}
+
+describe("this machine's settings", () => {
+  test("its section lists what is this machine's own, and a choice is written to this machine alone and says chosen here", async () => {
+    const shown = machineDaemon()
+    const { view } = await openSection(shown.client, "This machine")
+    expect(mark(LINKED.id)).toBe("default")
+    const field = view.getByRole("textbox", { name: LINKED.label })
+    await act(async () => void fireEvent.change(field, { target: { value: '{"devbox":"devbox-host"}' } }))
+    await act(async () => void fireEvent.blur(field))
+    await waitFor(() => expect(mark(LINKED.id)).toBe("chosen here"))
+    expect(shown.writes()).toEqual([["settings.writeHere", { id: LINKED.id, path: [], value: { devbox: "devbox-host" } }]])
+  })
+})
 
 describe("a garden's settings", () => {
   test("its section lists the garden's settings, read when the section opens and again each time it opens, and never polled", async () => {

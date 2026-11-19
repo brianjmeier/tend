@@ -78,7 +78,7 @@ const links = async (): Promise<readonly MachineLink[]> => (await running().send
 
 const linkOf = async (): Promise<string> => (await links()).find((one) => one.machine === "devbox")?.link.kind ?? "none"
 
-const writeLinked = async (value: unknown): Promise<Answer> => (await running().send("settings.write", { tendy, id: "machines.linked", path: [], value })) as Answer
+const writeLinked = async (value: unknown): Promise<Answer> => (await running().send("settings.writeHere", { id: "machines.linked", path: [], value })) as Answer
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 

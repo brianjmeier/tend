@@ -9,7 +9,7 @@ import { ActionId, AskId, CheckId, LadderName, PageId, ProgramName, RegionId, Ro
 import { daemonReport } from "./health"
 import { landing } from "./landing"
 import { machineLink, machinePress, machineReports, memoryFloor, storageLine } from "./machines"
-import { listedSetting, secretGiving, settingChoice } from "./settings"
+import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
@@ -90,6 +90,10 @@ export const capture = struct<Capture>({ ask: text, shot: union<Shot>({ png: { p
 
 export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly name: string | null; readonly brief: string; readonly machine: string; readonly route: Picked | null }
 export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, name: nullable(text), brief: text, machine: text, route: nullable(picked) })
+
+export type HomeStart = { readonly machine: string }
+
+export const homeStart = struct<HomeStart>({ machine: text })
 
 export const startedBy = (answer: Answer): TendyId | null => {
   if (answer.kind !== "done") return null
@@ -232,6 +236,8 @@ const keptBy =
 export const PROCEDURES = {
   "settings.list": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.write": procedure(settingChoice, answer, itsTendy, "kept"),
+  "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
+  "settings.writeHere": procedure(settingHere, answer, daemon, unkept),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
   "machines.press": procedure(machinePress, answer, daemon, unkept),
@@ -258,6 +264,7 @@ export const PROCEDURES = {
   "tendies.restore": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.forget": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.start": procedure(tendyStart, answer, itsMachine, unkept),
+  "tendies.startHome": procedure(homeStart, answer, itsMachine, unkept),
   "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),
   "tendies.say": procedure(saying, answer, itsTendy, "kept"),
   "tendies.transcript": procedure(transcriptAt, transcriptPage, itsTendy, unkept),

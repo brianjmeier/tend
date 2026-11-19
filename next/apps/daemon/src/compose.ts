@@ -49,7 +49,7 @@ import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretS
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { openWriter } from "./state/index"
 import { templates } from "./templates/index"
-import { openTendies } from "./tendies/index"
+import { homeRunsWords, openTendies } from "./tendies/index"
 import { routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
 import { worktreeActs } from "./worktrees/acts"
@@ -359,11 +359,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const changes = pulse()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const hostsRoot = here.kind === "dialing"
   const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {
     changes.touch()
     catalogued?.heard()
-  }, stopping: unrouting.signal, hostsRoot })
+  }, stopping: unrouting.signal, holdsRoot: () => roster.homeOn() === machine })
   const farEntries = (): readonly RosterEntry[] => farListings.tendies().map(believedEntry)
   const joinedOf = <T extends { readonly id: TendyId; readonly parent: TendyId | null }>(own: readonly T[], far: readonly T[]): readonly T[] => joined(roster.root(), own, far)
   const judged = async (tendy: TendyId, call: ProgramCall, signal: AbortSignal): Promise<GateAnswer> => {
@@ -412,7 +411,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const opening = await openTendies({
     world,
     machine,
-    hostsRoot,
     writer,
     registry,
     models: choices,
@@ -467,7 +465,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       automations: joinedRoster().entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: automationsOf(settings.read(entry.id, AUTOMATIONS)) })),
     }
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, homeAlone: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   } })
@@ -579,13 +577,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
       if (unlisted !== null) return refused("invalid", `${id} cannot take that value: ${unlisted}`)
     }
-    if (id !== MACHINES_LINKED || at.kind !== "home") return settings.write(at, id, path, value)
-    const whole = writtenValue(settings.read(garden, id), path, value)
+    return settings.write(at, id, path, value)
+  }
+
+  const writeHere = async (id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+    if (id !== MACHINES_LINKED) return settings.write({ kind: "machine" }, id, path, value)
+    const whole = writtenValue(settings.here(id), path, value)
     const refusal = whole === null ? null : machines.refusal(whole)
     if (refusal !== null) return refused("invalid", refusal)
-    const written = await settings.write(at, id, path, value)
+    const written = await settings.write({ kind: "machine" }, id, path, value)
     if (written.kind !== "done") return written
-    const followed = await machines.follow(valueOf(settings.read(garden, id)))
+    const followed = await machines.follow(valueOf(settings.here(id)))
     return followed.kind === "refused" ? followed : written
   }
 
@@ -648,7 +650,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const keeps = (what: KeptByTendy, id: string): MachineId | null => (keptHere(what, id) === null ? farListings.keeping(what, id) : machine)
 
   const told = new Set<TendyId>()
-  const rosterWords = hostsRoot ? "Home's roster" : `${machine}'s roster`
+  const rosterWords = `${machine}'s roster`
   const straysTold = async (): Promise<void> => {
     const held = joinedRoster()
     const strays = farListings.tendies().filter((one) => getTendy(held, one.id) === null)
@@ -657,10 +659,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       .filter((one) => !told.has(one.id))
       .forEach((one) => {
         told.add(one.id)
-        report(`${one.name} is listed on ${one.machine}, but it is not on ${rosterWords}, so ${hostsRoot ? "Home" : machine} does not show it`, new Error(`nothing it stands under is on ${rosterWords}`))
+        report(`${one.name} is listed on ${one.machine}, but it is not on ${rosterWords}, so ${machine} does not show it`, new Error(`nothing it stands under is on ${rosterWords}`))
       })
   }
-  strayed = onEachChange(straysTold, unrouting.signal).catch((error: unknown) => report("telling of Tendies another machine lists that are not on Home's roster", error))
+  strayed = onEachChange(straysTold, unrouting.signal).catch((error: unknown) => report(`telling of Tendies another machine lists that are not on ${rosterWords}`, error))
 
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
@@ -673,6 +675,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         const root = roster.root()
         return root === null ? [] : settings.listed(root)
       }),
+      procedure("settings.listHere", "app", async () => settings.listedHere()),
+      procedure("settings.writeHere", "app", (input) => writeHere(input.id, input.path, input.value)),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
       procedure("machines.links", "app", async () => machines.links()),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), diagnostics)),
@@ -701,6 +705,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       procedure("tendies.start", "app", (input, as) => roster.start(input, handOf(as), null)),
+      procedure("tendies.startHome", "app", (input, as) => roster.startHome(input.machine, handOf(as))),
       reading("tendies.picks", "app", async (input) => {
         if (input.kind === "tendy") {
           const read = roster.hosting(input.tendy)
@@ -724,7 +729,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
   ]
   const tableRoute: RouteOptions = { machine, host: hostOf, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits }
-  const handlers = route(table, tableRoute)
+  const homeKnownFirst = (handler: Handler): Handler => {
+    if (handler.name !== "tendies.startHome") return handler
+    return {
+      ...handler,
+      run: async (input, as, signal) => {
+        const on = roster.homeOn()
+        return on === null ? handler.run(input, as, signal) : answered(refused("invalid", homeRunsWords(on)))
+      },
+    }
+  }
+  const handlers = route(table, tableRoute).map(homeKnownFirst)
 
   const askedIn = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => {
     const as = callerOf(by)
@@ -773,8 +788,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (far.kind === "refused") return { kind: "refused", why: `the link socket ${linkSocket}: ${far.why}` }
   if (here.kind === "linked" && far.kind !== "serving") return { kind: "refused", why: `${machine} serves no link to the machine you sit at, so that machine cannot reach it or the Tendies it hosts: ${far.why}` }
   if (far.kind === "serving") upward = far.link
-  const top = roster.root()
-  await machines.start(valueOf(top === null ? null : settings.read(top, MACHINES_LINKED)))
+  await machines.start(valueOf(settings.here(MACHINES_LINKED)))
 
   await steps.next("the socket")
   const startedAt = stampAt(world.clock.now())

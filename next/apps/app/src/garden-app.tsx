@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, TendyId as TendyIdKind, type Answer, type Picked, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
-import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/fill"
-import { boardOf, homeOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, machineWords, homeKnownOf, secretWords } from "../../../packages/view/src/fill"
+import { boardOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
@@ -26,6 +26,7 @@ import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
 import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
+import { FirstPage } from "./first-page"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, split, tabStepped, treeToggled, walked } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
@@ -451,6 +452,7 @@ function Archive({ client, data, now, open }: { readonly client: Client; readonl
 
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial } = useDaemon(props.client, props.clock)
+  const now = useNow(props.clock, props.every)
   const data = dataOf(daemon)
   const tendies = data === null ? NO_TENDIES : data.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
@@ -487,15 +489,16 @@ export function GardenApp(props: GardenAppProps) {
           <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
         </div>
       )
-    const home = homeOf(data)
-    if (home === null)
+    const known = homeKnownOf(data, now)
+    if (known.kind === "place") return <FirstPage client={props.client} places={known.places} />
+    if (known.kind === "unheard")
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
           <EmptyState icon="leaf">This machine has not heard from Home yet.</EmptyState>
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} drafting={drafting} data={data} home={home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} lost={lost} />
+    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} lost={lost} />
   }
   return (
     <TimersContext.Provider value={props.clock}>

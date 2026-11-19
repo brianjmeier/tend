@@ -459,7 +459,7 @@ describe("a tool's own action run on a machine", () => {
     const b = await bench(recording)
     b.c.root = null
     const answer = await b.calls.run("shelf.put", { item: "jam" }, null)
-    expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["unknown", "shelf.put is run over the root's garden, and this daemon has not heard from Home yet which Tendy is the root: ask again once the link to Home has listed it", []])
+    expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["unknown", "shelf.put is run over the root's garden, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it", []])
   })
 
   test("an action no tool declares is refused as unknown, and one that is no call as invalid", async () => {

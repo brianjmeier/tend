@@ -1,4 +1,4 @@
-import { closest, decodeWith, PROCEDURES, type Address, type Addressing, type Decoder, type Hand, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
+import { closest, decodeWith, PROCEDURES, type Address, type Addressing, type Decoder, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -30,7 +30,7 @@ const addressOf = (name: ProcedureName, input: unknown, root: () => TendyId | nu
   const asked = (PROCEDURES[name].addresses as (input: unknown) => Addressing)(input)
   if (asked.kind !== "root") return { kind: "address", address: asked }
   const tendy = root()
-  if (tendy === null) return { kind: "unheard", why: `${name} is about Home's board, and this daemon has not yet heard from Home which Tendy is Home's: ask again once the link to Home has listed it` }
+  if (tendy === null) return { kind: "unheard", why: `${name} is about Home's board, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it` }
   return { kind: "address", address: { kind: "tendy", tendy } }
 }
 
@@ -44,7 +44,10 @@ const HERE: Target = { kind: "here" }
 
 type MachineAddress = Extract<Address, { readonly kind: "machine" }>
 
-const unlinkedWords = (name: ProcedureName): string => (name === "tendies.start" ? "no Tendy is started there" : `${name} is not asked there`)
+const unlinkedWords = (name: ProcedureName): string => {
+  if (name === "tendies.start") return "no Tendy is started there"
+  return name === "tendies.startHome" ? "Home is not started there" : `${name} is not asked there`
+}
 
 const machineTarget = (name: ProcedureName, address: MachineAddress, options: RouteOptions): Target => {
   const to = address.machine as MachineId
@@ -151,24 +154,22 @@ export type PeerOptions = Peers & {
 
 const PEER_FORWARDS = "a peer forwards only what is about a Tendy this machine hosts"
 
-const aboutRefusal = (name: string, about: TendyId, by: Hand, { machine, hosts, root }: Peers): string | null => {
-  if (name === "settings.write" && about === root() && by.kind !== "tendy") return `${machine} answers no ${name} about its own root from a peer: what is this machine's own is asked on this machine`
-  return hosts(about) ? null : `${machine} hosts no Tendy ${about}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
-}
+const aboutRefusal = (name: string, about: TendyId, { machine, hosts }: Peers): string | null =>
+  hosts(about) ? null : `${machine} hosts no Tendy ${about}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
 
 const aboutOf = (address: Address, keptFor: PeerOptions["keptFor"]): TendyId | null => {
   if (address.kind === "tendy") return address.tendy
   return isKeptByTendy(address) ? keptFor(address.what, address.id) : null
 }
 
-const peerRefusal = (name: ProcedureName, input: unknown, by: Hand, options: PeerOptions): string | null => {
+const peerRefusal = (name: ProcedureName, input: unknown, options: PeerOptions): string | null => {
   const { machine, keptFor } = options
   const resolved = addressOf(name, input, options.root)
   if (resolved.kind === "unheard") return resolved.why
   const address = resolved.address
   if (address.kind === "machine") return address.machine === machine ? null : `${machine} answers no ${name} about ${address.machine} from a peer: what is about a machine is answered by that machine`
   const about = aboutOf(address, keptFor)
-  if (about !== null) return aboutRefusal(name, about, by, options)
+  if (about !== null) return aboutRefusal(name, about, options)
   if (isKeptByTendy(address)) return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
   return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`
 }
@@ -178,7 +179,7 @@ export const forPeers = (handlers: readonly Handler[], options: PeerOptions): re
     name: handler.name,
     opens: handler.opens,
     run: async (input, as, signal) => {
-      const why = peerRefusal(handler.name, input, handOf(as), options)
+      const why = peerRefusal(handler.name, input, options)
       return why === null ? handler.run(input, as, signal) : refusedAs(handler.name, refusal("denied", why))
     },
   }))

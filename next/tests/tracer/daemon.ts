@@ -43,11 +43,22 @@ export type Chosen = { readonly programs: readonly Listing[]; readonly ladders: 
 
 const ownRung = (program: string) => ({ program, credential: { kind: "own" }, model: null, effort: null })
 
+type Line = { readonly id: string; readonly parent: string | null }
+
+export const homeStarted = async (socket: string, app: string, machine: string): Promise<Line> => {
+  const send = sender(socket)
+  const kept = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly Line[]).find((one) => one.parent === null)
+  if (kept !== undefined) return kept
+  const started = await send("POST", "/v1/rpc/tendies.startHome", app, { machine })
+  if ((started.body as { readonly kind: string }).kind !== "done") throw new Error(`Home was not started on ${machine}: ${JSON.stringify(started.body)}`)
+  const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly Line[]).find((one) => one.parent === null)
+  if (home === undefined) throw new Error(`Home was started on ${machine}, and tendies.list shows no Tendy in Home`)
+  return home
+}
+
 export const programmed = async (socket: string, app: string, chosen: Chosen): Promise<void> => {
   const send = sender(socket)
-  const roster = (await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly { readonly id: string; readonly parent: string | null }[]
-  const home = roster.find((one) => one.parent === null)
-  if (home === undefined) throw new Error("tendies.list shows no Tendy in Home")
+  const home = await homeStarted(socket, app, "local")
   const programs = chosen.programs.map((listing) => ({ ...listing, on: true }))
   const ladders = chosen.ladders.map((ladder) => ({ name: ladder.name, rungs: ladder.programs.map(ownRung), returnOnReset: true, onRefusal: null, serves: ladder.serves }))
   for (const [id, value] of [["programs", programs], ["models.ladders", ladders]] as const) {

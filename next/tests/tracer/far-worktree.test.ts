@@ -102,7 +102,7 @@ const ran = async (root: string): Promise<Seen> => {
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const listed = async (): Promise<readonly TendyLine[]> => (await rpc("tendies.list", {})) as readonly TendyLine[]
     const home = (await listed()).find((tendy) => tendy.parent === null)!
-    await rpc("settings.write", { tendy: home.id, id: "machines.linked", path: [], value: { devbox: ALIAS } })
+    await rpc("settings.writeHere", { id: "machines.linked", path: [], value: { devbox: ALIAS } })
     await until(async () => (await rpc("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
     const start = (): Promise<unknown> => rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "devbox", route: null })
     const unchosen = await until(start, (seen) => JSON.stringify(seen).includes("is not chosen"))
