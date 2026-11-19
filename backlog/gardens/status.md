@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 18:19. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 19:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -524,10 +524,12 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **One port builder is at work**: on accounts without signing
-  in (part of 16), started when proxied servers landed. It is
-  the last brief: every part of the port that does not wait for
-  you is now built or being built. No release builder runs.
+- **No builder is at work.** Accounts without signing in (part
+  of 16), the last brief, is handed back with three green runs
+  of its builder's. I have read it and its pictures; it rebased
+  cleanly and my own full run on it is going. It lands if that
+  run is green. After it, every part of the port that does not
+  wait for you is built.
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
@@ -4745,7 +4747,8 @@ wait for all of it. Two builders at a time.
         ported: "Compact: from N% full"
   - [ ] accounts without sign-in: list, add, remove, daily
         reset, an account on a rung, Claude Code on an
-        account's home, a section per machine (being built)
+        account's home, a section per machine (handed back; in
+        my run)
   - [x] proxied servers. Not ported: the keychain store. A
         linked machine's rows come with accounts
   - [ ] updates (waits for your answer)
