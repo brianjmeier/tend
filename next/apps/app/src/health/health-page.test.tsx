@@ -121,10 +121,10 @@ describe("the health page", () => {
     expect(within(machineCard("local")).getByText("Nothing has gone wrong since it started.")).toBeDefined()
   })
 
-  test("a machine that is not connected shows its link's state in the place of a report, and is not asked", async () => {
+  test("a machine that is not connected shows the daemon's standing for it in the place of a report, and is not asked", async () => {
     const down: MachineLink = { machine: "devbox", host: "devbox-host", link: { kind: "down", since: "2026-11-11T11:24:00.000Z" }, seen: null, build: null, start: { kind: "steady" } }
     const { client } = mountedOn(linkDownFixture(), scriptOf(bothAnswer, [down]), HEALTH_OPENING)
-    await waitFor(() => expect(within(machineCard("devbox")).getByRole("status").textContent).toBe("Out of reach since 11:24 AM."))
+    await waitFor(() => expect(within(machineCard("devbox")).getByRole("status").textContent).toBe("Out of reach since 11:25 AM: no connection could be opened."))
     expect(reportsAsked(client)).toEqual([{ machine: "local" }])
   })
 

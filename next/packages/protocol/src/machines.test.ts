@@ -8,10 +8,22 @@ describe("a machine entry", () => {
     const entries = [
       { kind: "here", machine: "local" },
       { kind: "connected", machine: "devbox" },
-      { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:25:00.000Z" },
-      { kind: "notConnected", machine: "devbox", lastConnected: null },
+      { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true },
+      { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:30:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true },
+      { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: "2026-11-11T11:30:00.000Z", cause: "its sign-in has run out", alerting: true }, redials: false },
     ]
     expect(entries.map((entry) => decodeWith(machineEntry, entry))).toEqual(entries.map((value) => ({ kind: "decoded", value }) as never))
+  })
+
+  test("refuses a machine out of reach that does not say since when, why, whether it alerts, or whether it can be redialed", () => {
+    const down = { kind: "down", since: "2026-11-11T11:30:00.000Z", cause: "no connection could be opened", alerting: false }
+    const refused = [
+      { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "trying" } },
+      { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { ...down, cause: undefined }, redials: true },
+      { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: down.since, cause: down.cause }, redials: true },
+      { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "trying", since: down.since }, redials: true },
+    ]
+    expect(refused.map((entry) => decodeWith(machineEntry, entry).kind)).toEqual(["refused", "refused", "refused", "refused"])
   })
 
   test("refuses a link that is not connected and does not say when it last was", () => {

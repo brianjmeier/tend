@@ -23,7 +23,7 @@ describe("a line of the data stream", () => {
   const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [] }
   const machines = [
     { kind: "here", machine: "devbox" },
-    { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z" },
+    { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "it has not reached this machine again", alerting: true }, redials: false },
   ]
 
   test("decodes the machines the daemon knows, each with its link's state", () => {

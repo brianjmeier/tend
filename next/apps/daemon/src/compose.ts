@@ -20,7 +20,7 @@ import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { draws } from "./draws/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
-import type { Link, ListedAt, Served } from "./link/index"
+import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
 import { loadCode, type Build } from "./loader/index"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
@@ -59,7 +59,7 @@ import { releaseMinutes, RELEASE_CHOICES, releasing, NEVER_RELEASED } from "./te
 import { routing, type Routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
-import { downloads, localSource, remoteSource, type Asking, type Changed } from "./downloads/index"
+import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
 import { gives } from "./gives/index"
 import { worktreeActs } from "./worktrees/acts"
 import { sweepEvery, worktrees } from "./worktrees/index"
@@ -922,6 +922,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const reaching: Asking = {
     given: async (on, after, waitMs, signal) => readOrThrown(await askedIn("files.given", { machine: on, after, waitMs }, TEND, signal)),
     read: async (on, id, offset, length, signal) => readOrThrown(await askedIn("files.read", { machine: on, id, offset, length }, TEND, signal)).data,
+    back: (on, signal) => {
+      const reached = machines.link(on as MachineId)
+      return reached === null ? whenEnded(signal) : reachedAgain(reached, signal)
+    },
   }
   const linksMoved = async (signal: AbortSignal): Promise<void> => {
     const was = machines.reaches().join(" ")

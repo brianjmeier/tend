@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import type { At, Json } from "../../../../packages/protocol/src/index"
+import type { At, Json, MachineEntry } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import type { Link, LinkState } from "../link/index"
+import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import { manualClock, seededRandom, type ManualClock } from "../../../../packages/world/src/fake"
+import { AWAY_AFTER_MS, link, mintLinkCredential, serveLink, servingNothing, type Link, type LinkState } from "../link/index"
 import { openWriter, type PartKey, type Writer } from "../state/index"
 import { HEARD, heardKept, heardOver } from "./heard"
 
@@ -52,7 +54,7 @@ const BACK_AT: At = "2026-11-19T10:20:00.000Z"
 
 const dialing = (since: At): LinkState => ({ kind: "dialing", since })
 const connected = (since: At): LinkState => ({ kind: "connected", since })
-const down = (since: At): LinkState => ({ kind: "down", since, why: "the pipe closed", retryAt: since })
+const down = (since: At): LinkState => ({ kind: "down", since, why: "the pipe to devbox closed", cause: "the pipe closed", retryAt: since })
 
 const writerOf = async (world: ReturnType<typeof fakeWorld>["world"]): Promise<Writer> => {
   const opened = await openWriter(world, STATE, "the heard test")
@@ -72,7 +74,7 @@ describe("the time a link was last heard is kept across a restart", () => {
     const writer = await writerOf(w.world)
     const before = lifeOf()
     const up = linkIn(connected(CONNECTED_AT))
-    const heard = heardOver(devbox, up, () => {}, before.signal, heardKept(writer, report), report)
+    const heard = heardOver(devbox, up, () => {}, before.signal, heardKept(writer, report), report, true)
     up.flip(down(LOST_AT))
     await settle()
     expect(writer.doc().part(HEARD)).toEqual([{ machine: "devbox", seen: LOST_AT }])
@@ -80,9 +82,9 @@ describe("the time a link was last heard is kept across a restart", () => {
     before.abort()
     await writer.close()
     const reopened = await writerOf(w.world)
-    const after = heardOver(devbox, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, heardKept(reopened, report), report)
-    expect([after.seen(), after.entry()]).toEqual([LOST_AT, shownBefore])
-    expect(shownBefore).toEqual({ kind: "notConnected", machine: devbox, lastConnected: LOST_AT })
+    const after = heardOver(devbox, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, heardKept(reopened, report), report, true)
+    expect([after.seen(), after.entry()]).toEqual([LOST_AT, { kind: "notConnected", machine: devbox, lastConnected: LOST_AT, reach: { kind: "trying" }, redials: true }])
+    expect(shownBefore).toEqual({ kind: "notConnected", machine: devbox, lastConnected: LOST_AT, reach: { kind: "down", since: LOST_AT, cause: "the pipe closed", alerting: false }, redials: true })
     await reopened.close()
   })
 
@@ -100,12 +102,12 @@ describe("the time a link was last heard is kept across a restart", () => {
     const writer = await writerOf(w.world)
     const kept = heardKept(writer, report)
     const link = linkIn(down(LOST_AT))
-    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report)
+    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report, true)
     expect(heard.seen()).toBeNull()
     link.flip(connected(BACK_AT))
     await settle()
-    const other = heardOver(laptop, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, kept, report)
-    expect([heard.seen(), kept.seen(devbox), other.entry()]).toEqual([BACK_AT, BACK_AT, { kind: "notConnected", machine: laptop, lastConnected: null }])
+    const other = heardOver(laptop, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, kept, report, true)
+    expect([heard.seen(), kept.seen(devbox), other.entry()]).toEqual([BACK_AT, BACK_AT, { kind: "notConnected", machine: laptop, lastConnected: null, reach: { kind: "trying" }, redials: true }])
     await writer.close()
   })
 
@@ -137,11 +139,89 @@ describe("the time a link was last heard is kept across a restart", () => {
     const writer = await writerOf(w.world)
     const kept = heardKept(writer, report)
     const link = linkIn(connected(CONNECTED_AT))
-    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report)
+    const heard = heardOver(devbox, link, () => {}, lifeOf().signal, kept, report, true)
     await writer.close()
     link.flip(down(LOST_AT))
     await settle()
     expect(heard.seen()).toBe(LOST_AT)
     expect(reported.splice(0).map((line) => line.split(":")[0])).toEqual(["the time devbox was last heard was not kept, so a restart shows it as not heard from yet"])
+  })
+})
+
+const ticks = async (): Promise<void> => {
+  for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
+}
+
+const pass = async (clock: ManualClock, ms: number): Promise<void> => {
+  for (let gone = 0; gone < ms; gone += 1_000) {
+    clock.advance(Math.min(1_000, ms - gone))
+    await ticks()
+  }
+}
+
+type Reaching = { readonly clock: ManualClock; readonly fake: FakePipe; readonly near: Link; readonly heard: ReturnType<typeof heardOver>; readonly told: MachineEntry[] }
+
+const reaching = async (first: Parameters<FakePipe["refuse"]>[1]): Promise<Reaching> => {
+  const clock = manualClock(FAKE_START)
+  const fake = fakePipe()
+  const life = lifeOf()
+  const credential = mintLinkCredential({ random: seededRandom(5n) })
+  serveLink(fake.serve(devbox), laptop, credential, servingNothing(laptop), { clock }, report, life.signal)
+  fake.refuse(devbox, first)
+  const writer = await writerOf(fakeWorld(FAKE_START).world)
+  life.signal.addEventListener("abort", () => void writer.close(), { once: true })
+  const near = link(devbox, fake, credential, { clock }, report, life.signal)
+  const told: MachineEntry[] = []
+  const heard: ReturnType<typeof heardOver> = heardOver(devbox, near, () => told.push(heard.entry()), life.signal, heardKept(writer, report), report, true)
+  await ticks()
+  return { clock, fake, near, heard, told }
+}
+
+const START: At = new Date(FAKE_START).toISOString()
+
+const reachIn = (entry: MachineEntry): unknown => (entry.kind === "notConnected" ? entry.reach : entry.kind)
+
+describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-reach.test.ts)", () => {
+  test("a machine whose redials keep failing is out of reach from its first failure, and alerting from 10 minutes, with the latest cause", async () => {
+    const { clock, fake, heard, told } = await reaching({ kind: "unreachable" })
+    expect(heard.entry()).toEqual({ kind: "notConnected", machine: devbox, lastConnected: null, reach: { kind: "down", since: START, cause: "no connection could be opened", alerting: false }, redials: true })
+    fake.refuse(devbox, { kind: "refused", why: "devbox runs another build." })
+    await pass(clock, AWAY_AFTER_MS - 1_000)
+    expect(reachIn(heard.entry())).toEqual({ kind: "down", since: START, cause: "it refused the connection: devbox runs another build", alerting: false })
+    await pass(clock, 1_000)
+    expect(reachIn(heard.entry())).toEqual({ kind: "down", since: START, cause: "it refused the connection: devbox runs another build", alerting: true })
+    expect(told.map(reachIn).at(-1)).toEqual(reachIn(heard.entry()))
+  })
+
+  test("a reconnect clears it, and the next absence counts its ten minutes again", async () => {
+    const { clock, fake, near, heard } = await reaching({ kind: "unreachable" })
+    await pass(clock, AWAY_AFTER_MS)
+    expect(reachIn(heard.entry())).toMatchObject({ alerting: true })
+    fake.admit(devbox)
+    near.redial()
+    await ticks()
+    expect(heard.entry()).toEqual({ kind: "connected", machine: devbox })
+    const dropped = new Date(clock.now()).toISOString()
+    fake.refuse(devbox, { kind: "unreachable" })
+    fake.cut(devbox)
+    await ticks()
+    expect(reachIn(heard.entry())).toEqual({ kind: "down", since: dropped, cause: "no connection could be opened", alerting: false })
+  })
+
+  test("a brief drop that reconnects in 2 minutes never alerts", async () => {
+    const { clock, fake, heard, told } = await reaching({ kind: "unreachable" })
+    await pass(clock, 2 * 60_000)
+    fake.admit(devbox)
+    await pass(clock, 30_000)
+    expect(heard.entry()).toEqual({ kind: "connected", machine: devbox })
+    await pass(clock, AWAY_AFTER_MS)
+    expect(told.filter((entry) => entry.kind === "notConnected" && entry.reach.kind !== "trying" && entry.reach.alerting)).toEqual([])
+  })
+
+  test("a link that waits for a sign-in says so at once, with its cause, and alerts from ten minutes too", async () => {
+    const { clock, heard } = await reaching({ kind: "signed-out" })
+    expect(reachIn(heard.entry())).toEqual({ kind: "signedOut", since: START, cause: "its sign-in has run out", alerting: false })
+    await pass(clock, AWAY_AFTER_MS)
+    expect(reachIn(heard.entry())).toEqual({ kind: "signedOut", since: START, cause: "its sign-in has run out", alerting: true })
   })
 })

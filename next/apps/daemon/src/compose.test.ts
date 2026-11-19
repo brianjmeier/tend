@@ -1840,7 +1840,7 @@ describe("the composed daemon and the machines Home links", () => {
     life.abort()
     await daemon.stop()
     expect([roster, links.body, whyOfBody(press.body)]).toEqual([[], [], "devbox is not pressed here: links run from the machine you sit at, and this daemon is devbox's"])
-    expect(data.machines).toEqual([{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null }])
+    expect(data.machines).toEqual([{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }])
     expect(collected.kind === "fault" ? collected.fault.reason : collected).toStartWith("this machine serves no mail.collect over its link")
     expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("tendies.start is the app's to call, with its own credential")
   })
@@ -2324,7 +2324,8 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const after = [await machinesOn(await pair.restartHome()), farAfter]
     await pair.stop()
     expect(before.map((machines) => machines[1]?.kind === "notConnected" && machines[1].lastConnected !== null)).toEqual([true, true])
-    expect(after).toEqual(before)
+    const heard = (machines: Data["machines"]) => machines.map((one) => [one.kind, one.machine, one.kind === "notConnected" ? one.lastConnected : null])
+    expect(after.map(heard)).toEqual(before.map(heard))
     expect(pair.reports).toEqual([])
   }, 60_000)
 

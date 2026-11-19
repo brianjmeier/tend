@@ -251,11 +251,11 @@ describe("the machines Home links, as the app's data names them", () => {
     host("tend-devbox").serving = false
     await machines.follow({ devbox: "tend-devbox" })
     await pass(clock, 2_000)
-    expect(machines.entries()).toEqual([{ kind: "notConnected", machine: "devbox", lastConnected: null }])
+    expect(machines.entries()).toEqual([{ kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: at(0), cause: "no connection could be opened", alerting: false }, redials: true }])
     life.abort()
   })
 
-  test("a link is connected, then not connected since it was cut, then connected again, and only those changes touch the pulse", async () => {
+  test("a link is connected, then not connected since it was cut, then connected again, and only those changes and its standing touch the pulse", async () => {
     const b = bench()
     await b.machines.follow({ devbox: "tend-devbox" })
     await pass(b.clock, 2_000)
@@ -271,8 +271,8 @@ describe("the machines Home links, as the app's data names them", () => {
     const back = [b.machines.entries(), b.touches]
     b.life.abort()
     const connected = [{ kind: "connected", machine: "devbox" }]
-    const notConnected = [{ kind: "notConnected", machine: "devbox", lastConnected: at(62_000) }]
-    expect<readonly unknown[]>([up, pinged, cut, back]).toEqual([[connected, 1], [connected, 1], [notConnected, 2], [connected, 3]])
+    const notConnected = [{ kind: "notConnected", machine: "devbox", lastConnected: at(62_000), reach: { kind: "down", since: at(62_000), cause: "no connection could be opened", alerting: false }, redials: true }]
+    expect<readonly unknown[]>([up, pinged, cut, back]).toEqual([[connected, 2], [connected, 2], [notConnected, 4], [connected, 5]])
   })
 
   test("whoever asks to hear of a link connecting hears each time one connects, and stops hearing once it lets go", async () => {

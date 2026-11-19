@@ -888,7 +888,7 @@ describe("the garden shell on the daemon's data", () => {
   describe("the first page, on the machine you sit at before Home is started", () => {
     const ALONE: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }] }
     const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }] }
-    const STUDIO_DOWN: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "studio", lastConnected: null }] }
+    const STUDIO_DOWN: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "studio", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
     const STUDIO_UP: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "studio" }] }
     const MISSING = "~/.ssh/config is not there, so no ssh hosts are offered."
     const DOWN = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
@@ -1322,6 +1322,25 @@ describe("a question from a Tendy you are not looking at", () => {
 
   const notices = () => [...document.querySelectorAll<HTMLElement>("[data-ask-notice]")]
 
+  test("the main window tells the system once when a machine crosses into out of reach and once when it is back; a window of one board tells nothing", async () => {
+    const away = (alerting: boolean): Data => ({ ...linkDownFixture(), machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting }, redials: true }] })
+    const main = alerted(HOME_OPENING, mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await main.show(away(false))
+    await main.show(away(true))
+    await main.show(fixture())
+    expect(main.world.notes).toEqual([
+      { title: "devbox is out of reach", body: "devbox has been out of reach since 11:00 AM: no connection could be opened." },
+      { title: "devbox is back", body: "Tend reaches it again." },
+    ])
+    cleanup()
+    const board = alerted(HOME_OPENING, () => NO_ALERTS)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await board.show(away(true))
+    await board.show(fixture())
+    expect(board.world.notes).toEqual([])
+  })
+
   test("raises a corner notice whose Open shows that Tendy's tab with its ask card above the box, and none for a Tendy shown in a pane", async () => {
     const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
@@ -1437,5 +1456,89 @@ describe("an ended Tendy's conversation", () => {
     const line = document.querySelector("[data-ended-line]") as HTMLElement
     expect(within(line).queryByRole("button", { name: "Restore" })).toBeNull()
     expect(line.textContent).toContain("Archived before Tend kept what a restore needs")
+  })
+})
+
+describe("a machine out of reach, on the page", () => {
+  const REACH_CAUSE = "no connection could be opened"
+  const outOf = (data: Data, alerting: boolean): Data => ({
+    ...data,
+    machines: data.machines.map((one) => (one.kind === "notConnected" && one.reach.kind === "down" ? { ...one, reach: { ...one.reach, alerting } } : one)),
+  })
+  const banners = (): readonly string[] => [...document.querySelectorAll("[data-out-of-reach]")].map((one) => one.textContent ?? "")
+  const EMBER = TendyId.spelled("t-ember")
+
+  test("an alerting machine draws its banner above the board, whose press redials that machine and shows a refusal in the strip", async () => {
+    const { client } = mounted({ stream: [outOf(linkDownFixture(), true)], script: { ...NO_TRANSCRIPT, "machines.press": () => failed(409, "invalid", "Tend links no machine devbox") } })
+    await waitFor(() => expect(banners()).toEqual([`devbox has been out of reach since 11:25 AM: ${REACH_CAUSE}.Try again now`]))
+    expect(document.querySelector("[data-out-of-reach]")!.compareDocumentPosition(region("gardens")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await act(async () => void fireEvent.click(body().getByRole("button", { name: "Try again now" })))
+    expect(callsTo(client, "machines.press")).toEqual([{ machine: "devbox", verb: "reconnect" }])
+    await waitFor(() => expect(strip()?.textContent).toContain("Tend links no machine devbox"))
+  })
+
+  test("nothing is drawn for a machine away less than ten minutes, and the machine you sit at draws Home's machine without the press", async () => {
+    mounted({ stream: [outOf(linkDownFixture(), false)] })
+    await waitFor(() => gardenLine(MOSS))
+    expect(banners()).toEqual([])
+    cleanup()
+    mounted({ stream: [outOf(fromDevboxFixture(), true)] })
+    await waitFor(() => expect(banners()).toEqual(["Home's machine has been out of reach since 11:25 AM: it has not reached this machine again."]))
+    expect(body().queryByRole("button", { name: "Try again now" })).toBeNull()
+  })
+
+  test("a conversation with a Tendy on a machine away past two minutes says so, with Retry, in place of its own line's banner", async () => {
+    const { client } = mountedOn({ stream: [outOf(linkDownFixture(), false)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { redialled: "devbox" } }) } }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
+    const conversation = await body().findByRole("region", { name: "Conversation with ember" })
+    await waitFor(() => expect(within(conversation).getByRole("alert").textContent).toBe("devbox is unreachable. This chat stopped updating.Retry"))
+    await act(async () => void fireEvent.click(within(conversation).getByRole("button", { name: "Retry" })))
+    expect(callsTo(client, "machines.press")).toEqual([{ machine: "devbox", verb: "reconnect" }])
+  })
+})
+
+describe("leaving", () => {
+  const PALE_RUSH = TendyId.spelled("t-pale-rush")
+  const FERN = TendyId.spelled("t-fern")
+  const tabNames = (): readonly string[] => [...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent?.trim() ?? "")
+  const REFUSED = "reed is still starting: end it once it has started"
+
+  test("Archive takes a Tendy off the page before the daemon answers and closes its tab; a refusal brings them back, but not the tab", async () => {
+    const { client } = mountedOn({ script: { ...NO_TRANSCRIPT, "tendies.end": () => failed(409, "invalid", REFUSED) } }, openingOf([{ kind: "tendy", tendy: REED }], { kind: "home" }), { runs: [] })
+    await waitFor(() => expect(gardenLine(REED)).not.toBeNull())
+    expect(tabNames()).toContain("reed")
+    const release = client.holds()
+    await menuOf(gardenLine(REED), "Archive")
+    expect([gardenLine(REED) === null, tabNames().includes("reed")]).toEqual([true, false])
+    await act(async () => release())
+    await waitFor(() => expect(gardenLine(REED)).not.toBeNull())
+    expect([strip()?.textContent?.includes(REFUSED), tabNames().includes("reed")]).toEqual([true, false])
+  })
+
+  test("an answer that waits brings it back, and an ended Tendy stays gone once the data no longer lists it", async () => {
+    const ending = { answer: waiting("call-9", "devbox") }
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.end": () => ending.answer } })
+    await waitFor(() => expect(gardenLine(REED)).not.toBeNull())
+    await menuOf(gardenLine(REED), "Archive")
+    await waitFor(() => expect(gardenLine(REED)).not.toBeNull())
+    ending.answer = answered({ kind: "done", done: { ended: REED } })
+    const release = client.holds()
+    await menuOf(gardenLine(REED), "Archive")
+    expect(gardenLine(REED)).toBeNull()
+    await act(async () => release())
+    expect(gardenLine(REED)).toBeNull()
+    const without = fixture()
+    await act(async () => client.show({ ...without, tendies: without.tendies.filter((one) => one.id !== REED && one.id !== PALE_RUSH) }))
+    expect(gardenLine(REED)).toBeNull()
+  })
+
+  test("a Tendy with Tendies under it that are not its helpers stays on the page, and the daemon's refusal says why", async () => {
+    const UNDER = "fern has Tendies under it that have not ended: ember"
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.end": () => failed(409, "invalid", UNDER) } })
+    await waitFor(() => expect(gardenLine(FERN)).not.toBeNull())
+    const release = client.holds()
+    await menuOf(gardenLine(FERN), "Archive")
+    expect(gardenLine(FERN)).not.toBeNull()
+    await act(async () => release())
+    await waitFor(() => expect(strip()?.textContent).toContain(UNDER))
   })
 })

@@ -21,6 +21,7 @@ const watchDelayOf = (failures: number): number => Math.min(WATCH_FAILED_MS * 2 
 export type Source = {
   given(after: number, signal: AbortSignal): Promise<GivenListing>
   fetch(file: Given, into: string, progress: (doneBytes: number) => void, signal: AbortSignal): Promise<void>
+  back(signal: AbortSignal): Promise<void>
 }
 
 export type Sources = {
@@ -31,6 +32,7 @@ export type Sources = {
 export type Asking = {
   given(machine: string, after: number, waitMs: number, signal: AbortSignal): Promise<GivenListing>
   read(machine: string, id: string, offset: number, length: number, signal: AbortSignal): Promise<string>
+  back(machine: string, signal: AbortSignal): Promise<void>
 }
 
 export type Own = (what: string, work: (signal: AbortSignal) => Promise<void>) => void
@@ -71,6 +73,12 @@ export const nameAt = (name: string, attempt: number): string => {
   return `${stem} (${attempt})${extension}`
 }
 
+export const whenEnded = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal.aborted) resolve()
+    else signal.addEventListener("abort", () => resolve(), { once: true })
+  })
+
 const piecesOf = (data: string): Uint8Array => new Uint8Array(Buffer.from(data, "base64"))
 
 export const remoteSource = (machine: string, asking: Asking, files: World["files"]): Source => ({
@@ -87,6 +95,7 @@ export const remoteSource = (machine: string, asking: Asking, files: World["file
       progress(offset)
     }
   },
+  back: (signal) => asking.back(machine, signal),
 })
 
 export type Kept = { waitFor(after: number, waitMs: number, signal: AbortSignal): Promise<GivenListing>; pathOf(id: string): string | null }
@@ -100,6 +109,7 @@ export const localSource = (kept: Kept, files: World["files"]): Source => ({
     if (copied.kind === "over" || copied.bytes !== file.bytes) throw new Error(`${file.name} is no longer the ${file.bytes} bytes it was given as.`)
     progress(copied.bytes)
   },
+  back: whenEnded,
 })
 
 const marker = (world: Pick<World, "files" | "processes">) => async (path: string, from: string, at: number): Promise<void> => {
@@ -148,6 +158,8 @@ export const downloads = (options: DownloadsOptions): Downloads => {
     const held = records.get(id)
     if (held !== undefined && held.kind === "downloading") set(downloading(held, doneBytes))
   }
+
+  const backOf = (machine: string, signal: AbortSignal): Promise<void> => sources.of(machine)?.back(signal) ?? whenEnded(signal)
 
   const sourceOf = (machine: string): Source => {
     const source = sources.of(machine)
@@ -258,7 +270,10 @@ export const downloads = (options: DownloadsOptions): Downloads => {
         if (now !== reason) log({ kind: "downloads", reason: "unreachable", subject: machine, words: `Tend cannot read the files ${machine} gives: ${now}; it retries with backoff.` })
         reason = now
         failures += 1
-        await sleep(clock, watchDelayOf(failures), signal).catch(() => undefined)
+        const woken = new AbortController()
+        const either = AbortSignal.any([signal, woken.signal])
+        await Promise.race([sleep(clock, watchDelayOf(failures), either).catch(() => undefined), backOf(machine, either)])
+        woken.abort()
       }
     }
   }

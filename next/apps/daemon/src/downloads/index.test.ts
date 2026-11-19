@@ -7,7 +7,7 @@ import type { Entry } from "../diagnostics/index"
 import { FREE_FLOOR_BYTES } from "../attached/index"
 import { gives, type Gives } from "../gives/index"
 import { openWriter, type Writer } from "../state/index"
-import { downloads, localSource, nameAt, remoteSource, RETRY_DELAYS_MS, safeName, STOPPED_BEFORE, type Asking, type Downloads, type Own, type Source, type Sources } from "./index"
+import { downloads, localSource, nameAt, remoteSource, RETRY_DELAYS_MS, safeName, STOPPED_BEFORE, whenEnded, type Asking, type Downloads, type Own, type Source, type Sources } from "./index"
 
 const START = Date.UTC(2026, 10, 19, 10)
 const HERON = TendyId.spelled("t-quiet-heron")
@@ -62,6 +62,7 @@ const asking = (far: Far, pipe: Pipe): Asking => ({
     if (read.kind === "refused") throw new Error(read.why)
     return pipe.more(Buffer.from(read.bytes).toString("base64"))
   },
+  back: (_machine, signal) => whenEnded(signal),
 })
 
 const freshPipe = (): Pipe => ({ reads: [], cut: () => false, more: (data) => data, down: null })
@@ -214,6 +215,7 @@ describe("a download", () => {
       fetch: async (file) => {
         fetched.push(file.name)
       },
+      back: whenEnded,
     }
     const { fake, shelf } = await here(() => ({ machines: () => ["devbox"], of: () => listing }), plain)
     for (const delay of RETRY_DELAYS_MS) {
@@ -362,6 +364,7 @@ describe("where a download lands", () => {
     const hostile: Asking = {
       given: async (_machine, after, _waitMs, signal) => (after < 1 ? listing : new Promise((resolve) => signal.addEventListener("abort", () => resolve(listing), { once: true }))),
       read: async () => Buffer.from("x").toString("base64"),
+      back: (_machine, signal) => whenEnded(signal),
     }
     const { fake, shelf } = await here((fake) => ({ machines: () => ["devbox"], of: () => remoteSource("devbox", hostile, fake.files) }), plain)
     for (const delay of RETRY_DELAYS_MS) {
@@ -410,6 +413,31 @@ describe("reading a machine's gives", () => {
     expect(fake.clock.now()).toBe(START)
   })
 
+  test("a read that failed while the link was down asks again the moment the link is back, not after the backoff", async () => {
+    const far = await farMachine()
+    const pipe = freshPipe()
+    pipe.down = () => "The link to devbox is down."
+    const back = Promise.withResolvers<void>()
+    let asked = 0
+    const plainly = asking(far, pipe)
+    const flaky: Asking = {
+      ...plainly,
+      given: (machine, after, waitMs, signal) => {
+        asked += 1
+        return plainly.given(machine, after, waitMs, signal)
+      },
+      back: () => back.promise,
+    }
+    const { fake, shelf } = await here((fake) => ({ machines: () => ["devbox"], of: () => remoteSource("devbox", flaky, fake.files) }), plain)
+    await given(far, "sheet.csv", bytes("a,b"))
+    await drained()
+    const before = [asked, shelf.list().length]
+    pipe.down = null
+    back.resolve()
+    await drained()
+    expect([before, shelf.list().map((one) => one.kind), fake.clock.now()]).toEqual([[1, 0], ["done"], START])
+  })
+
   const failing = async (reason: () => string | null) => {
     const far = await farMachine()
     const tried: number[] = []
@@ -424,6 +452,7 @@ describe("reading a machine's gives", () => {
             return far.kept.listing()
           },
           fetch: async () => {},
+          back: whenEnded,
         }),
       }),
       plain,

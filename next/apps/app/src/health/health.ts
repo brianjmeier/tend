@@ -29,9 +29,9 @@ const outWords = (entry: Extract<MachineEntry, { readonly kind: "notConnected" }
   const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
   const starting = link === null ? null : machineStartWords(entry.machine, link.start)
   if (starting !== null) return starting
-  if (link?.link.kind === "down") return `Out of reach since ${at(link.link.since)}.`
-  if (link?.link.kind === "signedOut") return `Signed out of ${entry.machine}: sign in to it again to read it.`
   if (link?.link.kind === "updating") return `Tend is being updated on ${entry.machine}.`
+  if (entry.reach.kind === "down") return `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}.`
+  if (entry.reach.kind === "signedOut") return `Signed out of ${entry.machine}: sign in to it again to read it.`
   return entry.lastConnected === null ? "Not connected, and not heard from yet." : `Not connected since ${at(entry.lastConnected)}.`
 }
 

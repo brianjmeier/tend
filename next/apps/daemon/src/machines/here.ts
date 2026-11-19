@@ -132,7 +132,7 @@ const elsewhere = (machine: MachineId, { upward, listings, heard, life, touched,
     start: async () => {
       const up = upward()
       if (up === null) return
-      dialing = heardOver(DIALING, up, touched, life, heard, report)
+      dialing = heardOver(DIALING, up, touched, life, heard, report, false)
       let was = up.state()
       up.watch((next) => {
         if (next.kind === "connected" && was.kind !== "connected") connects.tell()

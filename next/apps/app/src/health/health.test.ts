@@ -70,15 +70,19 @@ describe("the health page's words", () => {
     expect(shown[1]!.body).toEqual({ kind: "refused", words: "Its report could not be read: the link to devbox is down, so daemon.report got no answer" })
   })
 
-  test("a machine that is not connected shows its link's state in the place of a report", () => {
-    const down: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-19T11:25:00.000Z" }
-    const never: MachineEntry = { kind: "notConnected", machine: "attic", lastConnected: null }
+  test("a machine that is not connected shows the daemon's standing for it in the place of a report", () => {
+    const trying: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-19T11:25:00.000Z", reach: { kind: "trying" }, redials: true }
+    const down: MachineEntry = { ...trying, reach: { kind: "down", since: "2026-11-19T11:30:00.000Z", cause: "no connection could be opened", alerting: false } }
+    const signedOut: MachineEntry = { ...trying, reach: { kind: "signedOut", since: "2026-11-19T11:30:00.000Z", cause: "its sign-in has run out", alerting: false } }
+    const never: MachineEntry = { kind: "notConnected", machine: "attic", lastConnected: null, reach: { kind: "trying" }, redials: true }
     const out = (entry: MachineEntry, links: readonly MachineLink[]) => healthView([entry], links, new Map(), named, NOW, BERLIN)[0]!.body
-    expect(out(down, [linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "steady" })])).toEqual({ kind: "out", words: "Out of reach since 12:30." })
-    expect(out(down, [linkOf("devbox", { kind: "signedOut" }, { kind: "steady" })])).toEqual({ kind: "out", words: "Signed out of devbox: sign in to it again to read it." })
+    const linkDown = linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "steady" })
+    expect(out(down, [linkDown])).toEqual({ kind: "out", words: "Out of reach since 12:30: no connection could be opened." })
+    expect(out(down, [])).toEqual({ kind: "out", words: "Out of reach since 12:30: no connection could be opened." })
+    expect(out(signedOut, [linkOf("devbox", { kind: "signedOut" }, { kind: "steady" })])).toEqual({ kind: "out", words: "Signed out of devbox: sign in to it again to read it." })
     expect(out(down, [linkOf("devbox", { kind: "updating" }, { kind: "steady" })])).toEqual({ kind: "out", words: "Tend is being updated on devbox." })
     expect(out(down, [linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "starting" })])).toEqual({ kind: "out", words: "starting Tend on devbox" })
-    expect(out(down, [])).toEqual({ kind: "out", words: "Not connected since 12:25." })
+    expect(out(trying, [linkDown])).toEqual({ kind: "out", words: "Not connected since 12:25." })
     expect(out(never, [])).toEqual({ kind: "out", words: "Not connected, and not heard from yet." })
   })
 })

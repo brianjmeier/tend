@@ -16,6 +16,7 @@ import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
 import { PagesContext, usePageBook } from "./pages/context"
+import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
 import type { ComposerCommand } from "./composer/keys"
@@ -38,6 +39,7 @@ import { FirstPage } from "./first-page"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
+import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { WordsContext, type Outside } from "./transcript/markdown"
@@ -222,6 +224,7 @@ type ShellProps = GardenAppProps & {
   readonly holds: Holds
   readonly holding: Holding
   readonly lost: Lost | null
+  readonly archiving: Archiving
 }
 
 const whoIn =
@@ -248,7 +251,12 @@ const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, com
   return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) }
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, drafting, data, home, tabs, holds, holding, lost }: ShellProps) {
+const ended = (called: Answer | Refused | Waits): boolean => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" && outcome.answer.kind === "done"
+}
+
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, drafting, data, home, tabs, holds, holding, lost, archiving }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -272,6 +280,10 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const renamed = renaming === null ? null : (data.tendies.find((each) => each.id === renaming) ?? null)
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
+
+  const naming: Naming = { nameOf: (machine) => machineWords(data, machine), now, viewer }
+
+  const redial = (machine: string): Promise<string | null> => reconnect(client.call, machine)
 
   const wordsOf = (procedure: KeptName, tendy: TendyId): string => procedureWords(procedure, nameIn(data, tendy))
 
@@ -304,7 +316,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "move") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
-    if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(told("tendies.end", act.tendy))
+    if (act.kind === "archive") return archive(act.tendy)
     if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, replies: act.replies }).then(answeredOrRefused)
     if (act.kind === "dismiss") return client.call("asks.dismiss", { ask: act.ask }).then(answeredOrRefused)
     if (act.kind === "keepName") return client.call("tendies.keepName", { tendy: act.tendy }).then(saidOrThrown)
@@ -319,6 +331,14 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "drop") return client.call("boards.drop", { board, proposal: act.proposal }).then(changed(act.tendy))
     if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
     return client.call("boards.lock", { board }).then(changed(act.tendy))
+  }
+
+  const archive = (tendy: TendyId): Promise<void> => {
+    const words = wordsOf("tendies.end", tendy)
+    tabs.close({ kind: "tendy", tendy })
+    const answer = client.call("tendies.end", { tendy, why: "Archived from its row's menu." })
+    archiving(tendy, answer.then(ended))
+    return answer.then((called) => setNotice(toldOf(called, words)))
   }
 
   const toggle = useRef(() => {})
@@ -475,6 +495,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
+      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={redial} onRefuse={setRefusal} /> : null}
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <DownloadsShelf.Provider value={downloads}>
@@ -538,6 +559,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       )}
       {renamed === null ? null : <RenameTendyDialog key={renamed.id} name={renamed.name} onRename={(name) => rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
       {lost === null ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
+      {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
       {alerts.kind === "none" ? null : (
         <AskNotices
           asks={data.asks}
@@ -565,8 +587,9 @@ type SetUpShown = "unseen" | "shown" | "left"
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial } = useDaemon(props.client, props.clock)
   const now = useNow(props.clock, props.every)
-  const data = dataOf(daemon)
-  const tendies = data === null ? NO_TENDIES : data.tendies
+  const listed = dataOf(daemon)
+  const { shown: data, archiving } = useLeaving(listed)
+  const tendies = listed === null ? NO_TENDIES : listed.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
   const tabs = useTabs(props.opening, nameOf, data !== null)
   const [holds, setHolds] = useState<Holds>(new Map())
@@ -610,7 +633,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} />
+    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} />
   }
   return (
     <TimersContext.Provider value={props.clock}>

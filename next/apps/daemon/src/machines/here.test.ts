@@ -5,7 +5,7 @@ import { fakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { FAKE_START, manualClock, memFiles, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
-import { farLink, link, mintLinkCredential, serveLink, servingNothing, type Link } from "../link/index"
+import { AWAY_AFTER_MS, farLink, link, mintLinkCredential, serveLink, servingNothing, type Link } from "../link/index"
 import { machineOf, machinesHere, type Machines, type ThisMachine } from "./here"
 import { ASK } from "./placer"
 import type { FarCommand } from "./start"
@@ -153,11 +153,11 @@ describe("the machines a daemon names in the app's data", () => {
     const before = b.machines.entries()
     await b.machines.start({ devbox: "devbox-host" })
     await settle()
-    expect<readonly unknown[]>([before, b.machines.entries()]).toEqual([[{ kind: "here", machine: "local" }], [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: null }]])
+    expect<readonly unknown[]>([before, b.machines.entries()]).toEqual([[{ kind: "here", machine: "local" }], [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: new Date(FAKE_START).toISOString(), cause: "no connection could be opened", alerting: false }, redials: true }]])
     b.life.abort()
   })
 
-  test("a linked daemon names itself, then Home with the state of the link Home dials, touching the pulse when it connects and when it is cut", async () => {
+  test("a linked daemon names itself, then Home with the state of the link Home dials, touching the pulse when it connects, when it is cut and when Home has been out of reach for ten minutes", async () => {
     const life = new AbortController()
     const clock = manualClock(FAKE_START)
     const credential = mintLinkCredential({ random: seededRandom(8n) })
@@ -177,12 +177,17 @@ describe("the machines a daemon names in the app's data", () => {
     pipe.cut(devbox)
     await settle()
     const cut = [machines.entries(), touches]
+    clock.advance(AWAY_AFTER_MS)
+    await settle()
+    const alerting = [machines.entries(), touches]
     life.abort()
     const self = { kind: "here", machine: "devbox" }
-    expect<readonly unknown[]>([unheard, heard, cut]).toEqual([
-      [[self, { kind: "notConnected", machine: "local", lastConnected: null }], 0],
+    const away = { kind: "down", since: new Date(FAKE_START + 6_000).toISOString(), cause: "it has not reached this machine again", alerting: false }
+    expect<readonly unknown[]>([unheard, heard, cut, alerting]).toEqual([
+      [[self, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }], 0],
       [[self, { kind: "connected", machine: "local" }], 1],
-      [[self, { kind: "notConnected", machine: "local", lastConnected: new Date(FAKE_START + 6_000).toISOString() }], 2],
+      [[self, { kind: "notConnected", machine: "local", lastConnected: new Date(FAKE_START + 6_000).toISOString(), reach: away, redials: false }], 2],
+      [[self, { kind: "notConnected", machine: "local", lastConnected: new Date(FAKE_START + 6_000).toISOString(), reach: { ...away, alerting: true }, redials: false }], 3],
     ])
   })
   test("at start it shows Home as last heard at the time kept before the restart, while the link to Home is not back", async () => {
@@ -195,7 +200,7 @@ describe("the machines a daemon names in the app's data", () => {
     await machines.start({})
     const shown = machines.entries()
     life.abort()
-    expect(shown).toEqual([{ kind: "here", machine: devbox }, { kind: "notConnected", machine: "local" as MachineId, lastConnected: kept }])
+    expect(shown).toEqual([{ kind: "here", machine: devbox }, { kind: "notConnected", machine: "local" as MachineId, lastConnected: kept, reach: { kind: "trying" }, redials: false }])
   })
 
   test("hears when its link to Home connects, once it has started", async () => {

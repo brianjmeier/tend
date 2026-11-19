@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { COMPACTING, isImage, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
+import { machineWords } from "../../../../packages/view/src/fill"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
@@ -66,6 +67,7 @@ import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
 import { Banner } from "../kit/banner"
+import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { AskCard } from "../regions/ask-card"
 
 export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
@@ -682,6 +684,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const { isDraggingFiles, dropHandlers } = useFileDrop(attach)
   const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
   const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)
+  const away = useMachineAway(data.machines, tendy.machine)
   const machine = useMemo(() => fileMachineOf(tendy.machine, here, async () => {
     const outcome = outcomeOf(await client.call("machines.links", {}))
     return outcome.kind === "answer" ? outcome.answer : []
@@ -701,7 +704,8 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         }}
       >
         {isDraggingFiles ? <DropTarget /> : null}
-        {lost ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
+        {away === null ? null : <MachineAwayBanner away={away} name={machineWords(data, tendy.machine)} retry={retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" }))} />}
+        {lost && away === null ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
         <WholesContext.Provider value={wholes}>
           <NotesContext.Provider value={notes}>
             <PlacesContext.Provider value={places}>

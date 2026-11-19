@@ -267,7 +267,7 @@ export const linkDownFixture = (): Data => ({
   ...fixture(),
   machines: [
     { kind: "here", machine: "local" },
-    { kind: "notConnected", machine: "devbox", lastConnected: LAST_HEARD },
+    { kind: "notConnected", machine: "devbox", lastConnected: LAST_HEARD, reach: { kind: "down", since: LAST_HEARD, cause: "no connection could be opened", alerting: false }, redials: true },
   ],
 })
 
@@ -275,7 +275,7 @@ export const fromDevboxFixture = (): Data => ({
   ...fixture(),
   machines: [
     { kind: "here", machine: "devbox" },
-    { kind: "notConnected", machine: "local", lastConnected: LAST_HEARD },
+    { kind: "notConnected", machine: "local", lastConnected: LAST_HEARD, reach: { kind: "down", since: LAST_HEARD, cause: "it has not reached this machine again", alerting: false }, redials: false },
   ],
 })
 

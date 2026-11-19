@@ -1,4 +1,4 @@
-import { at, list, nullable, struct, text, union, whole, words, type At } from "./decode"
+import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
 import { BuildId } from "./health"
 import { linkState, type LinkState } from "./state"
 
@@ -25,12 +25,19 @@ export type MachineLink = { readonly machine: string; readonly host: string; rea
 
 export const machineLink = struct<MachineLink>({ machine: text, host: text, link: linkState, seen: nullable(at), build: nullable(BuildId), start: machineStart })
 
+export type MachineReach =
+  | { readonly kind: "trying" }
+  | { readonly kind: "down"; readonly since: At; readonly cause: string; readonly alerting: boolean }
+  | { readonly kind: "signedOut"; readonly since: At; readonly cause: string; readonly alerting: boolean }
+
+export const machineReach = union<MachineReach>({ trying: {}, down: { since: at, cause: text, alerting: flag }, signedOut: { since: at, cause: text, alerting: flag } })
+
 export type MachineEntry =
   | { readonly kind: "here"; readonly machine: string }
   | { readonly kind: "connected"; readonly machine: string }
-  | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null }
+  | { readonly kind: "notConnected"; readonly machine: string; readonly lastConnected: At | null; readonly reach: MachineReach; readonly redials: boolean }
 
-export const machineEntry = union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at) } })
+export const machineEntry = union<MachineEntry>({ here: { machine: text }, connected: { machine: text }, notConnected: { machine: text, lastConnected: nullable(at), reach: machineReach, redials: flag } })
 
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 

@@ -7,8 +7,8 @@ import type { Report } from "../scope/task"
 export type LinkState =
   | { readonly kind: "dialing"; readonly since: At }
   | { readonly kind: "connected"; readonly since: At }
-  | { readonly kind: "down"; readonly since: At; readonly why: string; readonly retryAt: At }
-  | { readonly kind: "signed-out"; readonly since: At; readonly why: string }
+  | { readonly kind: "down"; readonly since: At; readonly why: string; readonly cause: string; readonly retryAt: At }
+  | { readonly kind: "signed-out"; readonly since: At; readonly why: string; readonly cause: string }
 
 export type MachineFault = { readonly machine: MachineId; readonly procedure: string; readonly reason: string; readonly waitMs: number | null }
 
@@ -118,6 +118,15 @@ const heardIn = (served: Served, call: { readonly id: string; readonly procedure
   return served.call(call.id, read.value, call.procedure, call.input, signal, from, call.listed)
 }
 
+export const reachedAgain = (link: Link, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal.aborted) resolve()
+    signal.addEventListener("abort", () => resolve(), { once: true })
+    link.watch((state) => {
+      if (state.kind === "connected") resolve()
+    }, signal)
+  })
+
 export const servingNothing = (machine: MachineId): Served => ({
   call: async (_id, _by, procedure) => ({ kind: "failed", why: `the machine you sit at serves no ${procedure} over its link to ${machine}: it serves nothing` }),
   frames: async function* () {},
@@ -176,6 +185,14 @@ const whyOf = (machine: MachineId, fault: LinkFault): string => {
   if (fault.kind === "signed-out") return `the sign-in to ${machine} has run out; sign in to ${machine} again`
   if (fault.kind === "refused") return `${machine} refused the connection: ${fault.why}`
   return `no connection to ${machine} could be opened`
+}
+
+const NOTHING_SERVING = "no Tend daemon is running there"
+
+const causeOf = (fault: LinkFault): string => {
+  if (fault.kind === "signed-out") return "its sign-in has run out"
+  if (fault.kind === "refused") return `it refused the connection: ${fault.why.replace(/\.$/, "")}`
+  return "no connection could be opened"
 }
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
@@ -353,7 +370,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     schedule()
   }
 
-  const failed = (why: string, signedOut: boolean): void => {
+  const failed = (why: string, cause: string, signedOut: boolean): void => {
     const was = wire
     wire = null
     was?.ended.abort()
@@ -366,14 +383,14 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     armAway()
     if (signedOut) {
       retryAt = null
-      become({ kind: "signed-out", since: stamp(now), why })
+      become({ kind: "signed-out", since: stamp(lostSince), why, cause })
       faultAll(why, null)
       return
     }
     const next = now + redialAfter(tries)
     tries += 1
     retryAt = next
-    become({ kind: "down", since: stamp(lostSince), why, retryAt: stamp(next) })
+    become({ kind: "down", since: stamp(lostSince), why, cause, retryAt: stamp(next) })
     faultAll(why, next - now)
     arm(next, redialNow)
   }
@@ -381,12 +398,8 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
   const silent = (): void => {
     if (wire === null) return
     const seconds = PING_WAIT_MS / 1000
-    failed(
-      wire.spoke
-        ? `${machine} went silent: nothing came back within ${seconds} s of a ping`
-        : `${machine} took the connection but its daemon did not answer within ${seconds} s`,
-      false,
-    )
+    if (wire.spoke) failed(`${machine} went silent: nothing came back within ${seconds} s of a ping`, `it went silent: nothing came back within ${seconds} s of a ping`, false)
+    else failed(`${machine} took the connection but its daemon did not answer within ${seconds} s`, `its daemon did not answer within ${seconds} s`, false)
   }
 
   const pushFrames = async (on: Wire): Promise<void> => {
@@ -489,7 +502,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (on !== wire) return
     on.ended.abort()
     if (!on.spoke) {
-      failed(`${machine} let the connection go before its daemon answered: nothing is serving there`, false)
+      failed(`${machine} let the connection go before its daemon answered: nothing is serving there`, NOTHING_SERVING, false)
       return
     }
     wire = null
@@ -520,7 +533,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
       return
     }
     if (opened.kind !== "opened") {
-      failed(whyOf(machine, opened), opened.kind === "signed-out")
+      failed(whyOf(machine, opened), causeOf(opened), opened.kind === "signed-out")
       return
     }
     const fresh: Wire = { channel: opened.channel, reader: opened.channel.incoming.getReader(), said: lines(), ended: new AbortController(), spoke: false }
@@ -701,7 +714,9 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   let lostAt = clock.now()
   let reachedAt: number | null = null
   let gone: unknown = null
+  let awayTimer: unknown = null
   const watchers = new Set<(state: LinkState) => void>()
+  const awayWatchers = new Set<(away: Away) => void>()
   const frameWaiters = new Set<() => void>()
   let ticks = 0
   let lastBody: Json = null
@@ -710,7 +725,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     const now = clock.now()
     if (control !== null) return { kind: "connected", since: stamp(reachedAt ?? now) }
     if (reachedAt === null && now < lostAt + PING_WAIT_MS) return { kind: "dialing", since: stamp(lostAt) }
-    return { kind: "down", since: stamp(lostAt), why: `the machine you sit at has not reached this machine since ${stamp(lostAt)}`, retryAt: stamp(nextTryAfter(lostAt, now)) }
+    return { kind: "down", since: stamp(lostAt), why: `the machine you sit at has not reached this machine since ${stamp(lostAt)}`, cause: "it has not reached this machine again", retryAt: stamp(nextTryAfter(lostAt, now)) }
   }
 
   const told = (): void => {
@@ -780,10 +795,25 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     }, lostAt + PING_WAIT_MS - clock.now())
   }
 
+  const disarmAway = (): void => {
+    if (awayTimer !== null) clock.clearTimeout(awayTimer)
+    awayTimer = null
+  }
+
+  const armAway = (): void => {
+    disarmAway()
+    awayTimer = clock.setTimeout(() => {
+      awayTimer = null
+      told()
+      for (const heard of [...awayWatchers]) heard({ machine: from, since: stamp(lostAt), why: `the machine you sit at has not reached this machine since ${stamp(lostAt)}` })
+    }, lostAt + AWAY_AFTER_MS - clock.now())
+  }
+
   const homeReached = (near: Outgoing): void => {
     control = near
     reachedAt = clock.now()
     disarmGone()
+    disarmAway()
     told()
     for (const id of unsentCancels.splice(0)) sendUp(encoded({ kind: "cancel", id }))
     for (const [id, call] of upward) announce(id, call)
@@ -794,6 +824,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     control = null
     lostAt = clock.now()
     if (upward.size > 0) armGone()
+    armAway()
     told()
   }
 
@@ -940,9 +971,11 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
       }
       calls.clear()
       disarmGone()
+      disarmAway()
       control = null
       faultUpward((procedure) => upFault(procedure, stoppedWhy, null))
       watchers.clear()
+      awayWatchers.clear()
     }
     life.addEventListener("abort", stopAll, { once: true })
     if (life.aborted) stopAll()
@@ -963,12 +996,16 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
       watchers.add(heard)
       signal.addEventListener("abort", () => watchers.delete(heard), { once: true })
     },
-    away: () => undefined,
+    away: (heard, signal) => {
+      awayWatchers.add(heard)
+      signal.addEventListener("abort", () => awayWatchers.delete(heard), { once: true })
+    },
     redial: () => undefined,
     request,
     frames,
   }
 
+  armAway()
   return { served: serving(), link }
 }
 

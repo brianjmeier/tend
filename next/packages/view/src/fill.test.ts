@@ -474,7 +474,7 @@ describe("what a window opens on, by whether a root is heard", () => {
   })
 
   test("with no root on a linked machine, it has not heard from Home", () => {
-    const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null }] }
+    const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
     expect(homeKnownOf(data)).toEqual({ kind: "unheard" })
   })
 })
@@ -527,7 +527,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
   })
 
   test("each stage of the first connection is said on the linked row in the link's own words, and the press waits until it is connected", () => {
-    const data = rootless([LOCAL, { kind: "notConnected", machine: "studio", lastConnected: null }])
+    const data = rootless([LOCAL, { kind: "notConnected", machine: "studio", lastConnected: null, reach: { kind: "trying" }, redials: true }])
     const stages = [
       linkOf("studio", DOWN, { kind: "asking" }),
       linkOf("studio", DOWN, { kind: "placing", build: "tracer.4" as never }),
@@ -545,7 +545,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
   })
 
   test("a failed connection says why on its row, and so does one that has nothing to place; with no link read, the data says how lately it was heard", () => {
-    const data = rootless([LOCAL, { kind: "notConnected", machine: "studio", lastConnected: "2026-11-11T09:30:00.000Z" }])
+    const data = rootless([LOCAL, { kind: "notConnected", machine: "studio", lastConnected: "2026-11-11T09:30:00.000Z", reach: { kind: "trying" }, redials: true }])
     const failed = placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, links: [linkOf("studio", DOWN, { kind: "failed", why: "the ssh host studio did not answer" })] }))
     const nothing = placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, links: [linkOf("studio", DOWN, { kind: "nothingToPlace" })] }))
     const unread = placeIn(setUpOf(data, FIXTURE_NOW, READING))

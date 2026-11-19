@@ -1,4 +1,4 @@
-import { at, decodeWith, list, struct, text, type At, type Json, type MachineEntry } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, list, struct, text, type At, type Json, type MachineEntry, type MachineReach } from "../../../../packages/protocol/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
 import type { Link, LinkState } from "../link/index"
 import type { Report } from "../scope/task"
@@ -43,21 +43,46 @@ export const heardKept = (writer: Writer, report: Report): HeardKept => {
 
 const isConnected = (state: LinkState): boolean => state.kind === "connected"
 
-export const heardOver = (machine: MachineId, link: Link, touched: () => void, signal: AbortSignal, kept: HeardKept, report: Report): Heard => {
+const TRYING: MachineReach = { kind: "trying" }
+
+const reachOf = (state: LinkState, was: MachineReach, alerting: boolean): MachineReach => {
+  if (state.kind === "connected") return TRYING
+  if (state.kind === "down") return { kind: "down", since: state.since, cause: state.cause, alerting }
+  if (state.kind === "signed-out") return { kind: "signedOut", since: state.since, cause: state.cause, alerting }
+  return was
+}
+
+const alerted = (reach: MachineReach): MachineReach => (reach.kind === "trying" ? reach : { ...reach, alerting: true })
+
+const alertingIn = (reach: MachineReach): boolean => reach.kind !== "trying" && reach.alerting
+
+const sameEntry = (one: MachineEntry, other: MachineEntry): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+export const heardOver = (machine: MachineId, link: Link, touched: () => void, signal: AbortSignal, kept: HeardKept, report: Report, redials: boolean): Heard => {
   let was = link.state()
   let seen: At | null = isConnected(was) ? was.since : kept.seen(machine)
-  link.watch((next) => {
-    const flipped = isConnected(next) !== isConnected(was)
+  let reach = reachOf(was, TRYING, false)
+  const entry = (): MachineEntry => (isConnected(was) ? { kind: "connected", machine } : { kind: "notConnected", machine, lastConnected: seen, reach, redials })
+  const changed = (change: () => void): void => {
+    const before = entry()
+    change()
+    if (!sameEntry(before, entry())) touched()
+  }
+  link.watch((next) => changed(() => {
+    if (isConnected(next) !== isConnected(was)) {
+      seen = next.since
+      void kept.keep(machine, next.since).catch((error: unknown) => report(`the time ${machine} was last heard was not kept, so a restart shows it as not heard from yet`, error))
+    }
     was = next
-    if (!flipped) return
-    seen = next.since
-    void kept.keep(machine, next.since).catch((error: unknown) => report(`the time ${machine} was last heard was not kept, so a restart shows it as not heard from yet`, error))
-    touched()
-  }, signal)
+    reach = reachOf(next, reach, alertingIn(reach))
+  }), signal)
+  link.away(() => changed(() => {
+    reach = alerted(reach)
+  }), signal)
   return {
     seen: () => seen,
-    entry: () => (isConnected(link.state()) ? { kind: "connected", machine } : { kind: "notConnected", machine, lastConnected: seen }),
+    entry,
   }
 }
 
-export const unheard = (machine: MachineId): MachineEntry => ({ kind: "notConnected", machine, lastConnected: null })
+export const unheard = (machine: MachineId): MachineEntry => ({ kind: "notConnected", machine, lastConnected: null, reach: TRYING, redials: false })

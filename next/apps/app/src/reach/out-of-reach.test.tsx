@@ -1,0 +1,122 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
+
+import type { MachineEntry } from "../../../../packages/protocol/src/index"
+import type { AskNote, AskNotifier } from "../asks/alerts"
+import { OutOfReachBanners, OutOfReachNotes, type Naming } from "./out-of-reach"
+
+afterEach(cleanup)
+
+const SINCE = "2026-11-13T21:56:00.000Z"
+const NOW = Date.parse("2026-11-13T22:10:00.000Z")
+const NAMING: Naming = { nameOf: (machine) => (machine === "local" ? "Home's machine" : machine), now: NOW, viewer: { timeZone: "UTC", locale: "en-GB" } }
+const CAUSE = "it refused the connection: devbox runs another build"
+
+type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>
+
+const devbox = (alerting: boolean, redials: boolean): NotConnected => ({ kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: SINCE, cause: CAUSE, alerting }, redials })
+
+const HERE: MachineEntry = { kind: "here", machine: "local" }
+
+const BACK: MachineEntry = { kind: "connected", machine: "devbox" }
+
+type Redials = { readonly asked: string[]; readonly answer: (refusal: string | null) => void }
+
+const redialing = (): Redials & { readonly redial: (machine: string) => Promise<string | null> } => {
+  const asked: string[] = []
+  let settle: (refusal: string | null) => void = () => {}
+  return {
+    asked,
+    answer: (refusal) => settle(refusal),
+    redial: (machine) => {
+      asked.push(machine)
+      return new Promise((resolve) => {
+        settle = resolve
+      })
+    },
+  }
+}
+
+const refuseLoudly = (why: string): void => {
+  throw new Error(why)
+}
+
+test("an alerting machine draws the sentence with its name, the time and the cause, and the full date and time as its title", () => {
+  const view = render(<OutOfReachBanners machines={[HERE, devbox(true, true)]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} />)
+  const banner = view.getByRole("status")
+  expect(banner.textContent).toBe(`devbox has been out of reach since 21:56: ${CAUSE}.Try again now`)
+  expect(banner.getAttribute("title")).toBe("Friday, 13 November 2026 at 21:56:00")
+})
+
+test("Try again now redials that banner's machine, is busy while it runs, ignores further presses, and shows a refusal in the page's notice", async () => {
+  const redials = redialing()
+  const refused: string[] = []
+  const away: MachineEntry = { ...devbox(true, true), machine: "studio" }
+  const view = render(<OutOfReachBanners machines={[devbox(true, true), away]} naming={NAMING} redial={redials.redial} onRefuse={(why) => refused.push(why)} />)
+  const press = () => fireEvent.click(view.getAllByRole("button", { name: "Try again now" })[0]!)
+  expect(view.getAllByRole("button", { name: "Try again now" })[0]!.querySelector("svg")).not.toBeNull()
+  press()
+  press()
+  expect([redials.asked, view.getAllByRole("status").map((banner) => banner.getAttribute("aria-busy"))]).toEqual([["devbox"], ["true", "false"]])
+  await act(async () => redials.answer("Tend links no machine devbox"))
+  expect([refused, view.getAllByRole("status").map((banner) => banner.getAttribute("aria-busy"))]).toEqual([["Tend links no machine devbox"], ["false", "false"]])
+  press()
+  expect(redials.asked).toEqual(["devbox", "devbox"])
+})
+
+test("no banner under the threshold, and none for a machine that is reached", () => {
+  const view = render(<OutOfReachBanners machines={[HERE, devbox(false, true), BACK]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} />)
+  expect(view.queryByRole("status")).toBeNull()
+})
+
+test("one banner per alerting machine, each named as the page names it", () => {
+  const home: MachineEntry = { ...devbox(true, false), machine: "local", reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: true } }
+  const view = render(<OutOfReachBanners machines={[devbox(true, true), home]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} />)
+  expect(view.getAllByRole("status").map((banner) => banner.textContent)).toEqual([`devbox has been out of reach since 21:56: ${CAUSE}.Try again now`, "Home's machine has been out of reach since 21:56: its sign-in has run out."])
+})
+
+test("a machine whose presses are refused here still draws the banner, without the press", () => {
+  const view = render(<OutOfReachBanners machines={[devbox(true, false)]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} />)
+  expect(view.getByRole("status")).toBeTruthy()
+  expect(view.queryByRole("button")).toBeNull()
+})
+
+const noting = (notes: AskNote[]): AskNotifier => ({
+  notify: async (note) => {
+    notes.push(note)
+  },
+})
+
+test("crossing the threshold sends exactly one notification, and reconnecting sends one that it is back", () => {
+  const notes: AskNote[] = []
+  const notifier = noting(notes)
+  const view = render(<OutOfReachNotes machines={[HERE]} notifier={notifier} naming={NAMING} />)
+  view.rerender(<OutOfReachNotes machines={[HERE, devbox(false, true)]} notifier={notifier} naming={NAMING} />)
+  expect(notes).toEqual([])
+  view.rerender(<OutOfReachNotes machines={[HERE, devbox(true, true)]} notifier={notifier} naming={NAMING} />)
+  view.rerender(<OutOfReachNotes machines={[HERE, { ...devbox(true, true), reach: { kind: "down", since: SINCE, cause: "no connection could be opened", alerting: true } }]} notifier={notifier} naming={NAMING} />)
+  expect(notes).toEqual([{ title: "devbox is out of reach", body: `devbox has been out of reach since 21:56: ${CAUSE}.` }])
+  view.rerender(<OutOfReachNotes machines={[HERE, BACK]} notifier={notifier} naming={NAMING} />)
+  expect(notes).toEqual([
+    { title: "devbox is out of reach", body: `devbox has been out of reach since 21:56: ${CAUSE}.` },
+    { title: "devbox is back", body: "Tend reaches it again." },
+  ])
+})
+
+test("a machine already alerting when the window opens shows no notification, a brief drop never notifies, and a note that fails is swallowed", async () => {
+  const notes: AskNote[] = []
+  const notifier = noting(notes)
+  const view = render(<OutOfReachNotes machines={[HERE, devbox(true, true)]} notifier={notifier} naming={NAMING} />)
+  expect(notes).toEqual([])
+  view.rerender(<OutOfReachNotes machines={[HERE, BACK]} notifier={notifier} naming={NAMING} />)
+  expect(notes.map((note) => note.title)).toEqual(["devbox is back"])
+  view.rerender(<OutOfReachNotes machines={[HERE, devbox(false, true)]} notifier={notifier} naming={NAMING} />)
+  view.rerender(<OutOfReachNotes machines={[HERE, BACK]} notifier={notifier} naming={NAMING} />)
+  expect(notes.map((note) => note.title)).toEqual(["devbox is back"])
+  const failing: AskNotifier = { notify: () => Promise.reject(new Error("the system refused the note")) }
+  view.rerender(<OutOfReachNotes machines={[HERE, devbox(true, true)]} notifier={failing} naming={NAMING} />)
+  await act(async () => {})
+  expect(view.container.textContent).toBe("")
+})

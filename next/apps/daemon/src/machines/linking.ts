@@ -105,7 +105,7 @@ export const linking = (options: LinkingOptions): Linking => {
       link: added,
       keeping,
       starting: false,
-      heard: heardOver(machine, added, touched, signal, heard, report),
+      heard: heardOver(machine, added, touched, signal, heard, report, true),
       build: null,
       doing: { kind: "steady" },
       replacedFrom: null,
