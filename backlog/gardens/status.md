@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 18:06. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 18:19. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,615 pass
-  outside the app; 1,230 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,621 pass
+  outside the app; 1,255 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter last ran when notifications landed and have
   not changed since. The old tree's whole
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Thirty-one things landed today**, each checked by my own full
+- **Thirty-two things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,21 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **A machine out of reach, and leaving** (port slices 25 and
+    26). After ten minutes away a banner over the page says
+    "devbox has been out of reach since 11:16 AM: no connection
+    could be opened." with "Try again now", which redials that
+    machine alone; Tend Gardens tells the system "devbox is out
+    of reach" and later "devbox is back". A conversation with a
+    Tendy on that machine says "Reconnecting to devbox. This
+    chat may be behind." for two minutes, then "devbox is
+    unreachable. This chat stopped updating." with "Retry". On
+    the second machine the banner has no press. An archived
+    Tendy leaves the page at once with the Tendies that help it,
+    its tab closes, and it comes back with the refusal if Tend
+    refuses. Proved on the page's fake data and on two real
+    daemons over a fake pipe; no real machine was out of reach.
+    Pictures are in `.cache/app-shots/reach-leaving/`.
   - **Proxied servers** (part of port slice 16). "This machine"
     in settings lists the MCP servers Tend signs in to there:
     add one by name and address, "Sign in" opens the server's
@@ -513,10 +528,6 @@ built, and most of boot.
   in (part of 16), started when proxied servers landed. It is
   the last brief: every part of the port that does not wait for
   you is now built or being built. No release builder runs.
-- **A machine out of reach, with leaving, is handed back** (25
-  and 26), with three green runs of its builder's. I have read
-  it and its pictures; it is next for my own full run and lands
-  if that run is green.
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
@@ -727,6 +738,20 @@ weigh when it comes up.
     Home runs": a write landed after its test removed the
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
+- **What a machine out of reach and leaving leave.**
+  - Why a machine is out of reach is kept in memory only. After
+    the daemon restarts the banner waits its ten minutes again
+    before it shows.
+  - While a Tendy is being archived, a row under "Needs you"
+    about it reads "a Tendy" until the daemon answers.
+  - If Tend refuses the archive the Tendy comes back, but its
+    tab stays closed.
+  - The link's ten-minute timer on the second machine did
+    nothing before this slice; it runs now.
+  - Fixed on the way (the builder's): Home's watch for a linked
+    machine's given files could start on a link that was down
+    and sleep through its coming back; it now wakes when the
+    link is back.
 - **What proxied servers leave.**
   - No role picks the `proxied` tool yet, so no Tendy can use a
     proxied server until you say which roles should. It is one
@@ -1205,8 +1230,23 @@ After that:
     sent or queued or waiting on a link.
   - Not ported, as the brief said: "Revive" as its own press and
     the status line on a Tendy's row.
-- **A machine out of reach and leaving, in the brief that waits
-  (19 November).** Not built yet; say if any of it is wrong.
+- **A machine out of reach and leaving, as built (19
+  November).** Say if any of it is wrong.
+  - The causes a banner can give: "no connection could be
+    opened", "it refused the connection: …", "its sign-in has
+    run out", "it went silent: nothing came back within 15 s of
+    a ping", "its daemon did not answer within 15 s", "no Tend
+    daemon is running there", and on the second machine "it has
+    not reached this machine again".
+  - While a machine is away, the conversation's banner about it
+    takes the place of "The connection dropped".
+  - The Health page gives the same cause: "Out of reach since
+    11:25 AM: no connection could be opened."
+  - The banner is not drawn while the page itself has lost its
+    own daemon: that line already says what is wrong.
+- **A machine out of reach and leaving, in the brief (19
+  November).** Built now; what changed in the building is in the
+  call above.
   - The daemon already counts the ten minutes and knows the
     cause; nothing listened. The banner, "Try again now" and the
     two notes to the system ("is out of reach", "is back") come
@@ -1226,8 +1266,9 @@ After that:
     live Tendies under it is still refused, as built; the old
     gardens daemon handed them to its parent instead. Say if you
     want that.
-- **Accounts and proxied servers, in the two briefs that wait
-  (19 November).** Not built yet; say if any of it is wrong.
+- **Accounts and proxied servers, in their two briefs (19
+  November).** Proxied servers are built; accounts are being
+  built. Say if any of it is wrong.
   - Signing in from Tend stays for after the first install, as
     you ruled. Until then an account you add with a home of its
     own is signed in by you, with the program's own login run
@@ -2519,6 +2560,15 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- A machine out of reach, and leaving (19 November). A machine
+  that is not connected says its `reach` ("trying", or "down" or
+  "signedOut" with since when, the cause in words and whether
+  ten minutes have passed) and whether a press may redial it.
+  A link's down and signed-out states carry the cause. The
+  downloads module's source gains `back`, which resolves when
+  its machine's link connects again.
+  - Checked: 4,621 pass outside the app and 1,255 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - Proxied servers (19 November). In the SDK a role's `tools` is
   a list of picks: a call, or a call and one target
   (`proxied.call@notes.search`), admitted only when the call's
@@ -4722,14 +4772,12 @@ wait for all of it. Two builders at a time.
 - [x] 24. OpenCode, from `packages/tend/src/programs/opencode.ts`
       and its transport. On a stand-in; a real OpenCode turn
       needs your word
-- [ ] 25. A machine out of reach: the banner with the cause and
+- [x] 25. A machine out of reach: the banner with the cause and
       "Try again now", the notes to the system, and the
-      conversation saying its machine is away (being built,
-      with 26). Not ported: a redial at once when the
-      Mac wakes
-- [ ] 26. Leaving: an archived Tendy and the Tendies that help it
-      leave the page at once and come back if Tend refuses (being
-      built, with 25)
+      conversation saying its machine is away. Not ported: a
+      redial at once when the Mac wakes
+- [x] 26. Leaving: an archived Tendy and the Tendies that help it
+      leave the page at once and come back if Tend refuses
 
 ### Step 6: before anything is deleted (from the goal review)
 

@@ -1692,6 +1692,17 @@ Each port slice starts from the old code and is recorded in
   the door. Servers are the machine setting `proxied.servers`;
   the four calls are addressed to a machine as its other calls
   are.
+- **A machine's standing, and leaving** (slices 25 and 26, 19
+  November). The module that hears a link (`machines/heard`)
+  keeps each machine's standing from the link's states and its
+  ten-minute away watcher, and touches the pulse only when the
+  machine's entry changes; the entry carries it to the page as
+  `reach` and `redials`. A link says its cause in words where it
+  decides it failed. Nothing of it is written down: only when a
+  machine was last connected is kept. The page hides an
+  archived Tendy and its helpers in one place (`shell/leaving`)
+  over the data it is given, until the daemon's list no longer
+  holds them or the daemon refuses.
 
 ## Open
 
