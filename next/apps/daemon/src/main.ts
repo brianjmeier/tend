@@ -12,6 +12,7 @@ import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose"
 import { diagnostics } from "./diagnostics/index"
 import { gitReach } from "./git-reach"
 import { ISOLATE_FLAG } from "./isolate/index"
+import { launchEnv } from "./launch-path/index"
 import { BUILD_FLAG, buildOf, HELPER_MODE, runsAgain, type Itself } from "./itself"
 import { handedLinkCredential } from "./link/index"
 import { FAR_FLAG, reachOver, readFarFile, shellOver } from "./machines/far-file"
@@ -98,39 +99,6 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
     process.exit(2)
   }
 
-  const thisMachine = async (here: Here): Promise<ThisMachine> => {
-    if (here.kind === "linked") {
-      const first = await lines(Bun.stdin.stream()).next()
-      const credential = handedLinkCredential(first.done ? "" : first.value)
-      if (credential === null) return ended(`${CREDENTIAL_FLAG} reads the link's credential as the first line of the input, and the first line is not one`)
-      const askToStop = (pid: number): void => {
-        try {
-          process.kill(pid, "SIGTERM")
-        } catch (error) {
-          report(`the daemon with pid ${pid} that holds this folder could not be asked to stop`, error)
-        }
-      }
-      return { kind: "linked", machine: here.machine, credential, askToStop }
-    }
-    const { told } = here
-    if (told.kind === "not-told") return { kind: "home", far: { kind: "not-told" } }
-    const flag = told.kind === "far" ? FAR_FLAG : SHIPS_FLAG
-    const ssh = Bun.which("ssh", { PATH: world.env.var("PATH") ?? "" })
-    if (ssh === null) return ended(`${flag} was given, but no ssh is on the PATH to reach a linked machine with`)
-    if (told.kind === "ships") {
-      const folder = resolve(told.folder)
-      const bytes = await world.files.read(`${folder}/${MANIFEST}`).catch((error: unknown) => ended(`${SHIPS_FLAG} ${folder}/${MANIFEST} could not be read: ${String(error)}`))
-      const read = readShips(folder, bytes, flags.build)
-      if (read.kind === "refused") return ended(read.why)
-      return { kind: "home", far: { kind: "ships", ships: read.ships, shell: shellOver(world, ssh), lanes: (far) => reachOver(world, ssh, far) } }
-    }
-    const read = readFarFile(await world.files.read(resolve(told.file)).catch((error: unknown) => ended(`${FAR_FLAG} ${told.file} could not be read: ${String(error)}`)))
-    if (read.kind === "refused") return ended(read.why)
-    return { kind: "home", far: { kind: "told", far: read.far, reach: reachOver(world, ssh, read.far) } }
-  }
-
-  const machine = await thisMachine(flags.here)
-
   const stop = daemonStop({
     timers: world.clock,
     drain: () => {
@@ -161,6 +129,44 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
     stopFor("asked")
   })
 
+  const asking = runtime.scope("programs")
+  const launching = await launchEnv({ world, scope: asking, log: diagnosing.log, report })
+  if (!asking.accepting) return
+  const launchWorld = { ...world, env: launching }
+
+  const thisMachine = async (here: Here): Promise<ThisMachine> => {
+    if (here.kind === "linked") {
+      const first = await lines(Bun.stdin.stream()).next()
+      const credential = handedLinkCredential(first.done ? "" : first.value)
+      if (credential === null) return ended(`${CREDENTIAL_FLAG} reads the link's credential as the first line of the input, and the first line is not one`)
+      const askToStop = (pid: number): void => {
+        try {
+          process.kill(pid, "SIGTERM")
+        } catch (error) {
+          report(`the daemon with pid ${pid} that holds this folder could not be asked to stop`, error)
+        }
+      }
+      return { kind: "linked", machine: here.machine, credential, askToStop }
+    }
+    const { told } = here
+    if (told.kind === "not-told") return { kind: "home", far: { kind: "not-told" } }
+    const flag = told.kind === "far" ? FAR_FLAG : SHIPS_FLAG
+    const ssh = Bun.which("ssh", { PATH: launchWorld.env.var("PATH") ?? "" })
+    if (ssh === null) return ended(`${flag} was given, but no ssh is on the PATH to reach a linked machine with`)
+    if (told.kind === "ships") {
+      const folder = resolve(told.folder)
+      const bytes = await world.files.read(`${folder}/${MANIFEST}`).catch((error: unknown) => ended(`${SHIPS_FLAG} ${folder}/${MANIFEST} could not be read: ${String(error)}`))
+      const read = readShips(folder, bytes, flags.build)
+      if (read.kind === "refused") return ended(read.why)
+      return { kind: "home", far: { kind: "ships", ships: read.ships, shell: shellOver(launchWorld, ssh), lanes: (far) => reachOver(launchWorld, ssh, far) } }
+    }
+    const read = readFarFile(await world.files.read(resolve(told.file)).catch((error: unknown) => ended(`${FAR_FLAG} ${told.file} could not be read: ${String(error)}`)))
+    if (read.kind === "refused") return ended(read.why)
+    return { kind: "home", far: { kind: "told", far: read.far, reach: reachOver(launchWorld, ssh, read.far) } }
+  }
+
+  const machine = await thisMachine(flags.here)
+
   const interrupted = async (error: unknown): Promise<Composed> => {
     if (error instanceof DaemonStartupInterrupted) {
       await stop("asked")
@@ -173,20 +179,20 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
 
   const composed = await runtime.boot(() =>
     compose({
-      world,
+      world: launchWorld,
       runtime,
       adapters: ADAPTERS,
       helper: { command: helper.program, args: helper.args },
       isolate: runsAgain(itself, [ISOLATE_FLAG]),
       build: realBuild(`${resolve(flags.under)}/builds`, { tend: tendSdk }),
       report,
-      repo: gitRepo(world, `${resolve(flags.under)}/repos`, gitReach(world.env)),
+      repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env)),
       worktrees: `${resolve(flags.under)}/worktrees`,
       holder: { pid: process.pid, words: `the tend daemon with pid ${process.pid}` },
       machine,
       under: resolve(flags.under),
       code: resolve(flags.code),
-      home: world.env.var("HOME") ?? "/",
+      home: launchWorld.env.var("HOME") ?? "/",
       models: NO_MODEL_SETTINGS,
       secrets: fileSecretStore(world.files, `${resolve(flags.under)}/secrets`),
       buildId: flags.build,

@@ -3541,11 +3541,11 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
   const remote = `file://${bare}`
   const under = await scratch()
   const world = helperStandIn(realWorld())
-  const repo = gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]])
+  const repo = gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]])
   const root = `${under}/worktrees`
   if (orphan !== null) {
     await writeFile(`${under}/tend-daemon-folder`, "")
-    const left = worktrees(gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]]), root)
+    const left = worktrees(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]]), root)
     if ("kind" in left) throw new Error(left.why)
     const out = await left.checkout(orphan, { remote: parseRemote(remote) as Remote, branch: parseBranch(orphan) as Branch }, null)
     if (out.kind !== "checked-out") throw new Error(JSON.stringify(out))
@@ -3624,7 +3624,7 @@ const keeperCode = async (): Promise<string> => {
   return code
 }
 
-const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, [["PATH", GIT_PATH]])
+const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]])
 
 const keeperPair = async (): Promise<Pair> => linkedPairOn(await keeperCode(), (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, "yolo")
 

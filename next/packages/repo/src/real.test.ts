@@ -101,7 +101,7 @@ const answered = <A extends { readonly kind: string }, K extends A["kind"]>(answ
 
 const ready = async (): Promise<Served & { readonly repo: Repo }> => {
   const served = await serve()
-  return { ...served, repo: gitRepo(world, served.under, REACH) }
+  return { ...served, repo: gitRepo(world, served.under, () => REACH) }
 }
 
 const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> => answered(await repo.ensure(remote, null), "ensured").dir
@@ -312,12 +312,12 @@ describe("the git repo", () => {
         return running
       },
     }
-    const repo = gitRepo({ processes: cancelling, files: world.files }, served.under, REACH)
+    const repo = gitRepo({ processes: cancelling, files: world.files }, served.under, () => REACH)
 
     await expect(repo.ensure(served.remote, stop.signal)).rejects.toBe("no longer wanted")
     expect(seen).toHaveLength(1)
     expect(await gitsUnder(served.folder)).toEqual([])
-    answered(await gitRepo(world, served.under, REACH).ensure(served.remote, null), "ensured")
+    answered(await gitRepo(world, served.under, () => REACH).ensure(served.remote, null), "ensured")
   })
 
   test("hands git only its own environment, never the person's global or system config, and writes only under its folder", async () => {
@@ -334,7 +334,7 @@ describe("the git repo", () => {
       createDirAll: (path) => { writes(path); return world.files.createDirAll(path) },
       remove: (path) => { writes(path); return world.files.remove(path) },
     }
-    const repo = gitRepo({ processes: watched, files }, served.under, REACH)
+    const repo = gitRepo({ processes: watched, files }, served.under, () => REACH)
     const dir = await ensured(repo, served.remote)
     const at = join(served.bench.base, "env")
     answered(await repo.addWorktree(dir, branch("env"), at), "added")
@@ -367,7 +367,7 @@ describe("the git repo", () => {
         return world.processes.run(cmd, signal)
       },
     }
-    const repo = gitRepo({ processes: racing, files: world.files }, served.under, REACH)
+    const repo = gitRepo({ processes: racing, files: world.files }, served.under, () => REACH)
     const dir = await ensured(repo, served.remote)
     const at = join(served.bench.base, "raced")
     answered(await repo.addWorktree(dir, branch("raced"), at), "added")
@@ -398,7 +398,7 @@ describe("the git repo", () => {
         return world.processes.run(cmd, signal)
       },
     }
-    const repo = gitRepo({ processes: racing, files: world.files }, served.under, REACH)
+    const repo = gitRepo({ processes: racing, files: world.files }, served.under, () => REACH)
     const dir = await ensured(repo, served.remote)
     const at = join(served.bench.base, "attributed")
     answered(await repo.addWorktree(dir, branch("attributed"), at), "added")
@@ -416,12 +416,30 @@ describe("the git repo", () => {
     const served = await serve()
     const commands: Command[] = []
     const watched: Processes = { ...world.processes, run: (cmd, signal) => { commands.push(cmd); return world.processes.run(cmd, signal) } }
-    const repo = gitRepo({ processes: watched, files: world.files }, served.under, [...REACH, ["SSH_AUTH_SOCK", "/tmp/agent.sock"]])
+    const repo = gitRepo({ processes: watched, files: world.files }, served.under, () => [...REACH, ["SSH_AUTH_SOCK", "/tmp/agent.sock"]])
     await ensured(repo, served.remote)
 
     expect(commands.every((cmd) => new Map(cmd.env).get("SSH_AUTH_SOCK") === "/tmp/agent.sock")).toBe(true)
-    expect(() => gitRepo(world, served.under, [...REACH, ["GIT_CONFIG_GLOBAL", "/etc/passwd"]])).toThrow("GIT_CONFIG_GLOBAL")
-    expect(() => gitRepo(world, served.under, [["HOME", "/home/someone"]])).toThrow("PATH")
+    expect(() => gitRepo(world, served.under, () => [...REACH, ["GIT_CONFIG_GLOBAL", "/etc/passwd"]])).toThrow("GIT_CONFIG_GLOBAL")
+    expect(() => gitRepo(world, served.under, () => [["HOME", "/home/someone"]])).toThrow("PATH")
+  })
+
+  test("git runs on what the daemon hands it at each command, so a PATH learned later is followed", async () => {
+    const served = await serve()
+    const commands: Command[] = []
+    const watched: Processes = { ...world.processes, run: (cmd, signal) => { commands.push(cmd); return world.processes.run(cmd, signal) } }
+    let handed: readonly (readonly [string, string])[] = REACH
+    const repo = gitRepo({ processes: watched, files: world.files }, served.under, () => handed)
+    const dir = await ensured(repo, served.remote)
+    const before = commands.length
+    handed = [["PATH", `/learned/later:${REACH[0][1]}`]]
+    answered(await repo.addWorktree(dir, branch("later"), join(served.bench.base, "later")), "added")
+
+    expect(commands.slice(0, before).every((cmd) => new Map(cmd.env).get("PATH") === REACH[0][1])).toBe(true)
+    expect(commands.length).toBeGreaterThan(before)
+    expect(commands.slice(before).every((cmd) => new Map(cmd.env).get("PATH") === `/learned/later:${REACH[0][1]}`)).toBe(true)
+    handed = [...REACH, ["GIT_DIR", "/elsewhere"]]
+    await expect(repo.checkout(join(served.bench.base, "later"))).rejects.toThrow("GIT_DIR")
   })
 })
 

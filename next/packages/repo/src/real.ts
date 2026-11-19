@@ -105,12 +105,16 @@ const parsedRecord = (text: string): Ledger | null => {
   return { remote, worktrees }
 }
 
-export const gitRepo = (world: Pick<World, "processes" | "files">, under: string, reach: Pairs): Repo => {
-  const { processes, files } = world
+const handedOn = (reach: Pairs): Pairs => {
   const gits = reach.filter(([name]) => name.startsWith("GIT_")).map(([name]) => name)
   if (gits.length > 0) throw new Error(`git's own variables are the adapter's to set, not ${gits.join(", ")}`)
   if (!reach.some(([name]) => name === "PATH")) throw new Error("the git adapter needs a PATH that finds git and ssh")
-  const ENV: Pairs = [...reach, ...OWN]
+  return [...reach, ...OWN]
+}
+
+export const gitRepo = (world: Pick<World, "processes" | "files">, under: string, reach: () => Pairs): Repo => {
+  const { processes, files } = world
+  handedOn(reach())
   let queue: Promise<unknown> = Promise.resolve()
 
   const serially = <T>(work: () => Promise<T>): Promise<T> => {
@@ -123,10 +127,11 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
   const recordFile = (clone: string): string => `${clone.slice(0, -".git".length)}.json`
 
   const envOf = (where: Where, extra: Pairs): Pairs => {
-    if (where.kind === "none") return [...ENV, ...extra]
-    if (where.kind === "clone") return [...ENV, ["GIT_DIR", where.clone], ["GIT_COMMON_DIR", where.clone], ...extra]
+    const handed = handedOn(reach())
+    if (where.kind === "none") return [...handed, ...extra]
+    if (where.kind === "clone") return [...handed, ["GIT_DIR", where.clone], ["GIT_COMMON_DIR", where.clone], ...extra]
     return [
-      ...ENV,
+      ...handed,
       ["GIT_DIR", where.kept.gitdir],
       ["GIT_COMMON_DIR", where.clone],
       ["GIT_WORK_TREE", where.kept.at],
