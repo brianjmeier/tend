@@ -148,9 +148,10 @@ export function resultFromTranscript(
 	return base;
 }
 export const CHECKER_UNAVAILABLE = "PERMISSION_CHECKER_UNAVAILABLE";
+const CHECKER_UNAVAILABLE_LINE = new RegExp(`^(?:Error: )?${CHECKER_UNAVAILABLE}$`, "m");
 const isCheckerUnavailablePart = (part: unknown): boolean => {
 	const record = recordOf(part);
-	return record.kind === "tool" && record.state === "failed" && typeof record.output === "string" && record.output.startsWith(CHECKER_UNAVAILABLE);
+	return record.kind === "tool" && record.state === "failed" && typeof record.output === "string" && CHECKER_UNAVAILABLE_LINE.test(record.output);
 };
 export const hasMetCheckerOutage = (snapshot: WorkerTranscript): boolean => {
 	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];

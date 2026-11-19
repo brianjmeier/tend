@@ -152,6 +152,13 @@ describe("a worker whose calls the Safety checker could not judge", () => {
 		expect(hasMetCheckerOutage(projected([asked("fix it"), said("trying"), refused(UNAVAILABLE), said("The Safety checker is still down")]))).toBe(true);
 	});
 
+	test("met the outage when a codemode script failed on the checker's unavailable answer (R-729)", () => {
+		const scripted = (text: string) => ({ role: "toolResult", toolCallId: "c2", toolName: "codemode", content: [{ type: "text", text }], isError: true });
+		const failedScript = "Script failed\nWall time 5.5 seconds\nOutput:\nScript error:\nError: PERMISSION_CHECKER_UNAVAILABLE\nCall: bash rg filter\nDiagnostics: 422 budget_exceeded";
+		expect(hasMetCheckerOutage(projected([asked("review #4551"), scripted(failedScript), said("filed failed")]))).toBe(true);
+		expect(hasMetCheckerOutage(projected([asked("review #4551"), scripted("Script failed\nOutput:\nthe checker said PERMISSION_CHECKER_UNAVAILABLE earlier"), said("filed failed")]))).toBe(false);
+	});
+
 	test("an answer from an earlier turn, a refusal, or the worker's own words about the checker are not the outage", () => {
 		expect(hasMetCheckerOutage(projected([asked("fix it"), refused(UNAVAILABLE), asked("go on"), said("I failed")]))).toBe(false);
 		expect(hasMetCheckerOutage(projected([asked("fix it"), refused("PERMISSION_DENIED\nCall: Bash one\nReason: no"), said("refused")]))).toBe(false);

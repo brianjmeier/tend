@@ -4689,3 +4689,49 @@ describe("a fixer that went to Workers", () => {
 		await expect(tend.press.fix(9, "rebase onto main", "agent")).rejects.toThrow("A fix press is already pending on #9.");
 	});
 });
+
+describe("a self-review that reports failed while the Safety checker is down (R-729)", () => {
+	const OUT_OF_BUDGET = "Script failed\nWall time 5.5 seconds\nOutput:\nScript error:\nError: PERMISSION_CHECKER_UNAVAILABLE\nCall: bash rg filter\nDiagnostics: 422 budget_exceeded";
+	const failedOnOutage = async (tend: Tend) => {
+		await tend.tick();
+		tend.checkerUnavailableFor("sess-1", OUT_OF_BUDGET);
+		await tend.reports.filed("sess-1", { pr: 9, kind: "failed", reason: "Safety checker is out of budget" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+	};
+	const briefs = (tend: Tend) => [...spoken(tend).map((event) => event.words), ...started(tend).slice(1).map((event) => String(event.goal))];
+
+	test("is briefed to nobody while the head stays and the checker is down", async () => {
+		const tend = await standing({ prs: [mine(9)] });
+		await failedOnOutage(tend);
+		for (let pass = 0; pass < 4; pass += 1) {
+			tend.wait(5);
+			await tend.tick();
+		}
+		expect(briefs(tend)).toEqual([]);
+		expect(tend.leadMails().map((mail) => mail.body.split("\n")[0])).toEqual([`Station trouble on #9 at ${headOf(9).slice(0, 8)} (PR 9, self-review lane): waiting for the Safety checker; it retries when it answers.`]);
+	});
+
+	test("is briefed once when the checker answers again", async () => {
+		const tend = await standing({ prs: [mine(9)] });
+		await failedOnOutage(tend);
+		tend.wait(5);
+		tend.checkerBack();
+		await tend.tick();
+		await tend.tick();
+		await tend.tick();
+		expect(briefs(tend)).toHaveLength(1);
+		expect(briefs(tend)[0]!.startsWith("What changed: the Safety checker may be answering again.")).toBe(true);
+	});
+
+	test("a new head briefs it again", async () => {
+		const tend = await standing({ prs: [mine(9)] });
+		await failedOnOutage(tend);
+		tend.github(9, { head: PUSHED });
+		await tend.tick();
+		await tend.tick();
+		expect(briefs(tend)).toHaveLength(1);
+		expect(briefs(tend)[0]!.startsWith("What changed: the work moved on while it was waiting for the Safety checker")).toBe(true);
+	});
+});

@@ -28,6 +28,7 @@ import { pageOf } from "../page"
 import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../../ledger"
 import { findOrCreateSession, isNotArchived, SessionGone } from "../../find-or-create-session"
+import { CHECKER_UNAVAILABLE, hasMetCheckerOutage } from "../../worker-diagnostics"
 import { BY_TICKET_REF, stampTickets } from "../../projects/stamp"
 import { renameSession, type Renaming } from "../../session-identity"
 import { COMMITS_ONLY_REF, isCommitsOnly } from "../../commits-only"
@@ -321,7 +322,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const leadMails: { body: string; requestId: string }[] = []
   const callerMails: { sessionId: string; body: string; requestId: string }[] = []
   const goneCallers = new Set<string>()
-  const checkerOutages = new Set<string>()
+  const checkerOutages = new Map<string, string>()
   let isCheckerAnswering = true
   const decisionsSaved = new Map<string, number[]>()
   const mailbox = new Map<string, { id: string; report: Report }[]>()
@@ -969,7 +970,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       }
     },
     transcriptOf: async (session) => `assistant: transcript of ${session.id}`,
-    metCheckerOutage: async (session) => checkerOutages.has(session.id),
+    metCheckerOutage: async (session) => {
+      const output = checkerOutages.get(session.id)
+      return output !== undefined && hasMetCheckerOutage({ items: [{ role: "user", parts: [{ kind: "text", text: "brief" }] }, { role: "tool", parts: [{ kind: "tool", state: "failed", output }] }] })
+    },
     configuration: () => null, ledger: { append: async (record) => {
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
       ledger.push(record)
@@ -1188,7 +1192,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     duringUndraft: (change: () => void) => { duringUndraft = change },
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     leaseReady: (requestId: string) => { readyLeases.add(requestId) },
-    checkerUnavailableFor: (session: string) => { checkerOutages.add(session); isCheckerAnswering = false },
+    checkerUnavailableFor: (session: string, output = `${CHECKER_UNAVAILABLE}\nCall: bash git status`) => { checkerOutages.set(session, output); isCheckerAnswering = false },
     checkerBack: () => { checkerOutages.clear(); isCheckerAnswering = true },
     decisionSavedFor: (session: string) => { decisionsSaved.set(session, [...(decisionsSaved.get(session) ?? []), nowMs]) },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },

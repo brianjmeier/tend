@@ -646,6 +646,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-491 — actions.fixers.attach uploads images and MP4 demos through gh attach and returns the link](upkeep/issues/491-fixers-attach-uploads-images-and-videos.md) | bug | done |
 | [UPK-492 — A failed review rests until something changes, instead of being sent again](upkeep/issues/492-a-failed-review-rests-until-something-changes.md) | bug | done |
 | [UPK-493 — Pantry takes down the fake-GCS networks a lease left behind](upkeep/issues/493-pantry-takes-down-storage-networks-left-behind.md) | bug | done |
+| [UPK-494 — A self-review that fails during a Safety outage rests until the checker answers](upkeep/issues/494-a-self-review-rests-through-a-safety-outage.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -523,7 +523,7 @@ export const selfReviewLane: Lane = {
   rebrief: null,
   hears: [isNotMuted],
   startsPerTick: { count: 1, startOrder: (a, b) => b.gh.headAgeMs - a.gh.headAgeMs || a.gh.number - b.gh.number },
-  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, hasNoFixInFlight, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp, isNotHeldByRules],
+  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, hasNoFixInFlight, isNotPromoting, ...idle, hasNoDraftAtHead, isNotParked("self-review"), isNotGivenUp, isNotHeldByRules],
   work: (pr, io, _handoff, execution) => selfReview(pr, io, execution),
 }
 
