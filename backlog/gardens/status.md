@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 12:31. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 13:30. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,484 pass
-  outside the app; 1,100 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,518 pass
+  outside the app; 1,116 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (37 tests)
   and its linter were last run when the file links landed and
   have not changed since. The old tree's whole
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty-four things landed today**, each checked by my own full
+- **Twenty-five things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,18 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **The program's extras** (port slice 13). What Pi prints as
+    a widget shows above or below the box, folded or open, as in
+    the old app. The commands menu ends with the line that says
+    which skills came from Tend and which are the program's own.
+    When you stop a turn, or its program dies mid-turn, the send
+    press becomes "Continue" while the box is empty, and one
+    press carries the turn on. A Tendy cut off by a restart says
+    "Tend stopped during this turn. The agent picks it up when
+    it is back, or answers you first if you write." Proved on
+    the stand-ins and one real daemon with them; no real Pi has
+    printed a widget here. Pictures are in
+    `.cache/app-shots/program-extras/`.
   - **A file link in a reply opens on the Tendy's machine** (port
     slice 11, second half). A path in a reply wears a file glyph;
     a click opens it in your editor, at its line when it names
@@ -418,15 +430,15 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two port builders are at work**, started when the three
-  above landed: one on review notes on a diff with mail rows
-  whole (slices 12 and 14), one on the program's extras (slice
-  13). What I decided in each brief is under the calls below.
-  No release builder runs: the gaps between machines and the
-  four workflow pieces are all landed.
-- **Five briefs are written and wait for a port builder**, from
-  four finished surveys, in this order: notifications with the
-  rest of the archive and palette (slices 18 and 20); what is
+- **Two port builders are at work**: one on review notes on a
+  diff with mail rows whole (slices 12 and 14), one on
+  notifications with the rest of the archive and palette (18 and
+  20), started when the program's extras landed. What I decided
+  in each brief is under the calls below. No release builder
+  runs: the gaps between machines and the four workflow pieces
+  are all landed.
+- **Four briefs are written and wait for a port builder**, in
+  this order: what is
   left of tabs with a page for a daemon's health (17 and 21); the
   picker's extras with two small settings (15 and part of 16); a
   ladder's rules with "Waiting for an agent" (part of 16); a
@@ -628,6 +640,21 @@ weigh when it comes up.
   secrets, and now names the machine a secret is given on. What a
   tool publishes, and the calls that wait, are each machine's own
   by design. Everything else is the same from both.
+- **What the program's extras leave.**
+  - Only Pi sends widgets and says which commands are skills.
+    Claude Code and OpenCode list commands without saying, so
+    their menu has no skills line; Codex lists none.
+  - Widgets are held in memory, as the facts under the box are:
+    a restart of the daemon shows none until the program prints
+    again.
+  - A Tendy whose program died mid-turn shows as idle with
+    "Continue" and no sentence saying why.
+  - In a short pane, tall widgets leave little room for the
+    conversation above them; each folds, and a long one scrolls.
+  - One test failed once for the builder under load and never
+    again ("with three machines, a linked daemon learns where
+    Home runs": a write landed after its test removed the
+    folder). Not in my run. I have not changed it.
 - **What the file link and the four pieces leave.**
   - A link to a PDF or a picture opens in the editor too, not in
     its usual viewer (see the call below on why).
@@ -994,6 +1021,16 @@ After that:
     1 GB. The old app checked neither; I added both.
   - "Download again" makes a second copy with " (2)" and never
     overwrites, as before.
+- **The program's extras, as built (19 November).** Say if any
+  of it is wrong.
+  - If you write while a cut-off Tendy is still coming back, your
+    words go alone. Before, Tend's "Continue the interrupted
+    work." went first, ahead of yours.
+  - "Continue" is offered only when nothing else is on the way:
+    the box empty, no file attached, no question open, nothing
+    sent or queued or waiting on a link.
+  - Not ported, as the brief said: "Revive" as its own press and
+    the status line on a Tendy's row.
 - **A machine out of reach and leaving, in the brief that waits
   (19 November).** Not built yet; say if any of it is wrong.
   - The daemon already counts the ten minutes and knows the
@@ -2194,6 +2231,18 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- The program's extras (19 November). The programs contract
+  gains a `widget` event and each command says what it is
+  (`tendSkill`, `ownSkill`, `command`, or `unsaid` when the
+  program does not tell). What a Tendy's conversation is hosted
+  with gains `widgets` and `interrupted`; a live Tendy's record
+  keeps `interrupted`. `tendies.continue` is the person's alone,
+  goes to the machine that runs the Tendy, and is refused while
+  an ask is open, a turn runs, or nothing was interrupted.
+  Widgets are bounded (64 of them, 64 KiB together) and a refused
+  one is reported once.
+  - Checked: 4,518 pass outside the app and 1,116 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - Going back writes its divider last (19 November, my own
   review finding). The divider was written before the run ended
   and the program's resume token was dropped; if the record then
@@ -4276,9 +4325,9 @@ wait for all of it. Two builders at a time.
 - [x] 11. Files handed to you: the card and the downloads list;
       file links that open on the Tendy's machine
 - [ ] 12. Review notes on a diff (being built, with 14)
-- [ ] 13. Program extras: Pi's widgets, the skills line,
-      "Continue", "Tend stopped during this turn" (being
-      built). Not ported: the status line on a
+- [x] 13. Program extras: Pi's widgets, the skills line,
+      "Continue", "Tend stopped during this turn". Not ported:
+      the status line on a
       Tendy's row, "Revive" as its own press
 - [ ] 14. Mail rows whole: the letter's own words, "waiting",
       "Steer now", a comment's place (being built, with 12).
@@ -4304,13 +4353,12 @@ wait for all of it. Two builders at a time.
       too; "Close others" and "Close to the right" on a tab. In
       Tend Gardens' own window that second window is now titled
       by its tab
-- [ ] 18. Notifications (brief written, with 20; waits for a
-      builder). Not ported: opening a conversation at a given
-      message
+- [ ] 18. Notifications (being built, with 20). Not ported:
+      opening a conversation at a given message
 - [ ] 19. Terminals (waits for your answer: nothing to attach
       to here)
 - [ ] 20. Archive and palette: clear all, the machine on a row,
-      read an ended conversation, recents kept (brief written,
+      read an ended conversation, recents kept (being built,
       with 18)
 - [ ] 21. Health page (brief written, with what is left of 17;
       a new page, the old app had none)

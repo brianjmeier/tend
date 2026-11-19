@@ -1601,6 +1601,21 @@ Each port slice starts from the old code and is recorded in
   `open_machine_file`, which opens a file in the editor (through
   the machine's ssh host for a linked machine) and never through
   the system opener, so nothing a Tendy names is launched.
+- **A program's widgets, its skills, and carrying an interrupted
+  turn on** (slice 13, 19 November). The programs contract gains
+  the event `widget` (a key, above or below, its lines, or none
+  for removed) and a turn event `interrupted`, told before
+  `ended` when the person's Stop settles a turn of work or the
+  program ends mid-turn; never for Tend's own stop or a
+  shutdown. A command carries its kind (`tendSkill`, `ownSkill`,
+  `command`, `unsaid`). The conversations module keeps a Tendy's
+  widgets in memory beside its facts and clears them where it
+  clears those. A live Tendy's record gains `interrupted`,
+  cleared when a turn starts, by start over and by going back.
+  `tendies.continue` hands "Continue the interrupted work." to
+  the conversation as Tend's words and counts as one turn. Words
+  sent now to a Tendy that is still being revived drop the owed
+  continue words.
 
 ## Open
 
