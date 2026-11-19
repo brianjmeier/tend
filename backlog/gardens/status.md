@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 04:01. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 04:08. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -87,8 +87,10 @@ built, and most of boot.
   the first connection, which puts that file on a machine and
   starts it with no step by hand; and where Home runs as a
   choice, on a first page that asks; and the set-up flow on
-  that same page (ssh hosts, then the programs found). Still to
-  build: the window, the launch agent and the install command. By your word of 18
+  that same page (ssh hosts, then the programs found). A builder
+  is now on the last piece: the window, the launch agent and the
+  install command, proved against a scratch home and never run on
+  your Mac. By your word of 18
   November, late, the install itself waits for the whole port
   and for the four gaps between machines to be closed.
 - **Every open question is answered** (18 November, late). Twelve
@@ -246,11 +248,13 @@ built, and most of boot.
     and on this one, each with "Add", and "Open Home" leaves.
     Proved on the stand-in for ssh and stand-in programs only.
     Pictures are in `.cache/app-shots/set-up/`.
-- **Two port builders run now**, both from briefs written from
-  read-only surveys of the old code: a program's own question
-  becomes a Tend ask (port slice 22), and files given to a Tendy
-  (port slice 4). What I decided in each brief is yours to
-  overrule and is listed under the calls below.
+- **Three builders run now**, each in its own checkout. Two port
+  builders, from briefs written from read-only surveys of the old
+  code: a program's own question becomes a Tend ask (port slice
+  22), and files given to a Tendy (port slice 4). And the release
+  builder, on the window, the launch agent and the install
+  command. What I decided in each brief is yours to overrule and
+  is listed under the calls below.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -619,6 +623,36 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **The window, the launch agent and the install command, in the
+  brief its builder has (19 November).** Not built yet; say if any
+  of it is wrong.
+  - The window is a new, small shell of its own in `next/`, for
+    the Mac only. It opens no port: the page asks the shell, and
+    the shell talks to the daemon's socket and adds the
+    credential, which the page never holds. It reaches the
+    daemon's calls and its data stream and nothing else.
+  - The app is "Tend Gardens" with its own identity
+    (`dev.tend.gardens`); the daemon's folder stays `dev.tend`.
+    It uses the old Tend's icon for now, so the two look alike
+    in the Dock. A face of its own is your call.
+  - A link opens in your browser. A tab moved to its own window
+    becomes a real second window with the tab's name as its
+    title.
+  - The launch agent (`dev.tend.daemon`) is written by the
+    install command, not by the app. It keeps the Mac's daemon
+    running and starts it at login.
+  - One command, `bun run install:next`: puts the app in
+    Applications, writes the agent, starts it, and waits until
+    the daemon answers with the build it just installed. It
+    refuses while Tend Gardens is open. A second form removes
+    the app and the agent and keeps your data. It never names
+    the Tend you use today, and a test holds that.
+  - Left out of this slice: updates by themselves, desktop
+    notifications (port slice 18), the phone.
+  - The builder opens the built window once, in the background,
+    against a scratch folder and stand-in programs, to prove the
+    page runs in it. Nothing is installed.
 
 - **The first release, as I am building it (18 November).**
   - Order: the daemon as one file, then the first connection
