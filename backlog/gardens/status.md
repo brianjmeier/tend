@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 06:20. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 06:29. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -289,11 +289,12 @@ built, and most of boot.
     I did not try again. The built page was pictured in WebKit
     instead (`.cache/app-shots/window/`), where 80 lines typed
     into the box never scrolled the page.
-- **No builder runs now.** Three read-only surveys came back for
-  what is next: the line under the box (port slice 6), commands
-  in the box (port slice 9), and the five gaps between machines.
-  Their briefs are being written; two port builders and one
-  release builder start from them.
+- **Three builders run now**, each from a read-only survey of the
+  old code and a brief of mine: the line under the box (port
+  slice 6), commands in the box (port slice 9), and the first
+  three of five gaps between machines. What I decided in each
+  brief is yours to overrule and is listed first under the calls
+  below.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -663,6 +664,60 @@ After that:
   root.
 
 ## Calls I made that you may want to overrule
+
+- **The line under the box, in the brief its builder has (19
+  November).** Not built yet; say if any of it is wrong.
+  - The line prints everything the program says about itself, as
+    the old one did: context used, cost, cache, Pi's pace,
+    Codex's sandbox, Pi's extension statuses, joined with " · ".
+  - Tokens per second only ever came from Pi in the old app, as
+    "Pace". It stays Pi's alone; nothing times the other
+    programs.
+  - Changed: the daemon keeps a Tendy's last facts, so the line
+    survives a reload. The old page lost them.
+  - The program's status line is not in this slice. The old app
+    never drew it under the box, only as the line on a board
+    card; it comes with the program extras (slice 13).
+  - A spent limit is drawn from what the models module already
+    keeps, in the rebuild's words ("free again at", where the old
+    app said "frees at"). A warning ("7-day limit 82% used") is
+    shown only in the conversation that heard it, as before.
+    "Signed out" waits for accounts.
+  - "Compacting…" stands over the box while a program compacts,
+    and a compaction's row opens on the program's summary where
+    the program gives one (Claude Code and Pi; Codex gives none).
+- **Commands in the box, in the brief its builder has (19
+  November).** Not built yet; say if any of it is wrong.
+  - `/compact`, `/model` and `/effort` run only when they are the
+    whole message, as before: `/compact keep the plan` goes to
+    the program as words.
+  - `/reload` is offered only when the program lists it, as
+    before. Changed: it shows as your row in the conversation.
+  - `@` lists the other Tendies by name and inserts `@name`,
+    spaces included. Tendies have no call sign now.
+  - A Tendy's name or id in a reply is a link. A name two
+    Tendies share stays words. A click does what a click on that
+    Tendy's row does; the old app opened it beside.
+  - "Steer now" is hidden where the program cannot steer (Claude
+    Code, OpenCode), which the queue slice left owing.
+  - `/fork` is the next slice.
+- **Three gaps between machines, in the brief their builder has
+  (19 November).** Not built yet; say if any of it is wrong.
+  - A call cut while it ran on the other machine is never run
+    again: it is answered with a refusal that says it may or may
+    not have applied and to look before sending it again. That is
+    "never twice", not "always once": once exactly would need
+    every action to write its own mark, and is not built.
+  - When a Tendy ends while the link is down, Tend keeps each
+    tool's clean-up that did not finish and runs it again when
+    the link returns. This is for every tool, not written for
+    tunnels: the tunnels tool's clean-up is what closes them.
+  - The time a link was last heard is written down.
+  - Left for a second brief, because both change what the
+    machines list to each other: a call says how much its sender
+    had listed; and with three machines, a linked machine learns
+    where Home runs and refuses a second Home. A call from that
+    third machine to Home through your Mac stays unbuilt.
 
 - **The window, the launch agent and the install command, as
   built (19 November).** Say if any of it is wrong.
@@ -3439,6 +3494,8 @@ Between two machines, closed before the install:
 - [ ] A call is written down as applied so that a daemon dying
       mid-call never runs it twice
 - [ ] The time a link was last heard is kept across a restart
+- [ ] With three machines, a linked machine learns where Home
+      runs and refuses a second Home (found 19 November)
 
 What the first workflow missed:
 
@@ -3516,8 +3573,10 @@ wait for all of it. Two builders at a time.
 - [x] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
       ⌥↑ ⌥↓, ⌘↵ and Tab to queue
 - [ ] 6. The line under the box: context %, tokens per second,
-      the status line, the usage limit; and a compaction's
-      summary on its row, from the programs that report one
+      the usage limit; and a compaction's summary on its row,
+      from the programs that report one (being built). The
+      status line moved to slice 13: the old app never drew it
+      under the box
 - [x] 7. Long conversations: load earlier, keep your place, the
       rest of a cut row, the paged dialog. No "Load newer"
       press: the page always holds the newest row
@@ -3526,13 +3585,14 @@ wait for all of it. Two builders at a time.
       steered and answers with a refusal there; hiding it waits
       for the page knowing what a program can do
 - [ ] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
-      Tendy, Tendy names as links
+      Tendy, Tendy names as links (being built)
 - [ ] 10. Go back to a message: the pencil and `/fork`
 - [ ] 11. Files handed to you: the card, the downloads shelf,
       file links
 - [ ] 12. Review notes on a diff
-- [ ] 13. Program extras: Pi's widgets, the skills line,
-      "Continue", "Revive"
+- [ ] 13. Program extras: Pi's widgets, the skills line, the
+      program's status line on a Tendy's row, "Continue",
+      "Revive"
 - [ ] 14. Mail rows whole: the stamp, "waiting", a comment's
       place
 - [ ] 15. Picker extras: search, recents, a list's age
