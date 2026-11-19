@@ -14,9 +14,13 @@ const pi = { name: "pi", kind: "pi", machine: "devbox", executable: "/usr/bin/pi
 
 const codex = { name: "codex", kind: "codex", machine: "local", executable: "/opt/codex/bin/codex", on: true, passes: ["PATH", "HOME", "OPENAI_API_KEY"] }
 
+const opencode = { name: "opencode", kind: "opencode", machine: "local", executable: "/opt/opencode/bin/opencode", on: true, passes: ["PATH", "HOME", "OPENCODE_CONFIG_CONTENT"] }
+
 const { passes: _passes, ...piWithoutPasses } = pi
 
 const { passes: _codexPasses, ...codexWithoutPasses } = codex
+
+const { passes: _opencodePasses, ...opencodeWithoutPasses } = opencode
 
 const read = (value: Json): readonly ProgramEntry[] => {
   const answer = readPrograms(value)
@@ -31,21 +35,22 @@ const why = (value: Json): string | null => {
 
 describe("the person's list of programs", () => {
   test("a list of each kind reads as entries of that kind, in the order given; an empty list reads as none", () => {
-    expect(read([claude, pi, codex])).toEqual([
+    expect(read([claude, pi, codex, opencode])).toEqual([
       { kind: "claude-code", name: ProgramName.spelled("claude"), machine: LOCAL, executable: "/opt/claude", on: true },
       { kind: "pi", name: ProgramName.spelled("pi"), machine: DEVBOX, executable: "/usr/bin/pi", on: false, passes: ["--quiet"] },
       { kind: "codex", name: ProgramName.spelled("codex"), machine: LOCAL, executable: "/opt/codex/bin/codex", on: true, passes: ["PATH", "HOME", "OPENAI_API_KEY"] },
+      { kind: "opencode", name: ProgramName.spelled("opencode"), machine: LOCAL, executable: "/opt/opencode/bin/opencode", on: true, passes: ["PATH", "HOME", "OPENCODE_CONFIG_CONTENT"] },
     ])
     expect(read([])).toEqual([])
-    expect(KINDS).toEqual(["claude-code", "pi", "codex"])
-    expect([...KINDS, "opencode", ""].map((kind) => [kind, takesPasses(kind)])).toEqual([["claude-code", false], ["pi", true], ["codex", true], ["opencode", false], ["", false]])
+    expect(KINDS).toEqual(["claude-code", "pi", "codex", "opencode"])
+    expect([...KINDS, "made-up", ""].map((kind) => [kind, takesPasses(kind)])).toEqual([["claude-code", false], ["pi", true], ["codex", true], ["opencode", true], ["made-up", false], ["", false]])
   })
 
   test("each refusal names the entry and what is wrong with it", () => {
     expect(why({ programs: [claude] })).toBe("programs is a list of programs, each with its name, kind, machine, executable and on")
     expect(why([claude, "pi"])).toBe("program 2 is not a program: programs is a list of programs, each with its name, kind, machine, executable and on")
-    expect(why([{ ...claude, kind: "opencode" }])).toBe('program 1 is of the kind "opencode", and Tend has an adapter for claude-code, pi and codex only')
-    expect(why([{ name: "bare", machine: "local", executable: "/bin/bare", on: true }])).toBe("program 1 is of the kind null, and Tend has an adapter for claude-code, pi and codex only")
+    expect(why([{ ...claude, kind: "made-up" }])).toBe('program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, codex and opencode only')
+    expect(why([{ name: "bare", machine: "local", executable: "/bin/bare", on: true }])).toBe("program 1 is of the kind null, and Tend has an adapter for claude-code, pi, codex and opencode only")
     expect(why([{ ...claude, executable: "claude" }])).toBe("the program claude's executable claude is not an absolute path")
     expect(why([claude, { ...pi, name: "claude" }])).toBe("two programs are named claude: give each its own name")
     expect(why([{ ...claude, machine: "not a machine" }])).toStartWith("program 1 does not read: ")
@@ -53,6 +58,7 @@ describe("the person's list of programs", () => {
     expect(why([piWithoutPasses])).toStartWith("program 1 does not read: ")
     expect(why([codexWithoutPasses])).toStartWith("program 1 does not read: ")
     expect(why([{ ...codex, passes: "PATH" }])).toStartWith("program 1 does not read: ")
+    expect(why([opencodeWithoutPasses])).toStartWith("program 1 does not read: ")
     expect(why([{ ...claude, passes: ["--quiet"] }])).toStartWith("program 1 does not read: ")
     expect(why([{ ...claude, on: "yes" }])).toStartWith("program 1 does not read: ")
   })
@@ -63,7 +69,7 @@ describe("the person's list of programs", () => {
   })
 
   test("the entries in a kept value leave out those that do not read and keep the first of two with one name", () => {
-    expect(entriesIn([{ ...claude, kind: "opencode" }, pi, { ...claude, executable: "claude" }, claude, { ...claude, executable: "/opt/second" }]).map((entry) => [entry.name, entry.executable])).toEqual([
+    expect(entriesIn([{ ...claude, kind: "made-up" }, pi, { ...claude, executable: "claude" }, claude, { ...claude, executable: "/opt/second" }]).map((entry) => [entry.name, entry.executable])).toEqual([
       ["pi", "/usr/bin/pi"],
       ["claude", "/opt/claude"],
     ])

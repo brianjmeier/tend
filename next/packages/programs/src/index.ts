@@ -273,7 +273,7 @@ export type HookDoor = {
   readonly blocked: (why: string) => HookSaid
 }
 
-export type AdapterKind = "claude-code" | "pi" | "codex"
+export type AdapterKind = "claude-code" | "pi" | "codex" | "opencode"
 
 export type ModelOffer = {
   readonly id: ModelId

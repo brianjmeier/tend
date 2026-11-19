@@ -15,7 +15,9 @@ export type PiEntry = { readonly kind: "pi"; readonly passes: readonly string[] 
 
 export type CodexEntry = { readonly kind: "codex"; readonly passes: readonly string[] } & Listed
 
-export type ProgramEntry = ClaudeCodeEntry | PiEntry | CodexEntry
+export type OpencodeEntry = { readonly kind: "opencode"; readonly passes: readonly string[] } & Listed
+
+export type ProgramEntry = ClaudeCodeEntry | PiEntry | CodexEntry | OpencodeEntry
 
 const machine: Decoder<MachineId> = {
   decode: (value, where, refuse) => {
@@ -30,11 +32,12 @@ const DECODERS: { readonly [K in AdapterKind]: Decoder<Omit<Extract<ProgramEntry
   "claude-code": struct({ ...listed }),
   pi: struct({ ...listed, passes: list(text) }),
   codex: struct({ ...listed, passes: list(text) }),
+  opencode: struct({ ...listed, passes: list(text) }),
 }
 
 export const KINDS = Object.keys(DECODERS) as readonly AdapterKind[]
 
-const PASSING: { readonly [K in AdapterKind]: boolean } = { "claude-code": false, pi: true, codex: true }
+const PASSING: { readonly [K in AdapterKind]: boolean } = { "claude-code": false, pi: true, codex: true, opencode: true }
 
 export const takesPasses = (kind: string): boolean => KINDS.some((one) => one === kind && PASSING[one])
 

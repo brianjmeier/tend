@@ -5,6 +5,8 @@ import { codex } from "./codex/index"
 import * as codexHook from "./codex/hook"
 import { KINDS, type ProgramEntry } from "./entries"
 import type { AdapterKind, HookDoor, Program } from "./index"
+import { opencode } from "./opencode/index"
+import * as opencodeHook from "./opencode/hook"
 import { pi } from "./pi/index"
 import * as piHook from "./pi/hook"
 
@@ -29,6 +31,10 @@ export const ADAPTERS: Adapters = {
   codex: {
     make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
     door: { call: codexHook.hookCall, answer: codexHook.hookAnswer, blocked: codexHook.hookBlocked },
+  },
+  opencode: {
+    make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable, passes: entry.passes }),
+    door: { call: opencodeHook.hookCall, answer: opencodeHook.hookAnswer, blocked: opencodeHook.hookBlocked },
   },
 }
 

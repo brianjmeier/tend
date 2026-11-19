@@ -342,6 +342,7 @@ export const fakeEntry = (program: Pick<Program, "name" | "kind">, machine: Mach
   const listed = { name: program.name, machine, executable: `/programs/${program.name}`, on: true }
   if (program.kind === "pi") return { kind: "pi", ...listed, passes: [] }
   if (program.kind === "codex") return { kind: "codex", ...listed, passes: [] }
+  if (program.kind === "opencode") return { kind: "opencode", ...listed, passes: [] }
   return { kind: "claude-code", ...listed }
 }
 
@@ -349,6 +350,7 @@ export const fakeAdapters = (made: (entry: ProgramEntry) => Program): Adapters =
   "claude-code": { make: (_made, entry) => made(entry), door: ADAPTERS["claude-code"].door },
   pi: { make: (_made, entry) => made(entry), door: ADAPTERS.pi.door },
   codex: { make: (_made, entry) => made(entry), door: ADAPTERS.codex.door },
+  opencode: { make: (_made, entry) => made(entry), door: ADAPTERS.opencode.door },
 })
 
 type Held = { readonly route: Route; readonly landed: () => void }

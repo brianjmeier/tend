@@ -35,6 +35,7 @@ export type Listing =
   | ({ readonly kind: "claude-code" } & Placed)
   | ({ readonly kind: "pi"; readonly passes: readonly string[] } & Placed)
   | ({ readonly kind: "codex"; readonly passes: readonly string[] } & Placed)
+  | ({ readonly kind: "opencode"; readonly passes: readonly string[] } & Placed)
 
 export type Ladder = { readonly name: string; readonly programs: readonly string[]; readonly serves: readonly string[] }
 
