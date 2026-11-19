@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 19:49. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 19:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,621 pass
-  outside the app; 1,255 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,641 pass
+  outside the app; 1,272 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter last ran when notifications landed and have
   not changed since. The old tree's whole
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Thirty-two things landed today**, each checked by my own full
+- **Thirty-three things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,22 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **Accounts, without signing in** (part of port slice 16).
+    A machine's settings list its accounts for each program it
+    runs: the machine's own sign-in first, then the accounts you
+    added, each saying "signed in", "signed out", "unknown" or
+    "key tag", and when it is spent, the limit, when it frees
+    and why. "Add account" or "Add key tag" takes a name; the
+    trash removes the account, its home folder and its marks. A
+    key tag takes a daily reset ("Resets daily 09:00
+    Europe/Berlin"). The picker offers a program's accounts on a
+    rung, a refusal fallback and a pick. Claude Code now runs on
+    an account's home. Each linked machine has its own section
+    in settings, with its settings, its accounts and its proxied
+    servers, read and written across the link. Proved on
+    stand-ins and on two real daemons over a fake pipe; no real
+    program ran on an account. Pictures are in
+    `.cache/app-shots/accounts/`.
   - **A machine out of reach, and leaving** (port slices 25 and
     26). After ten minutes away a banner over the page says
     "devbox has been out of reach since 11:16 AM: no connection
@@ -524,12 +540,10 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **No builder is at work.** Accounts without signing in (part
-  of 16), the last brief, is handed back with three green runs
-  of its builder's. I have read it and its pictures; it rebased
-  cleanly and my own full run on it is going. It lands if that
-  run is green. After it, every part of the port that does not
-  wait for you is built.
+- **No builder is at work.** Every part of the port that does
+  not wait for you is built and landed. What is left of the
+  port waits on your answers below (a Tendy's terminal, where
+  updates come from) or on the first install (signing in).
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
@@ -740,6 +754,28 @@ weigh when it comes up.
     Home runs": a write landed after its test removed the
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
+- **What accounts leave.**
+  - A spent mark kept before this slice has no reason, and a
+    daemon that finds one refuses to read its marks at all
+    ("the models part … does not read"). Nothing is installed,
+    so none exists, and I kept the field required rather than
+    fill it in. Say if you want old marks read.
+  - An account with a home of its own is signed in by you, with
+    the program's own login run against that home; the row says
+    where the home is. Signing in from Tend comes after the
+    first install.
+  - No real program ran on an account: what Claude Code is
+    handed for an account's home is proved on the stand-in.
+  - A linked machine's section that says "waiting" reads again
+    when you open it again, not by itself when the link is back.
+  - A linked machine's section offers the picks of Home's
+    garden.
+  - A zone for a daily reset is typed, as on the old page; a
+    zone that is not one is refused in words.
+  - The accounts builder ran `bun x prettier --version` once,
+    against its rules. The package cache already held prettier
+    from 16 November and no newer copy appeared, so I believe
+    nothing was downloaded; I cannot prove no request was made.
 - **What a machine out of reach and leaving leave.**
   - Why a machine is out of reach is kept in memory only. After
     the daemon restarts the banner waits its ten minutes again
@@ -758,8 +794,8 @@ weigh when it comes up.
   - No role picks the `proxied` tool yet, so no Tendy can use a
     proxied server until you say which roles should. It is one
     line in a role.
-  - A linked machine's proxied servers are not on the page yet:
-    they come with the section per machine that accounts builds.
+  - A linked machine's proxied servers are on the page now, in
+    that machine's section (built with accounts).
   - A role narrowed to one tool cannot search or describe the
     others unless it also picks those two actions. It does not
     need to: its tool is listed with the server's own input.
@@ -1232,6 +1268,29 @@ After that:
     sent or queued or waiting on a link.
   - Not ported, as the brief said: "Revive" as its own press and
     the status line on a Tendy's row.
+- **Accounts, as built (19 November).** Say if any of it is
+  wrong.
+  - A program that takes no accounts (OpenCode) still shows the
+    machine's own sign-in and says "opencode takes no accounts:
+    it runs on the machine's own sign-in."
+  - An account's home is in a folder of its program, so two
+    programs' accounts with one name never share a folder.
+  - A name is 1 to 80 letters, digits, - and _, starting with a
+    letter or a digit; "own" is refused.
+  - Removing an account in use removes it at once, as the old
+    app did. A Tendy running on it keeps running; its next
+    start on a rung that names it is refused in words that name
+    the account.
+  - Only the first rung's missing account refuses a start. A
+    move between rungs passes a missing one over, and the rung
+    says so in red on the page.
+  - "tries again at …" is left off a spent account's line: it
+    came from the timed probe, which comes with sign-in.
+  - A pick now always says which sign-in it is on; a caller
+    that leaves it out is refused.
+  - A secret on a linked machine has no press and says "Entered
+    on devbox itself; only whether each is entered reaches
+    here."
 - **A machine out of reach and leaving, as built (19
   November).** Say if any of it is wrong.
   - The causes a banner can give: "no connection could be
@@ -1269,8 +1328,8 @@ After that:
     gardens daemon handed them to its parent instead. Say if you
     want that.
 - **Accounts and proxied servers, in their two briefs (19
-  November).** Proxied servers are built; accounts are being
-  built. Say if any of it is wrong.
+  November).** Both are built now; what changed in the building
+  is in the calls above.
   - Signing in from Tend stays for after the first install, as
     you ruled. Until then an account you add with a home of its
     own is signed in by you, with the program's own login run
@@ -2562,6 +2621,17 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- Accounts (19 November). Six calls are new, the person's alone
+  and answered by the machine they name: `accounts.list`,
+  `accounts.add`, `accounts.remove`, `accounts.schedule`,
+  `settings.listOn` and `settings.writeOn`. A pick (`Picked`)
+  gains a required `credential`; what a garden may pick lists
+  each program's accounts. An adapter says which accounts its
+  program takes (`takes`: a home, a key tag, none). A kept mark
+  gains `reason`. An account's home is
+  `<homes>/<program>/<name>`.
+  - Checked: 4,641 pass outside the app and 1,272 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - A machine out of reach, and leaving (19 November). A machine
   that is not connected says its `reach` ("trying", or "down" or
   "signedOut" with since when, the cause in words and whether
@@ -4739,18 +4809,17 @@ wait for all of it. Two builders at a time.
       "Steer now", a comment's place. Not ported: the stamp
 - [x] 15. Picker extras: search, recents, a list's age, what a
       row says of its model
-- [ ] 16. Settings, in parts:
+- [~] 16. Settings, in parts:
   - [x] appearance kept by the daemon, the keyboard list's two
         rows
   - [x] a ladder's rules, what a rung would start on, "Waiting
         for an agent", stopping a rested Tendy's program. Not
         ported: "Compact: from N% full"
-  - [ ] accounts without sign-in: list, add, remove, daily
+  - [x] accounts without sign-in: list, add, remove, daily
         reset, an account on a rung, Claude Code on an
-        account's home, a section per machine (handed back; in
-        my run)
-  - [x] proxied servers. Not ported: the keychain store. A
-        linked machine's rows come with accounts
+        account's home, a section per machine
+  - [x] proxied servers, on this machine and on a linked one.
+        Not ported: the keychain store
   - [ ] updates (waits for your answer)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)

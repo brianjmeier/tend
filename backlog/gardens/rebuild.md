@@ -1703,6 +1703,18 @@ Each port slice starts from the old code and is recorded in
   archived Tendy and its helpers in one place (`shell/leaving`)
   over the data it is given, until the daemon's list no longer
   holds them or the daemon refuses.
+- **Accounts** (part of slice 16, 19 November). A new module of
+  the daemon, `models/accounts`, lists, adds, removes and
+  schedules a machine's accounts over what `models` already
+  kept; it reads a home's state from the files the adapter
+  names and runs nothing. Which accounts a program takes is the
+  adapter's to say (`takes`), so the page never names a program.
+  A pick carries its credential, required; a start whose first
+  rung names an account the machine lacks is refused naming it,
+  and never falls back to the machine's own sign-in. A linked
+  machine's settings are read and written by two calls
+  addressed to it (`settings.listOn`, `settings.writeOn`), as
+  its accounts and proxied servers are.
 
 ## Open
 
