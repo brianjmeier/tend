@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 10:03. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 10:18. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,350 pass
-  outside the app; 1,050 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,374 pass
+  outside the app; 1,062 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (17 tests) was
   last run when the window landed and has not changed since. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -157,9 +157,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty things landed today**, each checked by my own full run
-  after the builder's. The last run: 4,350 pass outside the app,
-  1,050 in it, no failure, the checks pass.
+- **Twenty-one things landed today**, each checked by my own full
+  run after the builder's. The last run: 4,374 pass outside the
+  app, 1,062 in it, no failure, the checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -313,6 +313,21 @@ built, and most of boot.
     stopped turn read as idle a moment before its "Stopped."
     note was written, which made one tracer fail now and then; a
     turn now reads as working until its last rows are written.
+  - **Going back to a message** (port slice 10). A pencil shows
+    on a message of yours on hover; press it and the
+    conversation goes back to just before that message, the box
+    holds its words, and what came after leaves the view. `/fork`
+    lists your earlier messages to do the same from the
+    keyboard. The same program starts fresh and is handed what
+    came before under "Returned to an earlier message. Workspace
+    files are unchanged." Nothing is deleted: a divider marks
+    where you went back, and the daemon serves no row past it to
+    the page, a second window, a reload, ↑ in the box or the
+    program. A draft that was in the box is stashed. Words you
+    send while it goes back wait and go after it. Only you can
+    do it, and only while the Tendy is idle with no ask open and
+    nothing queued. Proved on the stand-ins, with one run on real
+    processes; pictures are in `.cache/app-shots/go-back/`.
   - **The last two gaps between machines are closed.** Every
     call from one machine to the other now says how much its
     sender had listed, and the receiver answers only after it
@@ -372,17 +387,14 @@ built, and most of boot.
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
 - **Three builders are at work.** One is on the four pieces the
-  first workflow missed (started when the gaps landed), one on
-  going back to a message (port slice 10: the pencil and
-  `/fork`), one on a Tendy giving you a file (the first half of
-  port slice 11: the card, the downloads and their list); what I
-  decided in each brief is listed first under the calls below.
-  Three more briefs are written and wait for a port builder: a
-  file link in a reply that opens on the Tendy's machine (the
-  second half of slice 11); review notes on a diff with mail
-  rows whole (slices 12 and 14); the program's extras (slice
-  13). The map found the last three slices larger than the plan
-  said, about a week for one builder, so I split them in two.
+  first workflow missed, one on a Tendy giving you a file (the
+  first half of port slice 11: the card, the downloads and their
+  list), one on a file link in a reply that opens on the Tendy's
+  machine (the second half, started when going back landed);
+  what I decided in each brief is listed first under the calls
+  below. Two more briefs are written and wait for a port
+  builder: review notes on a diff with mail rows whole (slices
+  12 and 14), and the program's extras (slice 13).
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -558,6 +570,18 @@ weigh when it comes up.
   secrets, and now names the machine a secret is given on. What a
   tool publishes, and the calls that wait, are each machine's own
   by design. Everything else is the same from both.
+- **What going back to a message leaves.** The files of the
+  message you go back to stay kept as sent and do not return to
+  the box, as in the old app; the builder suggests returning
+  them, which I have not built. If the daemon dies in the
+  instant between writing the divider and forgetting the
+  program's own memory of the conversation, the program still
+  remembers what you went back past; start over does those two
+  steps in the safer order. A long message you sent while it
+  went back, if the going back is then refused, returns to the
+  box as its attached file and notice, not as the long text.
+  Until a page has read the divider, a "load messages in this
+  gap" line can show above it.
 - **What the closed gaps between machines still leave.** A call
   cut while it ran is refused, never run twice; whether it applied
   is yours to look at, since "always once" would need every action
@@ -922,8 +946,8 @@ After that:
     its card shows, not to build a relay.
   - The phone is put off by your ruling, so the old read-only
     list for the phone does not come over.
-- **Going back to a message, in the brief its builder has (19
-  November).** Being built; say if any of it is wrong.
+- **Going back to a message, as built (19 November).** Say if
+  any of it is wrong.
   - As the old app did, no program is asked to go back. The
     same program is started fresh and handed the rows before
     that message with your next words, under "Returned to an
@@ -934,15 +958,19 @@ After that:
     the program. The old app moved to a new folder and dropped
     the old one later.
   - Changed: a draft that was in the box is stashed, where the
-    old app replaced it. And a long message the page holds cut
-    is restored whole, where the old app told you to load it
-    first.
+    old app replaced it.
+  - Not needed: restoring a long message whole. In the rebuild
+    a message of yours is never cut; a long one goes as an
+    attached file.
   - As before: the files of the message you go back to do not
     come back into the box; everything after the point goes
-    from view, mail included; nothing else is undone (results
-    left, the Tendy's role, its files).
+    from view, mail, tool calls and a role-change note
+    included; nothing else is undone (results left, the Tendy's
+    role as it is now, its files on disk).
   - Only you can do it, and only while the Tendy is idle with
-    no ask open and nothing queued.
+    no ask open and nothing queued or held.
+  - Words sent while it goes back wait in the page and go after
+    it, where the old app lost them.
 - **The last two gaps between machines, as built (19
   November).** Say if any of it is wrong.
   - With three machines, the machine you sit at passes on where
@@ -1921,6 +1949,26 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Going back to a message (19 November). `tendies.goBack {
+  tendy, row }`, the person's alone, answered by the daemon that
+  runs the Tendy, not kept while a link is down. A new row,
+  `wentBack { before }`, and the transcript store alone decides
+  which rows stand: every reader goes through it (pages either
+  way across the cut, the cut-row read, the person's lines, the
+  hand-off, the live line, which stands again on a new epoch so
+  an open page drops what it held). Going back twice, and to
+  before a row behind an older marker, hold. The run ends, the
+  program's resume token is dropped, the Tendy is launched fresh
+  with the hand-off reason `wentBack`, and the message's words
+  are kept as its draft. On the page: the pencil, `/fork` and its
+  list, "Restoring earlier message…", sends held during the wait,
+  the stash, a refusal that returns rows, draft, words and files.
+  A tracer with real processes goes back with the Claude Code
+  stand-in and sees it relaunched without a resume token.
+  - Checked: 4,374 pass outside the app and 1,062 in the app,
+    the checks pass, on the work rebased onto the branch. The
+    builder broke 24 guards on purpose; four passed at first and
+    their tests were tightened.
 - The last two gaps between machines (19 November). A call
   frame in either direction carries `listed: { instance,
   revision }`, the sender's daemon and its change count when it
@@ -3968,11 +4016,10 @@ wait for all of it. Two builders at a time.
       there since slice 9
 - [x] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
       Tendy, Tendy names as links
-- [ ] 10. Go back to a message: the pencil and `/fork` (being
-      built)
+- [x] 10. Go back to a message: the pencil and `/fork`
 - [ ] 11. Files handed to you: the card and the downloads list
       (being built); file links that open on the Tendy's machine
-      (brief written, waits for a builder)
+      (being built)
 - [ ] 12. Review notes on a diff (brief written, with 14; waits
       for a builder)
 - [ ] 13. Program extras: Pi's widgets, the skills line,

@@ -1555,6 +1555,22 @@ Each port slice starts from the old code and is recorded in
   program's turn ends, or when the program exits: words held for
   it then go. `/reload` is not a call: it is a `tendies.say` of
   the program's own command, sent to go after the run.
+- **A conversation can go back to an earlier message** (slice
+  10, 19 November). The transcript stays append-only and gains
+  the row `wentBack { before }`: the rows from `before` up to the
+  marker no longer stand, and the transcript store is the one
+  owner of that; no reader filters for itself. `tendies.goBack {
+  tendy, row }` is the person's hand alone, addressed to the
+  daemon that runs the Tendy, refused unless the Tendy is idle
+  with no ask open and nothing queued or held, and not kept while
+  a link is down. It follows start over's steps (the run ends,
+  the resume token is dropped) and launches the same program
+  fresh; the hand-off gains the reason `wentBack`, whose headline
+  is "Returned to an earlier message. Workspace files are
+  unchanged." No program is asked to go back or to fork. The
+  marker is written before the token is dropped, the reverse of
+  start over; a daemon dying between the two leaves the program
+  its memory of the cut turns.
 
 ## Open
 
