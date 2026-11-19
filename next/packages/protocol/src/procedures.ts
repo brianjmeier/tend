@@ -12,6 +12,7 @@ import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
 import { proxiedLanding, proxiedOn, proxiedServerOn, proxiedServerRow, proxiedSignInStarted } from "./proxied"
+import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn } from "./accounts"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
@@ -290,6 +291,12 @@ export const PROCEDURES = {
   "machines.press": procedure(machinePress, answer, daemon, unkept),
   "machines.hosts": procedure(noInput, sshHosts, daemon, unkept),
   "machines.programs": procedure(programsOf, list(programFound), itsMachine, unkept),
+  "settings.listOn": procedure(accountsOn, list(listedSetting), itsMachine, unkept),
+  "settings.writeOn": procedure(settingOn, answer, itsMachine, unkept),
+  "accounts.list": procedure(accountsOn, list(programAccounts), itsMachine, unkept),
+  "accounts.add": procedure(accountOn, answer, itsMachine, unkept),
+  "accounts.remove": procedure(accountOn, answer, itsMachine, unkept),
+  "accounts.schedule": procedure(accountSchedule, answer, itsMachine, unkept),
   "proxied.list": procedure(proxiedOn, list(proxiedServerRow), itsMachine, unkept),
   "proxied.signIn.begin": procedure(proxiedServerOn, proxiedSignInStarted, itsMachine, unkept),
   "proxied.signIn.complete": procedure(proxiedLanding, answer, itsMachine, unkept),

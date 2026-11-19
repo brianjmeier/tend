@@ -20,7 +20,7 @@ const ladderOf = (rungs: readonly Route[], returnOnReset: boolean): Ladder => ({
 const everywhere = (_account: Account): boolean => true
 const walk = (rungs: readonly Route[], returnOnReset: boolean): Walk => walkOf(ladderOf(rungs, returnOnReset), ANYTHING, everywhere)
 
-const spentUntil = (on: Route, until: string | null): Mark => ({ account: accountOf(on), window: WindowName.spelled("five_hour"), until })
+const spentUntil = (on: Route, until: string | null): Mark => ({ account: accountOf(on), window: WindowName.spelled("five_hour"), until, reason: null })
 const ledger = (...marks: Mark[]): Ledger => ({ at: NOW, marks })
 const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: null, reason: null }
 const refused = { kind: "refused", refusal: spent } as const

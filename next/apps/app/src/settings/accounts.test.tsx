@@ -1,0 +1,174 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { refusal } from "../../../../packages/client/src/index"
+import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts } from "../../../../packages/protocol/src/index"
+import { TEST_VIEWER } from "../../test-support/picker"
+import { AccountsSection, type AccountCalls } from "./accounts"
+
+afterEach(cleanup)
+
+const NOW = Date.parse("2026-01-05T09:00:00.000Z")
+
+const CLAUDE = ProgramName.spelled("claude-code")
+const PI = ProgramName.spelled("work-pi")
+const OPENCODE = ProgramName.spelled("opencode")
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
+
+const refused = (why: string): Answer => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
+
+const done = (said: string): Answer => ({ kind: "done", done: { [said]: true } as never })
+
+const STARTING: readonly ProgramAccounts[] = [
+  {
+    program: CLAUDE,
+    adapter: "claude-code",
+    takes: "home",
+    accounts: [
+      { kind: "own", spent: null },
+      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: { window: "signed_out", until: null, reason: null } },
+    ],
+  },
+  {
+    program: PI,
+    adapter: "pi",
+    takes: "tag",
+    accounts: [
+      { kind: "own", spent: null },
+      { kind: "tag", name: "team", reset: { at: "09:00", zone: "Europe/Berlin" }, spent: null },
+      { kind: "tag", name: "spare", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
+    ],
+  },
+  { program: OPENCODE, adapter: "opencode", takes: "none", accounts: [{ kind: "own", spent: null }] },
+]
+
+const kept = () => {
+  let held: readonly ProgramAccounts[] = STARTING
+  const sent: string[] = []
+  const change = (program: ProgramName, rows: (was: readonly AccountRow[]) => readonly AccountRow[]): void => {
+    held = held.map((one) => (one.program === program ? { ...one, accounts: rows(one.accounts) } : one))
+  }
+  const calls: AccountCalls = {
+    list: async () => held,
+    add: async (program, name) => {
+      sent.push(`add ${program} ${name}`)
+      if (!NAME.test(name)) return refused(`The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`)
+      const takes = held.find((one) => one.program === program)!.takes
+      const row: AccountRow = takes === "tag" ? { kind: "tag", name, reset: null, spent: null } : { kind: "home", name, home: `/tend/homes/${program}/${name}`, state: "signedOut", spent: null }
+      change(program, (was) => [...was, row])
+      return done("added")
+    },
+    remove: async (program, name) => {
+      sent.push(`remove ${program} ${name}`)
+      change(program, (was) => was.filter((one) => one.kind === "own" || one.name !== name))
+      return done("removed")
+    },
+    schedule: async (program, name, reset: DailyReset | null) => {
+      sent.push(`schedule ${program} ${name} ${reset === null ? "none" : `${reset.at} ${reset.zone}`}`)
+      if (reset !== null && !/^\d\d:\d\d$/.test(reset.at)) return refused(`The reset time ${JSON.stringify(reset.at)} must be HH:MM, 00:00 to 23:59.`)
+      change(program, (was) => was.map((one) => (one.kind === "tag" && one.name === name ? { ...one, reset } : one)))
+      return done("scheduled")
+    },
+  }
+  return { calls, sent }
+}
+
+const shown = async (calls: AccountCalls) => {
+  const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" now={NOW} viewer={TEST_VIEWER} />))
+  await waitFor(() => expect(document.querySelector("[data-account-program]")).not.toBeNull())
+  return view
+}
+
+const program = (name: string): HTMLElement => document.querySelector(`[data-account-program="${name}"]`) as HTMLElement
+
+const rowsOf = (name: string): readonly string[] => [...program(name).querySelectorAll("[data-account-row]")].map((one) => [...one.querySelectorAll("[data-said]")].map((part) => part.textContent).join(" | "))
+
+const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
+
+const key = (element: HTMLElement, name: string): Promise<void> => act(async () => void fireEvent.keyDown(element, { key: name }))
+
+describe("a machine's accounts (from AccountSettings.tsx)", () => {
+  test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
+    await shown(kept().calls)
+    expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
+      ["The machine's own sign-in", "night | /tend/homes/claude-code/night | signed out | Signed out · until you sign in"],
+      ["The machine's own sign-in", "team | key tag | Resets daily 09:00 Europe/Berlin", "spare | key tag | Set daily reset | budget · frees at 11:00 AM · budget exceeded"],
+      ["The machine's own sign-in"],
+    ])
+  })
+
+  test("a program that takes a home offers Add account, one that takes a key tag Add key tag, and one that takes none offers nothing and says it runs on its own sign-in", async () => {
+    const view = await shown(kept().calls)
+    expect([
+      within(program("claude-code")).getByRole("button", { name: "Add account" }),
+      within(program("work-pi")).getByRole("button", { name: "Add key tag" }),
+      within(program("opencode")).queryByRole("button", { name: /^Add/ }),
+      within(program("opencode")).getByText("opencode takes no accounts: it runs on the machine's own sign-in.").textContent,
+    ].map((one) => (one === null ? null : typeof one === "string" ? one : one.textContent))).toEqual(["Add account", "Add key tag", null, "opencode takes no accounts: it runs on the machine's own sign-in."])
+    expect(view.queryByRole("button", { name: "Remove The machine's own sign-in" })).toBeNull()
+  })
+
+  test("Add opens a name field: Enter adds and closes it, Escape closes it and sends nothing", async () => {
+    const fake = kept()
+    await shown(fake.calls)
+    await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
+    const field = within(program("work-pi")).getByRole("textbox", { name: "New work-pi key tag name" })
+    await key(field, "Escape")
+    expect(within(program("work-pi")).queryByRole("textbox")).toBeNull()
+    await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
+    const again = within(program("work-pi")).getByRole("textbox", { name: "New work-pi key tag name" })
+    fireEvent.change(again, { target: { value: "night-shift" } })
+    await key(again, "Enter")
+    await waitFor(() => expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key tag | Set daily reset"))
+    expect([fake.sent, within(program("work-pi")).queryByRole("textbox")]).toEqual([["add work-pi night-shift"], null])
+  })
+
+  test("a refused name is said in the daemon's words under the field, which stays open with what was typed", async () => {
+    await shown(kept().calls)
+    await press(within(program("claude-code")).getByRole("button", { name: "Add account" }))
+    const field = within(program("claude-code")).getByRole("textbox", { name: "New claude-code account name" }) as HTMLInputElement
+    fireEvent.change(field, { target: { value: "../away" } })
+    await key(field, "Enter")
+    await waitFor(() => expect(within(program("claude-code")).getByRole("alert").textContent).toBe('The account name "../away" must be letters, digits, hyphens or underscores.'))
+    expect(field.value).toBe("../away")
+  })
+
+  test("the trash press removes an account and the list is read again", async () => {
+    const fake = kept()
+    await shown(fake.calls)
+    await press(within(program("claude-code")).getByRole("button", { name: "Remove night" }))
+    await waitFor(() => expect(rowsOf("claude-code")).toEqual(["The machine's own sign-in"]))
+    expect(fake.sent).toEqual(["remove claude-code night"])
+  })
+
+  test("a key tag's daily reset opens with its time and zone, Save sets it, No daily reset clears it, and a refused time is said in words", async () => {
+    const fake = kept()
+    await shown(fake.calls)
+    await press(within(program("work-pi")).getByRole("button", { name: "Set daily reset" }))
+    const panel = within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement)
+    expect(panel.getByText("Budget resets daily at")).toBeDefined()
+    const at = panel.getByRole("textbox", { name: "spare resets daily at" }) as HTMLInputElement
+    const zone = panel.getByRole("textbox", { name: "spare reset time zone" }) as HTMLInputElement
+    expect([at.value, zone.value, panel.queryByRole("button", { name: "No daily reset" })]).toEqual(["00:00", "UTC", null])
+    fireEvent.change(at, { target: { value: "9am" } })
+    await press(panel.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(program("work-pi")).getByRole("alert").textContent).toBe('The reset time "9am" must be HH:MM, 00:00 to 23:59.'))
+    fireEvent.change(at, { target: { value: "06:30" } })
+    fireEvent.change(zone, { target: { value: "Asia/Tokyo" } })
+    await press(panel.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(rowsOf("work-pi")[2]).toBe("spare | key tag | Resets daily 06:30 Asia/Tokyo | budget · frees at 11:00 AM · budget exceeded"))
+    await press(within(program("work-pi")).getByRole("button", { name: "Resets daily 09:00 Europe/Berlin" }))
+    await press(within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement).getByRole("button", { name: "No daily reset" }))
+    await waitFor(() => expect(rowsOf("work-pi")[1]).toBe("team | key tag | Set daily reset"))
+    expect(fake.sent).toEqual(["schedule work-pi spare 9am UTC", "schedule work-pi spare 06:30 Asia/Tokyo", "schedule work-pi team none"])
+  })
+
+  test("a list the machine does not answer says why", async () => {
+    const calls: AccountCalls = { ...kept().calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
+    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" now={NOW} viewer={TEST_VIEWER} />))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
+  })
+})

@@ -277,7 +277,7 @@ describe("a pin takes effect at once", () => {
     const b = await listing([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO), [PI])
     b.program.play([{ kind: "say", text: "on it" }])
     await b.say("build it")
-    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: { program: PI, model: null, effort: null } }, PERSON)
+    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: { program: PI, credential: { kind: "own" }, model: null, effort: null } }, PERSON)
     await b.repinned()
     const moved = routes(b.program)
     b.program.play([{ kind: "say", text: "on pi" }])

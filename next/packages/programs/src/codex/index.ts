@@ -71,7 +71,7 @@ export const codex = (world: World, options: CodexOptions): Program => ({
   launch: async (plan, signal): Promise<Launch> => {
     const admission = admitted(plan)
     if (admission.kind !== "admitted") return admission
-    const home = await prepareHome(HOME, plan.route.credential, options.homes, world)
+    const home = await prepareHome(HOME, plan.route.program, plan.route.credential, options.homes, world)
     if (home.kind === "missing" || home.kind === "invalid") return home
     const written = await prepared(world, plan)
     if (written !== null) return written
@@ -100,7 +100,6 @@ export const codex = (world: World, options: CodexOptions): Program => ({
   },
   translate,
   ownCall,
-  home: () => HOME,
   models: (signal) =>
     codexModels(world, { program: options.executable, args: [APP_SERVER], cwd: MODELS_CWD, env: passedOn((name) => world.env.var(name), options.passes), stdin: new Uint8Array() }, signal),
 })

@@ -29,12 +29,12 @@ const HAIKU = { id: ModelId.spelled("haiku-x"), name: "Haiku X", efforts: [], de
 const OFFERS: Readonly<Record<string, Pickable>> = {
   local: {
     entries: [
-      { name: ProgramName.spelled("claude"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, HAIKU], at: CHECKED }, failed: null } },
-      { name: ProgramName.spelled("work-pi"), kind: "pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } } },
+      { name: ProgramName.spelled("claude"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, HAIKU], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "work" }] },
+      { name: ProgramName.spelled("work-pi"), kind: "pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } }, accounts: [] },
     ],
     ladders: [],
   },
-  devbox: { entries: [{ name: ProgramName.spelled("far-pi"), kind: "pi", on: true, models: null }], ladders: [] },
+  devbox: { entries: [{ name: ProgramName.spelled("far-pi"), kind: "pi", on: true, models: null, accounts: [] }], ladders: [] },
 }
 
 const own = (value: Json): ListedSetting["items"] => (value as Json[]).map((item) => ({ value: item, from: { kind: "chosen", at: HOME } }))
@@ -196,7 +196,7 @@ describe("Settings › Models", () => {
   test("a ladder is its name, the roles it serves and its rungs in order, each rung named by program, model and effort", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
     await opened(shown.client)
-    await waitFor(() => expect(rungs()).toEqual(["claude · Opus X · high", "work-pi · Model preview unavailable"]))
+    await waitFor(() => expect(rungs()).toEqual(["claude · account work · Opus X · high", "work-pi · Model preview unavailable"]))
     expect((within(ladderRow("agents")).getByRole("textbox", { name: "Ladder name" }) as HTMLInputElement).value).toBe("agents")
     const serves = within(within(ladderRow("agents")).getByRole("group", { name: "Roles agents serves" }))
     expect(serves.getAllByRole("button").map((one) => [one.textContent, one.getAttribute("aria-pressed")])).toEqual([
@@ -209,10 +209,10 @@ describe("Settings › Models", () => {
   test("a rung is picked with the picker and keeps its credential; the fields the page does not draw are written back as they were", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
     const view = await opened(shown.client)
-    await waitFor(() => expect(rungs()[0]).toBe("claude · Opus X · high"))
-    await press(within(ladderRow("agents")).getByRole("button", { name: "Change rung 1: claude · Opus X · high" }))
+    await waitFor(() => expect(rungs()[0]).toBe("claude · account work · Opus X · high"))
+    await press(within(ladderRow("agents")).getByRole("button", { name: "Change rung 1: claude · account work · Opus X · high" }))
     const picker = within(view.getByRole("dialog", { name: "Rung 1 of agents" }))
-    expect(picker.getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent?.split(" · ")[0])).toEqual(["claude", "Opus X", "high"])
+    expect(picker.getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.textContent?.split(" · ")[0])).toEqual(["claude", "work", "Opus X", "high"])
     await press(picker.getByRole("option", { name: "Haiku X" }))
     expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [{ ...RUNG_ONE, model: "haiku-x", effort: null }, RUNG_TWO] })
   })
@@ -224,10 +224,10 @@ describe("Settings › Models", () => {
     expect((within(ladderRow("agents")).getByRole("button", { name: "Move rung 1 up" }) as HTMLButtonElement).disabled).toBe(true)
     await press(within(ladderRow("agents")).getByRole("button", { name: "Move rung 1 down" }))
     expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [RUNG_TWO, RUNG_ONE] })
-    await waitFor(() => expect(rungs()).toEqual(["work-pi · Model preview unavailable", "claude · Opus X · high"]))
+    await waitFor(() => expect(rungs()).toEqual(["work-pi · Model preview unavailable", "claude · account work · Opus X · high"]))
     await press(within(ladderRow("agents")).getByRole("button", { name: "Move rung 2 up" }))
     expect(lastLadder(shown)).toEqual(AGENTS)
-    await waitFor(() => expect(rungs()[0]).toBe("claude · Opus X · high"))
+    await waitFor(() => expect(rungs()[0]).toBe("claude · account work · Opus X · high"))
     await press(within(ladderRow("agents")).getByRole("button", { name: "Remove rung 1" }))
     expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [RUNG_TWO] })
     await waitFor(() => expect(rungs()).toHaveLength(1))
@@ -308,5 +308,28 @@ describe("Settings › Models", () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...AGENTS, rungs: [OWN_RUNG, NO_EFFORT, RUNG_TWO] }] }, NOBODY)
     await opened(shown.client)
     await waitFor(() => expect(rungs()).toEqual(["claude · Opus X · high", "claude · Haiku X · no effort setting", "work-pi · Model preview unavailable"]))
+  })
+
+  test("a rung's account is chosen in the picker from that program's accounts on its machine, the machine's own sign-in first, and written on the rung", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
+    const view = await opened(shown.client)
+    await waitFor(() => expect(rungs()[0]).toBe("claude · account work · Opus X · high"))
+    await press(within(ladderRow("agents")).getByRole("button", { name: "Change rung 1: claude · account work · Opus X · high" }))
+    const picker = within(view.getByRole("dialog", { name: "Rung 1 of agents" }))
+    expect(within(picker.getByRole("group", { name: "Accounts of claude" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["The machine's own sign-in", "work · account"])
+    await press(picker.getByRole("option", { name: "The machine's own sign-in" }))
+    await press(picker.getByRole("option", { name: "the program's own choice" }))
+    expect(lastLadder(shown)).toEqual({ ...AGENTS, rungs: [{ ...RUNG_ONE, credential: { kind: "own" }, model: null, effort: null }, RUNG_TWO] })
+  })
+
+  test("a rung or a refusal fallback on an account its machine does not have says so, and that a start on it is refused; one the machine has says nothing", async () => {
+    const GONE = { program: "work-pi", credential: { kind: "tag", name: "gone" }, model: null, effort: null }
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [{ ...AGENTS, rungs: [RUNG_ONE, GONE], onRefusal: { ...GONE, credential: { kind: "home", name: "away" }, program: "claude", back: "stay" } }] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect(rungs()).toEqual(["claude · account work · Opus X · high", "work-pi · key tag gone · Model preview unavailable"]))
+    expect([...ladderRow("agents").querySelectorAll("[data-missing-account]")].map((one) => one.textContent)).toEqual([
+      "Home's machine has no work-pi key tag gone: a start on it is refused, and a move passes it over.",
+      "Home's machine has no claude account away: a start on it is refused, and a move passes it over.",
+    ])
   })
 })

@@ -20,7 +20,7 @@ type Start = { readonly role: RoleId; readonly name: string | null; readonly bri
 const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
 const SERVED: Pickable = {
-  entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
+  entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
   ladders: [LadderName.spelled("agents")],
 }
 
@@ -225,7 +225,7 @@ describe("what the new Tendy runs on", () => {
     expect(within(dialog()).getByRole("button", { name: "Runs on: work-pi · Opus X · high" })).toBeDefined()
     expect(within(dialog()).queryByText(/No ladder serves/)).toBeNull()
     await act(async () => fireEvent.click(spawnPress(dialog())))
-    expect(routes).toEqual([{ program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }])
+    expect(routes).toEqual([{ program: ProgramName.spelled("work-pi"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }])
   })
 
   test("Escape in the picker closes the picker and leaves the dialog open", async () => {

@@ -29,11 +29,18 @@ const SEGMENTED_MOST = 4
 
 type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
+export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
+
+export const SECRETS_HERE: SecretsOn = { kind: "here" }
+
+export const enteredOnWords = (machine: string): string => `Entered on ${machine} itself; only whether each is entered reaches here.`
+
 export type Place = {
   readonly here: From
   readonly name: string
   readonly nameOf: (at: TendyId) => string
   readonly secrets: SecretWords
+  readonly secretsOn: SecretsOn
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
   readonly now: number
@@ -204,20 +211,31 @@ function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; r
       <div className={ROW}>
         <span className="min-w-0 flex-1 truncate">{setting.label}</span>
         <span className={MARK}>{given ? place.secrets.given : place.secrets.notGiven}</span>
-        {given && !entering ? (
-          <Press kind="ghost" icon="undo" onClick={() => void give(null)}>
-            Clear
-          </Press>
-        ) : null}
-        {entering ? null : (
-          <Press kind="quiet" icon={given ? "retry" : "plus"} onClick={() => setEntering(true)}>
-            {given ? "Replace" : "Enter"}
-          </Press>
+        {place.secretsOn.kind === "away" ? null : (
+          <SecretPresses given={given} entering={entering} onClear={() => void give(null)} onEnter={() => setEntering(true)} />
         )}
       </div>
+      {place.secretsOn.kind === "away" ? <p className="m-0 pb-1 text-meta text-muted">{enteredOnWords(place.secretsOn.machine)}</p> : null}
       {entering ? <SecretEntry label={setting.label} onSave={(words) => give(words)} onCancel={() => setEntering(false)} /> : null}
       <Note notice={state.notes.get(setting.id)} />
     </div>
+  )
+}
+
+function SecretPresses({ given, entering, onClear, onEnter }: { readonly given: boolean; readonly entering: boolean; readonly onClear: () => void; readonly onEnter: () => void }) {
+  return (
+    <>
+      {given && !entering ? (
+        <Press kind="ghost" icon="undo" onClick={onClear}>
+          Clear
+        </Press>
+      ) : null}
+      {entering ? null : (
+        <Press kind="quiet" icon={given ? "retry" : "plus"} onClick={onEnter}>
+          {given ? "Replace" : "Enter"}
+        </Press>
+      )}
+    </>
   )
 }
 

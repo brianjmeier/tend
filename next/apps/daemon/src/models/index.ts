@@ -3,6 +3,7 @@ import {
   closest,
   decodeWith,
   hand,
+  idRefusalWords,
   landing as landingCodec,
   limitKindWords,
   modelChoiceWords,
@@ -24,6 +25,7 @@ import {
   type LandingReason,
   type ModelChoice,
   type Picked,
+  type PickedCredential,
   type PinnedOn,
   type Refusal,
   type RoleId,
@@ -70,7 +72,16 @@ export const crossingWords = (crossing: Crossing): string =>
 
 export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and name it in a ladder under Models, in the garden's settings."
 
-export const pickedRoute = (picked: Picked): Route => ({ program: picked.program, credential: { kind: "own" }, model: picked.model, effort: picked.effort })
+const pickedCredential = (credential: PickedCredential): Credential => (credential.kind === "own" ? credential : { kind: credential.kind, name: CredentialName.spelled(credential.name) })
+
+export const pickedRoute = (picked: Picked): Route => ({ program: picked.program, credential: pickedCredential(picked.credential), model: picked.model, effort: picked.effort })
+
+export type Added = Exclude<Credential, { readonly kind: "own" }>
+
+const KIND_WORDS: Readonly<Record<Added["kind"], string>> = { home: "account", tag: "key tag" }
+
+export const missingAccountWords = (program: ProgramName, credential: Added): string =>
+  `this machine has no ${program} ${KIND_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`
 
 export type Models = {
   resolveSpawn(garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn
@@ -91,8 +102,11 @@ export type Models = {
   limit(tendy: TendyId, on: Route): LimitShown | null
   lastRetry(tendy: TendyId): RetryRecord | null
   forget(tendy: TendyId): Promise<void>
-  addAccount(program: ProgramName, name: CredentialName): Promise<Answer>
+  addAccount(program: ProgramName, credential: Added): Promise<Answer>
+  removeAccount(account: Account): Promise<Answer>
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>
+  accounts(): readonly CredentialSetup[]
+  marksOf(account: Account): readonly Mark[]
   crossings(garden: TendyId): readonly Crossing[]
 }
 
@@ -100,7 +114,7 @@ const credential = union<Credential>({ home: { name: CredentialName }, tag: { na
 
 const account = struct<Account>({ program: ProgramName, credential })
 
-const mark = struct<Mark>({ account, window: WindowName, until: nullable(at) })
+const mark = struct<Mark>({ account, window: WindowName, until: nullable(at), reason: nullable(text) })
 
 const reset = struct<Reset>({ window: WindowName, at: text, zone: text })
 
@@ -198,6 +212,14 @@ export const models = (options: ModelsOptions): Models => {
   const pickRefusal = (garden: TendyId, role: RoleId, picked: Picked): Refusal | null => {
     const use = usable(garden, picked.program)
     if (use.kind !== "here") return refusal("invalid", `Picking ${picked.program} was refused: ${use.why}.`)
+    const credential = picked.credential
+    if (credential.kind !== "own") {
+      const named = CredentialName.parse(credential.name)
+      const picking = `Picking ${picked.program} with the ${KIND_WORDS[credential.kind]} ${credential.name} was refused`
+      if (named.kind === "refused") return refusal("invalid", `${picking}: ${idRefusalWords(named.refusal)}.`)
+      const added: Added = { kind: credential.kind, name: named.id }
+      if (!has({ program: picked.program, credential: added })) return refusal("invalid", `${picking}: ${missingAccountWords(picked.program, added)}.`)
+    }
     const fenced = fenceRefuses(fenceOf(role), pickedRoute(picked))
     return fenced === null ? null : refusal("denied", `Picking ${picked.program} was refused: for the role ${role}, ${fenced}.`)
   }
@@ -215,17 +237,17 @@ export const models = (options: ModelsOptions): Models => {
     const fence = fenceOf(role)
     const ladder = ladderOf(garden, role, fence, pin)
     if (ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
-    const walked = walkOf(ladder, fence, has).rungs
+    const walked = walkOf(ladder, fence, () => true).rungs
     const first = walked.find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? walked[0] ?? null
     if (first === null) {
-      return hold(
-        garden,
-        role,
-        `Every rung of the ladder ${ladder.name} is refused on this machine for the role ${role}: it has none of their credentials, or the role's fence refuses them. Change the ladder or the fence in Settings › Models.`,
-      )
+      return hold(garden, role, `Every rung of the ladder ${ladder.name} is refused on this machine for the role ${role}: the role's fence refuses them. Change the ladder or the fence in Settings › Models.`)
     }
     const use = usable(garden, first.program)
     if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The ladder ${ladder.name} starts the role ${role} on ${first.program}, and ${use.why}.`) }
+    const credential = first.credential
+    if (credential.kind !== "own" && !has(accountOf(first))) {
+      return { kind: "refused", refusal: refusal("invalid", `The ladder ${ladder.name} starts the role ${role} on ${first.program} with the ${KIND_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the rung.`) }
+    }
     return { kind: "route", route: first }
   }
 
@@ -355,12 +377,26 @@ export const models = (options: ModelsOptions): Models => {
     }
   }
 
-  const addAccount = async (program: ProgramName, name: CredentialName): Promise<Answer> => {
-    const home: Account = { program, credential: { kind: "home", name } }
-    if (added().some((setup) => sameAccount(setup.account, home))) return refused("invalid", `${program} already has an account named ${name}.`)
-    await writer.commit((doc) => new Map<PartKey, Json | null>([[ACCOUNTS, [...read(doc, ACCOUNTS, list(credentialSetup), []), { account: home, resets: [] }]]]))
+  const addAccount = async (program: ProgramName, credential: Added): Promise<Answer> => {
+    const name = credential.name
+    if (added().some((setup) => setup.account.program === program && setup.account.credential.kind !== "own" && setup.account.credential.name === name)) {
+      return refused("invalid", `${program} already has an account named ${name}.`)
+    }
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[ACCOUNTS, [...read(doc, ACCOUNTS, list(credentialSetup), []), { account: { program, credential }, resets: [] }]]]))
     return doneAll({ added: name, program })
   }
+
+  const removeAccount = async (gone: Account): Promise<Answer> => {
+    if (!added().some((setup) => sameAccount(setup.account, gone))) return refused("invalid", `${gone.program} has no account ${credentialWords(gone.credential)} that Tend added.`)
+    await writer.commit((doc) => new Map<PartKey, Json | null>([
+      [ACCOUNTS, read(doc, ACCOUNTS, list(credentialSetup), []).filter((setup) => !sameAccount(setup.account, gone))],
+      [MARKS, read(doc, MARKS, list(mark), []).filter((one) => !sameAccount(one.account, gone))],
+    ]))
+    return doneAll({ removed: credentialWords(gone.credential), program: gone.program })
+  }
+
+  const marksOf = (wanted: Account): readonly Mark[] =>
+    marks().filter((one) => sameAccount(one.account, wanted) && (one.until === null || Date.parse(one.until) > world.clock.now()))
 
   const schedule = async (scheduled: Account, resets: readonly Reset[]): Promise<Answer> => {
     if (!added().some((setup) => sameAccount(setup.account, scheduled))) {
@@ -406,7 +442,10 @@ export const models = (options: ModelsOptions): Models => {
       await writer.commit(() => new Map<PartKey, Json | null>([[tendyKey(tendy), null]]))
     },
     addAccount,
+    removeAccount,
     schedule,
+    accounts: added,
+    marksOf,
     crossings,
   }
 }

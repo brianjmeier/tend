@@ -1,5 +1,5 @@
 import { FileError, type World } from "../../../world/src/index"
-import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal } from "../index"
+import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import { fieldsOf, isFields, type Fields } from "../fields"
 
 export const ACP = "acp"
@@ -9,6 +9,8 @@ export const CONFIG = "OPENCODE_CONFIG_CONTENT"
 export const GATED_PERMISSIONS = { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" } as const
 
 export const toolsAt = (server: string): string => `\`${server}_<tool>\``
+
+export const TAKES: Takes = { kind: "none" }
 
 const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
 

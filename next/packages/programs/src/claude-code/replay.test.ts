@@ -31,7 +31,7 @@ const fileFor = (scenario: Scenario): string | null => {
   return files.find((file) => file.endsWith(name)) ?? null
 }
 
-const program = claudeCode(world, { name: CLAUDE_CODE, executable: "/opt/claude/bin/claude" })
+const program = claudeCode(world, { name: CLAUDE_CODE, executable: "/opt/claude/bin/claude", homes: "/homes" })
 
 describe("Claude Code's recorded runs", () => {
   for (const scenario of SCENARIOS) {

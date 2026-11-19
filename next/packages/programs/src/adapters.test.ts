@@ -6,6 +6,31 @@ import { KINDS } from "./entries"
 
 const PROGRAM = new TextEncoder().encode("#!/bin/sh\n")
 
+describe("the accounts each adapter's program takes", () => {
+  test("Claude Code and Codex take an account home under their own folder variable, Pi a key tag, and OpenCode none", () => {
+    expect(KINDS.map((kind) => {
+      const takes = ADAPTERS[kind].takes
+      return [kind, takes.kind === "home" ? takes.home.variable : takes.kind]
+    })).toEqual([
+      ["claude-code", "CLAUDE_CONFIG_DIR"],
+      ["pi", "tag"],
+      ["codex", "CODEX_HOME"],
+      ["opencode", "none"],
+    ])
+  })
+
+  test("a home says which of its files holds the sign-in, and Claude Code where a sign-in kept elsewhere is named", () => {
+    const signedIn = (kind: "claude-code" | "codex") => {
+      const takes = ADAPTERS[kind].takes
+      return takes.kind === "home" ? takes.home.signedIn : null
+    }
+    expect([signedIn("claude-code"), signedIn("codex")]).toEqual([
+      { file: ".credentials.json", elsewhere: { file: ".claude.json", key: "oauthAccount" } },
+      { file: "auth.json", elsewhere: null },
+    ])
+  })
+})
+
 describe("the programs found on a launch PATH", () => {
   test("each adapter says the command its program is installed under, one for each kind Tend has an adapter for", () => {
     expect(KINDS.map((kind) => [kind, ADAPTERS[kind].command])).toEqual([

@@ -1,8 +1,16 @@
-import { at, flag, list, nullable, real, refined, struct, text, union, whole, type At } from "./decode"
+import { at, flag, list, nullable, real, refined, struct, text, union, whole, words, type At } from "./decode"
 import { Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 
-export type Picked = { readonly program: ProgramName; readonly model: ModelId | null; readonly effort: Effort | null }
-export const picked = struct<Picked>({ program: ProgramName, model: nullable(ModelId), effort: nullable(Effort) })
+export type PickedCredential = { readonly kind: "own" } | { readonly kind: "home"; readonly name: string } | { readonly kind: "tag"; readonly name: string }
+export const pickedCredential = union<PickedCredential>({ own: {}, home: { name: text }, tag: { name: text } })
+
+export const OWN_SIGN_IN: PickedCredential = { kind: "own" }
+
+export type Picked = { readonly program: ProgramName; readonly credential: PickedCredential; readonly model: ModelId | null; readonly effort: Effort | null }
+export const picked = struct<Picked>({ program: ProgramName, credential: pickedCredential, model: nullable(ModelId), effort: nullable(Effort) })
+
+export type PickAccount = { readonly kind: "home" | "tag"; readonly name: string }
+export const pickAccount = struct<PickAccount>({ kind: words<"home" | "tag">(["home", "tag"]), name: text })
 
 export type RecentModel = { readonly program: ProgramName; readonly model: ModelId }
 export const recentModel = struct<RecentModel>({ program: ProgramName, model: ModelId })
@@ -54,8 +62,8 @@ export const keptModels = struct<KeptModels>({
   failed: nullable(struct({ why: text, at })),
 })
 
-export type PickEntry = { readonly name: ProgramName; readonly kind: string; readonly on: boolean; readonly models: KeptModels | null }
-export const pickEntry = struct<PickEntry>({ name: ProgramName, kind: text, on: flag, models: nullable(keptModels) })
+export type PickEntry = { readonly name: ProgramName; readonly kind: string; readonly on: boolean; readonly models: KeptModels | null; readonly accounts: readonly PickAccount[] }
+export const pickEntry = struct<PickEntry>({ name: ProgramName, kind: text, on: flag, models: nullable(keptModels), accounts: list(pickAccount) })
 
 export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[] }
 export const pickable = struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName) })

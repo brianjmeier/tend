@@ -132,7 +132,7 @@ describe("the environment of a launch", () => {
   }
 
   test("holds what Claude Code needs to run and find the person's sign-in, then the plan's own for its server and hook, and nothing else", () => {
-    expect(Object.fromEntries(launchEnv(plan({}), (name) => daemon[name] ?? null))).toEqual({
+    expect(Object.fromEntries(launchEnv(plan({}), (name) => daemon[name] ?? null, null))).toEqual({
       PATH: "/usr/bin:/bin",
       HOME: "/Users/person",
       USER: "person",
@@ -145,11 +145,13 @@ describe("the environment of a launch", () => {
 describe("a plan the adapter refuses", () => {
   const can = { ...NONE, fork: true, blockingHook: true }
 
-  test("carries no hook, a hook or a server not named by absolute path, a credential other than the person's own, or folders that overlap", () => {
+  test("carries no hook, a hook or a server not named by absolute path, a key tag, or folders that overlap; an account home it takes", () => {
     expect(refusal(can, plan({ hook: null }))?.kind).toBe("invalid")
     expect(refusal(can, plan({ hook: { ...HOOK, command: "bun" } }))?.kind).toBe("invalid")
     const tagged = { ...plan({}).route, credential: { kind: "tag" as const, name: CredentialName.spelled("spare") } }
     expect(refusal(can, plan({ route: tagged }))?.kind).toBe("invalid")
+    const homed = { ...plan({}).route, credential: { kind: "home" as const, name: CredentialName.spelled("work") } }
+    expect(refusal(can, plan({ route: homed }))).toBeNull()
     expect(refusal(can, plan({ folder: "/work/tendy/run" }))?.kind).toBe("invalid")
     expect(refusal(can, plan({ folder: "runs/run-1" }))?.kind).toBe("invalid")
     expect(refusal(can, plan({ mcp: { ...plan({}).mcp, command: "bun" } }))?.kind).toBe("invalid")

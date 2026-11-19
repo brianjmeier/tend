@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/fill"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
@@ -170,6 +170,11 @@ const choiceOf = (on: PinnedOn | null): RouteChoice => {
 }
 
 const chosenOf = (hosting: Hosting): RouteChoice | null => (hosting.kind === "read" ? choiceOf(hosting.hosting.pinned) : null)
+
+const pinnedCredential = (hosting: Hosting, program: string): PickedCredential => {
+  const chosen = chosenOf(hosting)
+  return chosen !== null && chosen.kind === "picked" && chosen.picked.program === program ? chosen.picked.credential : OWN_SIGN_IN
+}
 
 
 const saysWaiting = (waiting: readonly WaitingCall[], tendy: TendyId): readonly WaitingCall[] =>
@@ -546,7 +551,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     if (next === null) return
     setStepped({ on: runsOn, effort: next })
     setRouteRefusal(null)
-    const told = toldOf(await client.call("tendies.pin", { tendy: tendy.id, on: { kind: "route", route: { program: runsOn.program, model: offer.id, effort: next } } }), procedureWords("tendies.pin", tendy.name))
+    const told = toldOf(await client.call("tendies.pin", { tendy: tendy.id, on: { kind: "route", route: { program: runsOn.program, credential: pinnedCredential(hosting, runsOn.program), model: offer.id, effort: next } } }), procedureWords("tendies.pin", tendy.name))
     if (told !== null && told.tone === "error") {
       setStepped(null)
       return setRouteRefusal(told.words)

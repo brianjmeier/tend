@@ -60,8 +60,8 @@ describe("a mark", () => {
 })
 
 describe("the ledger", () => {
-  const weekly: Mark = { account: claude, window: WEEKLY, until: "2026-01-09T00:00:00.000Z" }
-  const fiveHour: Mark = { account: claude, window: FIVE_HOUR, until: "2026-01-05T14:00:00.000Z" }
+  const weekly: Mark = { account: claude, window: WEEKLY, until: "2026-01-09T00:00:00.000Z", reason: null }
+  const fiveHour: Mark = { account: claude, window: FIVE_HOUR, until: "2026-01-05T14:00:00.000Z", reason: null }
 
   test("free_at is the latest end over a credential's marks", () => {
     const ledger = { at: NOW, marks: [fiveHour, weekly] }
@@ -82,7 +82,7 @@ describe("the ledger", () => {
   })
 
   test("a credential with a mark that waits on a probe has no free time", () => {
-    expect(freeAt({ at: NOW, marks: [{ account: claude, window: WEEKLY, until: null }] }, claude)).toBeNull()
+    expect(freeAt({ at: NOW, marks: [{ account: claude, window: WEEKLY, until: null, reason: null }] }, claude)).toBeNull()
   })
 
   test("another credential's marks do not hold this one", () => {

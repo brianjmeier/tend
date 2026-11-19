@@ -5,24 +5,26 @@ import { PROCEDURES } from "./procedures"
 
 const kindOf = (read: { readonly kind: string }): string => read.kind
 
-const PICKED = { program: "pi", model: "sonnet", effort: "high" }
+const PICKED = { program: "pi", credential: { kind: "own" }, model: "sonnet", effort: "high" }
 
 describe("a pin holds a ladder the garden names, or one route picked for the Tendy", () => {
   const pin = PROCEDURES["tendies.pin"].input
 
-  test("a pin on a ladder names it, and a pin on a route names its program, its model or null for the program's own, and its effort or null for the model's own", () => {
+  test("a pin on a ladder names it, and a pin on a route names its program, the machine's own sign-in or an account home or key tag, its model or null for the program's own, and its effort or null for the model's own", () => {
     const pins = [
       { tendy: "t-1", on: { kind: "ladder", ladder: "agents" } },
       { tendy: "t-1", on: { kind: "route", route: PICKED } },
-      { tendy: "t-1", on: { kind: "route", route: { program: "pi", model: null, effort: null } } },
+      { tendy: "t-1", on: { kind: "route", route: { program: "pi", credential: { kind: "tag", name: "team" }, model: null, effort: null } } },
+      { tendy: "t-1", on: { kind: "route", route: { program: "claude-code", credential: { kind: "home", name: "work" }, model: null, effort: null } } },
     ]
     expect(pins.map((one) => decodeWith(pin, one))).toEqual(pins.map((one) => ({ kind: "decoded", value: one as never })))
   })
 
-  test("the old pin that named a ladder alone, a route with a credential, a route missing its effort and a pin of no kind the table gives are refused", () => {
+  test("the old pin that named a ladder alone, a route with no credential, a route missing its effort and a pin of no kind the table gives are refused", () => {
+    const { credential: _credential, ...uncredentialed } = PICKED
     const refused = [
       { tendy: "t-1", ladder: "agents" },
-      { tendy: "t-1", on: { kind: "route", route: { ...PICKED, credential: { kind: "own" } } } },
+      { tendy: "t-1", on: { kind: "route", route: uncredentialed } },
       { tendy: "t-1", on: { kind: "route", route: { program: "pi", model: null } } },
       { tendy: "t-1", on: { kind: "account", account: "work" } },
     ]
@@ -87,12 +89,12 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
     expect([{ kind: "start", parent: "t-home", machine: "devbox" }, { kind: "start", parent: "t-home", role: "builder" }].map((one) => kindOf(decodeWith(picks.input, one)))).toEqual(["refused", "refused"])
   })
 
-  test("it answers each entry with its name, kind, on or off and its kept models or null when never asked, and the ladders the role may take", () => {
+  test("it answers each entry with its name, kind, on or off, its kept models or null when never asked, and the accounts it has on the machine that answers, and the ladders the role may take", () => {
     const answer = {
       entries: [
-        { name: "pi", kind: "pi", on: true, models: { listed: { models: [offer], at: AT }, failed: null } },
-        { name: "claude-code", kind: "claude-code", on: false, models: { listed: null, failed: { why: "signed out", at: AT } } },
-        { name: "spare", kind: "pi", on: true, models: null },
+        { name: "pi", kind: "pi", on: true, models: { listed: { models: [offer], at: AT }, failed: null }, accounts: [{ kind: "tag", name: "team" }] },
+        { name: "claude-code", kind: "claude-code", on: false, models: { listed: null, failed: { why: "signed out", at: AT } }, accounts: [{ kind: "home", name: "work" }] },
+        { name: "spare", kind: "pi", on: true, models: null, accounts: [] },
       ],
       ladders: ["agents"],
     }
@@ -102,7 +104,7 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
 
   test("a model offered says its route, price, context, most it writes, reasoning and images, each null when its program does not say; one left out or a price below nothing is refused", () => {
     const unsaid = { ...offer, route: null, price: null, context: null, output: null, reasoning: null, images: null }
-    const withModel = (model: object) => ({ entries: [{ name: "pi", kind: "pi", on: true, models: { listed: { models: [model], at: AT }, failed: null } }], ladders: [] })
+    const withModel = (model: object) => ({ entries: [{ name: "pi", kind: "pi", on: true, models: { listed: { models: [model], at: AT }, failed: null }, accounts: [] }], ladders: [] })
     const { images: _images, ...without } = offer
     expect([offer, unsaid, without, { ...offer, price: { input: -1, output: 2 } }].map((model) => kindOf(decodeWith(picks.answer, withModel(model))))).toEqual(["decoded", "decoded", "refused", "refused"])
   })

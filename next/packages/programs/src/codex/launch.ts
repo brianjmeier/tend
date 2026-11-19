@@ -1,5 +1,5 @@
 import { FileError, type World } from "../../../world/src/index"
-import { renderGuidance, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal } from "../index"
+import { renderGuidance, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import type { Home } from "../home"
 
 export const HOME: HomeKind = {
@@ -7,7 +7,10 @@ export const HOME: HomeKind = {
   under: ".codex",
   shared: { kind: "only", names: ["config.toml", "skills", "sessions", "archived_sessions"] },
   signIn: null,
+  signedIn: { file: "auth.json", elsewhere: null },
 }
+
+export const TAKES: Takes = { kind: "home", home: HOME }
 
 export const APP_SERVER = "app-server"
 

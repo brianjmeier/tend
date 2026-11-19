@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { ISOLATE_FLAG, type IsolateCommand } from "./isolate/index"
 import { existsSync } from "node:fs"
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -1740,13 +1740,13 @@ const tunnelStandIn = (world: World, under: string): World => {
   return { ...world, processes: { ...world.processes, run } }
 }
 
-const shaping: { world: (world: World, machine: ThisMachine) => World } = { world: (world) => world }
+const shaping: { world: (world: World, machine: ThisMachine) => World; secrets: (machine: ThisMachine) => SecretStore } = { world: (world) => world, secrets: () => fakeSecretStore() }
 
 const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[]) => {
   const runtime = createDaemonRuntime()
   const world = shaping.world(tunnelStandIn(helperStandIn(realWorld()), under), machine)
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, compact: true }, world)
-  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
+  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   return { runtime, composed, program, machine }
 }
 
@@ -8644,5 +8644,90 @@ describe("proxied servers through the composed daemon", () => {
     await daemon.stop()
     expect([asTendy.status, elsewhere === 200, before.kind, outAsTendy, out, [...daemon.kept.keys()]]).toEqual([401, false, "done", 401, { kind: "done", done: { signedOut: "notes" } }, []])
     expect(after).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: SIGNED_OUT } })
+  })
+})
+
+const kindOf = (machine: ThisMachine): string => (machine.kind === "linked" ? "devbox" : "home")
+
+const accountsPair = async (): Promise<{ readonly pair: Severable; readonly kept: ReadonlyMap<string, Map<string, string>>; readonly remote: FakeOAuthMcpServer; readonly people: string }> => {
+  const people = await scratch()
+  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY], paging: { kind: "one page" } })
+  const kept = new Map<string, Map<string, string>>()
+  shaping.world = (world, machine) => {
+    const person = `${people}/${kindOf(machine)}`
+    const vars = { ...world.env.vars(), HOME: person, CLAUDE_CONFIG_DIR: `${person}/.claude` }
+    return { ...world, env: { vars: () => vars, var: (name: string) => vars[name as keyof typeof vars] ?? null }, http: servedBy(remote, world.http) }
+  }
+  shaping.secrets = (machine) => {
+    const secrets = keptSecrets()
+    kept.set(kindOf(machine), secrets.kept)
+    return secrets.store
+  }
+  try {
+    return { pair: await linkedPair("yolo"), kept, remote, people }
+  } finally {
+    shaping.world = (world) => world
+    shaping.secrets = () => fakeSecretStore()
+  }
+}
+
+const accountsOn = async (daemon: Daemon, machine: string): Promise<Json> => (await rpc(daemon, "accounts.list", daemon.app, { machine })).body
+
+describe("a machine's accounts and its own settings are answered by that machine, through the daemon the page talks to", () => {
+  test("an account added on devbox through Home is kept on devbox with its home made there, listed through either daemon, scheduled and removed there, and Home's own machine never shows it", async () => {
+    const { pair, people } = await accountsPair()
+    await mkdir(`${people}/devbox/.claude`, { recursive: true })
+    await writeFile(`${people}/devbox/.claude/settings.json`, "{}")
+    const added = (await rpc(pair.home, "accounts.add", pair.home.app, { machine: "devbox", program: "stand-in-devbox", name: "work" })).body
+    const home = `${pair.far().under}/homes/stand-in-devbox/work`
+    const linked = await readlink(`${home}/settings.json`)
+    await writeFile(`${home}/.credentials.json`, "{}")
+    const throughHome = await accountsOn(pair.home, "devbox")
+    const throughDevbox = await accountsOn(pair.far(), "devbox")
+    const onHome = await accountsOn(pair.home, "local")
+    const misnamed = (await rpc(pair.home, "accounts.add", pair.home.app, { machine: "devbox", program: "stand-in-devbox", name: "../away" })).body
+    const removed = (await rpc(pair.home, "accounts.remove", pair.home.app, { machine: "devbox", program: "stand-in-devbox", name: "work" })).body
+    const gone = await stat(home).then(() => "there", () => "gone")
+    await pair.stop()
+    expect([added, linked]).toEqual([{ kind: "done", done: { added: "work", program: "stand-in-devbox" } }, `${people}/devbox/.claude/settings.json`])
+    expect(throughHome).toEqual([{ program: "stand-in-devbox", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home, state: "signedIn", spent: null }] }])
+    expect(throughDevbox).toEqual(throughHome)
+    expect(onHome).toEqual([{ program: "stand-in", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] }])
+    expect([whyOfBody(misnamed), removed, gone]).toEqual(['The account name "../away" must be letters, digits, hyphens or underscores.', { kind: "done", done: { removed: "work", program: "stand-in-devbox" } }, "gone"])
+  })
+
+  test("devbox's own settings are read and written through Home; with the link down, its accounts and settings are refused in words and nothing is kept", async () => {
+    const { pair } = await accountsPair()
+    const written = (await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "proxied.servers", path: [], value: [NOTES_SERVER([])] })).body
+    const onDevbox = listedOf((await rpc(pair.far(), "settings.listHere", pair.far().app, {})).body).find(([id]) => id === "proxied.servers")
+    const throughHome = listedOf((await rpc(pair.home, "settings.listOn", pair.home.app, { machine: "devbox" })).body).find(([id]) => id === "proxied.servers")
+    const onHome = listedOf((await rpc(pair.home, "settings.listHere", pair.home.app, {})).body).find(([id]) => id === "proxied.servers")
+    await cutOff(pair)
+    const away = await rpc(pair.home, "accounts.list", pair.home.app, { machine: "devbox" })
+    const addAway = await rpc(pair.home, "accounts.add", pair.home.app, { machine: "devbox", program: "stand-in-devbox", name: "work" })
+    const settingsAway = await rpc(pair.home, "settings.listOn", pair.home.app, { machine: "devbox" })
+    pair.mend()
+    const listed = await until(() => accountsOn(pair.home, "devbox"), (body) => Array.isArray(body))
+    await pair.stop()
+    expect([written, onDevbox, throughHome, onHome]).toEqual([{ kind: "done", done: { written: "proxied.servers" } }, ["proxied.servers", [NOTES_SERVER([])], true], ["proxied.servers", [NOTES_SERVER([])], true], ["proxied.servers", [], false]])
+    const words = (body: Json): string => JSON.stringify(body)
+    expect([words(away.body), whyOfBody(addAway.body), words(settingsAway.body)]).toEqual([
+      expect.stringContaining("the link to devbox is down, so accounts.list got no answer"),
+      "the link to devbox is down, so accounts.add got no answer",
+      expect.stringContaining("the link to devbox is down, so settings.listOn got no answer"),
+    ])
+    expect(listed).toEqual([{ program: "stand-in-devbox", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] }])
+  })
+
+  test("a proxied server's sign-in begun in devbox's section through Home is kept on devbox, and not on the machine you sit at", async () => {
+    const { pair, kept, remote } = await accountsPair()
+    await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "proxied.servers", path: [], value: [NOTES_SERVER([])] })
+    const begun = (await rpc(pair.home, "proxied.signIn.begin", pair.home.app, { machine: "devbox", server: "notes" })).body as { key: string; url: string }
+    const done = (await rpc(pair.home, "proxied.signIn.complete", pair.home.app, { machine: "devbox", key: begun.key, landing: remote.approve(begun.url) })).body
+    const rows = [await rpc(pair.home, "proxied.list", pair.home.app, { machine: "devbox" }), await rpc(pair.home, "proxied.list", pair.home.app, { machine: "local" })].map((one) => one.body)
+    await pair.stop()
+    expect(done).toEqual({ kind: "done", done: { signedIn: "notes" } })
+    expect([[...(kept.get("devbox")?.keys() ?? [])], [...(kept.get("home")?.keys() ?? [])]]).toEqual([["proxied:devbox:notes"], []])
+    expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: true }], []])
   })
 })

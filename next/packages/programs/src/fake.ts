@@ -392,7 +392,6 @@ export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilit
       return read === null ? [] : [read]
     },
     ownCall: () => null,
-    home: () => null,
     models: async () => shared.offers.shift() ?? { kind: "unavailable", why: `${name} was given no models to answer` },
     offer: (answer) => { shared.offers.push(answer) },
     play: (turn) => { shared.turns.push(turn) },
@@ -425,10 +424,10 @@ export const fakeEntry = (program: Pick<Program, "name" | "kind">, machine: Mach
 }
 
 export const fakeAdapters = (made: (entry: ProgramEntry) => Program): Adapters => ({
-  "claude-code": { make: (_made, entry) => made(entry), door: ADAPTERS["claude-code"].door, command: ADAPTERS["claude-code"].command },
-  pi: { make: (_made, entry) => made(entry), door: ADAPTERS.pi.door, command: ADAPTERS.pi.command },
-  codex: { make: (_made, entry) => made(entry), door: ADAPTERS.codex.door, command: ADAPTERS.codex.command },
-  opencode: { make: (_made, entry) => made(entry), door: ADAPTERS.opencode.door, command: ADAPTERS.opencode.command },
+  "claude-code": { ...ADAPTERS["claude-code"], make: (_made, entry) => made(entry) },
+  pi: { ...ADAPTERS.pi, make: (_made, entry) => made(entry) },
+  codex: { ...ADAPTERS.codex, make: (_made, entry) => made(entry) },
+  opencode: { ...ADAPTERS.opencode, make: (_made, entry) => made(entry) },
 })
 
 type Held = { readonly route: Route; readonly landed: () => void }

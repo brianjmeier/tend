@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
-import { PROGRAMS_OWN_CHOICE, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type Picked, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
+import { OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { cx, Icon } from "./icons"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./intake"
@@ -39,9 +39,9 @@ const FOLLOW_GARDEN = "Follow the garden's ladder"
 
 const GARDENS_LADDER = "The garden's ladder"
 
-type Draft = { readonly program: ProgramName | null; readonly model: ModelId | null }
+type Draft = { readonly program: ProgramName | null; readonly credential: PickedCredential; readonly model: ModelId | null }
 
-type RowPress = { readonly kind: "program"; readonly program: ProgramName } | { readonly kind: "model"; readonly model: ModelOffer | null } | { readonly kind: "effort"; readonly effort: Effort | null } | { readonly kind: "choose"; readonly choice: RouteChoice }
+type RowPress = { readonly kind: "program"; readonly program: ProgramName } | { readonly kind: "account"; readonly credential: PickedCredential } | { readonly kind: "model"; readonly model: ModelOffer | null } | { readonly kind: "effort"; readonly effort: Effort | null } | { readonly kind: "choose"; readonly choice: RouteChoice }
 
 type Row = { readonly key: string; readonly label: string; readonly sub: string | null; readonly facts: readonly string[]; readonly hover: string | null; readonly chosen: boolean; readonly press: RowPress }
 
@@ -56,11 +56,18 @@ const effortPreview = (offer: ModelOffer | null): string => {
   return offer !== null && offer.efforts.length === 0 ? "no effort setting" : "effort preview unavailable"
 }
 
+export const OWN_SIGN_IN_WORDS = "The machine's own sign-in"
+
+const KIND_WORDS: Readonly<Record<PickAccount["kind"], string>> = { home: "account", tag: "key tag" }
+
+export const accountWords = (credential: PickedCredential): string => (credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${KIND_WORDS[credential.kind]} ${credential.name}`)
+
 export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => {
   const offers = entries.find((entry) => entry.name === picked.program)?.models?.listed?.models ?? []
   const offer = offers.find((one) => (picked.model === null ? one.preferred : one.id === picked.model)) ?? null
-  if (picked.model === null && offer === null) return [picked.program, MODEL_PREVIEW_UNAVAILABLE].join(" · ")
-  return [picked.program, offer?.name ?? picked.model, picked.effort ?? effortPreview(offer)].join(" · ")
+  const on = [picked.program, ...(picked.credential.kind === "own" ? [] : [accountWords(picked.credential)])]
+  if (picked.model === null && offer === null) return [...on, MODEL_PREVIEW_UNAVAILABLE].join(" · ")
+  return [...on, offer?.name ?? picked.model, picked.effort ?? effortPreview(offer)].join(" · ")
 }
 
 export const failedLast = (models: KeptModels): boolean => models.failed !== null && (models.listed === null || models.failed.at >= models.listed.at)
@@ -133,13 +140,30 @@ export const modelMatches = (offer: ModelOffer, program: ProgramName, query: str
 
 const pickedOf = (chosen: RouteChoice | null): Picked | null => (chosen !== null && chosen.kind === "picked" ? chosen.picked : null)
 
+const credentialOn = (chosen: RouteChoice | null, program: ProgramName): PickedCredential => {
+  const was = pickedOf(chosen)
+  return was !== null && was.program === program ? was.credential : OWN_SIGN_IN
+}
+
 const startDraft = (picks: Picks, chosen: RouteChoice | null, opens: PickerOpens): Draft => {
-  if (opens.kind === "effort") return { program: opens.program, model: opens.model }
+  if (opens.kind === "effort") return { program: opens.program, credential: credentialOn(chosen, opens.program), model: opens.model }
   const on = picks.kind === "read" ? picks.pickable.entries.filter((entry) => entry.on) : []
   const was = pickedOf(chosen)
-  if (was !== null && on.some((entry) => entry.name === was.program)) return { program: was.program, model: was.model }
-  return { program: on[0]?.name ?? null, model: null }
+  if (was !== null && on.some((entry) => entry.name === was.program)) return { program: was.program, credential: was.credential, model: was.model }
+  return { program: on[0]?.name ?? null, credential: OWN_SIGN_IN, model: null }
 }
+
+const sameCredential = (one: PickedCredential, other: PickedCredential): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+const accountRow = (credential: PickedCredential, draft: Draft): Row => ({
+  key: credential.kind === "own" ? "account-own" : `account-${credential.kind}-${credential.name}`,
+  label: credential.kind === "own" ? OWN_SIGN_IN_WORDS : `${credential.name} · ${KIND_WORDS[credential.kind]}`,
+  sub: null,
+  facts: [],
+  hover: null,
+  chosen: sameCredential(credential, draft.credential),
+  press: { kind: "account", credential },
+})
 
 const sameChoice = (one: RouteChoice | null, other: RouteChoice): boolean => JSON.stringify(one) === JSON.stringify(other)
 
@@ -159,6 +183,7 @@ const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, 
     ...matching(shown).map((offer): Row => ({ key: `model-${offer.id}`, label: offer.name, sub: null, facts: offerFacts(offer), hover: offerHover(offer), chosen: was !== null && was.program === shown.name && was.model === offer.id, press: { kind: "model", model: offer } })),
   ]
   const unmatched = (shown: PickEntry): readonly Note[] => (query.trim() !== "" && matching(shown).length === 0 ? [{ words: NO_MATCH, tone: "plain" }] : [])
+  const accounts: readonly Group[] = entry === null || entry.accounts.length === 0 ? [] : [{ label: `Accounts of ${entry.name}`, notes: [], rows: [OWN_SIGN_IN, ...entry.accounts].map((credential) => accountRow(credential, draft)) }]
   const models: readonly Group[] = entry === null ? [] : [{ label: `Models of ${entry.name}`, notes: [...ageNotes(entry, seen), ...programNotes(entry), ...unmatched(entry)], rows: modelRows(entry) }]
   const efforts: readonly Group[] =
     model === null || model.efforts.length === 0
@@ -186,7 +211,7 @@ const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, 
         ? [choose("garden", GARDENS_LADDER, { kind: "garden" })]
         : []
   const laddersGroup: readonly Group[] = ladderRows.length === 0 ? [] : [{ label: "Ladders", notes: [], rows: ladderRows }]
-  return [...laddersGroup, programs, ...models, ...efforts]
+  return [...laddersGroup, programs, ...accounts, ...models, ...efforts]
 }
 
 const described = (row: Row): Readonly<Record<string, string>> => {
@@ -253,12 +278,13 @@ function Picker({ title, picks, chosen, ladders, opens, host, working, onChoose,
     if (act.kind === "choose") return choose(act.choice)
     if (act.kind === "program") {
       setQuery("")
-      return setDraft({ program: act.program, model: null })
+      return setDraft({ program: act.program, credential: credentialOn(chosen, act.program), model: null })
     }
     if (program.program === null) return
-    if (act.kind === "effort") return choose({ kind: "picked", picked: { program: program.program, model: program.model, effort: act.effort } })
-    if (act.model === null || act.model.efforts.length === 0) return choose({ kind: "picked", picked: { program: program.program, model: act.model?.id ?? null, effort: null } })
-    setDraft({ program: program.program, model: act.model.id })
+    if (act.kind === "account") return setDraft({ ...program, credential: act.credential })
+    if (act.kind === "effort") return choose({ kind: "picked", picked: { program: program.program, credential: program.credential, model: program.model, effort: act.effort } })
+    if (act.model === null || act.model.efforts.length === 0) return choose({ kind: "picked", picked: { program: program.program, credential: program.credential, model: act.model?.id ?? null, effort: null } })
+    setDraft({ ...program, model: act.model.id })
     setCursor("effort-own")
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {

@@ -97,7 +97,6 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
   },
   translate,
   ownCall,
-  home: () => null,
   models: (signal) => {
     const passed = passedOn((name) => world.env.var(name), options.passes)
     const chosen = chosenModel(passed.find(([name]) => name === CONFIG)?.[1] ?? null)

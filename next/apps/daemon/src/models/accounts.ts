@@ -1,0 +1,133 @@
+import { isRecord, RESET_WINDOW, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
+import type { Adapters } from "../../../../packages/programs/src/adapters"
+import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import { accountHome, prepareHome } from "../../../../packages/programs/src/home"
+import { CredentialName, type Credential, type HomeKind, type Takes } from "../../../../packages/programs/src/index"
+import { refused } from "../../../../packages/tend/src/answers"
+import type { World } from "../../../../packages/world/src/index"
+import { parseReset, sameAccount, type Account, type Mark } from "./ledger"
+import type { Added, Models } from "./index"
+
+export type AccountsOptions = {
+  readonly world: Pick<World, "files" | "env">
+  readonly homes: string
+  readonly programs: () => readonly ProgramEntry[]
+  readonly adapters: Adapters
+  readonly models: Pick<Models, "accounts" | "addAccount" | "removeAccount" | "schedule" | "marksOf">
+}
+
+export type Accounts = {
+  list(): Promise<readonly ProgramAccounts[]>
+  add(program: ProgramName, name: string): Promise<Answer>
+  remove(program: ProgramName, name: string): Promise<Answer>
+  schedule(program: ProgramName, name: string, reset: DailyReset | null): Promise<Answer>
+}
+
+const ACCOUNT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
+
+const OWN = "own"
+
+const nameRefusal = (name: string): string | null => {
+  if (name === OWN) return `"${OWN}" is the machine's own sign-in; it is always there and cannot be added.`
+  return ACCOUNT_NAME.test(name) ? null : `The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`
+}
+
+const ends = (mark: Mark): number => (mark.until === null ? Number.POSITIVE_INFINITY : Date.parse(mark.until))
+
+const spentOf = (marks: readonly Mark[]): AccountSpent | null => {
+  const latest = marks.reduce<Mark | null>((held, mark) => (held === null || ends(mark) > ends(held) ? mark : held), null)
+  return latest === null ? null : { window: latest.window, until: latest.until, reason: latest.reason }
+}
+
+export const accounts = (options: AccountsOptions): Accounts => {
+  const { world, homes, programs, adapters, models } = options
+
+  const entryOf = (program: ProgramName): ProgramEntry | null => programs().find((entry) => entry.name === program) ?? null
+  const takesOf = (entry: ProgramEntry): Takes => adapters[entry.kind].takes
+
+  const exists = async (path: string): Promise<boolean> => (await world.files.kind(path)).kind !== "missing"
+
+  const heldElsewhere = async (home: string, kind: HomeKind): Promise<boolean> => {
+    const elsewhere = kind.signedIn.elsewhere
+    if (elsewhere === null || !(await exists(`${home}/${elsewhere.file}`))) return false
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(await world.files.read(`${home}/${elsewhere.file}`)))
+    return isRecord(parsed) && isRecord(parsed[elsewhere.key])
+  }
+
+  const stateOf = async (home: string, kind: HomeKind): Promise<HomeState> => {
+    try {
+      if (await exists(`${home}/${kind.signedIn.file}`)) return "signedIn"
+      return (await heldElsewhere(home, kind)) ? "unknown" : "signedOut"
+    } catch {
+      return "unknown"
+    }
+  }
+
+  const resetOf = (account: Account): DailyReset | null => {
+    const rule = models.accounts().find((setup) => sameAccount(setup.account, account))?.resets.find((one) => one.window === RESET_WINDOW) ?? null
+    return rule === null ? null : { at: rule.at, zone: rule.zone }
+  }
+
+  const rowOf = async (account: Account, takes: Takes): Promise<AccountRow> => {
+    const spent = spentOf(models.marksOf(account))
+    const credential = account.credential
+    if (credential.kind === "own") return { kind: "own", spent }
+    if (credential.kind === "tag") return { kind: "tag", name: credential.name, reset: resetOf(account), spent }
+    const home = accountHome(homes, account.program, credential.name)
+    const state = takes.kind === "home" ? await stateOf(home, takes.home) : "unknown"
+    return { kind: "home", name: credential.name, home, state, spent }
+  }
+
+  const listOne = async (entry: ProgramEntry): Promise<ProgramAccounts> => {
+    const takes = takesOf(entry)
+    const added = models.accounts().filter((setup) => setup.account.program === entry.name).map((setup) => setup.account)
+    const rows = await Promise.all([{ program: entry.name, credential: { kind: "own" } as const }, ...added].map((account) => rowOf(account, takes)))
+    return { program: entry.name, adapter: entry.kind, takes: takes.kind, accounts: rows }
+  }
+
+  const named = (program: ProgramName, name: string): { readonly kind: "found"; readonly account: Account } | { readonly kind: "refused"; readonly answer: Answer } => {
+    const found = models.accounts().find((setup) => setup.account.program === program && setup.account.credential.kind !== "own" && setup.account.credential.name === name) ?? null
+    return found === null ? { kind: "refused", answer: refused("invalid", `${program} has no account named ${name} that Tend added.`) } : { kind: "found", account: found.account }
+  }
+
+  const add = async (program: ProgramName, name: string): Promise<Answer> => {
+    const entry = entryOf(program)
+    if (entry === null) return refused("invalid", `This machine lists no program named ${program}.`)
+    const takes = takesOf(entry)
+    if (takes.kind === "none") return refused("invalid", `${program} takes no accounts: it runs on its own sign-in.`)
+    const wrong = nameRefusal(name)
+    if (wrong !== null) return refused("invalid", wrong)
+    const credential: Added = { kind: takes.kind, name: CredentialName.spelled(name) }
+    const answer = await models.addAccount(program, credential)
+    if (answer.kind !== "done" || takes.kind !== "home") return answer
+    const prepared = await prepareHome(takes.home, program, credential, homes, world)
+    if (prepared.kind === "home" || prepared.kind === "none") return answer
+    await models.removeAccount({ program, credential })
+    return refused("invalid", `The account ${name} was not added: ${prepared.why}.`)
+  }
+
+  const remove = async (program: ProgramName, name: string): Promise<Answer> => {
+    const found = named(program, name)
+    if (found.kind === "refused") return found.answer
+    const answer = await models.removeAccount(found.account)
+    const credential: Credential = found.account.credential
+    if (answer.kind === "done" && credential.kind === "home") await world.files.remove(accountHome(homes, program, credential.name))
+    return answer
+  }
+
+  const schedule = async (program: ProgramName, name: string, reset: DailyReset | null): Promise<Answer> => {
+    const found = named(program, name)
+    if (found.kind === "refused") return found.answer
+    if (reset === null) return models.schedule(found.account, [])
+    const parsed = parseReset(RESET_WINDOW, reset.at, reset.zone)
+    if (parsed.kind === "refused") return refused("invalid", parsed.why)
+    return models.schedule(found.account, [parsed.reset])
+  }
+
+  return {
+    list: () => Promise.all(programs().map(listOne)),
+    add,
+    remove,
+    schedule,
+  }
+}

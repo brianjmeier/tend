@@ -161,7 +161,7 @@ describe("the Settings tab", () => {
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
     const sections = within(within(panel).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)
-    expect(sections).toEqual(["Appearance", "Keyboard", "This machine", "Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"])
+    expect(sections).toEqual(["Appearance", "Keyboard", "This machine", "devbox", "Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"])
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))

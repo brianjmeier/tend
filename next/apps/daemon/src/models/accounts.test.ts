@@ -1,0 +1,137 @@
+import { describe, expect, test } from "bun:test"
+import { ProgramName, TendyId, type ProgramAccounts } from "../../../../packages/protocol/src/index"
+import { ADAPTERS } from "../../../../packages/programs/src/adapters"
+import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import { CredentialName, WindowName } from "../../../../packages/programs/src/index"
+import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
+import { localMachine } from "../../../../packages/world/src/index"
+import { openWriter } from "../state/index"
+import { accounts } from "./accounts"
+import { ANYTHING, models } from "./index"
+
+const CLAUDE = ProgramName.spelled("claude-code")
+const PI = ProgramName.spelled("pi")
+const OPENCODE = ProgramName.spelled("opencode")
+const HOMES = "/tend/homes"
+
+const ENTRIES: readonly ProgramEntry[] = [
+  { kind: "claude-code", name: CLAUDE, machine: localMachine(), executable: "/bin/claude", on: true },
+  { kind: "pi", name: PI, machine: localMachine(), executable: "/bin/pi", on: true, passes: [] },
+  { kind: "opencode", name: OPENCODE, machine: localMachine(), executable: "/bin/opencode", on: false, passes: [] },
+]
+
+const bench = async () => {
+  const fake = fakeWorld(FAKE_START)
+  fake.env.set("HOME", "/Users/person")
+  const opened = await openWriter(fake.world, "/state", "the accounts test")
+  if (opened.kind !== "opened") throw new Error(opened.kind)
+  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => [] })
+  const kept = accounts({ world: fake.world, homes: HOMES, programs: () => ENTRIES, adapters: ADAPTERS, models: choices })
+  return { fake, models: choices, accounts: kept }
+}
+
+const rowsOf = (listed: readonly ProgramAccounts[], program: ProgramName) => listed.find((one) => one.program === program)?.accounts ?? []
+
+const write = (fake: ReturnType<typeof fakeWorld>, path: string, text: string) => fake.files.writeAtomic(path, new TextEncoder().encode(text))
+
+describe("a machine's accounts", () => {
+  test("are listed per program the machine lists, each saying which kind it takes, with the machine's own sign-in first and on every program", async () => {
+    const { accounts: kept } = await bench()
+    expect(await kept.list()).toEqual([
+      { program: CLAUDE, adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] },
+      { program: PI, adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }] },
+      { program: OPENCODE, adapter: "opencode", takes: "none", accounts: [{ kind: "own", spent: null }] },
+    ])
+  })
+
+  test("an added home is made under the program's own folder and linked to what its primary home shares; its state is read from its sign-in file", async () => {
+    const { fake, accounts: kept } = await bench()
+    await write(fake, "/Users/person/.claude/settings.json", "{}")
+    expect(await kept.add(CLAUDE, "work")).toEqual({ kind: "done", done: { added: "work", program: "claude-code" } as never })
+    expect(await fake.files.kind("/tend/homes/claude-code/work/settings.json")).toEqual({ kind: "symlink", to: "/Users/person/.claude/settings.json" })
+    const before = rowsOf(await kept.list(), CLAUDE)
+    await write(fake, "/tend/homes/claude-code/work/.credentials.json", "{}")
+    const after = rowsOf(await kept.list(), CLAUDE)
+    expect([before, after]).toEqual([
+      [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", spent: null }],
+      [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", spent: null }],
+    ])
+  })
+
+  test("a Claude Code home whose sign-in is kept elsewhere, as its own settings name an account, is unknown, never guessed signed in", async () => {
+    const { fake, accounts: kept } = await bench()
+    await kept.add(CLAUDE, "work")
+    await write(fake, "/tend/homes/claude-code/work/.claude.json", JSON.stringify({ oauthAccount: { emailAddress: "someone@example.com" } }))
+    expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "unknown", spent: null })
+  })
+
+  test("a key tag is added on Pi with no folder, and its daily reset is set, read back and cleared", async () => {
+    const { fake, accounts: kept } = await bench()
+    await kept.add(PI, "team")
+    expect(await fake.files.kind("/tend/homes/pi/team")).toEqual({ kind: "missing" })
+    expect(await kept.schedule(PI, "team", { at: "09:00", zone: "Europe/Berlin" })).toEqual({ kind: "done", done: { scheduled: "team", program: "pi" } as never })
+    const set = rowsOf(await kept.list(), PI)[1]
+    await kept.schedule(PI, "team", null)
+    const cleared = rowsOf(await kept.list(), PI)[1]
+    expect([set, cleared]).toEqual([
+      { kind: "tag", name: "team", reset: { at: "09:00", zone: "Europe/Berlin" }, spent: null },
+      { kind: "tag", name: "team", reset: null, spent: null },
+    ])
+  })
+
+  test("a daily reset with a time that is not HH:MM or a zone that is not one is refused in words", async () => {
+    const { accounts: kept } = await bench()
+    await kept.add(PI, "team")
+    const refusals = [await kept.schedule(PI, "team", { at: "9am", zone: "UTC" }), await kept.schedule(PI, "team", { at: "09:00", zone: "Mars/Olympus" })]
+    expect(refusals.map((one) => one.kind === "refused" && one.refusal.why)).toEqual(['The reset time "9am" must be HH:MM, 00:00 to 23:59.', '"Mars/Olympus" is not a time zone.'])
+  })
+
+  test("a name that is not letters, digits, hyphens or underscores, the name own, or one the program already has, is refused in words and nothing is made", async () => {
+    const { fake, accounts: kept } = await bench()
+    await kept.add(CLAUDE, "work")
+    const names = ["a/b", "..", ".hidden", "two words", "own", "work"]
+    const refused = await Promise.all(names.map(async (name) => {
+      const answer = await kept.add(CLAUDE, name)
+      return answer.kind === "refused" ? answer.refusal.why : answer.kind
+    }))
+    expect(refused).toEqual([
+      'The account name "a/b" must be letters, digits, hyphens or underscores.',
+      'The account name ".." must be letters, digits, hyphens or underscores.',
+      'The account name ".hidden" must be letters, digits, hyphens or underscores.',
+      'The account name "two words" must be letters, digits, hyphens or underscores.',
+      '"own" is the machine\'s own sign-in; it is always there and cannot be added.',
+      "claude-code already has an account named work.",
+    ])
+    expect(await fake.files.list("/tend/homes/claude-code")).toEqual(["/tend/homes/claude-code/work"])
+  })
+
+  test("a program that takes no accounts, or one this machine does not list, is refused in words", async () => {
+    const { accounts: kept } = await bench()
+    const refusals = [await kept.add(OPENCODE, "work"), await kept.add(ProgramName.spelled("nowhere"), "work")]
+    expect(refusals.map((one) => one.kind === "refused" && one.refusal.why)).toEqual([
+      "opencode takes no accounts: it runs on its own sign-in.",
+      "This machine lists no program named nowhere.",
+    ])
+  })
+
+  test("removing an account takes its home folder and its marks with it, and leaves the primary home alone", async () => {
+    const { fake, models: choices, accounts: kept } = await bench()
+    await write(fake, "/Users/person/.claude/settings.json", "{}")
+    await kept.add(CLAUDE, "work")
+    await choices.mark({ program: CLAUDE, credential: { kind: "home", name: CredentialName.spelled("work") } }, { kind: "signed-out" })
+    expect(await kept.remove(CLAUDE, "work")).toEqual({ kind: "done", done: { removed: "work", program: "claude-code" } as never })
+    expect([await fake.files.kind("/tend/homes/claude-code/work"), await fake.files.kind("/Users/person/.claude/settings.json"), rowsOf(await kept.list(), CLAUDE)]).toEqual([{ kind: "missing" }, { kind: "file" }, [{ kind: "own", spent: null }]])
+    expect((await kept.remove(CLAUDE, "work")).kind).toBe("refused")
+  })
+
+  test("a spent account says the limit it is under, when it frees and the reason, and a signed-out one says so; the machine's own sign-in too", async () => {
+    const { models: choices, accounts: kept } = await bench()
+    await kept.add(PI, "team")
+    await choices.mark({ program: PI, credential: { kind: "tag", name: CredentialName.spelled("team") } }, { kind: "spent", window: WindowName.spelled("budget"), resets: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" })
+    await choices.mark({ program: PI, credential: { kind: "own" } }, { kind: "signed-out" })
+    expect(rowsOf(await kept.list(), PI)).toEqual([
+      { kind: "own", spent: { window: "signed_out", until: null, reason: null } },
+      { kind: "tag", name: "team", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
+    ])
+  })
+})

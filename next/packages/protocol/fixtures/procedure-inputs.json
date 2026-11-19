@@ -177,6 +177,9 @@
     "machine": "mac",
     "route": {
       "program": "pi",
+      "credential": {
+        "kind": "own"
+      },
       "model": "sonnet",
       "effort": null
     }
@@ -470,5 +473,36 @@
   "proxied.signOut": {
     "machine": "mac",
     "server": "notes"
+  },
+  "settings.listOn": {
+    "machine": "devbox"
+  },
+  "settings.writeOn": {
+    "machine": "devbox",
+    "id": "machines.linked",
+    "path": [],
+    "value": {}
+  },
+  "accounts.list": {
+    "machine": "mac"
+  },
+  "accounts.add": {
+    "machine": "mac",
+    "program": "claude-code",
+    "name": "work"
+  },
+  "accounts.remove": {
+    "machine": "mac",
+    "program": "claude-code",
+    "name": "work"
+  },
+  "accounts.schedule": {
+    "machine": "mac",
+    "program": "pi",
+    "name": "team",
+    "reset": {
+      "at": "09:00",
+      "zone": "Europe/Berlin"
+    }
   }
 }

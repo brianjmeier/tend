@@ -43,7 +43,7 @@ export const parseReset = (window: string, at: string, zone: string): ParsedRese
   return { kind: "reset", reset: { window: name.id, at, zone } }
 }
 
-export type Mark = { readonly account: Account; readonly window: WindowName; readonly until: At | null }
+export type Mark = { readonly account: Account; readonly window: WindowName; readonly until: At | null; readonly reason: string | null }
 
 export type Ledger = { readonly at: At; readonly marks: readonly Mark[] }
 
@@ -108,7 +108,8 @@ const SPEND_LIMIT = WindowName.spelled("spend_limit")
 export const markOf = (account: Account, refusal: ModelRefusal, now: At, resets: readonly Reset[]): Mark | null => {
   const nowMs = msOf(now)
   const ahead = (end: number): At => stampOf(end <= nowMs ? nowMs + SHORT_HOLD_MS : end)
-  const marked = (window: WindowName, end: number | null): Mark => ({ account, window, until: end === null ? null : ahead(end) })
+  const reason = refusal.kind === "spent" ? refusal.reason : null
+  const marked = (window: WindowName, end: number | null): Mark => ({ account, window, until: end === null ? null : ahead(end), reason })
   if (refusal.kind === "spent" && refusal.resets !== null) return marked(refusal.window, msOf(refusal.resets))
   if (refusal.kind === "spent") return marked(refusal.window, declaredEnd(refusal.window, nowMs, resets))
   if (refusal.kind === "rate-limited") return marked(RATE_LIMITED, refusal.resets === null ? nowMs + SHORT_HOLD_MS : msOf(refusal.resets))

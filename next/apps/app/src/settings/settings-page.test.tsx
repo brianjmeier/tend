@@ -754,3 +754,102 @@ describe("a list", () => {
     expect(sent(shown, before)).toEqual([[RUN, changed]])
   })
 })
+
+describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
+  const listedOn = (declared: Declared, kept: Json | null, given: boolean): ListedSetting => ({
+    setting: { id: SettingId.spelled(declared.id), path: [], label: declared.label, control: declared.control, value: kept ?? declared.default },
+    chosen: kept !== null || given,
+    from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
+    above: { kind: "default" },
+    default: declared.default,
+    items: null,
+  })
+  const ACCOUNTS = [{ program: "far-pi", adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "team", reset: null, spent: null }] }]
+
+  const linked = (devbox: "answers" | "away") => {
+    const kept = new Map<string, Json>()
+    const away = (name: string): Frame => failed(503, "machine", `the link to devbox is down, so ${name} got no answer`)
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([]),
+        "accounts.list": ({ machine }) => (machine === "devbox" && devbox === "away" ? away("accounts.list") : answered(machine === "devbox" ? ACCOUNTS : [])),
+        "accounts.add": ({ name }) => answered(devbox === "away" ? { kind: "refused", refusal: { kind: { kind: "machine" }, why: "the link to devbox is down, so accounts.add got no answer" } } : { kind: "done", done: { added: name } }),
+        "settings.listOn": () => (devbox === "away" ? away("settings.listOn") : answered([listedOn(REPOSITORY, kept.get(REPOSITORY.id) ?? null, false), listedOn(TOKEN, null, true)])),
+        "settings.writeOn": (choice) => {
+          kept.set(choice.id, choice.value)
+          return answered({ kind: "done", done: { written: choice.id } })
+        },
+        "proxied.list": () => answered([]),
+      },
+    })
+    return { client, called: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
+  }
+
+  const openOn = async (client: Client, section: string) => {
+    const view = await act(async () =>
+      render(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} />),
+    )
+    await press(view.getByRole("button", { name: section }))
+    return view
+  }
+
+  test("each linked machine has a section after This machine, by its name", async () => {
+    const view = await openOn(linked("answers").client, "Appearance")
+    expect(within(view.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "This machine", "devbox", "Home"])
+  })
+
+  test("This machine shows its own accounts after its settings, asked of this machine", async () => {
+    const shown = linked("answers")
+    await openOn(shown.client, "This machine")
+    await waitFor(() => expect(document.querySelector('[data-accounts="local"]')).not.toBeNull())
+    expect(shown.called("accounts.list")).toEqual([{ machine: "local" }])
+  })
+
+  test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a secret there has no press and says where it is entered", async () => {
+    const shown = linked("answers")
+    const view = await openOn(shown.client, "devbox")
+    await waitFor(() => expect(document.querySelector('[data-account-program="far-pi"]')).not.toBeNull())
+    expect(within(row(TOKEN.id)).queryByRole("button")).toBeNull()
+    expect(within(row(TOKEN.id)).getByText("given on devbox")).toBeDefined()
+    expect(within(row(TOKEN.id)).getByText("Entered on devbox itself; only whether each is entered reaches here.")).toBeDefined()
+    const text = view.getByRole("textbox", { name: REPOSITORY.label })
+    await act(async () => void fireEvent.change(text, { target: { value: "/work/tend" } }))
+    await act(async () => void fireEvent.blur(text))
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("chosen here"))
+    expect(shown.called("settings.writeOn")).toEqual([{ machine: "devbox", id: REPOSITORY.id, path: [], value: "/work/tend" }])
+    await press(view.getByRole("button", { name: "Add key tag" }))
+    const field = view.getByRole("textbox", { name: "New far-pi key tag name" })
+    fireEvent.change(field, { target: { value: "night" } })
+    await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
+    expect([shown.called("settings.listOn")[0], shown.called("accounts.list")[0], shown.called("accounts.add")]).toEqual([{ machine: "devbox" }, { machine: "devbox" }, [{ machine: "devbox", program: "far-pi", name: "night" }]])
+  })
+
+  test("a linked machine's proxied servers are its own rows, asked of that machine", async () => {
+    const PROXIED: Declared = { id: "proxied.servers", label: "Proxied servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, default: [] }
+    const servers = [{ name: "notes", url: "https://notes.example.test/mcp", pinned: [] }]
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([]),
+        "accounts.list": () => answered([]),
+        "settings.listOn": () => answered([{ ...listedOn(PROXIED, servers, false), items: servers.map((value) => ({ value, from: { kind: "machine" } })) }]),
+        "proxied.list": () => answered(servers.map((one) => ({ ...one, signedIn: false }))),
+      },
+    })
+    await openOn(client, "devbox")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "proxied.list").map((call) => call.input)).toEqual([{ machine: "devbox" }]))
+  })
+
+  test("a linked machine that does not answer shows waiting, with the reason on hover, and that its settings appear when it answers; nothing else is drawn", async () => {
+    const view = await openOn(linked("away").client, "devbox")
+    const waiting = await view.findByText("waiting")
+    expect([waiting.getAttribute("title"), view.getByText("Its settings appear when it answers.").textContent, document.querySelector("[data-accounts]"), document.querySelector("[data-setting]")]).toEqual(["the link to devbox is down, so settings.listOn got no answer", "Its settings appear when it answers.", null, null])
+  })
+})

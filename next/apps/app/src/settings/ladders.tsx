@@ -1,11 +1,11 @@
 import { useState } from "react"
 
-import { decodeWith, Effort, isRecord, ModelId, nullable, ProgramName, RoleId, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickEntry } from "../../../../packages/protocol/src/index"
+import { decodeWith, Effort, isRecord, ModelId, nullable, OWN_SIGN_IN, pickedCredential, ProgramName, RoleId, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickedCredential, type PickEntry } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
 import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
-import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
+import { accountWords, OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { DeclaredState, Place } from "./declared"
 import { isHere, shownItems } from "./edits"
 import { allPicks, textOf, type MachinePicks } from "./machine-picks"
@@ -16,8 +16,6 @@ import { MARK, ROW } from "./row"
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
 const EVERY_OTHER = RoleId.spelled("rest")
-
-const OWN_SIGN_IN: Json = { kind: "own" }
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
@@ -98,8 +96,34 @@ const pickedOf = (rung: Json): Picked | null => {
   const program = decodeWith(ProgramName, rung.program)
   const model = decodeWith(nullable(ModelId), rung.model ?? null)
   const effort = decodeWith(nullable(Effort), rung.effort ?? null)
-  if (program.kind !== "decoded" || model.kind !== "decoded" || effort.kind !== "decoded") return null
-  return { program: program.value, model: model.value, effort: effort.value }
+  const credential = decodeWith(nullable(pickedCredential), rung.credential ?? null)
+  if (program.kind !== "decoded" || model.kind !== "decoded" || effort.kind !== "decoded" || credential.kind !== "decoded") return null
+  return { program: program.value, credential: credential.value ?? OWN_SIGN_IN, model: model.value, effort: effort.value }
+}
+
+const hasAccount = (entry: PickEntry, credential: PickedCredential): boolean => credential.kind === "own" || entry.accounts.some((one) => one.kind === credential.kind && one.name === credential.name)
+
+export const missingAccounts = (picked: Picked | null, held: MachinePicks, machines: readonly { readonly value: string; readonly label: string }[]): readonly string[] => {
+  if (picked === null || picked.credential.kind === "own") return []
+  const credential = picked.credential
+  return [...held.entries()].flatMap(([machine, picks]) => {
+    const entry = picks.kind === "read" ? picks.pickable.entries.find((one) => one.name === picked.program) : undefined
+    if (entry === undefined || hasAccount(entry, credential)) return []
+    const label = machines.find((one) => one.value === machine)?.label ?? machine
+    return [`${label} has no ${picked.program} ${accountWords(credential)}: a start on it is refused, and a move passes it over.`]
+  })
+}
+
+function Missing({ said }: { readonly said: readonly string[] }) {
+  return (
+    <>
+      {said.map((words) => (
+        <p key={words} data-missing-account="" className="m-0 pl-7 text-meta text-red">
+          {words}
+        </p>
+      ))}
+    </>
+  )
 }
 
 const rungWords = (rung: Json, entries: readonly PickEntry[]): string => {
@@ -146,7 +170,7 @@ function RoleChip({ label, on, onPress }: { readonly label: string; readonly on:
   )
 }
 
-function LadderRow({ item, at, own, place, picks, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly place: Place; readonly picks: Picks; readonly words: string; readonly save: Save }) {
+function LadderRow({ item, at, own, place, picks, held, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly place: Place; readonly picks: Picks; readonly held: MachinePicks; readonly words: string; readonly save: Save }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [picking, setPicking] = useState<Picking>(null)
   const name = textOf(item.value, "name")
@@ -163,7 +187,8 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
   const onRefusal = fieldOf(item.value, "onRefusal") ?? null
   const refusalOf = (picked: Picked, back: Json): Json => {
     const sameProgram = rungs.every((rung) => fieldOf(rung, "program") === picked.program)
-    return { program: picked.program, credential: sameProgram ? null : OWN_SIGN_IN, model: picked.model, effort: picked.effort, back }
+    const credential = picked.credential.kind === "own" && sameProgram ? null : picked.credential
+    return { program: picked.program, credential, model: picked.model, effort: picked.effort, back }
   }
   const chosenRoute = (choice: RouteChoice): void => {
     const where = picking
@@ -173,8 +198,8 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
       if (onRefusal === null) return setPendingRefusal(choice.picked)
       return void changed({ onRefusal: refusalOf(choice.picked, fieldOf(onRefusal, "back") ?? null) })
     }
-    const route = { program: choice.picked.program, model: choice.picked.model, effort: choice.picked.effort }
-    if (where.at === null) return rungsChanged([...rungs, { ...route, credential: OWN_SIGN_IN }])
+    const route = { program: choice.picked.program, credential: choice.picked.credential, model: choice.picked.model, effort: choice.picked.effort }
+    if (where.at === null) return rungsChanged([...rungs, route])
     rungsChanged(rungs.map((rung, index) => (index === where.at && isRecord(rung) ? { ...rung, ...route } : rung)))
   }
   const backChosen = (back: Json): void => {
@@ -188,6 +213,7 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
   const pickingRoute = picking === null ? null : picking.kind === "refusal" ? onRefusal : picking.at === null ? null : (rungs[picking.at] ?? null)
   const chosenPick = pickingRoute === null ? null : pickedOf(pickingRoute)
   const refusalShown = pendingRefusal ?? (onRefusal === null ? null : pickedOf(onRefusal))
+  const missing = (picked: Picked | null): readonly string[] => missingAccounts(picked, held, place.machines)
   return (
     <li data-ladder={name} className="border-b border-line py-2 pl-3">
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
@@ -205,25 +231,28 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
         {rungs.map((rung, index) => {
           const said = rungWords(rung, entries)
           return (
-            <li key={index} data-rung="" className="flex min-h-7 items-center gap-2 text-ui text-ink">
-              <span className="w-5 flex-none text-right font-mono text-fact text-faint">{index + 1}</span>
-              {at === null ? (
-                <span data-rung-words="" className="min-w-0 flex-1 truncate">
-                  {said}
-                </span>
-              ) : (
-                <>
-                  <button type="button" aria-label={`Change rung ${index + 1}: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "rung", at: index })}>
-                    <span data-rung-words="" className="truncate">
-                      {said}
-                    </span>
-                    <Icon name="chevron_d" size={10} />
-                  </button>
-                  <MoveButton name="up" label={`Move rung ${index + 1} up`} disabled={index === 0} onPress={() => rungsChanged(moved(rungs, index, index - 1))} />
-                  <MoveButton name="down" label={`Move rung ${index + 1} down`} disabled={index === rungs.length - 1} onPress={() => rungsChanged(moved(rungs, index, index + 1))} />
-                  <IconButton name="x" label={`Remove rung ${index + 1}`} size={13} box={24} className="" onClick={() => rungsChanged(rungs.filter((_, other) => other !== index))} />
-                </>
-              )}
+            <li key={index} data-rung="">
+              <div className="flex min-h-7 items-center gap-2 text-ui text-ink">
+                <span className="w-5 flex-none text-right font-mono text-fact text-faint">{index + 1}</span>
+                {at === null ? (
+                  <span data-rung-words="" className="min-w-0 flex-1 truncate">
+                    {said}
+                  </span>
+                ) : (
+                  <>
+                    <button type="button" aria-label={`Change rung ${index + 1}: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "rung", at: index })}>
+                      <span data-rung-words="" className="truncate">
+                        {said}
+                      </span>
+                      <Icon name="chevron_d" size={10} />
+                    </button>
+                    <MoveButton name="up" label={`Move rung ${index + 1} up`} disabled={index === 0} onPress={() => rungsChanged(moved(rungs, index, index - 1))} />
+                    <MoveButton name="down" label={`Move rung ${index + 1} down`} disabled={index === rungs.length - 1} onPress={() => rungsChanged(moved(rungs, index, index + 1))} />
+                    <IconButton name="x" label={`Remove rung ${index + 1}`} size={13} box={24} className="" onClick={() => rungsChanged(rungs.filter((_, other) => other !== index))} />
+                  </>
+                )}
+              </div>
+              <Missing said={missing(pickedOf(rung))} />
             </li>
           )
         })}
@@ -274,6 +303,7 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
             </Press>
           ) : null}
         </div>
+        <Missing said={missing(refusalShown)} />
         {RULES.map((rule) => (
           <RuleRow key={rule.field} rule={rule} ladder={name} value={fieldOf(item.value, rule.field)} onChoose={at === null ? null : (value) => void changed({ [rule.field]: value })} />
         ))}
@@ -348,7 +378,7 @@ export function LadderRows({ listed, state, place, picks, words }: { readonly li
       </div>
       <ul aria-label={setting.label} className="m-0 list-none p-0">
         {items.map((item, index) => (
-          <LadderRow key={`${index}-${textOf(item.value, "name")}`} item={item} at={isHere(item.from, place.here) ? index : null} own={own} place={place} picks={offered} words={words(item)} save={save} />
+          <LadderRow key={`${index}-${textOf(item.value, "name")}`} item={item} at={isHere(item.from, place.here) ? index : null} own={own} place={place} picks={offered} held={picks} words={words(item)} save={save} />
         ))}
       </ul>
       {adding ? <NewLadder starts={starts} onSave={added} onCancel={() => setAdding(false)} /> : null}

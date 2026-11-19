@@ -556,7 +556,7 @@ describe("the conversation region", () => {
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
   const PICKS: Pickable = {
-    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
+    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
     ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
   }
 
@@ -588,7 +588,7 @@ describe("the conversation region", () => {
     fireEvent.click(open.getByRole("option", { name: "low" }))
     expect(await body().findByRole("button", { name: "Runs on: claude-code · opus-x · low" })).toBeDefined()
     expect(body().queryByRole("dialog", { name: "What reed runs on" })).toBeNull()
-    expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "route", route: { program: "claude-code", model: "opus-x", effort: "low" } } }])
+    expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: "opus-x", effort: "low" } } }])
   })
 
   test("a model picked is recorded as recent through models.recent, beside the pin; the recents are read when the picker opens", async () => {
@@ -794,7 +794,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
   const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort: "high" } }
   const PICKS: Pickable = {
-    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
+    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
     ladders: [],
   }
   const RELOADS: TendyHosting = { ...HOSTING, can: { steer: true, compact: true }, commands: [{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "command" }] }

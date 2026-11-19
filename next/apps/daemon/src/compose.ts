@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, NEW_PROXIED_SERVER, pinnedToolsOf, proxiedServersIn, proxiedServersRefusal, type ProxiedServer, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, NEW_PROXIED_SERVER, pinnedToolsOf, proxiedServersIn, proxiedServersRefusal, type ProxiedServer, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -39,6 +39,7 @@ import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail, type Waited } from "./mail/index"
 import { ANYTHING, laddersIn, laddersRefusal, models, unlistedRefusal, type Ladder, type ModelsOptions, type Usable } from "./models/index"
+import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
 import { toolsPicked, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
@@ -427,6 +428,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return chosen.kind === "chosen" ? { kind: "here" } : chosen
   }
   const choices = models({ world, writer, ladders: laddersFor, gardenOf: standing, usable, ...modelSettings })
+  const listedHere = (): readonly ProgramEntry[] => {
+    const all = joinedRoster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
+    return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)
+  }
+  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: choices })
   const picked = recents(writer)
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
@@ -691,10 +697,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return followed.kind === "refused" ? followed : written
   }
 
+  const accountsOf = (program: ProgramName): readonly PickAccount[] =>
+    choices.accounts().flatMap(({ account }) => (account.program === program && account.credential.kind !== "own" ? [{ kind: account.credential.kind, name: account.credential.name }] : []))
   const picksFor = (garden: TendyId, ladders: readonly LadderName[]): Pickable => ({
     entries: programsIn(garden)
       .filter((entry) => entry.machine === machine)
-      .map((entry) => ({ name: entry.name, kind: entry.kind, on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null })),
+      .map((entry) => ({ name: entry.name, kind: entry.kind, on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null, accounts: accountsOf(entry.name) })),
     ladders,
   })
 
@@ -826,6 +834,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
       procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),
+      procedure("settings.listOn", "app", async () => settings.listedHere()),
+      procedure("settings.writeOn", "app", (input) => writeHere(input.id, input.path, input.value)),
+      procedure("accounts.list", "app", async () => accountsHere.list()),
+      procedure("accounts.add", "app", (input) => accountsHere.add(input.program, input.name)),
+      procedure("accounts.remove", "app", (input) => accountsHere.remove(input.program, input.name)),
+      procedure("accounts.schedule", "app", (input) => accountsHere.schedule(input.program, input.name, input.reset)),
       reading("proxied.list", "app", async () => proxiedRead(await proxying.rows())),
       reading("proxied.signIn.begin", "app", async (input) => proxiedRead(await proxying.beginSignIn(input.server))),
       procedure("proxied.signIn.complete", "app", async (input) => proxiedDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),

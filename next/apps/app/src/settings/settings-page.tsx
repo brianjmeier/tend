@@ -1,35 +1,41 @@
 import { useCallback, useMemo, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import type { From, RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import type { From, ListedSetting, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, type SecretWords } from "../../../../packages/view/src/fill"
 import type { Choice } from "../../../../packages/view/src/index"
 import { picksOf, recentsOf } from "../outcome"
 import type { ViewerClock } from "../transcript/turn-time"
 import { LastHeard } from "../kit/heard"
-import { cx } from "../kit/icons"
+import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
+import { accountCalls, AccountsSection } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "./appearance"
 import { AppearanceSection } from "./appearance-section"
-import { DeclaredSettings, useDeclared, type Place, type WriteSetting } from "./declared"
+import { DeclaredSettings, SECRETS_HERE, useDeclared, type Place, type SecretsOn, type WriteSetting } from "./declared"
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
 import type { ReadMachinePicks } from "./machine-picks"
 import { proxiedCalls, type ProxiedPlace } from "./proxied"
+import { ROW } from "./row"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
-type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "machine" } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
+type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "machine" } | { readonly kind: "linked"; readonly machine: Choice<string> } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
 
 const SETTINGS_MEASURE_PX = 560
 
-const keyOf = (section: Section): string => (section.kind === "garden" ? section.garden.id : section.kind)
+const keyOf = (section: Section): string => {
+  if (section.kind === "garden") return section.garden.id
+  return section.kind === "linked" ? `machine:${section.machine.value}` : section.kind
+}
 
 const nameOf = (section: Section): string => {
   if (section.kind === "appearance") return "Appearance"
   if (section.kind === "keyboard") return "Keyboard"
   if (section.kind === "machine") return THIS_MACHINE
   if (section.kind === "home") return HOME_NAME
+  if (section.kind === "linked") return section.machine.label
   return section.garden.name
 }
 
@@ -52,13 +58,48 @@ function GardenSettings({ client, garden, place }: { readonly client: Client; re
   return <DeclaredSettings settings={useDeclared(client, write, garden.name, read)} place={place} />
 }
 
+const withoutAppearance = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => one.setting.id !== APPEARANCE_SETTING) : listed)
+
 function MachineSettings({ client, place }: { readonly client: Client; readonly place: Place }) {
-  const read = useCallback(async () => {
-    const listed = await client.call("settings.listHere", {})
-    return Array.isArray(listed) ? listed.filter((one) => one.setting.id !== APPEARANCE_SETTING) : listed
-  }, [client])
+  const read = useCallback(async () => withoutAppearance(await client.call("settings.listHere", {})), [client])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeHere", { id, path: [], value }), [client])
   return <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} />
+}
+
+function Accounts({ client, machine, now, viewer }: { readonly client: Client; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
+  const calls = useMemo(() => accountCalls(client, machine), [client, machine])
+  return (
+    <div className="px-[10px]">
+      <AccountsSection calls={calls} machine={machine} now={now} viewer={viewer} />
+    </div>
+  )
+}
+
+function LinkedMachine({ client, machine, place }: { readonly client: Client; readonly machine: Choice<string>; readonly place: Place }) {
+  const read = useCallback(async () => withoutAppearance(await client.call("settings.listOn", { machine: machine.value })), [client, machine.value])
+  const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeOn", { machine: machine.value, id, path: [], value }), [client, machine.value])
+  const settings = useDeclared(client, write, machine.label, read)
+  if (settings.listing.kind === "refused")
+    return (
+      <section aria-label={machine.label} data-machine-waiting={machine.value} className="px-[10px]">
+        <div className={ROW}>
+          <span className="text-faint">
+            <Icon name="circle" size={8} />
+          </span>
+          <span className="min-w-0 flex-1 truncate font-mono font-medium">{machine.label}</span>
+          <span className="font-mono text-fact text-muted" title={settings.listing.why}>
+            waiting
+          </span>
+        </div>
+        <p className="m-0 py-1 text-meta text-muted">Its settings appear when it answers.</p>
+      </section>
+    )
+  return (
+    <>
+      <DeclaredSettings settings={settings} place={place} />
+      <Accounts client={client} machine={machine.value} now={place.now} viewer={place.viewer} />
+    </>
+  )
 }
 
 export function SettingsPage({
@@ -94,7 +135,8 @@ export function SettingsPage({
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
   const writeHome = useMemo(() => writtenAt(client, home), [client, home])
   const homeSettings = useDeclared(client, writeHome, HOME_NAME, readHome)
-  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, { kind: "machine" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
+  const linked = machines.filter((machine) => machine.value !== here).map((machine): Section => ({ kind: "linked", machine }))
+  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, { kind: "machine" }, ...linked, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const recents = useMemo(() => recentsOf(client.call), [client])
@@ -102,8 +144,12 @@ export function SettingsPage({
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
   const hereProxied = useMemo((): ProxiedPlace => (here === null ? ELSEWHERE : { kind: "here", calls: proxiedCalls(client, here) }), [client, here])
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, proxied: ProxiedPlace): Place => ({ here: from, name, nameOf: placeName, secrets, machines, roles, now, viewer, recents, readPicks: picks, proxied })
-  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ELSEWHERE)
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, proxied: ProxiedPlace, secretsOn: SecretsOn): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, proxied })
+  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ELSEWHERE, SECRETS_HERE)
+  const linkedPlace = (machine: Choice<string>): Place => ({
+    ...placeOf(MACHINE, machine.label, homePicks, { kind: "here", calls: proxiedCalls(client, machine.value) }, { kind: "away", machine: machine.label }),
+    secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
+  })
   return (
     <>
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
@@ -146,9 +192,11 @@ export function SettingsPage({
                     Health of every machine
                   </Press>
                 </p>
-                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereProxied)} />
+                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereProxied, SECRETS_HERE)} />
+                {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
               </>
             ) : null}
+            {section.kind === "linked" ? <LinkedMachine key={section.machine.value} client={client} machine={section.machine} place={linkedPlace(section.machine)} /> : null}
             {section.kind === "home" ? (
               <>
                 {heard === null ? null : (
@@ -156,7 +204,7 @@ export function SettingsPage({
                     <LastHeard words={heard} className="" />
                   </p>
                 )}
-                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, ELSEWHERE)} />
+                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, ELSEWHERE, SECRETS_HERE)} />
               </>
             ) : null}
             {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={gardenPlace(section.garden)} /> : null}

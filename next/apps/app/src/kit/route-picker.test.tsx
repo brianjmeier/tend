@@ -3,9 +3,9 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
+import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
-import { modelMatches, OPENS_ON_ROUTE, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice } from "./route-picker"
+import { modelMatches, OPENS_ON_ROUTE, pickedWords, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice } from "./route-picker"
 
 afterEach(cleanup)
 
@@ -16,7 +16,7 @@ const offer = (id: string, name: string, efforts: readonly string[]): ModelOffer
 const OPUS = offer("opus-x", "Opus X", ["low", "high"])
 const HAIKU = offer("haiku-x", "Haiku X", [])
 
-const entry = (name: string, on: boolean, models: PickEntry["models"]): PickEntry => ({ name: ProgramName.spelled(name), kind: "pi", on, models })
+const entry = (name: string, on: boolean, models: PickEntry["models"]): PickEntry => ({ name: ProgramName.spelled(name), kind: "pi", on, models, accounts: [] })
 
 const listed = (models: readonly ModelOffer[]): PickEntry["models"] => ({ listed: { models, at: AT }, failed: null })
 
@@ -60,7 +60,7 @@ const READ = (pickable: Pickable): Picks => ({ kind: "read", pickable })
 
 const picked = (program: string, model: string | null, effort: string | null): RouteChoice => ({
   kind: "picked",
-  picked: { program: ProgramName.spelled(program), model: model === null ? null : ModelId.spelled(model), effort: effort === null ? null : Effort.spelled(effort) },
+  picked: { program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: model === null ? null : ModelId.spelled(model), effort: effort === null ? null : Effort.spelled(effort) },
 })
 
 describe("the route picker", () => {
@@ -332,5 +332,40 @@ describe("the route picker opened by /effort (from SessionSurface.tsx's thinking
     const opens: PickerOpens = { kind: "effort", program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: null }
     const { dialog } = shownOn(READ(PICKS), null, "none", opens, QUIET)
     expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("the model's own")
+  })
+})
+
+describe("which account a pick runs on (from CredentialSettings.tsx and ladder-row.tsx)", () => {
+  const ACCOUNTED: Pickable = {
+    entries: [{ ...entry("work-pi", true, listed([OPUS, HAIKU])), accounts: [{ kind: "tag", name: "team" }, { kind: "home", name: "night" }] }, entry("spare", true, null)],
+    ladders: [],
+  }
+  const onAccount = (program: string, credential: PickAccount, model: string | null, effort: string | null): RouteChoice => {
+    const plain = picked(program, model, effort)
+    return plain.kind === "picked" ? { kind: "picked", picked: { ...plain.picked, credential } } : plain
+  }
+
+  test("a program with an account added on the machine asks which, the machine's own sign-in first and chosen; a model pressed then carries the account pressed", () => {
+    const { options, dialog, chose } = shown(READ(ACCOUNTED), null, "none")
+    expect(options("Accounts of work-pi")).toEqual(["The machine's own sign-in", "team · key tag", "night · account"])
+    expect(within(dialog).getByRole("option", { name: "The machine's own sign-in" }).getAttribute("data-chosen")).toBe("")
+    fireEvent.click(within(dialog).getByRole("option", { name: "team · key tag" }))
+    expect(chose).toEqual([])
+    fireEvent.click(within(dialog).getByRole("option", { name: "Haiku X" }))
+    expect(chose).toEqual([onAccount("work-pi", { kind: "tag", name: "team" }, "haiku-x", null)])
+  })
+
+  test("a program with no account added asks nothing, and another program pressed goes back to the machine's own sign-in", () => {
+    const { dialog, chose } = shown(READ(ACCOUNTED), onAccount("work-pi", { kind: "home", name: "night" }, null, null), "none")
+    expect(within(dialog).getByRole("option", { name: "night · account" }).getAttribute("data-chosen")).toBe("")
+    fireEvent.click(within(dialog).getByRole("option", { name: /^spare/ }))
+    expect(within(dialog).queryByRole("group", { name: "Accounts of spare" })).toBeNull()
+    fireEvent.click(within(dialog).getByRole("option", { name: "the program's own choice" }))
+    expect(chose).toEqual([picked("spare", null, null)])
+  })
+
+  test("a pick on an account names it after the program; on the machine's own sign-in it names none", () => {
+    const words = [onAccount("work-pi", { kind: "tag", name: "team" }, "opus-x", "high"), picked("work-pi", "opus-x", "high")].map((one) => (one.kind === "picked" ? pickedWords(one.picked, ACCOUNTED.entries) : ""))
+    expect(words).toEqual(["work-pi · key tag team · Opus X · high", "work-pi · Opus X · high"])
   })
 })

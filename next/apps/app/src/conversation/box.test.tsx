@@ -33,7 +33,7 @@ const LEVELS = [Effort.spelled("low"), Effort.spelled("medium"), Effort.spelled(
 const offerOf = (efforts: readonly Effort[]) => ({ id: ModelId.spelled("opus-x"), name: "Opus X", efforts, defaultEffort: null, preferred: true, ...UNSAID })
 
 const picksOf = (efforts: readonly Effort[]): Pickable => ({
-  entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [offerOf(efforts)], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
+  entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [offerOf(efforts)], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
   ladders: [LadderName.spelled("default")],
 })
 
@@ -332,7 +332,7 @@ describe("⌥↑ and ⌥↓ step the effort", () => {
     keyIn(box.field(), "ArrowDown", { altKey: true })
     await waitFor(() => expect(routeLine()).toBe("claude-code · opus-x · high"))
     expect(daemon.pins.map((on) => (on.kind === "route" ? String(on.route.effort) : null))).toEqual(["medium", "high", "low", "high"])
-    expect(daemon.pins[0]).toEqual({ kind: "route", route: { program: ProgramName.spelled("claude-code"), model: ModelId.spelled("opus-x"), effort: Effort.spelled("medium") } })
+    expect(daemon.pins[0]).toEqual({ kind: "route", route: { program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("medium") } })
   })
 
   test("with no levels on the model the keys do nothing", async () => {

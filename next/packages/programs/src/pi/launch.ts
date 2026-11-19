@@ -1,5 +1,5 @@
 import { FileError, type World } from "../../../world/src/index"
-import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer } from "../index"
+import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer, type Takes } from "../index"
 import { prepareHome } from "../home"
 import { LAST_REPLY_KEY } from "./pace"
 import { GATE_SAYS } from "./translate"
@@ -9,7 +9,10 @@ export const HOME: HomeKind = {
   under: ".pi/agent",
   shared: { kind: "all-except", names: ["auth.json", "sessions"] },
   signIn: null,
+  signedIn: { file: "auth.json", elsewhere: null },
 }
+
+export const TAKES: Takes = { kind: "tag" }
 
 export const TAG_VARIABLE = "LITELLM_KEY_TAG"
 
@@ -152,7 +155,7 @@ const cleared = async (world: World, folder: string): Promise<LaunchRefusal | nu
 }
 
 export const prepare = async (world: World, plan: LaunchPlan, hook: Hook, server: string, homes: string): Promise<Prepared | LaunchRefusal> => {
-  const home = await prepareHome(HOME, plan.route.credential, homes, world)
+  const home = await prepareHome(HOME, plan.route.program, plan.route.credential, homes, world)
   if (home.kind === "missing" || home.kind === "invalid") return home
   const fresh = await cleared(world, plan.folder)
   if (fresh !== null) return fresh

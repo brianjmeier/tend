@@ -1,11 +1,15 @@
 import type { ProgramFound } from "../../protocol/src/index"
 import type { Files, World } from "../../world/src/index"
 import { claudeCode } from "./claude-code/index"
+import { TAKES as CLAUDE_CODE_TAKES } from "./claude-code/launch"
+import { TAKES as CODEX_TAKES } from "./codex/launch"
+import { TAKES as OPENCODE_TAKES } from "./opencode/launch"
+import { TAKES as PI_TAKES } from "./pi/launch"
 import * as claudeCodeHook from "./claude-code/hook"
 import { codex } from "./codex/index"
 import * as codexHook from "./codex/hook"
 import { KINDS, type ProgramEntry } from "./entries"
-import type { AdapterKind, HookDoor, Program } from "./index"
+import type { AdapterKind, HookDoor, Program, Takes } from "./index"
 import { opencode } from "./opencode/index"
 import * as opencodeHook from "./opencode/hook"
 import { pi } from "./pi/index"
@@ -17,30 +21,35 @@ export type Adapter<K extends AdapterKind> = {
   make(made: Made, entry: Extract<ProgramEntry, { readonly kind: K }>): Program
   readonly door: HookDoor
   readonly command: string
+  readonly takes: Takes
 }
 
 export type Adapters = { readonly [K in AdapterKind]: Adapter<K> }
 
 export const ADAPTERS: Adapters = {
   "claude-code": {
-    make: ({ world }, entry) => claudeCode(world, { name: entry.name, executable: entry.executable }),
+    make: ({ world, homes }, entry) => claudeCode(world, { name: entry.name, executable: entry.executable, homes }),
     door: { call: claudeCodeHook.hookCall, answer: claudeCodeHook.hookAnswer, blocked: claudeCodeHook.hookBlocked },
     command: "claude",
+    takes: CLAUDE_CODE_TAKES,
   },
   pi: {
     make: ({ world, homes }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
     door: { call: piHook.hookCall, answer: piHook.hookAnswer, blocked: piHook.hookBlocked },
     command: "pi",
+    takes: PI_TAKES,
   },
   codex: {
     make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
     door: { call: codexHook.hookCall, answer: codexHook.hookAnswer, blocked: codexHook.hookBlocked },
     command: "codex",
+    takes: CODEX_TAKES,
   },
   opencode: {
     make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable, passes: entry.passes }),
     door: { call: opencodeHook.hookCall, answer: opencodeHook.hookAnswer, blocked: opencodeHook.hookBlocked },
     command: "opencode",
+    takes: OPENCODE_TAKES,
   },
 }
 

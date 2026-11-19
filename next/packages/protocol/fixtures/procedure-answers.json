@@ -561,6 +561,10 @@
       "kind": "route",
       "route": {
         "program": "pi",
+        "credential": {
+          "kind": "tag",
+          "name": "team"
+        },
         "model": "sonnet",
         "effort": "high"
       }
@@ -666,13 +670,20 @@
             "at": "2026-11-18T09:00:00.000Z"
           },
           "failed": null
-        }
+        },
+        "accounts": [
+          {
+            "kind": "tag",
+            "name": "team"
+          }
+        ]
       },
       {
         "name": "claude-code",
         "kind": "claude-code",
         "on": false,
-        "models": null
+        "models": null,
+        "accounts": []
       }
     ],
     "ladders": [
@@ -989,6 +1000,116 @@
     "kind": "done",
     "done": {
       "signedOut": "notes"
+    }
+  },
+  "settings.listOn": [
+    {
+      "setting": {
+        "id": "machines.linked",
+        "path": [],
+        "label": "The machines this one links to",
+        "value": {
+          "devbox": "devbox-host"
+        },
+        "control": {
+          "kind": "json"
+        }
+      },
+      "chosen": true,
+      "from": {
+        "kind": "machine"
+      },
+      "above": {
+        "kind": "default"
+      },
+      "default": {},
+      "items": null
+    }
+  ],
+  "settings.writeOn": {
+    "kind": "done",
+    "done": {
+      "written": "machines.linked"
+    }
+  },
+  "accounts.list": [
+    {
+      "program": "claude-code",
+      "adapter": "claude-code",
+      "takes": "home",
+      "accounts": [
+        {
+          "kind": "own",
+          "spent": null
+        },
+        {
+          "kind": "home",
+          "name": "work",
+          "home": "/tend/homes/claude-code/work",
+          "state": "signedOut",
+          "spent": {
+            "window": "signed_out",
+            "until": null,
+            "reason": null
+          }
+        }
+      ]
+    },
+    {
+      "program": "pi",
+      "adapter": "pi",
+      "takes": "tag",
+      "accounts": [
+        {
+          "kind": "own",
+          "spent": null
+        },
+        {
+          "kind": "tag",
+          "name": "team",
+          "reset": {
+            "at": "09:00",
+            "zone": "Europe/Berlin"
+          },
+          "spent": {
+            "window": "budget",
+            "until": "2026-11-20T08:00:00.000Z",
+            "reason": "budget exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "program": "opencode",
+      "adapter": "opencode",
+      "takes": "none",
+      "accounts": [
+        {
+          "kind": "own",
+          "spent": null
+        }
+      ]
+    }
+  ],
+  "accounts.add": {
+    "kind": "done",
+    "done": {
+      "added": "work",
+      "program": "claude-code"
+    }
+  },
+  "accounts.remove": {
+    "kind": "done",
+    "done": {
+      "removed": "work",
+      "program": "claude-code"
+    }
+  },
+  "accounts.schedule": {
+    "kind": "done",
+    "done": {
+      "scheduled": "team",
+      "program": "pi"
     }
   }
 }

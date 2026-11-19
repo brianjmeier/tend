@@ -1,5 +1,6 @@
+import type { ProgramName } from "../../protocol/src/index"
 import { FileError, type World } from "../../world/src/index"
-import { sharedTakes, type Credential, type HomeKind, type LaunchRefusal } from "./index"
+import { sharedTakes, type Credential, type CredentialName, type HomeKind, type LaunchRefusal } from "./index"
 
 export type Home = {
   readonly variable: string
@@ -12,7 +13,7 @@ export type Prepared = { readonly kind: "home"; readonly home: Home } | { readon
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
-const listed = async (world: World, path: string): Promise<readonly string[]> => {
+const listed = async (world: Pick<World, "files">, path: string): Promise<readonly string[]> => {
   try {
     return await world.files.list(path)
   } catch (error) {
@@ -21,9 +22,11 @@ const listed = async (world: World, path: string): Promise<readonly string[]> =>
   }
 }
 
-export const prepareHome = async (kind: HomeKind, credential: Credential, homes: string, world: World): Promise<Prepared> => {
+export const accountHome = (homes: string, program: ProgramName, name: CredentialName): string => `${homes}/${program}/${name}`
+
+export const prepareHome = async (kind: HomeKind, program: ProgramName, credential: Credential, homes: string, world: Pick<World, "files" | "env">): Promise<Prepared> => {
   if (credential.kind !== "home") return { kind: "none" }
-  const path = `${homes}/${credential.name}`
+  const path = accountHome(homes, program, credential.name)
   const declared = world.env.var(kind.variable)
   const named = declared !== null && declared.startsWith("/") ? declared : null
   const personal = world.env.var("HOME")

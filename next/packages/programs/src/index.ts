@@ -307,12 +307,17 @@ const squeezed = (text: string): string => text.split(/\s+/).join("")
 
 export const saysSignedOut = (signIn: SignIn, printed: string): boolean => squeezed(printed).includes(squeezed(signIn.signedOut))
 
+export type SignedInFile = { readonly file: string; readonly elsewhere: { readonly file: string; readonly key: string } | null }
+
 export type HomeKind = {
   readonly variable: string
   readonly under: string
   readonly shared: Shared
   readonly signIn: SignIn | null
+  readonly signedIn: SignedInFile
 }
+
+export type Takes = { readonly kind: "home"; readonly home: HomeKind } | { readonly kind: "tag" } | { readonly kind: "none" }
 
 export type HookSaid = { readonly code: number; readonly stdout: string; readonly stderr: string }
 
@@ -357,7 +362,6 @@ export type Program = {
   launch(plan: LaunchPlan, signal: AbortSignal): Promise<Launch>
   translate(message: string): readonly ProgramEvent[]
   ownCall(tool: string, input: Json): OwnCall | null
-  home(): HomeKind | null
   models(signal: AbortSignal): Promise<ModelsAnswer>
 }
 

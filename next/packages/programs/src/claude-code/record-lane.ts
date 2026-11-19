@@ -97,7 +97,7 @@ const lane = async (scenario: Scenario, executable: string): Promise<number> => 
   const made = `/tmp/tend-record-${real.ids.mint()}`
   await real.files.createDirAll(`${made}/work`)
   const root = await real.files.canonicalize(made)
-  const program = claudeCode(world, { name: CLAUDE_CODE, executable })
+  const program = claudeCode(world, { name: CLAUDE_CODE, executable, homes: `${made}/homes` })
   const heard: ProgramEvent[] = []
   const servers: string[] = []
   const launches: AbortController[] = []

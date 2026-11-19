@@ -44,7 +44,6 @@ export const pi = (world: World, options: PiOptions): Program => ({
   },
   translate,
   ownCall,
-  home: () => HOME,
   models: (signal) =>
     exchanged(
       world,

@@ -1,6 +1,24 @@
-import { gated, renderGuidance, type Capabilities, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer } from "../index"
+import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer, type Takes } from "../index"
+import type { Home } from "../home"
 
 export const PASSED_ON = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CLAUDE_CONFIG_DIR"] as const
+
+export const HOME: HomeKind = {
+  variable: "CLAUDE_CONFIG_DIR",
+  under: ".claude",
+  shared: {
+    kind: "all-except",
+    names: [
+      ".credentials.json", ".claude.json", ".oauth_refresh*", "sessions", "shell-snapshots",
+      "statsig", "todos", "policy-limits*", "remote-settings*", "telemetry", "backups", ".last-cleanup", "cache",
+      "stats-cache.json", "mcp-needs-auth-cache.json", "daemon*",
+    ],
+  },
+  signIn: null,
+  signedIn: { file: ".credentials.json", elsewhere: { file: ".claude.json", key: "oauthAccount" } },
+}
+
+export const TAKES: Takes = { kind: "home", home: HOME }
 
 export const GATED_FROM = [2, 1, 295] as const
 
@@ -73,9 +91,11 @@ export const passedOn = (read: (name: string) => string | null): readonly (reado
     return value === null ? [] : [[name, value]]
   })
 
-export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null): readonly (readonly [string, string])[] => {
+const homeOf = (home: Home | null): readonly (readonly [string, string])[] => (home === null ? [] : [[home.variable, home.path]])
+
+export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null, home: Home | null): readonly (readonly [string, string])[] => {
   const kept = passedOn(read)
-  const named = new Map<string, string>([...kept, ...Object.entries(plan.mcp.env), ...Object.entries(plan.hook?.env ?? {})])
+  const named = new Map<string, string>([...kept, ...Object.entries(plan.mcp.env), ...Object.entries(plan.hook?.env ?? {}), ...homeOf(home)])
   return [...named.entries()]
 }
 
@@ -88,7 +108,7 @@ const plainFolder = (path: string): boolean => path.startsWith("/") && !path.spl
 export const refusal = (can: Capabilities, plan: LaunchPlan): LaunchRefusal | null => {
   if ((plan.hook !== null) !== gated(can)) return invalid("Claude Code waits on Tend's gate through its hook, so every launch takes one")
   if (plan.resume?.kind === "fork" && !can.fork) return invalid("Claude Code here does not fork")
-  if (plan.route.credential.kind !== "own") return invalid("Claude Code in the tracer runs on the person's own sign-in, not an account home or a key tag")
+  if (plan.route.credential.kind === "tag") return invalid(`Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`)
   if (!plan.mcp.command.startsWith("/")) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
   if (plan.hook !== null && !plan.hook.command.startsWith("/")) return invalid(`Tend's hook is named by absolute path, not ${plan.hook.command}`)
   if (!plainFolder(plan.folder) || !plainFolder(plan.cwd)) return invalid("the run's folder and the working folder are absolute paths free of `..`")

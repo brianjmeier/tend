@@ -4,15 +4,15 @@ import { CredentialName, WindowName, type Credential, type ModelRefusal, type Ro
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { partKey } from "../runtime/stores"
 import { openWriter, type Writer } from "../state/index"
-import { ANYTHING, JITTER_MS, LadderName, models, NO_PROGRAM_CHOSEN, parseReset, REST, type CredentialSetup, type Fence, type Ladder, type Models, type Usable } from "./index"
+import { ANYTHING, JITTER_MS, LadderName, models, NO_PROGRAM_CHOSEN, parseReset, REST, type Added, type CredentialSetup, type Fence, type Ladder, type Models, type Usable } from "./index"
 
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
 const BUILDER = RoleId.spelled("builder")
 const REVIEWER = RoleId.spelled("reviewer")
 const PERSON: Hand = { kind: "person" }
-const home = (name: string): Credential => ({ kind: "home", name: CredentialName.spelled(name) })
-const tag = (name: string): Credential => ({ kind: "tag", name: CredentialName.spelled(name) })
+const home = (name: string): Added => ({ kind: "home", name: CredentialName.spelled(name) })
+const tag = (name: string): Added => ({ kind: "tag", name: CredentialName.spelled(name) })
 const route = (program: ProgramName, credential: Credential, model: string | null): Route => ({ program, credential, model: model === null ? null : ModelId.spelled(model), effort: null })
 const tendy = (name: string): TendyId => TendyId.spelled(name)
 
@@ -127,24 +127,29 @@ describe("spawn resolution", () => {
     const { models, writer } = await bench(standard())
     await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
     expect(writer().doc().part(writer().doc().keys().find((key) => key.endsWith("marks"))!)).toEqual([
-      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z" },
+      { account: { program: "pi", credential: { kind: "tag", name: "two" } }, window: "five_hour", until: "2026-01-05T11:00:00.000Z", reason: null },
     ])
   })
 
-  test("a rung this machine does not have is passed over at spawn", async () => {
-    const { models } = await bench({ ...standard(), credentials: setupOf(tag("two")) })
-    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(second)
+  test("a start whose first rung names an account this machine does not have is refused naming the account, never walking on to another rung or to the machine's own sign-in", async () => {
+    const own = route(CLAUDE, { kind: "own" }, "big")
+    const { models } = await bench({ ...standard(), ladders: [ladder("main", [first, own], [BUILDER])], credentials: setupOf(tag("two")) })
+    const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
+    expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The ladder main starts the role builder on claude-code with the account one, and this machine has no claude-code account named one: add it under Accounts in this machine's settings, or change the rung.")
+    const { models: tagged } = await bench({ ...standard(), ladders: [ladder("main", [second], [BUILDER])], credentials: setupOf() })
+    const onTag = tagged().resolveSpawn(GARDEN, BUILDER, null)
+    expect(onTag.kind === "refused" && onTag.refusal.why).toBe("The ladder main starts the role builder on pi with the key tag two, and this machine has no pi key tag named two: add it under Accounts in this machine's settings, or change the rung.")
   })
 
   test("a start every rung refuses is held, naming the setting that refuses it, until the settings change", async () => {
-    const setup = { ...standard(), credentials: setupOf() }
+    const setup = { ...standard(), fences: new Map([[BUILDER, { programs: [], kinds: [], denyProviders: [] }]]) }
     const { models } = await bench(setup)
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null)
-    const why = "Every rung of the ladder main is refused on this machine for the role builder: it has none of their credentials, or the role's fence refuses them. Change the ladder or the fence in Settings › Models."
+    const why = "Every rung of the ladder main is refused on this machine for the role builder: the role's fence refuses them. Change the ladder or the fence in Settings › Models."
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(why)
     expect(models().held(GARDEN, BUILDER)).toBe(why)
     expect(models().held(GARDEN, REVIEWER)).toBeNull()
-    setup.credentials = setupOf(home("one"))
+    setup.fences = new Map()
     expect(models().held(GARDEN, BUILDER)).toBeNull()
     expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(first)
   })
@@ -176,16 +181,42 @@ describe("marks and resets", () => {
     const setup = { ...standard(), credentials: setupOf() }
     const { models, restart } = await bench(setup)
     expect(models().resolveSpawn(GARDEN, BUILDER, null).kind).toBe("refused")
-    expect(await models().addAccount(CLAUDE, CredentialName.spelled("one"))).toEqual({ kind: "done", done: { added: "one", program: "claude-code" } as never })
-    expect((await models().addAccount(CLAUDE, CredentialName.spelled("one"))).kind).toBe("refused")
+    expect(await models().addAccount(CLAUDE, home("one"))).toEqual({ kind: "done", done: { added: "one", program: "claude-code" } as never })
+    expect((await models().addAccount(CLAUDE, home("one"))).kind).toBe("refused")
     await restart()
     expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(first)
+  })
+
+  test("a key tag is added as a key tag, and a removed account is gone with its marks, after a restart", async () => {
+    const { models, restart } = await bench({ ...standard(), credentials: setupOf() })
+    const two = { program: PI, credential: tag("two") }
+    expect(await models().addAccount(PI, tag("two"))).toEqual({ kind: "done", done: { added: "two", program: "pi" } as never })
+    await models().addAccount(CLAUDE, home("one"))
+    await models().mark(two, spentAt("2026-01-05T11:00:00.000Z"))
+    expect(models().accounts().map((one) => one.account)).toEqual([two, { program: CLAUDE, credential: home("one") }])
+    expect(await models().removeAccount(two)).toEqual({ kind: "done", done: { removed: "two", program: "pi" } as never })
+    expect((await models().removeAccount(two)).kind).toBe("refused")
+    await restart()
+    expect([models().accounts().map((one) => one.account), models().marksOf(two)]).toEqual([[{ program: CLAUDE, credential: home("one") }], []])
+  })
+
+  test("the marks an account is under are those not yet ended, each with the reason the program gave", async () => {
+    const { models, fake } = await bench(standard())
+    const two = { program: PI, credential: tag("two") }
+    await models().mark(two, { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-01-05T11:00:00.000Z", reason: "out of extra usage" })
+    await models().mark(two, { kind: "signed-out" })
+    expect(models().marksOf(two)).toEqual([
+      { account: two, window: WindowName.spelled("five_hour"), until: "2026-01-05T11:00:00.000Z", reason: "out of extra usage" },
+      { account: two, window: WindowName.spelled("signed_out"), until: null, reason: null },
+    ])
+    fake.clock.advance(3 * 60 * 60_000)
+    expect(models().marksOf(two).map((one) => one.window)).toEqual([WindowName.spelled("signed_out")])
   })
 
   test("an added account's daily reset frees a spend on that window, after a restart", async () => {
     const { models, restart } = await bench({ ...standard(), credentials: setupOf() })
     const one = { program: CLAUDE, credential: home("one") }
-    await models().addAccount(CLAUDE, CredentialName.spelled("one"))
+    await models().addAccount(CLAUDE, home("one"))
     const noon = parseReset("five_hour", "12:00", "Europe/Berlin")
     if (noon.kind === "refused") throw new Error(noon.why)
     expect((await models().schedule({ program: PI, credential: tag("two") }, [noon.reset])).kind).toBe("refused")
@@ -199,7 +230,7 @@ describe("marks and resets", () => {
 describe("pins", () => {
   const pinned = (): Setup => ({ ...standard(), ladders: [ladder("main", [first, second], [BUILDER]), ladder("us-only", [third], [])] })
   const onLadder = (name: string): PinnedOn => ({ kind: "ladder", ladder: LadderName.spelled(name) })
-  const picked = (program: ProgramName, model: string | null): PinnedOn => ({ kind: "route", route: { program, model: model === null ? null : ModelId.spelled(model), effort: null } })
+  const picked = (program: ProgramName, model: string | null): PinnedOn => ({ kind: "route", route: { program, credential: { kind: "own" }, model: model === null ? null : ModelId.spelled(model), effort: null } })
   const own = (program: ProgramName, model: string | null): Route => route(program, { kind: "own" }, model)
 
   test("a pinned Tendy walks only its pinned ladder's rungs until it is unpinned", async () => {
@@ -292,13 +323,22 @@ describe("pins", () => {
       [{ kind: "invalid" }, "Picking pi was refused: the program pi is turned off: turn it on under Programs in the garden's settings."],
       [{ kind: "invalid" }, "Picking claude-code was refused: the program claude-code is listed for the machine devbox, not for local, where this Tendy runs."],
     ])
-    expect(models().pickRefusal(GARDEN, BUILDER, { program: PI, model: null, effort: null })?.why).toBe("Picking pi was refused: the program pi is turned off: turn it on under Programs in the garden's settings.")
+    expect(models().pickRefusal(GARDEN, BUILDER, { program: PI, credential: { kind: "own" }, model: null, effort: null })?.why).toBe("Picking pi was refused: the program pi is turned off: turn it on under Programs in the garden's settings.")
     expect(models().resolveSpawn(GARDEN, BUILDER, picked(PI, null))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Picking pi was refused: the program pi is turned off: turn it on under Programs in the garden's settings." } })
+  })
+
+  test("a pick on an account this machine has starts on that account; one naming an account it does not have is refused naming it, never run on the machine's own sign-in", async () => {
+    const { models } = await bench(pinned())
+    const onTwo: PinnedOn = { kind: "route", route: { program: PI, credential: { kind: "tag", name: "two" }, model: null, effort: null } }
+    const onGone: PinnedOn = { kind: "route", route: { program: CLAUDE, credential: { kind: "home", name: "gone" }, model: null, effort: null } }
+    expect(models().resolveSpawn(GARDEN, BUILDER, onTwo)).toEqual({ kind: "route", route: route(PI, tag("two"), null) })
+    expect(models().resolveSpawn(GARDEN, BUILDER, onGone)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Picking claude-code with the account gone was refused: this machine has no claude-code account named gone: add it under Accounts in this machine's settings." } })
+    expect((await models().pin(tendy("b"), BUILDER, onGone, PERSON)).kind).toBe("refused")
   })
 
   test("a model or effort is not checked against what the program last said it offers: the program is the authority", async () => {
     const { models } = await bench(pinned())
-    const pin = await models().pin(tendy("b"), BUILDER, { kind: "route", route: { program: PI, model: ModelId.spelled("made-up"), effort: Effort.spelled("extreme") } }, PERSON)
+    const pin = await models().pin(tendy("b"), BUILDER, { kind: "route", route: { program: PI, credential: { kind: "own" }, model: ModelId.spelled("made-up"), effort: Effort.spelled("extreme") } }, PERSON)
     expect(pin.kind).toBe("done")
   })
 
