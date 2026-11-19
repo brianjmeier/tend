@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 08:25. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 08:36. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,277 pass
-  outside the app; 1,015 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,318 pass
+  outside the app; 1,050 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (17 tests) was
   last run when the window landed and has not changed since. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -157,9 +157,11 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Eighteen things landed today**, each checked by my own full run
-  after the builder's. The last run: 4,277 pass outside the app,
-  1,015 in it, no failure, the checks pass.
+- **Nineteen things landed today**, each checked by my own full run
+  after the builder's. The last run: 4,318 pass outside the app,
+  1,050 in it, the checks pass. Two tests failed in that run, both
+  expectations that joining the last two slices had made stale; I
+  corrected them and ran those two files again, and they pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -328,26 +330,36 @@ built, and most of boot.
     program wrote (Claude Code and Pi; Codex gives none). Proved
     on the stand-ins and the old fixtures only. Pictures are in
     `.cache/app-shots/print-line/`.
-- **Commands in the box (port slice 9) is handed back; my full
-  run on it is going.** Nothing of it is on the branch yet. The
-  builder's own three rounds passed (4,231 outside the app,
-  1,035 in it), and I read its pictures: the `/` menu, the `@`
-  menu, names as links, the effort picker, a refused `/compact`.
-  I joined it with the line under the box (18 files touched by
-  both) and changed two things, each from a failing test first:
-  - A compaction the program ends without saying its context
-    was reset, or a program that exits while it compacts, left
-    the Tendy on "Compacting…" for good, holding every send. A
-    turn that ends, or the program's exit, now ends it. This is
-    the old Tend's stuck compaction, which must not come back.
-  - OpenCode's compaction hands its words over as the row's
-    summary, as the old app made them the compaction's note; the
-    builder's version dropped them.
-  - What it leaves: a ⌘ click on a name does what a click does,
-    since the rebuild's board rows have no ⌘ click yet (the old
-    app opened a tab); the chat tray sits further left while a
-    notice shows at the foot of the page; and no real program
-    has been asked to compact or to list its commands.
+  - **Commands in the box** (port slice 9). `/` opens a menu
+    over the box: Tend's own rows first (`/compact`, `/model`,
+    `/effort`), then the program's own commands, eight rows, ↑ ↓
+    Tab Enter Esc. Tend's commands run only when they are the
+    whole message. `/compact` asks the program to compact, each
+    program its own way, and is refused in words while a turn
+    runs, while an ask is open, or where the program cannot.
+    `/reload` is offered only when the program lists it. `@`
+    lists the other Tendies and inserts `@name`. A Tendy's name
+    or id in a reply is a link that opens it. "Steer now" is
+    hidden where the program cannot steer. Esc in the chat tray
+    closes an open menu first, not the tray. Proved on the
+    stand-ins and the old fixtures only. Pictures are in
+    `.cache/app-shots/commands/`. Two changes of mine went in
+    with it, each from a failing test first:
+    - A compaction the program ends without saying its context
+      was reset, or a program that exits while it compacts, left
+      the Tendy on "Compacting…" for good, holding every send.
+      A turn that ends, or the program's exit, now ends it.
+      This is the old Tend's stuck compaction, which must not
+      come back.
+    - OpenCode's compaction hands its words over as the row's
+      summary, as the old app made them the compaction's note;
+      the builder's version dropped them.
+- **One builder and two surveys are at work.** The builder is on
+  the last two gaps between machines; what I decided in its brief
+  is listed first under the calls below. The surveys are
+  read-only maps for the next two port slices: going back to a
+  message (the pencil and `/fork`), and files a Tendy hands to
+  you. Their builders start once I have read the maps.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -747,9 +759,29 @@ After that:
     are held in memory; Pi is asked for its session stats at
     start and after every turn, as the old app did; the warning
     has no tooltip; and a long line wraps between two facts.
-- **Commands in the box, in the brief its builder had (19
-  November).** Handed back, not landed; say if any of it is
+- **The last two gaps between machines, in the brief their
+  builder has (19 November).** Being built; say if any of it is
   wrong.
+  - With three machines, the machine you sit at passes on where
+    Home runs, so a linked machine that does not run Home knows
+    it, refuses a second Home, and shows the tree. It does not
+    pass calls on: a call for Home asked on a linked machine
+    with no link to Home's machine is refused in words that say
+    to ask it on the machine you sit at. Your first release has
+    two machines, so this is a guard, not a feature.
+  - Every call between machines says how much its sender had
+    listed, and the receiver answers after it has read that
+    much. The other way was to read the sender's list before
+    every call; I chose against it because it would read the
+    list for every piece of an upload and every draft you type.
+  - If the receiver cannot catch up within 10 seconds the call
+    is refused in words and nothing is done; it is never judged
+    on the older list. Sending it again is safe.
+  - The two machines change together (the first connection puts
+    the same build on the other machine), so I carry no second
+    version of what they say to each other.
+- **Commands in the box, as built (19 November).** Say if any of
+  it is wrong.
   - `/compact`, `/model` and `/effort` run only when they are the
     whole message, as before: `/compact keep the plan` goes to
     the program as words.
@@ -763,6 +795,13 @@ After that:
   - "Steer now" is hidden where the program cannot steer (Claude
     Code, OpenCode), which the queue slice left owing.
   - `/fork` is the next slice.
+  - What it leaves: a ⌘ click on a name does what a click does,
+    since the rebuild's board rows have no ⌘ click yet (the old
+    app opened a tab); the old "reloading" notice is gone, since
+    `/reload` now shows as your row; the chat tray sits further
+    left while a notice shows at the foot of the page; and no
+    real program has been asked to compact or to list its
+    commands.
 - **Three gaps between machines, as built (19 November).** Say if
   any of it is wrong.
   - A call cut while it ran on the other machine is never run
@@ -1694,6 +1733,27 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Commands in the box (19 November). The programs contract
+  gains a `compact` call, `compact` among what a program can do,
+  and a `commands` event with the program's own list. Claude Code
+  is sent the words `/compact` and lists its commands in its
+  `initialize` answer and when it says they changed; Pi takes the
+  RPC `compact` and answers `get_commands`; Codex takes
+  `thread/compact/start` and lists none; OpenCode takes a prompt
+  of `/compact`, whose words become the summary, and lists with
+  `available_commands_update`. `tendies.compact` is the person's
+  alone, answered by the daemon that runs the Tendy, and not kept
+  while a link is down. `tendies.hosting` gains `can: { steer,
+  compact }` and `commands`. On the page: the `/` and `@` menus
+  from the old surface, local commands on an exact match, the
+  effort picker, names as links in prose and in backticked
+  spans, the longest name first, a shared name left as words. A
+  tracer with real processes reads the Claude Code stand-in's
+  commands and compacts it. Mine: a compaction ends when the
+  program's turn ends or it exits, and OpenCode's summary.
+  - Checked: 4,318 pass outside the app and 1,050 in the app,
+    the checks pass, on the work rebased onto the branch; two
+    stale expectations corrected after the run and run again.
 - The line under the box (19 November). The programs contract
   gains two events, a program's facts (`{ id, label, value }`,
   as the old transports' chips) and a limit warning, and
@@ -3597,13 +3657,14 @@ Between two machines, closed before the install:
 - [x] A Tendy that ends while the link is down: its tunnels on
       the other machine are closed when the link returns
 - [ ] A call across the link says how much its sender had listed,
-      and is answered after that much is read
+      and is answered after that much is read (being built)
 - [x] A call is written down as applied so that a daemon dying
       mid-call never runs it twice (refused in words, not run
       again; "always once" is not built)
 - [x] The time a link was last heard is kept across a restart
 - [ ] With three machines, a linked machine learns where Home
-      runs and refuses a second Home (found 19 November)
+      runs and refuses a second Home (found 19 November; being
+      built)
 
 What the first workflow missed:
 
@@ -3673,8 +3734,7 @@ wait for all of it. Two builders at a time.
       are written
 - [x] 3. What the Tendy did: thinking rows, tool rows that open,
       "Message to X", the compaction divider, a switch drawn.
-      The divider does not open until a program hands over a
-      summary (with slice 6)
+      The divider opens on the program's summary since slice 6
 - [x] 4. Files: attach, paste, drop, limits, chips, a long
       message as a file. On stand-ins; queued messages are not
       joined into one turn as the old daemon did
@@ -3690,11 +3750,10 @@ wait for all of it. Two builders at a time.
       press: the page always holds the newest row
 - [x] 8. The queue: "Steer now" and take back one message.
       "Steer now" also shows where the program cannot be
-      steered and answers with a refusal there; hiding it waits
-      for the page knowing what a program can do
-- [ ] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
-      Tendy, Tendy names as links (handed back; lands after
-      my own run)
+      steered and answers with a refusal there; it is hidden
+      there since slice 9
+- [x] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
+      Tendy, Tendy names as links
 - [ ] 10. Go back to a message: the pencil and `/fork`
 - [ ] 11. Files handed to you: the card, the downloads shelf,
       file links

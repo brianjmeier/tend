@@ -1533,6 +1533,18 @@ Each port slice starts from the old code and is recorded in
   `compacting` while the program compacts. Nothing of this is
   written to disk: after a daemon restart the line is empty until
   the program speaks again.
+- **The person can ask a program to compact, and a program lists
+  its commands** (slice 9, 19 November). The programs contract
+  gains `Running.compact()`, `compact` in a program's capabilities
+  and the event `commands`. `tendies.compact` is the person's hand
+  alone, addressed to the daemon that runs the Tendy, refused
+  unless the Tendy is idle with no ask open, and not kept while a
+  link is down. `tendies.hosting` gains `can: { steer, compact }`
+  and `commands`, from what the turns module keeps. A compaction
+  is over at `context-reset`, at `compaction-failed`, when the
+  program's turn ends, or when the program exits: words held for
+  it then go. `/reload` is not a call: it is a `tendies.say` of
+  the program's own command, sent to go after the run.
 
 ## Open
 
