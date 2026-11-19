@@ -968,6 +968,30 @@ listing carries only its own Tendies. A start sent through the
 dialing daemon is refused; one sent to that linked daemon's own
 socket is not. Moving Home and a second root are not built.
 
+**Landed 19 November: the set-up flow, on that same first page.**
+
+- `machines.hosts` is answered by the dialing daemon only, for the
+  app's credential, never forwarded: the host aliases in
+  `~/.ssh/config` and the files it includes, read through
+  `world.files` with `HOME` from `world.env` when asked and never
+  at start. Only aliases the machine-name rule and `hostRefusal`
+  accept leave the read. Bounds: 256 KB a file, includes 8 deep,
+  32 files, 64 hosts, each with a sentence.
+- `machines.programs` is addressed to a machine as `tendies.start`
+  is: for each adapter kind, the path of its command on the
+  daemon's launch `PATH`, or missing. Each adapter says its command
+  name beside its kind (`next/packages/programs/src/adapters.ts`);
+  nothing else types a program's name. No process is started.
+- A link's start has one more stage, `asking`, while the machine is
+  asked what it runs.
+- The page is steps over plain data: `setUpOf` in the view decides
+  the rows, the chosen row's press (start, connect or wait) and the
+  programs step; `first-page.tsx` draws it and makes the calls.
+  Connecting writes the chosen host into `machines.linked` with
+  `settings.writeHere`; nothing links by itself. The page stays
+  through the programs step in the window that showed it; a reload
+  goes to the board.
+
 What it showed (and since 19 November holds on every daemon until
 Home is started): a second machine that has never heard from Home has
 no root, so its data is empty, `settings.list` answers nothing and a
