@@ -86,6 +86,15 @@ describe("the time a link was last heard is kept across a restart", () => {
     await reopened.close()
   })
 
+  test("two links heard in the same moment are both kept", async () => {
+    const w = fakeWorld(FAKE_START)
+    const writer = await writerOf(w.world)
+    const kept = heardKept(writer, report)
+    await Promise.all([kept.keep(devbox, LOST_AT), kept.keep(laptop, BACK_AT)])
+    expect([writer.doc().part(HEARD), kept.seen(devbox), kept.seen(laptop)]).toEqual([[{ machine: "devbox", seen: LOST_AT }, { machine: "laptop", seen: BACK_AT }], LOST_AT, BACK_AT])
+    await writer.close()
+  })
+
   test("a link that connects again writes the new time, a machine never heard reads as not heard from yet, and one written for another machine is not read for it", async () => {
     const w = fakeWorld(FAKE_START)
     const writer = await writerOf(w.world)

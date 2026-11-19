@@ -27,8 +27,8 @@ export const heardKept = (writer: Writer, report: Report): HeardKept => {
   let times: readonly Kept[] = read.kind === "decoded" ? read.value : []
 
   const written = async (next: readonly Kept[]): Promise<void> => {
-    await writer.commit(() => new Map<PartKey, Json | null>([[HEARD, next.length === 0 ? null : (next as unknown as Json)]]))
     times = next
+    await writer.commit(() => new Map<PartKey, Json | null>([[HEARD, times.length === 0 ? null : (times as unknown as Json)]]))
   }
 
   return {
