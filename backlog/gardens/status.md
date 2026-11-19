@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 02:57. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 03:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,11 +17,9 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** on what is committed: 3,934 pass outside the app;
-  828 in the app, the view and the client; the four checks
-  clean. The last full run outside the app had one failure in a
-  new test (a send without its id); it is fixed and its whole
-  file run again, not the whole suite. The old tree's whole
+- **Tests:** the last full run on what is committed: 3,934 pass
+  outside the app; 828 in the app, the view and the client; no
+  failure; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -157,9 +155,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Nine things landed today**, each checked by my own run after
-  the builder's. Now: 3,934 pass outside the app, 828 in it, the
-  four checks pass.
+- **Nine things landed today**, each checked by my own full run
+  after the builder's. The last run: 3,934 pass outside the app,
+  828 in it, no failure, the four checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -221,6 +219,9 @@ built, and most of boot.
     Proved on two real daemon processes on this Mac over a
     stand-in for ssh, not on two machines. Pictures are in
     `.cache/app-shots/home-placed/`.
+- **Long conversations are built and being checked by their
+  builder; not on the branch.** It stopped early with a run
+  still going and was sent back to finish and hand back.
 - **Three builders run now**, each in its own checkout: the
   set-up flow (the first page offers the ssh hosts your Mac
   knows, connects to the one you press, and after Home is
@@ -1340,7 +1341,9 @@ describes what the flip of 17 November replaced.
     and one failure outside the app, a new test sending without
     the id the words work made required. Fixed; its file run
     again whole (270 pass); types, the app suite (828) and the
-    four checks run after the last edit.
+    four checks run after the last edit. Then a full run on the
+    landed head: 3,934 pass outside the app, 828 in it, no
+    failure.
 - OpenCode is a program a Tendy runs on (19 November). The old
   transport ported onto the programs contract, with a stand-in,
   the shared contract suite on it and a tracer through the real
