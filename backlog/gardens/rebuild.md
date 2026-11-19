@@ -1653,6 +1653,18 @@ Each port slice starts from the old code and is recorded in
   from its link's state. A tab's subject gains `health`; like
   settings and the archive it has no board, and the boards
   module refuses a change to it in words.
+- **What a program's list says of a model, the person's recent
+  picks, and appearance** (slice 15 and part of 16, 19
+  November). `ModelOffer` gains `route`, `price`, `context`,
+  `output`, `reasoning` and `images`, each filled by the adapter
+  from its own program's list and null when the list does not
+  say; Tend invents none. Recent picks are their own module of
+  the daemon (`models/recents`), a kept part of at most 5
+  entries of a program and a model, behind two calls that are
+  the person's alone and never forwarded; the page records a
+  pick without waiting for it. Appearance is a declared machine
+  setting; the page reads it before it draws anything and no
+  longer keeps it in its own storage.
 
 ## Open
 

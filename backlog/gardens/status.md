@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 15:28. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 16:47. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,555 pass
-  outside the app; 1,199 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,566 pass
+  outside the app; 1,217 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter last ran when notifications landed and have
   not changed since. The old tree's whole
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty-eight things landed today**, each checked by my own full
+- **Twenty-nine things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,19 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **The picker's extras, and two small settings** (port slice
+    15 and part of 16). The picker has a search field, puts the
+    models you picked lately first (the last 5, kept by the
+    daemon), says when a program's list was read ("may be stale"
+    after an hour or a failed read), and says "Model changes
+    apply to the next turn." while its Tendy works. A row says
+    what its program's own list says of the model: its route and
+    price under the name, its context and output sizes on hover.
+    Appearance is kept by the daemon, so every window agrees and
+    a reload keeps it. The Keyboard page lists "⇧↵ New line" and
+    "/ Commands". Proved on the page's fake data and one real
+    daemon with stand-ins; no real program's list was read.
+    Pictures are in `.cache/app-shots/picker/`.
   - **What was left of tabs, and a Health page** (port slices 17
     and 21). A tab has its old menu: "Close tab", "Close
     others", "Close to the right", "Close all"; Home always
@@ -468,20 +481,20 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two port builders are at work**: one on the picker's extras
-  with two small settings (slice 15 and part of 16), one on a
-  ladder's rules with "Waiting for an agent" (part of 16),
-  started when tabs and the Health page landed. What I decided
-  in each brief is under the calls below. No release builder
-  runs: the gaps between machines and the four workflow pieces
-  are all landed.
-- **Three briefs are written and wait for a port builder**, in
-  this order: a
-  machine out of reach with leaving (25 and 26, after
-  notifications, whose notifier it uses); accounts without
-  signing in (part of 16); proxied servers (part of 16). What I
-  decided in each is under the calls below. With these, every
-  part of the port that does not wait for you has a brief.
+- **Two port builders are at work**: one on a machine out of
+  reach with leaving (25 and 26), one on proxied servers (part
+  of 16). What I decided in each brief is under the calls below.
+  No release builder runs: the gaps between machines and the
+  four workflow pieces are all landed.
+- **A ladder's rules with "Waiting for an agent" is handed
+  back** (part of 16), with three green runs of its builder's.
+  It is rebased onto the picker and in my own full run; it lands
+  if that run is green.
+- **One brief waits for a port builder**: accounts without
+  signing in (part of 16). It starts after the ladder's rules
+  land, because it edits the same ladder and picker files.
+  Proxied servers went ahead of it for that reason. With these,
+  every part of the port that does not wait for you has a brief.
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
@@ -692,6 +705,21 @@ weigh when it comes up.
     Home runs": a write landed after its test removed the
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
+- **What the picker's extras leave.**
+  - If the daemon cannot be reached when the page loads, the
+    page shows System until the window is next focused, even if
+    you had chosen Dark.
+  - A choice of appearance made in one window reaches another
+    when that window is next focused or shown, not at once.
+  - The note on a list's age does not change while the picker
+    stays open: the page reads the list when the picker opens.
+  - What a row says depends on the program: Pi's list gives
+    route, price, sizes, reasoning and images; Codex's only
+    images; OpenCode's only the route; Claude Code's nothing.
+    This is read from the old parsers and fixtures, not from a
+    real program.
+  - The press under the box prints a model's id, not its name
+    ("lab · opus-x · high"). It did so before this slice.
 - **What notifications and the archive leave.**
   - No real notification has been posted, and the system's
     question about allowing them has not been seen: the tests
@@ -1185,9 +1213,24 @@ After that:
     "What went wrong": it only repeats the start times above it.
   - Not ported on a tab's menu: rename, archive and the other
     verbs of a session. They are on a Tendy's row.
+- **The picker's extras, as built (19 November).** Say if any of
+  it is wrong.
+  - Recent models are one list for you on each machine's
+    daemon, never sent to another machine. A pick of "the
+    program's own choice" records nothing.
+  - A change of model within one program also waits for the
+    running turn, for every program, so the sentence about the
+    next turn is always true. The old "Change programs after the
+    current turn finishes." is not ported.
+  - The search field has no clear press of its own; delete the
+    words, or press a program. Escape still closes the picker.
+  - The page draws nothing until the daemon has said which
+    appearance is chosen, so it never shows the wrong one first.
+  - Not ported, as the brief said: a row greyed with why it is
+    refused, and the star for a station's default.
 - **Tabs, health, the picker and a ladder's rules, in three
-  briefs (19 November).** Tabs and health are built; the other
-  two are being built. Say if any of it is wrong.
+  briefs (19 November).** Tabs, health and the picker are built;
+  the ladder's rules are handed back. Say if any of it is wrong.
   - The health page is new: the old app had none, and its grouped
     log was read only by the Upkeep station. It is a tab of its
     own, "Health", opened from the palette and from the machines
@@ -2381,6 +2424,17 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- The picker's extras (19 November). A model offered gains what
+  its program's list says of it, each null when the list does
+  not say: `route`, `price` (in and out, per million), `context`,
+  `output`, `reasoning`, `images`. Two calls are new, the
+  person's alone and answered by the daemon the page talks to:
+  `models.recents` and `models.recent`, over a new kept part
+  `models/recents` (a program and a model, newest first, 5 at
+  most). `appearance` is a declared setting of the machine, read
+  and written by the calls its other machine settings use.
+  - Checked: 4,566 pass outside the app and 1,217 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - Tabs and the Health page (19 November). `daemon.report` now
   names a machine and is answered by it (it took nothing and was
   answered by the daemon called). What a tab can show gains
@@ -4514,17 +4568,17 @@ wait for all of it. Two builders at a time.
       Tendy's row, "Revive" as its own press
 - [x] 14. Mail rows whole: the letter's own words, "waiting",
       "Steer now", a comment's place. Not ported: the stamp
-- [ ] 15. Picker extras: search, recents, a list's age, what a
-      row says of its model (being built)
+- [x] 15. Picker extras: search, recents, a list's age, what a
+      row says of its model
 - [ ] 16. Settings, in parts:
-  - [ ] appearance kept by the daemon, the keyboard list's two
-        rows (being built, with 15)
+  - [x] appearance kept by the daemon, the keyboard list's two
+        rows
   - [ ] a ladder's rules, what a rung would start on, "Waiting
-        for an agent", Release (being built)
+        for an agent", Release (handed back; in my run)
   - [ ] accounts without sign-in: list, add, remove, daily
         reset, an account on a rung, Claude Code on an
         account's home, a section per machine (brief written)
-  - [ ] proxied servers (brief written; large)
+  - [ ] proxied servers (being built; large)
   - [ ] updates (waits for your answer)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
@@ -4551,12 +4605,12 @@ wait for all of it. Two builders at a time.
       needs your word
 - [ ] 25. A machine out of reach: the banner with the cause and
       "Try again now", the notes to the system, and the
-      conversation saying its machine is away (brief written,
-      with 26; after 18). Not ported: a redial at once when the
+      conversation saying its machine is away (being built,
+      with 26). Not ported: a redial at once when the
       Mac wakes
 - [ ] 26. Leaving: an archived Tendy and the Tendies that help it
-      leave the page at once and come back if Tend refuses (brief
-      written, with 25)
+      leave the page at once and come back if Tend refuses (being
+      built, with 25)
 
 ### Step 6: before anything is deleted (from the goal review)
 
