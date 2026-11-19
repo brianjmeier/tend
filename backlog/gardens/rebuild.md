@@ -1631,6 +1631,20 @@ Each port slice starts from the old code and is recorded in
   text. A queued say carries who it is from, and a queued letter
   has an id, so the person can steer it. `mail.send` takes
   `about`. A recording of a program reads `tool-edits` back.
+- **Notices, the archive's machine, and the palette's history**
+  (slices 18 and 20, 19 November). The page takes a notifier and
+  the window's focus as ports; only the main window is given a
+  real one, and the window's own `notify` command is the only
+  way to the system (the notification plugin's commands are not
+  opened to the page). The command checks its title and body and
+  keeps the answer to the permission question for the life of
+  the window. An archived line carries `machine`. The palette's
+  history is its own module of the daemon, kept as the part
+  `palette/runs` through the state writer, read and written by
+  two calls that are the person's alone and never forwarded; a
+  part that does not decode is refused in words and left as it
+  is. `tendies.transcript` joins restore and forget as a call
+  sent to the machine that keeps an ended Tendy.
 
 ## Open
 

@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 14:25. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 15:14. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,11 +17,10 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,544 pass
-  outside the app; 1,143 in the app, the view and the client; no
-  failure; the checks clean. The window's own Rust (37 tests)
-  and its linter were last run when the file links landed and
-  have not changed since. The old tree's whole
+- **Tests:** the last full run on what is committed: 4,553 pass
+  outside the app; 1,176 in the app, the view and the client; no
+  failure; the checks clean. The window's own Rust (42 tests)
+  and its linter ran in the same run. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -158,7 +157,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty-six things landed today**, each checked by my own full
+- **Twenty-seven things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +324,20 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **Notifications, and the rest of the archive and palette**
+    (port slices 18 and 20). A new question from a Tendy you are
+    not looking at raises a notice in the corner with "Open";
+    several at once make one notice ("3 new questions"). With
+    the window away, Tend Gardens also tells the system, and
+    coming back opens what was named. In the archive each row
+    names its machine, "Read" opens an ended Tendy's
+    conversation with "Restore" where the box would be, and
+    "Clear all" deletes every row after a confirmation and says
+    which could not be deleted and why. What you ran from ⌘K
+    leads the list again after a reload. Proved on the page's
+    fake data, one real daemon with stand-ins, and the window's
+    own Rust tests; no real notification was posted. Pictures
+    are in `.cache/app-shots/notify-archive/`.
   - **Review notes on a diff, and mail rows whole** (port slices
     12 and 14). A file edit in a tool's row shows its diff, for
     Pi, Claude Code and Codex. You note a line ("Annotate line
@@ -442,15 +455,15 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two port builders are at work**: one on notifications with
-  the rest of the archive and palette (slices 18 and 20), one on
-  what is left of tabs with a page for a daemon's health (17
-  and 21). What I decided in each brief is under the calls
-  below. No release builder runs: the gaps between machines and
-  the four workflow pieces are all landed.
-- **Five briefs are written and wait for a port builder**, in
-  this order: the
-  picker's extras with two small settings (15 and part of 16); a
+- **Two port builders are at work**: one on what is left of
+  tabs with a page for a daemon's health (slices 17 and 21), one
+  on the picker's extras with two small settings (15 and part of
+  16), started when notifications landed. What I decided in each
+  brief is under the calls below. No release builder runs: the
+  gaps between machines and the four workflow pieces are all
+  landed.
+- **Four briefs are written and wait for a port builder**, in
+  this order: a
   ladder's rules with "Waiting for an agent" (part of 16); a
   machine out of reach with leaving (25 and 26, after
   notifications, whose notifier it uses); accounts without
@@ -667,6 +680,27 @@ weigh when it comes up.
     Home runs": a write landed after its test removed the
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
+- **What notifications and the archive leave.**
+  - No real notification has been posted, and the system's
+    question about allowing them has not been seen: the tests
+    stop at the window's own command. The first install shows
+    both.
+  - A Tendy counts as "on screen" when its tab is the one shown
+    in a pane of the main window. A board in a window of its own
+    is not counted, so a question from a Tendy you watch there
+    still raises a notice in the main window.
+  - A new question raises a corner notice even while Home's
+    board shows it under "Needs you". The page does not know
+    which regions a board holds.
+  - "Read the whole" on a cut row of an ended Tendy on another
+    machine may be refused as gone: that one call is not yet
+    sent across for an ended Tendy.
+  - A ⌘K history that cannot be read refuses its two calls and
+    says why; it does not stop the daemon, as an unreadable
+    list of asks does.
+  - One test read a usage warning at a moment that could fall
+    after the turn's end, and failed once in five of the
+    builder's runs. It reads at settled points now (mine).
 - **What review notes and mail rows leave.**
   - Pi's own numbered diff of an edit is read the way the old
     app read it, with no frame recorded from a real Pi to check
@@ -1157,8 +1191,25 @@ After that:
     that rested 5, 15, 30 or 60 minutes has its program stopped
     and starts again on its next words. It starts at "never",
     which is today's behaviour.
-- **Notifications and the archive, in the brief that waits (19
-  November).** Not built yet; say if any of it is wrong.
+- **Notifications and the archive, as built (19 November).**
+  Say if any of it is wrong.
+  - The line over the archive for a machine that is not
+    connected reads "<machine> is not connected, so its archived
+    Tendies may be missing or out of date." Home keeps the last
+    list it heard, so the rows often still show; the brief's
+    "are missing" was untrue on screen and I changed it.
+  - The notice to the system is titled with the Tendy's name;
+    its body is the question's first line, with "Waiting: "
+    before it when the Tendy waits for you, cut at 1,000
+    characters.
+  - The window refuses a notice with no title, a title over 256
+    characters or a body over 1,024, and drops control
+    characters from both.
+  - The page reads the ⌘K history once when it loads as well as
+    on each open, so Recent leads the first time you open it.
+  - "Clear all" deletes newest first, one row at a time.
+- **Notifications and the archive, in the brief (19 November).**
+  Built now; what changed in the building is in the call above.
   - "Open" on a notice opens the Tendy's conversation, where its
     question stands above the box. Several questions at once open
     Home's board, where "Needs you" lists them all (the old
@@ -2305,6 +2356,18 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- Notifications and the archive (19 November). An archived line
+  gains `machine`, in the call's answer and in what a linked
+  machine lists. Two calls are new, both the person's alone and
+  answered by the daemon the page talks to: `palette.history`
+  and `palette.record`, over a new kept part `palette/runs` (the
+  last 500 runs: a row, the words typed, when). An ended Tendy's
+  conversation is read across the link (`tendies.transcript`
+  goes to the machine that keeps the archive). The window gains
+  its own `notify` command, allowed to the main window only.
+  - Checked: 4,553 pass outside the app, 1,176 in the app, 42
+    in the window's Rust, the checks pass, in my run on the work
+    rebased onto the branch.
 - Review notes and mail rows (19 November). The programs
   contract gains the event `tool-edits`: a call's file edits,
   each `numbered` or `unnumbered`, with its path and diff. A
@@ -4419,10 +4482,10 @@ wait for all of it. Two builders at a time.
 - [x] 14. Mail rows whole: the letter's own words, "waiting",
       "Steer now", a comment's place. Not ported: the stamp
 - [ ] 15. Picker extras: search, recents, a list's age, what a
-      row says of its model (brief written; waits for a builder)
+      row says of its model (being built)
 - [ ] 16. Settings, in parts:
   - [ ] appearance kept by the daemon, the keyboard list's two
-        rows (brief written, with 15)
+        rows (being built, with 15)
   - [ ] a ladder's rules, what a rung would start on, "Waiting
         for an agent", Release (brief written)
   - [ ] accounts without sign-in: list, add, remove, daily
@@ -4439,13 +4502,12 @@ wait for all of it. Two builders at a time.
       too; "Close others" and "Close to the right" on a tab. In
       Tend Gardens' own window that second window is now titled
       by its tab
-- [ ] 18. Notifications (being built, with 20). Not ported:
-      opening a conversation at a given message
+- [x] 18. Notifications. Not ported: opening a conversation at
+      a given message, the dock badge
 - [ ] 19. Terminals (waits for your answer: nothing to attach
       to here)
-- [ ] 20. Archive and palette: clear all, the machine on a row,
-      read an ended conversation, recents kept (being built,
-      with 18)
+- [x] 20. Archive and palette: clear all, the machine on a row,
+      read an ended conversation, recents kept
 - [ ] 21. Health page (being built, with what is left of 17;
       a new page, the old app had none)
 - [x] 22. A program's own question becomes a Tend ask: on the
