@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { openMenu } from "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -31,6 +31,7 @@ const DECISIONS: Declared = { id: "safety-rules.decisions", label: "What Safety 
 const SOUND: Declared = { id: "agents.sound", label: "Sound", control: { kind: "toggle" }, default: true }
 const LAYOUT: Declared = { id: "agents.layout", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
 const PACE: Declared = { id: "agents.pace", label: "Pace", control: { kind: "select", options: ["slow", "steady", "brisk", "fast", "racing"] }, default: "steady" }
+const RELEASE: Declared = { id: "models.release", label: "Stop a rested Tendy's program", control: { kind: "select", options: ["never", "5", "15", "30", "60"] }, default: "never" }
 const TOKEN: Declared = { id: "github.token", label: "GitHub token", control: { kind: "secret" }, default: null }
 
 type Daemon = {
@@ -234,6 +235,23 @@ describe("writing, per control", () => {
     await openHome(home.client)
     expect(within(row("agents.pace")).queryByRole("radiogroup")).toBeNull()
     expect(within(row("agents.pace")).getByRole("button", { name: "Pace" }).textContent).toBe("steady")
+  })
+
+  test("Release reads its minutes as words: never by default, and choosing after 15 minutes idle writes 15", async () => {
+    const home = atHome([RELEASE], ALWAYS)
+    await openHome(home.client)
+    const trigger = within(row("models.release")).getByRole("button", { name: "Stop a rested Tendy's program" })
+    const shown = trigger.textContent
+    openMenu(trigger)
+    const items = await waitFor(() => {
+      const found = [...document.querySelectorAll("[role=menuitemradio], [role=menuitem]")]
+      expect(found.length).toBe(5)
+      return found
+    })
+    const offered = items.map((item) => item.textContent)
+    await press(items[2] as HTMLElement)
+    await waitFor(() => expect(mark("models.release")).toBe("chosen here"))
+    expect([shown, offered, home.writes()]).toEqual(["never", ["never", "after 5 minutes idle", "after 15 minutes idle", "after 30 minutes idle", "after 60 minutes idle"], [{ tendy: HOME, id: SettingId.spelled("models.release"), path: [], value: "15" }]])
   })
 
   test("a toggle is a switch", async () => {

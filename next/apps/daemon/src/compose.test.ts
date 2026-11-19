@@ -109,9 +109,9 @@ const STAND_IN_PROGRAMS: Json = [
   { name: "stand-in-devbox", kind: "claude-code", machine: "devbox", executable: "/programs/stand-in", on: true },
 ]
 
-const STAND_IN_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+const STAND_IN_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
 
-const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen]] as const
+const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.release", "never", false]] as const
 
 const homeStarted = async (daemon: Pick<Daemon, "socket" | "app">, machine: string): Promise<void> => {
   const lines = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
@@ -668,8 +668,8 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
   const SECOND = rung("second")
   const RESET_MS = 10 * 60_000
   const LADDERS: Json = [
-    { name: "agents", rungs: [FIRST, SECOND], returnOnReset: true, onRefusal: null, serves: [REST] },
-    { name: "solo", rungs: [FIRST], returnOnReset: true, onRefusal: null, serves: [] },
+    { name: "agents", rungs: [FIRST, SECOND], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] },
+    { name: "solo", rungs: [FIRST], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] },
   ] as unknown as Json
   const settings: ModelSettings = {
     fenceOf: () => ANYTHING,
@@ -835,7 +835,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
       await write(daemon, "models.ladders", [{ ...ladder, rungs: "stand-in" }]),
       await write(daemon, "models.ladders", [ladder, ladder]),
       await write(daemon, "models.ladders", [{ ...ladder, rungs: [ownRung("stand-in"), ownRung("nowhere")] }]),
-      await write(daemon, "models.ladders", [{ ...ladder, onRefusal: ownRung("nowhere") }]),
+      await write(daemon, "models.ladders", [{ ...ladder, onRefusal: { program: "nowhere", credential: { kind: "own" }, model: null, effort: null, back: "nextMessage" } }]),
       await write(daemon, "models.ladders", STAND_IN_LADDERS),
     ]
     await daemon.stop()
@@ -971,7 +971,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
   const STAND_IN = ProgramName.spelled("stand-in")
   const PLAIN: Route = { program: STAND_IN, credential: { kind: "home", name: CredentialName.spelled("first") }, model: null, effort: null }
   const MODELED: Route = { program: STAND_IN, credential: { kind: "home", name: CredentialName.spelled("work") }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }
-  const MODELED_LADDERS: Json = [{ name: "agents", rungs: [PLAIN, MODELED], returnOnReset: true, onRefusal: null, serves: [REST] }] as unknown as Json
+  const MODELED_LADDERS: Json = [{ name: "agents", rungs: [PLAIN, MODELED], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }] as unknown as Json
   const modeled: ModelSettings = {
     fenceOf: () => ANYTHING,
     credentials: () => [PLAIN, MODELED].map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] })),
@@ -1268,7 +1268,7 @@ describe("the composed daemon reads and serves settings", () => {
       ["grey", true, { kind: "chosen", at: garden }, { kind: "chosen", at: home }, "grey"],
       ["blue", true, { kind: "chosen", at: home }, { kind: "default" }, "grey"],
     ])
-    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "programs", "models.ladders", "post.colour"], ["gate.safety", "automations", "programs", "models.ladders", "post.colour"]])
+    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "programs", "models.ladders", "models.release", "post.colour"], ["gate.safety", "automations", "programs", "models.ladders", "models.release", "post.colour"]])
   })
 
   test("a Tendy that ends has its garden's choices forgotten in the same end", async () => {
@@ -1302,7 +1302,7 @@ describe("the composed daemon reads and serves settings", () => {
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
-    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "programs", "models.ladders", "post.colour"]])
+    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "programs", "models.ladders", "models.release", "post.colour"]])
   })
 })
 
@@ -8010,7 +8010,7 @@ const DIALING_HOME = "local" as MachineId
 
 const THREE_PROGRAMS: Json = [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "stand-in-box2", kind: "claude-code", machine: "box2", executable: "/programs/stand-in", on: true }]
 
-const THREE_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox"), ownRung("stand-in-box2")], returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+const THREE_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox"), ownRung("stand-in-box2")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
 
 type Three = {
   home(): Daemon
@@ -8219,7 +8219,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
 
 const ONLY_HERE_PROGRAMS: Json = [(STAND_IN_PROGRAMS as readonly Json[])[0]!]
 
-const ONLY_HERE_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in")], returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+const ONLY_HERE_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
 
 const stillWaiting = async <T>(asked: Promise<T>, ms: number): Promise<T | "waiting"> => Promise.race([asked, new Promise<"waiting">((resolve) => setTimeout(() => resolve("waiting"), ms))])
 

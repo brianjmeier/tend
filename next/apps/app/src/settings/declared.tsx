@@ -19,6 +19,7 @@ import { LadderRows, MODELS_LADDERS } from "./ladders"
 import { ListRows, parsed } from "./list-items"
 import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
 import { ProgramRows, PROGRAMS } from "./programs"
+import { MODELS_RELEASE, releaseWords } from "./release"
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
 import { MARK, ROW, SECTION_BODY } from "./row"
@@ -153,25 +154,29 @@ function JsonField({ setting, value, onCommit, onBroken }: { readonly setting: S
   )
 }
 
-function SelectField({ setting, options, value, onChoose }: { readonly setting: Setting; readonly options: readonly string[]; readonly value: string; readonly onChoose: (value: string) => void }) {
+type Words = (option: string) => string
+
+const AS_WRITTEN: Words = (option) => option
+
+function SelectField({ setting, options, value, words, onChoose }: { readonly setting: Setting; readonly options: readonly string[]; readonly value: string; readonly words: Words; readonly onChoose: (value: string) => void }) {
   if (options.length <= SEGMENTED_MOST)
-    return <Segmented label={setting.label} value={value} options={options.map((option) => ({ value: option, label: option }))} onChange={onChoose} />
+    return <Segmented label={setting.label} value={value} options={options.map((option) => ({ value: option, label: words(option) }))} onChange={onChoose} />
   return (
     <PressMenu
       label={setting.label}
       menuLabel={setting.label}
-      word={value}
+      word={words(value)}
       icon="chevron_d"
       width={200}
-      items={options.map((option) => ({ kind: "item", label: option, onSelect: () => onChoose(option) }))}
+      items={options.map((option) => ({ kind: "item", label: words(option), onSelect: () => onChoose(option) }))}
     />
   )
 }
 
-function Field({ setting, now, state }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState }): ReactNode {
+function Field({ setting, now, state, words }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly words: Words }): ReactNode {
   const choose = (value: Json): void => state.write(setting, { kind: "value", value })
   const control = setting.control
-  if (control.kind === "select") return <SelectField setting={setting} options={control.options} value={String(now.value)} onChoose={choose} />
+  if (control.kind === "select") return <SelectField setting={setting} options={control.options} value={String(now.value)} words={words} onChoose={choose} />
   if (control.kind === "toggle") return <Switch label={setting.label} on={now.value === true} onFlip={choose} />
   if (control.kind === "text") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
   if (control.kind === "json") return <JsonField setting={setting} value={now.value} onCommit={choose} onBroken={(why) => state.refuse(setting, why)} />
@@ -214,7 +219,7 @@ function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; r
   )
 }
 
-function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
+function SettingRow({ listed, state, place, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly words: Words }) {
   const { setting } = listed
   const now = shown(listed, state.edits.get(setting.id), place.here)
   return (
@@ -227,7 +232,7 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
             {listed.above.kind === "chosen" ? "Use what is above" : "Use the default"}
           </Press>
         ) : null}
-        <Field setting={setting} now={now} state={state} />
+        <Field setting={setting} now={now} state={state} words={words} />
       </div>
       <Note notice={state.notes.get(setting.id)} />
     </div>
@@ -259,7 +264,7 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <LadderRows listed={listed} state={state} place={place} picks={picks} words={(item) => fromWords(item.from, place)} />
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
   if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} starts={control.starts} state={state} place={place} />
-  return <SettingRow listed={listed} state={state} place={place} />
+  return <SettingRow listed={listed} state={state} place={place} words={listed.setting.id === MODELS_RELEASE ? releaseWords : AS_WRITTEN} />
 }
 
 const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])

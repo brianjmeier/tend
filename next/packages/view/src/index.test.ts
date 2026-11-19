@@ -15,6 +15,7 @@ describe("a face", () => {
     ["waiting for a step", { kind: "waits", forStep: "spec" }, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
     ["idle", { kind: "idle" }, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
     ["stopped by the daemon", { kind: "stoppedByDaemon" }, { state: "idle", dot: "none", pose: "quiet", word: "interrupted by a restart" }],
+    ["held for an agent", { kind: "held", until: { kind: "checking" } }, { state: "idle", dot: "none", pose: "quiet", word: "waiting for an agent" }],
   ]
 
   cases.forEach(([name, state, face]) => {

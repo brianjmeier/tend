@@ -395,8 +395,12 @@ export type TurnEvent =
 
 export type TendyTurnEvent = { readonly tendy: TendyId; readonly event: TurnEvent }
 
+export type Handover = { readonly kind: "conversation" } | { readonly kind: "written"; readonly words: string }
+
+export const CONVERSATION_HANDED: Handover = { kind: "conversation" }
+
 export type TurnEvents = {
   subscribe(signal: AbortSignal): AsyncIterable<TendyTurnEvent>
-  switch(tendy: TendyId, to: Route): Promise<Refusal | null>
+  switch(tendy: TendyId, to: Route, handover: Handover): Promise<Refusal | null>
   stop(tendy: TendyId, by: Hand): Promise<Refusal | null>
 }

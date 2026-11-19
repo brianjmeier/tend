@@ -298,7 +298,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const waits = askIdOf(tendy.state)
     return waits === null ? undefined : data.asks.find((each) => each.id === waits)
   }
-  const lineOf = (tendy: Tendy): string => [askOf(tendy)?.questions[0]?.question ?? "", tendy.line].find(isWords) ?? ""
+  const lineOf = (tendy: Tendy): string => [askOf(tendy)?.questions[0]?.question ?? "", tendy.state.kind === "held" ? faceOf(tendy.state).word : "", tendy.line].find(isWords) ?? ""
   const asking = (tendies: readonly Tendy[]): number => tendies.filter((tendy) => tendy.state.kind === "waitingOnYou").length
   const pickable: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]

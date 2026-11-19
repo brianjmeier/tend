@@ -197,6 +197,6 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
         { setting: { id: "automations", path: [], label: "Automations", value: "off", control: { kind: "select", options: ["off", "on"] } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "off", items: null },
       ],
     ])
-    expect(body.map((one) => one.setting.id)).toEqual(["gate.safety", "automations", "programs", "models.ladders"])
+    expect(body.map((one) => one.setting.id)).toEqual(["gate.safety", "automations", "programs", "models.ladders", "models.release"])
   })
 })

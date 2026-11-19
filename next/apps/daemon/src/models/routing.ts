@@ -1,5 +1,5 @@
 import { LadderName, RoleId, type At, type ModelId, type ProgramName } from "../../../../packages/protocol/src/index"
-import type { Credential, Effort, ModelRefusal, Route } from "../../../../packages/programs/src/index"
+import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "./ledger"
 
 export { LadderName }
@@ -18,16 +18,26 @@ export type Fence = {
 
 export const ANYTHING: Fence = { programs: null, kinds: [], denyProviders: [] }
 
+export type OnWarning = "stay" | "handOff"
+
+export const ON_WARNING: readonly OnWarning[] = ["stay", "handOff"]
+
+export type BackAfterRefusal = "nextMessage" | "stay"
+
+export const BACK_AFTER_REFUSAL: readonly BackAfterRefusal[] = ["nextMessage", "stay"]
+
 export type OnRefusal = {
   readonly program: ProgramName
   readonly credential: Credential | null
   readonly model: ModelId | null
   readonly effort: Effort | null
+  readonly back: BackAfterRefusal
 }
 
 export type Ladder = {
   readonly name: LadderName
   readonly rungs: readonly Route[]
+  readonly onWarning: OnWarning
   readonly returnOnReset: boolean
   readonly onRefusal: OnRefusal | null
   readonly serves: readonly RoleId[]
@@ -80,28 +90,30 @@ export const servingOf = (ladders: readonly Ladder[], role: RoleId, fence: Fence
 
 export type Walk = {
   readonly rungs: readonly Route[]
+  readonly onWarning: OnWarning
   readonly returnOnReset: boolean
   readonly onRefusal: OnRefusal | null
   readonly fence: Fence
 }
 
-export const NOWHERE = (fence: Fence): Walk => ({ rungs: [], returnOnReset: false, onRefusal: null, fence })
+export const NOWHERE = (fence: Fence): Walk => ({ rungs: [], onWarning: "stay", returnOnReset: false, onRefusal: null, fence })
 
 export const walkOf = (ladder: Ladder, fence: Fence, has: (account: Account) => boolean): Walk => {
   const reachable = (onRefusal: OnRefusal): boolean => onRefusal.credential === null || has({ program: onRefusal.program, credential: onRefusal.credential })
   return {
     rungs: ladder.rungs.filter((rung) => fenceRefuses(fence, rung) === null && has(accountOf(rung))),
+    onWarning: ladder.onWarning,
     returnOnReset: ladder.returnOnReset,
     onRefusal: ladder.onRefusal !== null && reachable(ladder.onRefusal) ? ladder.onRefusal : null,
     fence,
   }
 }
 
-export type Standing = { readonly route: Route; readonly startedHere: boolean }
+export type Standing = { readonly route: Route; readonly startedHere: boolean; readonly warnedOff: Account | null }
 
-export type RoutingEvent = { readonly kind: "refused"; readonly refusal: ModelRefusal } | { readonly kind: "wake" } | { readonly kind: "idle" } | { readonly kind: "pinned" }
+export type RoutingEvent = { readonly kind: "refused"; readonly refusal: ModelRefusal } | { readonly kind: "warned" } | { readonly kind: "wake" } | { readonly kind: "idle" } | { readonly kind: "pinned" }
 
-export type Why = { readonly kind: "left"; readonly refusal: ModelRefusal } | { readonly kind: "freed" } | { readonly kind: "pinned" }
+export type Why = { readonly kind: "left"; readonly refusal: ModelRefusal } | { readonly kind: "warned" } | { readonly kind: "returned" } | { readonly kind: "freed" } | { readonly kind: "pinned" }
 
 export type Decision =
   | { readonly kind: "stay" }
@@ -112,31 +124,44 @@ const STAY: Decision = { kind: "stay" }
 
 const earliest = (ends: readonly At[]): At | null => ends.reduce<At | null>((first, end) => (first === null || Date.parse(end) < Date.parse(first) ? end : first), null)
 
+const onRefusalRoute = (walk: Walk, current: Route): boolean => {
+  const onRefusal = walk.onRefusal
+  if (onRefusal === null || walk.rungs.some((rung) => sameRoute(rung, current))) return false
+  return walk.rungs.some((rung) => {
+    const refused = refusalRoute(onRefusal, rung)
+    return refused !== null && sameRoute(refused, current)
+  })
+}
+
 export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledger: Ledger): Decision => {
   const current = standing.route
   const here = accountOf(current)
   const free = (route: Route): boolean => isFree(ledger, accountOf(route))
+  const warnedOff = (route: Route): boolean => standing.warnedOff !== null && sameAccount(standing.warnedOff, accountOf(route))
   const rankOf = (route: Route): number => {
     const rank = walk.rungs.findIndex((rung) => sameAccount(accountOf(rung), accountOf(route)))
     return rank < 0 ? walk.rungs.length : rank
   }
   const spentEnds = [...walk.rungs, current].filter((route) => !free(route)).map((route) => freeAt(ledger, accountOf(route))).filter((end) => end !== null)
   const hold: Decision = { kind: "hold", until: earliest(spentEnds) }
-  const best = walk.rungs.find(free) ?? null
+  const best = walk.rungs.find((rung) => free(rung) && !warnedOff(rung)) ?? null
   const movedUp: Decision = best === null ? hold : { kind: "move", to: best, why: { kind: "freed" } }
   const better = best !== null && rankOf(best) < rankOf(current)
+  const other = walk.rungs.find((rung) => !sameAccount(accountOf(rung), here) && free(rung)) ?? null
   if (event.kind === "refused") {
     const refused = event.refusal.kind === "content-refused" && walk.onRefusal !== null ? refusalRoute(walk.onRefusal, current) : null
     if (refused !== null && free(refused) && fenceRefuses(walk.fence, refused) === null) return { kind: "move", to: refused, why: { kind: "left", refusal: event.refusal } }
-    const other = walk.rungs.find((rung) => !sameAccount(accountOf(rung), here) && free(rung)) ?? null
     if (other !== null) return { kind: "move", to: other, why: { kind: "left", refusal: event.refusal } }
     return free(current) ? STAY : hold
   }
+  if (event.kind === "warned") return walk.onWarning === "handOff" && other !== null && !warnedOff(other) ? { kind: "move", to: other, why: { kind: "warned" } } : STAY
   if (event.kind === "pinned") {
     if (best === null) return hold
     return better ? { kind: "move", to: best, why: { kind: "pinned" } } : STAY
   }
-  if (event.kind === "wake") return !free(current) || (better && !standing.startedHere) ? movedUp : STAY
+  const refusedTo = onRefusalRoute(walk, current)
+  if (refusedTo && walk.onRefusal?.back === "nextMessage" && event.kind === "idle") return best === null ? STAY : { kind: "move", to: best, why: { kind: "returned" } }
+  if (event.kind === "wake") return !free(current) || (better && !standing.startedHere && !refusedTo) ? movedUp : STAY
   const offLadder = rankOf(current) === walk.rungs.length
-  return better && !standing.startedHere && (walk.returnOnReset || offLadder) ? movedUp : STAY
+  return better && !standing.startedHere && !refusedTo && (walk.returnOnReset || offLadder) ? movedUp : STAY
 }

@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import { decodeWith, Effort, isRecord, ModelId, nullable, ProgramName, RoleId, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickEntry } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
+import { PressMenu } from "../kit/menu"
 import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
@@ -20,7 +21,72 @@ const OWN_SIGN_IN: Json = { kind: "own" }
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
-type Picking = { readonly at: number | null } | null
+type Picking = { readonly kind: "rung"; readonly at: number | null } | { readonly kind: "refusal" } | null
+
+type Rule = { readonly field: string; readonly label: string; readonly menu: string; readonly icon: "retry" | "clock"; readonly choices: readonly { readonly value: Json; readonly words: string }[] }
+
+export const UNCHOSEN = "Choose…"
+
+const WARNING: Rule = {
+  field: "onWarning",
+  label: "Warning",
+  menu: "On a warning",
+  icon: "clock",
+  choices: [
+    { value: "stay", words: "Stay until the limit is spent" },
+    { value: "handOff", words: "Write a handoff, then move" },
+  ],
+}
+
+const RETURN: Rule = {
+  field: "returnOnReset",
+  label: "Return",
+  menu: "After the reset",
+  icon: "retry",
+  choices: [
+    { value: true, words: "Go back when the limit resets" },
+    { value: false, words: "Stay on the fallback" },
+  ],
+}
+
+const BACK: Rule = {
+  field: "back",
+  label: "Back",
+  menu: "After a refusal",
+  icon: "retry",
+  choices: [
+    { value: "nextMessage", words: "Go back on the next message" },
+    { value: "stay", words: "Stay on the refusal fallback" },
+  ],
+}
+
+const RULES: readonly Rule[] = [WARNING, RETURN]
+
+const NO_REFUSAL = "None — a refused turn stops"
+
+const fieldOf = (item: Json, field: string): Json | undefined => (isRecord(item) ? item[field] : undefined)
+
+const ruleWords = (rule: Rule, value: Json | undefined): string => rule.choices.find((choice) => choice.value === value)?.words ?? UNCHOSEN
+
+const RULE_ROW = "flex min-h-7 items-center gap-2 text-ui text-ink"
+
+const RULE_LABEL = "w-[64px] flex-none text-meta text-muted"
+
+function RuleRow({ rule, ladder, value, onChoose }: { readonly rule: Rule; readonly ladder: string; readonly value: Json | undefined; readonly onChoose: ((value: Json) => void) | null }) {
+  const words = ruleWords(rule, value)
+  return (
+    <div data-rule={rule.field} className={RULE_ROW}>
+      <span className={RULE_LABEL}>{rule.label}</span>
+      {onChoose === null ? (
+        <span data-rule-words="" className="min-w-0 flex-1 truncate">
+          {words}
+        </span>
+      ) : (
+        <PressMenu label={`${rule.menu}, ${ladder}: ${words}`} menuLabel={`${rule.menu}, ${ladder}`} word={words} icon={rule.icon} width={260} items={rule.choices.map((choice) => ({ kind: "item", label: choice.words, onSelect: () => onChoose(choice.value) }))} />
+      )}
+    </div>
+  )
+}
 
 const listOf = (item: Json, field: string): readonly Json[] => {
   const value = isRecord(item) ? item[field] : undefined
@@ -91,20 +157,37 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
     if (at === null) return
     setNotice(await save(own.map((one, index) => (index === at && isRecord(one) ? { ...one, ...change } : one))))
   }
+  const [pendingRefusal, setPendingRefusal] = useState<Picked | null>(null)
   const rungsChanged = (next: readonly Json[]): void => void changed({ rungs: [...next] })
   const served = (role: string): void => void changed({ serves: serves.includes(role) ? serves.filter((one) => one !== role) : [...serves, role] })
-  const chosenRung = (choice: RouteChoice): void => {
+  const onRefusal = fieldOf(item.value, "onRefusal") ?? null
+  const refusalOf = (picked: Picked, back: Json): Json => {
+    const sameProgram = rungs.every((rung) => fieldOf(rung, "program") === picked.program)
+    return { program: picked.program, credential: sameProgram ? null : OWN_SIGN_IN, model: picked.model, effort: picked.effort, back }
+  }
+  const chosenRoute = (choice: RouteChoice): void => {
     const where = picking
     setPicking(null)
     if (where === null || choice.kind !== "picked") return
+    if (where.kind === "refusal") {
+      if (onRefusal === null) return setPendingRefusal(choice.picked)
+      return void changed({ onRefusal: refusalOf(choice.picked, fieldOf(onRefusal, "back") ?? null) })
+    }
     const route = { program: choice.picked.program, model: choice.picked.model, effort: choice.picked.effort }
     if (where.at === null) return rungsChanged([...rungs, { ...route, credential: OWN_SIGN_IN }])
     rungsChanged(rungs.map((rung, index) => (index === where.at && isRecord(rung) ? { ...rung, ...route } : rung)))
   }
+  const backChosen = (back: Json): void => {
+    if (pendingRefusal === null) return void changed({ onRefusal: isRecord(onRefusal) ? { ...onRefusal, back } : null })
+    const written = refusalOf(pendingRefusal, back)
+    setPendingRefusal(null)
+    void changed({ onRefusal: written })
+  }
   const roleChoices = [...place.roles, { value: EVERY_OTHER, label: "Every other role" }]
-  const pickerTitle = picking === null || picking.at === null ? `New rung of ${name}` : `Rung ${picking.at + 1} of ${name}`
-  const pickingRung = picking === null || picking.at === null ? null : (rungs[picking.at] ?? null)
-  const chosenPick = pickingRung === null ? null : pickedOf(pickingRung)
+  const pickerTitle = picking === null || picking.kind === "refusal" ? `Refusal fallback of ${name}` : picking.at === null ? `New rung of ${name}` : `Rung ${picking.at + 1} of ${name}`
+  const pickingRoute = picking === null ? null : picking.kind === "refusal" ? onRefusal : picking.at === null ? null : (rungs[picking.at] ?? null)
+  const chosenPick = pickingRoute === null ? null : pickedOf(pickingRoute)
+  const refusalShown = pendingRefusal ?? (onRefusal === null ? null : pickedOf(onRefusal))
   return (
     <li data-ladder={name} className="border-b border-line py-2 pl-3">
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
@@ -130,7 +213,7 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
                 </span>
               ) : (
                 <>
-                  <button type="button" aria-label={`Change rung ${index + 1}: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ at: index })}>
+                  <button type="button" aria-label={`Change rung ${index + 1}: ${said}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "rung", at: index })}>
                     <span data-rung-words="" className="truncate">
                       {said}
                     </span>
@@ -147,14 +230,55 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
       </ol>
       {at === null ? null : (
         <div className="relative pt-1">
-          <Press kind="ghost" icon="plus" onClick={() => setPicking({ at: null })}>
+          <Press kind="ghost" icon="plus" onClick={() => setPicking({ kind: "rung", at: null })}>
             Add a rung
           </Press>
           {picking === null ? null : (
-            <RoutePicker title={pickerTitle} picks={picks} chosen={chosenPick === null ? null : { kind: "picked", picked: chosenPick }} ladders="none" opens={OPENS_ON_ROUTE} host={{ now: place.now, viewer: place.viewer, recents: place.recents }} working={false} onChoose={chosenRung} onSettings={() => setPicking(null)} onClose={() => setPicking(null)} />
+            <RoutePicker title={pickerTitle} picks={picks} chosen={chosenPick === null ? null : { kind: "picked", picked: chosenPick }} ladders="none" opens={OPENS_ON_ROUTE} host={{ now: place.now, viewer: place.viewer, recents: place.recents }} working={false} onChoose={chosenRoute} onSettings={() => setPicking(null)} onClose={() => setPicking(null)} />
           )}
         </div>
       )}
+      <div role="group" aria-label={`Rules of ${name}`} className="flex flex-col pt-1">
+        <div data-rule="onRefusal" className={RULE_ROW}>
+          <span className={RULE_LABEL}>Refused</span>
+          {refusalShown === null ? <span className="min-w-0 flex-1 truncate text-muted">{NO_REFUSAL}</span> : null}
+          {refusalShown !== null && at === null ? (
+            <span data-rule-words="" className="min-w-0 flex-1 truncate">
+              {pickedWords(refusalShown, entries)}
+            </span>
+          ) : null}
+          {refusalShown !== null && at !== null ? (
+            <>
+              <button type="button" aria-label={`Change the refusal fallback of ${name}: ${pickedWords(refusalShown, entries)}`} className={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-ui text-ink hover:bg-hover", FOCUS_RING)} onClick={() => setPicking({ kind: "refusal" })}>
+                <span data-rule-words="" className="truncate">
+                  {pickedWords(refusalShown, entries)}
+                </span>
+                <Icon name="chevron_d" size={10} />
+              </button>
+              <IconButton
+                name="x"
+                label={`Clear the refusal fallback of ${name}`}
+                size={13}
+                box={24}
+                className=""
+                onClick={() => {
+                  if (pendingRefusal !== null) return setPendingRefusal(null)
+                  void changed({ onRefusal: null })
+                }}
+              />
+            </>
+          ) : null}
+          {refusalShown === null && at !== null ? (
+            <Press kind="ghost" icon="plus" onClick={() => setPicking({ kind: "refusal" })}>
+              Set refusal fallback
+            </Press>
+          ) : null}
+        </div>
+        {RULES.map((rule) => (
+          <RuleRow key={rule.field} rule={rule} ladder={name} value={fieldOf(item.value, rule.field)} onChoose={at === null ? null : (value) => void changed({ [rule.field]: value })} />
+        ))}
+        {refusalShown === null ? null : <RuleRow rule={BACK} ladder={name} value={pendingRefusal === null ? fieldOf(onRefusal, "back") : undefined} onChoose={at === null ? null : backChosen} />}
+      </div>
       <Note notice={notice ?? undefined} />
     </li>
   )
@@ -170,19 +294,27 @@ function MoveButton({ name, label, disabled, onPress }: { readonly name: "up" | 
 
 function NewLadder({ starts, onSave, onCancel }: { readonly starts: Json; readonly onSave: (ladder: Json) => Promise<Notice | null>; readonly onCancel: () => void }) {
   const [name, setName] = useState("")
+  const [rules, setRules] = useState<{ readonly [field: string]: Json }>({})
   const [notice, setNotice] = useState<Notice | null>(null)
-  const save = async (): Promise<void> => setNotice(await onSave({ ...(isRecord(starts) ? starts : {}), name: name.trim() }))
+  const complete = name.trim() !== "" && RULES.every((rule) => Object.hasOwn(rules, rule.field))
+  const save = async (): Promise<void> => setNotice(await onSave({ ...(isRecord(starts) ? starts : {}), ...rules, name: name.trim() }))
   return (
     <div role="group" aria-label="New ladder" className="flex flex-col gap-2 border-b border-line py-2 pl-3">
       <label className="flex items-center gap-2 text-meta text-muted">
         <span className="w-[72px]">Name</span>
         <input type="text" aria-label="Name" autoFocus className={cx(FIELD, "flex-1")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
       </label>
+      <div className="flex flex-col">
+        {RULES.map((rule) => (
+          <RuleRow key={rule.field} rule={rule} ladder="the new ladder" value={rules[rule.field]} onChoose={(value) => setRules((was) => ({ ...was, [rule.field]: value }))} />
+        ))}
+      </div>
       <Note notice={notice ?? undefined} />
       <div className="flex items-center gap-2">
-        <Press kind="primary" icon="check" onClick={() => void save()}>
+        <button type="button" className={pressClass("primary")} disabled={!complete} onClick={() => void save()}>
+          <Icon name="check" size={14} />
           Save
-        </Press>
+        </button>
         <Press kind="ghost" icon="x" onClick={onCancel}>
           Cancel
         </Press>

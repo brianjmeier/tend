@@ -1,5 +1,6 @@
 import { at, text, union, whole, type At } from "./decode"
 import { AskId } from "./ids"
+import { until, type Until } from "./landing"
 
 export const COMPACTING = "compacting"
 
@@ -9,6 +10,7 @@ export type WorkState =
   | { readonly kind: "waitingOnYou"; readonly ask: AskId; readonly since: At }
   | { readonly kind: "waits"; readonly forStep: string }
   | { readonly kind: "idle" }
+  | { readonly kind: "held"; readonly until: Until }
   | { readonly kind: "stoppedByDaemon" }
 
 export const workState = union<WorkState>({
@@ -17,6 +19,7 @@ export const workState = union<WorkState>({
   waitingOnYou: { ask: AskId, since: at },
   waits: { forStep: text },
   idle: {},
+  held: { until },
   stoppedByDaemon: {},
 })
 

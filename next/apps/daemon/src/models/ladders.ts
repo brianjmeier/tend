@@ -1,18 +1,18 @@
-import { decodeWith, flag, list, ModelId, nullable, ProgramName, RoleId, struct, union, type Decoder, type Json } from "../../../../packages/protocol/src/index"
+import { decodeWith, flag, list, ModelId, nullable, ProgramName, RoleId, struct, union, words, type Decoder, type Json } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, type Credential, type Route } from "../../../../packages/programs/src/index"
-import { LadderName, malformed, type Ladder, type OnRefusal } from "./routing"
+import { BACK_AFTER_REFUSAL, LadderName, malformed, ON_WARNING, type Ladder, type OnRefusal } from "./routing"
 
 const credential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
 
 const route = struct<Route>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
 
-const onRefusal = struct<OnRefusal>({ program: ProgramName, credential: nullable(credential), model: nullable(ModelId), effort: nullable(Effort) })
+const onRefusal = struct<OnRefusal>({ program: ProgramName, credential: nullable(credential), model: nullable(ModelId), effort: nullable(Effort), back: words(BACK_AFTER_REFUSAL) })
 
-const ladder: Decoder<Ladder> = struct<Ladder>({ name: LadderName, rungs: list(route), returnOnReset: flag, onRefusal: nullable(onRefusal), serves: list(RoleId) })
+const ladder: Decoder<Ladder> = struct<Ladder>({ name: LadderName, rungs: list(route), onWarning: words(ON_WARNING), returnOnReset: flag, onRefusal: nullable(onRefusal), serves: list(RoleId) })
 
 export type ReadLadders = { readonly kind: "read"; readonly ladders: readonly Ladder[] } | { readonly kind: "refused"; readonly why: string }
 
-const SHAPE = "models.ladders is a list of ladders, each with its name, rungs, returnOnReset, onRefusal and the roles it serves"
+const SHAPE = "models.ladders is a list of ladders, each with its name, rungs, onWarning, returnOnReset, onRefusal and the roles it serves"
 
 export const readLadders = (value: Json): ReadLadders => {
   if (!Array.isArray(value)) return { kind: "refused", why: SHAPE }

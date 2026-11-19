@@ -183,6 +183,11 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(filled(data, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "Slice 3 is up; the rounding cap waits on you.", state: "working", place: "Home" })
   })
 
+  test("a row held with every rung spent says it waits for an agent in place of what it last said, and reads quiet", () => {
+    const held = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "held", until: { kind: "checking" } } as const } : tendy)) }
+    expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" })
+  })
+
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {
     expect(viewOf(moss, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-cap", "ask-gate"])
     expect(viewOf(filled(data, opened(QUIET_HERON)), "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-gate"])

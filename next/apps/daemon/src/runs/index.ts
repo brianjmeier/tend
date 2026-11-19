@@ -1,7 +1,7 @@
 import type { Hand, ProgramName, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import { chosenEntry, type ProgramEntry } from "../../../../packages/programs/src/entries"
-import { gated, sameRoute, tendGuidance, type Capabilities, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
+import { gated, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -45,7 +45,7 @@ export type Launched = { readonly kind: "launched"; readonly run: RunId } | { re
 
 export type Runs = {
   launch(launching: Launching): Promise<Launched>
-  replace(tendy: TendyId, to: Route): Promise<Launched>
+  replace(tendy: TendyId, to: Route, handover: Handover): Promise<Launched>
   live(tendy: TendyId): RunRecord | null
   end(tendy: TendyId, by: Hand): Promise<void>
   holder(credential: string): TendyId | null
@@ -165,13 +165,16 @@ export const runs = (options: RunsOptions): Runs => {
     })
   }
 
-  const replace = async (tendy: TendyId, to: Route): Promise<Launched> => {
+  const replace = async (tendy: TendyId, to: Route, handover: Handover): Promise<Launched> => {
     const was = live(tendy)
     if (was === null) return { kind: "refused", why: `${tendy} has no live run to move` }
     if (starting.has(tendy)) return { kind: "refused", why: `${tendy} is being launched already` }
     const program = programFor(tendy, to)
     if (typeof program === "string") return { kind: "refused", why: program }
-    const going = continuing(was.token === null ? null : { token: was.token, program: was.plan.route.program }, was.plan.route.program, to.program)
+    const going: Continuing =
+      handover.kind === "written"
+        ? { kind: "fresh", why: { kind: "written", from: was.plan.route.program, to: to.program, words: handover.words } }
+        : continuing(was.token === null ? null : { token: was.token, program: was.plan.route.program }, was.plan.route.program, to.program)
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()

@@ -4,23 +4,26 @@ export type LimitMark = { readonly kind: "spent"; readonly words: string; readon
 
 export type PrintLine = { readonly facts: readonly string[]; readonly mark: LimitMark | null }
 
+export type Held = "held" | "free"
+
 export const NO_PRINT_LINE: PrintLine = { facts: [], mark: null }
 
 const factOf = (fact: Fact): string => `${fact.label} ${fact.value}`
 
 const joined = (words: readonly string[]): string => words.filter((word) => word !== "").join(" · ")
 
-const markOf = (limit: LimitShown, now: At, zone: string): LimitMark => {
+const markOf = (limit: LimitShown, now: At, zone: string, held: Held): LimitMark => {
   if (limit.kind === "warning") return { kind: "warning", words: warningWords(limit.window, limit.utilization) }
+  const waits = held === "held" && limit.then.kind === "held"
   return {
     kind: "spent",
-    words: joined([limit.account, limit.limit, limit.frees === null ? "" : untilWords({ kind: "at", at: limit.frees }, now, zone)]),
-    below: joined([limit.reason ?? "", limitThenWords(limit.then, now, zone)]),
+    words: joined([limit.account, limit.limit, limit.frees === null || waits ? "" : untilWords({ kind: "at", at: limit.frees }, now, zone)]),
+    below: joined([limit.reason ?? "", waits ? "" : limitThenWords(limit.then, now, zone)]),
     title: usageLimitWords({ account: limit.account, limit: limit.limit, reason: limit.reason, then: limit.then }, now, zone),
   }
 }
 
-export const printLineOf = (facts: readonly Fact[], limit: LimitShown | null, now: At, zone: string): PrintLine => ({
+export const printLineOf = (facts: readonly Fact[], limit: LimitShown | null, now: At, zone: string, held: Held): PrintLine => ({
   facts: facts.length === 0 ? [] : [facts.map(factOf).join(" · ")],
-  mark: limit === null ? null : markOf(limit, now, zone),
+  mark: limit === null ? null : markOf(limit, now, zone, held),
 })

@@ -39,7 +39,7 @@ import { installUnder } from "../../../../../packages/world/src/install"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], worksIn: { kind: "folder" } })
 
-const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }], returnOnReset: true, onRefusal: null, serves: [REST] }
+const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
 const UNDER = "/bench"
 
@@ -192,6 +192,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     setting: () => null,
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
+    held: () => null,
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },

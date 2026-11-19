@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
@@ -103,8 +103,10 @@ const messagePicked = (bytes: Uint8Array, name: string, mimeType: string): Picke
 
 const runsOnOf = (hosting: Hosting): RunsOn | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
 
-const printedOf = (hosting: Hosting, now: number, zone: string): PrintLine =>
-  hosting.kind === "read" ? printLineOf(hosting.hosting.facts, hosting.hosting.limit, new Date(now).toISOString(), zone) : NO_PRINT_LINE
+const printedOf = (hosting: Hosting, now: number, zone: string, state: WorkState): PrintLine =>
+  hosting.kind === "read" ? printLineOf(hosting.hosting.facts, hosting.hosting.limit, new Date(now).toISOString(), zone, state.kind === "held" ? "held" : "free") : NO_PRINT_LINE
+
+export const waitingWords = (until: Until, now: number, zone: string): string => `Waiting for an agent: ${untilWords(until, new Date(now).toISOString(), zone)}`
 
 const steersOf = (hosting: Hosting): boolean => hosting.kind !== "read" || hosting.hosting.can.steer
 
@@ -741,6 +743,11 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               onDraft={notesIntoBox}
             />
             {held.takenBack === null ? null : <TakenBack taken={held.takenBack} onRestore={() => onHeld(restored)} />}
+            {tendy.state.kind === "held" ? (
+              <p role="status" data-waiting-for-agent="" className="m-0 pt-2 text-meta text-muted">
+                {waitingWords(tendy.state.until, now, viewer.timeZone)}
+              </p>
+            ) : null}
             {tendy.state.kind === "stoppedByDaemon" ? (
               <p role="status" data-stopped-by-daemon="" className="m-0 pt-2 text-meta text-muted">
                 {STOPPED_BY_DAEMON}
@@ -789,7 +796,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               onAttach={() => void files.pick().then(attach)}
               onFiles={attach}
               onRemove={remove}
-              printLine={printedOf(hosting, now, viewer.timeZone)}
+              printLine={printedOf(hosting, now, viewer.timeZone, tendy.state)}
               forks={forks}
             />
             <Widgets widgets={widgetsOf(hosting)} placement="below" folded={folded} />

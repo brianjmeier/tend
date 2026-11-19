@@ -76,6 +76,8 @@ const span = (ms: number): string => {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`
 }
 
+export const WAITING_FOR_AN_AGENT = "waiting for an agent"
+
 const quiet = (word: string): Face => ({ state: "idle", dot: "none", pose: "quiet", word })
 
 export const faceOf = (state: WorkState): Face => {
@@ -90,6 +92,8 @@ export const faceOf = (state: WorkState): Face => {
       return quiet(`waits for ${state.forStep}`)
     case "idle":
       return quiet("idle")
+    case "held":
+      return quiet(WAITING_FOR_AN_AGENT)
     case "stoppedByDaemon":
       return quiet("interrupted by a restart")
   }

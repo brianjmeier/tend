@@ -9,6 +9,7 @@ export type HandOffWhy =
   | { readonly kind: "moved"; readonly from: ProgramName; readonly to: ProgramName }
   | { readonly kind: "unnamed"; readonly on: ProgramName }
   | { readonly kind: "unreopened"; readonly on: ProgramName; readonly why: string }
+  | { readonly kind: "written"; readonly from: ProgramName; readonly to: ProgramName; readonly words: string }
   | { readonly kind: "wentBack" }
 
 export type HandOff = { readonly why: HandOffWhy; readonly folder: string }
@@ -21,6 +22,7 @@ const handOffWhy = union<HandOffWhy>({
   moved: { from: ProgramName, to: ProgramName },
   unnamed: { on: ProgramName },
   unreopened: { on: ProgramName, why: text },
+  written: { from: ProgramName, to: ProgramName, words: text },
   wentBack: {},
 })
 
@@ -57,8 +59,19 @@ export const rowText = (row: TurnRow): string | null => {
 
 export const WENT_BACK_WORDS = "Returned to an earlier message. Workspace files are unchanged."
 
+export const HANDOFF_ASKED =
+  "Your usage limit is nearly reached, so another agent will continue this conversation. " +
+  "Reply with a handoff for it and nothing else: the goal, what is done, what is in progress, " +
+  "the decisions made and why, the files that matter, and the next step."
+
+export const NO_HANDOFF_WRITTEN = "The agent wrote no handoff, so the whole conversation is handed over."
+
+export const writtenText = (why: Extract<HandOffWhy, { readonly kind: "written" }>): string =>
+  `This conversation moved to you from the program ${why.from}, because ${why.from} nearly reached its usage limit. You are continuing a conversation another agent started. Its handoff:\n\n${why.words}`
+
 export const whyWords = (why: HandOffWhy): string => {
   if (why.kind === "wentBack") return WENT_BACK_WORDS
+  if (why.kind === "written") return `This conversation moved from the program ${why.from} to the program ${why.to}, which starts it from ${why.from}'s handoff.`
   if (why.kind === "moved") return `This conversation moved from the program ${why.from} to the program ${why.to}, and ${why.to} starts it fresh.`
   if (why.kind === "unnamed") return `The program ${why.on} had not named this conversation yet, so it starts it fresh.`
   return `The program ${why.on} could not reopen this conversation (${why.why}), so it starts it fresh.`
@@ -68,6 +81,7 @@ export const noteWords = (why: Exclude<HandOffWhy, { readonly kind: "wentBack" }
   const next = "gets this conversation's history with the next message."
   if (why.kind === "moved") return `Moved from ${why.from} to ${why.to}. ${why.to} ${next}`
   if (why.kind === "unnamed") return `${why.on} starts a new conversation, because it had not named this one yet. It ${next}`
+  if (why.kind === "written") return `Moved from ${why.from} to ${why.to}. ${why.to} gets the handoff ${why.from} wrote, not the whole history, with the next message.`
   return `${why.on} could not reopen this conversation, so it starts a new one. It ${next}`
 }
 

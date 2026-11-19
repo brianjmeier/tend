@@ -61,6 +61,8 @@ export type Spawn = { readonly kind: "route"; readonly route: Route } | { readon
 
 export type Pinned = { readonly on: PinnedOn; readonly by: Hand; readonly at: At }
 
+export type Placed = Omit<Standing, "warnedOff">
+
 export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; readonly why: string }
 
 export const crossingWords = (crossing: Crossing): string =>
@@ -74,7 +76,7 @@ export type Models = {
   resolveSpawn(garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn
   pickRefusal(garden: TendyId, role: RoleId, picked: Picked): Refusal | null
   held(garden: TendyId, role: RoleId): string | null
-  decide(tendy: TendyId, role: RoleId, standing: Standing, event: RoutingEvent): Decision
+  decide(tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision
   mark(account: Account, refusal: ModelRefusal): Promise<void>
   freeAt(account: Account): At | null
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>
@@ -120,11 +122,15 @@ const retryRecord = struct<RetryRecord>({ at, refusal: modelRefusal, retried: wh
 
 const pinned = struct<Pinned>({ on: pinnedOn, by: hand, at })
 
-type KeptTendy = { readonly pin: Pinned | null; readonly retry: RetryRecord | null; readonly landing: Landing | null }
+export type WarnedOff = { readonly account: Account; readonly at: At }
 
-const keptTendy = struct<KeptTendy>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec) })
+const warnedOff = struct<WarnedOff>({ account, at })
 
-const NOTHING_KEPT: KeptTendy = { pin: null, retry: null, landing: null }
+type KeptTendy = { readonly pin: Pinned | null; readonly retry: RetryRecord | null; readonly landing: Landing | null; readonly warnedOff: WarnedOff | null }
+
+const keptTendy = struct<KeptTendy>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec), warnedOff: nullable(warnedOff) })
+
+const NOTHING_KEPT: KeptTendy = { pin: null, retry: null, landing: null, warnedOff: null }
 
 const MARKS = partKey(["models", "marks"])
 const ACCOUNTS = partKey(["models", "accounts"])
@@ -179,7 +185,7 @@ export const models = (options: ModelsOptions): Models => {
     const key = tendyKey(tendy)
     await writer.commit((now) => {
       const next = change(read(now, key, keptTendy, NOTHING_KEPT))
-      const empty = next.pin === null && next.retry === null && next.landing === null
+      const empty = next.pin === null && next.retry === null && next.landing === null && next.warnedOff === null
       return new Map<PartKey, Json | null>([[key, empty ? null : next]])
     })
   }
@@ -234,16 +240,20 @@ export const models = (options: ModelsOptions): Models => {
 
   const hereOnly = (garden: TendyId, walk: Walk): Walk => ({ ...walk, rungs: walk.rungs.filter((rung) => usable(garden, rung.program).kind !== "elsewhere") })
 
-  const oneRung = (picked: Picked): Ladder => ({ name: LadderName.spelled(picked.program), rungs: [pickedRoute(picked)], returnOnReset: true, onRefusal: null, serves: [] })
+  const oneRung = (picked: Picked): Ladder => ({ name: LadderName.spelled(picked.program), rungs: [pickedRoute(picked)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] })
 
-  const decide = (tendy: TendyId, role: RoleId, standing: Standing, event: RoutingEvent): Decision => {
-    const pin = kept(tendy).pin
+  const resetSince = (warned: WarnedOff): boolean =>
+    marks().some((one) => sameAccount(one.account, warned.account) && one.until !== null && one.until > warned.at && Date.parse(one.until) <= world.clock.now())
+
+  const decide = (tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision => {
+    const { pin, warnedOff: warned } = kept(tendy)
     const fence = fenceOf(role)
     const garden = gardenOf(tendy)
     const on = pin?.on ?? null
     const ladder = on !== null && on.kind === "route" ? oneRung(on.route) : ladderOf(garden, role, fence, on)
     const walk = ladder === null ? NOWHERE(fence) : hereOnly(garden, walkOf(ladder, fence, has))
-    return decideOn({ ...standing, startedHere: standing.startedHere && pin === null }, event, walk, ledger())
+    const off = warned === null || resetSince(warned) ? null : warned.account
+    return decideOn({ ...standing, startedHere: standing.startedHere && pin === null, warnedOff: off }, event, walk, ledger())
   }
 
   const markAccount = async (marked: Account, refused: ModelRefusal): Promise<void> => {
@@ -307,8 +317,13 @@ export const models = (options: ModelsOptions): Models => {
     return { requested: was?.requested ?? choiceOf(from), landed, reason, until: untilOf(from, reason) }
   }
 
+  const warnedAfter = (was: WarnedOff | null, from: Route, to: Route, why: Why): WarnedOff | null => {
+    if (why.kind === "warned") return { account: accountOf(from), at: now() }
+    return was !== null && sameAccount(was.account, accountOf(to)) ? null : was
+  }
+
   const moved = async (tendy: TendyId, from: Route, to: Route, why: Why): Promise<void> => {
-    await keep(tendy, (was) => ({ ...was, landing: landingAfter(was.landing, from, to, why) }))
+    await keep(tendy, (was) => ({ ...was, landing: landingAfter(was.landing, from, to, why), warnedOff: warnedAfter(was.warnedOff, from, to, why) }))
   }
 
   const land = (tendy: TendyId, route: Route): Landing =>

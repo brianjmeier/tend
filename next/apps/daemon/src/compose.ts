@@ -54,7 +54,8 @@ import { holderLine, holderWords, type Holder } from "./state/holder"
 import { openWriter } from "./state/index"
 import { templates } from "./templates/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
-import { routing } from "./tendies/routing"
+import { releaseMinutes, RELEASE_CHOICES, releasing, NEVER_RELEASED } from "./tendies/release"
+import { routing, type Routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, remoteSource, type Asking, type Changed } from "./downloads/index"
@@ -103,15 +104,18 @@ export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
 export const APPEARANCE = SettingId.spelled("appearance")
 
+export const MODELS_RELEASE = SettingId.spelled("models.release")
+
 const NEW_PROGRAM = { name: "", kind: "", machine: "", executable: "", on: true }
 
-const NEW_LADDER = { name: "", rungs: [], returnOnReset: true, onRefusal: null, serves: [] }
+const NEW_LADDER = { name: "", rungs: [], onRefusal: null, serves: [] }
 
 const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing },
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing },
   { id: PROGRAMS, label: "Programs", default: [], control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, refuses: programsRefusal },
   { id: MODELS_LADDERS, label: "Models", default: [], control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, refuses: laddersRefusal },
+  { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_CHOICES }, refuses: refusesNothing },
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: ["light", "dark", "system"] }, refuses: refusesNothing },
 ]
@@ -332,6 +336,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let asking: Asks | null = null
+  let routed: Routing | null = null
   let catalogued: Catalogs | null = null
   let followed: Promise<void> = Promise.resolve()
   let strayed: Promise<void> = Promise.resolve()
@@ -407,8 +412,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
   await given.start()
-  const talks = conversations(world, `${under}/conversations`, handed.prepare, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
-    const moved = await ran.replace(tendy, to)
+  const talks = conversations(world, `${under}/conversations`, handed.prepare, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
+    const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, report)
   const programAsks = talks.events.subscribe(life.signal)
@@ -445,6 +450,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     repinned: (tendy) => following.repinned(tendy),
     forget: async (tendy) => {
       following.forget(tendy)
+      releaser.forget(tendy)
       await choices.forget(tendy)
       await settings.forget(tendy)
     },
@@ -454,6 +460,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     setting: (garden, id) => settings.read(garden, id),
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
+    held: (tendy) => (routed === null ? null : routed.held(tendy)),
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
@@ -549,10 +556,22 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     runs: ran,
     conversations: talks,
     roleOf: (tendy) => roster.roster().entries.find((entry) => entry.id === tendy)?.role ?? null,
+    touched: changes.touch,
+    report,
+  })
+  routed = following
+  const releaser = releasing({
+    world,
+    turns: talks.events,
+    minutesOf: (tendy) => releaseMinutes(valueOf(settings.read(standing(tendy), MODELS_RELEASE))),
+    release: async (tendy) => {
+      if (!following.owes(tendy)) await roster.release(tendy)
+    },
     report,
   })
   followed = Promise.all([
     following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error)),
+    releaser.follow(unrouting.signal).catch((error: unknown) => report("releasing idle Tendies", error)),
     roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined)
   const onEachChange = async (work: () => Promise<void>, signal: AbortSignal): Promise<void> => {

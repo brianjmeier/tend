@@ -49,10 +49,18 @@ type Group = { readonly label: string; readonly notes: readonly Note[]; readonly
 
 type Note = { readonly words: string; readonly tone: "plain" | "failed" }
 
+export const MODEL_PREVIEW_UNAVAILABLE = "Model preview unavailable"
+
+const effortPreview = (offer: ModelOffer | null): string => {
+  if (offer !== null && offer.defaultEffort !== null) return offer.defaultEffort
+  return offer !== null && offer.efforts.length === 0 ? "no effort setting" : "effort preview unavailable"
+}
+
 export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => {
-  const offer = entries.find((entry) => entry.name === picked.program)?.models?.listed?.models.find((one) => one.id === picked.model) ?? null
-  const model = picked.model === null ? PROGRAMS_OWN_CHOICE : (offer?.name ?? picked.model)
-  return [picked.program, model, ...(picked.effort === null ? [] : [picked.effort])].join(" · ")
+  const offers = entries.find((entry) => entry.name === picked.program)?.models?.listed?.models ?? []
+  const offer = offers.find((one) => (picked.model === null ? one.preferred : one.id === picked.model)) ?? null
+  if (picked.model === null && offer === null) return [picked.program, MODEL_PREVIEW_UNAVAILABLE].join(" · ")
+  return [picked.program, offer?.name ?? picked.model, picked.effort ?? effortPreview(offer)].join(" · ")
 }
 
 export const failedLast = (models: KeptModels): boolean => models.failed !== null && (models.listed === null || models.failed.at >= models.listed.at)

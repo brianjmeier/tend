@@ -16,7 +16,7 @@ const second = route(CLAUDE, home("two"), null)
 const third = route(PI, tag("three"), "acme/large")
 const offLadder = route(CLAUDE, home("elsewhere"), null)
 
-const ladderOf = (rungs: readonly Route[], returnOnReset: boolean): Ladder => ({ name: LadderName.spelled("main"), rungs, returnOnReset, onRefusal: null, serves: [] })
+const ladderOf = (rungs: readonly Route[], returnOnReset: boolean): Ladder => ({ name: LadderName.spelled("main"), rungs, onWarning: "stay", returnOnReset, onRefusal: null, serves: [] })
 const everywhere = (_account: Account): boolean => true
 const walk = (rungs: readonly Route[], returnOnReset: boolean): Walk => walkOf(ladderOf(rungs, returnOnReset), ANYTHING, everywhere)
 
@@ -24,17 +24,17 @@ const spentUntil = (on: Route, until: string | null): Mark => ({ account: accoun
 const ledger = (...marks: Mark[]): Ledger => ({ at: NOW, marks })
 const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: null, reason: null }
 const refused = { kind: "refused", refusal: spent } as const
-const moved = { startedHere: false }
+const moved = { startedHere: false, warnedOff: null }
 
 describe("decide on a reason", () => {
   test("moves to the first free rung other than the current", () => {
-    const decision = decide({ route: first, startedHere: true }, refused, walk([first, second, third], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
+    const decision = decide({ route: first, startedHere: true, warnedOff: null }, refused, walk([first, second, third], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
     expect(decision).toEqual({ kind: "move", to: second, why: { kind: "left", refusal: spent } })
   })
 
   test("with no other rung free, holds until the first of them frees", () => {
     const decision = decide(
-      { route: first, startedHere: true },
+      { route: first, startedHere: true, warnedOff: null },
       refused,
       walk([first, second], true),
       ledger(spentUntil(first, "2026-01-05T12:00:00.000Z"), spentUntil(second, "2026-01-05T10:00:00.000Z")),
@@ -43,18 +43,18 @@ describe("decide on a reason", () => {
   })
 
   test("holds with no time when only a probe or a sign-in can tell", () => {
-    expect(decide({ route: first, startedHere: true }, refused, walk([first], true), ledger(spentUntil(first, null)))).toEqual({ kind: "hold", until: null })
+    expect(decide({ route: first, startedHere: true, warnedOff: null }, refused, walk([first], true), ledger(spentUntil(first, null)))).toEqual({ kind: "hold", until: null })
   })
 
   test("that left its own route free stays, for its retry to ask again", () => {
     const overloaded = { kind: "refused", refusal: { kind: "overloaded" } } as const
-    expect(decide({ route: first, startedHere: true }, overloaded, walk([first], true), ledger())).toEqual({ kind: "stay" })
+    expect(decide({ route: first, startedHere: true, warnedOff: null }, overloaded, walk([first], true), ledger())).toEqual({ kind: "stay" })
   })
 
   test("a refused request goes to the ladder's refusal route, keeping the current credential on the same program", () => {
-    const ladder: Ladder = { ...ladderOf([first, second], true), onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("careful"), effort: null } }
+    const ladder: Ladder = { ...ladderOf([first, second], true), onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("careful"), effort: null, back: "nextMessage" } }
     const contentRefused: ModelRefusal = { kind: "content-refused" }
-    const decision = decide({ route: second, startedHere: true }, { kind: "refused", refusal: contentRefused }, walkOf(ladder, ANYTHING, everywhere), ledger())
+    const decision = decide({ route: second, startedHere: true, warnedOff: null }, { kind: "refused", refusal: contentRefused }, walkOf(ladder, ANYTHING, everywhere), ledger())
     expect(decision).toEqual({ kind: "move", to: { ...second, model: ModelId.spelled("careful") }, why: { kind: "left", refusal: contentRefused } })
   })
 })
@@ -76,7 +76,7 @@ describe("decide on a wake or an idle", () => {
   })
 
   test("a Tendy standing where it was started moves only off a spent account", () => {
-    const started = { route: second, startedHere: true }
+    const started = { route: second, startedHere: true, warnedOff: null }
     expect(decide(started, { kind: "idle" }, walk([first, second], true), firstFreed)).toEqual({ kind: "stay" })
     expect(decide(started, { kind: "wake" }, walk([first, second], true), firstFreed)).toEqual({ kind: "stay" })
     const secondSpent = ledger(spentUntil(second, "2026-01-05T10:00:00.000Z"))
@@ -86,6 +86,41 @@ describe("decide on a wake or an idle", () => {
   test("a wake with every rung still spent holds until the first frees", () => {
     const decision = decide({ route: first, ...moved }, { kind: "wake" }, walk([first], true), ledger(spentUntil(first, "2026-01-05T10:00:00.000Z")))
     expect(decision).toEqual({ kind: "hold", until: "2026-01-05T10:00:00.000Z" })
+  })
+})
+
+describe("decide on a warning", () => {
+  const handingOff = (rungs: readonly Route[]): Walk => ({ ...walk(rungs, true), onWarning: "handOff" })
+
+  test("a ladder that writes a handoff moves to the first free rung on another account; one that stays, stays", () => {
+    const standing = { route: first, startedHere: true, warnedOff: null }
+    expect(decide(standing, { kind: "warned" }, handingOff([first, second]), ledger())).toEqual({ kind: "move", to: second, why: { kind: "warned" } })
+    expect(decide(standing, { kind: "warned" }, walk([first, second], true), ledger())).toEqual({ kind: "stay" })
+  })
+
+  test("with no other free rung, a warning leaves the Tendy where it is", () => {
+    const standing = { route: first, startedHere: true, warnedOff: null }
+    expect(decide(standing, { kind: "warned" }, handingOff([first, second]), ledger(spentUntil(second, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "stay" })
+  })
+
+  test("the account a warning moved it off is not climbed back to", () => {
+    const standing = { route: second, startedHere: false, warnedOff: accountOf(first) }
+    expect(decide(standing, { kind: "idle" }, walk([first, second, third], true), ledger())).toEqual({ kind: "stay" })
+    expect(decide({ ...standing, route: third }, { kind: "idle" }, walk([first, second, third], true), ledger())).toEqual({ kind: "move", to: second, why: { kind: "freed" } })
+  })
+})
+
+describe("decide after a refusal moved it", () => {
+  const careful = { ...first, model: ModelId.spelled("careful") }
+  const refusing = (back: "nextMessage" | "stay"): Walk => walkOf({ ...ladderOf([first, second], true), onRefusal: { program: CLAUDE, credential: null, model: ModelId.spelled("careful"), effort: null, back } }, ANYTHING, everywhere)
+
+  test("going back on the next message moves to the best free rung at the turn's end, even on the same account", () => {
+    expect(decide({ route: careful, ...moved }, { kind: "idle" }, refusing("nextMessage"), ledger())).toEqual({ kind: "move", to: first, why: { kind: "returned" } })
+  })
+
+  test("staying on the refusal fallback stays at the turn's end and on a wake", () => {
+    expect(decide({ route: careful, ...moved }, { kind: "idle" }, refusing("stay"), ledger())).toEqual({ kind: "stay" })
+    expect(decide({ route: careful, ...moved }, { kind: "wake" }, refusing("stay"), ledger())).toEqual({ kind: "stay" })
   })
 })
 
@@ -109,7 +144,7 @@ describe("fences", () => {
   })
 
   test("a refusal route outside the fence is a crossing too", () => {
-    const ladder: Ladder = { ...ladderOf([first], true), onRefusal: { program: PI, credential: tag("x"), model: ModelId.spelled("acme/small"), effort: null } }
+    const ladder: Ladder = { ...ladderOf([first], true), onRefusal: { program: PI, credential: tag("x"), model: ModelId.spelled("acme/small"), effort: null, back: "nextMessage" } }
     expect(crossingOf(ladder, fence)).toBe("its refusal route: the provider acme is outside its fence")
   })
 })
@@ -121,9 +156,9 @@ describe("ladders", () => {
   })
 
   test("a bare refusal route on another program than its rungs' is malformed", () => {
-    const bare: Ladder = { ...ladderOf([first], true), onRefusal: { program: PI, credential: null, model: null, effort: null } }
+    const bare: Ladder = { ...ladderOf([first], true), onRefusal: { program: PI, credential: null, model: null, effort: null, back: "nextMessage" } }
     expect(malformed(bare)).toBe("the ladder main's refusal route names no credential on pi, another program than its rungs'")
-    expect(malformed({ ...bare, onRefusal: { program: CLAUDE, credential: null, model: null, effort: null } })).toBeNull()
+    expect(malformed({ ...bare, onRefusal: { program: CLAUDE, credential: null, model: null, effort: null, back: "nextMessage" } })).toBeNull()
   })
 
   test("a ladder serving rest serves every role no other ladder names whose fence it does not cross; a ladder naming the role still wins", () => {

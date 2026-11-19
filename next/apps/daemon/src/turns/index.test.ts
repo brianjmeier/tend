@@ -5,7 +5,7 @@ import { attached } from "../attached/index"
 import { ModelId, ProgramName, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import { CONVERSATION_HANDED, CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
@@ -93,7 +93,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     touches += 1
   }
   let launcher: Launcher = async () => "no launcher in this test"
-  const launch: Launcher = (tendy, to) => launcher(tendy, to)
+  const launch: Launcher = (tendy, to, handover) => launcher(tendy, to, handover)
   const reported: string[] = []
   const report = (what: string, error: unknown): void => {
     reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
@@ -613,7 +613,7 @@ describe("a switch moves the conversation to another route between turns", () =>
 
   test("asked between turns, it launches on the new route at once, tells switched, answers once landed, and the next words reach the new run", async () => {
     const { b, first, asked } = await switchable()
-    expect(await b.kept.events.switch(BUILDER, ELSEWHERE)).toBeNull()
+    expect(await b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)).toBeNull()
     b.program.play([{ kind: "say", text: "on two" }])
     const said = await b.kept.of(BUILDER)!.deliver(person("hello"))
     await settle()
@@ -628,7 +628,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await first.conversation.deliver(person("peek"))
     await settle()
-    const moved = b.kept.events.switch(BUILDER, ELSEWHERE)
+    const moved = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
     await settle()
     const during = [...asked]
     b.program.play([{ kind: "say", text: "after the move" }])
@@ -649,7 +649,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await first.conversation.deliver(person("peek"))
     await settle()
-    const moved = b.kept.events.switch(BUILDER, otherModel)
+    const moved = b.kept.events.switch(BUILDER, otherModel, CONVERSATION_HANDED)
     await settle()
     const during = [...asked, ...b.program.launches().slice(1)]
     b.program.play([{ kind: "say", text: "done" }])
@@ -669,7 +669,7 @@ describe("a switch moves the conversation to another route between turns", () =>
       b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
       return null
     })
-    const moved = b.kept.events.switch(BUILDER, ELSEWHERE)
+    const moved = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
     await settle()
     const said = await conversation.deliver(person("while it moves"))
     b.program.play([{ kind: "say", text: "heard on the new run" }])
@@ -684,7 +684,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
     b.launching(async () => "the account two is not on this machine")
-    const answer = await b.kept.events.switch(BUILDER, ELSEWHERE)
+    const answer = await b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
     b.program.play([{ kind: "say", text: "still here" }])
     await conversation.deliver(person("hello"))
     await settle()
@@ -703,9 +703,9 @@ describe("a switch moves the conversation to another route between turns", () =>
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await first.conversation.deliver(person("peek"))
     await settle()
-    const one = b.kept.events.switch(BUILDER, ELSEWHERE)
-    const two = await b.kept.events.switch(BUILDER, ELSEWHERE)
-    const nobody = await b.kept.events.switch(TendyId.spelled("t-nobody"), ELSEWHERE)
+    const one = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
+    const two = await b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
+    const nobody = await b.kept.events.switch(TendyId.spelled("t-nobody"), ELSEWHERE, CONVERSATION_HANDED)
     b.freeCalls()
     expect([two?.kind, nobody?.kind, await one]).toEqual([{ kind: "invalid" }, { kind: "gone" }, null])
   })
@@ -782,7 +782,7 @@ describe("a conversation retired for a new program", () => {
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await conversation.deliver(person("peek"))
     await settle()
-    const waiting = b.kept.events.switch(BUILDER, ELSEWHERE)
+    const waiting = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
     const retiring = conversation.retire()
     b.freeCalls()
     expect([(await waiting)?.kind, await retiring, asked]).toEqual([{ kind: "gone" }, [], []])
@@ -795,7 +795,7 @@ describe("a conversation retired for a new program", () => {
       again.kept.open(tendy, counted.running, again.program.can(), FOUR_IMAGES)
       return null
     })
-    const moving = again.kept.events.switch(BUILDER, ELSEWHERE)
+    const moving = again.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
     await settle()
     const late = first.conversation.retire()
     let settled = false
@@ -843,7 +843,7 @@ describe("asking a turn again", () => {
       b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
       return null
     })
-    await b.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null })
+    await b.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null }, CONVERSATION_HANDED)
     b.program.play([{ kind: "say", text: "built" }])
     const again = await b.kept.of(BUILDER)!.again()
     await settle()
@@ -2102,7 +2102,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     const switching = bench(NONE, null)
     await twoTurns(switching)
     switching.launching(() => new Promise(() => {}))
-    void switching.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null })
+    void switching.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null }, CONVERSATION_HANDED)
     await settle()
     const switches = await switching.kept.goBack(BUILDER, 0, ENDED)
 

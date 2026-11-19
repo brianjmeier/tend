@@ -32,6 +32,7 @@ import {
   type Json,
   type NameHolder,
   type PinnedOn,
+  type Until,
   type Pinning,
   type Refusal,
   type Renaming,
@@ -91,6 +92,7 @@ export type TendiesOptions = {
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly touched: () => void
   readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
+  readonly held: (tendy: TendyId) => Until | null
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly report: Report
 }
@@ -136,6 +138,7 @@ export type Tendies = {
   follow(signal: AbortSignal): Promise<void>
   cut(): readonly Cut[]
   revive(tendy: TendyId): Promise<Revived>
+  release(tendy: TendyId): Promise<void>
 }
 
 export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
@@ -366,7 +369,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting, dismissAsks, repinned } = options
+  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting, held, dismissAsks, repinned } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
@@ -454,8 +457,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (open === null && cutHere(find(tendy))) return { kind: "stoppedByDaemon" }
     const now = open?.state() ?? { kind: "idle" }
     const asked = waiting(tendy)
-    if (asked === null || (now.kind !== "idle" && !asked.program)) return now
-    return { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
+    if (asked !== null && (now.kind === "idle" || asked.program)) return { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
+    const holding = now.kind === "idle" ? held(tendy) : null
+    return holding === null ? now : { kind: "held", until: holding }
   }
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result), proposedName: entry.proposedName })
@@ -1071,6 +1075,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (resting) await left
   }
 
+  const release = async (tendy: TendyId): Promise<void> => {
+    const entry = live(tendy)
+    const conversation = conversations.of(tendy)
+    if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changingRole.has(tendy)) return
+    if (state(tendy).kind !== "idle" || !conversation.settled()) return
+    await leave(tendy, conversation)
+  }
+
   const takeRole = (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
     const taken = roleTaken(taking, by, madeBy)
     const changing: Promise<void> = Promise.allSettled([changingRole.get(taking.tendy), taken]).then(() => {
@@ -1404,5 +1416,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     follow,
     cut,
     revive,
+    release,
   }
 }

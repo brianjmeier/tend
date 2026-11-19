@@ -60,7 +60,7 @@ export const programmed = async (socket: string, app: string, chosen: Chosen): P
   const send = sender(socket)
   const home = await homeStarted(socket, app, "local")
   const programs = chosen.programs.map((listing) => ({ ...listing, on: true }))
-  const ladders = chosen.ladders.map((ladder) => ({ name: ladder.name, rungs: ladder.programs.map(ownRung), returnOnReset: true, onRefusal: null, serves: ladder.serves }))
+  const ladders = chosen.ladders.map((ladder) => ({ name: ladder.name, rungs: ladder.programs.map(ownRung), onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ladder.serves }))
   for (const [id, value] of [["programs", programs], ["models.ladders", ladders]] as const) {
     const written = await send("POST", "/v1/rpc/settings.write", app, { tendy: home.id, id, path: [], value })
     if ((written.body as { readonly kind: string }).kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(written.body)}`)

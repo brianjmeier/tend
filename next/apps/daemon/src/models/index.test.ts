@@ -20,7 +20,7 @@ const first = route(CLAUDE, home("one"), "big")
 const second = route(PI, tag("two"), "acme/large")
 const third = route(PI, tag("three"), "other/large")
 
-const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]): Ladder => ({ name: LadderName.spelled(name), rungs, returnOnReset: true, onRefusal: null, serves })
+const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]): Ladder => ({ name: LadderName.spelled(name), rungs, onWarning: "stay", returnOnReset: true, onRefusal: null, serves })
 
 const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   credentials.map((credential) => ({ account: { program: credential.kind === "home" ? CLAUDE : PI, credential }, resets: [] }))

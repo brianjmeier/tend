@@ -254,7 +254,7 @@ describe("what the new Tendy runs on", () => {
     await act(async () => fireEvent.click(view.getByRole("option", { name: "the program's own choice" })))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Fixer" })))
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Builder" })))
-    expect(await within(dialog()).findByRole("button", { name: "Runs on: work-pi · the program's own choice" })).toBeDefined()
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: work-pi · Opus X · effort preview unavailable" })).toBeDefined()
   })
 
   test("a read that is refused says why, and nothing is chosen", async () => {

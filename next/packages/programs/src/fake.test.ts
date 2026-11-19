@@ -5,6 +5,7 @@ import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../world/
 import { programContract } from "./contract"
 import { GUIDANCE_FILE, TOOLS_AT, fakeProgram, fakeTurnEvents, type FakeProgram } from "./fake"
 import {
+  CONVERSATION_HANDED,
   CredentialName,
   Effort,
   NONE,
@@ -523,7 +524,7 @@ describe("the fake turn events", () => {
     const second = hear(turns.subscribe(ends.signal), 1)
     const other: Route = { ...route("provider-a:large"), credential: { kind: "home", name: CredentialName.spelled("personal") } }
 
-    expect(await turns.switch(TENDY, other)).toBeNull()
+    expect(await turns.switch(TENDY, other, CONVERSATION_HANDED)).toBeNull()
 
     expect(await first).toEqual([{ tendy: TENDY, event: { kind: "switched", route: other } }])
     expect(await second).toEqual(await first)
@@ -535,7 +536,7 @@ describe("the fake turn events", () => {
     const heard = hear(turns.subscribe(new AbortController().signal), 3)
     turns.send(TENDY, { kind: "started" })
 
-    const switched = turns.switch(TENDY, route("provider-b:small"))
+    const switched = turns.switch(TENDY, route("provider-b:small"), CONVERSATION_HANDED)
     expect(await settled(switched)).toBe(false)
     turns.send(TENDY, { kind: "ended", of: "work" })
 

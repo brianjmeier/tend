@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 
-import { ProgramName, RoleId, TendyId, type Hand } from "../../../../packages/protocol/src/index"
+import { ModelId, ProgramName, RoleId, TendyId, type Hand, type Until } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
-import { CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+import { CONVERSATION_HANDED, CredentialName, NONE, WindowName, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { ANYTHING, LadderName, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type Ladder, type Models } from "../models/index"
 import { runs, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
-import { CLOSES, OPENS } from "../turns/hand-off"
+import { CLOSES, HANDOFF_ASKED, NO_HANDOFF_WRITTEN, OPENS } from "../turns/hand-off"
 import { conversations, type Conversations, type TurnRow } from "../turns/index"
 import { routing } from "./routing"
 import { installUnder } from "../../../../packages/world/src/install"
@@ -24,7 +24,7 @@ const on = (program: ProgramName, name: string): Route => ({ program, credential
 const ONE = on(STAND_IN, "one")
 const TWO = on(STAND_IN, "two")
 const OWN: Route = { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }
-const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]): Ladder => ({ name: LadderName.spelled(name), rungs, returnOnReset: true, onRefusal: null, serves })
+const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]): Ladder => ({ name: LadderName.spelled(name), rungs, onWarning: "stay", returnOnReset: true, onRefusal: null, serves })
 const setups = (...routes: readonly Route[]): CredentialSetup[] => routes.map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] }))
 const spent: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + HOUR_MS), reason: null }
 const refusedBy = (refusal: ModelRefusal): Step => ({ kind: "refused", refusal })
@@ -40,6 +40,7 @@ type Bench = {
   readonly ran: Runs
   readonly talks: Conversations
   readonly reported: string[]
+  held(): Until | null
   repinned(): Promise<void>
   say(words: string): Promise<void>
   rows(): Promise<readonly TurnRow[]>
@@ -57,13 +58,13 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => credentials })
-  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, () => {}, async (tendy, to) => {
-    const moved = await ran.replace(tendy, to)
+  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
+    const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, () => {})
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
   const reported: string[] = []
-  const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) })
+  const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), touched: () => {}, report: (what, error) => reported.push(`${what}: ${String(error)}`) })
   const following = routed.follow(life.signal)
   const spawn = choices.resolveSpawn(TENDY, BUILDER, null)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
@@ -77,6 +78,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
     ran,
     talks,
     reported,
+    held: () => routed.held(TENDY),
     repinned: async () => {
       routed.repinned(TENDY)
       await settle()
@@ -311,6 +313,126 @@ describe("a pin takes effect at once", () => {
     b.fake.clock.advance(HOUR_MS)
     await settle()
     expect([held, routes(b.program)]).toEqual([[ONE], [ONE, TWO]])
+    await b.stop()
+  })
+})
+
+const warning: Step = { kind: "tell", event: { kind: "limit-warning", window: WindowName.spelled("five_hour"), utilization: 0.9 } }
+
+describe("a warning near a limit", () => {
+  const handingOff = (rungs: readonly Route[]): Ladder => ({ ...ladder("main", rungs, [BUILDER]), onWarning: "handOff" })
+
+  test("on a ladder that writes a handoff, the same program is asked for one once the warned turn ends, and the next free rung starts fresh from that handoff alone", async () => {
+    const b = await bench([handingOff([ONE, TWO])], setups(ONE, TWO))
+    b.program.play([warning, { kind: "say", text: "on it" }])
+    b.program.play([{ kind: "say", text: "Goal: build it. Done: the parser. Next: the tests." }])
+    await b.say("build it")
+    const asked = b.program.deliveries().map((one) => one.text)
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("and the tests")
+    expect([routes(b.program), b.program.launches()[1]?.resume, asked, b.reported]).toEqual([[ONE, TWO], null, ["build it", HANDOFF_ASKED], []])
+    expect(b.program.deliveries().at(-1)!.text).toBe(
+      "This conversation moved to you from the program stand-in, because stand-in nearly reached its usage limit. You are continuing a conversation another agent started. Its handoff:\n\nGoal: build it. Done: the parser. Next: the tests.\n\nand the tests",
+    )
+    expect((await b.rows()).map((row) => said(row))).toEqual([
+      { kind: "person", words: "build it", id: null, files: [] },
+      { kind: "agent", words: "on it", ended: { kind: "whole" } },
+      { kind: "mail", from: { kind: "tend" }, words: HANDOFF_ASKED, about: { kind: "nothing" } },
+      { kind: "agent", words: "Goal: build it. Done: the parser. Next: the tests.", ended: { kind: "whole" } },
+      "Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
+      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one nearly reached its usage limit.",
+      { kind: "person", words: "and the tests", id: null, files: [] },
+      { kind: "agent", words: "carried on", ended: { kind: "whole" } },
+    ])
+    await b.stop()
+  })
+
+  test("the rung a warning moved it off is not climbed back to while that account is still not seen spent and freed", async () => {
+    const b = await bench([handingOff([ONE, TWO])], setups(ONE, TWO))
+    b.program.play([warning, { kind: "say", text: "on it" }])
+    b.program.play([{ kind: "say", text: "the handoff" }])
+    await b.say("build it")
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("and the tests")
+    const stayed = routes(b.program)
+    await b.choices.mark({ program: ONE.program, credential: ONE.credential }, spent)
+    b.fake.clock.advance(HOUR_MS)
+    b.program.play([{ kind: "say", text: "and the docs" }])
+    await b.say("and the docs")
+    expect([stayed, routes(b.program)]).toEqual([[ONE, TWO], [ONE, TWO, ONE]])
+    await b.stop()
+  })
+
+  test("an empty handoff hands over the whole conversation, as a move does, with a note", async () => {
+    const b = await bench([handingOff([ONE, TWO])], setups(ONE, TWO))
+    b.program.play([warning, { kind: "say", text: "on it" }])
+    b.program.play([])
+    await b.say("build it")
+    expect([routes(b.program), b.program.launches()[1]?.resume?.kind, (await b.rows()).filter((row) => row.kind === "note").map((row) => said(row))]).toEqual([[ONE, TWO], "continue", [NO_HANDOFF_WRITTEN]])
+    await b.stop()
+  })
+
+  test("a ladder that stays until the limit is spent asks for no handoff and keeps the Tendy where it is", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    b.program.play([warning, { kind: "say", text: "on it" }])
+    await b.say("build it")
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text)]).toEqual([[ONE], ["build it"]])
+    await b.stop()
+  })
+})
+
+describe("a Tendy held with every rung spent", () => {
+  test("is held until the first rung frees, and the hold is dropped when its turn is asked again", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    b.program.play([refusedBy(spent)])
+    await b.say("build it")
+    const held = b.held()
+    b.program.play([{ kind: "say", text: "after the reset" }])
+    b.fake.clock.advance(HOUR_MS)
+    await settle()
+    expect([held, b.held()]).toEqual([{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, null])
+    await b.stop()
+  })
+
+  test("signed out, it is held until the person signs in; a spent limit with no reset is held while Tend checks", async () => {
+    const out = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    out.program.play([refusedBy({ kind: "signed-out" })])
+    await out.say("build it")
+    const signedOut = out.held()
+    await out.stop()
+    const unknown = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    unknown.program.play([refusedBy({ kind: "spend-limit" })])
+    await unknown.say("build it")
+    expect([signedOut, unknown.held()]).toEqual([{ kind: "signIn" }, { kind: "checking" }])
+    await unknown.stop()
+  })
+})
+
+describe("after a refused request", () => {
+  const CAREFUL = ModelId.spelled("careful")
+  const refusing = (back: "nextMessage" | "stay"): Ladder => ({ ...ladder("main", [ONE, TWO], [BUILDER]), onRefusal: { program: STAND_IN, credential: null, model: CAREFUL, effort: null, back } })
+  const contentRefused: ModelRefusal = { kind: "content-refused" }
+
+  test("a ladder that goes back on the next message moves the Tendy back to its rung once the refusal route's turn ends", async () => {
+    const b = await bench([refusing("nextMessage")], setups(ONE, TWO))
+    b.program.play([refusedBy(contentRefused)])
+    b.program.play([{ kind: "say", text: "carefully done" }])
+    await b.say("build it")
+    expect(routes(b.program)).toEqual([ONE, { ...ONE, model: CAREFUL }, ONE])
+    expect((await b.rows()).filter((row) => row.kind === "switched").map((row) => said(row)).at(-1)).toBe(
+      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one (careful) to stand-in on the account one: it goes back after the refusal.",
+    )
+    await b.stop()
+  })
+
+  test("a ladder that stays on the refusal fallback keeps the Tendy there", async () => {
+    const b = await bench([refusing("stay")], setups(ONE, TWO))
+    b.program.play([refusedBy(contentRefused)])
+    b.program.play([{ kind: "say", text: "carefully done" }])
+    await b.say("build it")
+    b.program.play([{ kind: "say", text: "still careful" }])
+    await b.say("and the tests")
+    expect(routes(b.program)).toEqual([ONE, { ...ONE, model: CAREFUL }])
     await b.stop()
   })
 })

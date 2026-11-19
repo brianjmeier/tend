@@ -221,7 +221,7 @@ const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
   const machines = [DIALING_MACHINE, ...fakes.reaches.map(String)]
   const programs = machines.map((machine) => ({ name: programNamed(machine), kind: "claude-code", machine, executable: `/acceptance/programs/${programNamed(machine)}`, on: true }))
   const rungs = machines.map((machine) => ({ program: programNamed(machine), credential: { kind: "own" }, model: null, effort: null }))
-  const ladders = [{ name: "acceptance", rungs, returnOnReset: true, onRefusal: null, serves: ["rest"] }]
+  const ladders = [{ name: "acceptance", rungs, onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
   for (const [id, value] of [["programs", programs], ["models.ladders", ladders]] as const) {
     const written = await home.call("settings.write", { tendy: gardener.id, id: SettingId.spelled(id), path: [], value }, PERSON)
     if (written.kind !== "done") throw new Error(`Home refused ${id}: ${written.kind === "refused" ? written.refusal.why : written.kind}`)
