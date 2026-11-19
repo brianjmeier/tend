@@ -382,6 +382,16 @@ describe("Codex's own asks, answered through the plan's hook", () => {
     expect(await asked(judging, 12, "item/fileChange/requestApproval", { threadId: "thr_1", itemId: "item_4" })).toEqual({ decision: "decline" })
   })
 
+  test("a file change that also asks to write freely under a folder from then on is declined without asking, since the gate would not see what follows", async () => {
+    const w = fake()
+    w.processes.script(BUN, { kind: "ends", output: said(hookAnswer({ kind: "allow" }).stdout) })
+    const bench = await launchedOn(w)
+    await bench.talk.say({ method: "item/started", params: { threadId: "thr_1", turnId: "turn_1", item: { type: "fileChange", id: "item_5", changes: [{ path: "/work/tendy/a.ts", kind: { type: "update" }, diff: "+a" }], status: "inProgress" } } })
+
+    expect(await asked(bench, 13, "item/fileChange/requestApproval", { threadId: "thr_1", turnId: "turn_1", itemId: "item_5", reason: null, grantRoot: "/work/tendy" })).toEqual({ decision: "decline" })
+    expect(w.processes.ran().some((one) => one.program === BUN)).toBe(false)
+  })
+
   test("what Codex asks the person Tend cannot show yet, so it answers as the old app did when the person cancelled; anything else is refused in words", async () => {
     const bench = await launched()
     expect(await asked(bench, 12, "item/permissions/requestApproval", { permissions: { network: { enabled: true } }, cwd: "/work/tendy" })).toEqual({ permissions: {}, scope: "turn" })

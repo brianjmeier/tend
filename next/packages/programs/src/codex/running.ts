@@ -47,6 +47,7 @@ const commandAsked = (params: Fields, work: string): readonly Question[] => {
 }
 
 const changeAsked = (params: Fields, work: string, changes: ReadonlyMap<string, readonly Fields[]>): readonly Question[] => {
+  if (params.grantRoot !== undefined && params.grantRoot !== null) return []
   const held = typeof params.itemId === "string" ? (changes.get(params.itemId) ?? []) : []
   const edits = held.flatMap((change): Question[] => (typeof change.path === "string" ? [{ tool: PATCH, input: change as Json, cwd: work }] : []))
   return edits.length === held.length ? edits : []
