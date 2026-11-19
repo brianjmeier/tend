@@ -56,6 +56,7 @@ export type ShellProps = {
   readonly surfaces: Surfaces
   readonly settings: ReactNode
   readonly archive: ReactNode
+  readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
   readonly onNotice: (words: string) => void
 }
@@ -70,7 +71,7 @@ type PaneProps = ShellProps & {
   readonly drag: PaneDrag
 }
 
-function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, seats, onSeat }: PaneProps) {
+function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended, seats, onSeat }: PaneProps) {
   const shownTab = leaf.active
   const { tabs } = held
   const label = tabs.labelOf(shownTab)
@@ -100,21 +101,20 @@ function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, seats,
       </div>
     )
   }
-  if (shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy)) {
-    return (
+  const gone =
+    shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy) ? (
       <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
         <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
         <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
           Open the Archive
         </Press>
       </div>
+    ) : (
+      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
+        <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
+      </div>
     )
-  }
-  return (
-    <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
-      <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
-    </div>
-  )
+  return shownTab.kind === "tendy" ? ended(shownTab.tendy, gone) : gone
 }
 
 const ownWindowFor = (tab: Subject): boolean => tab.kind === "home" || tab.kind === "tendy"

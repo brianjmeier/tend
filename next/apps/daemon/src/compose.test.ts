@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeF
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type Stopping, type TendyLine, type TranscriptPage, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment } from "../../../packages/protocol/src/index"
+import { BuildId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type PaletteHistory, type Stopping, type TendyLine, type TranscriptPage, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment } from "../../../packages/protocol/src/index"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
 import * as tendSdk from "../../../packages/tend/src/index"
@@ -1007,16 +1007,19 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect([first, again, kept, replaced, over].map((body) => (body as { facts: Json }).facts)).toEqual([CONTEXT, CONTEXT, CONTEXT, COSTED, []])
   })
 
-  test("tendies.hosting carries a usage warning to the Tendy whose program heard it alone, through the next turn, and not after the second", async () => {
+  test("tendies.hosting carries a usage warning to the Tendy whose program heard it alone, once the turn that heard it has ended, and not once the next has", async () => {
     const daemon = await onModels(modeled)
     const tendy = await startBuilder(daemon)
-    const warned = await turned(daemon, tendy, { kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42 }, "one")
+    const rested = async (told: ProgramEvent, words: string): Promise<Json> => {
+      await turned(daemon, tendy, told, words)
+      await until(() => stateOf(daemon, tendy), (state) => state === "idle")
+      return (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
+    }
+    const warned = await rested({ kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42 }, "one")
     const other = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy: await homeOf(daemon) })).body
-    const next = await turned(daemon, tendy, { kind: "facts", facts: [] }, "two")
-    const gone = await turned(daemon, tendy, { kind: "facts", facts: [] }, "three")
+    const gone = await rested({ kind: "facts", facts: [] }, "two")
     await daemon.stop()
-    const warning = { kind: "warning", window: "seven_day", utilization: 0.42 }
-    expect([warned, other, next, gone].map((body) => (body as { limit: Json }).limit)).toEqual([warning, null, warning, null])
+    expect([warned, other, gone].map((body) => (body as { limit: Json }).limit)).toEqual([{ kind: "warning", window: "seven_day", utilization: 0.42 }, null, null])
   })
 
   test("tendies.hosting of a Tendy that is not on the roster, or that has ended, is refused in an error frame", async () => {
@@ -4405,6 +4408,29 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     expect([page.error.kind, parts.filter((key) => key.includes(stray))]).toEqual(["gone", []])
   })
 
+  test("an ended Tendy's conversation on devbox is read through Home as devbox reads it, page by page, and each line of the archive names the machine that keeps it", async () => {
+    const pair = await linkedPair("yolo")
+    const { home, far } = await farBuilder(pair, "yolo")
+    const local = await startOn(pair.home, home, "local", "yolo")
+    pair.far().program.play([{ kind: "say", text: "the shelf is stocked" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "stock the shelf", id: sayOf("stock the shelf"), goes: "now", files: [] })
+    await until(() => rowsOf(pair.far(), far), (rows) => rows.some((one) => one.kind === "agent"))
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
+    await rpc(pair.home, "tendies.end", pair.home.app, { tendy: local, why: "done" })
+    const lines = await until(() => archivedOn(pair.home), (seen) => seen.some((one) => one.id === far))
+    const latest = (await rpc(pair.home, "tendies.transcript", pair.home.app, { tendy: far, at: null })).body as unknown as TranscriptPage
+    const onFar = (await rpc(pair.far(), "tendies.transcript", pair.far().app, { tendy: far, at: null })).body as unknown as TranscriptPage
+    const last = latest.rows.at(-1)!.n
+    const before = (await rpc(pair.home, "tendies.transcript", pair.home.app, { tendy: far, at: { kind: "before", row: last } })).body as unknown as TranscriptPage
+    const beforeOnFar = (await rpc(pair.far(), "tendies.transcript", pair.far().app, { tendy: far, at: { kind: "before", row: last } })).body as unknown as TranscriptPage
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] })
+    await pair.stop()
+    expect([latest, before]).toEqual([onFar, beforeOnFar])
+    expect(JSON.stringify(latest.rows)).toContain("the shelf is stocked")
+    expect(lines.map((one) => [one.id, one.machine])).toEqual([[local, "local"], [far, "devbox"]])
+    expect(whyOfBody(said.body)).toBe(`${lines.find((one) => one.id === far)!.name} has ended on devbox`)
+  })
+
   test("a Tendy at Home, beside a keeper on devbox, is archived, restored and forgotten at Home as before, and devbox is never asked", async () => {
     const kept = await keptOn(async (_pair, home) => home)
     const { pair, home } = kept
@@ -4986,6 +5012,35 @@ describe("the archive of ended Tendies, through the daemon's socket", () => {
     ])
     expect([asTendy.status, rows, kept, rowsAgain]).toEqual([401, said, listed, said])
     expect(other).not.toBe(tendy)
+  })
+})
+
+describe("the palette's history, kept by the daemon the page talks to", () => {
+  const openedOn = async (under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
+  }
+
+  test("a run the person records reads back as Recent, the same after a restart; a Tendy's credential is refused both calls; a row past its bound is refused", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    await startBuilder(first)
+    const empty = await rpc(first, "palette.history", first.app, {})
+    const recorded = await rpc(first, "palette.record", first.app, { row: "tendy-t-fern", query: "fern" })
+    const read = (await rpc(first, "palette.history", first.app, {})).body as PaletteHistory
+    const asTendy = [await rpc(first, "palette.history", tendyToken(first, 0), {}), await rpc(first, "palette.record", tendyToken(first, 0), { row: "archive", query: "" })]
+    const tooLong = await rpc(first, "palette.record", first.app, { row: "x".repeat(401), query: "" })
+    await first.stop()
+    const again = await openedOn(under)
+    const kept = (await rpc(again, "palette.history", again.app, {})).body
+    await again.stop()
+    expect([empty.body, recorded.body]).toEqual([{ rows: [], picks: [] }, { recorded: "tendy-t-fern" }])
+    expect([read.rows.map((one) => one.row), read.picks.map((one) => [one.query, one.row])]).toEqual([["tendy-t-fern"], [["fern", "tendy-t-fern"]]])
+    expect([asTendy.map((one) => one.status), tooLong.status, kept]).toEqual([[401, 401], 400, read])
   })
 })
 

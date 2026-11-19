@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
-import { boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import { askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
 
@@ -107,5 +107,12 @@ describe("the box answers a program's question", () => {
     expect(boxAnswerOf(holding([WORDS]), WREN)).toEqual({ ask: WORDS.id, placeholder: "Enter answers “Name the branch”…" })
     const masked = programAsk("ask-masked", "Pi asks", [question("Your token?", [], false, "masked")])
     expect([boxAnswerOf(holding([masked]), WREN), boxAnswerOf(holding([GROUP]), WREN), boxAnswerOf(holding([WORDS, NOTHING]), WREN), boxAnswerOf(data, WREN)]).toEqual([null, null, null, null])
+  })
+})
+
+describe("an ask's first line, as a notice tells it", () => {
+  test("is the first question cut at its first newline, a program's context, or the context when there is no question", () => {
+    const tendys = { ...WORDS, askedBy: "tendy", questions: [question("Which branch?\nThe release one.", [], false, "shown")] } as const
+    expect([askLineOf(tendys), askLineOf({ ...tendys, questions: [] }), askLineOf(programAsk("ask-two", "Allow the edit?\nsrc/a.ts", []))]).toEqual(["Which branch?", "Pi asks", "Allow the edit?"])
   })
 })

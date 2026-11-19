@@ -22,6 +22,7 @@ import { NOWHERE, type Opening } from "./tabs"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { revealInBrowser } from "../files/downloads"
+import { NO_ALERTS } from "../asks/alerts"
 
 afterEach(cleanup)
 
@@ -66,6 +67,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       scroll={fakeScroll()}
       files={pickingNothing}
       reveal={revealInBrowser}
+      alerts={NO_ALERTS}
     />,
   )
   return { view, client, outside }

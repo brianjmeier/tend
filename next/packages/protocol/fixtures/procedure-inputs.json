@@ -18,6 +18,11 @@
     "id": "calendar.token",
     "value": "made-up-words"
   },
+  "palette.history": {},
+  "palette.record": {
+    "row": "tendy-t-pairing",
+    "query": "pair"
+  },
   "machines.links": {},
   "machines.press": {
     "machine": "devbox",

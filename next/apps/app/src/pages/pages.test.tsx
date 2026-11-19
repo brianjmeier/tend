@@ -19,6 +19,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
 import { revealInBrowser } from "../files/downloads"
+import { NO_ALERTS } from "../asks/alerts"
 
 afterEach(cleanup)
 
@@ -336,6 +337,7 @@ describe("the words held, across the app", () => {
         scroll={fakeScroll()}
         files={pickingNothing}
         reveal={revealInBrowser}
+        alerts={NO_ALERTS}
       />,
     )
 

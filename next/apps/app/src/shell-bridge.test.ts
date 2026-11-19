@@ -4,6 +4,7 @@ import { fakeClient } from "../../../packages/client/src/fake"
 import { isRefused } from "../../../packages/client/src/index"
 import { TendyId } from "../../../packages/protocol/src/index"
 import { fixture } from "../../../packages/view/src/fake"
+import { QUIET_NOTIFIER } from "./asks/alerts"
 import { revealInBrowser } from "./files/downloads"
 import { bindingsOf, type Bindings, type Heard, type Shell } from "./shell-bridge"
 import { OWN_WINDOW_SIZE } from "./shell/own-window"
@@ -38,6 +39,7 @@ const browser = (): Bindings & { readonly opened: string[] } => {
     outside: { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) },
     windows: { open: async () => "the browser's window" },
     reveal: revealInBrowser,
+    notifier: QUIET_NOTIFIER,
   }
 }
 
@@ -56,10 +58,19 @@ afterEach(() => {
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the page's entry decides once whether the shell's bridge is there", () => {
-  test("a page with no shell keeps the browser's client, links and windows", () => {
+  test("a page with no shell keeps the browser's client, links, windows and its quiet notifier", () => {
     const held = browser()
     const bound = bindingsOf(null, held, () => {})
-    expect([bound.client, bound.outside, bound.windows, bound.reveal]).toEqual([held.client, held.outside, held.windows, held.reveal])
+    expect([bound.client, bound.outside, bound.windows, bound.reveal, bound.notifier]).toEqual([held.client, held.outside, held.windows, held.reveal, QUIET_NOTIFIER])
+  })
+
+  test("inside the shell, a note to the system is the shell's own notify command with its title and body, and the shell's refusal comes back to the page", async () => {
+    const shell = scripted((asked) => (asked.args.title === "Refused" ? Promise.reject(new Error("a notification needs a title")) : null))
+    const { notifier } = bindingsOf(shell, browser(), () => {})
+    await notifier.notify({ title: "Fixer", body: "Waiting: Which branch?" })
+    const refused = await notifier.notify({ title: "Refused", body: "" }).then(() => "posted", (error: unknown) => String(error))
+    expect(shell.asked).toEqual([{ command: "notify", args: { title: "Fixer", body: "Waiting: Which branch?" } }, { command: "notify", args: { title: "Refused", body: "" } }])
+    expect(refused).toBe("Error: a notification needs a title")
   })
 
   test("inside the shell, a call goes through the shell with the procedure's name and its input as JSON", async () => {

@@ -19,6 +19,7 @@ import { runsOn, transcriptAt, transcriptPage, wholeAt, wholeSegment, type RunsO
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
 import { DRAFT_BYTES, isLongMessage } from "./long-message"
+import { paletteHistory, paletteRun } from "./palette-history"
 import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
 
 export type NoInput = {}
@@ -282,6 +283,8 @@ export const PROCEDURES = {
   "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.writeHere": procedure(settingHere, answer, daemon, unkept),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
+  "palette.history": procedure(noInput, paletteHistory, daemon, unkept),
+  "palette.record": procedure(paletteRun, doneCodec, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
   "machines.press": procedure(machinePress, answer, daemon, unkept),
   "machines.hosts": procedure(noInput, sshHosts, daemon, unkept),

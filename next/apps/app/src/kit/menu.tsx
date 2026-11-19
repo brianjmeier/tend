@@ -9,6 +9,7 @@ export type MenuOption = { readonly value: string; readonly label: string; reado
 export type MenuItem =
   | { readonly kind: "item"; readonly label: string; readonly onSelect: () => void }
   | { readonly kind: "glyph"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
+  | { readonly kind: "danger"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "note"; readonly label: string }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
 
@@ -65,9 +66,9 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
             </BaseMenu.Item>
           )
-        if (item.kind === "glyph")
+        if (item.kind === "glyph" || item.kind === "danger")
           return (
-            <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
+            <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, item.kind === "danger" ? "text-red" : "text-ink")}>
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
@@ -82,11 +83,11 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
   )
 }
 
-export function MenuButton({ items, label, size, box, width }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly size: number; readonly box: number; readonly width: number }) {
+export function MenuButton({ items, label, size, box, width, disabled }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly size: number; readonly box: number; readonly width: number; readonly disabled: boolean }) {
   const [open, setOpen] = useState(false)
   return (
-    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <BaseMenu.Trigger type="button" aria-label={label} title={label} className={iconButtonClass(open, "")} style={{ width: box, height: box }}>
+    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false} disabled={disabled}>
+      <BaseMenu.Trigger type="button" aria-label={label} title={label} disabled={disabled} className={iconButtonClass(open, "")} style={{ width: box, height: box }}>
         <Icon name="dots" size={size} />
       </BaseMenu.Trigger>
       <BaseMenu.Portal>

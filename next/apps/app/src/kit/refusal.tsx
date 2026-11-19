@@ -1,31 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 
 import { Icon } from "./icons"
+import { TimeLeft } from "./time-left"
 import { useTimers } from "./tip"
 
 export const TOAST_MS = 4_000
-
-const SECOND_MS = 1_000
-
-const secondsWord = (seconds: number): string => (seconds === 1 ? "1 second left" : `${seconds} seconds left`)
-
-function TimeLeft({ startedAt, ms }: { readonly startedAt: number; readonly ms: number }) {
-  const timers = useTimers()
-  const [elapsed] = useState(() => Math.min(ms, Math.max(0, timers.now() - startedAt)))
-  const leftMs = ms - elapsed
-  return (
-    <span
-      role="progressbar"
-      aria-label="Time left"
-      aria-valuemin={0}
-      aria-valuemax={ms}
-      aria-valuenow={leftMs}
-      aria-valuetext={secondsWord(Math.ceil(leftMs / SECOND_MS))}
-      style={{ animationDuration: `${ms}ms`, animationDelay: `${-elapsed}ms`, animationTimingFunction: "linear" }}
-      className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-full origin-left animate-time-left bg-accent"
-    />
-  )
-}
 
 export type Tone = "error" | "info"
 
@@ -49,7 +28,7 @@ function Toast({ notice, onPress }: { readonly notice: Notice; readonly onPress:
       <span data-toast-words="" className="min-w-0 wrap-anywhere">
         {notice.words}
       </span>
-      <TimeLeft startedAt={startedAt} ms={TOAST_MS} />
+      <TimeLeft stand={{ startedAt, ms: TOAST_MS }} paused={false} still={false} />
     </div>
   )
 }

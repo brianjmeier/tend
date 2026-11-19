@@ -78,6 +78,7 @@ export type ArchivedLine = {
   readonly endedBy: Hand
   readonly why: string | null
   readonly kept: boolean
+  readonly machine: string
 }
 
 export const archivedLine = struct<ArchivedLine>({
@@ -90,4 +91,5 @@ export const archivedLine = struct<ArchivedLine>({
   endedBy: hand,
   why: nullable(text),
   kept: flag,
+  machine: text,
 })

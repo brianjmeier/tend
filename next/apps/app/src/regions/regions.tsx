@@ -260,7 +260,7 @@ function RowMenu({ row, box }: { readonly row: TendyRowView; readonly box: numbe
   const count = downloadsOf(shelf, row.id).length
   return (
     <>
-      <MenuButton items={rowMenu(row, act, downloadsItem(count, () => setShowing(true)))} label="More" size={13} box={box} width={280} />
+      <MenuButton items={rowMenu(row, act, downloadsItem(count, () => setShowing(true)))} label="More" size={13} box={box} width={280} disabled={false} />
       {showing && shelf !== null ? <DownloadsDialog tendy={row.id} name={row.name} view={shelf} onClose={() => setShowing(false)} /> : null}
     </>
   )

@@ -63,6 +63,26 @@
       "kept": "calendar.token"
     }
   },
+  "palette.history": {
+    "rows": [
+      {
+        "row": "tendy-t-pairing",
+        "uses": [
+          1763542800000
+        ]
+      }
+    ],
+    "picks": [
+      {
+        "query": "pair",
+        "row": "tendy-t-pairing",
+        "at": 1763542800000
+      }
+    ]
+  },
+  "palette.record": {
+    "recorded": "tendy-t-pairing"
+  },
   "machines.links": [
     {
       "machine": "devbox",
@@ -245,7 +265,8 @@
         "kind": "person"
       },
       "why": "Archived from its row's menu.",
-      "kept": true
+      "kept": true,
+      "machine": "devbox"
     }
   ],
   "tendies.restore": {

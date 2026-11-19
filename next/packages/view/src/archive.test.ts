@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, TendyId, type ArchivedLine } from "../../protocol/src/index"
-import { archiveView, NOT_KEPT } from "./archive"
-import { archivedFixture, FIXTURE_NOW, fixture } from "./fake"
+import { archiveView, endedWords, NOT_KEPT } from "./archive"
+import { archivedFixture, FIXTURE_NOW, fixture, fromDevboxFixture, linkDownFixture } from "./fake"
 
 const ids = (lines: readonly ArchivedLine[], query: string): string[] => archiveView(lines, fixture(), FIXTURE_NOW, query).rows.map((row) => row.id)
 
@@ -16,15 +16,16 @@ const line = (id: string, name: string, why: string | null): ArchivedLine => ({
   endedBy: { kind: "person" },
   why,
   kept: true,
+  machine: "local",
 })
 
 describe("the archive's rows", () => {
-  test("are newest first whatever order they came in, each with its name, its role, when it was archived, by whom and why", () => {
+  test("are newest first whatever order they came in, each with its name, its role, its machine when it is not this one, when it was archived, by whom and why", () => {
     const view = archiveView([...archivedFixture()].reverse(), fixture(), FIXTURE_NOW, "")
     expect(view.sub).toBe("4 archived")
     expect(view.empty).toBe(false)
     expect(view.rows.map(({ name, meta, why }) => [name, meta, why])).toEqual([
-      ["yarrow", "Fixer · archived 10m ago by itself", "Nothing left to fix."],
+      ["yarrow", "Fixer · devbox · archived 10m ago by itself", "Nothing left to fix."],
       ["clover", "Builder · archived 1h ago by you", "The rounding fix landed."],
       ["sorrel", "Reviewer · archived 1d ago by moss", "Review handed back to moss."],
       ["bracken", "Plan · archived 9d ago by Tend", null],
@@ -42,7 +43,20 @@ describe("the archive's rows", () => {
   })
 
   test("nothing archived is empty", () => {
-    expect(archiveView([], fixture(), FIXTURE_NOW, "")).toEqual({ sub: "0 archived", empty: true, rows: [] })
+    expect(archiveView([], fixture(), FIXTURE_NOW, "")).toEqual({ sub: "0 archived", empty: true, away: [], rows: [] })
+  })
+
+  test("seen from devbox, a row names local and not devbox", () => {
+    expect(archiveView(archivedFixture(), fromDevboxFixture(), FIXTURE_NOW, "").rows.map((row) => row.meta.split(" · ")[1])).toEqual(["archived 10m ago by itself", "local", "local", "local"])
+  })
+
+  test("a machine that is not connected is said, one line each, over the rows", () => {
+    expect([archiveView(archivedFixture(), linkDownFixture(), FIXTURE_NOW, "").away, archiveView(archivedFixture(), fixture(), FIXTURE_NOW, "").away]).toEqual([["devbox is not connected, so its archived Tendies may be missing or out of date."], []])
+  })
+
+  test("an ended Tendy's closing line says when it was archived, by whom and why", () => {
+    const [, , yarrow, bracken] = archivedFixture()
+    expect([endedWords(yarrow!, fixture(), FIXTURE_NOW), endedWords(bracken!, fixture(), FIXTURE_NOW)]).toEqual(["yarrow was archived 10m ago by itself: Nothing left to fix.", "bracken was archived 9d ago by Tend."])
   })
 })
 

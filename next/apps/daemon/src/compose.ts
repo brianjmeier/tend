@@ -11,6 +11,7 @@ import { appCredential, installedTendFolders, installUnder } from "../../../pack
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
+import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boards, catalogueOf, starterOf, type Place } from "./boards/index"
@@ -25,7 +26,7 @@ import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
 import { joined } from "./machines/joined"
-import { FAR_LISTED, listingOf, listings, type FarArchivedOn, type FarTendy, type KeptByTendy, type Relayed } from "./machines/listings"
+import { FAR_LISTED, listingOf, listings, type FarTendy, type KeptByTendy, type Relayed } from "./machines/listings"
 import { askedAgain, forPeers, route, type Host, type RouteOptions } from "./machines/route"
 import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
@@ -206,8 +207,6 @@ const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.n
 const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result), proposedName: one.proposedName })
 
 const believedTendy = ({ result: _result, turns: _turns, ...tendy }: FarTendy): Tendy => tendy
-
-const archivedLineOf = ({ machine: _machine, ...line }: FarArchivedOn): ArchivedLine => line
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
 
@@ -537,6 +536,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
   asking = asks
+  const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
     world,
     models: choices,
@@ -753,6 +753,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("settings.listHere", "app", async () => settings.listedHere()),
       procedure("settings.writeHere", "app", (input) => writeHere(input.id, input.path, input.value)),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
+      reading("palette.history", "app", async () => {
+        const read = paletteRuns.read()
+        return read.kind === "read" ? answered(read.history) : { kind: "refused", error: "invalid", why: read.why }
+      }),
+      reading("palette.record", "app", async (input) => {
+        const recorded = await paletteRuns.record(input)
+        return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }
+      }),
       procedure("machines.links", "app", async () => machines.links()),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), diagnostics)),
       procedure("machines.press", "app", (input) => machines.press(input)),
@@ -769,7 +777,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return held.kind === "held" ? answered(held.read) : unread(held.refusal)
       }),
       procedure("tendies.list", "app", async () => joinedLines()),
-      procedure("tendies.archived", "app", async () => [...roster.archived(), ...farListings.archived().map(archivedLineOf)].sort((one, other) => other.endedAt.localeCompare(one.endedAt))),
+      procedure("tendies.archived", "app", async () => [...roster.archived(), ...farListings.archived()].sort((one, other) => other.endedAt.localeCompare(one.endedAt))),
       procedure("tendies.restore", "app", (input, as) => roster.restore(input.tendy, handOf(as))),
       procedure("tendies.forget", "app", (input, as) => roster.forget(input.tendy, handOf(as))),
       procedure("asks.list", "app", async () => asks.open()),

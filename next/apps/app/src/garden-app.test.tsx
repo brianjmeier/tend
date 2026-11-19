@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
-import { RoleId, starterBoard, TendyId, type WaitingCall } from "../../../packages/protocol/src/index"
+import { AskId, GIVE_CALL, NO_EDITS, RoleId, starterBoard, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -20,6 +20,8 @@ import { keptAppearance } from "./settings/appearance"
 import { fakeScroll } from "../test-support/scroll"
 import { pickingNothing } from "../test-support/files"
 import { revealInBrowser } from "./files/downloads"
+import { NO_ALERTS, type Alerts, type AskNote } from "./asks/alerts"
+import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
 
 afterEach(cleanup)
 
@@ -69,11 +71,21 @@ const homeProposing = (): Data => {
 
 const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) }
 
-const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING)
+const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING, { runs: [] })
 
-const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
-  const client = fakeClient({ live: [], reachable: true, script: NO_TRANSCRIPT, stream: [fixture()], ...scene })
+type KeptRuns = { runs: readonly PaletteRunRecord[] }
+
+const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
+  "palette.history": () => answered(paletteHistoryOf(kept.runs)),
+  "palette.record": (run) => {
+    kept.runs = withRun(kept.runs, { ...run, at: now() })
+    return answered({ recorded: run.row })
+  },
+})
+
+const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
   const clock = manualClock(FIXTURE_NOW)
+  const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
   const view = render(
     <GardenApp
@@ -90,6 +102,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
       scroll={fakeScroll()}
       files={pickingNothing}
       reveal={revealInBrowser}
+      alerts={NO_ALERTS}
     />,
   )
   return { view, client, clock, ticks }
@@ -143,6 +156,7 @@ describe("the Settings tab", () => {
         scroll={fakeScroll()}
         files={pickingNothing}
         reveal={revealInBrowser}
+        alerts={NO_ALERTS}
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -165,7 +179,7 @@ describe("a garden whose automations are off", () => {
   }
 
   test("the band's Open settings over its board opens the Settings tab on that garden's section, which reads that garden's settings", async () => {
-    const { client } = mountedOn({}, openingOf([{ kind: "tendy", tendy: FERN }], { kind: "tendy", tendy: FERN }))
+    const { client } = mountedOn({}, openingOf([{ kind: "tendy", tendy: FERN }], { kind: "tendy", tendy: FERN }), { runs: [] })
     const panel = await openSettingsFromBand()
     expect([selected(), sectionShown(panel)]).toEqual(["Settings", "fern"])
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: FERN }))
@@ -193,16 +207,16 @@ describe("the Archive tab", () => {
     act(() => client.show({ ...before, tendies: before.tendies.filter((tendy) => tendy.id !== MOSS && tendy.parent !== MOSS) }))
     const panel = await body().findByRole("tabpanel")
     expect(panel.textContent).toContain("moss is no longer here. It may have been archived.")
-    expect(callsTo(client, "tendies.archived")).toEqual([])
+    expect(callsTo(client, "tendies.archived")).toEqual([{}])
 
     await act(async () => fireEvent.click(within(panel).getByRole("button", { name: "Open the Archive" })))
     expect(selected()).toBe("Archive")
     const archive = await body().findByRole("tabpanel", { name: "Archive" })
     await waitFor(() => expect([...archive.querySelectorAll("[data-archive-row]")].map((row) => row.getAttribute("data-archive-row"))).toEqual(["t-yarrow", "t-clover", "t-sorrel", "t-bracken"]))
-    expect(callsTo(client, "tendies.archived")).toEqual([{}])
+    expect(callsTo(client, "tendies.archived")).toEqual([{}, {}])
 
     await act(async () => client.show(fixture()))
-    expect(callsTo(client, "tendies.archived")).toEqual([{}, {}])
+    expect(callsTo(client, "tendies.archived")).toEqual([{}, {}, {}])
   })
 
   test("Restore on a row opens the restored Tendy's tab", async () => {
@@ -222,6 +236,7 @@ describe("the Archive tab", () => {
         scroll={fakeScroll()}
         files={pickingNothing}
         reveal={revealInBrowser}
+        alerts={NO_ALERTS}
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
@@ -379,6 +394,31 @@ describe("the palette", () => {
     expect(body().getByRole("tab", { name: "fern" }).getAttribute("aria-selected")).toBe("true")
     await act(async () => commandK())
     expect(labels()[0]).toEqual(["Recent", ["fern"]])
+  })
+
+  test("a row run is kept by the daemon, so Recent still leads after the page is loaded again", async () => {
+    const kept: KeptRuns = { runs: [] }
+    const first = mountedOn({}, HOME_OPENING, kept)
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("fern")
+    await entered()
+    expect(callsTo(first.client, "palette.record")).toEqual([{ row: "tendy-t-fern", query: "fern" }])
+    await act(async () => first.view.unmount())
+    const again = mountedOn({}, HOME_OPENING, kept)
+    await waitFor(() => gardenLine(MOSS))
+    expect(callsTo(again.client, "palette.history")).toEqual([{}])
+    await act(async () => commandK())
+    expect(labels()[0]).toEqual(["Recent", ["fern"]])
+    expect(callsTo(again.client, "palette.history")).toEqual([{}, {}])
+  })
+
+  test("a history the daemon cannot read says why, and the palette still opens", async () => {
+    mounted({ script: { ...NO_TRANSCRIPT, "palette.history": () => failed(400, "invalid", "The ⌘K history kept as palette/runs does not read") } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    expect(palette()).not.toBeNull()
+    expect(await body().findByText("The ⌘K history kept as palette/runs does not read")).toBeDefined()
   })
 })
 
@@ -1188,7 +1228,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("a Tendy spawned under one on devbox has devbox chosen at first", async () => {
-    const { client } = mountedOn({ script: STARTED }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }))
+    const { client } = mountedOn({ script: STARTED }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
     await waitFor(() => expect(selected()).toBe("ember"))
     fireEvent.click(within(body().getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in ember" })
@@ -1218,7 +1258,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("the settings page read from devbox says above Home's settings that they are as last heard, and when, until the link is back", async () => {
-    const { client } = mountedOn({ stream: [fromDevboxFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }))
+    const { client } = mountedOn({ stream: [fromDevboxFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     const line = () => panel.querySelector("[data-heard]")
@@ -1228,9 +1268,175 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("the settings page at Home says nothing new while a link to another machine is down", async () => {
-    mountedOn({ stream: [linkDownFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }))
+    mountedOn({ stream: [linkDownFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     expect(panel.querySelector("[data-heard]")).toBeNull()
+  })
+})
+
+describe("a question from a Tendy you are not looking at", () => {
+  const EMBER = TendyId.spelled("t-ember")
+  const askFrom = (data: Data, from: TendyId, id: string, words: string): Data => ({
+    ...data,
+    asks: [...data.asks, { ...data.asks[0]!, id: AskId.spelled(id), from, questions: [{ question: words, options: [], several: false, ownWords: "shown" }] }],
+  })
+
+  const alerted = (opening: Opening, alerts: (world: Alerted) => Alerts) => {
+    const client = fakeClient({ live: [], reachable: true, script: NO_TRANSCRIPT, stream: [fixture()] })
+    const world: Alerted = { notes: [], focused: true, listeners: new Set() }
+    render(
+      <GardenApp
+        stashes={() => NOWHERE}
+        client={client}
+        clock={manualClock(FIXTURE_NOW)}
+        every={manualEvery().every}
+        opening={opening}
+        viewer={{ timeZone: "UTC", locale: "en-US" }}
+        outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+        leaves={{ random: () => 0, still: () => false }}
+        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        ids={seqIds()}
+        scroll={fakeScroll()}
+        files={pickingNothing}
+        reveal={revealInBrowser}
+        alerts={alerts(world)}
+      />,
+    )
+    const show = (data: Data) => act(async () => client.show(data))
+    return { client, world, show }
+  }
+
+  type Alerted = { readonly notes: AskNote[]; focused: boolean; readonly listeners: Set<() => void> }
+
+  const mainAlerts = (world: Alerted): Alerts => ({
+    kind: "main",
+    notifier: { notify: async (note) => void world.notes.push(note) },
+    focus: {
+      focused: () => world.focused,
+      onFocus: (listener) => {
+        world.listeners.add(listener)
+        return () => world.listeners.delete(listener)
+      },
+    },
+  })
+
+  const notices = () => [...document.querySelectorAll<HTMLElement>("[data-ask-notice]")]
+
+  test("raises a corner notice whose Open shows that Tendy's tab with its ask card above the box, and none for a Tendy shown in a pane", async () => {
+    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await show(askFrom(fixture(), MOSS, "ask-moss", "Seen already?"))
+    expect(notices()).toHaveLength(0)
+    await show(askFrom(askFrom(fixture(), MOSS, "ask-moss", "Seen already?"), EMBER, "ask-ember", "Which branch on devbox?"))
+    const notice = notices()[0]!
+    expect(notices()).toHaveLength(1)
+    expect(notice.textContent).toContain("Which branch on devbox?")
+    await act(async () => fireEvent.click(within(notice).getByRole("button", { name: "Open" })))
+    await frame()
+    expect(selected()).toBe(fixture().tendies.find((one) => one.id === EMBER)!.name)
+    const asks = document.querySelector("[data-conversation-asks]")!
+    expect(asks.textContent).toContain("Which branch on devbox?")
+    expect(asks.closest("[data-composer-column]")).not.toBeNull()
+  })
+
+  test("with the window away it posts to the system, and coming back to several opens Home, where Needs you lists them, a far Tendy's too", async () => {
+    const { world, show } = alerted(HOME_OPENING, mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await act(async () => fireEvent.click(body().getByRole("button", { name: "Settings" })))
+    world.focused = false
+    await show(askFrom(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"), MOSS, "ask-moss", "Ship it?"))
+    const ember = fixture().tendies.find((one) => one.id === EMBER)!.name
+    expect(world.notes).toEqual([
+      { title: ember, body: "Waiting: Which branch on devbox?" },
+      { title: fixture().tendies.find((one) => one.id === MOSS)!.name, body: "Waiting: Ship it?" },
+    ])
+    world.focused = true
+    await act(async () => world.listeners.forEach((listener) => listener()))
+    await frame()
+    expect(selected()).toBe("Home")
+    expect(notices()).toHaveLength(0)
+    expect(region("asks").textContent).toContain("Which branch on devbox?")
+  })
+
+  test("a tab in a window of its own raises no corner notice and posts nothing", async () => {
+    const { show } = alerted(openingOf([], { kind: "home" }), () => NO_ALERTS)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await show(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"))
+    expect(notices()).toHaveLength(0)
+    expect(document.querySelector("[data-ask-notices]")).toBeNull()
+  })
+})
+
+describe("an ended Tendy's conversation", () => {
+  const YARROW = TendyId.spelled("t-yarrow")
+  const BRACKEN = TendyId.spelled("t-bracken")
+  const RECEIPT = { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 }
+  const at = "2026-11-11T11:00:00.000Z"
+  const rowsFor = (from: number, to: number): Row[] =>
+    Array.from({ length: to - from }, (_, index) => ({ n: from + index, at, row: { kind: "agent", words: `line ${from + index}`, ended: { kind: "whole" } } satisfies TranscriptRow }))
+  const gave: Row = { n: 60, at, row: { kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output: JSON.stringify({ kind: "done", done: RECEIPT }), outcome: { kind: "done" }, cut: { kind: "whole" }, edits: NO_EDITS } }
+  const record = { kind: "done", id: "d-1", give: RECEIPT.id, machine: "devbox", tendy: YARROW, named: "yarrow", name: "sheet.csv", label: null, bytes: 2048, at, path: "/Users/person/Downloads/Tend/yarrow/sheet.csv" }
+
+  const archiveOpen = async (script: Script) => {
+    const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()), ...script } })
+    render(
+      <GardenApp
+        stashes={() => NOWHERE}
+        client={client}
+        clock={manualClock(FIXTURE_NOW)}
+        every={manualEvery().every}
+        opening={openingOf([{ kind: "archive" }], { kind: "archive" })}
+        viewer={{ timeZone: "UTC", locale: "en-US" }}
+        outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+        leaves={{ random: () => 0, still: () => false }}
+        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        ids={seqIds()}
+        scroll={fakeScroll()}
+        files={pickingNothing}
+        reveal={revealInBrowser}
+        alerts={NO_ALERTS}
+      />,
+    )
+    await waitFor(() => expect(document.querySelector('[data-archive-row="t-yarrow"]')).not.toBeNull())
+    return client
+  }
+
+  const read = async (tendy: TendyId) => {
+    await act(async () => fireEvent.click(within(document.querySelector(`[data-archive-row="${tendy}"]`) as HTMLElement).getByRole("button", { name: "Read" })))
+    await waitFor(() => expect(document.querySelector("[data-ended]")).not.toBeNull())
+    await act(async () => frame())
+  }
+
+  test("Read opens its tab: its rows, read only, with earlier pages as a live one pages, and in place of the box who ended it, when and why, with Restore", async () => {
+    const client = await archiveOpen({
+      "tendies.transcript": (input) => {
+        const asked = (input as { readonly at: { readonly kind: string; readonly row: number } | null }).at
+        if (asked === null) return answered({ rows: [...rowsFor(50, 60), gave], older: { kind: "before", row: 50 }, newer: null })
+        return answered({ rows: rowsFor(40, 50), older: null, newer: { kind: "after", row: 49 } })
+      },
+      "downloads.list": () => answered([record]),
+      "tendies.restore": () => answered({ kind: "done", done: { restored: YARROW } }),
+    })
+    await read(YARROW)
+    const surface = document.querySelector("[data-ended]") as HTMLElement
+    expect(selected()).toBe("yarrow")
+    expect(surface.textContent).toContain("line 59")
+    expect(surface.querySelector("[data-ended-line]")!.textContent).toContain("yarrow was archived 10m ago by itself: Nothing left to fix.")
+    expect([surface.querySelector("textarea"), surface.querySelector("[data-conversation-asks]"), within(surface).queryByRole("button", { name: /Edit|Steer now|Send/ })]).toEqual([null, null, null])
+    await waitFor(() => expect(within(surface).getByRole("button", { name: "Download again" })).toBeDefined())
+    await act(async () => fireEvent.click(within(surface).getByRole("button", { name: /earlier/i })))
+    await waitFor(() => expect(surface.textContent).toContain("line 40"))
+    expect(callsTo(client, "tendies.transcript")).toEqual([{ tendy: YARROW, at: null }, { tendy: YARROW, at: { kind: "before", row: 50 } }])
+    await act(async () => fireEvent.click(within(surface.querySelector("[data-ended-line]") as HTMLElement).getByRole("button", { name: "Restore" })))
+    expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: YARROW }])
+  })
+
+  test("a Tendy whose earlier life was not kept is read with no Restore, and one neither live nor archived keeps today's words", async () => {
+    await archiveOpen({ "tendies.transcript": () => answered({ rows: rowsFor(0, 3), older: null, newer: null }) })
+    await read(BRACKEN)
+    const line = document.querySelector("[data-ended-line]") as HTMLElement
+    expect(within(line).queryByRole("button", { name: "Restore" })).toBeNull()
+    expect(line.textContent).toContain("Archived before Tend kept what a restore needs")
   })
 })

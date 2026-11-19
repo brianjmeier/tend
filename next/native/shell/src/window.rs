@@ -9,12 +9,15 @@ use std::{
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, LogicalSize, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc::Channel, webview::PageLoadEvent};
+use tauri::{AppHandle, LogicalSize, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
+use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 
 use crate::{
     door::{self, Called, Door, Ended, LINE_BOUND, Route},
-    download, machine_file, outside,
+    download, machine_file,
+    notify::{Note, Notices, Permission, Poster},
+    outside,
     place::{self, PLACE_FILE, Told},
 };
 
@@ -33,6 +36,7 @@ struct Shell {
     store: Option<[u8; 16]>,
     streams: Mutex<HashMap<(String, u32), oneshot::Sender<()>>>,
     downloads: Result<PathBuf, String>,
+    notices: Notices,
 }
 
 impl Shell {
@@ -135,6 +139,32 @@ async fn open_machine_file(target: machine_file::Target) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || machine_file::run_file_opener(&command)).await.map_err(|_| machine_file::UNAVAILABLE.to_owned())?
 }
 
+struct Posted<'app>(&'app AppHandle);
+
+impl Poster for Posted<'_> {
+    fn permission(&self) -> Result<Permission, String> {
+        match self.0.notification().permission_state() {
+            Ok(PermissionState::Granted) => Ok(Permission::Granted),
+            Ok(PermissionState::Denied) => Ok(Permission::Denied),
+            Ok(PermissionState::Prompt | PermissionState::PromptWithRationale) => Ok(Permission::Ask),
+            Err(error) => Err(format!("the notification permission could not be read: {error}")),
+        }
+    }
+
+    fn request(&self) -> Result<bool, String> {
+        self.0.notification().request_permission().map(|state| state == PermissionState::Granted).map_err(|error| format!("the notification permission could not be asked for: {error}"))
+    }
+
+    fn post(&self, note: &Note) -> Result<(), String> {
+        self.0.notification().builder().title(&note.title).body(&note.body).show().map_err(|error| format!("the notification could not be shown: {error}"))
+    }
+}
+
+#[tauri::command]
+fn notify(app: AppHandle, shell: State<'_, Arc<Shell>>, title: String, body: String) -> Result<(), String> {
+    shell.notices.notify(&Posted(&app), &title, &body)
+}
+
 #[tauri::command]
 fn reveal_download(shell: State<'_, Arc<Shell>>, path: String) -> Result<(), String> {
     let root = shell.downloads.as_ref().map_err(Clone::clone)?;
@@ -172,7 +202,7 @@ fn shell() -> Result<Shell, String> {
     let downloads = home.clone().filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
     let told = place::told(&args, home)?;
     let place = place::read_place(&place_file()?)?;
-    Ok(Shell { door: place::door_of(&place, &told), store: store_of(&told), streams: Mutex::default(), downloads })
+    Ok(Shell { door: place::door_of(&place, &told), store: store_of(&told), streams: Mutex::default(), downloads, notices: Notices::default() })
 }
 
 pub fn run() -> ExitCode {
@@ -185,8 +215,9 @@ pub fn run() -> ExitCode {
     };
     let opening = Arc::clone(&shell);
     let ran = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .manage(shell)
-        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, open_machine_file, own_window, reveal_download])
+        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, open_machine_file, own_window, reveal_download, notify])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 webview.state::<Arc<Shell>>().stop_all(webview.label());

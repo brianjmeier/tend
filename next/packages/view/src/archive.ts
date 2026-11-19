@@ -15,7 +15,7 @@ export type ArchivedRowView = {
   readonly restore: Restore
 }
 
-export type ArchiveView = { readonly sub: string; readonly empty: boolean; readonly rows: readonly ArchivedRowView[] }
+export type ArchiveView = { readonly sub: string; readonly empty: boolean; readonly away: readonly string[]; readonly rows: readonly ArchivedRowView[] }
 
 type Row = { readonly view: ArchivedRowView; readonly role: string; readonly endedAt: number }
 
@@ -42,12 +42,31 @@ const searched = (rows: readonly Row[], query: string): readonly Row[] => {
   return named.length > 0 ? named : matched
 }
 
-export const archiveView = (lines: readonly ArchivedLine[], data: Pick<Data, "roles" | "tendies">, now: number, query: string): ArchiveView => {
+type Seen = Pick<Data, "roles" | "tendies" | "machines">
+
+const namesIn = (lines: readonly ArchivedLine[], data: Seen) => {
   const names = new Map<TendyId, string>([...lines.map((line) => [line.id, line.name] as const), ...data.tendies.map((tendy) => [tendy.id, tendy.name] as const)])
-  const nameOf = (tendy: TendyId): string => names.get(tendy) ?? NO_LONGER_HERE
+  return (tendy: TendyId): string => names.get(tendy) ?? NO_LONGER_HERE
+}
+
+const archivedWords = (line: ArchivedLine, nameOf: (tendy: TendyId) => string, now: number): string => `archived ${ageOf(line.endedAt, now)} ago ${byWhom(line, nameOf)}`
+
+const hereOf = (data: Seen): string | null => data.machines.find((one) => one.kind === "here")?.machine ?? null
+
+export const awayWords = (machine: string): string => `${machine} is not connected, so its archived Tendies may be missing or out of date.`
+
+export const endedWords = (line: ArchivedLine, data: Seen, now: number): string => {
+  const said = `${line.name} was ${archivedWords(line, namesIn([line], data), now)}`
+  return line.why === null ? `${said}.` : `${said}: ${line.why}`
+}
+
+export const archiveView = (lines: readonly ArchivedLine[], data: Seen, now: number, query: string): ArchiveView => {
+  const nameOf = namesIn(lines, data)
+  const here = hereOf(data)
   const roleOf = (line: ArchivedLine): string => data.roles.find((role) => role.id === line.role)?.name ?? line.role
   const rows = lines.map((line): Row => {
     const role = roleOf(line)
+    const machine = line.machine === here ? [] : [line.machine]
     return {
       role,
       endedAt: Date.parse(line.endedAt),
@@ -55,12 +74,13 @@ export const archiveView = (lines: readonly ArchivedLine[], data: Pick<Data, "ro
         id: line.id,
         name: line.name,
         why: line.why,
-        meta: `${role} · archived ${ageOf(line.endedAt, now)} ago ${byWhom(line, nameOf)}`,
+        meta: [role, ...machine, archivedWords(line, nameOf, now)].join(" · "),
         restore: line.kept ? { kind: "offered" } : { kind: "notKept", words: NOT_KEPT },
       },
     }
   })
   const newest = [...rows].sort((a, b) => b.endedAt - a.endedAt)
   const shown = query.trim().length === 0 ? newest : searched(newest, query)
-  return { sub: `${lines.length} archived`, empty: lines.length === 0, rows: shown.map(({ view }) => view) }
+  const away = data.machines.flatMap((one) => (one.kind === "notConnected" ? [awayWords(one.machine)] : []))
+  return { sub: `${lines.length} archived`, empty: lines.length === 0, away, rows: shown.map(({ view }) => view) }
 }

@@ -6,16 +6,24 @@ import type { Data } from "../../../../packages/view/src/index"
 import { Banner } from "../kit/banner"
 import { Confirm } from "../kit/confirm"
 import { cx, Icon } from "../kit/icons"
+import { MenuButton } from "../kit/menu"
 import { EmptyState, FOCUS_RING, pressClass } from "../kit/primitives"
 import type { HeldArchive } from "./use-archive"
 
 const NO_ROWS: readonly ArchivedRowView[] = []
 
-export function ArchivePage({ archive, data, now }: { readonly archive: HeldArchive; readonly data: Data; readonly now: number }) {
+type Confirming = { readonly kind: "delete"; readonly row: ArchivedRowView } | { readonly kind: "clear"; readonly count: number }
+
+export const FOREVER_ONE = "This deletes the archived Tendy's record and its conversation for good. Commits it archived stay in the repository. This cannot be undone."
+
+export const foreverAll = (count: number): string =>
+  count === 1 ? FOREVER_ONE : `This deletes the ${count} archived Tendies' records and their conversations for good. Commits they archived stay in the repository. This cannot be undone.`
+
+export function ArchivePage({ archive, data, now, onRead }: { readonly archive: HeldArchive; readonly data: Data; readonly now: number; readonly onRead: (tendy: TendyId, name: string) => void }) {
   const { surface } = archive
   const [query, setQuery] = useState("")
   const [selectedId, setSelectedId] = useState<TendyId | null>(null)
-  const [confirm, setConfirm] = useState<ArchivedRowView | null>(null)
+  const [confirm, setConfirm] = useState<Confirming | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const view = surface.phase === "ready" ? archiveView(surface.lines, data, now, query) : null
   const rows = view === null ? NO_ROWS : view.rows
@@ -44,7 +52,7 @@ export function ArchivePage({ archive, data, now }: { readonly archive: HeldArch
     }
     if (!inSearch && event.key === "Backspace" && event.metaKey) {
       event.preventDefault()
-      setConfirm(selected)
+      setConfirm({ kind: "delete", row: selected })
     }
   }
   return (
@@ -68,10 +76,35 @@ export function ArchivePage({ archive, data, now }: { readonly archive: HeldArch
             onKeyDown={(event) => onKey(event, true)}
           />
         </label>
+        {surface.phase === "ready" && surface.lines.length > 0 ? (
+          <MenuButton
+            label="More archive actions"
+            size={14}
+            box={28}
+            width={180}
+            disabled={busy !== null}
+            items={[{ kind: "danger", label: "Clear all", icon: "trash", onSelect: () => setConfirm({ kind: "clear", count: surface.lines.length }) }]}
+          />
+        ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {surface.phase === "failed" ? <Banner press={{ label: "Retry", icon: "retry", onPress: archive.read }}>{surface.why}</Banner> : null}
         {surface.phase === "ready" && surface.refusal !== null ? <Banner press={{ label: "Dismiss", icon: "x", onPress: archive.dismiss }}>{surface.refusal}</Banner> : null}
+        {surface.phase === "ready" && surface.cleared !== null ? (
+          <div role="status" data-archive-cleared="" className="px-3 py-2 text-meta text-muted">
+            <p className="m-0">{surface.cleared.summary}</p>
+            {surface.cleared.refused.map((refusal, index) => (
+              <p key={index} className="m-0 text-ink">{`${refusal.name}: ${refusal.why}`}</p>
+            ))}
+          </div>
+        ) : null}
+        {view === null
+          ? null
+          : view.away.map((words) => (
+              <p key={words} role="status" data-archive-away="" className="m-0 px-3 py-2 text-meta text-muted">
+                {words}
+              </p>
+            ))}
         {view !== null && view.empty ? <EmptyState icon="archive">Nothing archived</EmptyState> : null}
         {rows.length === 0 ? null : (
           <div ref={list} role="listbox" aria-label="Archived" tabIndex={0} className="outline-none" onKeyDown={(event) => onKey(event, false)}>
@@ -110,13 +143,17 @@ export function ArchivePage({ archive, data, now }: { readonly archive: HeldArch
                     data-shown={isSelected ? "" : undefined}
                     className={cx("flex items-center gap-1", isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}
                   >
+                    <button type="button" className={pressClass("quiet")} onClick={() => onRead(row.id, row.name)}>
+                      <Icon name="read" size={14} />
+                      Read
+                    </button>
                     {row.restore.kind === "offered" ? (
                       <button type="button" className={pressClass("quiet")} disabled={busy !== null} onClick={() => restore(row)}>
                         <Icon name="restore" size={14} />
                         {busy?.kind === "restoring" && busy.tendy === row.id ? "Restoring…" : "Restore"}
                       </button>
                     ) : null}
-                    <button type="button" className={pressClass("danger")} disabled={busy !== null} onClick={() => setConfirm(row)}>
+                    <button type="button" className={pressClass("danger")} disabled={busy !== null} onClick={() => setConfirm({ kind: "delete", row })}>
                       <Icon name="trash" size={14} />
                       {busy?.kind === "deleting" && busy.tendy === row.id ? "Deleting…" : "Delete"}
                     </button>
@@ -129,15 +166,16 @@ export function ArchivePage({ archive, data, now }: { readonly archive: HeldArch
       </div>
       {confirm === null ? null : (
         <Confirm
-          title={confirm.name}
-          verb="Delete forever"
+          title={confirm.kind === "delete" ? confirm.row.name : "Delete everything in the archive"}
+          verb={confirm.kind === "delete" ? "Delete forever" : `Delete ${confirm.count} forever`}
           onConfirm={() => {
             setConfirm(null)
-            archive.forget(confirm.id)
+            if (confirm.kind === "delete") archive.forget(confirm.row.id)
+            else archive.clear()
           }}
           onCancel={() => setConfirm(null)}
         >
-          This deletes the archived Tendy's record and its conversation for good. Commits it archived stay in the repository. This cannot be undone.
+          {confirm.kind === "delete" ? FOREVER_ONE : foreverAll(confirm.count)}
         </Confirm>
       )}
     </>

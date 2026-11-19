@@ -2354,7 +2354,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await b.roster.end(child, { kind: "tendy", tendy: lead }, "the fix landed")
     fake.clock.advance(MINUTE)
     await b.roster.end(lead, PERSON, "Archived from its row's menu.")
-    const line = (tendy: TendyId, parent: TendyId, minutes: number, by: Hand, why: string) => ({ id: tendy, name: nameIn(b, tendy), role: BUILDER, parent, startedAt: new Date(FAKE_START).toISOString(), endedAt: new Date(FAKE_START + minutes * MINUTE).toISOString(), endedBy: by, why, kept: true })
+    const line = (tendy: TendyId, parent: TendyId, minutes: number, by: Hand, why: string) => ({ id: tendy, name: nameIn(b, tendy), role: BUILDER, parent, startedAt: new Date(FAKE_START).toISOString(), endedAt: new Date(FAKE_START + minutes * MINUTE).toISOString(), endedBy: by, why, kept: true, machine: "local" })
     const listed = [line(lead, b.roster.root()!, 2, PERSON, "Archived from its row's menu."), line(child, lead, 1, { kind: "tendy", tendy: lead }, "the fix landed")]
     expect([b.roster.archived(), b.roster.ended(helper), b.roster.archived().some((one) => one.id === live)]).toEqual([listed, true, false])
     await b.stop()
@@ -2373,7 +2373,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await first.stop()
     const again = await bench(fake)
     const renamed = await again.roster.rename({ tendy: live, name: "Sorrel" }, PERSON)
-    expect(again.roster.archived()).toEqual([{ id: old, name: "sorrel", role: BUILDER, parent: again.roster.root()!, startedAt: slim.startedAt, endedAt: slim.endedAt, endedBy: PERSON, why: null, kept: false }])
+    expect(again.roster.archived()).toEqual([{ id: old, name: "sorrel", role: BUILDER, parent: again.roster.root()!, startedAt: slim.startedAt, endedAt: slim.endedAt, endedBy: PERSON, why: null, kept: false, machine: "local" }])
     expect([refusalOf(renamed), again.roster.ended("sorrel"), kindOf(await again.roster.say({ tendy: old, words: "hi", id: sayOf("hi"), goes: "now", files: [] }, [])), kindOf(await again.roster.end(old, PERSON, "again"))]).toEqual([
       ["invalid", "Sorrel is taken by sorrel, which has ended: type a name no other Tendy here goes by."],
       true,

@@ -58,6 +58,7 @@ const archivedOne = (id: string, endedAt: string = ENDED_AT): FarArchived => ({
   endedBy: { kind: "person" },
   why: "the shelf is stocked",
   kept: true,
+  machine: "devbox",
 })
 
 const NOTHING_KEPT = { asks: [], drawn: [], pages: [], threads: [] } as const
@@ -321,13 +322,13 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
-  test("an archived line carries its role and its parent; one that lacks either is not read, and the last listing read is kept", async () => {
+  test("an archived line carries its role, its parent and its machine; one that lacks any is not read, and the last listing read is kept", async () => {
     const b = await bench()
     b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const read = b.listings.archived().map((one) => [one.id, String(one.role), one.parent])
-    const lacking: readonly string[] = ["role", "parent"]
+    const lacking: readonly string[] = ["role", "parent", "machine"]
     for (const field of lacking) {
       b.far.listed = { live: [], archived: [Object.fromEntries(Object.entries(archivedOne("t-b")).filter(([key]) => key !== field)) as unknown as FarArchived], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
       b.far.moved.touch()

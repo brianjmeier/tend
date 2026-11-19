@@ -291,6 +291,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.listHere": DAEMON,
   "settings.writeHere": DAEMON,
   "settings.secret": DAEMON,
+  "palette.history": DAEMON,
+  "palette.record": DAEMON,
   "machines.links": DAEMON,
   "machines.press": DAEMON,
   "machines.hosts": DAEMON,

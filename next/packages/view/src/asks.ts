@@ -39,6 +39,8 @@ const sendsOnPick = (ask: Ask): boolean => {
 
 const titleOf = (ask: Ask): string => (ask.askedBy === "program" ? ask.context : (ask.questions[0]?.question ?? ask.context))
 
+export const askLineOf = (ask: Ask): string => titleOf(ask).split("\n")[0] ?? ""
+
 const waitsFor = (data: Data, ask: Ask): string | null =>
   data.waiting.find((call) => isWaiting(call) && (call.procedure === "asks.answer" || call.procedure === "asks.dismiss") && isAboutKept(call, "ask", ask.id))?.machine ?? null
 

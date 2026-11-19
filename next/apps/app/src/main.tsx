@@ -9,10 +9,11 @@ import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
 import { stashKey, type Stashes } from "./composer/stash"
+import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
 import { bindingsOf } from "./shell-bridge"
 import { keptAppearance } from "./settings/appearance"
-import { boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
+import { boardOfQuery, boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
 import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
@@ -79,7 +80,17 @@ const browserWindows: BoardWindows = {
   },
 }
 
-const { client, outside, windows, reveal } = bindingsOf(shellIn(window), { client: realClient(window.location.origin), outside: browserOutside, windows: browserWindows, reveal: revealInBrowser }, (why) => console.error(why))
+const { client, outside, windows, reveal, notifier } = bindingsOf(shellIn(window), { client: realClient(window.location.origin), outside: browserOutside, windows: browserWindows, reveal: revealInBrowser, notifier: QUIET_NOTIFIER }, (why) => console.error(why))
+
+const focus: WindowFocus = {
+  focused: () => document.hasFocus(),
+  onFocus: (listener) => {
+    window.addEventListener("focus", listener)
+    return () => window.removeEventListener("focus", listener)
+  },
+}
+
+const alerts: Alerts = boardOfQuery(window.location.search) === null ? { kind: "main", notifier, focus } : { kind: "none" }
 
 const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
 
@@ -129,6 +140,6 @@ const opening = ownWindowOpening(window.location.search, { keptAt, windows, relo
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} />
+    <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} />
   </StrictMode>,
 )

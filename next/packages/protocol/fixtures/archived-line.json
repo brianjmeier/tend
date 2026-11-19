@@ -10,7 +10,8 @@
       "kind": "person"
     },
     "why": "Archived from its row's menu.",
-    "kept": true
+    "kept": true,
+    "machine": "local"
   },
   {
     "id": "t-yarrow",
@@ -24,7 +25,8 @@
       "tendy": "t-sorrel"
     },
     "why": "the fix landed",
-    "kept": true
+    "kept": true,
+    "machine": "devbox"
   },
   {
     "id": "t-quiet-heron",
@@ -37,6 +39,7 @@
       "kind": "tend"
     },
     "why": null,
-    "kept": false
+    "kept": false,
+    "machine": "local"
   }
 ]

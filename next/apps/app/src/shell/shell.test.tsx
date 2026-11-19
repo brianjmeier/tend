@@ -42,6 +42,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
       surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }}
       settings={settings}
       archive={<p>What ended</p>}
+      ended={(_tendy, gone) => gone}
       onWindow={() => {}}
       onNotice={() => {}}
     />

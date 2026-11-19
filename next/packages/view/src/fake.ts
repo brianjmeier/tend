@@ -310,6 +310,7 @@ export const archivedFixture = (): ArchivedLine[] => [
     endedBy: { kind: "person" },
     why: "The rounding fix landed.",
     kept: true,
+    machine: "local",
   },
   {
     id: SORREL,
@@ -321,6 +322,7 @@ export const archivedFixture = (): ArchivedLine[] => [
     endedBy: { kind: "tendy", tendy: MOSS },
     why: "Review handed back to moss.",
     kept: true,
+    machine: "local",
   },
   {
     id: YARROW,
@@ -332,6 +334,7 @@ export const archivedFixture = (): ArchivedLine[] => [
     endedBy: { kind: "tendy", tendy: YARROW },
     why: "Nothing left to fix.",
     kept: true,
+    machine: "devbox",
   },
   {
     id: BRACKEN,
@@ -343,5 +346,6 @@ export const archivedFixture = (): ArchivedLine[] => [
     endedBy: { kind: "tend" },
     why: null,
     kept: false,
+    machine: "local",
   },
 ]

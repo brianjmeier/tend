@@ -16,6 +16,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
 import { revealInBrowser } from "../files/downloads"
+import { NO_ALERTS } from "../asks/alerts"
 
 afterEach(cleanup)
 
@@ -47,6 +48,7 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
       scroll={fakeScroll()}
       files={pickingNothing}
       reveal={revealInBrowser}
+      alerts={NO_ALERTS}
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

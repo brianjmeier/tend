@@ -1321,6 +1321,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     endedBy: record.endedBy,
     why: record.life.kind === "kept" ? record.life.why : null,
     kept: record.life.kind === "kept",
+    machine,
   })
 
   const archived = (): readonly ArchivedLine[] =>

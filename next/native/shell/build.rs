@@ -6,6 +6,7 @@ fn main() {
         "daemon_stream_stop",
         "open_outside",
         "open_machine_file",
+        "notify",
         "own_window",
         "reveal_download",
     ])))

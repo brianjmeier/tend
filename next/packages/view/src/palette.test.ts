@@ -41,6 +41,7 @@ const archivedLine = (id: string, name: string, why: string | null, kept: boolea
   endedBy: { kind: "person" },
   why,
   kept,
+  machine: "local",
 })
 
 const world = (history: PaletteHistory = NO_PALETTE_HISTORY): PaletteWorld => ({

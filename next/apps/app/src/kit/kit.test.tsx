@@ -9,6 +9,7 @@ import { Confirm } from "./confirm"
 import { Icon } from "./icons"
 import { Loader } from "./loader"
 import { RefusalStrip } from "./refusal"
+import { Suggestion } from "./suggestion"
 import { TimersContext } from "./tip"
 
 afterEach(cleanup)
@@ -112,5 +113,20 @@ describe("the trouble banner", () => {
     expect(retry.querySelector("svg")).not.toBeNull()
     fireEvent.click(retry)
     expect(retried).toBe(1)
+  })
+
+  test("a toast asked to keep still leaves at once and steps its time-left bar by the second instead of sliding it", () => {
+    const clock = manualClock(0)
+    let gone = 0
+    const view = render(
+      <TimersContext.Provider value={clock}>
+        <Suggestion ms={3_000} dismissLabel="Dismiss" still={true} action={{ label: "Open", icon: "arrow_ur", onPress: () => {} }} onDismiss={() => (gone += 1)}>
+          Fixer
+        </Suggestion>
+      </TimersContext.Provider>,
+    )
+    expect(view.getByRole("progressbar", { name: "Time left" }).style.animationTimingFunction).toBe("steps(3, end)")
+    fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
+    expect([gone, view.getByRole("status").dataset.phase]).toEqual([1, "standing"])
   })
 })

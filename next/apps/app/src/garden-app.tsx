@@ -6,9 +6,11 @@ import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, machineWords, 
 import { boardOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
-import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
+import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../packages/view/src/palette-history"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
+import type { Alerts } from "./asks/alerts"
+import { AskNotices } from "./asks/notices"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
@@ -19,6 +21,7 @@ import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
 import type { Stashes } from "./composer/stash"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation/conversation"
+import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
@@ -32,7 +35,7 @@ import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { FirstPage } from "./first-page"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
-import { besideFocused, closedIn, focusedAt, focusedLeaf, split, tabStepped, treeToggled, walked } from "./shell/layout"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabStepped, treeToggled, walked } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
@@ -141,6 +144,7 @@ export type GardenAppProps = {
   readonly scroll: Scroll
   readonly files: FilePorts
   readonly reveal: Reveal
+  readonly alerts: Alerts
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -160,9 +164,39 @@ const rowTendyOf = (target: EventTarget | null): TendyId | null => {
   return parsed.kind === "id" ? parsed.id : null
 }
 
+const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
+  if (tab.kind === "home") return [home]
+  return tab.kind === "tendy" ? [tab.tendy] : []
+}
+
 const BESIDE_NARROW = "This pane is too narrow to open beside."
 
-type Remembered = { readonly runs: readonly PaletteRunRecord[]; readonly record: (run: PaletteRunRecord) => void }
+type Remembered = { readonly history: PaletteHistory; readonly record: (row: string, query: string) => void }
+
+const usePaletteHistory = (client: Client, open: boolean, refuse: (why: string) => void): Remembered => {
+  const [history, setHistory] = useState<PaletteHistory>(NO_PALETTE_HISTORY)
+  const said = useRef(refuse)
+  said.current = refuse
+  const read = useCallback(() => {
+    void client.call("palette.history", {}).then((called) => {
+      const outcome = outcomeOf(called)
+      if (outcome.kind === "answer") return setHistory(outcome.answer)
+      said.current(outcome.why)
+    })
+  }, [client])
+  useEffect(read, [read])
+  useEffect(() => {
+    if (open) read()
+  }, [open, read])
+  const record = (row: string, query: string): void => {
+    void client.call("palette.record", { row, query }).then((called) => {
+      const outcome = outcomeOf(called)
+      if (outcome.kind === "answer") return read()
+      said.current(outcome.why)
+    })
+  }
+  return { history, record }
+}
 
 const useArchivedWhileOpen = (client: Client, open: boolean): readonly ArchivedLine[] => {
   const [lines, setLines] = useState(NO_LINES)
@@ -186,7 +220,6 @@ type ShellProps = GardenAppProps & {
   readonly tabs: HeldTabs
   readonly holds: Holds
   readonly holding: Holding
-  readonly remembered: Remembered
   readonly lost: Lost | null
 }
 
@@ -214,7 +247,7 @@ const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, com
   return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) }
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, drafting, data, home, tabs, holds, holding, lost }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -226,6 +259,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
   const [aim, setAim] = useState<Aim | null>(null)
   const archived = useArchivedWhileOpen(client, jumping !== null)
+  const remembered = usePaletteHistory(client, jumping !== null, setRefusal)
   const boardFor = (subject: Subject): Board | null => {
     const garden = boardOf(data, subject)
     return garden === null ? null : fillBoard(subject, garden, data, now)
@@ -351,16 +385,22 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
 
   const runPalette = (row: PaletteRow, opens: Opens): void => {
-    remembered.record({ row: row.id, query: jumping?.query ?? "", at: clock.now() })
+    remembered.record(row.id, jumping?.query ?? "")
     setJumping(null)
     const { run } = row
     if (run.kind === "open") return openFrom(run.subject, opens)
     if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
-    setRefusal(null)
-    void restoreTendy(client, run.tendy).then((refusal) => {
-      if (refusal !== null) return setRefusal(refusal)
-      tabs.openNamed(run.tendy, run.name)
+    restoreFrom(run.tendy, run.name, () => {
       if (opens === "beside") openBeside({ kind: "tendy", tendy: run.tendy })
+    })
+  }
+
+  const restoreFrom = (tendy: TendyId, name: string, then: () => void): void => {
+    setRefusal(null)
+    void restoreTendy(client, tendy).then((refusal) => {
+      if (refusal !== null) return setRefusal(refusal)
+      tabs.openNamed(tendy, name)
+      then()
     })
   }
 
@@ -443,13 +483,26 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
               surfaces={{ conversation }}
               settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} />}
               archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
+              ended={(tendy, gone) => (
+                <EndedOr
+                  key={tendy}
+                  client={client}
+                  tendy={tendy}
+                  gone={gone}
+                  shown={(line) => (
+                    <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
+                      <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} />
+                    </div>
+                  )}
+                />
+              )}
             />
           </DownloadsShelf.Provider>
         </CommentsContext.Provider>
       </WordsContext.Provider>
       {jumping === null ? null : (
         <JumpPalette
-          view={paletteView(jumping.query, { data, home, onScreen, history: paletteHistoryOf(remembered.runs), archived, now })}
+          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
           onRun={runPalette}
@@ -478,13 +531,26 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       )}
       {renamed === null ? null : <RenameTendyDialog key={renamed.id} name={renamed.name} onRename={(name) => rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
       {lost === null ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
+      {alerts.kind === "none" ? null : (
+        <AskNotices
+          asks={data.asks}
+          connected={lost === null}
+          nameOf={(tendy) => nameIn(data, tendy)}
+          inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
+          notifier={alerts.notifier}
+          focus={alerts.focus}
+          still={leaves.still()}
+          onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
+          onOpenAll={() => tabs.open({ kind: "home" })}
+        />
+      )}
       <RefusalStrip notice={notice} onGone={() => setNotice(null)} />
     </div>
   )
 }
 
 function Archive({ client, data, now, open }: { readonly client: Client; readonly data: Data; readonly now: number; readonly open: (tendy: TendyId, name: string) => void }) {
-  return <ArchivePage archive={useArchive(client, data, open)} data={data} now={now} />
+  return <ArchivePage archive={useArchive(client, data, open)} data={data} now={now} onRead={open} />
 }
 
 type SetUpShown = "unseen" | "shown" | "left"
@@ -497,10 +563,8 @@ export function GardenApp(props: GardenAppProps) {
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
   const tabs = useTabs(props.opening, nameOf, data !== null)
   const [holds, setHolds] = useState<Holds>(new Map())
-  const [runs, setRuns] = useState<readonly PaletteRunRecord[]>([])
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
-  const record = useCallback((run: PaletteRunRecord) => setRuns((held) => withRun(held, run)), [])
   const [setUp, setSetUp] = useState<SetUpShown>("unseen")
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
@@ -539,7 +603,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} remembered={{ runs, record }} lost={lost} />
+    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} />
   }
   return (
     <TimersContext.Provider value={props.clock}>

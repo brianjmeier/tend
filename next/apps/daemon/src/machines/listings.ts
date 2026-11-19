@@ -98,6 +98,7 @@ export const farArchived = struct<FarArchived>({
   endedBy: hand,
   why: nullable(text),
   kept: flag,
+  machine: text,
 })
 
 const gardenValue = list(struct<GardenValue>({ id: SettingId, value: json, from, items: nullable(list(listItem)) }))

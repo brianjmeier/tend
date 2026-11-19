@@ -7,10 +7,11 @@ import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, type Frame, type Script } from "../../../../packages/client/src/fake"
 import { TendyId, type ArchivedLine } from "../../../../packages/protocol/src/index"
 import { NOT_KEPT } from "../../../../packages/view/src/archive"
-import { archivedFixture, FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_NOW, fixture, linkDownFixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
+import { frame, openMenu } from "../../test-support/dom"
 import { ArchivePage } from "./archive-page"
-import { useArchive } from "./use-archive"
+import { clearedOf, useArchive } from "./use-archive"
 
 afterEach(cleanup)
 
@@ -18,7 +19,7 @@ const CLOVER = TendyId.spelled("t-clover")
 const BRACKEN = TendyId.spelled("t-bracken")
 
 function Harness({ client, data, opened }: { readonly client: Client; readonly data: Data; readonly opened: TendyId[] }) {
-  return <ArchivePage archive={useArchive(client, data, (tendy) => opened.push(tendy))} data={data} now={FIXTURE_NOW} />
+  return <ArchivePage archive={useArchive(client, data, (tendy) => opened.push(tendy))} data={data} now={FIXTURE_NOW} onRead={(tendy) => opened.push(tendy)} />
 }
 
 const done = (field: string): Frame => answered({ kind: "done", done: { [field]: true } })
@@ -49,6 +50,7 @@ describe("the archive page", () => {
     expect(row(CLOVER).textContent).toContain("clover")
     expect(row(CLOVER).querySelector("[data-archive-why]")!.textContent).toBe("The rounding fix landed.")
     expect(row(CLOVER).querySelector("[data-archive-meta]")!.textContent).toBe("Builder · archived 1h ago by you")
+    expect(row(TendyId.spelled("t-yarrow")).querySelector("[data-archive-meta]")!.textContent).toBe("Fixer · devbox · archived 10m ago by itself")
     expect(row(TendyId.spelled("t-sorrel")).querySelector("[data-archive-meta]")!.textContent).toBe("Reviewer · archived 1d ago by moss")
     expect(row(BRACKEN).querySelector("[data-archive-why]")).toBeNull()
   })
@@ -183,3 +185,106 @@ describe("the archive page", () => {
     expect(calls("tendies.restore")).toEqual([])
   })
 })
+
+const YARROW = TendyId.spelled("t-yarrow")
+const SORREL = TendyId.spelled("t-sorrel")
+
+const moreMenu = async () => {
+  await act(async () => {
+    openMenu(within(document.body).getByRole("button", { name: "More archive actions" }))
+    await frame()
+  })
+}
+
+const clearAll = async () => {
+  await moreMenu()
+  await act(async () => {
+    fireEvent.click(within(document.body).getByRole("menuitem", { name: "Clear all" }))
+    await frame()
+  })
+}
+
+const cleared = (): string[] => [...document.querySelectorAll("[data-archive-cleared] p")].map((line) => line.textContent ?? "")
+
+describe("clearing the whole archive", () => {
+  test("the header's More archive actions holds Clear all, there only when there are rows", async () => {
+    await page([], {})
+    expect(within(document.body).queryByRole("button", { name: "More archive actions" })).toBeNull()
+    cleanup()
+    await page(archivedFixture(), {})
+    await moreMenu()
+    expect(within(document.body).getByRole("menuitem", { name: "Clear all" }).className).toContain("text-red")
+  })
+
+  test("Clear all asks first with the count and what a delete removes; Cancel sends nothing, and Delete N forever forgets each row one at a time in the order shown", async () => {
+    const { view, calls } = await page(archivedFixture(), { "tendies.forget": () => done("forgotten") })
+    await clearAll()
+    const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
+    expect(confirm.textContent).toContain("This deletes the 4 archived Tendies' records and their conversations for good. Commits they archived stay in the repository. This cannot be undone.")
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }))
+    expect(calls("tendies.forget")).toEqual([])
+    await clearAll()
+    await act(async () => fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Delete 4 forever" })))
+    await waitFor(() => expect(cleared()).toEqual(["Deleted 4."]))
+    expect(calls("tendies.forget")).toEqual([{ tendy: YARROW }, { tendy: CLOVER }, { tendy: SORREL }, { tendy: BRACKEN }])
+  })
+
+  test("what could not be deleted is named with why, after how many were", async () => {
+    const refusing: Record<string, string> = { [CLOVER]: "devbox is not linked", [BRACKEN]: "its record could not be removed" }
+    const { view } = await page(archivedFixture(), { "tendies.forget": (input) => { const why = refusing[(input as { readonly tendy: string }).tendy]; return why === undefined ? done("forgotten") : refused(why) } })
+    await clearAll()
+    await act(async () => fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Delete 4 forever" })))
+    await waitFor(() => expect(cleared()).toEqual(["Deleted 2; 2 could not be deleted:", "clover: devbox is not linked", "bracken: its record could not be removed"]))
+  })
+
+  test("when every forget is refused nothing was deleted, and the status stays when the daemon's data changes", async () => {
+    const { view, client, opened } = await page(archivedFixture(), { "tendies.forget": () => refused("no") })
+    await clearAll()
+    await act(async () => fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Delete 4 forever" })))
+    await waitFor(() => expect(cleared()[0]).toBe("4 could not be deleted:"))
+    await act(async () => view.rerender(<Harness client={client} data={fixture()} opened={opened} />))
+    expect(cleared()[0]).toBe("4 could not be deleted:")
+    expect(clearedOf(0, []).summary).toBe("Nothing was deleted.")
+  })
+
+  test("while the clear runs every press and the menu are held, and a failure of the whole clear says so", async () => {
+    const inner = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered(archivedFixture()), "tendies.forget": () => done("forgotten") } })
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const call = (async (name: string, input: unknown) => {
+      if (name === "tendies.forget") {
+        await gate
+        throw new Error("the socket closed")
+      }
+      return (inner.call as (name: string, input: unknown) => Promise<unknown>)(name, input)
+    }) as Client["call"]
+    const client: Client = { ...inner, call }
+    const view = render(<Harness client={client} data={fixture()} opened={[]} />)
+    await waitFor(() => expect(order().length).toBe(4))
+    await clearAll()
+    await act(async () => fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Delete 4 forever" })))
+    expect((view.getByRole("button", { name: "More archive actions" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(row(CLOVER)).getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => release())
+    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Tend could not clear the archive."))
+  })
+})
+
+describe("what the archive says of other machines", () => {
+  test("a machine that is not connected is said over the rows, one line each", async () => {
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered(archivedFixture()) } })
+    render(<Harness client={client} data={linkDownFixture()} opened={[]} />)
+    await waitFor(() => expect(order().length).toBe(4))
+    expect([...document.querySelectorAll("[data-archive-away]")].map((line) => line.textContent)).toEqual(["devbox is not connected, so its archived Tendies may be missing or out of date."])
+  })
+})
+
+describe("reading an ended Tendy", () => {
+  test("each row's Read opens its tab and sends nothing to the daemon", async () => {
+    const { calls, opened } = await page(archivedFixture(), {})
+    fireEvent.click(within(row(BRACKEN)).getByRole("button", { name: "Read" }))
+    expect([opened, calls("tendies.restore"), calls("tendies.forget")]).toEqual([[BRACKEN], [], []])
+    expect(within(row(BRACKEN)).getByRole("button", { name: "Read" }).querySelector("svg")).not.toBeNull()
+  })
+})
+

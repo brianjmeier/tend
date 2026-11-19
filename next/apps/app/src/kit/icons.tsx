@@ -3,7 +3,9 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   ArchiveRestore,
+  BookOpen,
   Bot,
   Check,
   ChevronDown,
@@ -90,6 +92,8 @@ const ICONS = {
   file: File,
   folder: FolderOpen,
   download: Download,
+  arrow_ur: ArrowUpRight,
+  read: BookOpen,
 } as const
 
 export type IconName = keyof typeof ICONS
