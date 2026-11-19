@@ -181,8 +181,16 @@ const tendyQuestion = (one: AskedQuestion): Question => ({
   ownWords: one.ownWords,
 })
 
-const keptOf = (ask: Ask, replies: readonly AskReply[]): readonly KeptReply[] =>
-  replies.map((reply, at) => (reply.kind === "words" && ask.questions[at]?.ownWords === "masked" ? { kind: "withheld" } : reply))
+const isHidden = (ask: Ask, reply: AskReply, at: number): boolean => reply.kind === "words" && ask.questions[at]?.ownWords === "masked"
+
+const keptOf = (ask: Ask, replies: readonly AskReply[]): readonly KeptReply[] => replies.map((reply, at) => (isHidden(ask, reply, at) ? { kind: "withheld" } : reply))
+
+export const HIDDEN_ANSWER = "a hidden answer"
+
+export const hiddenAnswer = (asks: readonly Ask[], answering: Answering): boolean => {
+  const ask = asks.find((one) => one.id === answering.ask)
+  return ask !== undefined && answering.replies.some((reply, at) => isHidden(ask, reply, at))
+}
 
 const valuesRefusal = (ask: Ask, values: readonly string[]): string | null => {
   const count = ask.questions.length

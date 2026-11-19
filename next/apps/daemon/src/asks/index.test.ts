@@ -8,7 +8,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
+import { ASKS_KEPT, hiddenAnswer, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -512,5 +512,32 @@ describe("a question a Tendy's program asks", () => {
     expect(second.asks.open().map((ask) => ask.id)).toEqual([own])
     expect(partOf(second.writer, id)).toMatchObject({ state: { kind: "settled", why: STARTED_AGAIN } })
     expect([first.programs.handed, second.programs.handed]).toEqual([[], []])
+  })
+})
+
+describe("an answer that holds hidden words", () => {
+  const at = new Date(FAKE_START).toISOString()
+  const asked: Ask = {
+    id: AskId.spelled("ask-far"),
+    from: FERN.id,
+    askedBy: "program",
+    context: "Pi asks",
+    questions: [
+      { question: "Go on?", options: [{ label: "Yes", consequence: "", lean: false, whole: null }], several: false, ownWords: "shown" },
+      { question: "Your npm token?", options: [], several: false, ownWords: "masked" },
+    ],
+    wait: { kind: "blocks" },
+    raisedAt: at,
+    answerBy: at,
+    field: { kind: "choice" },
+  }
+
+  test("is one with words for a masked question; picks, words for a shown question and an ask not listed are not", () => {
+    const answering = (ask: string, replies: Answering["replies"]): Answering => ({ ask: AskId.spelled(ask), replies })
+    expect([
+      hiddenAnswer([asked], answering("ask-far", [pickedReply("Yes"), { kind: "words", words: "npm_x" }])),
+      hiddenAnswer([asked], answering("ask-far", [{ kind: "words", words: "go" }, { kind: "picked", labels: [] }])),
+      hiddenAnswer([asked], answering("ask-other", [pickedReply("Yes"), { kind: "words", words: "npm_x" }])),
+    ]).toEqual([true, false, false])
   })
 })

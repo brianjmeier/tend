@@ -45,7 +45,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
   const words = question.ownWords === "masked" ? "Your answer, hidden as you type" : "Your own words"
   return (
     <div data-ask-question={question.key} className="mt-2 first:mt-1">
-      {shown ? <p className="m-0 text-ui text-ink">{question.words}</p> : null}
+      {shown ? <p className="m-0 whitespace-pre-wrap break-words text-ui text-ink">{question.words}</p> : null}
       {question.several ? <p className="m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="mt-1 flex flex-wrap items-center gap-1">

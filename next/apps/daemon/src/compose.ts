@@ -1,4 +1,4 @@
-import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -10,7 +10,7 @@ import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installedTendFolders, installUnder } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
-import { openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
+import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
 import { reviveCut } from "./boot/revive"
 import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boards, catalogueOf, starterOf, type Place } from "./boards/index"
@@ -760,7 +760,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
       procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
   ]
-  const tableRoute: RouteOptions = { machine, host: hostOf, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits }
+  const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
+  const tableRoute: RouteOptions = { machine, host: hostOf, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten }
   const homeKnownFirst = (handler: Handler): Handler => {
     if (handler.name !== "tendies.startHome") return handler
     return {

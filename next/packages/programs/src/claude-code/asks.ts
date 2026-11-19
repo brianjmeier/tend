@@ -82,9 +82,12 @@ const toolAsked = (id: AskedId, request: string, fields: Fields): Control => {
     const asked: Asked = { id, title: read.header ?? "Claude Code asks", questions: read.questions, deadlineMs: null }
     return { kind: "asked", asked, spelling: { kind: "questions", request, input: fieldsOf(fields.input), words: read.words } }
   }
-  const words = textOf(fields.description) ?? summaryOf(tool, fields.input)
+  const summary = summaryOf(tool, fields.input)
+  const description = textOf(fields.description)
+  const words = description === null ? summary : `${summary}\n\n${description}`
+  const shown = textOf(fields.display_name) ?? tool
   const question: AskedQuestion = { words, options: [{ label: ALLOW, description: "", recommended: false }, { label: DENY, description: "", recommended: false }], several: false, ownWords: "none" }
-  return { kind: "asked", asked: { id, title: textOf(fields.display_name) ?? tool, questions: [question], deadlineMs: null }, spelling: { kind: "tool", request } }
+  return { kind: "asked", asked: { id, title: shown === tool ? tool : `${shown} (${tool})`, questions: [question], deadlineMs: null }, spelling: { kind: "tool", request } }
 }
 
 const elicited = (id: AskedId, request: string, fields: Fields): Control => {

@@ -8,7 +8,7 @@ import type { MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, PING_AFTER_MS, PING_WAIT_MS, serveLink, type Link, type Served } from "../link/index"
 import { reading, type Handler } from "../serve/index"
 import { openWriter, type Writer } from "../state/index"
-import { askedAgain, route, type Host, type RouteOptions } from "./route"
+import { askedAgain, route, type Host, type RouteOptions, notWritten } from "./route"
 import { ASK_AGAIN_MS, openWaits, WAITING, WAITING_AT_MOST, waitingCalls, type Waits } from "./waiting"
 
 let says = 0
@@ -138,6 +138,7 @@ const bench = async (start: Start): Promise<Bench> => {
     clock: w.clock,
     ids,
     waits: b.waits,
+    neverWritten: (_name, input) => (JSON.stringify(input).includes(HIDDEN) ? "a hidden answer" : null),
   })
   let following: AbortController | null = null
   const b: Bench = {
@@ -196,6 +197,24 @@ const mend = async (b: Bench): Promise<void> => {
 }
 
 const AT = new Date(FAKE_START).toISOString()
+
+const HIDDEN = "the passcode 4471"
+
+describe("a call that must never be written is not kept", () => {
+  test("with its link giving no answer it is refused in words that say to send it again, and the state document never holds it", async () => {
+    const b = await bench("down")
+    const read = (await b.say(FAR, HIDDEN)) as { readonly answer: { readonly refusal: { readonly why: string } } }
+    expect(read.answer.refusal.why).toBe(notWritten(devbox, "a hidden answer"))
+    expect([b.kept(), b.waits.listed(), JSON.stringify(b.writer.doc().part(WAITING) ?? []).includes(HIDDEN)]).toEqual([[], [], false])
+  })
+
+  test("with calls already waiting for that machine it is refused the same way, without being tried", async () => {
+    const b = await bench("down")
+    await b.say(FAR, "first")
+    const read = (await b.say(FAR, HIDDEN)) as { readonly answer: { readonly refusal: { readonly why: string } } }
+    expect([read.answer.refusal.why, b.kept().length]).toEqual([notWritten(devbox, "a hidden answer"), 1])
+  })
+})
 
 describe("a call whose entry says kept is kept when its link gives no answer", () => {
   test("with the link down it is not sent, it is answered that it waits, under the id it is kept under and for the machine, and it is kept with its procedure, machine, input, hand and when", async () => {

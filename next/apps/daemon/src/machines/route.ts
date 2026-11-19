@@ -22,6 +22,7 @@ export type RouteOptions = {
   readonly clock: Pick<Clock, "now">
   readonly ids: Ids
   readonly waits: Pick<Waits, "holds" | "keep">
+  readonly neverWritten: (name: KeptName, input: unknown) => string | null
 }
 
 type Resolved = { readonly kind: "address"; readonly address: Address } | { readonly kind: "unheard"; readonly why: string }
@@ -97,7 +98,11 @@ const keptIn = async (call: Asked, options: RouteOptions): Promise<KeptIn> => {
   }
 }
 
+export const notWritten = (machine: MachineId, what: string): string => `the link to ${machine} gave no answer, and ${what} is never written down to be sent later: send it again once ${machine} is linked`
+
 const kept = async (name: KeptName, id: string, input: unknown, as: Caller, machine: MachineId, about: Address, options: RouteOptions): Promise<Read<unknown>> => {
+  const secret = options.neverWritten(name, input)
+  if (secret !== null) return refusedAs(name, refusal("unreachable", notWritten(machine, secret)))
   const keeping = await keptIn({ id, procedure: name, about, input: input as Json, hand: handOf(as), machine }, options)
   if (keeping.kind === "unwritten") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and this daemon's state document did not keep ${name} to ask again: ${keeping.why}`))
   if (keeping.kind === "full") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and ${keeping.waiting} calls already wait for ${machine}, as many as this daemon keeps for one machine, so ${name} is not kept`))

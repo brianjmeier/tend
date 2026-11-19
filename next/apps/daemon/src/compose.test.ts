@@ -40,6 +40,8 @@ import { createDaemonRuntime, type DaemonRuntime } from "./scope/daemon-runtime"
 import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { worktrees } from "./worktrees/index"
+import { HIDDEN_ANSWER } from "./asks/index"
+import { notWritten } from "./machines/route"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
@@ -3205,6 +3207,24 @@ describe("with the link down, a change waits in the router's list, which the app
     expect(answers.map((one) => one.status)).toEqual([202, 202, 202, 202])
     expect(listed).toEqual(["tendies.rename", "settings.write", "asks.answer", "comments.send"])
     expect([emptied, name, setting?.[1], mails, commented]).toEqual([[], "Shelf Keeper", "reviewing", 2, 1])
+  }, 90_000)
+
+  test("an answer with hidden words to a program's question on devbox is never kept while the link is down: it is refused in words, nothing waits, and Home's state folder never holds the words", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    pair.far().program.play([{ kind: "ask", title: "Pi asks", questions: [{ words: "Your npm token?", options: [], several: false, ownWords: "masked" }], deadlineMs: null }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "publish it", id: sayOf("publish it"), goes: "now" })
+    const ask = (await until(() => firstData(pair.home), (seen) => seen.data.asks.length > 0)).data.asks[0]!.id
+    await cutOff(pair)
+    const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, replies: [{ kind: "words", words: "npm_4471_hidden" }] })
+    const waiting = await waitingOn(pair.home)
+    const parts = join(pair.home.under, "state/parts")
+    const kept = await Promise.all((await readdir(parts)).map((file) => readFile(join(parts, file), "utf8")))
+    await pair.stop()
+    expect([answer.status === 202, errorOf(answer.body).why, waiting]).toEqual([false, notWritten(DEVBOX, HIDDEN_ANSWER), []])
+    expect(kept.some((text) => text.includes("npm_4471_hidden"))).toBe(false)
   }, 90_000)
 })
 
