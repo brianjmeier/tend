@@ -47,9 +47,12 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 	const storageCalls: string[] = [];
 	const activityOf = new Map<string, { transactions: number; connections: number }>();
 	const storageRunning = new Set<string>();
+	const storageUpFailuresQueued: string[] = [];
 	const storage: StorageDriver = {
 		up: async (project, workdir, companion, port) => {
 			storageCalls.push(`up ${project} ${companion.compose} ${companion.service} ${port}->${companion.port} in ${workdir}`);
+			const queued = storageUpFailuresQueued.shift();
+			if (queued !== undefined) throw new Error(queued);
 			storageRunning.add(project);
 		},
 		down: async (project) => {
@@ -245,7 +248,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend:
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean, waitsFor: "memory" | "cpu" | "an older tend" = "an older tend") => { memoryFree = free; memoryFor = waitsFor; if (free) memoryLine.length = 0; };
-	return { kit, calls, storageCalls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, renewIdle, useDatabase, connectTo, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); }, holdUp: () => { const held = Promise.withResolvers<void>(); upHeld = held.promise; return () => { upHeld = null; held.resolve(); }; }, stopWrites: (reason: unknown) => { writesStopped = reason; } };
+	return { kit, calls, storageCalls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, renewIdle, useDatabase, connectTo, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); }, failStorageUpOnce: (...messages: string[]) => { storageUpFailuresQueued.push(...messages); }, leaveStorage: (...projects: string[]) => { for (const project of projects) storageRunning.add(project); }, holdUp: () => { const held = Promise.withResolvers<void>(); upHeld = held.promise; return () => { upHeld = null; held.resolve(); }; }, stopWrites: (reason: unknown) => { writesStopped = reason; } };
 };
 
 test("a database start still running when the pass is stopped ends quietly: its refused final write is no unhandled rejection", async () => {
@@ -1493,6 +1496,28 @@ describe("a lease's storage companion", () => {
 		const b = leasedOf(((await w.granted("b")) as { result: unknown }).result);
 		expect(b.instance).not.toBe(a.instance);
 		expect(storageOf(b.connect)).toBeUndefined();
+	});
+
+	test("an orphan storage project found only by its leftover network is taken down", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		w.leaveStorage("pantry-gone-gcs");
+		await authOf(w, "a");
+		await w.pass();
+		expect(w.storageCalls.filter((call) => call.startsWith("down"))).toEqual(["down pantry-gone-gcs"]);
+	});
+
+	test("storage that fails to start is taken down before the lease is given up", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		w.failStorageUpOnce("failed to create network pantry-1-gcs_default: all predefined address pools have been fully subnetted");
+		await w.ask("a", "schema-1", "isolated", "auth", "main", false, companionOf("a"));
+		await w.pass();
+		await w.pass();
+		expect(w.storageCalls).toEqual([
+			"up pantry-1-gcs /clones/a/docker-compose.fake-gcs.yml fake-gcs 55099->4443 in /pantry/1",
+			"down pantry-1-gcs",
+		]);
 	});
 
 	test("a lease whose repository declares no storage is served as before", async () => {

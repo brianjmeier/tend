@@ -55,4 +55,18 @@ describe("a lease's storage under compose", () => {
 	test("Pantry counts as its own storage only the compose projects it names", () => {
 		expect(storageProjectsOf(`${storageProjectOf("abc12345")}\nmonorepo\npantry-abc12345\n${storageProjectOf("abc12345")}\n`)).toEqual(new Set(["pantry-abc12345-gcs"]));
 	});
+
+	const listing = (containers: string, networks: string) => ({
+		run: async (argv: readonly string[]) => ({ exitCode: 0, stdout: argv[1] === "network" ? networks : containers, stderr: "" }),
+	});
+
+	test("a storage project whose containers are gone but whose network remains is still Pantry's to take down", async () => {
+		const driver = createStorageDriver(listing("pantry-1-gcs\n", "pantry-2-gcs\n"));
+		expect(await driver.running()).toEqual(new Set(["pantry-1-gcs", "pantry-2-gcs"]));
+	});
+
+	test("networks that are not Pantry's storage are never reported", async () => {
+		const driver = createStorageDriver(listing("", "supabase_network_x\nmonorepo\npantry-3\n"));
+		expect(await driver.running()).toEqual(new Set());
+	});
 });

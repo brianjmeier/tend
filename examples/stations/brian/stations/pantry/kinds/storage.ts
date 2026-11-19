@@ -49,6 +49,10 @@ export const createStorageDriver = (runner: ManagedCommandRunner): StorageDriver
 		down: async (project) => {
 			await compose(project, ["down", "-v", "--remove-orphans"], DOWN_MS);
 		},
-		running: async () => storageProjectsOf(await runChecked(runner, ["docker", "ps", "-a", "--filter", `label=${COMPOSE_PROJECT_LABEL}`, "--format", `{{.Label "${COMPOSE_PROJECT_LABEL}"}}`], { source: "pantry.storage" })),
+		running: async () => {
+			const projectsIn = (argv: readonly string[]) => runChecked(runner, ["docker", ...argv, "--filter", `label=${COMPOSE_PROJECT_LABEL}`, "--format", `{{.Label "${COMPOSE_PROJECT_LABEL}"}}`], { source: "pantry.storage" });
+			const [containers, networks] = await Promise.all([projectsIn(["ps", "-a"]), projectsIn(["network", "ls"])]);
+			return storageProjectsOf(`${containers}\n${networks}`);
+		},
 	};
 };

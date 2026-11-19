@@ -645,6 +645,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-490 — A preview round waits for green CI at its head before it comments /preview](upkeep/issues/490-a-preview-round-waits-for-green-ci.md) | bug | done |
 | [UPK-491 — actions.fixers.attach uploads images and MP4 demos through gh attach and returns the link](upkeep/issues/491-fixers-attach-uploads-images-and-videos.md) | bug | done |
 | [UPK-492 — A failed review rests until something changes, instead of being sent again](upkeep/issues/492-a-failed-review-rests-until-something-changes.md) | bug | done |
+| [UPK-493 — Pantry takes down the fake-GCS networks a lease left behind](upkeep/issues/493-pantry-takes-down-storage-networks-left-behind.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

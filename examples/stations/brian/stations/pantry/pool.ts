@@ -328,9 +328,11 @@ export const createPantry = (deps: PoolDeps) => {
 	const withStorage = async (instance: Instance, block: number, connect: DatabaseConnect): Promise<DatabaseConnect> => {
 		if (instance.storage === null || connect.needs === "db") return connect;
 		const port = storagePortOf(block);
+		const project = storageProjectOf(instance.id);
 		try {
-			await deps.storage.up(storageProjectOf(instance.id), instance.workdir, instance.storage, port);
+			await deps.storage.up(project, instance.workdir, instance.storage, port);
 		} catch (error) {
+			await deps.storage.down(project).catch(() => undefined);
 			throw new Error(`Its storage (${instance.storage.service}) did not start: ${messageOf(error)}`);
 		}
 		return { ...connect, storageUrl: storageUrlOf(port) };
