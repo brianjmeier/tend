@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 21:42. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 21:48. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -229,9 +229,9 @@ blocks nothing.
    Home's Tendy runs on, as you ruled on 16 November (the two
    daemons are peers). The Mac keeps a small daemon of its own
    for the window; Home's Tendy and its work live on the machine
-   you pick. Blocks: the first connection and the set-up flow are
-   built on this reading. The one-file daemon running now does
-   not depend on it.
+   you pick. Blocks: the set-up flow and making Home's machine a
+   choice are built on this reading. The one-file daemon (built)
+   and the first connection (being built) do not depend on it.
 
 ### Waiting on you to unblock
 
