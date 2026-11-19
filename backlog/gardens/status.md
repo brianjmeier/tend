@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 00:33. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 00:45. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -164,7 +164,10 @@ built, and most of boot.
   a port; your words standing at once with steer and take back
   for a queued message (port slices 1 and 8); and the daemon
   taking `PATH` from your login shell.
-- **Next to start: OpenCode**, when Codex hands back.
+- **Next to start: OpenCode**, when Codex hands back, and
+  "where Home runs is a choice" when the `PATH` builder hands
+  back. Its brief is written; what I decided in it is under
+  "Calls I made that you may want to overrule".
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -571,6 +574,24 @@ After that:
     section's name in lower case ("programs" over "Programs").
     Every settings group does this; it is one fix for the page,
     not for these two.
+- **Where Home runs, in the brief its builder gets (19
+  November).** Today the daemon you sit at makes Home's Tendy by
+  itself when it first starts, so Home can only run there.
+  - Home's Tendy is started by you, once, on the machine you
+    pick. A new daemon starts with no Home, and the app's first
+    page asks "Where should Home run?". The set-up flow (ssh
+    hosts, programs found) will extend that same page.
+  - Which machines this Mac reaches becomes a setting of this
+    Mac, not of Home. Otherwise a Mac whose Home runs on the
+    devbox could not read its own list of machines.
+  - Home's settings can be changed from the window when Home runs
+    on the other machine. This overrules a narrowing I made on 17
+    November ("a daemon answers no settings write about its own
+    root from the other machine"); with Home on the devbox that
+    rule would lock you out of Home's settings from your Mac. A
+    secret still never crosses.
+  - Moving Home to another machine after it is started is not
+    built, and says so.
 - **Keys and panes (19 November).**
   - ⌘\ opens the focused tab again in the new pane. The old app
     opened an empty pane there; gardens have no empty pane.
