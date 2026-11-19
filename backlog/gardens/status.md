@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 02:54. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 02:57. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -221,7 +221,11 @@ built, and most of boot.
     Proved on two real daemon processes on this Mac over a
     stand-in for ssh, not on two machines. Pictures are in
     `.cache/app-shots/home-placed/`.
-- **Two builders run now**, each in its own checkout: the box
+- **Three builders run now**, each in its own checkout: the
+  set-up flow (the first page offers the ssh hosts your Mac
+  knows, connects to the one you press, and after Home is
+  started lists the programs found on that machine for you to
+  add); the box
   remembers (port slice 5): the draft kept by the daemon, ⌘S,
   ↑ and ↓ through what you sent, ⌥↑ and ⌥↓ for effort, ⌘↵ and
   Tab to queue on purpose; and long
@@ -672,6 +676,21 @@ After that:
     machine icon: the builder gave "This machine" the house
     icon, which is the Home tab's and read as "Home is here"
     before you chose.
+- **The set-up flow, in the brief its builder gets (19
+  November).** The old app has no such flow, so this is new.
+  - Your ssh hosts are read from `~/.ssh/config` (and the files
+    it includes) only when the first page asks, by this Mac's
+    daemon. Only the host names are kept and shown; patterns are
+    left out.
+  - Nothing connects until you press "Connect to X", and only
+    that one host. A host connected by mistake can be let go
+    from the same row.
+  - After Home is started the page lists the programs it found
+    on that machine by path. None is added without your press,
+    since Tend prefers no program.
+  - No test reads your real ssh configuration or opens a real
+    connection: each names its own scratch home and uses the
+    stand-in for ssh.
 - **Keys and panes (19 November).**
   - ⌘\ opens the focused tab again in the new pane. The old app
     opened an empty pane there; gardens have no empty pane.
@@ -3051,7 +3070,7 @@ Its own program, `dev.tend`, beside the installed Tend:
       builds differ
 - [ ] A set-up flow at first launch: where Home runs, picked from
       the ssh hosts the Mac knows, and the programs found on that
-      machine
+      machine (a builder is running)
 - [ ] A window of its own (the native shell, no port open) and a
       launch agent that keeps its daemon
 - [ ] One install command for the Mac, never run without your
