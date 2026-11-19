@@ -359,7 +359,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     })
   }
 
-  const openWindow = (subject: Subject): void => setRefusal(opening.windows.open(subject, tabs.tabs.labelOf(subject)))
+  const openWindow = (subject: Subject): void => void opening.windows.open(subject, tabs.tabs.labelOf(subject)).then(setRefusal)
 
   const answeredOrRefused = <A,>(called: A | Refused | Waits): void => {
     const outcome = outcomeOf(called)

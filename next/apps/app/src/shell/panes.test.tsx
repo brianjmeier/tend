@@ -44,7 +44,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       open: (tab, title) => {
         outside.windows.push(tab)
         outside.titles.push(title)
-        return windowRefusal
+        return Promise.resolve(windowRefusal)
       },
     },
     reload: () => void outside.reloads.push(1),
@@ -299,7 +299,7 @@ describe("a board in a window of its own", () => {
     fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
     expect(outside.windows).toEqual([MOSS_TAB])
     expect(outside.titles).toEqual(["moss"])
-    expect(document.querySelector("[data-board-refusal]")!.textContent).toContain("The browser refused to open the window.")
+    await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("The browser refused to open the window."))
   })
 
   test("Settings and the Archive have no window of their own", async () => {
@@ -316,7 +316,7 @@ describe("a board in a window of its own", () => {
     expect(boardOfQuery("?board=tendy%3Ano%20spaces")).toBeNull()
     expect(boardOfQuery("")).toBeNull()
     const keys: string[] = []
-    const world = { keptAt: (at: string) => (keys.push(at), NOWHERE), windows: { open: () => null }, reload: () => {} }
+    const world = { keptAt: (at: string) => (keys.push(at), NOWHERE), windows: { open: async () => null }, reload: () => {} }
     const own = ownWindowOpening(`?${address.query}`, world)
     expect(own.start).toEqual(workspaceOf([MOSS_TAB], MOSS_TAB))
     const main = ownWindowOpening("", world)

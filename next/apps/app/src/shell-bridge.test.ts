@@ -35,7 +35,7 @@ const browser = (): Bindings & { readonly opened: string[] } => {
     opened,
     client: fakeClient({ reachable: true, script: {}, stream: [], live: [] }),
     outside: { open: (href) => void opened.push(href), copy: async () => {} },
-    windows: { open: () => "the browser's window" },
+    windows: { open: async () => "the browser's window" },
   }
 }
 
@@ -117,8 +117,15 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
   test("inside the shell, a tab moved to its own window is a window of the shell, titled by the tab, at the own window's size", async () => {
     const shell = scripted(() => null)
     const bound = bindingsOf(shell, browser(), () => {})
-    expect(bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "moss")).toBeNull()
-    await settle()
+    expect(await bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "moss")).toBeNull()
     expect(shell.asked).toEqual([{ command: "own_window", args: { name: "tend-board-tendy-t-moss", query: "board=tendy%3At-moss", title: "moss", width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height } }])
+  })
+
+  test("inside the shell, a window the shell refuses answers the page with the shell's words", async () => {
+    const said: string[] = []
+    const shell = scripted(() => Promise.reject("a window is named in plain letters, and this one is not"))
+    const bound = bindingsOf(shell, browser(), (why) => said.push(why))
+    expect(await bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "moss")).toBe("a window is named in plain letters, and this one is not")
+    expect(said).toEqual([])
   })
 })

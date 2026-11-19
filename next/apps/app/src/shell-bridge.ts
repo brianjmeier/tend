@@ -50,8 +50,7 @@ export const bindingsOf = (shell: Shell | null, browser: Bindings, said: Said): 
     windows: {
       open: (tab, title) => {
         const { name, query } = boardWindowAddress(tab)
-        void shell.invoke("own_window", { name, query, title, width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height }).catch(told)
-        return null
+        return shell.invoke("own_window", { name, query, title, width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height }).then(() => null, wordsOf)
       },
     },
   }

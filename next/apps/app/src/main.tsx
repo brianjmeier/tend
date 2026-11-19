@@ -68,7 +68,7 @@ const browserOutside: Outside = {
 }
 
 const browserWindows: BoardWindows = {
-  open: (tab) => {
+  open: async (tab) => {
     const address = boardWindowAddress(tab)
     const opened = window.open(`${window.location.pathname}?${address.query}`, address.name, `popup,width=${OWN_WINDOW_SIZE.width},height=${OWN_WINDOW_SIZE.height},left=${window.screenX + 120},top=${window.screenY + 120}`)
     if (opened === null) return "The browser refused to open the window."

@@ -11,7 +11,7 @@ export const HOME_NAME = "Home"
 
 export type Place = { readonly read: () => string | null; readonly write: (text: string) => void }
 
-export type BoardWindows = { readonly open: (tab: Subject, title: string) => string | null }
+export type BoardWindows = { readonly open: (tab: Subject, title: string) => Promise<string | null> }
 
 export type Opening = {
   readonly start: Workspace
@@ -22,7 +22,7 @@ export type Opening = {
 
 export const NOWHERE: Place = { read: () => null, write: () => {} }
 
-export const NO_WINDOWS: BoardWindows = { open: () => "This page cannot open a window of its own." }
+export const NO_WINDOWS: BoardWindows = { open: async () => "This page cannot open a window of its own." }
 
 export const openingOf = (open: readonly OpenTab[], active: Subject): Opening => ({ start: workspaceOf([HOME, ...open], active), place: NOWHERE, windows: NO_WINDOWS, reload: () => {} })
 
