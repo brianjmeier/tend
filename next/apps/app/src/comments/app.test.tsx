@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
-import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
+import { PageId, TendyId, ThreadId, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -30,8 +30,8 @@ const SCRIPT: Script = {
   "boards.page": answersBodies(fixtureBodies()),
 }
 
-const mounted = () => {
-  const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [fixture()] })
+const mountedWith = (live: readonly LiveLine[], data: Data) => {
+  const client = fakeClient({ live, reachable: true, script: SCRIPT, stream: [data] })
   render(
     <GardenApp
       stashes={() => NOWHERE}
@@ -51,6 +51,8 @@ const mounted = () => {
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
 }
+
+const mounted = () => mountedWith([], fixture())
 
 const canvas = (): HTMLElement => document.querySelector('[data-region="canvas"] [data-commentable]') as HTMLElement
 
@@ -137,5 +139,35 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(draftWords()).toEqual(["Kept for later."]))
     expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment not sent")).toBeDefined()
     expect(sent("comments.send")).toEqual([])
+  })
+})
+
+describe("a comment letter's place opens the page at its thread", () => {
+  const NOTES = PageId.spelled("notes")
+  const about = (thread: Thread) => ({ id: thread.id, page: thread.page, on: thread.on, body: thread.body })
+  const lettered = (threads: readonly Thread[]): LiveLine => ({
+    kind: "stand",
+    epoch: "e-1",
+    n: 1,
+    page: { rows: [{ n: 0, at: "2026-11-11T11:28:00.000Z", row: { kind: "mail", from: { kind: "tend" }, words: "The person left comments.", about: { kind: "comments", threads: threads.map(about) } } }], older: null, newer: null },
+    open: [],
+    queued: [],
+  })
+
+  test("a press on a place of the page drawn beside opens its thread there; a page it holds that nothing draws names its place in words and opens nothing", async () => {
+    const shown = sentThread("th-shown", null, [])
+    const elsewhere = { ...sentThread("th-elsewhere", null, []), page: NOTES, on: { kind: "page" as const }, body: "Shorter?" }
+    const held = threadsAfter(fixture(), [shown, elsewhere])
+    mountedWith([lettered([shown, elsewhere]), lettered([shown, elsewhere])], { ...held, pages: [...held.pages, { tendy: OTTER, page: NOTES, format: "markdown", revision: 1 }] })
+    await openOtter()
+    fireEvent.click(await waitFor(() => within(document.body).getByRole("button", { name: /2 comments on/ })))
+    expect(canvas().querySelector('[data-thread="th-shown"]')).toBeNull()
+    const places = [...document.querySelectorAll<HTMLElement>("[data-letter-comments] [data-comment-place]")]
+    expect(places.map((place) => [place.tagName, place.textContent])).toEqual([
+      ["BUTTON", "The invoice lines now round half to even."],
+      ["SPAN", "The whole page"],
+    ])
+    fireEvent.click(places[0]!)
+    await waitFor(() => expect(canvas().querySelector('[data-thread="th-shown"]')).not.toBeNull())
   })
 })

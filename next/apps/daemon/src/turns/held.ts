@@ -1,13 +1,15 @@
-import { decodeWith, flag, goes, hand, keptFile, list, nullable, SayId, struct, text, words } from "../../../../packages/protocol/src/index"
+import { decodeWith, mailAbout, flag, goes, hand, keptFile, list, nullable, SayId, struct, text, words } from "../../../../packages/protocol/src/index"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 import { NO_NOTICE, notice, type Notice } from "./hand-off"
-import type { Delivery } from "./index"
+import type { Delivery, LetterRow } from "./index"
 
 export type Held = { readonly stopped: boolean; readonly words: readonly Delivery[]; readonly notice: Notice }
 
 export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE }
 
-const delivery = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake"]), id: nullable(SayId), goes, files: list(keptFile) })
+const letterRow = struct<LetterRow>({ words: text, about: mailAbout })
+
+const delivery = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake"]), id: nullable(SayId), goes, files: list(keptFile), letter: nullable(letterRow) })
 
 const held = struct<Held>({ stopped: flag, words: list(delivery), notice })
 

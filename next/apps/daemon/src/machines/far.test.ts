@@ -244,7 +244,7 @@ describe("a daemon still starting", () => {
 describe("a call whose entry says kept is applied once per id from each sending machine", () => {
   const vm = "vm" as MachineId
   const TEND: Hand = { kind: "tend" }
-  const letter = (body: string): Json => ({ to: ASH, from: "Tend", body, key: null })
+  const letter = (body: string): Json => ({ to: ASH, from: "Tend", body, key: null, about: { kind: "nothing" } })
   const GONE = refused("gone", "t-ash has ended")
 
   type Kept = { readonly files: MemFiles; readonly delivered: string[]; readonly held: (() => void)[]; holding: boolean; served(): ReturnType<typeof farServed>; restart(): void }
@@ -415,7 +415,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       return { kind: "read", answer: done("mailed", input.body) }
     })
     const served = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, appliedOn({ files, under: UNDER, report, machine: devbox }), g.listed)
-    const send = () => served.call("c-9", { kind: "tend" }, "mail.deliver", { to: ASH, from: "Tend", body: "once", key: null }, new AbortController().signal, home, SENT)
+    const send = () => served.call("c-9", { kind: "tend" }, "mail.deliver", { to: ASH, from: "Tend", body: "once", key: null, about: { kind: "nothing" } }, new AbortController().signal, home, SENT)
     const first = send()
     g.let(false)
     const refusedFirst = await first

@@ -50,6 +50,10 @@ import type { Carried, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { WholesContext, type Wholes } from "../transcript/wholes"
+import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
+import { PlacesContext } from "../transcript/places"
+import { usePlaces } from "../comments/aim"
+import { ANSWER_FIRST, noted, notesIntoDraft, ReviewNotes, withoutNote } from "./notes"
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
@@ -64,9 +68,9 @@ import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack
 import { Banner } from "../kit/banner"
 import { AskCard } from "../regions/ask-card"
 
-export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null }
+export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
 
-export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: null, goingBack: null }
+export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: null, goingBack: null, notes: [] }
 
 const joined = (parts: readonly string[]): string => parts.filter((part) => part.trim() !== "").join("\n\n")
 
@@ -495,10 +499,15 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const queuedCaption = (one: QueuedSay): Caption =>
     one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: () => void takeBack(one.id) }
 
+  const queuedMine = (one: QueuedSay): Mine =>
+    one.from.kind === "person"
+      ? { kind: "words", key: one.id, words: one.words, carried: { kind: "sent", files: one.files }, caption: queuedCaption(one) }
+      : { kind: "letter", key: one.id, from: one.from, words: one.words, about: one.about, onSteer: steers && one.waits === "queued" ? () => void steer(one.id) : null }
+
   const mine: readonly Mine[] = [
-    ...inLine(queued).map((one) => ({ key: one.id, words: one.words, carried: { kind: "sent", files: one.files } as const, caption: queuedCaption(one) })),
-    ...sends.map((one) => ({ key: one.id, words: one.words, carried: carriedOf(one.slots), caption: captionOf(one) })),
-    ...(going?.waiting ?? []).map((one) => ({ key: one.key, words: one.words, carried: carriedOf(one.slots), caption: { kind: "sending" } as const })),
+    ...inLine(queued).map(queuedMine),
+    ...sends.map((one): Mine => ({ kind: "words", key: one.id, words: one.words, carried: carriedOf(one.slots), caption: captionOf(one) })),
+    ...(going?.waiting ?? []).map((one): Mine => ({ kind: "words", key: one.key, words: one.words, carried: carriedOf(one.slots), caption: { kind: "sending" } })),
   ]
 
   const [picking, setPicking] = useState<Picks | null>(null)
@@ -617,6 +626,25 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     void pinned(client.call("tendies.pin", { tendy: tendy.id, on }), procedureWords("tendies.pin", tendy.name))
   }
 
+  const surface = useRef<HTMLElement | null>(null)
+  const places = usePlaces(data, tendy.id)
+  const notes = useMemo((): Notes => ({
+    collect: (note) => {
+      onHeld((was) => ({ ...was, notes: noted(was.notes, note) }))
+      return true
+    },
+  }), [onHeld])
+
+  const notesIntoBox = (): void => {
+    const at = latest.current
+    if (at.notes.length === 0 || boxAnswer !== null) return
+    const made = notesIntoDraft(at.draft, at.notes)
+    if (made.kind === "refused") return refused(made.why)
+    browse.current = null
+    onHeld((was) => ({ ...was, draft: made.draft, notes: [] }))
+    surface.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.focus()
+  }
+
   const working = tendy.state.kind === "working"
   const compacting = tendy.state.kind === "working" && tendy.state.verb === COMPACTING
   const stopper = useStop(
@@ -659,6 +687,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   return (
     <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
       <section
+        ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         data-conversation-surface=""
@@ -672,7 +701,11 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         {isDraggingFiles ? <DropTarget /> : null}
         {lost ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
         <WholesContext.Provider value={wholes}>
-          <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
+          <NotesContext.Provider value={notes}>
+            <PlacesContext.Provider value={places}>
+              <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
+            </PlacesContext.Provider>
+          </NotesContext.Provider>
         </WholesContext.Provider>
         <div className="flex-none px-5" data-composer-column="">
           <div className="mx-auto w-full max-w-[800px]">
@@ -700,6 +733,13 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
                 {backRefusal}
               </p>
             )}
+            <ReviewNotes
+              notes={held.notes}
+              waits={boxAnswer === null ? null : ANSWER_FIRST}
+              onRemove={(at) => onHeld((was) => ({ ...was, notes: withoutNote(was.notes, at) }))}
+              onDiscard={() => onHeld((was) => ({ ...was, notes: [] }))}
+              onDraft={notesIntoBox}
+            />
             {held.takenBack === null ? null : <TakenBack taken={held.takenBack} onRestore={() => onHeld(restored)} />}
             {tendy.state.kind === "stoppedByDaemon" ? (
               <p role="status" data-stopped-by-daemon="" className="m-0 pt-2 text-meta text-muted">

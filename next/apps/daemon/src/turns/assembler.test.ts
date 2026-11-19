@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { itemRef, type ProgramEvent } from "../../../../packages/programs/src/index"
+import type { FileEdit, Json } from "../../../../packages/protocol/src/index"
+import { itemRef, type ItemOutcome, type ProgramEvent } from "../../../../packages/programs/src/index"
 import { assembler, type Moved } from "./assembler"
 import { KEPT_BYTES } from "./caps"
 
@@ -37,7 +38,7 @@ describe("the assembler", () => {
   test("a turn's events become one done tool row and the agent's words once, each as its item closes", () => {
     const { rows, made } = rowsBy([{ kind: "turn-started" }, ...called("item-1", "mcp__tend_00__shelf_put"), ...said("item-2", "jam is on the shelf"), { kind: "turn-ended" }])
     expect(rows).toEqual([
-      { kind: "tool", tool: "shelf.put", input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE },
+      { kind: "tool", tool: "shelf.put", input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "jam is on the shelf", ended: WHOLE },
     ])
     expect(made.resting()).toBe(true)
@@ -78,7 +79,7 @@ describe("the assembler", () => {
       { kind: "grew", item: "c", grown: { kind: "output", text: "a\n" } },
       { kind: "grew", item: "c", grown: { kind: "output", text: "b\n" } },
       { kind: "grew", item: "c", grown: { kind: "replaced", text: "a\nb\nc\n" } },
-      { kind: "row", item: "c", row: { kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb\nc\n", outcome: { kind: "done" }, cut: WHOLE }, wholes: [] },
+      { kind: "row", item: "c", row: { kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb\nc\n", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }, wholes: [] },
     ])
   })
 
@@ -153,7 +154,7 @@ describe("the assembler", () => {
     const { made, rows } = rowsBy([{ kind: "turn-started" }, { kind: "item-opened", item: itemRef("item-1"), what: { kind: "tool", tool: "shelf_peek" } }])
     expect(rows).toEqual([])
     expect(rowsOf(made.read({ kind: "exited", code: 1 }))).toEqual([
-      { kind: "tool", tool: "shelf_peek", input: UNSAID, output: "", outcome: { kind: "failed", why: "its program ended" }, cut: WHOLE },
+      { kind: "tool", tool: "shelf_peek", input: UNSAID, output: "", outcome: { kind: "failed", why: "its program ended" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
     ])
     expect(made.resting()).toBe(true)
   })
@@ -168,7 +169,7 @@ describe("the assembler", () => {
     const { made } = rowsBy([{ kind: "turn-started" }, { kind: "item-opened", item: itemRef("item-1"), what: { kind: "agent", name: "helper" } }, { kind: "turn-ended" }])
     expect([made.resting(), made.holding(), made.programIdle()]).toEqual([false, true, true])
     expect(rowsOf(made.read({ kind: "item-closed", item: itemRef("item-1"), outcome: { kind: "done" } }))).toEqual([
-      { kind: "tool", tool: "helper", input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE },
+      { kind: "tool", tool: "helper", input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
     ])
     expect([made.resting(), made.holding()]).toEqual([true, false])
   })
@@ -181,7 +182,7 @@ describe("the assembler", () => {
       { kind: "text-delta", item: itemRef("item-2"), text: "half" },
     ])
     expect(made.rest({ kind: "stopped" })).toEqual([
-      { kind: "row", item: "item-1", row: { kind: "tool", tool: "command", input: UNSAID, output: "", outcome: { kind: "stopped" }, cut: WHOLE }, wholes: [] },
+      { kind: "row", item: "item-1", row: { kind: "tool", tool: "command", input: UNSAID, output: "", outcome: { kind: "stopped" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }, wholes: [] },
       { kind: "row", item: "item-2", row: { kind: "agent", words: "half", ended: { kind: "stopped" } }, wholes: [] },
     ])
     expect(made.read({ kind: "item-closed", item: itemRef("item-2"), outcome: { kind: "done" } })).toEqual([])
@@ -190,7 +191,59 @@ describe("the assembler", () => {
   test("resting a turn that ended with a call still open closes it blocked, since it never finished", () => {
     const { made } = rowsBy([{ kind: "item-opened", item: itemRef("c"), what: { kind: "command", line: "ls" } }])
     expect(rowsOf(made.rest({ kind: "whole" }))).toEqual([
-      { kind: "tool", tool: "command", input: UNSAID, output: "", outcome: { kind: "blocked", why: "the turn ended before it finished" }, cut: WHOLE },
+      { kind: "tool", tool: "command", input: UNSAID, output: "", outcome: { kind: "blocked", why: "the turn ended before it finished" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
     ])
+  })
+})
+
+describe("a file edit's diff on its tool row", () => {
+  const ITEM = itemRef("edit-1")
+  const edited = (edits: readonly FileEdit[], outcome: ItemOutcome, input: Json): ProgramEvent[] => [
+    { kind: "item-opened", item: ITEM, what: { kind: "command", line: "edit" } },
+    { kind: "tool-input", item: ITEM, input },
+    { kind: "tool-edits", item: ITEM, edits },
+    { kind: "tool-output", item: ITEM, output: { kind: "whole", text: "Edited" } },
+    { kind: "item-closed", item: ITEM, outcome },
+  ]
+  const toolRow = (events: readonly ProgramEvent[]) => {
+    const { moved } = movedBy(events)
+    const step = moved.find((one) => one.kind === "row")
+    if (step === undefined || step.kind !== "row" || step.row.kind !== "tool") throw new Error("no tool row")
+    return { row: step.row, wholes: step.wholes }
+  }
+  const DIFF: FileEdit = { kind: "numbered", path: "/work/a.ts", diff: "@@ -1,1 +1,1 @@\n-a\n+b" }
+
+  test("a call that ended done carries its edits, the last the program gave", () => {
+    const events = edited([{ kind: "unnumbered", path: "/work/a.ts", diff: "-a\n+b" }], { kind: "done" }, { path: "/work/a.ts" })
+    const { row } = toolRow([...events.slice(0, 3), { kind: "tool-edits", item: ITEM, edits: [DIFF] }, ...events.slice(3)])
+    expect(row.edits).toEqual({ files: [DIFF], cut: { kind: "whole" } })
+  })
+
+  test("a call that failed, was blocked or stopped carries none, and nor does one the turn ended before it finished", () => {
+    for (const outcome of [{ kind: "failed", why: "no match" }, { kind: "blocked", why: "the gate" }, { kind: "stopped" }] as const) {
+      expect(toolRow(edited([DIFF], outcome, null)).row.edits).toEqual({ files: [], cut: { kind: "whole" } })
+    }
+    const made = assembler(callOf)
+    edited([DIFF], { kind: "done" }, null).slice(0, 3).forEach((event) => made.read(event))
+    const rested = made.rest({ kind: "whole" }).flatMap((step) => (step.kind === "row" && step.row.kind === "tool" ? [step.row.edits] : []))
+    expect(rested).toEqual([{ files: [], cut: { kind: "whole" } }])
+  })
+
+  test("a long edit is carried whole where the trimmed input would have cut it", () => {
+    const long = "x".repeat(2_000)
+    const { row } = toolRow(edited([{ kind: "unnumbered", path: "/work/a.ts", diff: `-${long}\n+${long}y` }], { kind: "done" }, { path: "/work/a.ts", oldText: long, newText: `${long}y` }))
+    expect(row.input.kind === "said" && JSON.stringify(row.input.input).includes(long)).toBe(false)
+    expect(row.edits.files[0]?.diff).toBe(`-${long}\n+${long}y`)
+  })
+
+  test("edits past the row's bound are cut to a head of whole lines, and the whole of them is kept to read", () => {
+    const lines = Array.from({ length: 400 }, (_, at) => `+line ${at} ${"z".repeat(30)}`).join("\n")
+    const files: readonly FileEdit[] = [{ kind: "numbered", path: "/work/a.ts", diff: `@@ -0,0 +1,400 @@\n${lines}` }, { kind: "numbered", path: "/work/b.ts", diff: "+b" }]
+    const { row, wholes } = toolRow(edited(files, { kind: "done" }, null))
+    expect(row.edits.cut.kind).toBe("cut")
+    expect(new TextEncoder().encode(row.edits.files.map((file) => file.diff).join("\n")).length).toBeLessThanOrEqual(KEPT_BYTES)
+    expect(row.edits.files.map((file) => file.path)).toEqual(["/work/a.ts"])
+    expect(files[0]!.diff.startsWith(row.edits.files[0]!.diff)).toBe(true)
+    expect(JSON.parse(wholes.find((one) => one.part === "edits")!.text)).toEqual(files)
   })
 })

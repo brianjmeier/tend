@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 
-import { ProgramName, RoleId, TendyId, type Hand, type Mailing } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, PageId, ProgramName, RoleId, TendyId, ThreadId, type Hand, type Mailing } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
@@ -173,7 +173,7 @@ describe("an address is read at the edge", () => {
     home.roster.remove(MOSS.id)
     expect(home.mail.address("t-moss")).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } })
     expect(home.mail.address("t-fen")).toMatchObject({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [FERN.id] } } })
-    expect(await home.mail.send(by(FERN), "t-moss", "are you there", null)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } })
+    expect(await home.mail.send(by(FERN), "t-moss", "are you there", null, ABOUT_NOTHING)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } })
   })
 
   test("a name two Tendies share is refused naming both", async () => {
@@ -185,7 +185,7 @@ describe("an address is read at the edge", () => {
 
   test("mail to a role is refused, naming how to reach a Tendy, and mail to the person as an ask's", async () => {
     const { home } = await oneMachine([FERN])
-    const role = await home.mail.send(by(FERN), "reviewer", "please look", null)
+    const role = await home.mail.send(by(FERN), "reviewer", "please look", null, ABOUT_NOTHING)
     expect(role).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "reviewer is a role, not a Tendy: mail a Tendy by its name, as tendy.peers lists them" } })
     const person = home.mail.address("the person")
     expect(person).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
@@ -197,10 +197,10 @@ describe("delivery is through the receiver's conversation", () => {
   test("mail to an idle Tendy starts its turn, shown as mail from the sender, and lives only in its transcript", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    expect(await home.mail.send(by(FERN), "soft moss", "the shelf is ready", null)).toEqual({ kind: "done", done: { mailed: MOSS.id } as never })
+    expect(await home.mail.send(by(FERN), "soft moss", "the shelf is ready", null, ABOUT_NOTHING)).toEqual({ kind: "done", done: { mailed: MOSS.id } as never })
     await settle()
     expect(program.deliveries().map((delivery) => [delivery.mode, delivery.text])).toEqual([["prompt", `Mail from quiet fern (${FERN.id}):\n\nthe shelf is ready`]])
-    expect(mailRows(await home.rows(MOSS))).toEqual([{ kind: "mail", from: by(FERN), words: `Mail from quiet fern (${FERN.id}):\n\nthe shelf is ready` }])
+    expect(mailRows(await home.rows(MOSS))).toEqual([{ kind: "mail", from: by(FERN), words: "the shelf is ready", about: { kind: "nothing" } }])
   })
 
   test("mail to a Tendy in a turn waits its turn and goes in as the next one", async () => {
@@ -208,9 +208,9 @@ describe("delivery is through the receiver's conversation", () => {
     const program = await home.open(MOSS)
     w.processes.script(HELPER, { kind: "runs" })
     program.play([{ kind: "call", tool: "shelf_peek" }])
-    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null, goes: "now", files: [] })
+    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null, goes: "now", files: [], letter: null })
     await settle()
-    expect(await home.mail.send(by(FERN), MOSS.id, "meanwhile", null)).toEqual({ kind: "done", done: { mailed: MOSS.id } as never })
+    expect(await home.mail.send(by(FERN), MOSS.id, "meanwhile", null, ABOUT_NOTHING)).toEqual({ kind: "done", done: { mailed: MOSS.id } as never })
     expect(program.deliveries().map((delivery) => delivery.text)).toEqual(["look into it"])
     w.processes.scriptArgs(HELPER, [], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
     await settle()
@@ -220,7 +220,7 @@ describe("delivery is through the receiver's conversation", () => {
   test("the person's words are never mail", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
-    expect(await home.mail.send({ kind: "person" }, MOSS.id, "hello", null)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
+    expect(await home.mail.send({ kind: "person" }, MOSS.id, "hello", null, ABOUT_NOTHING)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
     expect(await home.rows(MOSS)).toEqual([])
   })
 })
@@ -229,10 +229,10 @@ describe("a key makes a send once", () => {
   test("the same sender and key delivers once and answers the first answer again", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    const first = await home.mail.send(by(FERN), MOSS.id, "once only", "k-1")
+    const first = await home.mail.send(by(FERN), MOSS.id, "once only", "k-1", ABOUT_NOTHING)
     await settle()
     await home.restart()
-    expect(await home.mail.send(by(FERN), MOSS.id, "once only", "k-1")).toEqual(first)
+    expect(await home.mail.send(by(FERN), MOSS.id, "once only", "k-1", ABOUT_NOTHING)).toEqual(first)
     await settle()
     expect(program.deliveries().length).toBe(1)
   })
@@ -240,7 +240,7 @@ describe("a key makes a send once", () => {
   test("two sends under one key at once deliver once", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    const both = await Promise.all([home.mail.send(by(FERN), MOSS.id, "racing", "k-2"), home.mail.send(by(FERN), MOSS.id, "racing", "k-2")])
+    const both = await Promise.all([home.mail.send(by(FERN), MOSS.id, "racing", "k-2", ABOUT_NOTHING), home.mail.send(by(FERN), MOSS.id, "racing", "k-2", ABOUT_NOTHING)])
     expect(both[0]).toEqual(both[1])
     await settle()
     expect(program.deliveries().length).toBe(1)
@@ -249,9 +249,9 @@ describe("a key makes a send once", () => {
   test("another body under a used key is refused, and another sender's same key is its own", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    await home.mail.send(by(FERN), MOSS.id, "first words", "k-3")
-    expect(await home.mail.send(by(FERN), MOSS.id, "other words", "k-3")).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
-    expect(await home.mail.send(TEND, MOSS.id, "other words", "k-3")).toMatchObject({ kind: "done" })
+    await home.mail.send(by(FERN), MOSS.id, "first words", "k-3", ABOUT_NOTHING)
+    expect(await home.mail.send(by(FERN), MOSS.id, "other words", "k-3", ABOUT_NOTHING)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
+    expect(await home.mail.send(TEND, MOSS.id, "other words", "k-3", ABOUT_NOTHING)).toMatchObject({ kind: "done" })
     await settle()
     expect(program.deliveries().length).toBe(2)
   })
@@ -259,9 +259,9 @@ describe("a key makes a send once", () => {
   test("with no key, the same mail sent twice arrives twice", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    await home.mail.send(by(FERN), MOSS.id, "twice", null)
+    await home.mail.send(by(FERN), MOSS.id, "twice", null, ABOUT_NOTHING)
     await settle()
-    await home.mail.send(by(FERN), MOSS.id, "twice", null)
+    await home.mail.send(by(FERN), MOSS.id, "twice", null, ABOUT_NOTHING)
     await settle()
     expect(program.deliveries().length).toBe(2)
   })
@@ -272,7 +272,7 @@ describe("long mail is an attachment", () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
     const long = `ledger ${"x".repeat(INLINE_BYTES)}`
-    expect(await home.mail.send(by(FERN), MOSS.id, long, null)).toMatchObject({ kind: "done" })
+    expect(await home.mail.send(by(FERN), MOSS.id, long, null, ABOUT_NOTHING)).toMatchObject({ kind: "done" })
     await settle()
     const said = program.deliveries()[0]!.text
     const path = /in (\S+)\. It begins/.exec(said)?.[1] ?? ""
@@ -286,7 +286,7 @@ describe("long mail is an attachment", () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
     const fits = "y".repeat(INLINE_BYTES)
-    await home.mail.send(by(FERN), MOSS.id, fits, null)
+    await home.mail.send(by(FERN), MOSS.id, fits, null, ABOUT_NOTHING)
     await settle()
     expect(program.deliveries()[0]!.text.endsWith(`\n\n${fits}`)).toBe(true)
   })
@@ -295,7 +295,7 @@ describe("long mail is an attachment", () => {
 describe("mail for a Tendy with no run is parked in its folder", () => {
   test("it waits there and goes in once a conversation for it opens", async () => {
     const { home } = await oneMachine([FERN, MOSS])
-    expect(await home.mail.send(by(FERN), MOSS.id, "when you wake", null)).toMatchObject({ kind: "queued", condition: { on: { kind: "tendy" } } })
+    expect(await home.mail.send(by(FERN), MOSS.id, "when you wake", null, ABOUT_NOTHING)).toMatchObject({ kind: "queued", condition: { on: { kind: "tendy" } } })
     expect((await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind).toBe("file")
     const program = await home.open(MOSS)
     await settle()
@@ -305,19 +305,19 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
 
   test("a Tendy that stays asleep when its wake is asked keeps the mail parked, and the answer says why", async () => {
     const { home } = await oneMachine([FERN, MOSS])
-    const answer = await home.mail.send(by(FERN), MOSS.id, "when you wake", null)
+    const answer = await home.mail.send(by(FERN), MOSS.id, "when you wake", null, ABOUT_NOTHING)
     expect([home.woken, answer.kind === "queued" && answer.condition.waitsFor]).toEqual([[MOSS.id], `${MOSS.id} to have a run on ${HOME}: no program here`])
   })
 
   test("a daemon that stops before then loses none: the next one finds it again", async () => {
     const { home } = await oneMachine([FERN, MOSS])
-    await home.mail.send(by(FERN), MOSS.id, "first", null)
-    await home.mail.send(by(FERN), MOSS.id, "second", null)
+    await home.mail.send(by(FERN), MOSS.id, "first", null, ABOUT_NOTHING)
+    await home.mail.send(by(FERN), MOSS.id, "second", null, ABOUT_NOTHING)
     await home.restart()
     const program = await home.open(MOSS)
     await settle()
     expect(program.deliveries().map((delivery) => delivery.text.split("\n\n")[1])).toEqual(["first", "second"])
-    expect(await home.mail.send(by(FERN), MOSS.id, "third", null)).toMatchObject({ kind: "done" })
+    expect(await home.mail.send(by(FERN), MOSS.id, "third", null, ABOUT_NOTHING)).toMatchObject({ kind: "done" })
     await settle()
     expect(program.deliveries().map((delivery) => delivery.text.split("\n\n")[1])).toEqual(["first", "second", "third"])
   })
@@ -331,7 +331,7 @@ describe("mail wakes a Tendy that has no run", () => {
       if (tendy === MOSS.id && opened.length === 0) opened.push(await home.open(MOSS))
       return { kind: "awake" }
     }
-    const answer = await home.mail.send(by(FERN), MOSS.id, "wake up", null)
+    const answer = await home.mail.send(by(FERN), MOSS.id, "wake up", null, ABOUT_NOTHING)
     await settle()
     expect([answer, opened[0]!.deliveries().map((delivery) => delivery.text), mailRows(await home.rows(MOSS)).length]).toEqual([
       { kind: "done", done: { mailed: MOSS.id } as never },
@@ -349,57 +349,57 @@ describe("mail wakes a Tendy that has no run", () => {
       asked.push(tendy)
       return { kind: "asleep", why: "its program is gone" }
     }
-    const answer = await home.mail.send(by(FERN), MOSS.id, "still there?", null)
+    const answer = await home.mail.send(by(FERN), MOSS.id, "still there?", null, ABOUT_NOTHING)
     await settle()
     expect([asked, answer.kind, program.deliveries().length, (await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind]).toEqual([[MOSS.id], "queued", 0, "file"])
   })
 
   test("mail parked before is heard first, then the new mail, each once", async () => {
     const { home } = await oneMachine([FERN, MOSS])
-    await home.mail.send(by(FERN), MOSS.id, "first", null)
+    await home.mail.send(by(FERN), MOSS.id, "first", null, ABOUT_NOTHING)
     await home.restart()
     const opened: FakeProgram[] = []
     home.wake = async () => {
       if (opened.length === 0) opened.push(await home.open(MOSS))
       return { kind: "awake" }
     }
-    await home.mail.send(by(FERN), MOSS.id, "second", null)
+    await home.mail.send(by(FERN), MOSS.id, "second", null, ABOUT_NOTHING)
     await settle()
     expect(opened[0]!.deliveries().map((delivery) => delivery.text.split("\n\n")[1])).toEqual(["first", "second"])
   })
 })
 
-const letter = (to: RosterEntry, body: string, key: string | null): Mailing => ({ to: to.id, from: "quiet fern", body, key })
+const letter = (to: RosterEntry, body: string, key: string | null): Mailing => ({ to: to.id, from: "quiet fern", body, key, about: ABOUT_NOTHING })
 
 describe("send resolves the address, then asks the table's mail.deliver in the sender's hand", () => {
   test("the letter names the recipient by id, the body, and the key the caller gave", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
-    await home.mail.send(by(FERN), "soft moss", "the shelf is ready", "k-1")
-    expect(home.asked).toEqual([{ by: by(FERN), letter: { to: MOSS.id, from: "quiet fern", body: "the shelf is ready", key: "k-1" } }])
+    await home.mail.send(by(FERN), "soft moss", "the shelf is ready", "k-1", ABOUT_NOTHING)
+    expect(home.asked).toEqual([{ by: by(FERN), letter: { to: MOSS.id, from: "quiet fern", body: "the shelf is ready", key: "k-1", about: ABOUT_NOTHING } }])
   })
 
   test("the letter carries its sender's name, named where the sender is hosted: a Tendy by its name, one this daemon does not know by its id, Tend as Tend", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
-    await home.mail.send(by(FERN), MOSS.id, "one", null)
-    await home.mail.send({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }, MOSS.id, "two", null)
-    await home.mail.send(TEND, MOSS.id, "three", null)
+    await home.mail.send(by(FERN), MOSS.id, "one", null, ABOUT_NOTHING)
+    await home.mail.send({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }, MOSS.id, "two", null, ABOUT_NOTHING)
+    await home.mail.send(TEND, MOSS.id, "three", null, ABOUT_NOTHING)
     expect(home.asked.map((one) => one.letter.from)).toEqual(["quiet fern", "t-stranger", "Tend"])
   })
 
   test("send mints nothing: a letter whose caller gave no key carries none", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     await home.open(MOSS)
-    await home.mail.send(TEND, MOSS.id, "first", null)
-    await home.mail.send(TEND, MOSS.id, "second", null)
-    expect(home.asked).toEqual([{ by: TEND, letter: { to: MOSS.id, from: "Tend", body: "first", key: null } }, { by: TEND, letter: { to: MOSS.id, from: "Tend", body: "second", key: null } }])
+    await home.mail.send(TEND, MOSS.id, "first", null, ABOUT_NOTHING)
+    await home.mail.send(TEND, MOSS.id, "second", null, ABOUT_NOTHING)
+    expect(home.asked).toEqual([{ by: TEND, letter: { to: MOSS.id, from: "Tend", body: "first", key: null, about: ABOUT_NOTHING } }, { by: TEND, letter: { to: MOSS.id, from: "Tend", body: "second", key: null, about: ABOUT_NOTHING } }])
   })
 
   test("a letter the table answers waits for a link is answered queued to its sender, waiting for that link to carry it to the recipient, in the words it had before", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     home.linkDownTo = "devbox" as MachineId
-    const answer = await home.mail.send(by(FERN), "soft moss", "the shelf is ready", "k-1")
+    const answer = await home.mail.send(by(FERN), "soft moss", "the shelf is ready", "k-1", ABOUT_NOTHING)
     expect([answer, home.asked.length]).toEqual([{ kind: "queued", condition: { waitsFor: `the link to devbox to carry it to ${MOSS.id}`, on: { kind: "delivery" } } }, 1])
   })
 
@@ -407,14 +407,14 @@ describe("send resolves the address, then asks the table's mail.deliver in the s
     const { home } = await oneMachine([FERN, MOSS, { ...REED, machine: HOME, name: "soft moss" }])
     home.roster.remove(REED.id)
     const answers = [
-      await home.mail.send({ kind: "person" }, MOSS.id, "hi", null),
-      await home.mail.send(by(FERN), "reviewer", "hi", null),
-      await home.mail.send(by(FERN), "t-nobody", "hi", null),
-      await home.mail.send(by(FERN), "the person", "hi", null),
-      await home.mail.send(by(FERN), "t-reed", "hi", null),
+      await home.mail.send({ kind: "person" }, MOSS.id, "hi", null, ABOUT_NOTHING),
+      await home.mail.send(by(FERN), "reviewer", "hi", null, ABOUT_NOTHING),
+      await home.mail.send(by(FERN), "t-nobody", "hi", null, ABOUT_NOTHING),
+      await home.mail.send(by(FERN), "the person", "hi", null, ABOUT_NOTHING),
+      await home.mail.send(by(FERN), "t-reed", "hi", null, ABOUT_NOTHING),
     ]
     home.roster.put({ ...REED, machine: HOME, name: "soft moss" })
-    const ambiguous = await home.mail.send(by(FERN), "soft moss", "hi", null)
+    const ambiguous = await home.mail.send(by(FERN), "soft moss", "hi", null, ABOUT_NOTHING)
     expect([...answers, ambiguous].map((one) => (one.kind === "refused" ? one.refusal.kind.kind : one.kind))).toEqual(["invalid", "invalid", "unknown", "invalid", "gone", "invalid"])
     expect(home.asked).toEqual([])
   })
@@ -474,5 +474,73 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     home.roster.remove(MOSS.id)
     const ended = await home.mail.deliver(by(FERN), letter(MOSS, "hi", "k-2"))
     expect([away, ended.kind === "refused" && ended.refusal.kind.kind]).toEqual([{ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: `${REED.id} is not hosted on ${HOME}, so mail to it is not delivered here` } }, "gone"])
+  })
+})
+
+describe("a letter waiting in a Tendy's queue", () => {
+  test("is on its line with an id mail gave it, who it is from and the letter's own words", async () => {
+    const { w, home } = await oneMachine([FERN, MOSS])
+    const program = await home.open(MOSS)
+    w.processes.script(HELPER, { kind: "runs" })
+    program.play([{ kind: "call", tool: "shelf_peek" }])
+    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null, goes: "now", files: [], letter: null })
+    await settle()
+    await home.mail.send(by(FERN), MOSS.id, "meanwhile", null, ABOUT_NOTHING)
+    const life = new AbortController()
+    lives.push(life)
+    const stand = (await home.turns.live(MOSS.id)(null, life.signal)).find((line) => line.kind === "stand")
+    const queued = stand?.kind === "stand" ? stand.queued : []
+    expect(queued.map((one) => [one.id.startsWith("mail-"), one.from, one.words, one.waits])).toEqual([[true, by(FERN), "meanwhile", "queued"]])
+    w.processes.scriptArgs(HELPER, [], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
+    await settle()
+  })
+
+  test("two letters with the same words are two, each with its own id", async () => {
+    const { w, home } = await oneMachine([FERN, MOSS])
+    const program = await home.open(MOSS)
+    w.processes.script(HELPER, { kind: "runs" })
+    program.play([{ kind: "call", tool: "shelf_peek" }])
+    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null, goes: "now", files: [], letter: null })
+    await settle()
+    await home.mail.send(by(FERN), MOSS.id, "again", null, ABOUT_NOTHING)
+    await home.mail.send(by(FERN), MOSS.id, "again", null, ABOUT_NOTHING)
+    const life = new AbortController()
+    lives.push(life)
+    const stand = (await home.turns.live(MOSS.id)(null, life.signal)).find((line) => line.kind === "stand")
+    const ids = stand?.kind === "stand" ? stand.queued.map((one) => one.id) : []
+    expect([ids.length, new Set(ids).size]).toEqual([2, 2])
+    w.processes.scriptArgs(HELPER, [], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
+    await settle()
+  })
+
+  test("a long letter reads on its row and in the queue as the line that says where the whole is", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    await home.open(MOSS)
+    await home.mail.send(by(FERN), MOSS.id, "x".repeat(INLINE_BYTES + 1), null, ABOUT_NOTHING)
+    await settle()
+    const words = mailRows(await home.rows(MOSS)).map((row) => (row.kind === "mail" ? row.words : ""))
+    expect(words.map((one) => [one.startsWith("It is long, so the whole of it is in "), one.includes("Mail from")])).toEqual([[true, false]])
+  })
+
+  test("what a letter is about rides to its row", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    await home.open(MOSS)
+    const about = { kind: "reply", thread: { id: ThreadId.spelled("th-1"), page: PageId.spelled("plan"), on: { kind: "page" }, body: "Which Friday?" }, reply: "The 20th." } as const
+    await home.mail.send(TEND, MOSS.id, "The person replied", null, about)
+    await settle()
+    expect(mailRows(await home.rows(MOSS))).toEqual([{ kind: "mail", from: TEND, words: "The person replied", about }])
+  })
+})
+
+describe("a mail row keeps the letter apart from its framing", () => {
+  test("a letter from a Tendy and from Tend reads its own words on the row, and the program still hears the framing", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    const program = await home.open(MOSS)
+    await home.mail.send(by(FERN), MOSS.id, "the shelf is ready", null, ABOUT_NOTHING)
+    await settle()
+    await home.mail.send(TEND, MOSS.id, "a word from Tend", null, ABOUT_NOTHING)
+    await settle()
+    expect(program.deliveries().map((delivery) => delivery.text)).toEqual([`Mail from quiet fern (${FERN.id}):\n\nthe shelf is ready`, "Mail from Tend:\n\na word from Tend"])
+    expect(mailRows(await home.rows(MOSS)).map((row) => (row.kind === "mail" ? row.words : null))).toEqual(["the shelf is ready", "a word from Tend"])
   })
 })

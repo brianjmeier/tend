@@ -1,12 +1,12 @@
-import type { Ended, Grown, OpenItem, ToolInput, ToolOutcome, TranscriptRow } from "../../../../packages/protocol/src/index"
+import { NO_EDITS, type Ended, type FileEdit, type Grown, type OpenItem, type ToolInput, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { ItemKind, ItemOutcome, ItemRef, ProgramEvent } from "../../../../packages/programs/src/index"
-import { kept, trimmed } from "./caps"
+import { kept, keptEdits, trimmed } from "./caps"
 import type { Kept, Whole } from "./transcript"
 
 type Slot =
   | { readonly kind: "agent"; words: string }
   | { readonly kind: "thinking"; words: string }
-  | { readonly kind: "tool"; readonly tool: string; readonly background: boolean; input: ToolInput; output: string }
+  | { readonly kind: "tool"; readonly tool: string; readonly background: boolean; input: ToolInput; output: string; edits: readonly FileEdit[] }
 
 export type Moved =
   | { readonly kind: "row"; readonly item: string; readonly row: TranscriptRow; readonly wholes: readonly Whole[] }
@@ -34,7 +34,7 @@ const toolNamed = (what: ItemKind, callOf: (programTool: string) => string): str
 const opened = (what: ItemKind, callOf: (programTool: string) => string): Slot => {
   if (what.kind === "message") return { kind: "agent", words: "" }
   if (what.kind === "thinking") return { kind: "thinking", words: "" }
-  return { kind: "tool", tool: toolNamed(what, callOf), background: what.kind === "agent", input: { kind: "unsaid" }, output: "" }
+  return { kind: "tool", tool: toolNamed(what, callOf), background: what.kind === "agent", input: { kind: "unsaid" }, output: "", edits: [] }
 }
 
 const openOf = (item: string, slot: Slot): OpenItem => {
@@ -63,7 +63,11 @@ const shown = (slot: Slot, agentEnded: Ended, toolEnded: ToolOutcome): Kept => {
     return { row: { kind: "thinking", words: made.text, cut: made.cut }, wholes: wholesOf("words", made.whole) }
   }
   const made = kept(slot.output)
-  return { row: { kind: "tool", tool: slot.tool, input: slot.input, output: made.text, outcome: toolEnded, cut: made.cut }, wholes: wholesOf("output", made.whole) }
+  const edited = toolEnded.kind === "done" ? keptEdits(slot.edits) : { edits: NO_EDITS, whole: null }
+  return {
+    row: { kind: "tool", tool: slot.tool, input: slot.input, output: made.text, outcome: toolEnded, cut: made.cut, edits: edited.edits },
+    wholes: [...wholesOf("output", made.whole), ...wholesOf("edits", edited.whole)],
+  }
 }
 
 const grownBy = (slot: Slot, event: ProgramEvent): Grown | null => {
@@ -115,9 +119,13 @@ export const assembler = (callOf: (programTool: string) => string): Assembler =>
       open.set(event.item, slot)
       return [{ kind: "opened", open: openOf(event.item, slot) }]
     }
-    if (event.kind !== "text-delta" && event.kind !== "tool-input" && event.kind !== "tool-output" && event.kind !== "item-closed") return []
+    if (event.kind !== "text-delta" && event.kind !== "tool-input" && event.kind !== "tool-output" && event.kind !== "tool-edits" && event.kind !== "item-closed") return []
     const slot = open.get(event.item) ?? null
     if (slot === null) return []
+    if (event.kind === "tool-edits") {
+      if (slot.kind === "tool") slot.edits = event.edits
+      return []
+    }
     if (event.kind !== "item-closed") {
       const grown = grownBy(slot, event)
       return grown === null ? [] : [{ kind: "grew", item: event.item, grown }]

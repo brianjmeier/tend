@@ -11,7 +11,7 @@ import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
-import { CommentsContext, type Commenting } from "./comments/context"
+import { CommentsContext, type Aim, type Commenting } from "./comments/context"
 import { PagesContext, usePageBook } from "./pages/context"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
@@ -224,6 +224,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [renaming, setRenaming] = useState<TendyId | null>(null)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
+  const [aim, setAim] = useState<Aim | null>(null)
   const archived = useArchivedWhileOpen(client, jumping !== null)
   const boardFor = (subject: Subject): Board | null => {
     const garden = boardOf(data, subject)
@@ -430,7 +431,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
-        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer }}>
+        <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <DownloadsShelf.Provider value={downloads}>
             <GardenShell
               held={tabs}

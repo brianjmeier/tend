@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
+import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import { FootRoom } from "../board/foot"
 import type { PageBar } from "../pages/shown"
 import { cx, Icon } from "../kit/icons"
@@ -265,7 +265,7 @@ export function CommentablePage({
   readonly above: ReactNode
   readonly frame: ReactNode
 }) {
-  const { drafting, threads } = useCommenting()
+  const { drafting, threads, aim, spend } = useCommenting()
   const foot = useContext(FootRoom)
   const [mode, setMode] = useState(false)
   const [composing, setComposing] = useState<Composing | null>(null)
@@ -283,6 +283,20 @@ export function CommentablePage({
     (draft) => draft.on,
     blocks,
   )
+  const [seek, setSeek] = useState<ThreadId | null>(null)
+  useEffect(() => {
+    if (aim === null || aim.tendy !== tendy || aim.page !== page) return
+    spend(aim)
+    const aimed = open.find((each) => each.item.id === aim.thread)
+    if (aimed === undefined) return
+    setOpened((was) => new Set([...was, aimed.spot]))
+    setSeek(aim.thread)
+  }, [aim])
+  useEffect(() => {
+    if (seek === null) return
+    region.current?.querySelector(`[data-thread="${CSS.escape(seek)}"]`)?.scrollIntoView?.({ block: "center" })
+    setSeek(null)
+  }, [seek])
   const spotKey = (spot: string): string => `${tendy}\u0000${page}\u0000${spot}`
   const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector)).map((block) => block.selector)
   

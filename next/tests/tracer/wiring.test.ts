@@ -173,11 +173,11 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
   })
 
   test("a Builder mails a Builder that has had no run since the restart: it is launched again, resuming its conversation, and hears the mail once, as mail from the first", () => {
-    const words = `Mail from ${mailed.firstName} (${mailed.first}):\n\nthe shelf is ready`
+    const heard = `Mail from ${mailed.firstName} (${mailed.first}):\n\nthe shelf is ready`
     expect(mailed.sent).toEqual({ status: 200, body: { kind: "done", done: { mailed: mailed.second } } })
     expect(mailed.rows.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([
-      { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(mailed.first) }, words },
-      { kind: "agent", words: `I heard: ${words}`, ended: { kind: "whole" } },
+      { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(mailed.first) }, words: "the shelf is ready", about: { kind: "nothing" } },
+      { kind: "agent", words: `I heard: ${heard}`, ended: { kind: "whole" } },
     ])
     expect(mailed.rows.filter((row) => row.kind === "mail")).toHaveLength(1)
     expect([mailed.launches.length, mailed.launches[1]]).toEqual([2, mailed.launches[0]])

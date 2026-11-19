@@ -1,4 +1,4 @@
-import type { At, Fact, Json } from "../../../protocol/src/index"
+import type { At, Fact, FileEdit, Json } from "../../../protocol/src/index"
 import { contextFact } from "../facts"
 import { fieldsOf, parsed, type Fields } from "../fields"
 import { WindowName, itemRef, providerReason, resumeToken, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
@@ -95,6 +95,13 @@ const changeKindOf = (change: Fields): string => textOf(change.kind) ?? textOf(f
 const changesSaid = (changes: unknown): string =>
   (Array.isArray(changes) ? changes : []).map(fieldsOf).map((change) => `${changeKindOf(change)} ${textOf(change.path) ?? "?"}\n${textOf(change.diff) ?? ""}`).join("\n")
 
+const editsOf = (changes: unknown): readonly FileEdit[] =>
+  (Array.isArray(changes) ? changes : []).map(fieldsOf).flatMap((change) => {
+    const path = textOf(change.path)
+    const diff = textOf(change.diff)
+    return path === null || diff === null ? [] : [{ kind: "numbered", path, diff } as const]
+  })
+
 const called = (name: string, args: unknown): string => `${name} ${JSON.stringify(args ?? null)}`
 
 type Tool = { readonly what: ItemKind; readonly input: Json }
@@ -173,7 +180,10 @@ const completed = (item: Fields): readonly ProgramEvent[] => {
   if (tool === null) return []
   const output = outputOf(item)
   const told: readonly ProgramEvent[] = output === null ? [] : [{ kind: "tool-output", item: ref, output: { kind: "whole", text: output } }]
-  return [...told, { kind: "item-closed", item: ref, outcome: outcomeOf(item, tool.what) }]
+  const outcome = outcomeOf(item, tool.what)
+  const edits = item.type === "fileChange" && outcome.kind === "done" ? editsOf(item.changes) : []
+  const edited: readonly ProgramEvent[] = edits.length === 0 ? [] : [{ kind: "tool-edits", item: ref, edits }]
+  return [...told, ...edited, { kind: "item-closed", item: ref, outcome }]
 }
 
 const delta = (params: Fields): readonly ProgramEvent[] => {

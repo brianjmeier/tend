@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type Fact, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -229,6 +229,7 @@ export type ProgramEvent =
   | { readonly kind: "text-delta"; readonly item: ItemRef; readonly text: string }
   | { readonly kind: "tool-input"; readonly item: ItemRef; readonly input: Json }
   | { readonly kind: "tool-output"; readonly item: ItemRef; readonly output: ToolOutput }
+  | { readonly kind: "tool-edits"; readonly item: ItemRef; readonly edits: readonly FileEdit[] }
   | { readonly kind: "item-closed"; readonly item: ItemRef; readonly outcome: ItemOutcome }
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
   | { readonly kind: "facts"; readonly facts: readonly Fact[] }
@@ -245,7 +246,7 @@ export type ProgramEvent =
   | { readonly kind: "ask-taken-back"; readonly id: AskedId; readonly because: TakenBack }
 
 export const itemOf = (event: ProgramEvent): ItemRef | null => {
-  if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "tool-input" || event.kind === "tool-output" || event.kind === "item-closed") return event.item
+  if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "tool-input" || event.kind === "tool-output" || event.kind === "tool-edits" || event.kind === "item-closed") return event.item
   return null
 }
 

@@ -1,6 +1,7 @@
 import { tendTool } from "../server"
 import type { At, Fact, Json } from "../../../protocol/src/index"
 import { commandsOf, UNSAID } from "../commands"
+import { pairOf, pairsIn, unnumbered, type Pair } from "../edits"
 import { contextFact, costFact } from "../facts"
 import { WindowName, itemOf, itemRef, providerReason, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
@@ -107,13 +108,28 @@ const what = (name: string, input: Fields, given: unknown): ItemKind => {
   return { kind: "command", line: textOf(input.command) ?? `${name} ${JSON.stringify(given ?? null)}` }
 }
 
+const EDITS: Readonly<Record<string, (input: Fields) => readonly Pair[] | null>> = {
+  Edit: (input) => {
+    const pair = pairOf(input, "old_string", "new_string")
+    return pair === null ? null : [pair]
+  },
+  MultiEdit: (input) => pairsIn(input.edits, "old_string", "new_string"),
+}
+
+const editsOf = (item: ItemRef, name: string, input: Fields): readonly ProgramEvent[] => {
+  const path = textOf(input.file_path)
+  const pairs = Object.hasOwn(EDITS, name) ? EDITS[name]!(input) : null
+  return path === null || pairs === null ? [] : [{ kind: "tool-edits", item, edits: [unnumbered(path, pairs)] }]
+}
+
 const opened = (block: Fields): readonly ProgramEvent[] => {
   const id = textOf(block.id)
   const name = textOf(block.name)
   if (block.type !== "tool_use" || id === null || name === null) return []
   const item = itemRef(id)
+  const input = fieldsOf(block.input)
   const asked: readonly ProgramEvent[] = block.input === undefined ? [] : [{ kind: "tool-input", item, input: block.input as Json }]
-  return [{ kind: "item-opened", item, what: what(name, fieldsOf(block.input), block.input) }, ...asked]
+  return [{ kind: "item-opened", item, what: what(name, input, block.input) }, ...asked, ...editsOf(item, name, input)]
 }
 
 const spoken = (item: ItemRef, kind: "message" | "thinking", text: string): readonly ProgramEvent[] => [

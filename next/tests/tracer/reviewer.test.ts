@@ -186,7 +186,7 @@ describe("the tracer: a call the rules leave to judgment is settled by a reviewe
   test("the check reaches the reviewer as mail from Tend, holding the call and the Builder's own typed line inside fences", () => {
     expect(seen.check).toMatchObject({ kind: "mail", from: { kind: "tend" } })
     const words = seen.check?.kind === "mail" ? seen.check.words : ""
-    expect([words.startsWith("Mail from Tend:"), words.includes("The check's id:"), words.includes("touch review-allows"), words.includes("A line the person typed to it:")]).toEqual([true, true, true, true])
+    expect([words.includes("Mail from Tend:"), words.includes("The check's id:"), words.includes("touch review-allows"), words.includes("A line the person typed to it:")]).toEqual([false, true, true, true])
   })
 
   test("the reviewer's allow lets the command run", () => {

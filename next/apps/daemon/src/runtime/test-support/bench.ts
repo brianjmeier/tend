@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { CORE_SOURCES, GARDENER, pickedReply, ProgramName, RoleId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, pickedReply, ProgramName, RoleId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -206,7 +206,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const sent: Letter[] = []
   const send = (from: Hand, to: TendyId, body: string, key: string | null): Promise<Answer> => {
     sent.push({ from, to, body, key })
-    return letters.send(from, to, body, key)
+    return letters.send(from, to, body, key, ABOUT_NOTHING)
   }
   const askOpening = await openAsks({ world, writer, lookup, mail: send, program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
@@ -345,7 +345,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
       const before = turnsOf()
       const conversation = talks.of(tendy)
       if (conversation === null) throw new Error(`${tendy} has no conversation on the bench to end a turn of`)
-      await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [] })
+      await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], letter: null })
       for (let flush = 0; flush < 50 && (turnsOf() === before || roster.state(tendy).kind !== "idle"); flush += 1) await settle()
       if (turnsOf() === before) throw new Error(`${tendy}'s turn did not end on the bench`)
     },

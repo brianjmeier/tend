@@ -31,11 +31,12 @@ const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
-const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [] })
-const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [] })
-const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] })
-const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now", files: [] })
-const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after", files: [] })
+const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], letter: null })
+const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [], letter: null })
+const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null })
+const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now", files: [], letter: null })
+const letter = (words: string, id: string): Delivery => ({ by: PEER, words: `Mail from peer (t-peer):\n\n${words}`, kind: "mail", id: SayId.spelled(id), goes: "now", files: [], letter: { words, about: { kind: "nothing" } } })
+const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after", files: [], letter: null })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
@@ -135,7 +136,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "put jam on the shelf", id: null, files: [] },
-      { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -155,7 +156,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "peek", id: null, files: [] },
-      { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "person", words: "again", id: null, files: [] },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
@@ -229,7 +230,7 @@ describe("deliveries go in the way the program can take them", () => {
     expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"]])
     expect(await b.rows()).toEqual([
       { kind: "person", words: "first", id: null, files: [] },
-      { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "person", words: "and also this", id: null, files: [] },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -251,7 +252,7 @@ describe("deliveries go in the way the program can take them", () => {
     expect(await b.rows()).toEqual([
       { kind: "person", words: "look into it", id: null, files: [] },
       { kind: "person", words: "meanwhile", id: null, files: [] },
-      { kind: "tool", tool: "helper", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "tool", tool: "helper", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
     ])
   })
 })
@@ -360,7 +361,7 @@ describe("stop", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
       { kind: "person", words: "start", id: null, files: [] },
-      { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "note", words: "Stopped.", detail: null },
     ])
   })
@@ -426,7 +427,7 @@ describe("notices, wakes and notes", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await conversation.deliver(person("next"))).toEqual({ kind: "started" })
     expect(modes(b.program)[1]).toEqual(["prompt", "second notice\n\nnext"])
-    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice" }, { kind: "person", words: "next", id: null, files: [] }])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice", about: { kind: "nothing" } }, { kind: "person", words: "next", id: null, files: [] }])
   })
 
   test("a wake starts a resting conversation's turn on Tend's words, and a later wake never replaces one not yet read", async () => {
@@ -440,7 +441,7 @@ describe("notices, wakes and notes", () => {
     b.freeCalls()
     await settle()
     expect(modes(b.program).map(([, text]) => text)).toEqual(["wake one", "wake two", "wake three"])
-    expect((await b.rows())[0]).toEqual({ kind: "mail", from: TEND, words: "wake one" })
+    expect((await b.rows())[0]).toEqual({ kind: "mail", from: TEND, words: "wake one", about: { kind: "nothing" } })
   })
 
   test("a note is a system row at once and reaches no program", async () => {
@@ -830,7 +831,7 @@ describe("asking a turn again", () => {
     const again = await b.kept.of(BUILDER)!.again()
     await settle()
     expect([none.kind, again, b.program.deliveries().map((one) => one.text)]).toEqual(["refused", { kind: "started" }, ["build it", "build it"]])
-    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "build it" }, { kind: "agent", words: "built", ended: { kind: "whole" } }])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "build it", about: { kind: "nothing" } }, { kind: "agent", words: "built", ended: { kind: "whole" } }])
   })
 })
 
@@ -948,7 +949,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     await settle()
     const text = sent(b.program).at(-1)!
     expect([text.startsWith(OPENS), text.endsWith(`${CLOSES}\n\nyour role changed again\n\ngo`)]).toEqual([true, true])
-    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again" }, { kind: "person", words: "go", id: null, files: [] }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
+    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again", about: { kind: "nothing" } }, { kind: "person", words: "go", id: null, files: [] }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
   })
 
   test("a later hand-off replaces one not yet sent, so the history goes once and says the latest why", async () => {
@@ -1163,7 +1164,7 @@ describe("what waits queued is on the line", () => {
     await settle()
     stop.abort()
     later.abort()
-    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued" }
+    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }
     expect(queuesIn(seen)).toEqual([[], [honey], []])
     expect(late[0]?.kind === "stand" ? late[0].queued : null).toEqual([honey])
   })
@@ -1182,7 +1183,39 @@ describe("what waits queued is on the line", () => {
     })()
     await settle()
     stop.abort()
-    expect(queuesIn(seen).at(-1)).toEqual([{ id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued" }])
+    expect(queuesIn(seen).at(-1)).toEqual([{ id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }])
+  })
+})
+
+describe("a queued letter", () => {
+  test("is on the line with who it is from and its own words, beside the person's, and a letter is not taken back", async () => {
+    const { b, conversation } = await busy(NONE)
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    await settle()
+    await conversation.deliver(letter("the shelf is ready", "mail-1"))
+    await conversation.deliver(say("and the honey", "say-honey"))
+    await settle()
+    stop.abort()
+    const shelf: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: "queued", from: PEER, about: { kind: "nothing" } }
+    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }
+    expect(queuesIn(seen).at(-1)).toEqual([shelf, honey])
+    expect(await conversation.withdraw(SayId.spelled("mail-1"))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } })
+    expect((await conversation.stop(PERSON)).withdrawn).toEqual([{ words: "and the honey", files: [] }])
+  })
+
+  test("steered, it goes into the live run whole, framing and all, and its row keeps the letter's own words", async () => {
+    const { b, conversation: first } = await busy(NONE)
+    await first.deliver(say("and the honey", "say-honey"))
+    const steering = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    steering.play([{ kind: "call", tool: "shelf_peek" }])
+    const { conversation } = await b.open(steering)
+    expect(await conversation.deliver(letter("the shelf is ready", "mail-1"))).toEqual({ kind: "queued" })
+    await settle()
+    expect(await conversation.steer(SayId.spelled("mail-1"))).toEqual({ kind: "steered" })
+    await settle()
+    expect(modes(steering).at(-1)).toEqual(["steer", "Mail from peer (t-peer):\n\nthe shelf is ready"])
+    expect((await b.rows()).filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: PEER, words: "the shelf is ready", about: { kind: "nothing" } }])
   })
 })
 
@@ -1218,8 +1251,8 @@ describe("steering one queued message", () => {
     await settle()
     stop.abort()
     expect(modes(steering)).toEqual([["prompt", "and the honey"], ["steer", "go on"]])
-    const bread = { id: SayId.spelled("say-bread"), words: "and the bread", files: [], waits: "queued" } as const
-    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "queued" }], [bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "steering" }], [bread]])
+    const bread = { id: SayId.spelled("say-bread"), words: "and the bread", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } } as const
+    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "queued", from: { kind: "person" }, about: { kind: "nothing" } }], [bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "steering", from: { kind: "person" }, about: { kind: "nothing" } }], [bread]])
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["start", "and the honey", "go on"])
   })
 
@@ -1940,7 +1973,7 @@ describe("carrying an interrupted turn on", () => {
     while (b.program.deliveries().length < 3 || conversation.state().kind !== "idle") await settle()
     const rows = await b.rows()
     expect([held, carried, b.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "held", why: "stopped" }, { kind: "started" }, ["build the shelf", CONTINUE, "the jars are in"]])
-    expect(rows.filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: TEND, words: CONTINUE }, { kind: "mail", from: PEER, words: "the jars are in" }])
+    expect(rows.filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: TEND, words: CONTINUE, about: { kind: "nothing" } }, { kind: "mail", from: PEER, words: "the jars are in", about: { kind: "nothing" } }])
   })
 
   test("is refused while a turn runs, and once the program has ended", async () => {

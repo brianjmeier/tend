@@ -1,0 +1,62 @@
+import { isLongMessage } from "../../../../packages/protocol/src/index"
+import { Icon, type IconName } from "../kit/icons"
+import { IconButton, pressClass, type PressKind } from "../kit/primitives"
+import { noteText, type DiffNote } from "../transcript/diff"
+
+export const NOTES_OVER_BOUND = "These notes exceed the 16 KiB draft limit. Shorten the draft or remove a note; nothing was added."
+
+export const ANSWER_FIRST = "Answer the current question before adding notes to the draft."
+
+const sameNote = (a: DiffNote, b: DiffNote): boolean => a.file === b.file && a.anchor === b.anchor && a.quote === b.quote && a.note === b.note
+
+export const noted = (notes: readonly DiffNote[], note: DiffNote): readonly DiffNote[] => (notes.some((one) => sameNote(one, note)) ? notes : [...notes, note])
+
+export const withoutNote = (notes: readonly DiffNote[], at: number): readonly DiffNote[] => notes.filter((_, index) => index !== at)
+
+export type IntoDraft = { readonly kind: "drafted"; readonly draft: string } | { readonly kind: "refused"; readonly why: string }
+
+export const notesIntoDraft = (draft: string, notes: readonly DiffNote[]): IntoDraft => {
+  const next = `${draft}${draft === "" ? "" : "\n\n"}${notes.map(noteText).join("\n\n")}`
+  return isLongMessage(next) ? { kind: "refused", why: NOTES_OVER_BOUND } : { kind: "drafted", draft: next }
+}
+
+const counted = (count: number): string => `${count} ${count === 1 ? "note" : "notes"} to review · not sent`
+
+function NotesPress({ kind, icon, disabled, onPress, children }: { readonly kind: PressKind; readonly icon: IconName; readonly disabled: boolean; readonly onPress: () => void; readonly children: string }) {
+  return (
+    <button type="button" className={pressClass(kind)} disabled={disabled} onClick={onPress}>
+      <Icon name={icon} size={14} />
+      {children}
+    </button>
+  )
+}
+
+export function ReviewNotes({ notes, waits, onRemove, onDiscard, onDraft }: { readonly notes: readonly DiffNote[]; readonly waits: string | null; readonly onRemove: (at: number) => void; readonly onDiscard: () => void; readonly onDraft: () => void }) {
+  if (notes.length === 0) return null
+  return (
+    <section aria-label="Review notes" className="mt-2 grid gap-2 rounded-tab border border-line bg-surface p-3" data-review-notes="">
+      <div className="text-meta text-muted">{counted(notes.length)}</div>
+      <ol className="m-0 grid max-h-64 list-none gap-2 overflow-y-auto p-0">
+        {notes.map((note, index) => (
+          <li key={`${index}-${noteText(note)}`} className="flex min-w-0 items-start gap-2">
+            <pre className="m-0 min-w-0 flex-1 whitespace-pre-wrap font-mono text-fact text-ink [overflow-wrap:anywhere]">{noteText(note)}</pre>
+            <IconButton name="x" label={`Remove note ${index + 1}`} size={13} box={24} className="flex-none" onClick={() => onRemove(index)} />
+          </li>
+        ))}
+      </ol>
+      {waits === null ? null : (
+        <p role="status" className="m-0 text-meta text-muted">
+          {waits}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <NotesPress kind="ghost" icon="trash" disabled={false} onPress={onDiscard}>
+          Discard notes
+        </NotesPress>
+        <NotesPress kind="primary" icon="pencil" disabled={waits !== null} onPress={onDraft}>
+          Add notes to draft
+        </NotesPress>
+      </div>
+    </section>
+  )
+}

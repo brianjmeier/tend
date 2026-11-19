@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BODY_CHARS, PageId, REPLIES_KEPT, starterBoard, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type NewComment } from "../../../../packages/protocol/src/index"
+import { BODY_CHARS, PageId, REPLIES_KEPT, starterBoard, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -19,7 +19,7 @@ const TEND: Hand = { kind: "tend" }
 const asWren: Hand = { kind: "tendy", tendy: WREN }
 const asFinch: Hand = { kind: "tendy", tendy: FINCH }
 
-type Mailed = { readonly from: Hand; readonly to: TendyId; readonly body: string; readonly key: string }
+type Mailed = { readonly from: Hand; readonly to: TendyId; readonly body: string; readonly key: string; readonly about: MailAbout }
 
 type Bench = {
   readonly fake: FakeWorld
@@ -48,12 +48,12 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, pages: Drawn
     writer: answer.writer,
     place: (tendy) => places.get(tendy) ?? { kind: "unknown" },
     pages: () => pages,
-    mail: async (from, to, body, key) => {
+    mail: async (from, to, body, key, about) => {
       if (refusing > 0) {
         refusing -= 1
         throw new Error("the daemon stopped before the letter was handed to mail")
       }
-      mailed.push({ from, to, body, key })
+      mailed.push({ from, to, body, key, about })
       return done("mailed", to)
     },
     touched: () => {
@@ -208,6 +208,30 @@ describe("delivering the person's comments", () => {
       expect(whyOf(answers[2]!)).toEndWith(`bytes, and a Tendy keeps at most ${PART_BYTES} (256 KiB) of them: say it in fewer words`)
       expect(b.comments.threads(WREN)).toHaveLength(60)
     })
+  })
+})
+
+describe("a letter carries what it is about to its row", () => {
+  test("a letter of comments names its page and, per thread, its id, its place and its comment", async () => {
+    const b = await bench()
+    await b.comments.deliver(PERSON, letterTo(WREN, [onWords(PLAN, "Friday", "Which Friday?"), onPage(NOTES, "Shorter, please.")]), "draft-1")
+    const [friday, shorter] = b.comments.threads(WREN)
+    expect(b.mailed.map((one) => one.about)).toEqual([
+      {
+        kind: "comments",
+        threads: [
+          { id: friday!.id, page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Friday" }, body: "Which Friday?" },
+          { id: shorter!.id, page: NOTES, on: { kind: "page" }, body: "Shorter, please." },
+        ],
+      },
+    ])
+  })
+
+  test("a reply names its thread, the comment it answers and the reply", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    await b.comments.reply(PERSON, id, "The 20th.")
+    expect(b.mailed[1]!.about).toEqual({ kind: "reply", thread: { id, page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Friday" }, body: "Which Friday?" }, reply: "The 20th." })
   })
 })
 

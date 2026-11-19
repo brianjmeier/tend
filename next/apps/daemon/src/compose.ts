@@ -1,4 +1,4 @@
-import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -504,7 +504,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const kept = templates({ writer, catalogue: CORE_SOURCES })
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry()), touched: changes.touch })
-  const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report })
+  const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(joinedRoster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({
     world,
@@ -519,7 +519,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
   })
   const tell = async (tendy: TendyId, words: string, key: string): Promise<void> => {
-    const told = await letters.send(TEND, tendy, words, key)
+    const told = await letters.send(TEND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
   const waits = openWaits({ writer, clock: world.clock, link: machines.link, tell, touched: changes.touch, report })
@@ -527,7 +527,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     world,
     writer,
     lookup,
-    mail: (from, to, body, key) => letters.send(from, to, body, key),
+    mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
     touched: changes.touch,
@@ -582,7 +582,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return listed.result === null ? done("none", `${listed.name} has left no result`) : done("result", listed.result as unknown as Json)
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
-    mail: (from, to, body) => letters.send(from, to, body, null),
+    mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
     told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND))),
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
@@ -602,7 +602,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
   })
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
+  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
   schedule = looking
   loaded.code.watch(() => looking.reload(), loading.signal)
 

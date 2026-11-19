@@ -2,6 +2,7 @@ import { at, json, list, nullable, struct, text, union, whole, words, type At, t
 import { hand, type Hand } from "./answer"
 import { ProgramName, SayId, TendyId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
+import { mailAbout, type MailAbout } from "./comments"
 
 export type Rest = { readonly kind: "kept"; readonly bytes: number } | { readonly kind: "lost"; readonly why: string }
 
@@ -31,6 +32,20 @@ export type ToolOutcome =
 
 export const toolOutcome = union<ToolOutcome>({ done: {}, failed: { why: text }, blocked: { why: text }, stopped: {} })
 
+export type FileEdit =
+  | { readonly kind: "numbered"; readonly path: string; readonly diff: string }
+  | { readonly kind: "unnumbered"; readonly path: string; readonly diff: string }
+
+export const fileEdit = union<FileEdit>({ numbered: { path: text, diff: text }, unnumbered: { path: text, diff: text } })
+
+export const fileEdits = list(fileEdit)
+
+export type Edits = { readonly files: readonly FileEdit[]; readonly cut: Cut }
+
+export const edits = struct<Edits>({ files: fileEdits, cut })
+
+export const NO_EDITS: Edits = { files: [], cut: { kind: "whole" } }
+
 export type Ended = { readonly kind: "whole" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly why: string }
 
 export const ended = union<Ended>({ whole: {}, stopped: {}, failed: { why: text } })
@@ -39,8 +54,8 @@ export type TranscriptRow =
   | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[] }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
-  | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut }
-  | { readonly kind: "mail"; readonly from: Hand; readonly words: string }
+  | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut; readonly edits: Edits }
+  | { readonly kind: "mail"; readonly from: Hand; readonly words: string; readonly about: MailAbout }
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
   | { readonly kind: "startedOver" }
   | { readonly kind: "wentBack"; readonly before: number }
@@ -51,8 +66,8 @@ export const transcriptRow = union<TranscriptRow>({
   person: { words: text, id: nullable(SayId), files: list(fileFacts) },
   agent: { words: text, ended },
   thinking: { words: text, cut },
-  tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut },
-  mail: { from: hand, words: text },
+  tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut, edits },
+  mail: { from: hand, words: text, about: mailAbout },
   note: { words: text, detail: json },
   startedOver: {},
   wentBack: { before: whole },
@@ -80,9 +95,9 @@ export type TranscriptAt = { readonly tendy: TendyId; readonly at: Cursor | null
 
 export const transcriptAt = struct<TranscriptAt>({ tendy: TendyId, at: nullable(cursor) })
 
-export type WholePart = "words" | "output" | "summary"
+export type WholePart = "words" | "output" | "summary" | "edits"
 
-export const WHOLE_PARTS: readonly WholePart[] = ["words", "output", "summary"]
+export const WHOLE_PARTS: readonly WholePart[] = ["words", "output", "summary", "edits"]
 
 export const SEGMENT_BYTES = 64 * 1024
 

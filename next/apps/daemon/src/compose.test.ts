@@ -265,7 +265,7 @@ describe("the composed daemon, over its socket", () => {
     expect([(said.body as { kind: string }).kind, launches]).toEqual(["done", 1])
     expect(transcript).toEqual([
       { kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [] },
-      { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
   })
@@ -501,7 +501,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
     const tendy = startedBy(answer.body as Answer)!
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     await daemon.stop()
-    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: "stack the jars" }, { kind: "agent", words: "stacking them", ended: { kind: "whole" } }])
+    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: "stack the jars", about: { kind: "nothing" } }, { kind: "agent", words: "stacking them", ended: { kind: "whole" } }])
   })
 })
 
@@ -2942,7 +2942,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     await pair.stop()
     expect([first.kind, startedBy(again), launches]).toEqual(["done", child, [0, 2]])
     expect([listed.parent, listed.machine]).toEqual([far, "devbox"])
-    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: far }, words: "Stock the second shelf." }])
+    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: far }, words: "Stock the second shelf.", about: { kind: "nothing" } }])
     expect(pair.reports).toEqual([])
   })
 
@@ -3301,7 +3301,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await pair.stop()
     const words = told[0]?.kind === "mail" ? told[0].words : ""
     expect([kindOfBody(ended), told.length, later.length, bodiesOn(pair.far())]).toEqual(["done", 1, 1, []])
-    expect(words).toStartWith(`Mail from Tend:\n\nmail.deliver about ${far}, waiting since `)
+    expect(words).toStartWith(`mail.deliver about ${far}, waiting since `)
     expect(words).toContain(" for the link to devbox, was refused when it was asked again: ")
   }, 60_000)
 
@@ -3321,7 +3321,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
       await pair.stop()
       const words = told[0]?.kind === "mail" ? told[0].words : ""
       expect([waitsFor(kept), firstRun, delivered, told.length, later.length]).toEqual([`the link to devbox to carry it to ${far}`, ["cut while it landed"], [], 1, 1])
-      expect(words).toStartWith(`Mail from Tend:\n\nmail.deliver about ${far}, waiting since `)
+      expect(words).toStartWith(`mail.deliver about ${far}, waiting since `)
       expect(words).toEndWith(`was refused when it was asked again: devbox refused mail.deliver: ${cutOffWords(DEVBOX)}`)
       expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
     })
@@ -3337,7 +3337,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await until(() => linkKind(home), (kind) => kind === "connected")
     const hosted = await startBuilder(home)
     const up = far.upward()!
-    const letter = { to: hosted, from: "Tend", body: "let me in", key: "k-1" }
+    const letter = { to: hosted, from: "Tend", body: "let me in", key: "k-1", about: { kind: "nothing" } }
     const asHosted = await up.request("r-7", { kind: "tendy", tendy: hosted }, "mail.deliver", letter, null)
     const inTends = await up.request("r-8", { kind: "tend" }, "mail.deliver", { ...letter, to: root }, null)
     const delivered = await until(async () => home.program.deliveries().length, (count) => count > 0)
@@ -3587,6 +3587,28 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     expect([replied, resolved]).toEqual([done("replied", thread!), done("resolved", thread!)])
     expect(after.map((one) => [one.tendy, one.body, one.replies.map((reply) => [reply.from, reply.body]), one.resolved?.by ?? null])).toEqual([[far, "Which Friday?", [[{ kind: "tendy", tendy: far }, "The 20th."]], { kind: "tendy", tendy: far }]])
     expect(parts.map((held) => held.includes(partKey(["comments", far])))).toEqual([false, true])
+  })
+
+  test("the person's comment and reply, sent at Home to its page on devbox, are written on devbox as letters from Tend that carry what each is about, while its program hears them framed as before", async () => {
+    const pair = await linkedPairOn(await boardCode(), BUILT, FAKE_REPO, "yolo", "dialing")
+    const { far, token } = await farBuilder(pair, "yolo")
+    await paged(pair, token)
+    const comment: NewComment = { page: PLAN, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "Friday" }, body: "Which Friday?", mark: null }
+    await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: far, comments: [comment] }, key: "draft-1" } as unknown as Json)
+    const [thread] = (await dataUntil(pair.home, (data) => data.threads.length > 0)).threads.map((one) => one.id)
+    await until(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail"), (rows) => rows.length > 0)
+    await rpc(pair.home, "comments.reply", pair.home.app, { thread: thread!, body: "The 20th." })
+    const mails = await until(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail"), (rows) => rows.length > 1)
+    const heard = await until(async () => pair.far().program.deliveries().map((one) => one.text).filter((text) => text.startsWith("Mail from Tend:")), (seen) => seen.length > 1)
+    const atHome = await mailRows(pair.home, far)
+    await pair.stop()
+    const about = { id: thread!, page: PLAN, on: comment.on, body: "Which Friday?" }
+    expect(mails.map((row) => (row.kind === "mail" ? [row.from, row.about] : row))).toEqual([
+      [{ kind: "tend" }, { kind: "comments", threads: [about] }],
+      [{ kind: "tend" }, { kind: "reply", thread: about, reply: "The 20th." }],
+    ])
+    expect(mails.map((row) => (row.kind === "mail" ? `Mail from Tend:\n\n${row.words}` : ""))).toEqual(heard)
+    expect(atHome).toEqual(mails)
   })
 
   test("it raises an ask; Home's data shows it, the person answers it from Home, the answer reaches it on devbox, and the ask leaves both daemons' data", async () => {
@@ -4597,7 +4619,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     expect([mails.length, later.length, mails[0]]).toEqual([
       1,
       1,
-      { kind: "mail", from: { kind: "tend" }, words: `Mail from Tend:\n\n[tend answer] ${raised.id} — asked ${at.slice(11, 16)} UTC, while: shipping the shelf\n1. Ship the shelf tonight? → No` },
+      { kind: "mail", from: { kind: "tend" }, words: `[tend answer] ${raised.id} — asked ${at.slice(11, 16)} UTC, while: shipping the shelf\n1. Ship the shelf tonight? → No`, about: { kind: "nothing" } },
     ])
     expect([again.status, errorOf(again.body).kind, undo.status, errorOf(undo.body).why]).toEqual([410, "gone", 410, `the answer has already gone to ${askerName}`])
   })
@@ -4635,8 +4657,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
       {
         kind: "mail",
         from: { kind: "tendy", tendy: closer },
-        words: `Mail from ${closerName} (${closer}):\n\n[closed ask] ${closed.id} — asked ${new Date(FAKE_START).toISOString().slice(11, 16)} UTC, while: shipping the shelf\nClosed by ${closerName}: answered in the thread\nAnswered elsewhere: it ships tonight`,
-      },
+        words: `[closed ask] ${closed.id} — asked ${new Date(FAKE_START).toISOString().slice(11, 16)} UTC, while: shipping the shelf\nClosed by ${closerName}: answered in the thread\nAnswered elsewhere: it ships tonight`, about: { kind: "nothing" } },
     ])
   })
 
@@ -4677,7 +4698,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     const still = await mailRows(third, asker)
     await third.stop()
     expect([listed.map((one) => one.id), mails.length, once.length, still.length]).toEqual([[open.id], 1, 1, 1])
-    expect(mails[0]).toEqual({ kind: "mail", from: { kind: "tend" }, words: `Mail from Tend:\n\n[tend answer] ${answered.id} — the person said Yes` })
+    expect(mails[0]).toEqual({ kind: "mail", from: { kind: "tend" }, words: `[tend answer] ${answered.id} — the person said Yes`, about: { kind: "nothing" } })
   })
 })
 
@@ -6170,7 +6191,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const told = await until(() => lettersTo(daemon, builder, "which you wrote with tendy.listen"), (seen) => seen.length > 0)
     await daemon.stop()
     expect(counted.map((words) => words.slice(words.indexOf("Counted: ")))).toEqual(["Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count"])
-    expect(told).toEqual(["Mail from Tend:\n\nYour listener counting, which you wrote with tendy.listen, was refused shelf.count: builder does not pick shelf.count"])
+    expect(told).toEqual(["Your listener counting, which you wrote with tendy.listen, was refused shelf.count: builder does not pick shelf.count"])
   }, 60_000)
 
   test("with reviewing chosen in Home's settings after the listener was written, a call from the source that Safety's rules refuse is refused, and one they allow runs", async () => {
@@ -6264,7 +6285,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const plans = daemon.program.launches()
     const delivered = daemon.program.deliveries().map((one) => one.text)
     await daemon.stop()
-    expect(turn.filter((row) => row.kind === "tool")).toEqual([{ kind: "tool", tool: "tendy.takeRole", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } }])
+    expect(turn.filter((row) => row.kind === "tool")).toEqual([{ kind: "tool", tool: "tendy.takeRole", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }])
     expect([afterTurn, ended]).toEqual([{ launches: 1, role: "fixer" }, 401])
     expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building"], ["fixing"], "continue"])
     expect(delivered).toEqual(["take the fixer's role", `${OWN}\n\nfix it`])
@@ -6419,7 +6440,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const turn = await rowsOf(daemon, peer)
     await daemon.stop()
-    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } }]])
+    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }]])
     expect([woken.length, woken[0]?.endsWith(`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`), clock.now() - wokeAt >= 4 * MINUTE_MS]).toEqual([1, true, true])
     expect([later, toBuilder.length, chased]).toEqual([woken, 1, []])
   }, 60_000)
@@ -7040,7 +7061,7 @@ export default defineTool({
     await daemon.stop()
     expect([sent.body, again.body]).toEqual([{ sent: 2 }, { sent: 2 }])
     expect(lettersAfter).toHaveLength(1)
-    expect(letters[0]).toStartWith('Mail from Tend:\n\nThe person left 2 comments on your page "plan".')
+    expect(letters[0]).toStartWith('The person left 2 comments on your page "plan".')
     expect([first, second].every((id) => letters[0]!.includes(`Thread ${id}, `))).toBe(true)
     expect(shown.map((one) => [one.tendy, one.page, one.on.kind, one.body, one.replies, one.resolved])).toEqual([
       [tendy, "plan", "element", "Which Friday?", [], null],
@@ -7072,7 +7093,7 @@ export default defineTool({
     const name = await nameOn(daemon, tendy)
     await daemon.stop()
     expect(replied.body).toEqual({ replied: first! })
-    expect(mails.map((row) => (row.kind === "mail" ? [row.from, row.words.split("\n")[2]] : null))).toEqual([
+    expect(mails.map((row) => (row.kind === "mail" ? [row.from, row.words.split("\n")[0]] : null))).toEqual([
       [{ kind: "tend" }, 'The person left 2 comments on your page "plan".'],
       [{ kind: "tend" }, `The person replied on thread ${first} of your page "plan", which began: "Which Friday?"`],
     ])
@@ -7178,7 +7199,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const later = [launchedIn(third), continues(await rowsOf(third, cut)).length, await stateOf(third, cut), third.reports]
     await third.stop()
     expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
-    expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED }])
+    expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED, about: { kind: "nothing" } }])
     expect(later).toEqual([[], 1, "idle", []])
   })
 
@@ -8032,8 +8053,8 @@ describe("with three machines, a linked daemon learns where Home runs from the m
     await look("after box2 restarts")
     await three.restartFar(DEVBOX)
     await look("after devbox restarts")
-    const kept = [await stateText(three.home()), await stateText(three.far(DEVBOX))]
     await three.stop()
+    const kept = [await stateText(three.home()), await stateText(three.far(DEVBOX))]
     expect([kindOfBody(given.body), kindOfBody(started)]).toEqual(["done", "done"])
     expect(seen).toEqual(["at first", "after the dialing daemon restarts", "after box2 restarts", "after devbox restarts"].map((when) => [when, ROOTED("box2"), tree, ["gate.safety", "yolo", false]]))
     expect(kept.map((text) => text.includes("s3cret"))).toEqual([false, false])

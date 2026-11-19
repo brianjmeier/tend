@@ -1,9 +1,11 @@
 import { createContext, useContext } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import type { Hand, Thread, WaitingCall } from "../../../../packages/protocol/src/index"
+import type { Hand, PageId, TendyId, Thread, ThreadId, WaitingCall } from "../../../../packages/protocol/src/index"
 import type { ViewerClock } from "../transcript/turn-time"
 import type { Drafting } from "./book"
+
+export type Aim = { readonly tendy: TendyId; readonly page: PageId; readonly thread: ThreadId }
 
 export type Commenting = {
   readonly drafting: Drafting
@@ -13,6 +15,9 @@ export type Commenting = {
   readonly call: Call
   readonly now: number
   readonly viewer: ViewerClock
+  readonly aim: Aim | null
+  readonly aimAt: (aim: Aim) => void
+  readonly spend: (aim: Aim) => void
 }
 
 export const CommentsContext = createContext<Commenting | null>(null)

@@ -161,7 +161,7 @@ describe("a start over", () => {
 })
 
 describe("mail a Tendy sent", () => {
-  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, input: { kind: "said", input }, output: "Mailed fern.", outcome: { kind: "done" }, cut: { kind: "whole" } })
+  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, input: { kind: "said", input }, output: "Mailed fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
 
   test("the mail call is the messages tool's own mail action", () => {
     expect([`${messages.id}.mail`, "mail" in messages.actions]).toEqual([MAIL_CALL, true])
@@ -190,7 +190,7 @@ describe("mail a Tendy sent", () => {
 describe("a file a Tendy gave, in the conversation", () => {
   const RECEIPT = { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 }
   const answered = JSON.stringify([{ type: "text", text: JSON.stringify({ kind: "done", done: RECEIPT }) }])
-  const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" } })
+  const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
 
   test("the give call is the files tool's own give action", () => {
     expect([`${files.id}.give`, "give" in files.actions]).toEqual([GIVE_CALL, true])
@@ -223,6 +223,7 @@ describe("a cut row", () => {
     output: "a".repeat(20),
     outcome: { kind: "done" },
     cut: { kind: "cut", bytes: 82, lines: 3, rest },
+    edits: { files: [], cut: { kind: "whole" } },
   })
 
   test("says how much more there is and reads the rest in segments to the last byte, a character on a segment's edge kept whole", async () => {

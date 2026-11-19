@@ -171,6 +171,13 @@ describe("a recorded scenario", () => {
     expect(readEvent(JSON.stringify({ kind: "tool-output", item: "cmd-1", output: { kind: "half", text: "a" } }))).toBeNull()
   })
 
+  test("a tool's file edits read back as written, numbered or not, and an edit of no known kind reads as nothing", () => {
+    const edits = { kind: "tool-edits", item: "edit-1", edits: [{ kind: "numbered", path: "src/shelf.ts", diff: "@@ -1 +1 @@\n-a\n+b" }, { kind: "unnumbered", path: "src/jar.ts", diff: "-a\n+b" }] }
+    expect(readEvent(JSON.stringify(edits))).toEqual({ ...edits, item: itemRef(edits.item) } as never)
+    expect(readEvent(JSON.stringify({ ...edits, edits: [{ kind: "guessed", path: "src/shelf.ts", diff: "" }] }))).toBeNull()
+    expect(readEvent(JSON.stringify({ ...edits, edits: [{ kind: "numbered", path: "src/shelf.ts" }] }))).toBeNull()
+  })
+
   test("replays into the events its run reported", async () => {
     const w = fakeWorld(FAKE_START)
     const { program, events } = await run(w, "What time is it?")

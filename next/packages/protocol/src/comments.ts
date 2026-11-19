@@ -60,6 +60,21 @@ export const thread = struct<Thread>({
   mark: nullable(mark),
 })
 
+export type ThreadAbout = { readonly id: ThreadId; readonly page: PageId; readonly on: On; readonly body: string }
+
+const threadAbout = struct<ThreadAbout>({ id: ThreadId, page: PageId, on, body: text })
+
+export type MailAbout =
+  | { readonly kind: "nothing" }
+  | { readonly kind: "comments"; readonly threads: readonly ThreadAbout[] }
+  | { readonly kind: "reply"; readonly thread: ThreadAbout; readonly reply: string }
+
+export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text } })
+
+export const ABOUT_NOTHING: MailAbout = { kind: "nothing" }
+
+export const threadAboutOf = (one: Thread): ThreadAbout => ({ id: one.id, page: one.page, on: one.on, body: one.body })
+
 export type NewComment = { readonly page: PageId; readonly on: On; readonly body: string; readonly mark: Mark | null }
 
 const newComment = struct<NewComment>({ page: PageId, on, body: text, mark: nullable(mark) })

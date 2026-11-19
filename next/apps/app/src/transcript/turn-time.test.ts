@@ -11,7 +11,7 @@ describe("turnTimesOf", () => {
       row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [] }),
       row(2, "2026-10-08T09:00:05Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
       row(3, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
-      row(4, "2026-10-08T09:05:00Z", { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled("t-fern") }, words: "hi" }),
+      row(4, "2026-10-08T09:05:00Z", { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled("t-fern") }, words: "hi", about: { kind: "nothing" } }),
       row(5, "2026-10-08T09:05:02Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
     ])
     expect([...times.keys()]).toEqual([1, 2, 4, 5])
@@ -20,9 +20,9 @@ describe("turnTimesOf", () => {
   test("a turn the agent opens with a tool call is stamped on the call, and its words after it are the same turn", () => {
     const times = turnTimesOf([
       row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [] }),
-      row(2, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } }),
+      row(2, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
       row(3, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
-      row(4, "2026-10-08T09:00:30Z", { kind: "tool", tool: "shelf.peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } }),
+      row(4, "2026-10-08T09:00:30Z", { kind: "tool", tool: "shelf.peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
     ])
     expect([...times.keys()]).toEqual([1, 2])
   })
@@ -33,7 +33,7 @@ describe("a turn opened by thinking", () => {
     const times = turnTimesOf([
       row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [] }),
       row(2, "2026-10-08T09:00:02Z", { kind: "thinking", words: "hm", cut: { kind: "whole" } }),
-      row(3, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } }),
+      row(3, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
       row(4, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
     ])
     expect([...times.keys()]).toEqual([1, 2])

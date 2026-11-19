@@ -1,0 +1,172 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import type { ReactNode } from "react"
+
+import { PageId, TendyId, ThreadId, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { Transcript } from "../conversation/transcript"
+import { fakeScroll } from "../../test-support/scroll"
+import { DetailContext } from "./detail-context"
+import { WordsContext, type Words } from "./markdown"
+import { PlacesContext, type Places } from "./places"
+import { Entry, STEER_NOW, WAITING, type NameOf } from "./rows"
+import { ScrollContext } from "./scroll"
+import { NO_TENDY_REFS } from "./tendy-refs"
+import { NO_BACK, TranscriptView, type Mine, type Paging } from "./transcript"
+import { WholesContext } from "./wholes"
+
+afterEach(cleanup)
+
+const FERN = TendyId.spelled("t-fern")
+const REED = TendyId.spelled("t-reed")
+const PLAN = PageId.spelled("plan")
+const NOTES = PageId.spelled("notes")
+
+const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "quiet fern" : "tall reed")
+
+const WORDS: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
+
+const PAGING: Paging = { history: { earlier: false, gaps: [], loading: false, note: null }, earlier: async () => {}, gap: async () => {}, pin: () => {} }
+
+const held = (node: ReactNode, places: Places | null) =>
+  render(
+    <WordsContext.Provider value={WORDS}>
+      <ScrollContext.Provider value={fakeScroll()}>
+        <WholesContext.Provider value={{ read: async () => ({ kind: "refused", why: "nothing is kept" }) }}>
+          <DetailContext.Provider value={() => {}}>
+            <PlacesContext.Provider value={places}>{node}</PlacesContext.Provider>
+          </DetailContext.Provider>
+        </WholesContext.Provider>
+      </ScrollContext.Provider>
+    </WordsContext.Provider>,
+  )
+
+const FRIDAY: ThreadAbout = { id: ThreadId.spelled("th-friday"), page: PLAN, on: { kind: "element", selector: "p:nth-of-type(2)", quote: "Ship on Friday" }, body: "Which Friday?\nThe 20th or the 27th?" }
+const SHORTER: ThreadAbout = { id: ThreadId.spelled("th-shorter"), page: PLAN, on: { kind: "page" }, body: "Shorter, please." }
+const BARE: ThreadAbout = { id: ThreadId.spelled("th-bare"), page: NOTES, on: { kind: "element", selector: "ul > li:nth-of-type(3)", quote: "  " }, body: "This one?" }
+
+const letter = (from: TranscriptRow & { readonly kind: "mail" }) => held(<Entry n={0} row={from} nameOf={nameOf} edit={null} />, null)
+
+const headings = (root: HTMLElement): readonly (string | null)[] => [...root.querySelectorAll("[aria-expanded]")].map((one) => one.textContent)
+
+const placesSeeing = (shown: readonly PageId[]) => {
+  const opened: ThreadAbout[] = []
+  const places: Places = { shows: (page) => shown.includes(page), open: (thread) => void opened.push(thread) }
+  return { places, opened }
+}
+
+describe("a letter's folded line is the letter's own", () => {
+  test("from a Tendy here, from a far Tendy and from Tend, the line is who sent it and the letter's first words, never the framing the program hears", () => {
+    const rows = [
+      { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "\n  the shelf is ready\nmore below", about: { kind: "nothing" } },
+      { kind: "mail", from: { kind: "tendy", tendy: REED }, words: "built on devbox", about: { kind: "nothing" } },
+      { kind: "mail", from: { kind: "tend" }, words: "the daemon restarted", about: { kind: "nothing" } },
+    ] as const
+    const lines = rows.map((row) => {
+      const view = letter(row)
+      const line = headings(view.container)
+      view.unmount()
+      return line
+    })
+    expect(lines).toEqual([["Message fromquiet fernthe shelf is ready"], ["Message fromtall reedbuilt on devbox"], ["Message fromTendthe daemon restarted"]])
+  })
+
+  test("a letter reads no framing of its own: words that only look like mail, written by the person, are the person's turn", () => {
+    const view = letter({ kind: "mail", from: { kind: "person" }, words: "Mail from quiet fern (t-fern):\n\nhello", about: { kind: "nothing" } })
+    expect([headings(view.container), view.container.querySelector("[data-turn='said']")]).toEqual([[], null])
+    expect(view.container.textContent).toContain("Mail from quiet fern (t-fern):")
+  })
+})
+
+describe("a letter about comments", () => {
+  const comments = (threads: readonly ThreadAbout[]): TranscriptRow => ({ kind: "mail", from: { kind: "tend" }, words: "The person left comments.", about: { kind: "comments", threads } })
+
+  test("folds to how many comments on which page with the first comment as its line; opened, each place and its words", () => {
+    const view = held(<Entry n={0} row={comments([FRIDAY, SHORTER])} nameOf={nameOf} edit={null} />, null)
+    expect(headings(view.container)).toEqual(["2 comments onplanWhich Friday?"])
+    fireEvent.click(view.getByRole("button", { name: /2 comments on/ }))
+    const items = [...view.container.querySelectorAll("[data-letter-comments] li")].map((item) => [item.querySelector("[data-comment-place]")?.textContent, item.querySelector("[data-comment-place]")?.nextElementSibling?.textContent])
+    expect(items).toEqual([
+      ["Ship on Friday", "Which Friday? The 20th or the 27th?"],
+      ["The whole page", "Shorter, please."],
+    ])
+  })
+
+  test("one comment reads in the singular, and a letter on two pages names both", () => {
+    const one = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} edit={null} />, null)
+    expect(headings(one.container)).toEqual(["1 comment onnotesThis one?"])
+    one.unmount()
+    const two = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} edit={null} />, null)
+    expect(headings(two.container)).toEqual(["2 comments onplan, notesWhich Friday?"])
+  })
+
+  test("a place whose quote is blank is named by its element", () => {
+    const view = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} edit={null} />, null)
+    fireEvent.click(view.getByRole("button", { name: /1 comment on/ }))
+    expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("ul > li:nth-of-type(3)")
+  })
+
+  test("a place on a page drawn beside is a press that opens that thread; on a page not drawn, or with nowhere to open it, it is words and no press", () => {
+    const { places, opened } = placesSeeing([PLAN])
+    const view = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} edit={null} />, places)
+    fireEvent.click(view.getByRole("button", { name: /2 comments on/ }))
+    const shown = [...view.container.querySelectorAll<HTMLElement>("[data-comment-place]")]
+    expect(shown.map((place) => place.tagName)).toEqual(["BUTTON", "SPAN"])
+    fireEvent.click(shown[0]!)
+    expect(opened).toEqual([FRIDAY])
+    view.unmount()
+    const nowhere = held(<Entry n={0} row={comments([FRIDAY])} nameOf={nameOf} edit={null} />, null)
+    fireEvent.click(nowhere.getByRole("button", { name: /1 comment on/ }))
+    expect(nowhere.container.querySelector("[data-comment-place]")?.tagName).toBe("SPAN")
+  })
+})
+
+describe("a letter with a reply", () => {
+  const reply: TranscriptRow = { kind: "mail", from: { kind: "tend" }, words: "The person replied.", about: { kind: "reply", thread: FRIDAY, reply: "The 27th, then.\nThanks." } }
+
+  test("folds to the page it is on with the reply as its line; opened, the place, the comment recalled and the reply", () => {
+    const { places, opened } = placesSeeing([PLAN])
+    const view = held(<Entry n={0} row={reply} nameOf={nameOf} edit={null} />, places)
+    expect(headings(view.container)).toEqual(["Reply onplanThe 27th, then."])
+    fireEvent.click(view.getByRole("button", { name: /Reply on/ }))
+    const body = view.container.querySelector("[data-folded-body]") as HTMLElement
+    expect([within(body).getByRole("button").textContent, body.querySelector("[data-letter-recalled]")?.textContent, body.lastElementChild?.textContent]).toEqual(["Ship on Friday", "Which Friday?\nThe 20th or the 27th?", "The 27th, then. Thanks."])
+    fireEvent.click(within(body).getByRole("button"))
+    expect(opened).toEqual([FRIDAY])
+  })
+})
+
+const queuedLetter = (key: string, words: string, about: MailAbout, onSteer: (() => void) | null): Mine => ({ kind: "letter", key, from: { kind: "tendy", tendy: FERN }, words, about, onSteer })
+
+const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key, words, carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: () => {}, onTakeBack: () => {} } })
+
+const EMPTY: Transcript = { kind: "read", rows: [] }
+
+const transcript = (mine: readonly Mine[]) => held(<TranscriptView label="Transcript with moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
+
+describe("a letter waiting in the queue", () => {
+  test("reads waiting with Steer now, which steers it; it offers no Take back", () => {
+    const steered: string[] = []
+    const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, () => void steered.push("mail-1"))])
+    const said = view.container.querySelector("[data-turn='said']") as HTMLElement
+    expect(headings(view.container)).toEqual([`Message fromquiet fernthe shelf is ready${WAITING}`])
+    fireEvent.click(within(said).getByRole("button", { name: STEER_NOW }))
+    expect([steered, within(said).queryByRole("button", { name: "Take back" })]).toEqual([["mail-1"], null])
+  })
+
+  test("where it cannot be steered it still reads waiting, with no Steer now", () => {
+    const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, null)])
+    expect([headings(view.container), view.queryByRole("button", { name: STEER_NOW })]).toEqual([[`Message fromquiet fernthe shelf is ready${WAITING}`], null])
+  })
+
+  test("the person's own words between two letters stay their bubble, and each letter stays a letter", () => {
+    const view = transcript([queuedLetter("mail-1", "first letter", { kind: "nothing" }, null), queuedWords("say-1", "my words"), queuedLetter("mail-2", "second letter", { kind: "comments", threads: [SHORTER] }, null)])
+    const turns = [...view.container.querySelectorAll("[data-turn], [data-queued]")].map((one) => [one.getAttribute("data-turn") ?? one.getAttribute("data-queued"), one.textContent?.includes("my words") ? "my words" : one.querySelector("[data-folded-gist]")?.textContent])
+    expect(turns).toEqual([
+      ["said", "first letter"],
+      ["queue", "my words"],
+      ["said", "Shorter, please."],
+    ])
+  })
+})

@@ -1,4 +1,4 @@
-import type { Cut, Json } from "../../../../packages/protocol/src/index"
+import type { Cut, Edits, FileEdit, Json } from "../../../../packages/protocol/src/index"
 
 export const KEPT_BYTES = 8 * 1024
 export const KEPT_HEAD_BYTES = 4 * 1024
@@ -49,3 +49,44 @@ const trimmedAt = (value: Json, depth: number): Json => {
 }
 
 export const trimmed = (value: Json): Json => trimmedAt(value, 0)
+
+export type KeptEdits = { readonly edits: Edits; readonly whole: string | null }
+
+const bytesIn = (text: string): number => encoder.encode(text).length
+
+const headOf = (diff: string, room: number): string => {
+  const lines = diff.split("\n")
+  const taken: string[] = []
+  let left = room
+  for (const line of lines) {
+    const size = bytesIn(line) + 1
+    if (size > left) break
+    taken.push(line)
+    left -= size
+  }
+  return taken.join("\n")
+}
+
+export const keptEdits = (files: readonly FileEdit[]): KeptEdits => {
+  const total = files.reduce((sum, file) => sum + bytesIn(file.diff), 0)
+  if (total <= KEPT_BYTES) return { edits: { files, cut: { kind: "whole" } }, whole: null }
+  const shown: FileEdit[] = []
+  let room = KEPT_HEAD_BYTES
+  for (const file of files) {
+    const head = headOf(file.diff, room)
+    if (head !== "") shown.push({ ...file, diff: head })
+    if (head !== file.diff) break
+    room -= bytesIn(head) + 1
+  }
+  const text = JSON.stringify(files)
+  const keeps = bytesIn(text) <= WHOLE_BYTES
+  const shownBytes = shown.reduce((sum, file) => sum + bytesIn(file.diff), 0)
+  const lines = (diffs: readonly FileEdit[]): number => diffs.reduce((sum, file) => sum + linesIn(file.diff), 0)
+  return {
+    edits: {
+      files: shown,
+      cut: { kind: "cut", bytes: total - shownBytes, lines: Math.max(0, lines(files) - lines(shown)), rest: keeps ? { kind: "kept", bytes: bytesIn(text) } : { kind: "lost", why: lostWords(total) } },
+    },
+    whole: keeps ? text : null,
+  }
+}

@@ -1237,7 +1237,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     const resting = await b.roster.resume(b.roster.root()!, PERSON)
     await b.roster.stop(tendy, PERSON)
     b.program.play([{ kind: "say", text: "read it" }])
-    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now", files: [] })
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now", files: [], letter: null })
     const beforeResume = b.program.deliveries().length
     const resumed = await b.roster.resume(tendy, PERSON)
     while (b.program.deliveries().length === 0 || b.roster.state(tendy).kind !== "idle") await settle()
@@ -1896,7 +1896,7 @@ describe("the person changes any Tendy's role", () => {
     await b.stop()
     expect([plans.length, plans[1]!.skills, plans[1]!.resume]).toEqual([2, REGISTRY.role(FIXER)!.skills, { kind: "continue", token }])
     expect(b.program.deliveries().map((one) => one.text)).toEqual([`${NOTICE}\n\nfix it`, "and more"])
-    expect(rows.filter((row) => (row as { kind: string }).kind === "mail")).toEqual([{ kind: "mail", from: { kind: "tend" }, words: NOTICE }])
+    expect(rows.filter((row) => (row as { kind: string }).kind === "mail")).toEqual([{ kind: "mail", from: { kind: "tend" }, words: NOTICE, about: { kind: "nothing" } }])
   })
 
   test("words said once the roster wears the new role, before the change has answered, wait for it and reach the Fixer's program, the notice first", async () => {
@@ -2889,7 +2889,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await idle(b, tendy, 1)
     const rows = await b.rows(tendy)
     await b.stop()
-    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: BRIEF }, { kind: "agent", words: "starting on the shelf", ended: { kind: "whole" } }]])
+    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: BRIEF, about: { kind: "nothing" } }, { kind: "agent", words: "starting on the shelf", ended: { kind: "whole" } }]])
   })
 
   test("the brief also stays in the guidance it is launched with", async () => {
@@ -2916,7 +2916,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await settle()
     const before = [texts(b), await b.rows(helper)]
     b.program.play([{ kind: "say", text: "allow" }])
-    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now", files: [] })
+    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now", files: [], letter: null })
     await idle(b, helper, 1)
     await b.stop()
     expect([before, texts(b), b.program.launches()[0]!.guidance.items.at(-1)]).toEqual([[[], []], ["the check"], "Your brief: You are the reviewer of one Tendy's calls."])
@@ -3098,7 +3098,7 @@ describe("a turn cut off by a restart", () => {
     const third = await bench(fake)
     const later = [third.roster.cut(), third.roster.state(tendy), await third.roster.revive(tendy), third.program.launches().length]
     await third.stop()
-    expect(seen).toEqual([{ kind: "revived" }, [{ kind: "continue", token }], [CONTINUED], [{ kind: "mail", from: { kind: "tend" }, words: CONTINUED }, { kind: "agent", words: "carrying on", ended: { kind: "whole" } }], []])
+    expect(seen).toEqual([{ kind: "revived" }, [{ kind: "continue", token }], [CONTINUED], [{ kind: "mail", from: { kind: "tend" }, words: CONTINUED, about: { kind: "nothing" } }, { kind: "agent", words: "carrying on", ended: { kind: "whole" } }], []])
     expect(later).toEqual([[], { kind: "idle" }, { kind: "untouched" }, 0])
   })
 
@@ -3297,7 +3297,7 @@ describe("an interrupted turn, offered and carried on (from conversation-host.ts
   test("tendies.continue hands the program Tend's words, then lets go of what the Stop held, in that order; the turn it starts counts once", async () => {
     const { b, tendy } = await stoppedMidTurn(fakeWorld(FAKE_START))
     const before = turnsIn(b, tendy)
-    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the jars are in", kind: "mail", id: null, goes: "now", files: [] })
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the jars are in", kind: "mail", id: null, goes: "now", files: [], letter: null })
     b.program.play([{ kind: "say", text: "carrying on" }])
     const carried = await b.roster.carryOn(tendy, PERSON)
     b.program.play([{ kind: "say", text: "read it" }])
@@ -3452,9 +3452,9 @@ describe("the turns a Tendy has ended", () => {
     b.program.play([{ kind: "say", text: "on it" }])
     await words(b, tendy, "build the shelf")
     const byWords = await counted(b, tendy, 1)
-    await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "a letter", kind: "mail", id: null, goes: "now", files: [] })
+    await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "a letter", kind: "mail", id: null, goes: "now", files: [], letter: null })
     const byMail = await counted(b, tendy, 2)
-    await b.talks.of(tendy)!.deliver({ by: { kind: "tend" }, words: "look again", kind: "wake", id: null, goes: "now", files: [] })
+    await b.talks.of(tendy)!.deliver({ by: { kind: "tend" }, words: "look again", kind: "wake", id: null, goes: "now", files: [], letter: null })
     const byWake = await counted(b, tendy, 3)
     b.program.play([{ kind: "say", text: "done" }, { kind: "tell", event: { kind: "turn-ended" } }, { kind: "tell", event: { kind: "turn-started" } }, { kind: "say", text: "and one more of my own" }])
     await words(b, tendy, "and the jars")
@@ -3638,7 +3638,7 @@ describe("a Tendy under one on another machine", () => {
     const placedByGarden = await b.roster.end(placed, starter, "done")
     const byStarter = await b.roster.end(child, starter, "done")
     await b.stop()
-    expect([kept, rows]).toEqual([starter, [{ kind: "mail", from: starter, words: FAR_BRIEF }]])
+    expect([kept, rows]).toEqual([starter, [{ kind: "mail", from: starter, words: FAR_BRIEF, about: { kind: "nothing" } }]])
     const wordsFor = (who: string): string => `${who} may be ended by the person or by a Tendy whose garden it stands inside`
     const words = wordsFor(name)
     expect([byOther, byTend].map(refusalOf)).toEqual([["denied", words], ["denied", words]])

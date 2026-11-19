@@ -5,7 +5,7 @@ import { transcriptRow, wholeAt, wholeSegment, type TranscriptRow } from "./tran
 
 const decoded = (row: unknown) => decodeWith(transcriptRow, row)
 
-const tool = (outcome: unknown): unknown => ({ kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a.ts", outcome, cut: { kind: "whole" } })
+const tool = (outcome: unknown): unknown => ({ kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a.ts", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
 
 describe("a tool row", () => {
   test("keeps what it was asked and what it answered, and closes done, failed or blocked with why, or stopped, and no other way", () => {
@@ -17,7 +17,7 @@ describe("a tool row", () => {
   })
 
   test("says when its program never gave its arguments, and how much of it was left out when it was cut", () => {
-    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } } }
+    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } }, edits: { files: [], cut: { kind: "whole" } } }
     expect(decoded(unsaid)).toEqual({ kind: "decoded", value: unsaid })
   })
 

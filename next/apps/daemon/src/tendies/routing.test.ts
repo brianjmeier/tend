@@ -82,7 +82,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
       await settle()
     },
     say: async (words) => {
-      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [] })
+      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], letter: null })
       await settle()
     },
     rows: async () => (await talks.pages(TENDY).page(null)).rows.map((row) => row.row),
@@ -115,7 +115,7 @@ describe("a Tendy is moved when its route is spent", () => {
     expect((await b.rows()).map((row) => said(row))).toEqual([
       { kind: "person", words: "build it", id: null, files: [] },
       "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",
-      { kind: "mail", from: { kind: "tend" }, words: "build it" },
+      { kind: "mail", from: { kind: "tend" }, words: "build it", about: { kind: "nothing" } },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     expect((await b.rows()).find((row) => row.kind === "switched")).toEqual({
@@ -260,7 +260,7 @@ describe("a move to another program", () => {
       { kind: "person", words: "and the tests", id: null, files: [] },
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
-      { kind: "mail", from: { kind: "tend" }, words: "and the tests" },
+      { kind: "mail", from: { kind: "tend" }, words: "and the tests", about: { kind: "nothing" } },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     await b.stop()

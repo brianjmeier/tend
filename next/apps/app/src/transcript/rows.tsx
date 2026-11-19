@@ -1,13 +1,15 @@
-import { useState, type ReactNode } from "react"
+import { useContext, useState, type ReactNode } from "react"
 
-import { GIVE_CALL, isImage, isRecord, receiptIn, TendyId, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type OpenItem, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, NO_EDITS, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
 import { GivenFileCard } from "../files/downloads"
-import { FOCUS_RING } from "../kit/primitives"
+import { FOCUS_RING, Press } from "../kit/primitives"
 import { useDetail } from "./detail-context"
+import { FileEdits } from "./diff"
 import { Markdown, ProseLinks } from "./markdown"
+import { PlacesContext } from "./places"
 import { ToolOutput } from "./tool-output-view"
 import { FoldedHeading, FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
 import { UserTurn, type Caption } from "./turns"
@@ -91,13 +93,93 @@ export function PersonWords({ words, caption, carried, edit }: { readonly words:
   )
 }
 
-function Mail({ from, words, nameOf }: { readonly from: Hand; readonly words: string; readonly nameOf: NameOf }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} open={open} onToggle={() => setOpen((held) => !held)}>
-      <Markdown text={words} drawnIn="row" />
-    </FoldedTurn>
+export const WAITING = "waiting"
+
+export const STEER_NOW = "Steer now"
+
+export const WHOLE_PAGE = "The whole page"
+
+export type LetterWaits = { readonly kind: "heard" } | { readonly kind: "waiting"; readonly onSteer: (() => void) | null }
+
+const HEARD: LetterWaits = { kind: "heard" }
+
+const placeWords = (on: On): string => {
+  if (on.kind === "page") return WHOLE_PAGE
+  return on.quote.trim() === "" ? on.selector : on.quote
+}
+
+const PLACE = "inline-flex min-w-0 max-w-full items-center gap-1 self-start font-mono text-fact"
+
+function Place({ thread }: { readonly thread: ThreadAbout }) {
+  const places = useContext(PlacesContext)
+  const words = (
+    <>
+      <span className="shrink-0">
+        <Icon name="pin" size={11} />
+      </span>
+      <span className="truncate">{placeWords(thread.on)}</span>
+    </>
   )
+  if (places === null || !places.shows(thread.page))
+    return (
+      <span className={cx(PLACE, "text-muted")} data-comment-place="">
+        {words}
+      </span>
+    )
+  return (
+    <button type="button" className={cx(PLACE, "cursor-pointer rounded-chip border-0 bg-accent-wash py-px pl-[5px] pr-[7px] text-accent-text hover:underline", FOCUS_RING)} data-comment-place="" onClick={() => places.open(thread)}>
+      {words}
+    </button>
+  )
+}
+
+function PageName({ pages }: { readonly pages: readonly PageId[] }) {
+  return <span className="truncate font-mono text-fact text-ink">{[...new Set(pages)].join(", ")}</span>
+}
+
+const commentsOn = (count: number): string => `${count} ${count === 1 ? "comment" : "comments"} on`
+
+export function Letter({ from, words, about, waits, nameOf }: { readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly waits: LetterWaits; readonly nameOf: NameOf }) {
+  const [open, setOpen] = useState(false)
+  const toggle = (): void => setOpen((held) => !held)
+  const word = waits.kind === "waiting" ? { words: WAITING, tone: "faint" as const } : null
+  const action =
+    waits.kind === "waiting" && waits.onSteer !== null ? (
+      <Press kind="ghost" icon="send" onClick={waits.onSteer}>
+        {STEER_NOW}
+      </Press>
+    ) : null
+  switch (about.kind) {
+    case "nothing":
+      return (
+        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
+          <Markdown text={words} drawnIn="row" />
+        </FoldedTurn>
+      )
+    case "comments":
+      return (
+        <FoldedTurn icon="comment" verb={commentsOn(about.threads.length)} party={<PageName pages={about.threads.map((thread) => thread.page)} />} gist={gistOf(about.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
+          <ol className="my-1 flex list-none flex-col gap-2 p-0" data-letter-comments="">
+            {about.threads.map((thread) => (
+              <li key={thread.id} className="flex min-w-0 flex-col gap-0.5">
+                <Place thread={thread} />
+                <Markdown text={thread.body} drawnIn="row" />
+              </li>
+            ))}
+          </ol>
+        </FoldedTurn>
+      )
+    case "reply":
+      return (
+        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[about.thread.page]} />} gist={gistOf(about.reply)} word={word} action={action} open={open} onToggle={toggle}>
+          <Place thread={about.thread} />
+          <p className="my-1 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-letter-recalled="">
+            {about.thread.body}
+          </p>
+          <Markdown text={about.reply} drawnIn="row" />
+        </FoldedTurn>
+      )
+  }
 }
 
 const countOf = (cut: Extract<Cut, { readonly kind: "cut" }>): string =>
@@ -105,9 +187,27 @@ const countOf = (cut: Extract<Cut, { readonly kind: "cut" }>): string =>
 
 export type Kept = { readonly kind: "open" } | { readonly kind: "row"; readonly n: number; readonly part: WholePart }
 
-type RestState = { readonly kind: "idle" } | { readonly kind: "reading" } | { readonly kind: "whole"; readonly text: string } | { readonly kind: "oversized" } | { readonly kind: "failed"; readonly why: string }
+type RestState<T> = { readonly kind: "idle" } | { readonly kind: "reading" } | { readonly kind: "whole"; readonly whole: T } | { readonly kind: "oversized" } | { readonly kind: "failed"; readonly why: string }
 
-type Rest = { readonly text: string; readonly line: ReactNode }
+type Rest<T> = { readonly shown: T; readonly line: ReactNode }
+
+type Read<T> = { readonly kind: "read"; readonly whole: T } | { readonly kind: "unread"; readonly why: string }
+
+const asText = (text: string): Read<string> => ({ kind: "read", whole: text })
+
+const parsedJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+}
+
+const asEdits = (text: string): Read<readonly FileEdit[]> => {
+  const read = decodeWith(fileEdits, parsedJson(text))
+  return read.kind === "decoded" ? { kind: "read", whole: read.value } : { kind: "unread", why: read.why }
+}
 
 const MIB = 1024 * 1024
 
@@ -122,25 +222,30 @@ function RestPress({ icon, disabled, onPress, children }: { readonly icon: IconN
   )
 }
 
-const useRest = (text: string, cut: Cut, kept: Kept): Rest => {
+const wholeRead = <T,>(text: string, read: (text: string) => Read<T>): RestState<T> => {
+  const made = read(text)
+  return made.kind === "read" ? { kind: "whole", whole: made.whole } : { kind: "failed", why: made.why }
+}
+
+const useRest = <T,>(shown: T, cut: Cut, kept: Kept, readWhole: (text: string) => Read<T>): Rest<T> => {
   const wholes = useWholes()
   const detail = useDetail()
-  const [state, setState] = useState<RestState>({ kind: "idle" })
-  if (cut.kind === "whole") return { text, line: null }
+  const [state, setState] = useState<RestState<T>>({ kind: "idle" })
+  if (cut.kind === "whole") return { shown, line: null }
   if (cut.rest.kind === "lost" || kept.kind === "open") {
     const why = cut.rest.kind === "lost" ? `: ${cut.rest.why}` : ""
-    return { text, line: <p className="my-1 font-mono text-fact text-faint" data-cut="">{`${countOf(cut)} not shown${why}`}</p> }
+    return { shown, line: <p className="my-1 font-mono text-fact text-faint" data-cut="">{`${countOf(cut)} not shown${why}`}</p> }
   }
-  if (state.kind === "whole") return { text: state.text, line: null }
+  if (state.kind === "whole") return { shown: state.whole, line: null }
   const bytes = cut.rest.bytes
   const read = (): void => {
     if (bytes > DETAIL_BYTES) return setState({ kind: "oversized" })
     setState({ kind: "reading" })
-    void wholeOf(wholes, kept.n, kept.part).then((whole) => setState(whole.kind === "whole" ? { kind: "whole", text: whole.text } : { kind: "failed", why: whole.why }))
+    void wholeOf(wholes, kept.n, kept.part).then((whole) => setState(whole.kind === "whole" ? wholeRead(whole.text, readWhole) : { kind: "failed", why: whole.why }))
   }
   if (state.kind === "oversized")
     return {
-      text,
+      shown,
       line: (
         <p className="my-1 font-mono text-fact text-faint" data-cut="">
           {`${Math.round(bytes / MIB)} MB is too much for this row — `}
@@ -151,7 +256,7 @@ const useRest = (text: string, cut: Cut, kept: Kept): Rest => {
       ),
     }
   return {
-    text,
+    shown,
     line: (
       <p className="my-1 font-mono text-fact text-faint" data-cut="">
         <RestPress icon="chevron_d" disabled={state.kind === "reading"} onPress={read}>
@@ -165,11 +270,11 @@ const useRest = (text: string, cut: Cut, kept: Kept): Rest => {
 
 export function Thinking({ words, cut, kept }: { readonly words: string; readonly cut: Cut; readonly kept: Kept }) {
   const [open, setOpen] = useState(false)
-  const rest = useRest(words, cut, kept)
+  const rest = useRest(words, cut, kept, asText)
   if (words.trim() === "") return null
   const body = (
     <>
-      <div className="my-1 whitespace-pre-wrap text-meta leading-[1.5] text-muted">{rest.text.trim()}</div>
+      <div className="my-1 whitespace-pre-wrap text-meta leading-[1.5] text-muted">{rest.shown.trim()}</div>
       {rest.line}
     </>
   )
@@ -193,15 +298,21 @@ function Label({ children }: { readonly children: string }) {
   return <p className="m-0 mt-1 text-meta text-faint">{children}</p>
 }
 
-export function ToolTrace({ tool, input, output, state, cut, kept }: { readonly tool: string; readonly input: ToolInput; readonly output: string; readonly state: ToolState; readonly cut: Cut; readonly kept: Kept }) {
+const editsKept = (kept: Kept): Kept => (kept.kind === "row" ? { ...kept, part: "edits" } : kept)
+
+export function ToolTrace({ tool, input, output, state, cut, edits, kept }: { readonly tool: string; readonly input: ToolInput; readonly output: string; readonly state: ToolState; readonly cut: Cut; readonly edits: Edits; readonly kept: Kept }) {
   const why = whyOf(state)
   const [choice, setChoice] = useState<boolean | null>(null)
-  const rest = useRest(output, cut, kept)
+  const rest = useRest(output, cut, kept, asText)
+  const diffs = useRest(edits.files, edits.cut, editsKept(kept), asEdits)
+  const edited = diffs.shown.length > 0
   const open = choice ?? (state.kind === "running" || why !== null)
   const said = output.trim() !== ""
   const owned = why !== null && why.trim() !== output.trim()
   const body = (
     <div data-tool-body="">
+      {edited ? <FileEdits files={diffs.shown} /> : null}
+      {diffs.line}
       {input.kind === "said" ? (
         <>
           <Label>Arguments</Label>
@@ -211,7 +322,7 @@ export function ToolTrace({ tool, input, output, state, cut, kept }: { readonly 
       {said ? (
         <>
           <Label>{state.kind === "running" ? "Progress · preview" : "Result"}</Label>
-          <ToolOutput text={rest.text} tone={why === null ? "plain" : "error"} />
+          <ToolOutput text={rest.shown} tone={why === null ? "plain" : "error"} />
         </>
       ) : null}
       {rest.line}
@@ -222,7 +333,7 @@ export function ToolTrace({ tool, input, output, state, cut, kept }: { readonly 
       ) : null}
     </div>
   )
-  const folds = input.kind === "said" || said || owned || cut.kind === "cut"
+  const folds = edited || input.kind === "said" || said || owned || cut.kind === "cut"
   return <Trace kind="tool" heading={<ToolHeading name={tool} />} word={wordOf(state)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
 }
 
@@ -245,7 +356,7 @@ const OPEN: Kept = { kind: "open" }
 export function Writing({ open }: { readonly open: OpenItem }) {
   if (open.kind === "message") return open.words.trim() === "" ? null : <Markdown text={open.words} drawnIn="row" />
   if (open.kind === "thinking") return <Thinking words={open.words} cut={{ kind: "whole" }} kept={OPEN} />
-  return <ToolTrace tool={open.tool} input={open.input} output={open.output} state={{ kind: "running" }} cut={{ kind: "whole" }} kept={OPEN} />
+  return <ToolTrace tool={open.tool} input={open.input} output={open.output} state={{ kind: "running" }} cut={{ kind: "whole" }} edits={NO_EDITS} kept={OPEN} />
 }
 
 const DIVIDER = "my-1 flex h-6 w-full items-center gap-2 font-mono text-fact text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
@@ -274,7 +385,7 @@ function Compaction({ n, summary }: { readonly n: number; readonly summary: Summ
 
 function SaidCompaction({ n, words, cut }: { readonly n: number; readonly words: string; readonly cut: Cut }) {
   const [open, setOpen] = useState(false)
-  const rest = useRest(words, cut, { kind: "row", n, part: "summary" })
+  const rest = useRest(words, cut, { kind: "row", n, part: "summary" }, asText)
   return (
     <div data-compaction="">
       <DividerPress icon={open ? "chevron_d" : "chevron_r"} expanded={open} onPress={() => setOpen((held) => !held)}>
@@ -282,7 +393,7 @@ function SaidCompaction({ n, words, cut }: { readonly n: number; readonly words:
       </DividerPress>
       {open ? (
         <div className="px-4 pb-1 text-meta text-muted" data-summary="">
-          <Markdown text={rest.text} drawnIn="row" />
+          <Markdown text={rest.shown} drawnIn="row" />
           {rest.line}
         </div>
       ) : null}
@@ -365,10 +476,10 @@ export function Entry({ n, row, nameOf, edit }: { readonly n: number; readonly r
       if (mail !== null) return <MessageTo mail={mail} outcome={row.outcome} nameOf={nameOf} />
       const receipt = givenOf(row.tool, row.outcome, row.output)
       if (receipt !== null) return <GivenFileCard receipt={receipt} />
-      return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} kept={{ kind: "row", n, part: "output" }} />
+      return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":
-      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} edit={null} /> : <Mail from={row.from} words={row.words} nameOf={nameOf} />
+      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} edit={null} /> : <Letter from={row.from} words={row.words} about={row.about} waits={HEARD} nameOf={nameOf} />
     case "note":
       return (
         <p className="my-2 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-note="system">

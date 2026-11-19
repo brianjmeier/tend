@@ -1,4 +1,4 @@
-import { COMPACTING, factsOf, isImage, type Fact, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, type Fact, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -32,7 +32,9 @@ import { transcript, type Cursor, type Kept, type PersonLine, type Transcript, t
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
 export type { HandOffWhy } from "./hand-off"
 
-export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[] }
+export type LetterRow = { readonly words: string; readonly about: MailAbout }
+
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly letter: LetterRow | null }
 
 export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Prepared>
 
@@ -151,8 +153,10 @@ const refusedBy = (fault: DeliveryFault): Delivered =>
 
 const isPerson = (delivery: Delivery): boolean => delivery.by.kind === "person"
 
+const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING }
+
 const said = (delivery: Delivery): TurnRow =>
-  isPerson(delivery) ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf) } : { kind: "mail", from: delivery.by, words: delivery.words }
+  isPerson(delivery) ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
 
 const returnedOf = (delivery: Delivery): Returned => ({ words: delivery.words, files: delivery.files })
 
@@ -165,6 +169,8 @@ export const limitsRefusal = (files: readonly KeptFile[], limits: TurnLimits): s
 const goesNow = (delivery: Delivery): boolean => delivery.goes === "now"
 
 const isSay = (id: SayId) => (delivery: Delivery): boolean => isPerson(delivery) && delivery.id === id
+
+const isQueued = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && (isPerson(delivery) || delivery.kind === "mail")
 
 const UNREADABLE_HELD = "What this conversation held could not be read."
 
@@ -254,7 +260,11 @@ type Parts = {
 }
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null): readonly QueuedSay[] =>
-  queue.flatMap((delivery) => (isPerson(delivery) && delivery.id !== null ? [{ id: delivery.id, words: delivery.words, files: delivery.files.map(factsOf), waits: delivery.id === steering ? "steering" : "queued" } as const] : []))
+  queue.flatMap((delivery) =>
+    delivery.id !== null && isQueued(delivery.id)(delivery)
+      ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits: delivery.id === steering ? "steering" : "queued" } as const]
+      : [],
+  )
 
 const queuedText = (queued: readonly QueuedSay[]): string => JSON.stringify(queued)
 
@@ -520,7 +530,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     turn = live
     tell(tendy, { kind: "started" })
     listen()
-    await write([...(told.words === null ? [] : [{ kind: "mail", from: TEND, words: told.words } as const]), said(delivery)])
+    await write([...(told.words === null ? [] : [{ kind: "mail", from: TEND, words: told.words, about: ABOUT_NOTHING } as const]), said(delivery)])
     if (since < stops && !live.aborted) interrupt(live)
     return STARTED
   }
@@ -721,7 +731,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   }
 
   const steerOne = async (id: SayId): Promise<Delivered> => {
-    const at = queue.findIndex(isSay(id))
+    const at = queue.findIndex(isQueued(id))
     const delivery = queue[at]
     if (delivery === undefined) return refused({ kind: "invalid" }, NO_LONGER_QUEUED)
     const why = steerRefusal(turn)
@@ -812,7 +822,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       job(async () => {
         if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
         if (turn !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
-        const answer = await begin({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] }, stops)
+        const answer = await begin({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null }, stops)
         if (answer.kind === "refused") return answer
         stopped = false
         await dispatch()
@@ -854,7 +864,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
-      return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] })
+      return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null })
     },
     compact: () => job(compactNow),
     offers: () => ({ can: { steer: can.steer, compact: can.compact }, commands }),

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { ProgramName, type At, type CommandKind, type Fact, type Json, type WidgetPlacement } from "../../protocol/src/index"
+import { ProgramName, type At, type CommandKind, type Fact, type FileEdit, type Json, type WidgetPlacement } from "../../protocol/src/index"
 import type { Files } from "../../world/src/index"
 import {
   WindowName,
@@ -164,6 +164,11 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     const output = exactly(value.output, ["kind", "text"])
     const fits = exactly(value, ["kind", "item", "output"]) !== null && isText(value.item) && output !== null && (output.kind === "grew" || output.kind === "whole") && isText(output.text)
     return fits ? { kind: "tool-output", item: itemRef(value.item as string), output: { kind: output.kind as "grew" | "whole", text: output.text as string } } : null
+  }
+  if (value.kind === "tool-edits") {
+    const listed = exactly(value, ["kind", "item", "edits"]) === null || !isText(value.item) || !Array.isArray(value.edits) ? null : value.edits.map((one) => exactly(one, ["kind", "path", "diff"]))
+    const edits = listed === null ? null : listed.flatMap((one): readonly FileEdit[] => (one !== null && (one.kind === "numbered" || one.kind === "unnumbered") && isText(one.path) && isText(one.diff) ? [{ kind: one.kind, path: one.path, diff: one.diff }] : []))
+    return edits === null || listed === null || edits.length !== listed.length ? null : { kind: "tool-edits", item: itemRef(value.item as string), edits }
   }
   if (value.kind === "item-closed") {
     const outcome = exactly(value, ["kind", "item", "outcome"]) === null || !isText(value.item) ? null : decodeOutcome(value.outcome)

@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import type { OpenItem, Row } from "../../../../packages/protocol/src/index"
+import type { Hand, MailAbout, OpenItem, Row } from "../../../../packages/protocol/src/index"
 import type { HistoryView } from "../conversation/live"
 import type { Transcript } from "../conversation/transcript"
 import { Loader } from "../kit/loader"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
-import { DividerPress, Entry, PersonWords, Writing, type Carried, type NameOf } from "./rows"
+import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type NameOf } from "./rows"
 import { useScroll, type Anchor } from "./scroll"
 import type { Caption } from "./turns"
 import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
@@ -142,7 +142,9 @@ const failedOf = (transcript: Transcript): ReactNode => {
   return null
 }
 
-export type Mine = { readonly key: string; readonly words: string; readonly carried: Carried; readonly caption: Caption }
+export type Mine =
+  | { readonly kind: "words"; readonly key: string; readonly words: string; readonly carried: Carried; readonly caption: Caption }
+  | { readonly kind: "letter"; readonly key: string; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly onSteer: (() => void) | null }
 
 export const INTERRUPTED = "Live output was interrupted. Waiting for the completed message."
 
@@ -227,9 +229,13 @@ export function TranscriptView({
               {INTERRUPTED}
             </p>
           ) : null}
-          {mine.map((one) => (
-            <PersonWords key={one.key} words={one.words} caption={one.caption} carried={one.carried} edit={null} />
-          ))}
+          {mine.map((one) =>
+            one.kind === "words" ? (
+              <PersonWords key={one.key} words={one.words} caption={one.caption} carried={one.carried} edit={null} />
+            ) : (
+              <Letter key={one.key} from={one.from} words={one.words} about={one.about} waits={{ kind: "waiting", onSteer: one.onSteer }} nameOf={nameOf} />
+            ),
+          )}
         </DetailContext.Provider>
       </div>
     </div>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { appendFileSync } from "node:fs"
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 
 import { lines } from "../../packages/programs/src/lines"
 
@@ -46,6 +46,7 @@ const NO_HOOK = /\bwithout the hook\b/i
 const PLAN = /^show the person a plan$/i
 const THROUGH_TEND = /^ask through Tend "([^"]+)"$/i
 const GIVE = /^give the person (\/\S+) labelled "([^"]+)"$/i
+const EDIT = /^edit (\/\S+) replacing "([^"]+)" with "([^"]*)"$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
 
@@ -269,6 +270,23 @@ const main = async (): Promise<void> => {
     return code === 0 ? `I ran \`${line}\`.` : `I ran \`${line}\`, and it failed.`
   }
 
+  const edited = async (path: string, old: string, now: string): Promise<string> => {
+    const id = mint("toolu_stand_in_")
+    const input = { file_path: path, old_string: old, new_string: now }
+    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "Edit", input }] } }))
+    const judgment = await judged(flags.hooks, conversation, "Edit", input)
+    if (judgment.kind === "refused") {
+      rejected(id, judgment.why)
+      return `I could not edit ${path}: ${judgment.why}`
+    }
+    const before = readFileSync(path, "utf8")
+    const found = before.includes(old)
+    if (found) writeFileSync(path, before.replace(old, now))
+    const content = found ? `The file ${path} has been updated.` : `String to replace not found in file.\nString: ${old}`
+    say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: !found }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
+    return found ? `I edited ${path}.` : `I could not edit ${path}.`
+  }
+
   const answers = new Map<string, (response: Fields) => void>()
   let asking: { readonly request: string; readonly settle: (response: Fields) => void } | null = null
 
@@ -389,6 +407,8 @@ const main = async (): Promise<void> => {
     if (throughTend !== null) return askedThroughTend(throughTend)
     const give = GIVE.exec(text.trim())
     if (give !== null) return gave(give[1]!, give[2]!)
+    const edit = EDIT.exec(text.trim())
+    if (edit !== null) return edited(edit[1]!, edit[2]!, edit[3]!)
     if (thing !== null) return shelved(thing)
     if (line !== null) return ran(line)
     if (question !== null) return asked(question, text)

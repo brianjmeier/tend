@@ -1,7 +1,7 @@
 import { at, decodeWith, dict, empty, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
-import { letter, type Letter } from "./comments"
+import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
 import type { BoardEdit, Template } from "./garden-template"
@@ -249,8 +249,8 @@ const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>
 
 const unkept = "refused"
 
-export type Mailing = { readonly to: TendyId; readonly from: string; readonly body: string; readonly key: string | null }
-export const mailing = struct<Mailing>({ to: TendyId, from: text, body: text, key: nullable(text) })
+export type Mailing = { readonly to: TendyId; readonly from: string; readonly body: string; readonly key: string | null; readonly about: MailAbout }
+export const mailing = struct<Mailing>({ to: TendyId, from: text, body: text, key: nullable(text), about: mailAbout })
 
 export type WaitingOf = { readonly id: string }
 export const waitingOf = struct<WaitingOf>({ id: text })

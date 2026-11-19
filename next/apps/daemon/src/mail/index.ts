@@ -1,15 +1,19 @@
 import {
+  ABOUT_NOTHING,
   answer as answerCodec,
   closest,
   decodeWith,
   hand as handCodec,
   list,
+  mailAbout,
+  SayId,
   struct,
   TendyId,
   text,
   type Answer,
   type Decoder,
   type Hand,
+  type MailAbout,
   type Mailing,
   type Refusal,
 } from "../../../../packages/protocol/src/index"
@@ -18,7 +22,7 @@ import { nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../.
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
-import type { Conversations, Delivered } from "../turns/index"
+import type { Conversations, Delivered, LetterRow } from "../turns/index"
 
 export const INLINE_BYTES = 16 * 1024
 
@@ -43,17 +47,17 @@ export type Addressed = { readonly kind: "address"; readonly tendy: TendyId } | 
 
 export type Mail = {
   address(to: string): Addressed
-  send(from: Hand, to: string, body: string, key: string | null): Promise<Answer>
+  send(from: Hand, to: string, body: string, key: string | null, about: MailAbout): Promise<Answer>
   deliver(by: Hand, letter: Mailing): Promise<Answer>
 }
 
 type Receipt = { readonly body: string; readonly answer: Answer }
 
-type Parked = { readonly by: Hand; readonly words: string }
+type Parked = { readonly by: Hand; readonly words: string; readonly letter: LetterRow }
 
 const receiptCodec = struct<Receipt>({ body: text, answer: answerCodec })
 
-const parkedCodec = list(struct<Parked>({ by: handCodec, words: text }))
+const parkedCodec = list(struct<Parked>({ by: handCodec, words: text, letter: struct<LetterRow>({ words: text, about: mailAbout }) }))
 
 const PERSON_WORDS = new Set(["person", "the person"])
 
@@ -137,17 +141,22 @@ export const mail = (options: MailOptions): Mail => {
     return from.kind === "tend" ? "Tend" : "the person"
   }
 
-  const wordsFor = async (to: TendyId, sender: string, body: string): Promise<string> => {
-    if (encoder.encode(body).length <= INLINE_BYTES) return `Mail from ${sender}:\n\n${body}`
+  type Framed = { readonly words: string; readonly letter: string }
+
+  const wordsFor = async (to: TendyId, sender: string, body: string): Promise<Framed> => {
+    if (encoder.encode(body).length <= INLINE_BYTES) return { words: `Mail from ${sender}:\n\n${body}`, letter: body }
     const path = `${under}/${to}/mail/${ids.mint()}.txt`
     await files.writeAtomic(path, encoder.encode(body))
     const preview = [...body].slice(0, PREVIEW_CHARS).join("")
-    return `Mail from ${sender}. It is long, so the whole of it is in ${path}. It begins:\n\n${preview}`
+    const long = `It is long, so the whole of it is in ${path}. It begins:\n\n${preview}`
+    return { words: `Mail from ${sender}. ${long}`, letter: long }
   }
+
+  const letterId = (): SayId => SayId.spelled(`mail-${ids.mint()}`)
 
   const tell = (tellings: readonly { readonly sender: TendyId; readonly words: string }[]): void => {
     tellings.forEach(({ sender, words }) => {
-      void send(TEND, sender, words, null).then(
+      void send(TEND, sender, words, null, ABOUT_NOTHING).then(
         (told) => {
           if (told.kind === "refused") report(`${sender} could not hear what became of its mail`, told.refusal.why)
         },
@@ -161,8 +170,8 @@ export const mail = (options: MailOptions): Mail => {
     if (!parked.has(tendy) || conversation === null) return []
     const waiting = (await readJson(parkedAt(tendy), parkedCodec)) ?? []
     const tellings: { readonly sender: TendyId; readonly words: string }[] = []
-    for (const { by, words } of waiting) {
-      const delivered = await conversation.deliver({ by, words, kind: "mail", id: null, goes: "now", files: [] })
+    for (const { by, words, letter } of waiting) {
+      const delivered = await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter })
       if (delivered.kind === "refused" && by.kind === "tendy") tellings.push({ sender: by.tendy, words: undelivered(tendy, delivered.refusal.why) })
     }
     await files.remove(parkedAt(tendy))
@@ -186,20 +195,22 @@ export const mail = (options: MailOptions): Mail => {
       .catch((error: unknown) => report("parked mail was not delivered", error))
   }, life)
 
-  const here = (by: Hand, sender: string, to: TendyId, body: string): Promise<Answer> =>
+  const here = (by: Hand, sender: string, to: TendyId, body: string, about: MailAbout): Promise<Answer> =>
     inTurn(to, async () => {
       await found
-      const words = await wordsFor(to, sender, body)
+      const framed = await wordsFor(to, sender, body)
+      const words = framed.words
+      const letter: LetterRow = { words: framed.letter, about }
       const woken = await wake(to)
       const conversation = woken.kind === "awake" ? conversations.of(to) : null
       if (conversation === null) {
         const waiting = (await readJson(parkedAt(to), parkedCodec)) ?? []
-        await writeJson(parkedAt(to), [...waiting, { by, words }])
+        await writeJson(parkedAt(to), [...waiting, { by, words, letter }])
         parked.add(to)
         return queued(`${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`, "tendy")
       }
       tell(await flush(to))
-      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: null, goes: "now", files: [] }))
+      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter }))
     })
 
   const keyed = async (from: Hand, to: string, body: string, key: string, deliver: () => Promise<Answer>): Promise<Answer> => {
@@ -216,22 +227,22 @@ export const mail = (options: MailOptions): Mail => {
     })
   }
 
-  const send = async (from: Hand, to: string, body: string, key: string | null): Promise<Answer> => {
+  const send = async (from: Hand, to: string, body: string, key: string | null, about: MailAbout): Promise<Answer> => {
     if (from.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
     const resolved = resolve(to)
     if (resolved.kind === "refused") return resolved
     const recipient = resolved.entry.id
-    const sent = await asked(from, { to: recipient, from: senderName(from), body, key })
+    const sent = await asked(from, { to: recipient, from: senderName(from), body, key, about })
     return sent.kind === "waits" ? queued(`the link to ${sent.machine} to carry it to ${recipient}`, "delivery") : sent
   }
 
   const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {
     if (by.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
-    const { to, from, body, key } = letter
+    const { to, from, body, key, about } = letter
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    const delivering = (): Promise<Answer> => here(by, senderWords(by, from), entry.id, body)
+    const delivering = (): Promise<Answer> => here(by, senderWords(by, from), entry.id, body, about)
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 

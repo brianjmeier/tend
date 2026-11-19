@@ -344,6 +344,12 @@
           },
           "cut": {
             "kind": "whole"
+          },
+          "edits": {
+            "files": [],
+            "cut": {
+              "kind": "whole"
+            }
           }
         }
       },
@@ -356,7 +362,10 @@
             "kind": "tendy",
             "tendy": "t-reviewer-2"
           },
-          "words": "Looks good."
+          "words": "Looks good.",
+          "about": {
+            "kind": "nothing"
+          }
         }
       },
       {

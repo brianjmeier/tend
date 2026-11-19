@@ -180,9 +180,9 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const mailed = (await sender(installUnder(homeUnder()).socket)("POST", "/v1/rpc/tools.call", nearToken, { call: "crew.mail", input: { to: farTendy, body: "the shelf is ready" } })).body
     const there = await answeredBy(farTendy, (seen) => seen.filter((row) => row.kind === "agent").length >= 2)
     const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer
-    const words = `Mail from ${nearName} (${near}):\n\nthe shelf is ready`
+    const heard = `Mail from ${nearName} (${near}):\n\nthe shelf is ready`
     expect([mailed, ended.kind]).toEqual([{ kind: "done", done: { mailed: farTendy } }, "done"])
-    expect(there.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(near) }, words }, { kind: "agent", words: `I heard: ${words}`, ended: { kind: "whole" } }])
+    expect(there.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(near) }, words: "the shelf is ready", about: { kind: "nothing" } }, { kind: "agent", words: `I heard: ${heard}`, ended: { kind: "whole" } }])
   }, 60_000)
 
   test("a tool call the Builder on devbox makes through its program runs on devbox: devbox keeps what it shelves, and a Builder at Home reads Home's own empty shelf", async () => {

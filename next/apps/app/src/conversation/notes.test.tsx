@@ -1,0 +1,191 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { useEffect, useState } from "react"
+
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { AskId, FileId, TendyId, type Ask, type LiveLine, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import type { Notice } from "../kit/refusal"
+import { TimersContext } from "../kit/tip"
+import { NOWHERE } from "../shell/tabs"
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
+import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
+import { ANSWER_FIRST, NOTES_OVER_BOUND } from "./notes"
+
+afterEach(cleanup)
+
+const NO_BOXES: Boxes = { hold: () => () => {} }
+
+const REED = TendyId.spelled("t-reed")
+const MOSS = TendyId.spelled("t-moss")
+
+const DIFF = "@@ -10,2 +10,2 @@\n-old line\n+new line"
+
+const EDITED: TranscriptRow = {
+  kind: "tool",
+  tool: "command",
+  input: { kind: "said", input: { path: "src/a.ts" } },
+  output: "Edited src/a.ts",
+  outcome: { kind: "done" },
+  cut: { kind: "whole" },
+  edits: { files: [{ kind: "numbered", path: "src/a.ts", diff: DIFF }], cut: { kind: "whole" } },
+}
+
+const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 1, page: { rows: [{ n: 0, at: "2026-11-11T11:30:00.000Z", row: EDITED }], older: null, newer: null }, open: [], queued: [] }
+
+const FILE = { id: FileId.spelled("f-1"), name: "plan.txt", mimeType: "text/plain", sizeBytes: 4 }
+
+const BRANCH: Ask = {
+  id: AskId.spelled("ask-branch"),
+  from: REED,
+  askedBy: "program",
+  context: "Claude Code asks",
+  questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown" }],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-11T11:58:00.000Z",
+  answerBy: "2026-11-11T12:58:00.000Z",
+  field: { kind: "choice" },
+}
+
+const noting = (first: Data, seeded: Held) => {
+  const client = fakeClient({ live: [stand, stand], reachable: true, script: { "tendies.draft": () => answered("") }, stream: [] })
+  const notices: Notice[] = []
+  const holds: { current: ReadonlyMap<TendyId, Held> } = { current: new Map() }
+  const switched: { current: (tendy: TendyId) => void } = { current: () => {} }
+  const Page = () => {
+    const [tendy, setTendy] = useState(REED)
+    const [held, setHeld] = useState<ReadonlyMap<TendyId, Held>>(new Map([[REED, seeded]]))
+    holds.current = held
+    useEffect(() => {
+      switched.current = setTendy
+    }, [])
+    return (
+      <TimersContext.Provider value={manualClock(0)}>
+        <ScrollContext.Provider value={fakeScroll()}>
+          <Talk
+            key={tendy}
+            client={client}
+            ids={seqIds()}
+            data={first}
+            tendy={first.tendies.find((each) => each.id === tendy)!}
+            started={null}
+            now={Date.parse("2026-11-11T12:00:00.000Z")}
+            viewer={{ timeZone: "UTC", locale: "en-US" }}
+            outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+            leaves={{ random: () => 0, still: () => true }}
+            notice={(notice) => notices.push(notice)}
+            held={held.get(tendy) ?? NOTHING_HELD}
+            onHeld={(change) => setHeld((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD)))}
+            onSettings={() => {}}
+            stashAt={NOWHERE}
+            boxes={NO_BOXES}
+            onAct={async () => {}}
+            files={pickingNothing}
+          />
+        </ScrollContext.Provider>
+      </TimersContext.Provider>
+    )
+  }
+  render(<Page />)
+  return { client, notices, holds, switchTo: (tendy: TendyId) => act(() => switched.current(tendy)) }
+}
+
+const body = () => within(document.body)
+
+const opened = async (): Promise<void> => {
+  const trace = await waitFor(() => body().getByRole("button", { name: /command/ }))
+  fireEvent.click(trace)
+}
+
+const note = async (line: string, words: string): Promise<void> => {
+  fireEvent.click(await body().findByRole("button", { name: `Annotate line ${line}` }))
+  fireEvent.change(body().getByRole("textbox", { name: "Annotation" }), { target: { value: words } })
+  fireEvent.click(body().getByRole("button", { name: "Add note" }))
+}
+
+const listed = (): HTMLElement => body().getByRole("region", { name: "Review notes" })
+
+const draftOf = (): string => (body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value
+
+const sends = (client: ReturnType<typeof fakeClient>): number => client.calls.filter((call) => call.name === "tendies.say").length
+
+describe("diff notes in ordinary chat", () => {
+  test("a file edit's row draws its diff, and its notes gather in Review notes, the same note once", async () => {
+    noting(fixture(), NOTHING_HELD)
+    await opened()
+    expect(document.querySelector('[data-diff="src/a.ts"]')).not.toBeNull()
+    await note("-10", "why?")
+    await note("10", "and this")
+    await note("10", "and this")
+    expect(within(listed()).getByText("2 notes to review · not sent")).toBeTruthy()
+    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["src/a.ts:-10\n\n> -old line\n\nwhy?", "src/a.ts:10\n\n> +new line\n\nand this"])
+  })
+
+  test("collects and transfers once into the latest draft, then waits for explicit send", async () => {
+    const { client } = noting(fixture(), { ...NOTHING_HELD, draft: "my draft" })
+    await opened()
+    await note("10", "looks right")
+    fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
+    await waitFor(() => expect(draftOf()).toBe("my draft\n\nsrc/a.ts:10\n\n> +new line\n\nlooks right"))
+    expect(body().queryByRole("region", { name: "Review notes" })).toBeNull()
+    expect(document.activeElement).toBe(body().getByRole("textbox", { name: "Message" }))
+    expect(sends(client)).toBe(0)
+  })
+
+  test("remove and discard leave the existing draft untouched", async () => {
+    noting(fixture(), { ...NOTHING_HELD, draft: "my draft" })
+    await opened()
+    await note("10", "one")
+    await note("-10", "two")
+    fireEvent.click(within(listed()).getByRole("button", { name: "Remove note 1" }))
+    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["src/a.ts:-10\n\n> -old line\n\ntwo"])
+    fireEvent.click(within(listed()).getByRole("button", { name: "Discard notes" }))
+    expect([body().queryByRole("region", { name: "Review notes" }), draftOf()]).toEqual([null, "my draft"])
+  })
+
+  test("over the draft's bound keeps both the notes and the draft, and says so", async () => {
+    const long = "x".repeat(16 * 1024 - 40)
+    const { notices } = noting(fixture(), { ...NOTHING_HELD, draft: long })
+    await opened()
+    await note("10", "this tips it over")
+    fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
+    expect(notices).toEqual([{ words: NOTES_OVER_BOUND, tone: "error" }])
+    expect([draftOf(), within(listed()).getByText("1 note to review · not sent") !== null]).toEqual([long, true])
+  })
+
+  test("notes wait while an ask owns the box", async () => {
+    const { holds } = noting({ ...fixture(), asks: [...fixture().asks, BRANCH] }, NOTHING_HELD)
+    await opened()
+    await note("10", "later")
+    const add = within(listed()).getByRole("button", { name: "Add notes to draft" }) as HTMLButtonElement
+    expect([add.disabled, within(listed()).getByRole("status").textContent]).toEqual([true, ANSWER_FIRST])
+    fireEvent.click(add)
+    expect(holds.current.get(REED)?.notes.length).toBe(1)
+  })
+
+  test("pending notes cannot transfer into another Tendy's conversation", async () => {
+    const { switchTo, holds } = noting(fixture(), NOTHING_HELD)
+    await opened()
+    await note("10", "reed's note")
+    switchTo(MOSS)
+    expect(body().queryByRole("region", { name: "Review notes" })).toBeNull()
+    switchTo(REED)
+    expect(within(listed()).getByText("1 note to review · not sent")).toBeTruthy()
+    expect(holds.current.get(MOSS)?.notes ?? []).toEqual([])
+  })
+
+  test("a note moved into a draft that holds files keeps the files", async () => {
+    const { holds } = noting(fixture(), { ...NOTHING_HELD, draft: "", files: [{ kind: "attached", key: "k-1", file: FILE }] })
+    await opened()
+    await note("10", "with the plan")
+    fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
+    await waitFor(() => expect(holds.current.get(REED)?.draft).toBe("src/a.ts:10\n\n> +new line\n\nwith the plan"))
+    expect(holds.current.get(REED)?.files).toEqual([{ kind: "attached", key: "k-1", file: FILE }])
+  })
+})

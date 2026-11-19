@@ -112,6 +112,7 @@ describe("an item's outcome is true", () => {
     ])
     expect(read(item("item/completed", { ...change, status: "completed" }))).toEqual([
       { kind: "tool-output", item: ref("item_7"), output: { kind: "whole", text: "update /work/app/a.ts\n+a\nadd /work/app/b.ts\n+b" } },
+      { kind: "tool-edits", item: ref("item_7"), edits: [{ kind: "numbered", path: "/work/app/a.ts", diff: "+a" }, { kind: "numbered", path: "/work/app/b.ts", diff: "+b" }] },
       { kind: "item-closed", item: ref("item_7"), outcome: { kind: "done" } },
     ])
     expect(read(item("item/completed", { ...change, status: "declined" }))[1]).toEqual({ kind: "item-closed", item: ref("item_7"), outcome: { kind: "blocked", why: DECLINED } })

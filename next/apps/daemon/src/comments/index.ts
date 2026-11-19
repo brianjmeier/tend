@@ -9,6 +9,7 @@ import {
   struct,
   text,
   thread as threadCodec,
+  threadAboutOf,
   ThreadId,
   type Answer,
   type Decoder,
@@ -16,6 +17,7 @@ import {
   type HeldPage,
   type Json,
   type Letter,
+  type MailAbout,
   type TendyId,
   type Thread,
 } from "../../../../packages/protocol/src/index"
@@ -35,7 +37,7 @@ export type CommentsOptions = {
   readonly writer: Writer
   readonly place: (tendy: TendyId) => Place
   readonly pages: () => readonly DrawnPage[]
-  readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
+  readonly mail: (from: Hand, to: TendyId, body: string, key: string, about: MailAbout) => Promise<Answer>
   readonly touched: () => void
   readonly report: Report
 }
@@ -157,7 +159,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     if (!isPart(made)) return made
     const send = made.sends.find((one) => one.key === key)!
     const sent = made.threads.filter((one) => send.threads.includes(one.id))
-    const mailed = await mail(TEND, to, letterWords(sent), `comments-${to}-${key}`).catch((error: unknown): Answer => {
+    const mailed = await mail(TEND, to, letterWords(sent), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
       report(`the comments to ${name} were kept and not handed to mail`, error)
       return refused("unreachable", `the comments were kept, and the letter to ${name} was not handed to mail: ${wordsOf(error)}; send them again and they go once`)
     })
@@ -210,7 +212,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     })
     if (!isThread(made)) return made
     if (by.kind !== "person") return done("replied", id)
-    const mailed = await mail(TEND, seen.tendy, replyWords(made, body), `comment-reply-${id}-${made.replies.length}`).catch((error: unknown): Answer => {
+    const mailed = await mail(TEND, seen.tendy, replyWords(made, body), `comment-reply-${id}-${made.replies.length}`, { kind: "reply", thread: threadAboutOf(made), reply: body }).catch((error: unknown): Answer => {
       report(`the person's reply on ${id} was kept and not handed to mail`, error)
       return refused("unreachable", `the reply was kept on the page, and ${seen.name} was not told of it: ${wordsOf(error)}`)
     })

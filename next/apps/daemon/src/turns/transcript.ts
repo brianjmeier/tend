@@ -69,10 +69,11 @@ const cutOf = (row: TurnRow, part: WholePart): Cut | null => {
   if (part === "words" && row.kind === "thinking") return row.cut
   if (part === "output" && row.kind === "tool") return row.cut
   if (part === "summary" && row.kind === "compacted" && row.summary.kind === "said") return row.summary.cut
+  if (part === "edits" && row.kind === "tool") return row.edits.cut
   return null
 }
 
-const PARTS: readonly WholePart[] = ["words", "output", "summary"]
+const PARTS: readonly WholePart[] = ["words", "output", "summary", "edits"]
 
 type Held = { readonly n: number; readonly part: WholePart; readonly bytes: number }
 

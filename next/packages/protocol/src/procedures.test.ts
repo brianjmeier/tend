@@ -107,10 +107,10 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(transcript.input, { tendy: "t-1", at: { kind: "after", row: 3 } }))).toBe(true)
     expect(decodes(decodeWith(transcript.input, { tendy: "t-1" }))).toBe(false)
     const page = (row: unknown) => ({ rows: [{ n: 0, at: "2026-11-14T09:00:00.000Z", row }], older: null, newer: null })
-    const tool = (outcome: unknown) => ({ kind: "tool", tool: "crew.mail", input: { kind: "unsaid" }, output: "", outcome, cut: { kind: "whole" } })
+    const tool = (outcome: unknown) => ({ kind: "tool", tool: "crew.mail", input: { kind: "unsaid" }, output: "", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
     expect(decodes(decodeWith(transcript.answer, page(tool({ kind: "blocked", why: "the gate refused it" }))))).toBe(true)
     expect(decodes(decodeWith(transcript.answer, page(tool({ kind: "maybe" }))))).toBe(false)
-    expect(decodes(decodeWith(transcript.answer, page({ kind: "mail", from: { kind: "person" }, words: "hi" })))).toBe(true)
+    expect(decodes(decodeWith(transcript.answer, page({ kind: "mail", from: { kind: "person" }, words: "hi", about: { kind: "nothing" } })))).toBe(true)
     expect(decodes(decodeWith(transcript.answer, page({ kind: "note", words: "Stopped.", detail: null })))).toBe(true)
     expect(decodes(decodeWith(transcript.answer, page({ kind: "thinking", words: "hm" })))).toBe(false)
   })
@@ -404,7 +404,7 @@ describe("what each procedure addresses", () => {
 
 describe("mail is a procedure of the table", () => {
   const deliver = PROCEDURES["mail.deliver"]
-  const letter = { to: "t-moss", from: "quiet fern", body: "The shelf is ready.", key: "k-1" }
+  const letter = { to: "t-moss", from: "quiet fern", body: "The shelf is ready.", key: "k-1", about: { kind: "nothing" } }
 
   test("a letter names its recipient by id, its sender's words, the body and the key its caller gave or none, and it addresses the recipient", () => {
     const read = [letter, { ...letter, key: null }].map((one) => decodeWith(deliver.input, one))

@@ -3,6 +3,7 @@ import { amountOf, tokensOf, wholePercent } from "../facts"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
 import { WindowName, itemOf, itemRef, providerReason, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
+import { pairOf, pairsIn, unnumbered } from "../edits"
 
 export const GATE_SAYS = "Tend's gate"
 
@@ -92,13 +93,25 @@ const called = (name: string, args: unknown): ItemKind => {
   return { kind: "command", line: textOf(fieldsOf(args).command) ?? `${name} ${JSON.stringify(args ?? null)}` }
 }
 
+const EDIT = "edit"
+
+const editPath = (frame: Fields): string | null => (frame.toolName === EDIT ? textOf(fieldsOf(frame.args).path) : null)
+
+const pairEdits = (item: ItemRef, frame: Fields): readonly ProgramEvent[] => {
+  const path = editPath(frame)
+  const args = fieldsOf(frame.args)
+  const pairs = Array.isArray(args.edits) ? pairsIn(args.edits, "oldText", "newText") : [pairOf(args, "oldText", "newText")].flatMap((pair) => (pair === null ? [] : [pair]))
+  if (path === null || pairs === null || pairs.length === 0) return []
+  return [{ kind: "tool-edits", item, edits: [unnumbered(path, pairs)] }]
+}
+
 const opened = (frame: Fields): readonly ProgramEvent[] => {
   const id = textOf(frame.toolCallId)
   const name = textOf(frame.toolName)
   if (id === null || name === null) return []
   const item = itemRef(id)
   const asked: readonly ProgramEvent[] = frame.args === undefined ? [] : [{ kind: "tool-input", item, input: frame.args as Json }]
-  return [{ kind: "item-opened", item, what: called(name, frame.args) }, ...asked]
+  return [{ kind: "item-opened", item, what: called(name, frame.args) }, ...asked, ...pairEdits(item, frame)]
 }
 
 const saidIn = (result: unknown): string => listOf(fieldsOf(result).content).flatMap((block) => textOf(fieldsOf(block).text) ?? []).join("\n")
@@ -265,6 +278,23 @@ export const following = (): Follow => {
 
   const told = (): readonly ProgramEvent[] => [{ kind: "facts", facts: piFacts(stats, pace, statuses) }]
 
+  const editing = new Map<string, string>()
+
+  const diffed = (frame: Fields, read: readonly ProgramEvent[]): readonly ProgramEvent[] => {
+    const id = textOf(frame.toolCallId) ?? ""
+    const path = editing.get(id) ?? null
+    editing.delete(id)
+    const diff = textOf(fieldsOf(fieldsOf(frame.result).details).diff)
+    if (path === null || diff === null || frame.isError === true) return read
+    return [{ kind: "tool-edits", item: itemRef(id), edits: [{ kind: "numbered", path, diff }] }, ...read]
+  }
+
+  const toolBegun = (frame: Fields): void => {
+    const id = textOf(frame.toolCallId)
+    const path = editPath(frame)
+    if (id !== null && path !== null && !nested(frame)) editing.set(id, path)
+  }
+
   const statused = (frame: Fields): readonly ProgramEvent[] => {
     const key = textOf(frame.statusKey) ?? ""
     const text = textOf(frame.statusText)
@@ -292,7 +322,9 @@ export const following = (): Follow => {
     const assistant = said.role === "assistant"
     if (frame.type === "message_start" && assistant) begun(said)
     if (frame.type === "message_update") return written(fieldsOf(frame.assistantMessageEvent))
+    if (frame.type === "tool_execution_start") toolBegun(frame)
     const read = translate(line)
+    if (frame.type === "tool_execution_end" && !nested(frame)) return diffed(frame, read)
     return frame.type === "message_end" && assistant ? ended(said, read) : read
   }
 }
