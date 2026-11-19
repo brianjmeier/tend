@@ -1,0 +1,148 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { proxiedServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type ProxiedServer } from "../../../../packages/protocol/src/index"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { TEST_VIEWER } from "../../test-support/picker"
+import { LANDED_LABEL } from "./proxied"
+import { SettingsPage } from "./settings-page"
+
+afterEach(cleanup)
+
+const HOME = TendyId.spelled("t-home")
+const LANDING = "http://127.0.0.1:7253/tend/proxied-mcp/signed-in?code=c-1&state=s-1"
+const STRANGER = "http://127.0.0.1:7253/tend/proxied-mcp/signed-in?code=c-9&state=s-other"
+
+const daemon = (first: readonly ProxiedServer[]) => {
+  let servers: readonly ProxiedServer[] = first
+  const signed = new Set<string>()
+  const listedHere = (): ListedSetting[] => [
+    {
+      setting: { id: SettingId.spelled("proxied.servers"), path: [], label: "Proxied servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, value: servers as unknown as Json },
+      chosen: servers.length > 0,
+      from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
+      above: { kind: "default" },
+      default: [],
+      items: servers.map((value) => ({ value: value as unknown as Json, from: { kind: "machine" } })),
+    },
+  ]
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered([]),
+      "settings.listHere": () => answered(listedHere()),
+      "settings.writeHere": (choice) => {
+        const refusal = proxiedServersRefusal(choice.value ?? [], ["shelf"])
+        if (refusal !== null) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `proxied.servers cannot take that value: ${refusal}` } })
+        servers = (choice.value ?? []) as unknown as readonly ProxiedServer[]
+        return answered({ kind: "done", done: { written: choice.id } })
+      },
+      "proxied.list": () => answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name) }))),
+      "proxied.signIn.begin": ({ server }) => answered({ key: `k-${server}`, url: `https://${server}.example.test/authorize?state=s-1` }),
+      "proxied.signIn.complete": ({ key, landing }) => {
+        if (!landing.includes("state=s-1")) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That address belongs to another sign-in: press Sign in again." } })
+        signed.add(key.slice(2))
+        return answered({ kind: "done", done: { signedIn: key.slice(2) } })
+      },
+      "proxied.signOut": ({ server }) => {
+        signed.delete(server)
+        return answered({ kind: "done", done: { signedOut: server } })
+      },
+    },
+  })
+  const called = (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
+  return { client, called, signed }
+}
+
+const NOTES: ProxiedServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
+
+const opened = async (client: ReturnType<typeof daemon>["client"]) => {
+  const view = await act(async () => render(<SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} />))
+  return view
+}
+
+const serverRow = (name: string): HTMLElement => document.querySelector(`[data-proxied-server="${name}"]`) as HTMLElement
+
+const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
+
+describe("proxied servers in this machine's settings", () => {
+  test("a server's row says its whole address and the tools pinned for it; one with none says nothing of them", async () => {
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }])
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("boards")).not.toBeNull())
+    expect([within(serverRow("boards")).getByText("https://boards.example/mcp").title, within(serverRow("boards")).getByText("pinned list_boards, open_board").title, serverRow("notes").textContent?.includes("pinned")]).toEqual(["https://boards.example/mcp", "list_boards, open_board", false])
+  })
+
+  test("a server says whether it is signed in, and its Sign in press takes the address the sign-in landed on, asked of the machine named", async () => {
+    const shown = daemon([NOTES])
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    expect([serverRow("notes").dataset.proxiedSignedIn, within(serverRow("notes")).getByText("signed out").textContent]).toEqual(["no", "signed out"])
+    await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
+    const landing = (await within(serverRow("notes")).findByLabelText(LANDED_LABEL)) as HTMLInputElement
+    expect(landing.type).toBe("password")
+    expect(within(serverRow("notes")).getByRole("link", { name: /Open the sign-in page/ }).getAttribute("href")).toBe("https://notes.example.test/authorize?state=s-1")
+    await act(async () => void fireEvent.change(landing, { target: { value: LANDING } }))
+    await act(async () => void fireEvent.keyDown(landing, { key: "Enter" }))
+    await waitFor(() => expect(serverRow("notes").dataset.proxiedSignedIn).toBe("yes"))
+    expect([shown.called("proxied.signIn.begin"), shown.called("proxied.signIn.complete")]).toEqual([[{ machine: "mac", server: "notes" }], [{ machine: "mac", key: "k-notes", landing: LANDING }]])
+    expect(within(serverRow("notes")).getByRole("button", { name: "Sign in again" })).toBeDefined()
+    await press(within(serverRow("notes")).getByRole("button", { name: "Sign out" }))
+    await waitFor(() => expect(serverRow("notes").dataset.proxiedSignedIn).toBe("no"))
+    expect(shown.called("proxied.signOut")).toEqual([{ machine: "mac", server: "notes" }])
+  })
+
+  test("an address from another sign-in is refused in the daemon's words, and the field stays open", async () => {
+    const shown = daemon([NOTES])
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
+    const landing = await within(serverRow("notes")).findByLabelText(LANDED_LABEL)
+    await act(async () => void fireEvent.change(landing, { target: { value: STRANGER } }))
+    await press(within(serverRow("notes")).getByRole("button", { name: "Finish signing in" }))
+    await waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toBe("That address belongs to another sign-in: press Sign in again."))
+    expect([serverRow("notes").dataset.proxiedSignedIn, within(serverRow("notes")).queryByLabelText(LANDED_LABEL) !== null]).toEqual(["no", true])
+  })
+
+  test("adding a server writes this machine's list, a refused name is said beside the form, and removing one writes the list without it", async () => {
+    const shown = daemon([NOTES])
+    const view = await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(view.getByRole("button", { name: "Add a server" }))
+    const name = view.getByRole("textbox", { name: "Server name" })
+    const address = view.getByRole("textbox", { name: "Server address" })
+    await act(async () => void fireEvent.change(name, { target: { value: "shelf" } }))
+    await act(async () => void fireEvent.change(address, { target: { value: "https://boards.example/mcp" } }))
+    await press(view.getByRole("button", { name: "Add server" }))
+    await waitFor(() => expect(within(document.querySelector("[data-proxied-adding]") as HTMLElement).getByRole("alert").textContent).toBe('proxied.servers cannot take that value: a proxied server cannot be named "shelf": a tool of Tend\'s is called that'))
+    await act(async () => void fireEvent.change(name, { target: { value: "boards" } }))
+    await act(async () => void fireEvent.change(view.getByRole("textbox", { name: "Pinned tools" }), { target: { value: "list_boards, open_board" } }))
+    await press(view.getByRole("button", { name: "Add server" }))
+    await waitFor(() => expect(serverRow("boards")).not.toBeNull())
+    expect(document.querySelector("[data-proxied-adding]")).toBeNull()
+    await press(within(serverRow("notes")).getByRole("button", { name: "Remove notes" }))
+    await waitFor(() => expect(serverRow("notes")).toBeNull())
+    expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([
+      [NOTES, { name: "shelf", url: "https://boards.example/mcp", pinned: [] }],
+      [NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }],
+      [{ name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }],
+    ] as unknown as Json[])
+  })
+
+  test("every press in the rows carries a glyph", async () => {
+    const shown = daemon([NOTES])
+    shown.signed.add("notes")
+    const view = await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(view.getByRole("button", { name: "Add a server" }))
+    await press(within(serverRow("notes")).getByRole("button", { name: "Sign in again" }))
+    const presses = [...(document.querySelector("[data-proxied-servers]") as HTMLElement).querySelectorAll("button, a")]
+    expect(presses.length).toBeGreaterThan(5)
+    expect(presses.filter((one) => one.querySelector("svg") === null).map((one) => one.textContent)).toEqual([])
+  })
+})

@@ -1,10 +1,9 @@
-import { isRecord, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
-import type { CallName } from "../../../../packages/tend/src/ids"
+import { isRecord, PROXIED_RESULT, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listed } from "../registry/index"
 
 export type McpDoor = {
   list(tendy: TendyId): Promise<readonly Listed[]>
-  call(tendy: TendyId, call: CallName, input: Json, signal: AbortSignal): Promise<Answer>
+  call(tendy: TendyId, listed: Listed, input: Json, signal: AbortSignal): Promise<Answer>
 }
 
 export type McpReply = { readonly kind: "accepted" } | { readonly kind: "answered"; readonly message: Json }
@@ -20,7 +19,13 @@ const failed = (id: Json, code: number, message: string): McpReply => ({ kind: "
 
 const answered = (id: Json, result: Json): McpReply => ({ kind: "answered", message: { jsonrpc: "2.0", id, result } })
 
-const toolResult = (answer: Answer): Json => ({ content: [{ type: "text", text: JSON.stringify(answer) }], structuredContent: answer as Json, isError: answer.kind === "refused" })
+const handedOn = (answer: Answer): Json | null => {
+  if (answer.kind !== "done") return null
+  const fields = Object.keys(answer.done)
+  return fields.length === 1 && fields[0] === PROXIED_RESULT ? answer.done[PROXIED_RESULT]! : null
+}
+
+const toolResult = (answer: Answer): Json => handedOn(answer) ?? { content: [{ type: "text", text: JSON.stringify(answer) }], structuredContent: answer as Json, isError: answer.kind === "refused" }
 
 const initialized = (params: unknown): Json => {
   const asked = isRecord(params) && typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL
@@ -38,7 +43,7 @@ const called = async (door: McpDoor, tendy: TendyId, id: Json, params: unknown, 
     const answer: Answer = { kind: "refused", refusal: { kind: { kind: "unknown", closest: tools.map((one) => one.mcp) }, why: `${params.name} is not one of your tools` } }
     return answered(id, toolResult(answer))
   }
-  return answered(id, toolResult(await door.call(tendy, found.call, input, signal)))
+  return answered(id, toolResult(await door.call(tendy, found, input, signal)))
 }
 
 export const mcpMessage = async (door: McpDoor, tendy: TendyId, body: string, signal: AbortSignal): Promise<McpReply> => {

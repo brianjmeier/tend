@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId } from "../../packages/protocol/src/index"
 import { refusesNothing } from "../../packages/tend/src/declare"
-import { CallName, toolOf } from "../../packages/tend/src/ids"
+import { CallName, pickedCall, toolOf } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import builder from "../builder/index"
 import { APPROVED, CHANGES_WANTED, READY_FOR_REVIEW } from "./outcomes"
@@ -61,8 +61,8 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
 
   test("of the calls that reach GitHub it picks only those that read: no review, reply, comment or push", async () => {
     const code = await registry()
-    const writes = reviewer.tools.filter((call) => GITHUB_TOOLS.includes(toolOf(call)) && code.action(call)?.onlyReads !== true)
-    expect([writes, reviewer.tools.filter((call) => ["pr.review", "pr.reply", "push.push", "push.squash"].includes(call))]).toEqual([[], []])
+    const writes = reviewer.tools.map(pickedCall).filter((call) => GITHUB_TOOLS.includes(toolOf(call)) && code.action(call)?.onlyReads !== true)
+    expect([writes, reviewer.tools.map(pickedCall).filter((call) => ["pr.review", "pr.reply", "push.push", "push.squash"].includes(call))]).toEqual([[], []])
   })
 
   test("it says nothing of who judges it, as the Builder does not, and has no listener and no helper", () => {

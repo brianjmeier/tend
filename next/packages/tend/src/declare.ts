@@ -18,7 +18,7 @@ import {
 } from "../../protocol/src/index"
 import { InputShapeRefused, validateInputSchema, type ActionInputSchema, type InferActionInput } from "./action-schema"
 import type { Outcome } from "./answers"
-import { ActionName, CallName, ListenerId, PublishedName, ToolId } from "./ids"
+import { ActionName, ListenerId, PublishedName, ToolId, ToolPick } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import type { Tend } from "./tend"
 
@@ -82,7 +82,7 @@ export type WorksInDeclaration = { readonly kind: "folder" } | { readonly kind: 
 
 export type Role = {
   readonly id: RoleId
-  readonly tools: readonly CallName[]
+  readonly tools: readonly ToolPick[]
   readonly listens: readonly Listener[]
   readonly skills: readonly Skill[]
   readonly settings: readonly SettingDecl[]
@@ -336,7 +336,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
     const id = spelledAs(RoleId, declaration.id, "id", fault)
     if ("supervises" in declaration) fault("supervises", SUPERVISING_IS_A_TOOLS)
     if ("supervisedBy" in declaration) fault("supervisedBy", SUPERVISING_IS_A_TOOLS)
-    const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
+    const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(ToolPick, tool, `tools[${index}]`, fault))
     once(tools, "tools", fault)
     const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {
       const name = spelledAs(SkillName, skill.name, `skills[${index}].name`, fault)

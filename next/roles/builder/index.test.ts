@@ -5,7 +5,7 @@ import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId } from "../../packages/protocol/src/index"
-import { CallName } from "../../packages/tend/src/ids"
+import { CallName, ToolPick } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import githubTool from "../../tools/github/index"
 import messagesTool from "../../tools/messages/index"
@@ -59,7 +59,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   test("it picks tendy.takeRole and its skills say nothing of when to take a role; the Fixer does not pick it", async () => {
     const fixer = (await registry()).role(RoleId.spelled("fixer"))
     const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
-    expect([builder.tools.includes("tendy.takeRole" as never), fixer?.tools.includes(callOf("tendy.takeRole")), ["takerole", "take a role", "your role", "fixer"].filter((word) => words.includes(word))]).toEqual([true, false, []])
+    expect([builder.tools.includes(ToolPick.spelled("tendy.takeRole")), fixer?.tools.includes(ToolPick.spelled("tendy.takeRole")), ["takerole", "take a role", "your role", "fixer"].filter((word) => words.includes(word))]).toEqual([true, false, []])
   })
 
   test("it picks tendy.leaveResult and tendy.result; its skills say to leave its own result ready for review when its pull request is open and again when every finding is answered, and nothing of whose result to read or what follows", () => {
@@ -117,7 +117,7 @@ test("its delegating skill says what each place is for, and writes no flow into 
     const input = { owner: "o", repo: "r", head: "robin/kettle", base: "main", title: "Sing", body: "" }
     const answers = await Promise.all(["builder", "fixer", "reviewer"].map((role) => g.wear(role).call("pr.open", input)))
     const first = said.findIndex((paragraph) => paragraph.startsWith("Your work ends when the pull request is open as a draft"))
-    expect([builder.tools.includes(callOf("pr.open")), said[first + 1]]).toEqual([true, "Open it with `pr.open`, once `push.push` has pushed your branch."])
+    expect([builder.tools.includes(ToolPick.spelled("pr.open")), said[first + 1]]).toEqual([true, "Open it with `pr.open`, once `push.push` has pushed your branch."])
     expect(answers.map((one) => (one.kind === "refused" ? [one.refusal.kind.kind, one.refusal.why] : one.kind))).toEqual([
       ["invalid", "github.token is not given yet: set the GitHub token in settings"],
       ["denied", "fixer does not pick pr.open"],

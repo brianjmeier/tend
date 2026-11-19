@@ -188,7 +188,7 @@ describe("defineRole checks the declaration when the file loads", () => {
 
   test("each fault names the role and the field", () => {
     expect(() => defineRole(role({ id: "" }))).toThrow('role "": id not a RoleId')
-    expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a CallName')
+    expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a ToolPick')
     expect(() => defineRole(role({ template: "agent" }))).toThrow('role "builder": template "agent" names no starter board: name one of home, garden, blank')
     expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, refuses: refusesNothing }] }))).toThrow(
       'role "builder": settings[0].id hours.week is not declared under builder',

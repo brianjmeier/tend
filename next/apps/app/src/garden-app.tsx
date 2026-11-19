@@ -486,7 +486,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
               onWindow={openWindow}
               onNotice={setRefusal}
               surfaces={{ conversation }}
-              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} />}
+              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} />}
               archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
               ended={(tendy, gone) => (
                 <EndedOr

@@ -121,7 +121,7 @@ const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
 const pageSaying = async (client: Client, secrets: SecretWords) => {
   const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)
   const appearance = await keptAppearance(edge)
-  const view = await act(async () => render(<SettingsPage first="appearance" client={client} home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} />))
+  const view = await act(async () => render(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} />))
   return { view, edge }
 }
 

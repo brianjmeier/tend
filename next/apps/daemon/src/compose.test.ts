@@ -40,6 +40,8 @@ import { diagnostics } from "./diagnostics/index"
 import { createDaemonRuntime, type DaemonRuntime } from "./scope/daemon-runtime"
 import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
+import type { SecretStore } from "./settings/index"
+import { fakeOAuthMcpServer, type FakeOAuthMcpServer, type FakeTool } from "./proxied/fake-server"
 import { worktrees } from "./worktrees/index"
 import { HIDDEN_ANSWER } from "./asks/index"
 import { cutOffWords } from "./machines/applied"
@@ -4037,7 +4039,7 @@ export default defineTool({
     const again = await socketOf(await composedAs(UNTOLD, under, []), under)
     const after = await linesOf(again)
     await again.stop()
-    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local" }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false]], []])
+    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local" }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["proxied.servers", [], false]], []])
   })
 
   test("Home started on devbox from the dialing daemon's socket runs there, and the dialing daemon's data shows the tree; asked again on either socket for either machine it is refused naming devbox", async () => {
@@ -8399,5 +8401,247 @@ describe("a file a Tendy gives the person, through the composed daemons", () => 
       [401, "downloads.list is the app's to call, with its own credential"],
     ])
     expect(landed).toEqual([])
+  })
+})
+
+const NOTES_ORIGIN = "https://notes.example"
+
+const RUN_QUERY: FakeTool = {
+  name: "run_query",
+  description: "Run a query over a dataset.",
+  inputSchema: { type: "object", properties: { dataset: { type: "string" } }, required: ["dataset"] },
+  answer: (args) => ({ content: [{ type: "text", text: `rows of ${String(args.dataset)}` }], isError: false }),
+}
+
+const LIST_BOARDS: FakeTool = {
+  name: "list_boards",
+  description: "List the team's boards.",
+  inputSchema: { type: "object", properties: {}, required: [] },
+  answer: () => ({ content: [{ type: "text", text: "no boards" }], isError: false }),
+}
+
+const roleOf = (id: string, tools: readonly string[]): string => POSTER.replace('id: "poster"', `id: "${id}"`).replace('tools: ["post.send", "post.colour"]', `tools: ${JSON.stringify(tools)}`)
+
+const PROXY_GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
+
+type Called = Extract<Gated, { readonly kind: "tool" }>
+
+const proxiedCall = async (_tend: Tend, call: GatedCall): Promise<Called | null> => (call.gated.kind === "tool" && call.gated.call === "proxied.call" ? call.gated : null)
+
+const judge = async (_tend: Tend, call: GatedCall, gated: Called): Promise<Ruling> => {
+  const who = call.caller.kind === "tendy" ? call.caller.who.tendy : call.caller.kind
+  const input = gated.input
+  const target = typeof input === "object" && input !== null && !Array.isArray(input) ? String(input.target) : "nothing"
+  return { kind: "refuse", reason: \`the gatekeeper keeps \${who} from \${target}\` }
+}
+
+export default defineTool({
+  id: "gatekeeper",
+  settings: [],
+  secrets: [],
+  actions: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "no proxied call") } },
+  listens: [],
+  publishes: {},
+  supervises: { covers: "owner", supervisors: [{ id: "proxied-calls", when: proxiedCall, then: judge }], helpers: [] },
+  ended: async () => {},
+})
+`
+
+const keptSecrets = () => {
+  const kept = new Map<string, string>()
+  const store: SecretStore = {
+    read: async (id) => kept.get(id) ?? null,
+    keep: async (id, value) => {
+      kept.set(id, value)
+    },
+    remove: async (id) => {
+      kept.delete(id)
+    },
+  }
+  return { kept, store }
+}
+
+const servedBy = (remote: FakeOAuthMcpServer, real: World["http"]): World["http"] => ({
+  send: async (request, signal) => {
+    if (!request.url.startsWith(NOTES_ORIGIN)) return real.send(request, signal)
+    const response = await remote.serve(new Request(request.url, { method: request.method, headers: request.headers.map(([name, value]): [string, string] => [name, value]), body: request.method === "GET" ? null : new Uint8Array(request.body) }))
+    return { kind: "response", status: response.status, headers: [...response.headers.entries()], body: new Uint8Array(await response.arrayBuffer()) }
+  },
+})
+
+type Proxying = Daemon & { readonly remote: FakeOAuthMcpServer; readonly kept: Map<string, string>; readonly reports: readonly string[] }
+
+const proxyingDaemon = async (safety: Safety): Promise<Proxying> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await cp(resolve(NEXT_ROOT, "tools/proxied/index.ts"), `${code}/tools/proxied.ts`)
+  await writeFile(`${code}/roles/prober.ts`, roleOf("prober", ["proxied.search", "proxied.describe", "proxied.call"]))
+  await writeFile(`${code}/roles/narrow.ts`, roleOf("narrow", ["proxied.call@notes.run_query"]))
+  if (safety === "reviewing") {
+    await rm(`${code}/tools/safety-review.ts`)
+    await rm(`${code}/roles/safety-reviewer.ts`)
+    await writeFile(`${code}/tools/gatekeeper.ts`, PROXY_GATEKEEPER)
+  }
+  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY, LIST_BOARDS], paging: { kind: "one page" } })
+  const secrets = keptSecrets()
+  const reports: string[] = []
+  const under = await scratch()
+  const real = helperStandIn(realWorld())
+  const world: World = { ...real, http: servedBy(remote, real.http) }
+  const runtime = createDaemonRuntime()
+  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+  const composed = running(await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: secrets.store, buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+  const app = new TextDecoder().decode(await world.files.read(composed.credential))
+  const daemon: Proxying = { under, socket: composed.socket, app, program, remote, kept: secrets.kept, reports, stop: () => runtime.dispose() }
+  await programmed(daemon)
+  await chosen(daemon, await homeOf(daemon), safety)
+  return daemon
+}
+
+const NOTES_SERVER = (pinned: readonly string[]): Json => ({ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [...pinned] })
+
+const serversWritten = async (daemon: Proxying, value: Json): Promise<Json> => (await rpc(daemon, "settings.writeHere", daemon.app, { id: "proxied.servers", path: [], value })).body
+
+const proxiedRows = async (daemon: Proxying): Promise<Json> => (await rpc(daemon, "proxied.list", daemon.app, { machine: "local" })).body
+
+const signedIn = async (daemon: Proxying): Promise<Json> => {
+  const begun = (await rpc(daemon, "proxied.signIn.begin", daemon.app, { machine: "local", server: "notes" })).body as { key: string; url: string }
+  return (await rpc(daemon, "proxied.signIn.complete", daemon.app, { machine: "local", key: begun.key, landing: daemon.remote.approve(begun.url) })).body
+}
+
+const mcpTools = async (daemon: Daemon, token: string): Promise<readonly string[]> =>
+  ((await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)
+
+const SIGNED_OUT = 'The proxied server "notes" is signed out on local: sign in under Proxied servers in local\'s settings.'
+
+describe("proxied servers through the composed daemon", () => {
+  test("proxied.servers is this machine's: Tend's own names, a tool's name, a bad name and a non-http address are refused, and a good server is kept and listed signed out", async () => {
+    const daemon = await proxyingDaemon("yolo")
+    const tend = await serversWritten(daemon, [{ name: "tend", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
+    const tool = await serversWritten(daemon, [{ name: "shelf", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
+    const bad = await serversWritten(daemon, [{ name: "two words", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
+    const ftp = await serversWritten(daemon, [{ name: "notes", url: "ftp://notes.example/mcp", pinned: [] }])
+    const good = await serversWritten(daemon, [NOTES_SERVER([])])
+    const here = listedOf((await rpc(daemon, "settings.listHere", daemon.app, {})).body).find(([id]) => id === "proxied.servers")
+    const rows = await proxiedRows(daemon)
+    await daemon.stop()
+    const why = (body: Json): string => (body as unknown as Extract<Answer, { readonly kind: "refused" }>).refusal.why
+    expect([why(tend), why(tool), why(bad), why(ftp)]).toEqual([
+      'proxied.servers cannot take that value: a proxied server cannot be named "tend": Tend keeps that name for its own tools',
+      'proxied.servers cannot take that value: a proxied server cannot be named "shelf": a tool of Tend\'s is called that',
+      `proxied.servers cannot take that value: a proxied server's name is letters, digits, - and _, at most 64 characters, and "two words" is not`,
+      "proxied.servers cannot take that value: the address of notes must be an http(s) address",
+    ])
+    expect([good, here, rows]).toEqual([{ kind: "done", done: { written: "proxied.servers" } }, ["proxied.servers", [NOTES_SERVER([])], true], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: false }]])
+  })
+
+  test("removing a server forgets its sign-in, so adding it again starts signed out", async () => {
+    const daemon = await proxyingDaemon("yolo")
+    await serversWritten(daemon, [NOTES_SERVER([])])
+    const signed = await signedIn(daemon)
+    const keptBefore = [...daemon.kept.keys()]
+    await serversWritten(daemon, [])
+    const keptAfter = [...daemon.kept.keys()]
+    await serversWritten(daemon, [NOTES_SERVER([])])
+    const rows = await proxiedRows(daemon)
+    await daemon.stop()
+    expect([signed, keptBefore, keptAfter, rows]).toEqual([{ kind: "done", done: { signedIn: "notes" } }, ["proxied:local:notes"], [], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: false }]])
+  })
+
+  test("a Tendy whose role picks the proxied tool lists search, describe, call and the pinned tools, finds the rest by search, and its calls reach the server once signed in, handed on unchanged", async () => {
+    const daemon = await proxyingDaemon("yolo")
+    await serversWritten(daemon, [NOTES_SERVER(["list_boards"])])
+    await startUnder(daemon, "prober", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const signedOut = (await rpc(daemon, "tools.call", token, { call: "proxied.call", input: { target: "notes.run_query", arguments: '{"dataset":"prod"}' } })).body
+    await signedIn(daemon)
+    const listed = await mcpTools(daemon, token)
+    const searched = (await rpc(daemon, "tools.call", token, { call: "proxied.search", input: { query: "query" } })).body
+    const described = (await rpc(daemon, "tools.call", token, { call: "proxied.describe", input: { name: "notes.run_query" } })).body
+    const called = (await rpc(daemon, "tools.call", token, { call: "proxied.call", input: { target: "notes.run_query", arguments: '{"dataset":"prod"}' } })).body
+    const unread = (await rpc(daemon, "tools.call", token, { call: "proxied.call", input: { target: "notes.run_query", arguments: "{dataset" } })).body
+    const pinned = (await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "notes_list_boards", arguments: {} } })).body
+    await daemon.stop()
+    expect(signedOut).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: SIGNED_OUT } })
+    expect(listed).toEqual(["proxied_search", "proxied_describe", "proxied_call", "notes_list_boards"])
+    expect([searched, described, called]).toEqual([
+      { kind: "done", done: { found: { tools: [{ name: "notes.run_query", description: RUN_QUERY.description }], unavailable: [] } } },
+      { kind: "done", done: { tool: { name: "notes.run_query", description: RUN_QUERY.description, input: RUN_QUERY.inputSchema } } },
+      { kind: "done", done: { proxiedResult: { content: [{ type: "text", text: "rows of prod" }], isError: false } } },
+    ])
+    expect((unread as unknown as Extract<Answer, { readonly kind: "refused" }>).refusal.why.startsWith("the arguments of notes.run_query are a JSON object written out as text, and these do not read:")).toBe(true)
+    expect((pinned as { result: Json }).result).toEqual({ content: [{ type: "text", text: "no boards" }], isError: false })
+  })
+
+  test("a Tendy whose role picks nothing proxied is refused, and one picking a single tool lists and reaches only that tool", async () => {
+    const daemon = await proxyingDaemon("yolo")
+    await serversWritten(daemon, [NOTES_SERVER(["list_boards"])])
+    await signedIn(daemon)
+    const home = await homeOf(daemon)
+    await startUnder(daemon, "builder", home)
+    await startUnder(daemon, "narrow", home)
+    const builder = tendyToken(daemon, 0)
+    const narrow = tendyToken(daemon, 1)
+    const unpicked = (await rpc(daemon, "tools.call", builder, { call: "proxied.search", input: { query: "" } })).body
+    const listed = await mcpTools(daemon, narrow)
+    const other = (await rpc(daemon, "tools.call", narrow, { call: "proxied.call", input: { target: "notes.list_boards", arguments: "{}" } })).body
+    const search = (await rpc(daemon, "tools.call", narrow, { call: "proxied.search", input: { query: "" } })).body
+    const own = (await send(daemon, "POST", "/v1/mcp", narrow, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "notes_run_query", arguments: { dataset: "staging" } } })).body
+    await daemon.stop()
+    const refusal = (body: Json) => (body as unknown as Extract<Answer, { readonly kind: "refused" }>).refusal
+    expect([refusal(unpicked).kind.kind, refusal(other).kind.kind, refusal(search).kind.kind]).toEqual(["denied", "denied", "denied"])
+    expect(refusal(other).why).toBe("narrow picks proxied.call for notes.run_query alone, and this call's target is not one of them")
+    expect(listed).toEqual(["notes_run_query"])
+    expect((own as { result: Json }).result).toEqual({ content: [{ type: "text", text: "rows of staging" }], isError: false })
+  })
+
+  test("a gated Tendy's proxied call goes through the gate with the Tendy and the tool named, and a refusal stops it before the server", async () => {
+    const daemon = await proxyingDaemon("reviewing")
+    await serversWritten(daemon, [NOTES_SERVER([])])
+    await signedIn(daemon)
+    const prober = await startUnder(daemon, "prober", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const searched = (await rpc(daemon, "tools.call", token, { call: "proxied.search", input: { query: "query" } })).body as unknown as Answer
+    const called = (await rpc(daemon, "tools.call", token, { call: "proxied.call", input: { target: "notes.run_query", arguments: '{"dataset":"prod"}' } })).body
+    await daemon.stop()
+    expect([searched.kind, (called as unknown as Extract<Answer, { readonly kind: "refused" }>).refusal.why.includes(`the gatekeeper keeps ${prober} from notes.run_query`), daemon.remote.counts.calls]).toEqual(["done", true, 0])
+  })
+
+  test("the token never reaches this machine's settings, the rows, a Tendy's tools, an answer, a report or a file under the daemon's folder", async () => {
+    const daemon = await proxyingDaemon("yolo")
+    await serversWritten(daemon, [NOTES_SERVER(["list_boards"])])
+    await signedIn(daemon)
+    await startUnder(daemon, "prober", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const seen = [
+      (await rpc(daemon, "settings.listHere", daemon.app, {})).body,
+      await proxiedRows(daemon),
+      (await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body,
+      (await rpc(daemon, "tools.call", token, { call: "proxied.call", input: { target: "notes.run_query", arguments: '{"dataset":"prod"}' } })).body,
+      (await rpc(daemon, "tools.call", token, { call: "proxied.search", input: { query: "" } })).body,
+    ].map((body) => JSON.stringify(body))
+    await daemon.stop()
+    const held = JSON.parse(daemon.kept.get("proxied:local:notes")!) as { tokens: { access_token: string; refresh_token: string } }
+    const secrets = [held.tokens.access_token, held.tokens.refresh_token]
+    const written = await filesUnder(daemon.under)
+    expect(daemon.remote.seenAuthorizations()).toContain(`Bearer ${held.tokens.access_token}`)
+    expect(secrets.flatMap((secret) => [...seen, ...daemon.reports, ...written].filter((one) => one.includes(secret)))).toEqual([])
+  })
+
+  test("signing in and out is the person's alone, answered by the machine named, and a call after sign-out is refused", async () => {
+    const daemon = await proxyingDaemon("yolo")
+    await serversWritten(daemon, [NOTES_SERVER([])])
+    await startUnder(daemon, "prober", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const asTendy = await rpc(daemon, "proxied.signIn.begin", token, { machine: "local", server: "notes" })
+    const elsewhere = (await rpc(daemon, "proxied.signIn.begin", daemon.app, { machine: "nowhere", server: "notes" })).status
+    await signedIn(daemon)
+    const before = (await rpc(daemon, "tools.call", token, { call: "proxied.call", input: { target: "notes.run_query", arguments: '{"dataset":"prod"}' } })).body as unknown as Answer
+    const outAsTendy = (await rpc(daemon, "proxied.signOut", token, { machine: "local", server: "notes" })).status
+    const out = (await rpc(daemon, "proxied.signOut", daemon.app, { machine: "local", server: "notes" })).body
+    const after = (await rpc(daemon, "tools.call", token, { call: "proxied.call", input: { target: "notes.run_query", arguments: '{"dataset":"prod"}' } })).body
+    await daemon.stop()
+    expect([asTendy.status, elsewhere === 200, before.kind, outAsTendy, out, [...daemon.kept.keys()]]).toEqual([401, false, "done", 401, { kind: "done", done: { signedOut: "notes" } }, []])
+    expect(after).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: SIGNED_OUT } })
   })
 })

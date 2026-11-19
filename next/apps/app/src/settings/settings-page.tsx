@@ -15,6 +15,7 @@ import { DeclaredSettings, useDeclared, type Place, type WriteSetting } from "./
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
 import type { ReadMachinePicks } from "./machine-picks"
+import { proxiedCalls, type ProxiedPlace } from "./proxied"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
@@ -35,6 +36,8 @@ const nameOf = (section: Section): string => {
 const THIS_MACHINE = "This machine"
 
 const MACHINE: From = { kind: "machine" }
+
+const ELSEWHERE: ProxiedPlace = { kind: "none" }
 
 const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
 
@@ -61,6 +64,7 @@ function MachineSettings({ client, place }: { readonly client: Client; readonly 
 export function SettingsPage({
   first,
   client,
+  here,
   home,
   gardens,
   appearance,
@@ -74,6 +78,7 @@ export function SettingsPage({
 }: {
   readonly first: FirstSection
   readonly client: Client
+  readonly here: string | null
   readonly home: TendyId
   readonly gardens: readonly Garden[]
   readonly appearance: Appearances
@@ -96,8 +101,9 @@ export function SettingsPage({
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
-  const placeOf = (here: From, name: string, picks: ReadMachinePicks): Place => ({ here, name, nameOf: placeName, secrets, machines, roles, now, viewer, recents, readPicks: picks })
-  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks)
+  const hereProxied = useMemo((): ProxiedPlace => (here === null ? ELSEWHERE : { kind: "here", calls: proxiedCalls(client, here) }), [client, here])
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, proxied: ProxiedPlace): Place => ({ here: from, name, nameOf: placeName, secrets, machines, roles, now, viewer, recents, readPicks: picks, proxied })
+  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ELSEWHERE)
   return (
     <>
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-page-header="">
@@ -140,7 +146,7 @@ export function SettingsPage({
                     Health of every machine
                   </Press>
                 </p>
-                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks)} />
+                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereProxied)} />
               </>
             ) : null}
             {section.kind === "home" ? (
@@ -150,7 +156,7 @@ export function SettingsPage({
                     <LastHeard words={heard} className="" />
                   </p>
                 )}
-                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks)} />
+                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, ELSEWHERE)} />
               </>
             ) : null}
             {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={gardenPlace(section.garden)} /> : null}

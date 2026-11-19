@@ -454,5 +454,21 @@
   },
   "downloads.again": {
     "id": "d-1"
+  },
+  "proxied.list": {
+    "machine": "mac"
+  },
+  "proxied.signIn.begin": {
+    "machine": "mac",
+    "server": "notes"
+  },
+  "proxied.signIn.complete": {
+    "machine": "mac",
+    "key": "key-1",
+    "landing": "http://127.0.0.1:7253/tend/proxied-mcp/signed-in?code=c-1&state=s-1"
+  },
+  "proxied.signOut": {
+    "machine": "mac",
+    "server": "notes"
   }
 }

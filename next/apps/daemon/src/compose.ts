@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, NEW_PROXIED_SERVER, pinnedToolsOf, proxiedServersIn, proxiedServersRefusal, type ProxiedServer, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -40,7 +40,7 @@ import { openWaits } from "./machines/waiting"
 import { mail, type Waited } from "./mail/index"
 import { ANYTHING, laddersIn, laddersRefusal, models, unlistedRefusal, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { recents } from "./models/recents"
-import type { Listed, Registry } from "./registry/index"
+import { toolsPicked, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
@@ -50,6 +50,7 @@ import { ownTask, type Report } from "./scope/task"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered, type ReadError } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
+import { fetchOver, PROXIED_REDIRECT_URL, proxied, proxiedAnswer, proxiedListed, proxiedNamesFor, targetedInput, type Proxying } from "./proxied/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { openWriter } from "./state/index"
 import { templates } from "./templates/index"
@@ -110,6 +111,8 @@ const NEW_PROGRAM = { name: "", kind: "", machine: "", executable: "", on: true 
 
 const NEW_LADDER = { name: "", rungs: [], onRefusal: null, serves: [] }
 
+export const PROXIED_SERVERS = SettingId.spelled("proxied.servers")
+
 const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing },
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing },
@@ -118,6 +121,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_CHOICES }, refuses: refusesNothing },
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: ["light", "dark", "system"] }, refuses: refusesNothing },
+  { id: PROXIED_SERVERS, label: "Proxied servers", default: [], control: { kind: "list", titledBy: "name", starts: NEW_PROXIED_SERVER }, refuses: (value) => proxiedServersRefusal(value, []) },
 ]
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
@@ -132,6 +136,14 @@ const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
     at = getTendy(roster, at)?.parent ?? null
   }
   return chain
+}
+
+const KEY_BYTES = 16
+
+const unguessable = (world: World): string => {
+  const bytes = new Uint8Array(KEY_BYTES)
+  world.random.fill(bytes)
+  return hex(bytes)
 }
 
 const MADE_HERE = "tend-daemon-folder"
@@ -257,6 +269,10 @@ const noShelf = <A>(): Answered<A> => ({ kind: "refused", error: "invalid", why:
 const changedRead = (changed: Changed): Answered<Download> => (changed.kind === "download" ? answered(changed.download) : { kind: "refused", error: "invalid", why: changed.why })
 
 const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a tool runs one of its own actions on a machine through its own code, never in a Tendy's hand"
+
+const proxiedRead = <A>(read: Proxying<A>): Answered<A> => (read.kind === "answered" ? answered(read.value) : { kind: "refused", error: "invalid", why: read.why })
+
+const proxiedDone = <A>(read: Proxying<A>, field: string, value: (answer: A) => Json): Answer => (read.kind === "answered" ? done(field, value(read.value)) : refused("invalid", read.why))
 
 const doneRead = (answer: Answer): Answered<Done> => {
   if (answer.kind === "done") return answered(answer.done)
@@ -389,7 +405,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const toolsOf = async (tendy: TendyId): Promise<readonly Listed[]> => {
     const entry = getTendy(roster.roster(), tendy)
-    return entry === null ? [] : registry().listing(entry.role)
+    if (entry === null) return []
+    const code = registry()
+    const names = proxiedNamesFor(code.role(entry.role)?.tools ?? [], pinnedToolsOf(proxiedServersHere()))
+    return [...code.listing(entry.role), ...(names.length === 0 ? [] : proxiedListed(await proxying.tools(names)))]
   }
   let upward: Link | null = null
   let started = false
@@ -502,12 +521,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       automations: joinedRoster().entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: automationsOf(settings.read(entry.id, AUTOMATIONS)) })),
     }
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, PROXIED_SERVERS], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   } })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
+  const proxiedServersHere = (): readonly ProxiedServer[] => proxiedServersIn(valueOf(settings.here(PROXIED_SERVERS)))
+  const proxying = proxied({ machine, servers: proxiedServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: PROXIED_REDIRECT_URL, clientVersion: buildId })
   catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => joinedRoster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   const automationsFor = (tendy: TendyId): Automations => {
     const entry = getTendy(joinedRoster(), tendy)
@@ -624,6 +645,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
+    proxied: (asked) => proxiedAnswer(proxying, asked),
   })
   calls = running
   const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
@@ -644,7 +666,21 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return settings.write(at, id, path, value)
   }
 
+  const writeProxied = async (path: readonly string[], value: Json | null): Promise<Answer> => {
+    const whole = writtenValue(settings.here(PROXIED_SERVERS), path, value)
+    const refusal = whole === null ? null : proxiedServersRefusal(whole, toolsPicked(registry()))
+    if (refusal !== null) return refused("invalid", `${PROXIED_SERVERS} cannot take that value: ${refusal}`)
+    const before = proxiedServersHere()
+    const written = await settings.write({ kind: "machine" }, PROXIED_SERVERS, path, value)
+    if (written.kind !== "done") return written
+    const kept = proxiedServersHere()
+    const removed = before.filter((one) => !kept.some((now) => now.name === one.name))
+    for (const server of removed) await proxying.signOut(server.name)
+    return written
+  }
+
   const writeHere = async (id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+    if (id === PROXIED_SERVERS) return writeProxied(path, value)
     if (id !== MACHINES_LINKED) return settings.write({ kind: "machine" }, id, path, value)
     const whole = writtenValue(settings.here(id), path, value)
     const refusal = whole === null ? null : machines.refusal(whole)
@@ -790,6 +826,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
       procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),
+      reading("proxied.list", "app", async () => proxiedRead(await proxying.rows())),
+      reading("proxied.signIn.begin", "app", async (input) => proxiedRead(await proxying.beginSignIn(input.server))),
+      procedure("proxied.signIn.complete", "app", async (input) => proxiedDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
+      procedure("proxied.signOut", "app", async (input) => proxiedDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),
@@ -973,7 +1013,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedures: handlers,
     mcp: {
       list: toolsOf,
-      call: (tendy, call, input, signal) => running.call(tendy, call, input, signal),
+      call: (tendy, listed, input, signal) => running.call(tendy, listed.call, targetedInput(listed, input), signal),
     },
     data: joinedData,
     live: liveFollow({ local: liveHere, host: hostOf, link: machines.link, ids: world.ids }),

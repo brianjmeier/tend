@@ -8,6 +8,7 @@ export type {
   Mailed,
   Paged,
   Planted,
+  Proxies,
   Pushed,
   RanOn,
   Recorded,

@@ -52,10 +52,10 @@ const made = () => {
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
     procedures: handlers,
     mcp: {
-      list: async () => [{ call: CallName.spelled("shelf.put"), mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } as never }],
-      call: async (tendy, call, input, signal) => {
+      list: async () => [{ call: CallName.spelled("shelf.put"), target: null, mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } as never }],
+      call: async (tendy, listed, input, signal) => {
         signals.push(signal)
-        calls.push(`${tendy} ${call} ${JSON.stringify(input)}`)
+        calls.push(`${tendy} ${listed.call} ${JSON.stringify(input)}`)
         return done("items", ["jam"])
       },
     },

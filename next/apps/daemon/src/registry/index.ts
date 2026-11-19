@@ -2,12 +2,12 @@ import { GARDENER, isRecord, type RoleId, type RoleInfo } from "../../../../pack
 import { expandToJsonSchema, type ToolJsonSchema } from "../../../../packages/tend/src/action-schema"
 import type { Action, Role, Tool } from "../../../../packages/tend/src/declare"
 import { startersOf } from "../../../../packages/tend/src/helpers"
-import { actionOf, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
+import { actionOf, pickedCall, pickedTarget, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 
 export type Load = (path: string) => Promise<unknown>
 
-export type Listed = { readonly call: CallName; readonly mcp: string; readonly says: string; readonly input: ToolJsonSchema }
+export type Listed = { readonly call: CallName; readonly target: string | null; readonly mcp: string; readonly says: string; readonly input: ToolJsonSchema }
 
 export type Registry = {
   role(id: RoleId): Role | null
@@ -90,7 +90,7 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
     const roles = valuesOf(found)
     if (!roles.has(GARDENER)) throw new Refused(`${code}/roles holds no ${GARDENER}: Home's Tendy wears it`)
     const action = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
-    const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => action(call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no tool has`))
+    const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((pick) => action(pickedCall(pick)) === null).map((call) => `${path}: ${value.id} picks ${call}, which no tool has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
     const infos = roleInfos(roles, tools)
     const supervising = [...tools.values()].filter((tool) => tool.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))
@@ -100,10 +100,13 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
       tool: (id) => tools.get(id) ?? null,
       action,
       listing: (id) =>
-        (roles.get(id)?.tools ?? []).map((call) => {
-          const picked = action(call)!
-          return { call, mcp: mcpName(call), says: picked.says, input: expandToJsonSchema(picked.input) }
-        }),
+        (roles.get(id)?.tools ?? [])
+          .filter((pick) => pickedTarget(pick) === null)
+          .map((pick) => {
+            const call = pickedCall(pick)
+            const picked = action(call)!
+            return { call, target: null, mcp: mcpName(call), says: picked.says, input: expandToJsonSchema(picked.input) }
+          }),
       supervising: () => supervising,
     }
     return { kind: "loaded", registry }
