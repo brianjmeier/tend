@@ -445,6 +445,18 @@ To build from both:
    and a pull request's facts gained its state. Nothing outside
    `next/roles` knows of the loop. Not built: marking the draft ready
    when its review approves.
+   **Rewritten 19 November** on the four pieces the loop showed
+   missing: a result has an `id` Tend mints (`ResultId`), so two
+   results are told apart by id and never by time;
+   `RosterEntry.result` is the whole result, words included, and
+   `RosterEntry.turns` counts the turns of work a Tendy has ended
+   (a compaction alone does not count); both ride the listing two
+   machines exchange. A Tendy's `tendy.result`, `tendy.peers` and
+   `tendy.listeners` inside its reach are allowed by Safety's
+   built-in rule `reads-in-reach` without the reviewer, unless a
+   rule or decision of the person's names the read. The Builder
+   reminds a Reviewer on the first look after its turn ended with
+   no result. No reading of older kept state was written.
 11. A Tendy ends only Tendies inside its own garden (answered later
     that day). **Landed 16 November**: the garden decides, not who
     started it. A Tendy ends any Tendy inside its own garden, however
@@ -1571,6 +1583,23 @@ Each port slice starts from the old code and is recorded in
   marker is written before the token is dropped, the reverse of
   start over; a daemon dying between the two leaves the program
   its memory of the cut turns.
+- **A Tendy gives the person a file, and a file link opens on its
+  machine** (slice 11, 19 November). The SDK gains
+  `tend.give(path, label)`, a Tendy's own call alone; the tool is
+  `files.give`. The giving daemon keeps a private copy under the
+  Tendy's conversation folder until the Tendy is forgotten, and
+  answers `files.given` (a waiting read of its listing) and
+  `files.read` (pieces) over the link in Tend's hand alone. Only
+  the daemon that dials downloads, into
+  `~/Downloads/Tend/<the Tendy's name when it gave>/`, and serves
+  `downloads.list`, `.retry` and `.again` to the app. The world
+  gains a ranged read, a bounded private copy and a placing that
+  never overwrites. `machines.links` answers each machine's ssh
+  host. The window gains two commands: `reveal_download`, which
+  shows only a folder inside `~/Downloads/Tend`, and
+  `open_machine_file`, which opens a file in the editor (through
+  the machine's ssh host for a linked machine) and never through
+  the system opener, so nothing a Tendy names is launched.
 
 ## Open
 

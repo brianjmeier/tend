@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 11:49. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 11:52. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,12 +17,10 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,438 pass
-  outside the app and one failed, a new test whose stand-in link
-  predated this morning's change between machines; it is fixed
-  and passes alone, with the types clean. 1,085 pass in the app,
-  the view and the client; the checks clean; the window's own
-  Rust (24 tests) and its linter clean, run again today. The old tree's whole
+- **Tests:** the last full run on what is committed: 4,482 pass
+  outside the app; 1,100 in the app, the view and the client; no
+  failure; the checks clean; the window's own Rust (37 tests)
+  and its linter clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -159,7 +157,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty-two things landed today**, each checked by my own full
+- **Twenty-four things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -326,6 +324,26 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **A file link in a reply opens on the Tendy's machine** (port
+    slice 11, second half). A path in a reply wears a file glyph;
+    a click opens it in your editor, at its line when it names
+    one. For a Tendy on a linked machine it opens through that
+    machine's ssh host in the editor's remote window; with no
+    host known you are told so and nothing opens on your Mac.
+    In the browser the press says it opens from the desktop.
+    Proved by tests of the command the window would run; no
+    editor was opened. Pictures are in
+    `.cache/app-shots/file-links/`.
+  - **The four pieces the first workflow missed.** A result has
+    an id Tend gives it; the list a role or tool reads carries
+    each Tendy's whole result and the count of turns it has
+    ended; a Tendy reads its own result, its peers and its
+    listeners, and the results of the Tendies beside and below
+    it, without the reviewer. The review loop is rewritten on
+    them: the Builder reminds a Reviewer on the first look after
+    its turn ended with no result, and tells results apart by id,
+    not by time. Proved on the stand-ins and two daemons over a
+    fake pipe.
   - **Going back to a message** (port slice 10). A pencil shows
     on a message of yours on hover; press it and the
     conversation goes back to just before that message, the box
@@ -399,18 +417,12 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **No builder is at work right now; two hand-backs are in my
-  full run.** All three builders handed back. A Tendy giving you
-  a file has landed. A file link that opens on the Tendy's
-  machine (the second half of port slice 11) and the four pieces
-  the first workflow missed are rebased on top of it and in one
-  full run of mine together: the types, the app's tests, the
-  checks and the Rust passed, the long suite is running. They
-  land if it is green. I changed two things in them before the
-  run, both under the calls below. Two briefs wait for a port
-  builder and start when those two have landed: review notes on
-  a diff with mail rows whole (slices 12 and 14), and the
-  program's extras (slice 13).
+- **Two port builders are at work**, started when the three
+  above landed: one on review notes on a diff with mail rows
+  whole (slices 12 and 14), one on the program's extras (slice
+  13). What I decided in each brief is under the calls below.
+  No release builder runs: the gaps between machines and the
+  four workflow pieces are all landed.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -586,6 +598,18 @@ weigh when it comes up.
   secrets, and now names the machine a secret is given on. What a
   tool publishes, and the calls that wait, are each machine's own
   by design. Everything else is the same from both.
+- **What the file link and the four pieces leave.**
+  - A link to a PDF or a picture opens in the editor too, not in
+    its usual viewer (see the call below on why).
+  - After a Pi or OpenCode compaction, a turn the program begins
+    by itself before you or anyone sends it words is taken for
+    the compaction and not counted. The fix is for each program
+    to say whether its compaction runs a turn of its own; today
+    Tend cannot tell Pi's order of events from Claude Code's.
+  - A build after the first install cannot add to what is kept
+    (the open point further down): the four pieces added two
+    fields to a Tendy's record with no reading of the older
+    shape, which is right only while nothing is installed.
 - **What a Tendy giving you a file leaves.**
   - A download cut by a restart of the daemon shows as failed
     with "Retry"; it does not start again by itself, as in the
@@ -944,8 +968,8 @@ After that:
     1 GB. The old app checked neither; I added both.
   - "Download again" makes a second copy with " (2)" and never
     overwrites, as before.
-- **Two changes I made in the hand-backs now in my run (19
-  November).** Neither is landed yet.
+- **A file link, as built (19 November).** Say if any of it is
+  wrong.
   - A file link is never launched. The old app sent a link with
     no line number to the system opener, so a link a Tendy wrote
     to a `.command` or an `.app` would have run on your click,
@@ -953,15 +977,33 @@ After that:
     (Cursor, VS Code, VS Code Insiders or VSCodium, the first
     installed), or in the text editor when none is installed.
     The cost: a PDF or a picture opens there too.
-  - A rule of yours that says "check" on a read still sends it
-    to the reviewer. The four pieces add a built-in rule that a
-    Tendy reads its own result, its peers and the results in its
-    reach without the reviewer; the builder's version let a
-    "check" rule of yours through as well. An automated security
-    check caught it and I fixed it with two tests.
+  - The notice for a file on another machine names the machine,
+    not its ssh host.
+  - On a board page, outside a conversation, a path stays a
+    plain link, as in the old app.
+- **The four pieces, as built (19 November).** Say if any of it
+  is wrong.
+  - A rule or a decision of yours on one of those reads still
+    wins over the built-in "no reviewer" rule: an allow or a
+    refuse is taken as written, and a rule that says "check"
+    still sends the read to the reviewer. The builder's version
+    let a "check" rule through; an automated security check
+    caught it and I fixed it with two tests.
+  - The words of a result ride the list every tool and role
+    reads, for every Tendy, not only those in the reader's
+    reach. No tool that ships hands a Tendy the words of a
+    result out of its reach (`tendy.peers` and `tendy.result`
+    both hold to reach). A tool you write could. The same check
+    flagged it; holding the list itself to reach is the change
+    if you want it.
+  - A Reviewer started for an ask counts every turn it ends; one
+    that already exists counts from its turns when it was mailed,
+    or one more if a turn was running.
+  - A Stop while a turn runs counts as a turn ended; a
+    compaction alone does not.
 - **Files a Tendy hands to you, in the two briefs (19
-  November).** The first is built, the second is in my run; what
-  follows is what the briefs decided.
+  November).** Both are built; what follows is what the briefs
+  decided.
   - I split the slice in two, so each comes back small enough to
     read whole: a Tendy gives you a file (the card, the
     downloads, the list), then a file link in a reply that opens
@@ -2008,6 +2050,30 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The four pieces the first workflow missed (19 November).
+  `TendyResult` and `ResultMark` gain `id` (a `ResultId`, minted
+  `r-<world id>`); the answer to leaving a result names it.
+  `RosterEntry.result` is the whole result and `RosterEntry`
+  gains `turns`; `TendyLine` and the listing two machines
+  exchange carry `turns`, and the listing the whole result. The
+  turn's `ended` event says whether it was work or a compaction
+  Tend asked for, and only work counts. Safety gains the rule
+  `reads-in-reach`. The testing garden gains `endTurn`. The
+  Builder's store drops `review.quiet`, keeps ids where it kept
+  times, and gains `review.askedTurns` and `review.before`. No
+  reading of older kept state: an old record is refused naming
+  the Tendy and the field.
+  - Checked: 4,482 pass outside the app and 1,100 in the app, 37
+    Rust tests, the checks and the Rust linter pass, in one run
+    of mine over this and the file links together, rebased onto
+    the branch.
+- A file link opens on the Tendy's machine (19 November). The
+  page decides what is a file (an absolute path under a known
+  root, with a position, or with an extension) and which machine
+  and host it opens on; `machines.links` answers each machine's
+  ssh host; the window gains `open_machine_file`, which checks
+  the path and the host and runs one fixed command.
+  - Checked in the same run as the four pieces.
 - A Tendy gives you a file (19 November). `tend.give(path,
   label)`, the tool `files.give`, a private copy under the
   Tendy's conversation folder, `files.given` (a waiting read) and
@@ -4000,13 +4066,10 @@ Between two machines, closed before the install:
 
 What the first workflow missed:
 
-- [ ] A count of turns on each Tendy that a listener can read
-      (handed back, in my run)
-- [ ] A result has a name of its own (handed back, in my run)
-- [ ] A list of results carries their words (handed back, in my
-      run)
-- [ ] A Tendy reads a result addressed to it without the reviewer
-      (handed back, in my run)
+- [x] A count of turns on each Tendy that a listener can read
+- [x] A result has a name of its own (an id Tend gives it)
+- [x] A list of results carries their words
+- [x] A Tendy reads a result in its reach without the reviewer
 
 What main gained that the rebuild lacks:
 
@@ -4090,17 +4153,15 @@ wait for all of it. Two builders at a time.
 - [x] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
       Tendy, Tendy names as links
 - [x] 10. Go back to a message: the pencil and `/fork`
-- [~] 11. Files handed to you: the card and the downloads list
-      (built); file links that open on the Tendy's machine
-      (handed back, in my run)
-- [ ] 12. Review notes on a diff (brief written, with 14; waits
-      for a builder)
+- [x] 11. Files handed to you: the card and the downloads list;
+      file links that open on the Tendy's machine
+- [ ] 12. Review notes on a diff (being built, with 14)
 - [ ] 13. Program extras: Pi's widgets, the skills line,
-      "Continue", "Tend stopped during this turn" (brief written;
-      waits for a builder). Not ported: the status line on a
+      "Continue", "Tend stopped during this turn" (being
+      built). Not ported: the status line on a
       Tendy's row, "Revive" as its own press
 - [ ] 14. Mail rows whole: the letter's own words, "waiting",
-      "Steer now", a comment's place (brief written, with 12).
+      "Steer now", a comment's place (being built, with 12).
       Not ported: the stamp
 - [ ] 15. Picker extras: search, recents, a list's age
 - [ ] 16. Settings: updates, accounts and sign-in, ladder
