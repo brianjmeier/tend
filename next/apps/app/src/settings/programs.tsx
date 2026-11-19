@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { isRecord, SettingId, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
-import { KINDS } from "../../../../packages/programs/src/entries"
+import { KINDS, takesPasses } from "../../../../packages/programs/src/entries"
 import { ageOf } from "../../../../packages/view/src/fill"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press } from "../kit/primitives"
@@ -16,8 +16,6 @@ import { Note } from "./note"
 import { MARK, ROW } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
-
-const PI = "pi"
 
 const PASSES_LABEL = "Environment variables passed on"
 
@@ -94,7 +92,7 @@ function ProgramRow({ item, at, own, place, picks, now, words, save }: { readonl
       <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
         {state.words}
       </p>
-      {kind === PI && at !== null ? <PassesField name={name} value={passesOf(item.value)} onCommit={(passes) => changed({ passes: [...passes] })} /> : null}
+      {takesPasses(kind) && at !== null ? <PassesField name={name} value={passesOf(item.value)} onCommit={(passes) => changed({ passes: [...passes] })} /> : null}
       <Note notice={notice ?? undefined} />
     </li>
   )
@@ -108,7 +106,7 @@ function NewProgram({ starts, place, onSave, onCancel }: { readonly starts: Json
   const edit = (change: Partial<Adding>): void => setDraft((was) => ({ ...was, ...change }))
   const save = async (): Promise<void> => {
     const base = isRecord(starts) ? starts : {}
-    const entry: Json = { ...base, name: draft.name.trim(), kind: draft.kind, machine: draft.machine, executable: draft.path.trim(), ...(draft.kind === PI ? { passes: [...splitPasses(draft.passes)] } : {}) }
+    const entry: Json = { ...base, name: draft.name.trim(), kind: draft.kind, machine: draft.machine, executable: draft.path.trim(), ...(takesPasses(draft.kind) ? { passes: [...splitPasses(draft.passes)] } : {}) }
     setNotice(await onSave(entry))
   }
   return (
@@ -129,7 +127,7 @@ function NewProgram({ starts, place, onSave, onCancel }: { readonly starts: Json
         <span className="w-[72px]">Path</span>
         <input type="text" aria-label="Path" className={cx(FIELD, "flex-1 font-mono text-meta")} value={draft.path} placeholder="/usr/local/bin/…" onChange={(event) => edit({ path: event.currentTarget.value })} />
       </label>
-      {draft.kind === PI ? (
+      {takesPasses(draft.kind) ? (
         <label className="flex items-center gap-2 text-meta text-muted">
           <span>{PASSES_LABEL}</span>
           <input type="text" aria-label="What it passes on" className={cx(FIELD, "flex-1 font-mono text-meta")} value={draft.passes} onChange={(event) => edit({ passes: event.currentTarget.value })} />

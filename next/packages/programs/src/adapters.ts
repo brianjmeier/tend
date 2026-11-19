@@ -1,6 +1,8 @@
 import type { World } from "../../world/src/index"
 import { claudeCode } from "./claude-code/index"
 import * as claudeCodeHook from "./claude-code/hook"
+import { codex } from "./codex/index"
+import * as codexHook from "./codex/hook"
 import { KINDS, type ProgramEntry } from "./entries"
 import type { AdapterKind, HookDoor, Program } from "./index"
 import { pi } from "./pi/index"
@@ -24,10 +26,14 @@ export const ADAPTERS: Adapters = {
     make: ({ world, homes }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
     door: { call: piHook.hookCall, answer: piHook.hookAnswer, blocked: piHook.hookBlocked },
   },
+  codex: {
+    make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
+    door: { call: codexHook.hookCall, answer: codexHook.hookAnswer, blocked: codexHook.hookBlocked },
+  },
 }
 
 export const programOf = (adapters: Adapters, made: Made, entry: ProgramEntry): Program =>
-  entry.kind === "pi" ? adapters.pi.make(made, entry) : adapters["claude-code"].make(made, entry)
+  (adapters[entry.kind] as Adapter<ProgramEntry["kind"]>).make(made, entry)
 
 export const doorOf = (adapters: Adapters, kind: string): HookDoor | null => {
   const known = KINDS.find((one) => one === kind) ?? null

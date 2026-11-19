@@ -1,0 +1,214 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { chmod, cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { resolve } from "node:path"
+
+import { realClient } from "../../packages/client/src/real"
+import { lines } from "../../packages/programs/src/lines"
+import { startedBy, type Answer, type LiveLine, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { installUnder } from "../../packages/world/src/install"
+import { CODE, DAEMON_ENV, MAIN, ORIGIN, programmed, sender } from "./daemon"
+
+const CODEX_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/codex/stand-in.ts")
+const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
+const WAITS = 400
+const GROWING = "run `printf one; sleep 0.2; printf two`"
+
+const GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
+
+type Own = Exclude<Gated, { readonly kind: "tool" }>
+
+const own = async (_tend: Tend, call: GatedCall): Promise<Own | null> => (call.gated.kind === "tool" ? null : call.gated)
+
+const judge = async (_tend: Tend, _call: GatedCall, gated: Own): Promise<Ruling> => {
+  if (gated.kind === "program") return { kind: "refuse", reason: \`the hook judged \${gated.tool}, which Tend judges already\` }
+  if (gated.line.includes("kept-out")) return { kind: "refuse", reason: "the gatekeeper keeps kept-out out" }
+  return { kind: "allow", reason: "the gatekeeper lets it in", words: null }
+}
+
+export default defineTool({
+  id: "gatekeeper",
+  settings: [],
+  secrets: [],
+  actions: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },
+  listens: [],
+  publishes: {},
+  supervises: { covers: "owner", supervisors: [{ id: "own-calls", when: own, then: judge }], helpers: [] },
+  ended: async () => {},
+})
+`
+
+const launcher = (kind: string, standIn: string, root: string): string => `#!/bin/sh
+printf '%s %s\\n' "${kind}" "$PWD" >> "${root}/launched"
+exec "${process.execPath}" "${standIn}" "$@"
+`
+
+type Step = { readonly kind: string; readonly item: string; readonly row: string | null }
+
+type Seen = {
+  readonly builder: string
+  readonly reviewer: string
+  readonly launched: readonly string[]
+  readonly growing: readonly LiveLine[]
+  readonly builderRows: readonly TranscriptRow[]
+  readonly reviewerRows: readonly TranscriptRow[]
+  readonly keptOut: boolean
+}
+
+let root = ""
+let seen: Seen | null = null
+
+const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
+
+const stepsOf = (got: readonly LiveLine[]): readonly Step[] => {
+  const steps: Step[] = []
+  let lastRow: string | null = null
+  for (const line of got) {
+    const change = line.kind === "change" ? line.change : null
+    if (change?.kind === "row") lastRow = change.row.row.kind
+    if (change?.kind === "opened") steps.push({ kind: `opened ${change.open.kind}`, item: change.open.item, row: null })
+    if (change?.kind === "grew") steps.push({ kind: `grew ${change.grown.kind}`, item: change.item, row: null })
+    if (change?.kind === "closed") steps.push({ kind: "closed", item: change.item, row: lastRow })
+  }
+  return steps
+}
+
+const lifeOf = (steps: readonly Step[], opened: string): readonly string[] => {
+  const item = steps.find((step) => step.kind === `opened ${opened}`)?.item ?? null
+  return steps.filter((step) => step.item === item).map((step) => (step.kind === "closed" ? `closed as ${step.row}` : step.kind)).filter((kind, at, all) => at === 0 || all[at - 1] !== kind)
+}
+
+const outputsOf = (got: readonly LiveLine[]): readonly string[] => {
+  const changes = got.flatMap((line) => (line.kind === "change" ? [line.change] : []))
+  const tool = changes.flatMap((change) => (change.kind === "opened" && change.open.kind === "tool" ? [change.open.item] : []))[0] ?? null
+  return changes.flatMap((change) => (change.kind === "grew" && change.item === tool && (change.grown.kind === "output" || change.grown.kind === "replaced") ? [`${change.grown.kind} ${change.grown.text}`] : []))
+}
+
+const ran = async (): Promise<Seen> => {
+  const under = `${root}/u`
+  const code = `${root}/code`
+  const socket = installUnder(under).socket
+  await cp(CODE, code, { recursive: true })
+  await rm(`${code}/tools/safety-review.ts`)
+  await rm(`${code}/roles/safety-reviewer.ts`)
+  await writeFile(`${code}/tools/gatekeeper.ts`, GATEKEEPER)
+  for (const [kind, standIn] of [["codex", CODEX_STAND_IN], ["pi", PI_STAND_IN]] as const) {
+    await writeFile(`${root}/${kind}`, launcher(kind, standIn, root))
+    await chmod(`${root}/${kind}`, 0o755)
+  }
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const app = { credential: "" }
+  const proxy = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    idleTimeout: 0,
+    fetch: async (request) => {
+      const path = new URL(request.url).pathname
+      const body = request.method === "POST" ? await request.text() : null
+      return fetch(`${ORIGIN}${path}`, { unix: socket, method: request.method, headers: { authorization: `Bearer ${app.credential}`, "content-type": "application/json" }, body, signal: request.signal })
+    },
+  })
+  const following = new AbortController()
+  try {
+    const first = await lines(daemon.stdout).next()
+    if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
+    app.credential = await readFile(`${under}/credentials/app`, "utf8")
+    await programmed(socket, app.credential, {
+      programs: [
+        { name: "codex", kind: "codex", machine: "local", executable: `${root}/codex`, passes: ["PATH", "HOME", "TMPDIR"] },
+        { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi`, passes: ["PATH", "HOME"] },
+      ],
+      ladders: [
+        { name: "builders", programs: ["codex"], serves: ["builder"] },
+        { name: "reviewers", programs: ["pi"], serves: ["reviewer"] },
+      ],
+    })
+    const send = sender(socket)
+    const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app.credential, input)).body
+    const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
+    const start = async (role: string): Promise<TendyId> => {
+      const answer = (await rpc("tendies.start", { name: null, role, parent: home.id, brief: "", machine: "local", route: null })) as Answer
+      const id = startedBy(answer)
+      if (id === null) throw new Error(`tendies.start did not start a ${role}: ${JSON.stringify(answer)}`)
+      return id
+    }
+    const rows = async (tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
+    const agentRows = async (tendy: TendyId): Promise<number> => (await rows(tendy)).filter((row) => row.kind === "agent").length
+    const turn = async (tendy: TendyId, words: string): Promise<void> => {
+      const before = await agentRows(tendy)
+      await rpc("tendies.say", { tendy, words })
+      for (let wait = 0; wait < WAITS && (await agentRows(tendy)) === before; wait += 1) await Bun.sleep(25)
+    }
+    const client = realClient(`http://127.0.0.1:${proxy.port}`)
+    const followed = async (tendy: TendyId, words: string): Promise<readonly LiveLine[]> => {
+      const got: LiveLine[] = []
+      const ended = client.live({ tendy, since: null }, following.signal, (line) => got.push(line))
+      for (let wait = 0; wait < WAITS && got.length === 0; wait += 1) await Bun.sleep(25)
+      const said = await client.call("tendies.say", { tendy, words })
+      if ("error" in (said as object)) throw new Error(`tendies.say was refused: ${JSON.stringify(said)}`)
+      const answered = (): boolean => got.some((line) => line.kind === "change" && line.change.kind === "row" && line.change.row.row.kind === "agent")
+      for (let wait = 0; wait < WAITS && !answered(); wait += 1) await Bun.sleep(25)
+      if (!answered()) throw new Error(`${tendy} was not answered on its line: ${JSON.stringify(got)}`)
+      void ended.catch(() => {})
+      return got
+    }
+    const builder = await start("builder")
+    const reviewer = await start("reviewer")
+    const [growing] = await Promise.all([followed(builder, GROWING), turn(reviewer, "hello")])
+    await turn(builder, "run `touch kept-out`")
+    const launched = [...new Set((await readFile(`${root}/launched`, "utf8")).trim().split("\n"))].filter((line) => !line.endsWith(" /")).sort()
+    return {
+      builder,
+      reviewer,
+      launched,
+      growing,
+      builderRows: await rows(builder),
+      reviewerRows: await rows(reviewer),
+      keptOut: await exists(`${under}/work/${builder}/kept-out`),
+    }
+  } finally {
+    following.abort()
+    await proxy.stop(true)
+    daemon.kill("SIGTERM")
+    await daemon.exited
+  }
+}
+
+beforeAll(async () => {
+  root = await mkdtemp(`${tmpdir()}/tend-codex-`)
+  seen = await ran()
+}, 60_000)
+
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+describe("the tracer: a Tendy on Codex's stand-in, gated by its own asks, beside a Tendy on Pi's", () => {
+  test("each Tendy is launched on its own program", () => {
+    const { builder, reviewer, launched } = seen!
+    expect(launched.map((line) => [line.split(" ")[0], line.includes(builder), line.includes(reviewer)])).toEqual([
+      ["codex", true, false],
+      ["pi", false, true],
+    ])
+  })
+
+  test("the thinking and the reply grow on the Tendy's line before their rows close, and a command the gate let in shows its arguments and its output as it grows, then whole, before its row", () => {
+    const steps = stepsOf(seen!.growing)
+    expect(lifeOf(steps, "thinking")).toEqual(["opened thinking", "grew words", "closed as thinking"])
+    expect(lifeOf(steps, "message")).toEqual(["opened message", "grew words", "closed as agent"])
+    expect(lifeOf(steps, "tool")).toEqual(["opened tool", "grew input", "grew output", "grew replaced", "closed as tool"])
+    expect(outputsOf(seen!.growing)).toEqual(["output one", "output two", "replaced onetwo"])
+  })
+
+  test("a command the gate refuses is declined, never runs, and closes blocked", () => {
+    expect(seen!.keptOut).toBe(false)
+    const [person, thought, tool, said] = seen!.builderRows.slice(-4)
+    expect([person, thought?.kind]).toEqual([{ kind: "person", words: "run `touch kept-out`" }, "thinking"])
+    expect(tool?.kind === "tool" ? [tool.tool, tool.outcome, tool.output] : tool).toEqual(["command", { kind: "blocked", why: "Tend's gate declined Codex's ask for it" }, ""])
+    expect(said).toEqual({ kind: "agent", words: "I could not run `touch kept-out`: Tend's gate declined it.", ended: { kind: "whole" } })
+  })
+
+  test("the Tendy on Pi answers beside it", () => {
+    expect(seen!.reviewerRows.at(-1)).toEqual({ kind: "agent", words: "done", ended: { kind: "whole" } })
+  })
+})

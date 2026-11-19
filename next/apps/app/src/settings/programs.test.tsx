@@ -121,14 +121,16 @@ describe("Settings › Programs", () => {
     await waitFor(() => expect(within(programRow("claude")).getByRole("switch", { name: "claude is off" }).getAttribute("aria-checked")).toBe("false"))
   })
 
-  test("Add asks for a name, a kind from the kinds there are, a machine and a path, and Pi's also for what it passes on; Save writes it last", async () => {
+  test("Add asks for a name, a kind from the kinds there are, a machine and a path, and Pi's and Codex's also for what they pass on; Save writes it last", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     const view = await opened(shown.client)
     const programs = document.querySelector('[data-setting="programs"]') as HTMLElement
     await press(within(programs).getByRole("button", { name: "Add a program" }))
     const form = within(view.getByRole("group", { name: "New program" }))
-    expect(form.getAllByRole("radio").map((one) => one.textContent)).toEqual(["claude-code", "pi", "Home's machine", "devbox"])
+    expect(form.getAllByRole("radio").map((one) => one.textContent)).toEqual(["claude-code", "pi", "codex", "Home's machine", "devbox"])
     expect(form.queryByRole("textbox", { name: "What it passes on" })).toBeNull()
+    await press(form.getByRole("radio", { name: "codex" }))
+    expect(form.getByRole("textbox", { name: "What it passes on" })).not.toBeNull()
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
     await press(form.getByRole("radio", { name: "pi" }))
     await press(form.getByRole("radio", { name: "devbox" }))

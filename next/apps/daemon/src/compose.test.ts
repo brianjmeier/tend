@@ -714,7 +714,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     const answers = [
       await write(daemon, "programs", "claude"),
       await write(daemon, "programs", [{ ...entry, on: "yes" }]),
-      await write(daemon, "programs", [{ ...entry, kind: "codex" }]),
+      await write(daemon, "programs", [{ ...entry, kind: "opencode" }]),
       await write(daemon, "programs", [{ ...entry, executable: "bin/mine" }]),
       await write(daemon, "programs", [entry, { ...entry, kind: "pi", passes: [] }]),
       await write(daemon, "programs", [{ ...entry, kind: "pi" }]),
@@ -724,7 +724,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     expect(answers.map((one) => one.join(": "))).toEqual([
       "refused invalid: programs cannot take that value: its list field cannot write it",
       "refused invalid: programs cannot take that value: program 1 does not read: value.on must be a boolean",
-      'refused invalid: programs cannot take that value: program 1 is of the kind "codex", and Tend has an adapter for claude-code and pi only',
+      'refused invalid: programs cannot take that value: program 1 is of the kind "opencode", and Tend has an adapter for claude-code, pi and codex only',
       "refused invalid: programs cannot take that value: the program mine's executable bin/mine is not an absolute path",
       "refused invalid: programs cannot take that value: two programs are named mine: give each its own name",
       'refused invalid: programs cannot take that value: program 1 does not read: value is missing "passes"',

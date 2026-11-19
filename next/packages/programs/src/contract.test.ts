@@ -267,6 +267,13 @@ describe("the contract fails an adapter", () => {
     expect(await brokenBy(w, program)).toContain("ran though the hook could not reach the gate")
   })
 
+  test("that runs a command the hook answering its own ask could not answer", async () => {
+    const w = fakeWorld(FAKE_START)
+    const program = bent(fake(w, ASKING), (_, __, event) => (event.kind === "item-closed" ? { ...event, outcome: { kind: "done" } } : event))
+
+    expect(await brokenBy(w, program)).toContain("ran though the hook could not reach the gate")
+  })
+
   test("that closes a command that ran and failed done", async () => {
     const w = fakeWorld(FAKE_START)
     const program = bent(fake(w, NONE), (_, __, event) => (event.kind === "item-closed" ? { ...event, outcome: { kind: "done" } } : event))

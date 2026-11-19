@@ -33,7 +33,7 @@ const SKIPPED = new Set(["node_modules", "dist", ".cache"])
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
 const SETTINGS = /^tsconfig.*\.json$/
 const PROGRAMS = "packages/programs/src"
-const ADAPTER_FOLDERS = ["claude-code", "pi"]
+const ADAPTER_FOLDERS = ["claude-code", "pi", "codex"]
 const ADAPTERS = `${PROGRAMS}/adapters.ts`
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"

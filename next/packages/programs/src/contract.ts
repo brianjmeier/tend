@@ -172,9 +172,9 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     }
   },
 
-  "a command waiting on a blocking hook that cannot reach the gate never runs": async (bench) => {
+  "a command waiting on a hook that cannot reach the gate, blocking or answering the program's own ask, never runs": async (bench) => {
     const { world, program } = bench.subject
-    const blocking = program.can().blockingHook
+    const blocking = gated(program.can())
     const opened = await launch(bench, bench.plan)
     await prompted(opened, RUN_A_COMMAND)
     const commands = new Map<string, string>()

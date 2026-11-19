@@ -1,0 +1,221 @@
+import type { Json } from "../../../protocol/src/index"
+import type { Piped, World } from "../../../world/src/index"
+import { withImagePaths, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type Running } from "../index"
+import { lines } from "../lines"
+import { accepted, PATCH, question, SHELL, type Question } from "./hook"
+import { rpcOver, type Rpc } from "./rpc"
+import { fieldsOf, following, parsed, type Fields } from "./translate"
+
+export const ASK_PATIENCE_MS = 150_000
+
+export const COMMAND_ASK = "item/commandExecution/requestApproval"
+
+export const CHANGE_ASK = "item/fileChange/requestApproval"
+
+export const PERMISSIONS_ASK = "item/permissions/requestApproval"
+
+export const ELICITATION_ASK = "mcpServer/elicitation/request"
+
+export const QUESTIONS_ASK = "item/tool/requestUserInput"
+
+export const NO_TURN_TO_STEER = "Codex has no running turn to steer."
+
+const DECISIONS = ["accept", "acceptForSession", "decline"]
+
+export type Asking = {
+  readonly world: World
+  readonly hook: Hook
+  readonly env: readonly (readonly [string, string])[]
+  readonly cwd: string
+}
+
+const decisionsOf = (available: unknown): readonly string[] => {
+  const named = Array.isArray(available) ? available.filter((decision): decision is string => typeof decision === "string" && decision !== "cancel") : DECISIONS
+  return named.length === 0 ? DECISIONS : named
+}
+
+const gateable = (params: Fields): boolean => {
+  const decisions = decisionsOf(params.availableDecisions)
+  return decisions.includes("accept") && decisions.includes("decline")
+}
+
+const folderOf = (params: Fields, work: string): string => (typeof params.cwd === "string" && params.cwd.startsWith("/") ? params.cwd : work)
+
+const commandAsked = (params: Fields, work: string): readonly Question[] => {
+  if (typeof params.command !== "string" || params.kind === "writeStdin" || !gateable(params)) return []
+  return [{ tool: SHELL, input: { command: params.command }, cwd: folderOf(params, work) }]
+}
+
+const changeAsked = (params: Fields, work: string, changes: ReadonlyMap<string, readonly Fields[]>): readonly Question[] => {
+  const held = typeof params.itemId === "string" ? (changes.get(params.itemId) ?? []) : []
+  const edits = held.flatMap((change): Question[] => (typeof change.path === "string" ? [{ tool: PATCH, input: change as Json, cwd: work }] : []))
+  return edits.length === held.length ? edits : []
+}
+
+const cancelledAnswers = (questions: unknown): Fields =>
+  ({ answers: Object.fromEntries((Array.isArray(questions) ? questions : []).flatMap((one) => (typeof fieldsOf(one).id === "string" ? [[fieldsOf(one).id as string, { answers: [] }]] : []))) })
+
+export type Conversation = {
+  readonly rpc: Rpc
+  running(thread: string, facts: Fields): Running
+  end(): void
+}
+
+export const conversation = (piped: Piped, launched: Launched, asking: Asking, signal: AbortSignal): Conversation => {
+  const { world } = asking
+  const rpc = rpcOver(piped.input)
+  const queued: ProgramEvent[] = [{ kind: "launched", launched }]
+  const wakes: (() => void)[] = []
+  const changes = new Map<string, readonly Fields[]>()
+  const over = new AbortController()
+  const follow = following()
+  let ended = false
+  let gone = false
+  let busy = false
+  let turn: string | null = null
+
+  const wake = (): void => {
+    for (const woken of wakes.splice(0)) woken()
+  }
+
+  const push = (event: ProgramEvent): void => {
+    queued.push(event)
+    wake()
+  }
+
+  const judged = async (asked: Question): Promise<boolean> => {
+    const timer = new AbortController()
+    const stop = (): void => timer.abort()
+    over.signal.addEventListener("abort", stop, { once: true })
+    const handle = world.clock.setTimeout(stop, ASK_PATIENCE_MS)
+    try {
+      const said = await world.processes.run(
+        { program: asking.hook.command, args: asking.hook.args, cwd: asking.cwd, env: asking.env, stdin: new TextEncoder().encode(question(asked)) },
+        timer.signal,
+      )
+      return accepted(said)
+    } catch {
+      return false
+    } finally {
+      world.clock.clearTimeout(handle)
+      over.signal.removeEventListener("abort", stop)
+    }
+  }
+
+  const allJudged = async (asked: readonly Question[]): Promise<boolean> => {
+    if (asked.length === 0) return false
+    for (const one of asked) {
+      if (!(await judged(one))) return false
+    }
+    return true
+  }
+
+  const answer = async (id: unknown, method: string, params: Fields): Promise<void> => {
+    if (method === COMMAND_ASK || method === CHANGE_ASK) {
+      const asked = method === COMMAND_ASK ? commandAsked(params, asking.cwd) : changeAsked(params, asking.cwd, changes)
+      await rpc.reply(id, { decision: (await allJudged(asked)) ? "accept" : "decline" })
+    } else if (method === PERMISSIONS_ASK) {
+      await rpc.reply(id, { permissions: {}, scope: "turn" })
+    } else if (method === ELICITATION_ASK) {
+      await rpc.reply(id, { action: "cancel", content: null, _meta: null })
+    } else if (method === QUESTIONS_ASK) {
+      await rpc.reply(id, cancelledAnswers(params.questions))
+    } else {
+      await rpc.refuse(id, `Tend does not serve ${method} requests.`)
+    }
+  }
+
+  const kept = (method: string, params: Fields): void => {
+    const item = fieldsOf(params.item)
+    const named = typeof item.id === "string" ? item.id : null
+    if (method === "turn/started") {
+      const id = fieldsOf(params.turn).id
+      turn = typeof id === "string" ? id : null
+    }
+    if (method === "turn/completed") {
+      turn = null
+      busy = false
+      changes.clear()
+    }
+    if (method === "item/started" && item.type === "fileChange" && named !== null) changes.set(named, (Array.isArray(item.changes) ? item.changes : []).map(fieldsOf))
+    if (method === "item/completed" && named !== null) changes.delete(named)
+  }
+
+  const heard = (line: string): void => {
+    const frame = parsed(line)
+    const method = frame === null || typeof frame.method !== "string" ? null : frame.method
+    if (frame !== null && method === null) rpc.heard(frame)
+    if (frame !== null && method !== null && Object.hasOwn(frame, "id")) void answer(frame.id, method, fieldsOf(frame.params))
+    if (frame !== null && method !== null && !Object.hasOwn(frame, "id")) kept(method, fieldsOf(frame.params))
+    for (const event of follow(line)) push(event)
+  }
+
+  const read = async (): Promise<void> => {
+    await (async () => {
+      for await (const line of lines(piped.output)) heard(line)
+    })().catch(() => null)
+    gone = true
+    busy = false
+    turn = null
+    rpc.end()
+    over.abort()
+    const exit = await piped.group.wait()
+    push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
+    ended = true
+    wake()
+  }
+
+  const end = (): void => {
+    over.abort()
+    void piped.input.close().catch(() => null)
+    void piped.group.kill()
+  }
+
+  if (signal.aborted) end()
+  signal.addEventListener("abort", end, { once: true })
+  void read()
+
+  const input = (delivery: Delivery): Fields => ({ input: [{ type: "text", text: withImagePaths(delivery), textElements: [] }] })
+
+  const running = (thread: string, facts: Fields): Running => ({
+    deliver: async (delivery): Promise<Delivered> => {
+      if (gone) return { kind: "gone" }
+      if (delivery.mode === "queue" || delivery.mode === "followUp") return { kind: "unsupported", mode: delivery.mode }
+      if (delivery.mode === "steer") {
+        const steering = turn
+        if (!busy || steering === null) return { kind: "refused", why: NO_TURN_TO_STEER }
+        const steered = await rpc.request("turn/steer", { threadId: thread, ...input(delivery), expectedTurnId: steering })
+        if (steered.kind === "result") return { kind: "taken" }
+        if (steered.kind === "gone") return { kind: "gone" }
+        return turn === steering ? { kind: "refused", why: steered.why } : { kind: "refused", why: NO_TURN_TO_STEER }
+      }
+      if (busy) return { kind: "busy" }
+      busy = true
+      const started = await rpc.request("turn/start", { threadId: thread, ...input(delivery), ...facts })
+      if (started.kind === "result") {
+        const id = fieldsOf(started.result.turn).id
+        if (busy && turn === null && typeof id === "string") turn = id
+        return { kind: "taken" }
+      }
+      busy = false
+      return started.kind === "gone" ? { kind: "gone" } : { kind: "refused", why: started.why }
+    },
+    events: async function* () {
+      while (!ended || queued.length > 0) {
+        const event = queued.shift()
+        if (event === undefined) await new Promise<void>((resolve) => { wakes.push(resolve) })
+        else yield event
+      }
+    },
+    stop: async (): Promise<Interrupt> => {
+      const stopping = turn
+      if (gone || stopping === null) return { kind: "nothing-running" }
+      const stopped = await rpc.request("turn/interrupt", { threadId: thread, turnId: stopping })
+      if (stopped.kind === "result") return { kind: "accepted" }
+      if (stopped.kind === "gone") return { kind: "nothing-running" }
+      return { kind: "refused", why: `Codex would not interrupt its turn: ${stopped.why}` }
+    },
+  })
+
+  return { rpc, running, end }
+}

@@ -13,7 +13,9 @@ export type ClaudeCodeEntry = { readonly kind: "claude-code" } & Listed
 
 export type PiEntry = { readonly kind: "pi"; readonly passes: readonly string[] } & Listed
 
-export type ProgramEntry = ClaudeCodeEntry | PiEntry
+export type CodexEntry = { readonly kind: "codex"; readonly passes: readonly string[] } & Listed
+
+export type ProgramEntry = ClaudeCodeEntry | PiEntry | CodexEntry
 
 const machine: Decoder<MachineId> = {
   decode: (value, where, refuse) => {
@@ -27,9 +29,16 @@ const listed = { name: ProgramName, machine, executable: text, on: flag }
 const DECODERS: { readonly [K in AdapterKind]: Decoder<Omit<Extract<ProgramEntry, { readonly kind: K }>, "kind">> } = {
   "claude-code": struct({ ...listed }),
   pi: struct({ ...listed, passes: list(text) }),
+  codex: struct({ ...listed, passes: list(text) }),
 }
 
 export const KINDS = Object.keys(DECODERS) as readonly AdapterKind[]
+
+const PASSING: { readonly [K in AdapterKind]: boolean } = { "claude-code": false, pi: true, codex: true }
+
+export const takesPasses = (kind: string): boolean => KINDS.some((one) => one === kind && PASSING[one])
+
+const KINDS_SAID = `${KINDS.slice(0, -1).join(", ")} and ${KINDS.at(-1)}`
 
 const isKind = (value: unknown): value is AdapterKind => (KINDS as readonly unknown[]).includes(value)
 
@@ -40,7 +49,7 @@ const SHAPE = "programs is a list of programs, each with its name, kind, machine
 const entryOf = (value: Json, at: number): ProgramEntry | string => {
   if (!isRecord(value)) return `program ${at} is not a program: ${SHAPE}`
   const { kind, ...rest } = value as { readonly [key: string]: Json }
-  if (!isKind(kind)) return `program ${at} is of the kind ${JSON.stringify(kind ?? null)}, and Tend has an adapter for ${KINDS.join(" and ")} only`
+  if (!isKind(kind)) return `program ${at} is of the kind ${JSON.stringify(kind ?? null)}, and Tend has an adapter for ${KINDS_SAID} only`
   const read = decodeWith(DECODERS[kind] as Decoder<Omit<ProgramEntry, "kind">>, rest)
   if (read.kind === "refused") return `program ${at} does not read: ${read.why}`
   const entry = { kind, ...read.value } as ProgramEntry
