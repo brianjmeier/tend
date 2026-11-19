@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 01:55. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 02:34. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 3,853 pass
+- **Tests:** the last full run on what is committed: 3,917 pass
   outside the app; 820 in the app, the view and the client; no
   failure; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
@@ -154,8 +154,8 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Seven things landed today**, each checked by my own full run
-  after the builder's. The last run: 3,853 pass outside the app,
+- **Eight things landed today**, each checked by my own full run
+  after the builder's. The last run: 3,917 pass outside the app,
   820 in it, no failure, the four checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -199,10 +199,18 @@ built, and most of boot.
     words wait in a "Taken back: … Restore" line when the box
     holds something. Pictures of each state, light and dark, are
     in `.cache/app-shots/words/`.
-- **Three builders run now**, each in its own checkout: OpenCode
-  as a port, on top of Codex; Home's Tendy started by you on the
-  machine you pick; and long conversations with the rest of what
-  a Tendy did (port slice 7 and the rest of 3): load earlier
+  - **OpenCode is a program a Tendy runs on** (port slice 24), a
+    port of the old transport: the conversation with
+    `opencode acp`, the old gated configuration laid over your
+    own, and OpenCode's permission asks answered by Tend's gate.
+    Every kind of program the old app ran is now in the rebuild.
+    Proved on a stand-in and on the old tape of OpenCode
+    1.18.31; a real OpenCode turn needs your word, and the
+    installed build is newer than the tape.
+- **Two builders run now**, each in its own checkout: Home's
+  Tendy started by you on the machine you pick; and long
+  conversations with the rest of what a Tendy did (port slice 7
+  and the rest of 3): load earlier
   rows, keep your place, read the rest of a cut row, "Message to
   X", and a switch, a compaction and a start over drawn as their
   own rows.
@@ -231,14 +239,12 @@ built, and most of boot.
   builder had been writing fresh from the Rust port; what it left
   is kept outside the tree as something to take from, not as the
   base.
-- **`codex` and `opencode` are mapped, not built.** The Rust port
-  holds both adapters against nearly this contract, never run on
-  a real program. Codex has no hook that blocks, so Tend judges
-  its commands through Codex's own approval asks, and commands
-  Codex deems safe are never shown to the gate. OpenCode is
-  gated by a plugin that fails closed, as Pi is. No recording of
-  either exists: both will be proved on stand-ins only. Codex is
-  built after the app's pages, then OpenCode. Everything you
+- **`codex` and `opencode` are built, on stand-ins only.** Both
+  are gated through the program's own approval asks, which Tend's
+  gate answers, so what the program never asks about is never
+  shown to the gate: for Codex, commands it deems safe; for
+  OpenCode, reads, searches, its own subagents and your own MCP
+  servers. That is how the old app gates them. Everything you
   asked on 18 November is one list, Step 5 at the end of the
   plan, in your order.
 - **The goal reviewer's first reading: the Rust port can go once
@@ -661,6 +667,25 @@ After that:
     do, which is a later slice.
   - A message that is trying again says "Trying again…" under
     it. The old app showed only the clock.
+- **OpenCode (19 November).**
+  - Under the old gated configuration OpenCode asks Tend's gate
+    before an edit, a command, a web fetch and anything outside
+    its folder. It does not ask before a read, a search, a
+    subagent of its own, or a tool of an MCP server you listed
+    in your own OpenCode configuration. Carried as the old app
+    has it; say if your own servers should be gated or dropped.
+  - A question OpenCode asks that is not a permission ask is
+    declined at once. The old app showed it to you to decline.
+    It becomes a Tend ask with slice 22.
+  - OpenCode takes no words into a running turn, so Tend holds
+    what you send until the turn ends. The old app said it
+    steered and sent an ordinary second prompt.
+  - A route that names an effort level for OpenCode is refused:
+    its model list has none.
+  - Not carried, because the rebuild has no place for them yet:
+    the old `agent` option, extra arguments, files other than
+    images, the context size and cost OpenCode reports, its list
+    of commands, `/compact`, and switching model in place.
 - **Codex's gate, after an automated security review of its
   commit (19 November).** Three findings; one fixed, two left as
   the old app has them.
@@ -1257,6 +1282,19 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- OpenCode is a program a Tendy runs on (19 November). The old
+  transport ported onto the programs contract, with a stand-in,
+  the shared contract suite on it and a tracer through the real
+  daemon: a gated command is judged and a refused one does not
+  run; words, thinking and a tool's output grow before their
+  rows close; Tend's own tools are reached during the turn. An
+  ask is allowed only when Tend's gate says so; one Tend cannot
+  read is declined, one with no way to decline is cancelled.
+  - Checked: 3,917 pass outside the app and 820 in the app, the
+    four checks pass, on the work rebased onto the branch. The
+    move of four small helpers to one file after it was checked
+    by the programs package, the helper and the two tracers
+    (454 pass), the types and the checks.
 - Your words stand at once, and a queued message is yours to
   steer or take back (19 November). A port of the old app's
   outgoing messages: one id per send, minted by the page and
@@ -3114,8 +3152,9 @@ wait for all of it. Two builders at a time.
 - [x] 23. Codex, from `packages/tend/src/codex-transport.ts` and
       `programs/codex.ts`. On a stand-in; a real Codex turn needs
       your word
-- [ ] 24. OpenCode, from `packages/tend/src/programs/opencode.ts`
-      and its transport (a builder is running)
+- [x] 24. OpenCode, from `packages/tend/src/programs/opencode.ts`
+      and its transport. On a stand-in; a real OpenCode turn
+      needs your word
 
 ### Step 6: before anything is deleted (from the goal review)
 
