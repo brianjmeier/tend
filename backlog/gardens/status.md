@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 21:38. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 21:42. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -221,11 +221,9 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-Two more are at the end of `composer-proposal.md`: whether
-dropping the file explorer also dropped the desk's file editor
-and "no diagrams made of shapes" the freehand pen (lean: the
-editor went, the pen stays), and what was left out of T3 Code's
-list. None blocks the release or the port.
+One more is at the end of `composer-proposal.md`: whether you
+want anything from what was left out of T3 Code's list. It
+blocks nothing.
 
 1. **What "where Home runs" means.** Built on: it is the machine
    Home's Tendy runs on, as you ruled on 16 November (the two
@@ -2058,6 +2056,8 @@ describes what the flip of 17 November replaced.
    "Dont buld from scratch leaving stuff behind."
 2. **The same for anything that is not part of the change from
    stations to gardens:** "like this and settings and others."
+4. **The desk's file editor went with the file explorer. The
+   freehand pen stays**: comments draw marks with it.
 3. **Compacting before a send on a cold cache is ours already**,
    for Pi only. It comes over, for every program that can compact
    on request, and it takes T3 Code's way of showing it: "the ui

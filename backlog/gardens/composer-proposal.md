@@ -106,11 +106,9 @@ to a line.
 **What I build on if you say nothing:** Part 1 now, in the order
 above, beside the release. Part 2 after the QA.
 
-**Yours to settle:**
+**Settled on 18 November:** the desk's file editor went with the
+file explorer, and the freehand pen stays, since comments draw
+marks with it.
 
-1. **Did dropping the file explorer also drop the desk's file
-   editor, and did "no diagrams made of shapes" also drop the
-   freehand pen?** The list treats both as not settled. My lean:
-   the editor went with the explorer; the pen stays, since comments
-   draw marks with it.
-2. **Anything in "left out on purpose" that you want.**
+**Yours to settle:** anything in "left out on purpose" that you
+want.

@@ -488,6 +488,8 @@ page script and Phone deferred.
 4. **The file editor and freehand pen** (E9, E24): the rulings name "the
    file explorer" and "diagrams made of shapes"; whether the person meant
    the desk's editor and the pen too is his to say.
+   **Answered 18 November:** the editor went with the explorer; the pen
+   stays, since comments draw marks with it.
 5. **Context size and Pi's compaction tokens**: whether each program
    reports its model's context size and Pi a before/after token count
    (`composer-proposal.md`, "What only a real program can show").
