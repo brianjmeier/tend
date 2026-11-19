@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 12:24. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 12:28. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -424,17 +424,20 @@ built, and most of boot.
   13). What I decided in each brief is under the calls below.
   No release builder runs: the gaps between machines and the
   four workflow pieces are all landed.
-- **The next brief is written and waits for a port builder**:
-  notifications, then the rest of the archive and palette (slices
-  18 and 20), from a finished survey. What I decided in it is
-  under the calls below.
-- **Three read-only surveys are mapping the rest of the port**,
-  so each brief is ready when a builder frees up: picker extras
-  with the missing settings (slices 15 and 16), terminals with
-  the health page and what is left of keys and panes (19, 21 and
-  17), and two things of the old app I found in no slice: the
-  banner for a machine out of reach, and how an archived Tendy
-  leaves the page. They change nothing.
+- **Four briefs are written and wait for a port builder**, from
+  three finished surveys, in this order: notifications with the
+  rest of the archive and palette (slices 18 and 20); what is
+  left of tabs with a page for a daemon's health (17 and 21); the
+  picker's extras with two small settings (15 and part of 16); a
+  ladder's rules with "Waiting for an agent" (part of 16). What I
+  decided in each is under the calls below. Still to brief from
+  slice 16: accounts without sign-in, and proxied servers.
+- **Two parts of the port wait for you**, under "Decisions
+  waiting on you": what a Tendy's terminal is (slice 19), and
+  where the app's updates come from (part of 16).
+- **One read-only survey is still mapping** two things of the old
+  app I found in no slice: the banner for a machine out of reach,
+  and how an archived Tendy leaves the page. It changes nothing.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -549,8 +552,23 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-One.
+Three.
 
+- **What is a Tendy's terminal here?** In the old app a terminal
+  was only for a session with no agent conversation: it attached
+  to the zellij or tmux session that session lived in. Here every
+  program runs over pipes, so a Tendy has nothing to attach to.
+  The choices: a new shell in the Tendy's folder on its machine
+  (large: a terminal held by the daemon, a stream to the window,
+  the terminal on the page, and the same across a link); a
+  terminal for a machine and not a Tendy; or none. My lean: none
+  before your QA, and your QA does not wait for it. It blocks
+  slice 19 only.
+- **Where do the app's updates come from?** The old app checked a
+  release feed and verified a signing key. Tend Gardens has
+  neither. My lean: after the first install, and until then the
+  install command is how it is updated. It blocks only the
+  Updates section of slice 16.
 - **What does Pi's key command need?** Pi's one real turn failed
   twice because `sh ~/.config/pi/secrets/resolve-litellm-key.sh`
   fails when the daemon starts Pi. I have not read that script
@@ -976,6 +994,37 @@ After that:
     1 GB. The old app checked neither; I added both.
   - "Download again" makes a second copy with " (2)" and never
     overwrites, as before.
+- **Tabs, health, the picker and a ladder's rules, in three
+  briefs that wait (19 November).** Not built yet; say if any of
+  it is wrong.
+  - The health page is new: the old app had none, and its grouped
+    log was read only by the Upkeep station. It is a tab of its
+    own, "Health", opened from the palette and from the machines
+    on the settings page, and it shows every machine: the build,
+    since when it runs, how long each phase of its start took,
+    and what went wrong, newest first.
+  - A tab gains its old menu: "Close tab", "Close others", "Close
+    to the right", "Close all". A tab moved to a window of its
+    own leaves the main window.
+  - Recent models are kept by the daemon the page talks to, the
+    last 5, as before; an entry is now a program and a model.
+  - The picker does not read the list again every 30 seconds as
+    the old one did: it shows when the list was read and "may be
+    stale" after an hour.
+  - A model's row shows its price, route, context size and the
+    rest only when the program's own list says them. Tend names
+    no model and invents no number.
+  - A Tendy held because every rung is spent reads as held on its
+    row too, not as idle, beside the old line in its
+    conversation ("Waiting for an agent: free again at …").
+  - A new ladder is not written until you choose each of its
+    rules, as before; today the rebuild fills them in for you.
+  - "Compact: from N% full" is not ported: a moved Tendy starts
+    fresh here, so there is nothing carried to compact.
+  - "Release" is ported though no parity row names it: a Tendy
+    that rested 5, 15, 30 or 60 minutes has its program stopped
+    and starts again on its next words. It starts at "never",
+    which is today's behaviour.
 - **Notifications and the archive, in the brief that waits (19
   November).** Not built yet; say if any of it is wrong.
   - "Open" on a notice opens the Tendy's conversation, where its
@@ -4213,9 +4262,20 @@ wait for all of it. Two builders at a time.
 - [ ] 14. Mail rows whole: the letter's own words, "waiting",
       "Steer now", a comment's place (being built, with 12).
       Not ported: the stamp
-- [ ] 15. Picker extras: search, recents, a list's age
-- [ ] 16. Settings: updates, accounts and sign-in, ladder
-      policies, agent sign-ins, proxied servers, the keyboard list
+- [ ] 15. Picker extras: search, recents, a list's age, what a
+      row says of its model (brief written; waits for a builder)
+- [ ] 16. Settings, in parts:
+  - [ ] appearance kept by the daemon, the keyboard list's two
+        rows (brief written, with 15)
+  - [ ] a ladder's rules, what a rung would start on, "Waiting
+        for an agent", Release (brief written)
+  - [ ] accounts without sign-in: list, add, remove, daily
+        reset, an account on a rung, a section per machine (to
+        brief)
+  - [ ] proxied servers (to brief; large)
+  - [ ] updates (waits for your answer)
+  - [ ] sign-in, trying a spent account, a sign-out as an ask
+        (after the first install, as you ruled)
 - [~] 17. Keys and panes. Built: the keys, back and forward,
       split panes, drag to an edge, the layout kept, a board in
       its own window, the Keyboard page. Still less than the old
@@ -4226,11 +4286,13 @@ wait for all of it. Two builders at a time.
 - [ ] 18. Notifications (brief written, with 20; waits for a
       builder). Not ported: opening a conversation at a given
       message
-- [ ] 19. Terminals
+- [ ] 19. Terminals (waits for your answer: nothing to attach
+      to here)
 - [ ] 20. Archive and palette: clear all, the machine on a row,
       read an ended conversation, recents kept (brief written,
       with 18)
-- [ ] 21. Health page
+- [ ] 21. Health page (brief written, with what is left of 17;
+      a new page, the old app had none)
 - [x] 22. A program's own question becomes a Tend ask: on the
       board's needs-you list and in the conversation. On
       stand-ins and recorded frames; a real turn on each
