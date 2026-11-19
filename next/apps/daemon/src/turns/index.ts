@@ -101,7 +101,7 @@ export type Conversations = {
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
   startedOver(tendy: TendyId): Promise<void>
-  goBack(tendy: TendyId, row: number): Promise<GoneBack>
+  goBack(tendy: TendyId, row: number, ended: () => Promise<Refusal | null>): Promise<GoneBack>
   notify(tendy: TendyId, notice: string): Promise<void>
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>
   draft(tendy: TendyId): Promise<string>
@@ -219,7 +219,7 @@ type Owned = {
   switchTo(to: Route): Promise<Refusal | null>
   carry(): void
   handOff(why: HandOffWhy, folder: string): Promise<void>
-  goBack(row: number): Promise<GoneBack>
+  restToGoBack(row: number): Promise<GoneBack>
 }
 
 type Retiring = { readonly promise: Promise<readonly Delivery[]>; readonly resolve: (held: readonly Delivery[]) => void }
@@ -858,7 +858,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
         await write(rows)
         notice = { ...notice, handOff: { why, folder } }
       }),
-    goBack: (row) =>
+    restToGoBack: (row) =>
       job(async () => {
         if (turn !== null || closing || compacting || switching !== null || retiring !== null) return backRefused(BACK_UNSETTLED)
         if (queue.length > 0) return backRefused(BACK_WORDS_WAIT)
@@ -867,7 +867,6 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
         rested = true
         quiet()
         if (owner.current?.conversation === conversation) owner.current = null
-        await write([markerOf(row)])
         return point
       }),
     supersede: () => {
@@ -980,16 +979,12 @@ export const conversations = (
     return written
   }
 
-  const backWhileResting = (tendy: TendyId, row: number): Promise<GoneBack> => {
+  const pointWhileResting = (tendy: TendyId, row: number): Promise<GoneBack> => {
     const owner = ownerOf(tendy)
     const done = owner.chain.then(async (): Promise<GoneBack> => {
       const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
       if (read.kind === "read" && read.held.words.length > 0) return backRefused(BACK_WORDS_WAIT)
-      const point = await pointOf(owner.transcript, row)
-      if (point.kind === "refused") return point
-      const made = await owner.transcript.append([markerOf(row)])
-      appended(tendy, made, nothingClosed(made))
-      return point
+      return pointOf(owner.transcript, row)
     })
     owner.chain = done.catch(() => undefined)
     return done
@@ -1070,10 +1065,13 @@ export const conversations = (
         return rows === null ? null : { rows, change: (now) => ({ ...now, handOff: { why, folder } }) }
       })
     },
-    goBack: async (tendy, row) => {
+    goBack: async (tendy, row, ended) => {
       const open = openOwned(tendy)
-      const gone = open !== null ? await open.goBack(row) : await backWhileResting(tendy, row)
+      const gone = open !== null ? await open.restToGoBack(row) : await pointWhileResting(tendy, row)
       if (gone.kind === "refused") return gone
+      const refusal = await ended()
+      if (refusal !== null) return { kind: "refused", refusal }
+      await written(tendy, (kept) => kept.append([markerOf(row)]))
       const owner = ownerOf(tendy)
       owner.facts = []
       owner.warning = null

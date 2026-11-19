@@ -997,14 +997,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const backNow = async (entry: Live, row: number, by: Hand): Promise<Answer> => {
     if (waiting(entry.id) !== null) return refused("invalid", BACK_ASKED)
     await relaunching.get(entry.id)?.catch(() => undefined)
-    const gone = await conversations.goBack(entry.id, row)
+    const gone = await conversations.goBack(entry.id, row, async () => {
+      await runs.end(entry.id, by)
+      try {
+        await keep(entry.id, (was) => ({ ...was, conversation: null }))
+        return null
+      } catch (error) {
+        return refusal("unreachable", `${entry.name} did not go back to an earlier message: its run is stopped, but its record could not be kept (${whyOf(error)})`)
+      }
+    })
     if (gone.kind === "refused") return gone
-    await runs.end(entry.id, by)
-    try {
-      await keep(entry.id, (was) => ({ ...was, conversation: null }))
-    } catch (error) {
-      return refused("unreachable", `${entry.name} went back to an earlier message, but its record could not be kept (${whyOf(error)})`)
-    }
     const woken = await relaunch(entry, "wentBack")
     if (woken.kind === "asleep") report(`launching ${entry.name} after it went back to an earlier message`, new Error(woken.why))
     return done("wentBack", gone.words)

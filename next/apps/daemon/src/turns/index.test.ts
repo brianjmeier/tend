@@ -1834,10 +1834,12 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     return { ...opened, second: standing.find((row) => row.row.kind === "person" && row.row.words === "two")!.n }
   }
 
+  const ENDED = async (): Promise<null> => null
+
   test("between turns, the conversation rests, one marker names the row, nothing is deleted, and the message's words come back and are kept as the Tendy's draft", async () => {
     const b = bench(NONE, null)
     const { second } = await twoTurns(b)
-    const gone = await b.kept.goBack(BUILDER, second)
+    const gone = await b.kept.goBack(BUILDER, second, ENDED)
     const file = new TextDecoder().decode(await b.w.world.files.read(`${UNDER}/${BUILDER}/rows.ndjson`)).split("\n").filter((line) => line !== "").length
     expect([gone, b.kept.of(BUILDER), await b.kept.draft(BUILDER), await b.again().draft(BUILDER), file]).toEqual([{ kind: "wentBack", words: "two" }, null, "two", "two", 5])
     expect(await b.rows()).toEqual([
@@ -1849,10 +1851,22 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     expect(await b.kept.sent(BUILDER)).toEqual(["one"])
   })
 
+  test("the marker is written only once what must end first has ended: when that is refused, the conversation rests, no marker is written and the refusal is the answer", async () => {
+    const b = bench(NONE, null)
+    const { second } = await twoTurns(b)
+    const refusal = { kind: { kind: "unreachable" }, why: "the record could not be kept" } as const
+    const order: string[] = []
+    const gone = await b.kept.goBack(BUILDER, second, async () => {
+      order.push((await b.rows()).some((row) => row.kind === "wentBack") ? "marker first" : "ended first")
+      return refusal
+    })
+    expect([gone, order, b.kept.of(BUILDER), (await b.rows()).map((row) => row.kind), await b.kept.draft(BUILDER)]).toEqual([{ kind: "refused", refusal }, ["ended first"], null, ["person", "agent", "person", "agent"], ""])
+  })
+
   test("the next program, started fresh, hears the rows before the point under the old headline with its next words, and no note row is written for it", async () => {
     const b = bench(NONE, null)
     const { second } = await twoTurns(b)
-    await b.kept.goBack(BUILDER, second)
+    await b.kept.goBack(BUILDER, second, ENDED)
     await b.kept.handOff(BUILDER, { kind: "wentBack" }, FOLDER)
     const fresh = await b.open(b.program)
     b.program.play([{ kind: "say", text: "other answer" }])
@@ -1868,7 +1882,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     const signal = new AbortController().signal
     const [before] = await b.kept.live(BUILDER)(null, signal)
     if (before?.kind !== "stand") throw new Error("the live line did not stand")
-    await b.kept.goBack(BUILDER, second)
+    await b.kept.goBack(BUILDER, second, ENDED)
     const after = await b.kept.live(BUILDER)({ epoch: before.epoch, n: before.n }, signal)
     const stood = after.find((line) => line.kind === "stand")
     expect([stood?.kind, stood?.kind === "stand" && stood.epoch !== before.epoch, stood?.kind === "stand" ? stood.page.rows.map((row) => row.row.kind) : null]).toEqual(["stand", true, ["person", "agent", "wentBack"]])
@@ -1881,7 +1895,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     working.program.play([{ kind: "call", tool: "shelf_peek" }])
     await conversation.deliver(person("peek"))
     await settle()
-    const turnRuns = await working.kept.goBack(BUILDER, second)
+    const turnRuns = await working.kept.goBack(BUILDER, second, ENDED)
     working.freeCalls()
 
     const compacting = bench(NONE, null)
@@ -1890,20 +1904,20 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     await settle()
     fed.feed({ kind: "compacting" })
     await settle()
-    const compacts = await compacting.kept.goBack(BUILDER, 0)
+    const compacts = await compacting.kept.goBack(BUILDER, 0, ENDED)
 
     const switching = bench(NONE, null)
     await twoTurns(switching)
     switching.launching(() => new Promise(() => {}))
     void switching.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null })
     await settle()
-    const switches = await switching.kept.goBack(BUILDER, 0)
+    const switches = await switching.kept.goBack(BUILDER, 0, ENDED)
 
     const held = bench(NONE, null)
     const opened = await twoTurns(held)
     await opened.conversation.stop(PERSON)
     await opened.conversation.deliver(mail("while stopped"))
-    const words = await held.kept.goBack(BUILDER, opened.second)
+    const words = await held.kept.goBack(BUILDER, opened.second, ENDED)
 
     const why = (gone: Awaited<ReturnType<Conversations["goBack"]>>): string => (gone.kind === "refused" ? gone.refusal.why : "went back")
     expect([turnRuns, compacts, switches, words].map(why)).toEqual([BACK_UNSETTLED, BACK_UNSETTLED, BACK_UNSETTLED, BACK_WORDS_WAIT])
@@ -1927,18 +1941,18 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     const nOf = (kind: string, words: string): number => rows.find((one) => one.row.kind === kind && "words" in one.row && one.row.words === words)!.n
     const asked = [nOf("agent", "first answer"), nOf("agent", "three answer"), nOf("mail", "a letter"), nOf("person", "one"), 999]
     const refused = []
-    for (const row of asked) refused.push(await b.kept.goBack(BUILDER, row))
+    for (const row of asked) refused.push(await b.kept.goBack(BUILDER, row, ENDED))
     expect(refused.map((gone) => (gone.kind === "refused" ? gone.refusal.why : "went back"))).toEqual([BACK_NOT_YOURS, BACK_NOT_YOURS, BACK_NOT_YOURS, BACK_NOT_YOURS, BACK_NOT_YOURS])
     const four = nOf("person", "four")
-    expect(await b.kept.goBack(BUILDER, nOf("person", "three"))).toEqual({ kind: "wentBack", words: "three" })
-    expect(await b.kept.goBack(BUILDER, four)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_CUT } })
+    expect(await b.kept.goBack(BUILDER, nOf("person", "three"), ENDED)).toEqual({ kind: "wentBack", words: "three" })
+    expect(await b.kept.goBack(BUILDER, four, ENDED)).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_CUT } })
   })
 
   test("a Tendy with no open conversation goes back too, unless words it holds wait to go", async () => {
     const b = bench(NONE, null)
     const { conversation, second } = await twoTurns(b)
     await conversation.rest(PERSON)
-    const resting = await b.kept.goBack(BUILDER, second)
+    const resting = await b.kept.goBack(BUILDER, second, ENDED)
     const waiting = bench(NONE, null)
     const opened = await twoTurns(waiting)
     await opened.conversation.stop(PERSON)
@@ -1946,6 +1960,6 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     await opened.conversation.rest(PERSON)
     await writeHeld(waiting.w.world.files, `${UNDER}/${BUILDER}/held.json`, { stopped: true, words: [mail("held")], notice: NO_NOTICE })
     const restarted = waiting.again()
-    expect([resting, await restarted.goBack(BUILDER, opened.second)]).toEqual([{ kind: "wentBack", words: "two" }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_WORDS_WAIT } }])
+    expect([resting, await restarted.goBack(BUILDER, opened.second, ENDED)]).toEqual([{ kind: "wentBack", words: "two" }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_WORDS_WAIT } }])
   })
 })

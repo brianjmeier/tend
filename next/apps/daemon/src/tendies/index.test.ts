@@ -1032,6 +1032,17 @@ describe("the person takes a Tendy back to an earlier message (from session-host
     return { tendy, second: rows.find((one) => one.row.kind === "person" && one.row.words === "two")!.n, answer: rows.find((one) => one.row.kind === "agent")!.n }
   }
 
+  test("a going back whose record cannot be kept writes no divider: the conversation stands whole, and the answer says the run is stopped", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const { tendy, second } = await talked(b)
+    await b.writer.close()
+    const answer = await b.roster.goBack(tendy, second, PERSON)
+    const rows = (await b.talks.pages(tendy).page(null)).rows.map((one) => one.row)
+    await b.stop()
+    expect([kindOf(answer), rows.some((row) => row.kind === "wentBack"), rows.some((row) => row.kind === "person" && row.words === "two")]).toEqual(["unreachable", false, true])
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toMatch(/ did not go back to an earlier message: its run is stopped, but its record could not be kept \(/)
+  })
+
   test("ends the run, drops the program's own conversation, and starts the same program fresh: the next words carry the rows before the point under the old headline", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const { tendy, second } = await talked(b)
