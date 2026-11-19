@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 04:08. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 05:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,015 pass
-  outside the app; 924 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,101 pass
+  outside the app; 936 in the app, the view and the client; no
   failure; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
@@ -157,9 +157,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twelve things landed today**, each checked by my own full run
-  after the builder's. The last run: 4,015 pass outside the app,
-  924 in it, no failure, the four checks pass.
+- **Thirteen things landed today**, each checked by my own full run
+  after the builder's. The last run: 4,101 pass outside the app,
+  936 in it, no failure, the four checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -248,13 +248,29 @@ built, and most of boot.
     and on this one, each with "Add", and "Open Home" leaves.
     Proved on the stand-in for ssh and stand-in programs only.
     Pictures are in `.cache/app-shots/set-up/`.
-- **Three builders run now**, each in its own checkout. Two port
-  builders, from briefs written from read-only surveys of the old
-  code: a program's own question becomes a Tend ask (port slice
-  22), and files given to a Tendy (port slice 4). And the release
-  builder, on the window, the launch agent and the install
-  command. What I decided in each brief is yours to overrule and
-  is listed under the calls below.
+  - **A program's own question is a Tend ask** (port slice 22).
+    When Claude Code, Pi or Codex asks you something, it is
+    listed under what needs you and drawn in that Tendy's
+    conversation, and answered in either: pick one, pick
+    several, or type your own words, hidden as you type when
+    the program asks for a secret. "Dismiss" declines it. A
+    question OpenCode raises that Tend cannot show can only be
+    dismissed. With one open question that takes words, Enter
+    in the box answers it. Proved on the stand-ins and the old
+    app's recorded frames only: no real program was asked.
+    Pictures are in `.cache/app-shots/program-asks/`.
+- **Files given to a Tendy (port slice 4) are handed back and
+  not landed yet.** The builder's own runs passed. I rebased the
+  work onto the branch, and my own full run on it is going; it
+  lands only if that passes. One thing is less than the old
+  app and said by the builder: the old daemon joined queued
+  messages into one turn and stopped at a program's limits. The
+  rebuild runs each queued message as its own turn, so it
+  refuses, before queueing, a message over the program's limits.
+- **One builder runs now**: the release builder, on the window,
+  the launch agent and the install command. Nothing is installed
+  by it. What I decided in its brief is yours to overrule and is
+  listed first under the calls below.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -791,8 +807,7 @@ After that:
   - A draft over 16 KiB is refused by the daemon and the page
     says the draft could not be saved. That changes with files
     (slice 4), where a message that long is sent as a file.
-- **A program's own question, in the brief its builder has (19
-  November).**
+- **A program's own question, as built (19 November).**
   - One record: a program's question is an ask in the same
     keeper as a Tendy's own, answered to the program, not by
     mail.
@@ -815,7 +830,29 @@ After that:
   - Claude Code's part rests on the old app's recorded frames.
     Whether the real program still sends its question when the
     gate's hook sees the call first needs one real turn, which
-    needs your word.
+    needs your word. The same holds for Pi's free text in two
+    steps, for when Codex takes a question back, and for
+    OpenCode's request names.
+  - Any other tool Claude Code asks permission for is drawn as
+    Allow or Deny, as in the old app. The card always shows the
+    tool's name and what it would run or touch; the program's
+    own description is only shown under it.
+  - A hidden answer is never written down. If the Tendy's
+    machine gives no answer, the answer is refused and says to
+    send it again once the machine is linked, where any other
+    answer would wait in the list.
+  - Each way a question ends is said in words on a later call:
+    answered, dismissed, taken back by the program, the turn
+    ended or was stopped, the program ended, its deadline
+    passed, Tend started again, or you said something to the
+    Tendy instead.
+  - Less than the old app: a field an MCP form marks optional
+    must still be answered; Claude Code has no hidden
+    questions; the header over a group of questions is not
+    shown. Not built: one test of Pi's adapter as a whole and a
+    tracer on Pi's stand-in; its pieces have their own tests.
+  - A state document written before this change no longer
+    reads. Nothing but scratch folders holds one.
 - **Files, in the brief its builder has (19 November).**
   - A file belongs to one Tendy from the moment it is uploaded
     and is kept under that Tendy's folder on the machine it
@@ -1464,6 +1501,22 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A program's own question becomes a Tend ask (19 November).
+  The programs contract gains an asked event, a taken-back
+  event with its reason, and an answer call; each adapter
+  spells them its program's way, ported from the old
+  transports. The asks keeper holds a program's question in the
+  same record as a Tendy's own, says who asked, answers to the
+  program and never by mail, never writes hidden words, and
+  settles the ask every way a question can end. One new call
+  dismisses a program's question. One ask view is drawn in
+  needs-you and in the conversation. A tracer with real
+  processes asks through the Claude Code stand-in and answers
+  it. Two fixes after the automated security review: a hidden
+  answer is never kept for a link that is down, and a tool's
+  permission card shows what it would run.
+  - Checked: 4,101 pass outside the app and 936 in the app, the
+    four checks pass, on the work rebased onto the branch.
 - The set-up flow (19 November). Two reads: the dialing daemon
   answers the host aliases in `~/.ssh/config` and its includes
   when asked, never at start, and refuses on a linked daemon; a
@@ -3343,7 +3396,7 @@ wait for all of it. Two builders at a time.
       The divider does not open until a program hands over a
       summary (with slice 6)
 - [ ] 4. Files: attach, paste, drop, limits, chips, a long
-      message as a file (a builder is running)
+      message as a file (handed back; my run on the rebased work is going)
 - [x] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
       ⌥↑ ⌥↓, ⌘↵ and Tab to queue
 - [ ] 6. The line under the box: context %, tokens per second,
@@ -3380,9 +3433,10 @@ wait for all of it. Two builders at a time.
 - [ ] 20. Archive and palette: clear all, read an ended
       conversation, recents kept
 - [ ] 21. Health page
-- [ ] 22. A program's own question becomes a Tend ask: on the
-      board's needs-you list and in the conversation (a builder
-      is running)
+- [x] 22. A program's own question becomes a Tend ask: on the
+      board's needs-you list and in the conversation. On
+      stand-ins and recorded frames; a real turn on each
+      program needs your word
 - [x] 23. Codex, from `packages/tend/src/codex-transport.ts` and
       `programs/codex.ts`. On a stand-in; a real Codex turn needs
       your word
