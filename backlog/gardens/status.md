@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 03:49. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 04:01. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 3,961 pass
-  outside the app; 869 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,015 pass
+  outside the app; 924 in the app, the view and the client; no
   failure; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
@@ -86,9 +86,9 @@ built, and most of boot.
   Built: the daemon as one file for the Mac and for Linux, and
   the first connection, which puts that file on a machine and
   starts it with no step by hand; and where Home runs as a
-  choice, on a first page that asks. Still to build: the set-up
-  flow (ssh hosts and programs found, on that same page), the
-  window, the launch agent and the install command. By your word of 18
+  choice, on a first page that asks; and the set-up flow on
+  that same page (ssh hosts, then the programs found). Still to
+  build: the window, the launch agent and the install command. By your word of 18
   November, late, the install itself waits for the whole port
   and for the four gaps between machines to be closed.
 - **Every open question is answered** (18 November, late). Twelve
@@ -155,9 +155,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Ten things landed today**, each checked by my own full run
-  after the builder's. The last run: 3,961 pass outside the app,
-  869 in it, no failure, the four checks pass.
+- **Twelve things landed today**, each checked by my own full run
+  after the builder's. The last run: 4,015 pass outside the app,
+  924 in it, no failure, the four checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -228,23 +228,29 @@ built, and most of boot.
     another is "Message to X"; a switch is drawn old → new with
     why; a compaction and a start over are dividers. Pictures
     are in `.cache/app-shots/long/`.
-- **The box remembers (port slice 5) is handed back and I am
-  checking it; not on the branch.** Its builder's runs were green.
-  Rebased onto the branch, its own page tests needed one fix for
-  the long-conversations work; my full run on the rebased work is
-  still going. Its builder took no pictures, so I take them.
-- **The set-up flow is handed back, not checked by me yet and not
-  on the branch.** The first page offers the ssh hosts your Mac
-  knows, connects to the one you press, and after Home is started
-  lists the programs found on that machine for you to add. Its
-  builder's runs were green and its pictures read well. It goes
-  on the branch after the box, on my own full run.
-- **No builder runs now.** Two briefs are written from read-only
-  surveys of the old code and start once the box and the set-up
-  flow are on the branch: a program's own question becomes a
-  Tend ask (port slice 22), and files given to a Tendy (port
-  slice 4). What I decided in each is yours to overrule and will
-  be listed here when it is built.
+  - **The box remembers** (port slice 5). The daemon that runs
+    a Tendy keeps its draft, so it survives a reload and is
+    there in another window. ⌘S puts the draft aside as a chip
+    and brings the latest back. ↑ and ↓ walk what you sent. ⌥↑
+    and ⌥↓ step the effort. With a run live, Enter sends your
+    words into it and ⌘↵ or Tab queues them for after. The
+    box's keys are on the Keyboard page and in the palette.
+    Pictures are in `.cache/app-shots/box/` (I took them; the
+    builder had not).
+  - **The set-up flow.** The first page offers the ssh hosts
+    your Mac knows under "This machine". Choosing one makes the
+    press "Connect to X"; its row then says where the first
+    connection stands, or why it failed with "Try again"; once
+    connected the press is "Start Home on X". After Home is
+    started the page lists the programs found on that machine
+    and on this one, each with "Add", and "Open Home" leaves.
+    Proved on the stand-in for ssh and stand-in programs only.
+    Pictures are in `.cache/app-shots/set-up/`.
+- **Two port builders run now**, both from briefs written from
+  read-only surveys of the old code: a program's own question
+  becomes a Tend ask (port slice 22), and files given to a Tendy
+  (port slice 4). What I decided in each brief is yours to
+  overrule and is listed under the calls below.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -680,8 +686,9 @@ After that:
   - As built, three more things. With three machines, a linked
     machine does not learn that Home runs on another linked
     machine: a start sent through your Mac is refused, one sent
-    straight to that machine's own socket is not. To close with
-    the set-up flow, when linked machines list each other. The
+    straight to that machine's own socket is not. Still
+    open: the set-up flow did not need it. It closes before the
+    install, with the four gaps between machines. The
     tunnels tool opens on the machine Home runs on, which can be
     the linked one. And every row of the first page carries the
     machine icon: the builder gave "This machine" the house
@@ -706,8 +713,8 @@ After that:
     the second also happens with no route moved.
   - A start over bounds the 200-row window as a compaction does,
     as in the old app.
-- **The set-up flow, in the brief its builder gets (19
-  November).** The old app has no such flow, so this is new.
+- **The set-up flow, as built (19 November).** The old app has
+  no such flow, so this is new.
   - Your ssh hosts are read from `~/.ssh/config` (and the files
     it includes) only when the first page asks, by this Mac's
     daemon. Only the host names are kept and shown; patterns are
@@ -721,6 +728,72 @@ After that:
   - No test reads your real ssh configuration or opens a real
     connection: each names its own scratch home and uses the
     stand-in for ssh.
+  - Bounds on the read, each said in a sentence on the page:
+    256 KB a file, includes 8 deep, 32 files, 64 hosts. `Match`
+    blocks are ignored, and an include by a pattern in a
+    folder's name is not followed.
+  - "Let go" is on every linked machine's row before Home is
+    started, not only on the one this window connected.
+  - A linked machine that is not connected can no longer be
+    picked for Home: its press is off until it connects. Before
+    this it could be pressed and the start waited.
+  - A program you add takes its kind's name ("claude-code"); a
+    second of the same kind on another machine is named
+    "claude-code-devbox".
+  - Every start of a linked machine's daemon now shows "asking
+    X what it runs" for a moment, on the settings page too.
+  - Two windows adding a host or a program at the same moment
+    could lose one of the two: each reads the list, then writes
+    it whole.
+- **The box remembers, as built (19 November).**
+  - ⌘↵ with no run live sends at once, like Enter.
+  - What you sent, for ↑: the newest 100, and no more than 128
+    KiB of them. The old app kept paging past that; the rebuild
+    drops the oldest.
+  - ⌥↑ and ⌥↓ start from the model's own default when the
+    Tendy has no effort set, and go round at each end.
+  - The stash is kept by the page (this browser), per Tendy.
+    The draft is kept by the daemon.
+  - A draft over 16 KiB is refused by the daemon and the page
+    says the draft could not be saved. That changes with files
+    (slice 4), where a message that long is sent as a file.
+- **A program's own question, in the brief its builder has (19
+  November).**
+  - One record: a program's question is an ask in the same
+    keeper as a Tendy's own, answered to the program, not by
+    mail.
+  - A Tendy whose program asked reads as waiting on you while
+    its turn runs.
+  - You can dismiss a program's question. A Tendy's own ask
+    still cannot be dismissed by you.
+  - Words you say into the run dismiss that Tendy's open
+    program questions, as in the old app; words queued for
+    after do not.
+  - Enter in the box answers the question when exactly one is
+    open and it takes your own words.
+  - The same card is drawn under what needs you and in the
+    conversation, for a Tendy's own asks too.
+  - The safety rule that refused a program's own question now
+    lets it through with no review.
+  - Changed from the old app: a switch or a start over is not
+    refused while a question is open; the program's stop
+    settles its questions.
+  - Claude Code's part rests on the old app's recorded frames.
+    Whether the real program still sends its question when the
+    gate's hook sees the call first needs one real turn, which
+    needs your word.
+- **Files, in the brief its builder has (19 November).**
+  - A file belongs to one Tendy from the moment it is uploaded
+    and is kept under that Tendy's folder on the machine it
+    runs on. The old app kept one store per machine with
+    claims.
+  - A file goes when you take it off the box, when the Tendy is
+    forgotten, and after 24 hours if never sent. A sent file
+    stays as long as the Tendy is kept.
+  - Uploads go in pieces of 1 MiB, not the old 8.
+  - The "Drop to attach" overlay has a solid border, by your
+    ruling on dashed borders.
+  - The note on an upload and the board file are not carried.
 - **Keys and panes (19 November).**
   - ⌘\ opens the focused tab again in the new pane. The old app
     opened an empty pane there; gardens have no empty pane.
@@ -1357,6 +1430,27 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The set-up flow (19 November). Two reads: the dialing daemon
+  answers the host aliases in `~/.ssh/config` and its includes
+  when asked, never at start, and refuses on a linked daemon; a
+  machine answers which programs Tend has an adapter for are on
+  its launch `PATH`, each adapter saying its own command name.
+  The first page is steps over plain data decided in the view.
+  A tracer with real processes reads hosts from a scratch home,
+  links one through the stand-in for ssh, starts Home there,
+  adds the program found and takes one turn.
+  - Checked: 4,015 pass outside the app and 924 in the app, the
+    four checks pass, on the work rebased onto the branch.
+- The box remembers (19 November). `tendies.say` says whether
+  its words go into a live run now or after it, with no
+  default; words said for after are never steered and wait for
+  the turn's end. The daemon keeps a Tendy's draft in a private
+  file beside its rows, bound at 16 KiB, gone when the Tendy is
+  forgotten, and reads what the person sent. A tracer with real
+  processes writes a draft, restarts the daemon and reads it
+  back, and sees one message steered and one wait.
+  - Checked: 3,981 pass outside the app and 905 in the app, the
+    four checks pass, on the work rebased onto the branch.
 - A long conversation reads whole, and what the Tendy did is
   drawn (19 November). A start over, a switch and a compaction
   are rows of their own, and a start over is found by its kind,
@@ -3111,9 +3205,9 @@ Its own program, `dev.tend`, beside the installed Tend:
 - [x] The first connection to a machine copies the daemon there
       and starts it, with no step by hand, and again when the
       builds differ
-- [ ] A set-up flow at first launch: where Home runs, picked from
+- [x] A set-up flow at first launch: where Home runs, picked from
       the ssh hosts the Mac knows, and the programs found on that
-      machine (handed back, being checked)
+      machine (on the stand-in for ssh only)
 - [ ] A window of its own (the native shell, no port open) and a
       launch agent that keeps its daemon
 - [ ] One install command for the Mac, never run without your
@@ -3215,9 +3309,9 @@ wait for all of it. Two builders at a time.
       The divider does not open until a program hands over a
       summary (with slice 6)
 - [ ] 4. Files: attach, paste, drop, limits, chips, a long
-      message as a file
-- [ ] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
-      ⌥↑ ⌥↓, ⌘↵ and Tab to queue (handed back, being checked)
+      message as a file (a builder is running)
+- [x] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
+      ⌥↑ ⌥↓, ⌘↵ and Tab to queue
 - [ ] 6. The line under the box: context %, tokens per second,
       the status line, the usage limit; and a compaction's
       summary on its row, from the programs that report one
@@ -3253,7 +3347,8 @@ wait for all of it. Two builders at a time.
       conversation, recents kept
 - [ ] 21. Health page
 - [ ] 22. A program's own question becomes a Tend ask: on the
-      board's needs-you list and in the conversation
+      board's needs-you list and in the conversation (a builder
+      is running)
 - [x] 23. Codex, from `packages/tend/src/codex-transport.ts` and
       `programs/codex.ts`. On a stand-in; a real Codex turn needs
       your word
