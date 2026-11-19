@@ -20,8 +20,8 @@ garden shell replaces it. Work under `packages/gardens/` and
 `backlog/gardens/` follows these lines instead:
 
 - A garden is a Tend core container. Home is the root garden and every other
-  garden grows inside one. A garden is a project of any size, never the
-  place of one kind of work.
+  garden grows inside one. A garden is a Tendy and its Tendies, with their
+  roles. What kind of work it holds is the user's to choose.
 - Every agent is a Tendy. A Tendy is also a garden, has a role, and can
   start more Tendies: in its own garden, or beside itself in the garden it
   stands in.

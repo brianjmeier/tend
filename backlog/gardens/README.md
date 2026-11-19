@@ -30,7 +30,7 @@ Later, after the inversion: bring over the Rust port's module structure.
 
 | Word | Meaning |
 |---|---|
-| Garden | A project, large or small: "Billing rewrite", a follow-ups garden, one Builder on a small task. Every Tendy is also a garden. Never the place of one kind of work. |
+| Garden | A Tendy and its Tendies, with their roles: "Billing rewrite", a follow-ups garden, a stable "Reviewers" garden, one Builder on a small task. Every Tendy is also a garden. What kind of work it holds is the user's to choose. |
 | Tendy | The creature. Every agent is one, and it clones itself to do work. |
 | Role | What a Tendy is doing. The word the app uses. |
 | Scarf | How a role looks on a Tendy. Never a word the person has to learn. |
@@ -241,8 +241,15 @@ Brian's, in his words where quoted.
 3. A garden is created by starting its Tendy. The person names it; its
    Tendy may propose a name.
 4. A garden is defined by the roles of the Tendies running in it now.
-   No garden is the place of one kind of work: "there's no such thing
-   as 'builder's garden', that is creating stations all over again."
+   Corrected on 19 November: this line said "No garden is the place of
+   one kind of work", and Brian ruled "the contract is wrong, a garden
+   is just a tendy and its tendies with roles. No restrictions on kind
+   of work, that's up to the user." So one garden for each project and
+   some stable ones, such as "Reviewers" or one for agents with no
+   project, are his to make. His words of 16 November were: "there's
+   no such thing as 'builder's garden', that is creating stations all
+   over again." My reading, not his words: that was about what Tend
+   builds by itself, and it still holds there.
 5. Any role can be started in any garden. A garden has no set of roles
    as a limit: "it can spawn any agent with any role." A garden
    creating roles of its own comes later.

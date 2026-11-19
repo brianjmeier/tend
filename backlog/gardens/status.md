@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 20:39. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 20:57. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -690,29 +690,37 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-None. You answered the last three on 19 November; they are first
-under "What you decided" and are being built.
+Three, all from the talk about your feedback list (nothing is
+built on any of them):
+
+1. **What a required end state looks like**, now that leaving a
+   result is no longer voluntary.
+2. **What the work item is**, now that a ticket or a pull request
+   is not a garden: duplicate launches, one item per thread and
+   the links between items all key on it.
+3. **Whether a Tendy other than Home's may wear an overseeing
+   role.** Today the Gardener is Home's alone, so a stable garden
+   such as "Reviewers" is headed by a role that does work.
+
+Also yours to say: whether every role keeps the whole MCP proxy,
+`mcp_proxy.call` included (see "What the MCP proxy leaves").
 
 ### Waiting on you to unblock
 
-- **Your list of feedback on the old Tend.** Asked on 19
-  November whether to install on your Mac now, you chose to
-  send that list first: no install and no QA pass until it is
-  here and each item is checked against the rebuild. The port
-  is whole but for what waits on you above, the page builds and
-  the window's Rust is clean. When the list is done I ask again
-  for the install, and again before the first connection to the
-  devbox.
-
-### Coming from you
-
-- **Your list of feedback on the old Tend** (said 19 November).
-  When it arrives, each item is checked against the rebuild: does
-  the rebuild have the same cause, yes or no, with the file that
-  shows it. Each yes becomes a fix with a test that fails on the
-  old behaviour, done before your QA. Each no names what makes it
-  impossible here. The result is a page beside this one,
-  `reviews/old-tend-feedback.md`.
+- **The talk about your feedback list.** The list arrived on 19
+  November (21 entries) and you asked to take it slowly: your
+  ideas and mine first, then a design under which these problems
+  cannot happen, not patches. No install and no QA pass until
+  that is settled and built. What is settled so far is first
+  under "What you decided". When it is done I ask again for the
+  install, and again before the first connection to the devbox.
+- **Two places where the rebuild repeats a problem on your
+  list**, found while reading it and not fixed, because the fix
+  belongs to the design we are talking about: leaving a result
+  tells nobody (the tool's own text says so), and a start "at
+  most once" is keyed by a word the Tendy makes up. I read only
+  the tool texts and the state types for this; the rest of the
+  list is not yet checked against the rebuild.
 
 ### Decided by you, not built yet
 
@@ -4010,6 +4018,47 @@ describes what the flip of 17 November replaced.
   stays one per daemon, and a tool action opens a pull request.
 
 ## What you decided
+
+### 19 November: your feedback list on the old Tend, so far
+
+The list arrived (`~/dev/tend/feedback.md`, 21 entries). You asked
+to take it slowly and that "these issues should not exist by
+design, not by patching." Nothing is built from it yet. Settled so
+far, in your words where quoted:
+
+1. **Gardens.** "One item, one garden" is "too many garden and it
+   will get messy": one garden for each project, and some stable
+   gardens such as "Reviewers" or one for standalone agents with no
+   project. "The contract is wrong, a garden is just a tendy and
+   its tendies with roles. No restrictions on kind of work, that's
+   up to the user." `AGENTS.md` and `backlog/gardens/README.md`
+   are corrected. No code limited the kind of work.
+2. **Workflows are enforced by code**, "not by skills and model
+   performance": tools restricted, roles assigned correctly, an
+   end state enforced ("the agent can't just stop or fail silently,
+   by design"), and validation loops in code ("like grisha in code,
+   not agent driven"). You agreed that this changes the 16 November
+   line under which leaving a result is voluntary.
+3. **A UI that always tells the true current state**, so what the
+   code misses you can catch.
+4. **"Not done, try again"** is said explicitly and clearly, made
+   rare by good speccing and prompting beforehand, and capped.
+5. **A validator that is wrong** blocks good work sometimes: "is
+   just life."
+6. **Scale of the UI.** Layouts that hold a reasonable number of
+   entries, and the user keeps their projects organised; the
+   balance comes with experience. The one immediate action: Home's
+   Tendy is told to keep everything tidied up, because it is there
+   so you feel in control. Done in the Gardener's guidance.
+7. **There is no rule that you are never a run-time blocker.** I
+   had cited one; you said "this rule is not true". Work may wait
+   on you.
+
+Still open between us: what a required end state looks like, what
+the work item is now that it is not a garden, and whether a Tendy
+other than Home's may wear an overseeing role (today the Gardener
+is Home's alone, so a stable garden is headed by a role that does
+work).
 
 ### 19 November: the MCP proxy is a base tool
 
