@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 23:41. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 23:55. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -120,10 +120,11 @@ built, and most of boot.
   ruling of yours. The composer and conversation alone miss 55.
   They come over in 21 slices, each starting from the old files;
   the list is under "The port" in the plan below.
-- **Two builders run now, each in its own checkout.** One on the
-  release: the first connection puts Tend on a machine and starts
-  it. One on the port's largest slice: a reply paints as it is
-  written, with its thinking and its tools.
+- **Three builders run now, each in its own checkout.** One on
+  the release: the first connection puts Tend on a machine and
+  starts it. Two on the port, as you allowed: a reply paints as
+  it is written, with its thinking and its tools; and the shell's
+  keys, tabs, back and forward, and split panes.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -2864,7 +2865,7 @@ wait for all of it. Two builders at a time.
 - [ ] 15. Picker extras: search, recents, a list's age
 - [ ] 16. Settings: updates, accounts and sign-in, ladder
       policies, agent sign-ins, proxied servers, the keyboard list
-- [ ] 17. Keys and panes
+- [ ] 17. Keys and panes (a builder is running)
 - [ ] 18. Notifications
 - [ ] 19. Terminals
 - [ ] 20. Archive and palette: clear all, read an ended
