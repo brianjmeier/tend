@@ -71,7 +71,7 @@ describe("the palette's rows", () => {
     expect(paletteView("", world())).toMatchObject({ title: "Jump to a garden or a Tendy", placeholder: "A Tendy's name, or Spawn a Tendy" })
   })
 
-  test("with nothing typed: the two actions, then Home and every Tendy, each Tendy with its role and the garden it grows in", () => {
+  test("with nothing typed: the three actions, then Home and every Tendy, each Tendy with its role and the garden it grows in", () => {
     const sections = sectionsOf("")
     expect(sections.map((section) => [section.label, section.rows.map((row) => [row.label, row.sub])])).toEqual([
       [
@@ -79,6 +79,7 @@ describe("the palette's rows", () => {
         [
           ["Spawn a Tendy", "in Home"],
           ["Archive", "Restore or delete what was archived"],
+          ["Health", "Each machine's build, start and what went wrong"],
         ],
       ],
       [
@@ -121,6 +122,11 @@ describe("the palette's rows", () => {
   test("Archive is an action that opens the archive in a tab", () => {
     const [actions] = sectionsOf("> archive")
     expect(actions!.rows.map((row) => [row.label, row.run])).toEqual([["Archive", { kind: "open", subject: { kind: "archive" } }]])
+  })
+
+  test("Health is an action that opens the health page in a tab", () => {
+    const [actions] = sectionsOf("> health")
+    expect(actions!.rows.map((row) => [row.label, row.run])).toEqual([["Health", { kind: "open", subject: { kind: "health" } }]])
   })
 
   test("an archived Tendy is found by what was typed and offered to restore and open; nothing typed lists none", () => {
@@ -170,7 +176,7 @@ describe("the palette's order", () => {
     const history = paletteHistoryOf(runs(["tendy-t-pairing", "", 30], ["tendy-t-retries", "", 5], ["tendy-t-gone", "", 1]))
     expect(drawn("", world(history))).toEqual([
       ["Recent", ["Billing retries", "Phone pairing"]],
-      ["Actions", ["Spawn a Tendy", "Archive"]],
+      ["Actions", ["Spawn a Tendy", "Archive", "Health"]],
       ["Tendies", ["Home", "Billing rewrite"]],
     ])
   })
@@ -219,13 +225,13 @@ describe("the palette's order", () => {
   })
 
   test("'>' lists actions only, with the rest of what was typed", () => {
-    expect(drawn(">")).toEqual([["Actions", ["Spawn a Tendy", "Archive"]]])
+    expect(drawn(">")).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health"]]])
     expect(drawn("> new")).toEqual([["Actions", ["Spawn a Tendy"]]])
     expect(drawn("> billing")).toEqual([])
   })
 
   test("'>' lists actions alone, even when something was run before", () => {
-    expect(drawn(">", world(paletteHistoryOf(runs(["tendy-t-pairing", "", 1]))))).toEqual([["Actions", ["Spawn a Tendy", "Archive"]]])
+    expect(drawn(">", world(paletteHistoryOf(runs(["tendy-t-pairing", "", 1]))))).toEqual([["Actions", ["Spawn a Tendy", "Archive", "Health"]]])
   })
 })
 

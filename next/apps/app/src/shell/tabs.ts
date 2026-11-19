@@ -43,7 +43,7 @@ export type HeldTabs = {
 
 const NONE_SEEN: ReadonlyMap<TendyId, string> = new Map()
 
-const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive" } as const
+const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive", health: "Health" } as const
 
 type Kept = { readonly workspace: Workspace; readonly read: boolean }
 

@@ -21,6 +21,8 @@ if (Reflect.get(globalThis, "document") === undefined) {
   })
 }
 
+if (Reflect.get(globalThis, "DOMRect") === undefined) Reflect.set(globalThis, "DOMRect", Reflect.get(Reflect.get(globalThis, "window") as object, "DOMRect"))
+
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
 
 export const openMenu = (trigger: Element): void => {

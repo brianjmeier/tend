@@ -1,0 +1,83 @@
+import { machineStartWords, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { instantWords, type ViewerClock } from "../transcript/turn-time"
+
+export type Reading = { readonly kind: "reading" } | { readonly kind: "read"; readonly report: DaemonReport } | { readonly kind: "refused"; readonly why: string }
+
+export type PhaseLine = { readonly name: string; readonly took: string }
+
+export type TroubleLine = { readonly key: string; readonly words: string; readonly about: string; readonly times: string; readonly when: string }
+
+export type HealthBody =
+  | { readonly kind: "reading" }
+  | { readonly kind: "out"; readonly words: string }
+  | { readonly kind: "refused"; readonly words: string }
+  | { readonly kind: "report"; readonly build: string; readonly since: string; readonly started: string; readonly phases: readonly PhaseLine[]; readonly trouble: readonly TroubleLine[] }
+
+export type MachineHealth = { readonly machine: string; readonly name: string; readonly here: boolean; readonly body: HealthBody }
+
+export const NOTHING_WRONG = "Nothing has gone wrong since it started."
+
+export const asked = (entry: MachineEntry): boolean => entry.kind !== "notConnected"
+
+export const inOrder = (entries: readonly MachineEntry[]): readonly MachineEntry[] => [...entries.filter((entry) => entry.kind === "here"), ...entries.filter((entry) => entry.kind !== "here")]
+
+const timesWords = (count: number): string => (count === 1 ? "once" : `${count} times`)
+
+const ms = (taken: number): string => `${taken} ms`
+
+const outWords = (entry: Extract<MachineEntry, { readonly kind: "notConnected" }>, link: MachineLink | null, now: number, viewer: ViewerClock): string => {
+  const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
+  const starting = link === null ? null : machineStartWords(entry.machine, link.start)
+  if (starting !== null) return starting
+  if (link?.link.kind === "down") return `Out of reach since ${at(link.link.since)}.`
+  if (link?.link.kind === "signedOut") return `Signed out of ${entry.machine}: sign in to it again to read it.`
+  if (link?.link.kind === "updating") return `Tend is being updated on ${entry.machine}.`
+  return entry.lastConnected === null ? "Not connected, and not heard from yet." : `Not connected since ${at(entry.lastConnected)}.`
+}
+
+const troubleOf = (groups: readonly ReportedGroup[], now: number, viewer: ViewerClock): readonly TroubleLine[] => {
+  const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
+  return groups
+    .filter((group) => group.kind !== "start")
+    .sort((a, b) => Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
+    .map((group) => ({
+      key: `${group.kind}:${group.reason}:${group.subject}`,
+      words: group.words,
+      about: `About ${group.subject}`,
+      times: timesWords(group.count),
+      when: group.count === 1 ? `at ${at(group.lastSeen)}` : `first at ${at(group.firstSeen)}, last at ${at(group.lastSeen)}`,
+    }))
+}
+
+const reportBody = (report: DaemonReport, now: number, viewer: ViewerClock): HealthBody => ({
+  kind: "report",
+  build: report.build,
+  since: instantWords(Date.parse(report.startedAt), now, viewer),
+  started: `Started in ${ms(report.phases.reduce((total, phase) => total + phase.ms, 0))}`,
+  phases: report.phases.map((phase) => ({ name: phase.name, took: ms(phase.ms) })),
+  trouble: troubleOf(report.groups, now, viewer),
+})
+
+const bodyOf = (entry: MachineEntry, link: MachineLink | null, reading: Reading, now: number, viewer: ViewerClock): HealthBody => {
+  if (entry.kind === "notConnected") return { kind: "out", words: outWords(entry, link, now, viewer) }
+  if (reading.kind === "reading") return { kind: "reading" }
+  if (reading.kind === "refused") return { kind: "refused", words: `Its report could not be read: ${reading.why}` }
+  return reportBody(reading.report, now, viewer)
+}
+
+const READING: Reading = { kind: "reading" }
+
+export const healthView = (
+  entries: readonly MachineEntry[],
+  links: readonly MachineLink[],
+  reads: ReadonlyMap<string, Reading>,
+  nameOf: (machine: string) => string,
+  now: number,
+  viewer: ViewerClock,
+): readonly MachineHealth[] =>
+  inOrder(entries).map((entry) => ({
+    machine: entry.machine,
+    name: nameOf(entry.machine),
+    here: entry.kind === "here",
+    body: bodyOf(entry, links.find((link) => link.machine === entry.machine) ?? null, reads.get(entry.machine) ?? READING, now, viewer),
+  }))

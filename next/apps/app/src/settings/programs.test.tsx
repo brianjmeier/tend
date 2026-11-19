@@ -80,7 +80,7 @@ const ROLES = [
 const opened = async (client: FakeClient) => {
   const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
   const view = await act(async () =>
-    render(<SettingsPage first="home" client={client} home={HOME} gardens={[]} appearance={keptAppearance(edge)} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} roles={ROLES} now={NOW} />),
+    render(<SettingsPage first="home" client={client} home={HOME} gardens={[]} appearance={keptAppearance(edge)} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} roles={ROLES} now={NOW} onHealth={() => {}} />),
   )
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view

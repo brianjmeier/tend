@@ -417,7 +417,9 @@
     "cwd": "/Users/person/work/t-juniper"
   },
   "tools.published": {},
-  "daemon.report": {},
+  "daemon.report": {
+    "machine": "mac"
+  },
   "mail.deliver": {
     "to": "t-quiet-heron",
     "from": "soft moss",

@@ -1,8 +1,9 @@
+import { ContextMenu as BaseContextMenu } from "@base-ui/react/context-menu"
 import { Menu as BaseMenu } from "@base-ui/react/menu"
-import { useState } from "react"
+import { useState, type ReactElement } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
-import { iconButtonClass, pressClass } from "./primitives"
+import { iconButtonClass, Kbd, pressClass } from "./primitives"
 
 export type MenuOption = { readonly value: string; readonly label: string; readonly onChoose: () => void }
 
@@ -11,6 +12,7 @@ export type MenuItem =
   | { readonly kind: "glyph"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "danger"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "note"; readonly label: string }
+  | { readonly kind: "verb"; readonly label: string; readonly icon: IconName; readonly keys: string | null; readonly enabled: boolean; readonly onSelect: () => void }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
 
 export type MenuEntry = MenuItem | { readonly kind: "separator" }
@@ -66,6 +68,14 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
             </BaseMenu.Item>
           )
+        if (item.kind === "verb")
+          return (
+            <BaseMenu.Item key={index} title={item.label} disabled={!item.enabled} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.keys === null ? null : <Kbd>{item.keys}</Kbd>}
+              <Icon name={item.icon} size={13} />
+            </BaseMenu.Item>
+          )
         if (item.kind === "glyph" || item.kind === "danger")
           return (
             <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, item.kind === "danger" ? "text-red" : "text-ink")}>
@@ -117,5 +127,20 @@ export function PressMenu({ items, label, menuLabel, word, icon, width }: { read
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
+  )
+}
+
+export function ContextMenu({ items, label, width, children }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly width: number; readonly children: ReactElement }) {
+  return (
+    <BaseContextMenu.Root>
+      <BaseContextMenu.Trigger render={children} />
+      <BaseContextMenu.Portal>
+        <BaseContextMenu.Positioner collisionPadding={8} className="z-[var(--z-menu)]">
+          <BaseContextMenu.Popup aria-label={label} aria-labelledby={undefined} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width }}>
+            <MenuRows items={items} />
+          </BaseContextMenu.Popup>
+        </BaseContextMenu.Positioner>
+      </BaseContextMenu.Portal>
+    </BaseContextMenu.Root>
   )
 }

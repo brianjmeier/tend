@@ -282,12 +282,12 @@ describe("the palette", () => {
     expect(palette()).not.toBeNull()
   })
 
-  test("with nothing typed it lists the two actions, then Home and every Tendy", async () => {
+  test("with nothing typed it lists the three actions, then Home and every Tendy", async () => {
     mounted({})
     await waitFor(() => gardenLine(MOSS))
     await act(async () => commandK())
     expect(labels()).toEqual([
-      ["Actions", ["Spawn a Tendy", "Archive"]],
+      ["Actions", ["Spawn a Tendy", "Archive", "Health"]],
       ["Tendies", ["Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "fern", "ember", "reed", "still sedge", "pale rush"]],
     ])
   })

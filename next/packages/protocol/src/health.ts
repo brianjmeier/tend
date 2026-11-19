@@ -31,3 +31,7 @@ export const daemonReport = struct<DaemonReport>({
   phases: list(struct<PhaseLength>({ name: text, ms: whole })),
   groups: list(struct<ReportedGroup>({ kind: text, reason: text, subject: text, words: text, count: whole, firstSeen: at, lastSeen: at })),
 })
+
+export type ReportAsked = { readonly machine: string }
+
+export const reportAsked = struct<ReportAsked>({ machine: text })

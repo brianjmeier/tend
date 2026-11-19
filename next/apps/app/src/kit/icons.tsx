@@ -1,6 +1,8 @@
 import {
+  Activity,
   AppWindow,
   Archive,
+  ArrowRightToLine,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
@@ -23,6 +25,7 @@ import {
   Inbox,
   Leaf,
   List,
+  ListX,
   MessageSquare,
   PanelLeft,
   Paperclip,
@@ -40,6 +43,7 @@ import {
   Shapes,
   Square,
   SquareTerminal,
+  SquareX,
   Trash2,
   Undo2,
   Wrench,
@@ -94,6 +98,10 @@ const ICONS = {
   download: Download,
   arrow_ur: ArrowUpRight,
   read: BookOpen,
+  close_others: ListX,
+  close_right: ArrowRightToLine,
+  close_all: SquareX,
+  health: Activity,
 } as const
 
 export type IconName = keyof typeof ICONS

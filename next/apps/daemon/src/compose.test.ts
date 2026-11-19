@@ -451,7 +451,7 @@ describe("the daemon's account of itself", () => {
     const { daemon, watched } = await reporting()
     watched.report("carrying mail", new Error("the link to devbox is down"))
     watched.report("carrying mail", new Error("the link to devbox is down again"))
-    const report = await rpc(daemon, "daemon.report", daemon.app, {})
+    const report = await rpc(daemon, "daemon.report", daemon.app, { machine: "local" })
     await daemon.stop()
     const body = report.body as { build: string; startedAt: string; phases: { name: string; ms: number }[]; groups: { kind: string; subject: string; words: string; count: number; firstSeen: string; lastSeen: string }[] }
     expect([report.status, body.build, body.startedAt, body.phases.map((phase) => phase.name)]).toEqual([200, "compose-test.1", STARTED, [...START_PHASES]])
@@ -473,7 +473,7 @@ describe("the daemon's account of itself", () => {
   test("daemon.report is refused without the person's credential, and with a Tendy's", async () => {
     const { daemon } = await reporting()
     await startBuilder(daemon)
-    const answers = [await rpc(daemon, "daemon.report", null, {}), await rpc(daemon, "daemon.report", tendyToken(daemon, 0), {})]
+    const answers = [await rpc(daemon, "daemon.report", null, { machine: "local" }), await rpc(daemon, "daemon.report", tendyToken(daemon, 0), { machine: "local" })]
     await daemon.stop()
     expect(answers.map((answer) => answer.status)).toEqual([401, 401])
     expect((answers[1]?.body as { error: { why: string } }).error.why).toBe("daemon.report is the app's to call, with its own credential")
@@ -7826,6 +7826,26 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
       expect(underSsh(shaped)).toEqual([])
     } finally {
       unshaped()
+    }
+  })
+
+  test("daemon.report is answered by the machine it names: Home reads its own and devbox's across the link, an unlinked machine is refused in words, and a cut link says so", async () => {
+    const pair = await linkedPair("yolo")
+    try {
+      const here = await rpc(pair.home, "daemon.report", pair.home.app, { machine: "local" })
+      const there = await rpc(pair.home, "daemon.report", pair.home.app, { machine: "devbox" })
+      const farOwn = await rpc(pair.far(), "daemon.report", pair.far().app, { machine: "devbox" })
+      const nowhere = await rpc(pair.home, "daemon.report", pair.home.app, { machine: "attic" })
+      await pair.cut()
+      const cut = await rpc(pair.home, "daemon.report", pair.home.app, { machine: "devbox" })
+      const why = (answer: { readonly body: unknown }): string => (answer.body as { readonly error: { readonly why: string } }).error.why
+      expect([here.status, there.status, farOwn.status]).toEqual([200, 200, 200])
+      expect(there.body).toEqual(farOwn.body)
+      expect((here.body as { readonly startedAt: string }).startedAt).not.toBe((there.body as { readonly startedAt: string }).startedAt)
+      expect([nowhere.status, why(nowhere)]).toEqual([404, "Tend links no machine attic, so daemon.report is not asked there"])
+      expect(why(cut)).toBe("the link to devbox is down, so daemon.report got no answer")
+    } finally {
+      await pair.stop()
     }
   })
 

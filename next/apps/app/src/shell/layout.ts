@@ -126,6 +126,33 @@ export const closedEverywhere = (workspace: Workspace, tab: Subject): Workspace 
   return editing(workspace, (leaf) => withoutTab(leaf, tab), workspace.focus)
 }
 
+const keptIn = (workspace: Workspace, id: PaneId, keep: (leaf: Leaf) => Leaf): Workspace => {
+  const leaf = leafIn(workspace, id)
+  if (leaf === null) return workspace
+  const next = keep(leaf)
+  if (next.tabs.length === leaf.tabs.length) return workspace
+  return editing(workspace, (each) => (each.id === id ? next : each), id)
+}
+
+const shownOr = (leaf: Leaf, tabs: readonly Subject[], tab: Subject): Leaf => {
+  const kept = { ...leaf, tabs }
+  return holds(kept, leaf.active) ? kept : visit(kept, tab)
+}
+
+export const othersClosed = (workspace: Workspace, id: PaneId, tab: Subject): Workspace =>
+  keptIn(workspace, id, (leaf) => (holds(leaf, tab) ? shownOr(leaf, leaf.tabs.filter((each) => sameTab(each, tab) || each.kind === "home"), tab) : leaf))
+
+export const rightClosed = (workspace: Workspace, id: PaneId, tab: Subject): Workspace =>
+  keptIn(workspace, id, (leaf) => {
+    const at = leaf.tabs.findIndex((each) => sameTab(each, tab))
+    return at === -1 ? leaf : shownOr(leaf, leaf.tabs.filter((each, index) => index <= at || each.kind === "home"), tab)
+  })
+
+export const allClosed = (workspace: Workspace, id: PaneId): Workspace => {
+  if (leaves(workspace.panes).length > 1) return paneClosed(workspace, id)
+  return keptIn(workspace, id, (leaf) => (holds(leaf, HOME) ? shownOr(leaf, [HOME], HOME) : leaf))
+}
+
 export const paneClosed = (workspace: Workspace, id: PaneId): Workspace => {
   const all = leaves(workspace.panes)
   if (all.length < 2) return workspace
@@ -271,7 +298,7 @@ export const treeToggled = (workspace: Workspace): Workspace => ({ ...workspace,
 const subjectOf = (value: unknown): Subject | null => {
   if (typeof value !== "object" || value === null) return null
   const { kind, tendy } = value as { readonly kind: unknown; readonly tendy: unknown }
-  if (kind === "home" || kind === "settings" || kind === "archive") return { kind }
+  if (kind === "home" || kind === "settings" || kind === "archive" || kind === "health") return { kind }
   if (kind !== "tendy" || typeof tendy !== "string") return null
   const parsed = TendyId.parse(tendy)
   return parsed.kind === "id" ? { kind: "tendy", tendy: parsed.id } : null

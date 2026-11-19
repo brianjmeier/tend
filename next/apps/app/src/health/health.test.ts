@@ -1,0 +1,84 @@
+import { describe, expect, test } from "bun:test"
+
+import { BuildId, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { healthView, NOTHING_WRONG, type Reading } from "./health"
+
+const NOW = Date.parse("2026-11-19T15:00:00.000Z")
+const BERLIN = { timeZone: "Europe/Berlin", locale: "en-GB" }
+const named = (machine: string): string => (machine === "local" ? "Home's machine" : machine)
+
+const group = (words: string, subject: string, count: number, firstSeen: string, lastSeen: string): ReportedGroup => ({ kind: "error", reason: "failed", subject, words, count, firstSeen, lastSeen })
+
+const report = (groups: readonly ReportedGroup[]): DaemonReport => ({
+  build: BuildId.spelled("tend-2026.11.19-a1"),
+  startedAt: "2026-11-19T08:30:00.000Z",
+  phases: [
+    { name: "the folder", ms: 4 },
+    { name: "the socket", ms: 12 },
+  ],
+  groups,
+})
+
+const STARTED: ReportedGroup = { kind: "start", reason: "started", subject: "the daemon", words: "started in 16 ms", count: 1, firstSeen: "2026-11-19T08:30:00.000Z", lastSeen: "2026-11-19T08:30:00.000Z" }
+
+const HERE: MachineEntry = { kind: "here", machine: "local" }
+const DEVBOX: MachineEntry = { kind: "connected", machine: "devbox" }
+const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start })
+const read = (value: DaemonReport): Reading => ({ kind: "read", report: value })
+
+describe("the health page's words", () => {
+  test("this machine comes first, then every other, each by its name", () => {
+    const shown = healthView([DEVBOX, HERE], [], new Map(), named, NOW, BERLIN)
+    expect(shown.map((one) => [one.name, one.here, one.body.kind])).toEqual([
+      ["Home's machine", true, "reading"],
+      ["devbox", false, "reading"],
+    ])
+  })
+
+  test("a report reads its build as it is, since when it runs and each phase of its start in the person's zone, and says so when nothing went wrong", () => {
+    const [here] = healthView([HERE], [], new Map([["local", read(report([STARTED]))]]), named, NOW, BERLIN)
+    expect(here!.body).toEqual({
+      kind: "report",
+      build: "tend-2026.11.19-a1",
+      since: "9:30",
+      started: "Started in 16 ms",
+      phases: [
+        { name: "the folder", took: "4 ms" },
+        { name: "the socket", took: "12 ms" },
+      ],
+      trouble: [],
+    })
+    expect(NOTHING_WRONG).toBe("Nothing has gone wrong since it started.")
+  })
+
+  test("what went wrong reads newest first, each with its words, what it is about, how many times, and when first and last", () => {
+    const groups = [group("carrying mail: the link is down", "carrying mail", 3, "2026-11-18T22:00:00.000Z", "2026-11-19T10:05:00.000Z"), group("reading the gauge failed", "the gauge", 1, "2026-11-19T12:40:00.000Z", "2026-11-19T12:40:00.000Z")]
+    const [here] = healthView([HERE], [], new Map([["local", read(report(groups))]]), named, NOW, BERLIN)
+    expect(here!.body.kind === "report" ? here!.body.trouble.map(({ words, about, times, when }) => [words, about, times, when]) : null).toEqual([
+      ["reading the gauge failed", "About the gauge", "once", "at 13:40"],
+      ["carrying mail: the link is down", "About carrying mail", "3 times", "first at 18 Nov 23:00, last at 11:05"],
+    ])
+  })
+
+  test("a report that could not be read says why, and the machines beside it stand", () => {
+    const reads = new Map<string, Reading>([
+      ["local", read(report([]))],
+      ["devbox", { kind: "refused", why: "the link to devbox is down, so daemon.report got no answer" }],
+    ])
+    const shown = healthView([HERE, DEVBOX], [], reads, named, NOW, BERLIN)
+    expect(shown.map((one) => one.body.kind)).toEqual(["report", "refused"])
+    expect(shown[1]!.body).toEqual({ kind: "refused", words: "Its report could not be read: the link to devbox is down, so daemon.report got no answer" })
+  })
+
+  test("a machine that is not connected shows its link's state in the place of a report", () => {
+    const down: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-19T11:25:00.000Z" }
+    const never: MachineEntry = { kind: "notConnected", machine: "attic", lastConnected: null }
+    const out = (entry: MachineEntry, links: readonly MachineLink[]) => healthView([entry], links, new Map(), named, NOW, BERLIN)[0]!.body
+    expect(out(down, [linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "steady" })])).toEqual({ kind: "out", words: "Out of reach since 12:30." })
+    expect(out(down, [linkOf("devbox", { kind: "signedOut" }, { kind: "steady" })])).toEqual({ kind: "out", words: "Signed out of devbox: sign in to it again to read it." })
+    expect(out(down, [linkOf("devbox", { kind: "updating" }, { kind: "steady" })])).toEqual({ kind: "out", words: "Tend is being updated on devbox." })
+    expect(out(down, [linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "starting" })])).toEqual({ kind: "out", words: "starting Tend on devbox" })
+    expect(out(down, [])).toEqual({ kind: "out", words: "Not connected since 12:25." })
+    expect(out(never, [])).toEqual({ kind: "out", words: "Not connected, and not heard from yet." })
+  })
+})

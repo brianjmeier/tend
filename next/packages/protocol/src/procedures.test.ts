@@ -380,7 +380,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tools.run": machine("mac"),
   "gate.judge": CALLER,
   "tools.published": DAEMON,
-  "daemon.report": DAEMON,
+  "daemon.report": machine("mac"),
   "mail.deliver": tendy("t-quiet-heron"),
   "waiting.drop": DAEMON,
 }

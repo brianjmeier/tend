@@ -59,7 +59,7 @@ describe("the palette dialog", () => {
     const dialog = view.getByRole("dialog", { name: "Jump to a garden or a Tendy" })
     expect(dialog.getAttribute("aria-modal")).toBe("true")
     await waitFor(() => expect(document.activeElement).toBe(field()))
-    expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Spawn a Tendyin Home", "ArchiveRestore or delete what was archived"])
+    expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Spawn a Tendyin Home", "ArchiveRestore or delete what was archived", "HealthEach machine's build, start and what went wrong"])
     expect(within(view.getByRole("group", { name: "Tendies" })).getAllByRole("option")[1]!.textContent).toBe("mossBuilder · in Home")
     expect((field() as HTMLInputElement).placeholder).toBe("A Tendy's name, or Spawn a Tendy")
     expect(dialog.textContent!.endsWith("↑↓ move↵ run⌘↵ open besideJump to a garden or a Tendy")).toBe(true)

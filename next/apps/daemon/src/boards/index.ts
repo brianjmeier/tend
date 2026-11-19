@@ -86,6 +86,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched }: Board
   const targetOf = (board: Subject): Target => {
     if (board.kind === "settings") return { kind: "refused", why: `The settings page has no board to change: ${NO_BOARD}` }
     if (board.kind === "archive") return { kind: "refused", why: `The archive has no board to change: ${NO_BOARD}` }
+    if (board.kind === "health") return { kind: "refused", why: `The health page has no board to change: ${NO_BOARD}` }
     const tendy = board.kind === "home" ? root() : board.tendy
     if (tendy === null) return { kind: "refused", why: `Home's board is the root's, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it.` }
     const placed = place(tendy)

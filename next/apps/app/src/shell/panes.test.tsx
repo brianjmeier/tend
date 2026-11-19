@@ -295,6 +295,69 @@ describe("the layout, kept across a reload", () => {
   })
 })
 
+describe("a tab's menu", () => {
+  const menuOf = async (tab: HTMLElement): Promise<HTMLElement> => {
+    await act(async () => void fireEvent.contextMenu(tab))
+    return await waitFor(() => body().getByRole("menu"))
+  }
+  const rows = (menu: HTMLElement): string[] => within(menu).getAllByRole("menuitem").map((item) => item.textContent!.trim())
+  const offRows = (menu: HTMLElement): string[] => within(menu).getAllByRole("menuitem").filter((item) => item.getAttribute("aria-disabled") === "true").map((item) => item.textContent!.trim())
+  const pick = async (menu: HTMLElement, name: RegExp) => act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name })))
+  const wide = workspaceOf([HOME, MOSS_TAB, FERN_TAB, { kind: "tendy", tendy: JUNIPER }], HOME)
+  const tabNamed = (pane: HTMLElement, name: string): HTMLElement => within(pane).getByRole("tab", { name: new RegExp(`^${name}`) })
+
+  test("a right-click opens Close tab with ⌘W, Close others, Close to the right and Close all; Close to the right keeps the clicked tab and those before it, and shows it when the shown tab closed", async () => {
+    mounted(workspaceText(wide))
+    await ready()
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "moss", "fern", "juniper"])
+    fireEvent.click(tabNamed(panes()[0]!, "juniper"))
+    const menu = await menuOf(tabNamed(panes()[0]!, "moss"))
+    expect(rows(menu)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
+    expect(offRows(menu)).toEqual([])
+    await pick(menu, /Close to the right/)
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "moss"])
+    expect(shownIn(panes()[0]!)).toBe("moss")
+  })
+
+  test("Close tab closes the tab it was opened on, not the one shown; Close others keeps the clicked tab and Home, and shows the clicked tab", async () => {
+    mounted(workspaceText(wide))
+    await ready()
+    await pick(await menuOf(tabNamed(panes()[0]!, "moss")), /^Close tab/)
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "fern", "juniper"])
+    expect(shownIn(panes()[0]!)).toBe("Home")
+    fireEvent.click(tabNamed(panes()[0]!, "juniper"))
+    await pick(await menuOf(tabNamed(panes()[0]!, "fern")), /Close others/)
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "fern"])
+    expect(shownIn(panes()[0]!)).toBe("fern")
+  })
+
+  test("Home stays whatever is pressed: on Home alone every row is off, and Close all leaves Home", async () => {
+    mounted(null)
+    await ready()
+    const alone = await menuOf(tabNamed(panes()[0]!, "Home"))
+    expect(offRows(alone)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
+    await key(document.body, "Escape")
+    fireEvent.click(gardenLine(MOSS))
+    const menu = await menuOf(tabNamed(panes()[0]!, "moss"))
+    expect(offRows(menu)).toEqual(["Close others", "Close to the right"])
+    await pick(menu, /Close all/)
+    expect(tabsIn(panes()[0]!)).toEqual(["Home"])
+  })
+
+  test("Close all in one of two panes closes that pane, carrying Home to the one left", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    await press(document.body, cmd("\\"))
+    expect(panes().map(tabsIn)).toEqual([["Home", "moss"], ["moss"]])
+    const lone = await menuOf(tabNamed(panes()[1]!, "moss"))
+    expect(offRows(lone)).toEqual(["Close others", "Close to the right", "Close all"])
+    await key(document.body, "Escape")
+    await pick(await menuOf(tabNamed(panes()[0]!, "Home")), /Close all/)
+    expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+  })
+})
+
 describe("a board in a window of its own", () => {
   test("the pane's window press opens its board through the port, titled by the tab; a refusal says why", async () => {
     const { outside } = mounted(null, "The browser refused to open the window.")
@@ -304,6 +367,21 @@ describe("a board in a window of its own", () => {
     expect(outside.windows).toEqual([MOSS_TAB])
     expect(outside.titles).toEqual(["moss"])
     await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("The browser refused to open the window."))
+    expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+  })
+
+  test("once its window has opened, the tab leaves the pane it came from; Home's tab stays", async () => {
+    const { outside } = mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
+    expect(outside.windows).toEqual([MOSS_TAB])
+    await waitFor(() => expect(panes().map(tabsIn)).toEqual([["Home"]]))
+    expect(shownIn(panes()[0]!)).toBe("Home")
+    fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
+    expect(outside.windows).toEqual([MOSS_TAB, HOME])
+    await act(async () => {})
+    expect(panes().map(tabsIn)).toEqual([["Home"]])
   })
 
   test("Settings and the Archive have no window of their own", async () => {
@@ -458,7 +536,7 @@ describe("dragging a tab or a row into a pane", () => {
     }
   })
 
-  test("a tab let go outside the window opens its board in a window of its own", async () => {
+  test("a tab let go outside the window opens its board in a window of its own and leaves the main window", async () => {
     const restore = laidOut(onePaneGeometry)
     try {
       const { outside } = mounted(null)
@@ -467,7 +545,7 @@ describe("dragging a tab or a row into a pane", () => {
       await drag(body().getByRole("tab", { name: /moss/ }), { x: 500, y: 400 })
       await release({ x: 5000, y: 400 })
       expect(outside.windows).toEqual([MOSS_TAB])
-      expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+      await waitFor(() => expect(panes().map(tabsIn)).toEqual([["Home"]]))
     } finally {
       restore()
     }

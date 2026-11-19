@@ -6,7 +6,7 @@ import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
 import type { BoardEdit, Template } from "./garden-template"
 import { ActionId, AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
-import { daemonReport } from "./health"
+import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
@@ -372,7 +372,7 @@ export const PROCEDURES = {
   "tools.run": procedure(toolRun, answer, itsMachine, unkept),
   "gate.judge": procedure(programCall, gateAnswer, caller, unkept),
   "tools.published": procedure(noInput, list(published), daemon, unkept),
-  "daemon.report": procedure(noInput, daemonReport, daemon, unkept),
+  "daemon.report": procedure(reportAsked, daemonReport, itsMachine, unkept),
   "mail.deliver": procedure(mailing, answer, (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }), "kept"),
   "waiting.drop": procedure(waitingOf, answer, daemon, unkept),
 } as const

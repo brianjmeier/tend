@@ -4,6 +4,7 @@ import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { EMPTY_TRAIL, pushed, stepped, TRAIL_CAP, parseTrail, visited } from "./history"
 import {
   adjusted,
+  allClosed,
   besideFocused,
   closedEverywhere,
   closedIn,
@@ -14,8 +15,10 @@ import {
   leaves,
   movedInto,
   opened,
+  othersClosed,
   paneClosed,
   pruned,
+  rightClosed,
   sameTab,
   split,
   splitWith,
@@ -80,6 +83,66 @@ describe("tabs", () => {
     const panes = twoPanes()
     expect(shown(panes)).toEqual([["home", "tendy:moss", "tendy:fern"], ["tendy:fern"]])
     expect(shown(closedEverywhere(panes, FERN))).toEqual([["home", "tendy:moss"]])
+  })
+})
+
+describe("a tab's menu", () => {
+  const wide = (): Workspace => opened(opened(opened(opened(workspaceOf([HOME], HOME), MOSS), FERN), REED), SETTINGS)
+
+  test("Close others keeps the clicked tab and Home, and shows the clicked tab; a tab alone changes nothing", () => {
+    const open = wide()
+    const kept = othersClosed(open, open.focus, FERN)
+    expect(shown(kept)).toEqual([["home", "tendy:fern"]])
+    expect(focus(kept)).toBe("tendy:fern")
+    const home = othersClosed(open, open.focus, HOME)
+    expect(shown(home)).toEqual([["home"]])
+    const alone = workspaceOf([MOSS], MOSS)
+    expect(othersClosed(alone, alone.focus, MOSS)).toBe(alone)
+    const homeAndOne = opened(workspaceOf([HOME], HOME), MOSS)
+    expect(othersClosed(homeAndOne, homeAndOne.focus, MOSS)).toBe(homeAndOne)
+  })
+
+  test("Close to the right keeps the clicked tab and those before it; the active tab stays when it survives", () => {
+    const open = opened(wide(), MOSS)
+    const kept = rightClosed(open, open.focus, FERN)
+    expect(shown(kept)).toEqual([["home", "tendy:moss", "tendy:fern"]])
+    expect(focus(kept)).toBe("tendy:moss")
+    const handed = rightClosed(wide(), wide().focus, FERN)
+    expect(focus(handed)).toBe("tendy:fern")
+    const last = wide()
+    expect(rightClosed(last, last.focus, SETTINGS)).toBe(last)
+  })
+
+  test("Close to the right keeps Home even when it stands to the right", () => {
+    const open = movedInto(wide(), { tab: HOME, from: 1 }, 1, null)
+    expect(shown(open)).toEqual([["tendy:moss", "tendy:fern", "tendy:reed", "settings", "home"]])
+    expect(shown(rightClosed(open, open.focus, MOSS))).toEqual([["tendy:moss", "home"]])
+  })
+
+  test("the edits touch only the pane they were asked of, and focus it", () => {
+    const panes = twoPanes()
+    const [left, right] = leaves(panes.panes)
+    const kept = othersClosed(panes, left!.id, MOSS)
+    expect(shown(kept)).toEqual([["home", "tendy:moss"], ["tendy:fern"]])
+    expect(kept.focus).toBe(left!.id)
+    expect(othersClosed(panes, right!.id, FERN)).toBe(panes)
+  })
+
+  test("Close all closes the pane when there are others, carrying Home over; in the last pane it keeps Home alone", () => {
+    const panes = twoPanes()
+    const [left, right] = leaves(panes.panes)
+    expect(shown(allClosed(panes, right!.id))).toEqual([["home", "tendy:moss", "tendy:fern"]])
+    expect(shown(allClosed(panes, left!.id))).toEqual([["home", "tendy:fern"]])
+    const open = wide()
+    const one = allClosed(open, open.focus)
+    expect(shown(one)).toEqual([["home"]])
+    expect(focus(one)).toBe("home")
+    expect(allClosed(one, one.focus)).toBe(one)
+  })
+
+  test("Close all in a last pane without Home changes nothing", () => {
+    const window = opened(workspaceOf([MOSS], MOSS), FERN)
+    expect(allClosed(window, window.focus)).toBe(window)
   })
 })
 
@@ -235,9 +298,11 @@ describe("back and forward", () => {
 })
 
 describe("kept across a reload", () => {
-  test("the layout reads back as it was written", () => {
+  test("the layout reads back as it was written, the settings, archive and health tabs too", () => {
     const panes = treeToggled(adjusted(splitDone(split(twoPanes(), "bottom", ROOMY)), [], 0, 0.25, 0.2))
     expect(workspaceRead(workspaceText(panes))).toEqual(panes)
+    const pages = opened(opened(opened(workspaceOf([HOME], HOME), SETTINGS), { kind: "archive" }), { kind: "health" })
+    expect(workspaceRead(workspaceText(pages))).toEqual(pages)
   })
 
   test("anything that is not a layout reads as nothing", () => {

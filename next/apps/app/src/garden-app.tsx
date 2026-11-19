@@ -11,6 +11,7 @@ import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
 import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
+import { HealthPage } from "./health/health-page"
 import { useDrafting, type Drafting } from "./comments/book"
 import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Aim, type Commenting } from "./comments/context"
@@ -35,7 +36,7 @@ import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { FirstPage } from "./first-page"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
-import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabStepped, treeToggled, walked } from "./shell/layout"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
@@ -404,7 +405,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     })
   }
 
-  const openWindow = (subject: Subject): void => void opening.windows.open(subject, tabs.tabs.labelOf(subject)).then(setRefusal)
+  const openWindow = (subject: Subject, from: PaneId): void =>
+    void opening.windows.open(subject, tabs.tabs.labelOf(subject)).then((refusal) => {
+      setRefusal(refusal)
+      if (refusal === null) tabs.change((held) => closedIn(held, from, subject))
+    })
 
   const answeredOrRefused = <A,>(called: A | Refused | Waits): void => {
     const outcome = outcomeOf(called)
@@ -481,7 +486,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
               onWindow={openWindow}
               onNotice={setRefusal}
               surfaces={{ conversation }}
-              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} />}
+              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} onHealth={() => tabs.open({ kind: "health" })} />}
               archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
               ended={(tendy, gone) => (
                 <EndedOr
@@ -496,6 +501,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   )}
                 />
               )}
+              health={<HealthPage client={client} machines={data.machines} nameOf={(machine) => machineWords(data, machine)} now={now} viewer={viewer} />}
             />
           </DownloadsShelf.Provider>
         </CommentsContext.Provider>

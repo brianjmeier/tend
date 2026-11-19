@@ -4,6 +4,7 @@ import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Acts, Board } from "../../../../packages/view/src/index"
 import { GardenBoard, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
+import type { MenuEntry } from "../kit/menu"
 import { EmptyState, FOCUS_RING, IconButton, Kbd, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, Surfacing, type Surfaces } from "../regions/regions"
@@ -11,15 +12,18 @@ import { dropWords, washRectOf } from "./drag-target"
 import { printedFor } from "./keys"
 import {
   activated,
+  allClosed,
   closable,
   closedIn,
   focusedLeaf,
   focusedOn,
   leaves,
   movedInto,
+  othersClosed,
   paneClosed,
   PANE_MIN_HEIGHT,
   PANE_MIN_WIDTH,
+  rightClosed,
   splitWith,
   adjusted,
   evened,
@@ -39,7 +43,7 @@ const SETTINGS: Subject = { kind: "settings" }
 
 const ARCHIVE: Subject = { kind: "archive" }
 
-const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive" }
+const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive", health: "health" }
 
 export const roomOf = (pane: PaneId): Room => {
   const box = document.querySelector(`[data-pane="${pane}"]`)?.getBoundingClientRect()
@@ -57,6 +61,7 @@ export type ShellProps = {
   readonly settings: ReactNode
   readonly archive: ReactNode
   readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
+  readonly health: ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
   readonly onNotice: (words: string) => void
 }
@@ -71,7 +76,7 @@ type PaneProps = ShellProps & {
   readonly drag: PaneDrag
 }
 
-function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended, seats, onSeat }: PaneProps) {
+function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended, health, seats, onSeat }: PaneProps) {
   const shownTab = leaf.active
   const { tabs } = held
   const label = tabs.labelOf(shownTab)
@@ -87,6 +92,13 @@ function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended,
     return (
       <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
         {archive}
+      </div>
+    )
+  }
+  if (shownTab.kind === "health") {
+    return (
+      <div role="tabpanel" aria-label="Health" className="flex min-h-0 flex-1 flex-col">
+        {health}
       </div>
     )
   }
@@ -115,6 +127,23 @@ function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended,
       </div>
     )
   return shownTab.kind === "tendy" ? ended(shownTab.tendy, gone) : gone
+}
+
+const tabMenu = (workspace: Workspace, leaf: Leaf, tab: Subject, change: HeldTabs["change"]): readonly MenuEntry[] => {
+  const verb = (label: string, icon: IconName, keys: string | null, edit: (held: Workspace) => Workspace, allowed: boolean): MenuEntry => ({
+    kind: "verb",
+    label,
+    icon,
+    keys,
+    enabled: allowed && edit(workspace) !== workspace,
+    onSelect: () => change(edit),
+  })
+  return [
+    verb("Close tab", "x", printedFor("close-tab"), (held) => closedIn(held, leaf.id, tab), true),
+    verb("Close others", "close_others", null, (held) => othersClosed(held, leaf.id, tab), true),
+    verb("Close to the right", "close_right", null, (held) => rightClosed(held, leaf.id, tab), true),
+    verb("Close all", "close_all", null, (held) => allClosed(held, leaf.id), leaf.tabs.length > 1),
+  ]
 }
 
 const ownWindowFor = (tab: Subject): boolean => tab.kind === "home" || tab.kind === "tendy"
@@ -157,6 +186,7 @@ function Pane(props: PaneProps) {
               active={tabKey(tab) === tabKey(leaf.active)}
               onSelect={() => change((held) => activated(held, leaf.id, tab))}
               onClose={closable(tabs.workspace, tab) ? () => change((held) => closedIn(held, leaf.id, tab)) : null}
+              menu={tabMenu(tabs.workspace, leaf, tab, change)}
             />
           ))}
           <IconButton name="plus" label="Spawn a Tendy" size={13} box={26} className="mb-[3px]" onClick={() => void onAct({ kind: "spawn", parent: onScreen })} />

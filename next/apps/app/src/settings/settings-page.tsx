@@ -7,7 +7,7 @@ import type { Choice } from "../../../../packages/view/src/index"
 import { picksOf } from "../outcome"
 import { LastHeard } from "../kit/heard"
 import { cx } from "../kit/icons"
-import { FOCUS_RING } from "../kit/primitives"
+import { FOCUS_RING, Press } from "../kit/primitives"
 import type { Appearances } from "./appearance"
 import { AppearanceSection } from "./appearance-section"
 import { DeclaredSettings, useDeclared, type Place, type WriteSetting } from "./declared"
@@ -65,6 +65,7 @@ export function SettingsPage({
   machines,
   roles,
   now,
+  onHealth,
 }: {
   readonly first: FirstSection
   readonly client: Client
@@ -76,6 +77,7 @@ export function SettingsPage({
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
   readonly now: number
+  readonly onHealth: () => void
 }) {
   const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
@@ -124,7 +126,16 @@ export function SettingsPage({
           <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
             {section.kind === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
             {section.kind === "keyboard" ? <KeyboardSection /> : null}
-            {section.kind === "machine" ? <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks)} /> : null}
+            {section.kind === "machine" ? (
+              <>
+                <p className="m-0 px-[10px] pb-2">
+                  <Press kind="quiet" icon="health" onClick={onHealth}>
+                    Health of every machine
+                  </Press>
+                </p>
+                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks)} />
+              </>
+            ) : null}
             {section.kind === "home" ? (
               <>
                 {heard === null ? null : (

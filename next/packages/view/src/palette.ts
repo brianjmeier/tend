@@ -13,7 +13,7 @@ export type PaletteRun =
   | { readonly kind: "spawn"; readonly parent: TendyId }
   | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string }
 
-export type PaletteIcon = "home" | "leaf" | "plus" | "archive"
+export type PaletteIcon = "home" | "leaf" | "plus" | "archive" | "health"
 
 export type PaletteRow = {
   readonly id: string
@@ -81,6 +81,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived }: PaletteWorl
   const actions: readonly Candidate[] = [
     { id: "spawn", icon: "plus", label: "Spawn a Tendy", sub: `in ${here.name}`, keywords: ["new"], identity: [], run: { kind: "spawn", parent: here.id } },
     { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
+    { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], identity: [], run: { kind: "open", subject: { kind: "health" } } },
   ]
   const listed: readonly Candidate[] = data.tendies
     .filter((tendy) => tendy.id !== home.id)

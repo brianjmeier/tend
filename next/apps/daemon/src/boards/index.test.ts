@@ -196,11 +196,12 @@ describe("a kept board", () => {
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
   })
 
-  test("the settings and archive pages, an unknown Tendy and an ended one are refused in words, naming the Tendy", async () => {
+  test("the settings, archive and health pages, an unknown Tendy and an ended one are refused in words, naming the Tendy", async () => {
     const on = await bench()
     const edit = { kind: "add", region: running } as const
     expect(await on.boards.propose({ kind: "settings" }, edit, PERSON)).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
     expect(await on.boards.lock({ kind: "archive" })).toEqual({ kind: "refused", reasons: ["The archive has no board to change: a board is Home's or a Tendy's."] })
+    expect(await on.boards.lock({ kind: "health" })).toEqual({ kind: "refused", reasons: ["The health page has no board to change: a board is Home's or a Tendy's."] })
     expect(await on.boards.discard({ kind: "tendy", tendy: GONE })).toEqual({ kind: "refused", reasons: ["No Tendy t-gone is kept here, so it has no board to change."] })
     expect(await on.boards.drop({ kind: "tendy", tendy: REED }, "proposal-1")).toEqual({ kind: "refused", reasons: ["reed has ended, so its board is not changed: restore reed first."] })
     expect(boardParts(on.writer)).toEqual([])
