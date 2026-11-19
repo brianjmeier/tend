@@ -71,7 +71,7 @@ describe("each line OpenCode writes, read alone", () => {
   })
 
   test("what the contract has no event for yet reads as nothing: the context window and cost, the commands, the settings, the handshake's answers, an ask, a line that is not JSON", () => {
-    for (const line of [TAPE.usage, TAPE.commands, TAPE.configured, TAPE.initialized, TAPE.opened, TAPE.bashAsked, TAPE.fileAsked, TAPE.lost, "not json", "[]"]) expect(translate(line)).toEqual([])
+    for (const line of [TAPE.commands, TAPE.configured, TAPE.initialized, TAPE.opened, TAPE.bashAsked, TAPE.fileAsked, TAPE.lost, "not json", "[]"]) expect(translate(line)).toEqual([])
   })
 
   test("is the same on a second read, after other lines", () => {
@@ -148,5 +148,20 @@ describe("the lines followed in the order a Running hears them", () => {
       { kind: "item-closed", item: failed, outcome: { kind: "failed", why: "Internal error: the provider went away" } },
       { kind: "turn-ended" },
     ])
+  })
+})
+
+describe("OpenCode's facts under the box", () => {
+  test("the recorded usage is the context used against its size; a cost of nothing says no cost", () => {
+    expect(translate(TAPE.usage)).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "120 / 128k (0%)" }] }])
+  })
+
+  test("a cost above nothing follows the context in its currency, dollars by sign; a size of nothing has no share; a usage without its size says nothing", () => {
+    const used = (fields: object) => translate(update({ sessionUpdate: "usage_update", ...fields }))
+    expect(used({ used: 41_200, size: 1_000_000, cost: { amount: 0.42, currency: "USD" } })).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k / 1m (4%)" }, { id: "cost", label: "cost", value: "$0.42" }] }])
+    expect(used({ used: 41_200, size: 1_000_000, cost: { amount: 12.6 } })).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k / 1m (4%)" }, { id: "cost", label: "cost", value: "$13" }] }])
+    expect(used({ used: 41_200, size: 1_000_000, cost: { amount: 1.5, currency: "EUR" } })).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k / 1m (4%)" }, { id: "cost", label: "cost", value: "EUR 1.50" }] }])
+    expect(used({ used: 120, size: 0 })).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "120 / 0" }] }])
+    expect(used({ used: 120 })).toEqual([])
   })
 })

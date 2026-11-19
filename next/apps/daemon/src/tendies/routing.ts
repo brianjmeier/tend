@@ -8,7 +8,7 @@ import { routeWords, type Conversations } from "../turns/index"
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
-  readonly models: Pick<Models, "decide" | "mark" | "retry" | "moved" | "freeAt">
+  readonly models: Pick<Models, "decide" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn">
   readonly turns: TurnEvents
   readonly runs: Pick<Runs, "live">
   readonly conversations: Pick<Conversations, "of">
@@ -117,6 +117,7 @@ export const routing = (options: RoutingOptions): Routing => {
     if (run === null || role === null) return
     const from = run.plan.route
     await models.mark(accountOf(from), refusal)
+    models.refusedOn(tendy, accountOf(from), refusal)
     const retried = streaks.get(tendy) ?? 0
     const retry = await models.retry(tendy, refusal, retried)
     streaks.set(tendy, retried + 1)

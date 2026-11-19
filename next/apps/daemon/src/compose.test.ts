@@ -11,7 +11,7 @@ import { done, doneAll, refused } from "../../../packages/tend/src/answers"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
 import type { Told } from "../../../packages/tend/src/ports"
-import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Route } from "../../../packages/programs/src/index"
+import { CredentialName, Effort, NONE, WindowName, type Capabilities, type ProgramEvent, type Route } from "../../../packages/programs/src/index"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Channel, Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
@@ -706,6 +706,20 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     ])
   })
 
+  test("tendies.hosting shows the spent limit where the Tendy moved, and none once the first rung frees", async () => {
+    const daemon = await laddered()
+    const tendy = await spentFirst(daemon)
+    const moved = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
+    daemon.clock.advance(RESET_MS)
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "switched" && row.caveats.some((caveat) => caveat.endsWith("is free again."))))
+    const freed = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
+    await daemon.stop()
+    expect([(moved as { limit: Json }).limit, (freed as { limit: Json }).limit]).toEqual([
+      { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + RESET_MS), reason: null, then: { kind: "moved", to: "stand-in (the program's own choice)" } },
+      null,
+    ])
+  })
+
   test("a Tendy that moved climbs back when the first rung frees, and its next words are answered there", async () => {
     const daemon = await laddered()
     const tendy = await spentFirst(daemon)
@@ -731,6 +745,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "person"))
     await new Promise((resolve) => setTimeout(resolve, 20))
     const held = [daemon.program.launches().length, daemon.program.deliveries().length]
+    const holding = ((await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { limit: Json }).limit
     daemon.program.play([{ kind: "say", text: "after the reset" }])
     daemon.clock.advance(RESET_MS)
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
@@ -738,6 +753,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
     expect([(pinned.body as { kind: string }).kind, held, routes]).toEqual(["done", [1, 1], [FIRST]])
+    expect(holding).toEqual({ kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + RESET_MS), reason: null, then: { kind: "held", until: { kind: "at", at: stampOf(FAKE_START + RESET_MS) } } })
     expect([rows.at(-1), daemon.program.deliveries().map((one) => one.text), unpinned.body]).toEqual([{ kind: "agent", words: "after the reset", ended: { kind: "whole" } }, ["build it", "build it"], { kind: "done", done: { unpinned: "solo", by: { kind: "person" } } }])
   })
 })
@@ -927,9 +943,44 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null } })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
     })
     expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, runsOn: null })
+  })
+
+  const CONTEXT = [{ id: "context", label: "context", value: "1k / 200k (1%)" }]
+  const COSTED = [{ id: "context", label: "context", value: "2k / 200k (1%)" }, { id: "cost", label: "cost", value: "$0.04" }]
+
+  const turned = async (daemon: Daemon, tendy: TendyId, told: ProgramEvent, words: string): Promise<Json> => {
+    daemon.program.play([{ kind: "tell", event: told }, { kind: "say", text: `heard ${words}` }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words, id: sayOf(words), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent" && row.words === `heard ${words}`))
+    return (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
+  }
+
+  test("tendies.hosting carries the program's last facts: read again they are the same, an empty set keeps them, a new set replaces them, and a start over clears them", async () => {
+    const daemon = await onModels(modeled)
+    const tendy = await startBuilder(daemon)
+    const first = await turned(daemon, tendy, { kind: "facts", facts: CONTEXT }, "one")
+    const again = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
+    const kept = await turned(daemon, tendy, { kind: "facts", facts: [] }, "two")
+    const replaced = await turned(daemon, tendy, { kind: "facts", facts: COSTED }, "three")
+    await rpc(daemon, "tendies.startOver", daemon.app, { tendy })
+    const over = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
+    await daemon.stop()
+    expect([first, again, kept, replaced, over].map((body) => (body as { facts: Json }).facts)).toEqual([CONTEXT, CONTEXT, CONTEXT, COSTED, []])
+  })
+
+  test("tendies.hosting carries a usage warning to the Tendy whose program heard it alone, through the next turn, and not after the second", async () => {
+    const daemon = await onModels(modeled)
+    const tendy = await startBuilder(daemon)
+    const warned = await turned(daemon, tendy, { kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42 }, "one")
+    const other = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy: await homeOf(daemon) })).body
+    const next = await turned(daemon, tendy, { kind: "facts", facts: [] }, "two")
+    const gone = await turned(daemon, tendy, { kind: "facts", facts: [] }, "three")
+    await daemon.stop()
+    const warning = { kind: "warning", window: "seven_day", utilization: 0.42 }
+    expect([warned, other, next, gone].map((body) => (body as { limit: Json }).limit)).toEqual([warning, null, warning, null])
   })
 
   test("tendies.hosting of a Tendy that is not on the roster, or that has ended, is refused in an error frame", async () => {
@@ -1861,6 +1912,20 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(launches).toEqual([0, 1])
     expect([data.tendies.map((one) => one.id), farOwn.map((one) => [one.id, one.parent, one.machine])]).toEqual([[home, far], [[far, home, "devbox"], [home, null, "local"]]])
     expect(pair.reports).toEqual([])
+  })
+
+  test("a far Tendy's facts reach Home's tendies.hosting over the link, read again the same", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    const facts = [{ id: "context", label: "context", value: "3k / 200k (2%)" }, { id: "cost", label: "cost", value: "$0.06" }]
+    pair.far().program.play([{ kind: "tell", event: { kind: "facts", facts } }, { kind: "say", text: "counted on devbox" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "count", id: sayOf("count"), goes: "now", files: [] })
+    await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent"))
+    const reads = [await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far }), await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far })]
+    await pair.stop()
+    expect(reads.map((read) => [read.status, (read.body as { facts: Json }).facts])).toEqual([[200, facts], [200, facts]])
   })
 
   test("words, the transcript, state and hosting run on devbox through Home, in the person's hand; a garden's settings written through Home are kept on devbox, and both sockets list them from there", async () => {

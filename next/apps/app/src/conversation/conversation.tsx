@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
@@ -34,6 +34,7 @@ import type { ComposerCommand } from "../composer/keys"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
 import type { Place } from "../shell/tabs"
 import { placeholderOf } from "../composer/placeholder"
+import { NO_PRINT_LINE, printLineOf, type PrintLine } from "../composer/print-line"
 import type { Notice } from "../kit/refusal"
 import { FileChip } from "../kit/file-chip"
 import { Icon } from "../kit/icons"
@@ -92,6 +93,9 @@ const sameKeys = (left: readonly Slot[], right: readonly Slot[]): boolean => lef
 const messagePicked = (bytes: Uint8Array, name: string, mimeType: string): Picked => ({ name, mimeType, sizeBytes: bytes.byteLength, bytes: async () => bytes })
 
 const runsOnOf = (hosting: Hosting): RunsOn | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
+
+const printedOf = (hosting: Hosting, now: number, zone: string): PrintLine =>
+  hosting.kind === "read" ? printLineOf(hosting.hosting.facts, hosting.hosting.limit, new Date(now).toISOString(), zone) : NO_PRINT_LINE
 
 type Stepped = { readonly on: RunsOn; readonly effort: Effort }
 
@@ -461,6 +465,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   }
 
   const working = tendy.state.kind === "working"
+  const compacting = tendy.state.kind === "working" && tendy.state.verb === COMPACTING
   const stopper = useStop(
     client,
     tendy.id,
@@ -510,7 +515,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
             {stoppable ? (
               <div className="pt-2 @container">
-                <TailLoader word="working" leaves={leaves} />
+                <TailLoader word={compacting ? COMPACTING : "working"} still={compacting} leaves={leaves} />
               </div>
             ) : null}
             {held.takenBack === null ? null : <TakenBack taken={held.takenBack} onRestore={() => onHeld(restored)} />}
@@ -549,6 +554,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               onAttach={() => void files.pick().then(attach)}
               onFiles={attach}
               onRemove={remove}
+              printLine={printedOf(hosting, now, viewer.timeZone)}
             />
           </div>
         </div>

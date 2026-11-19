@@ -44,6 +44,7 @@ import {
   type TendyResult,
   type TendyStart,
   type WorkState,
+  type LimitShown,
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -76,10 +77,10 @@ export type TendiesOptions = {
   readonly machine: MachineId
   readonly writer: Writer
   readonly registry: () => Registry
-  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal">
+  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "notify" | "forget">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "notify" | "forget" | "facts" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -1116,8 +1117,17 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         ladders: models.pinnable(gardenOf(entry), entry.role),
         worktree: entry.worktree !== null,
         runsOn: on === null ? null : { program: on.program, model: on.model, effort: on.effort },
+        facts: conversations.facts(entry.id),
+        limit: limitOf(entry.id, on),
       },
     }
+  }
+
+  const limitOf = (tendy: TendyId, on: Route | null): LimitShown | null => {
+    const spent = on === null ? null : models.limit(tendy, on)
+    if (spent !== null) return spent
+    const warned = conversations.warning(tendy)
+    return warned === null ? null : { kind: "warning", window: warned.window, utilization: warned.utilization }
   }
 
   const stop = async (tendy: TendyId, by: Hand): Promise<Stopping> => {

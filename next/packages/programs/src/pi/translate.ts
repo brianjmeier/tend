@@ -1,4 +1,6 @@
-import type { Json } from "../../../protocol/src/index"
+import type { Fact, Json } from "../../../protocol/src/index"
+import { amountOf, tokensOf, wholePercent } from "../facts"
+import { LAST_REPLY_KEY, pacedBy } from "./pace"
 import { WindowName, itemOf, itemRef, providerReason, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 
@@ -132,7 +134,7 @@ export const translate = (line: string): readonly ProgramEvent[] => {
   if (frame.type === "agent_start") return [{ kind: "turn-started" }]
   if (frame.type === "agent_settled") return [{ kind: "turn-ended" }]
   if (frame.type === "compaction_start") return [{ kind: "compacting" }]
-  if (frame.type === "compaction_end") return [{ kind: isFields(frame.result) ? "context-reset" : "compaction-failed" }]
+  if (frame.type === "compaction_end") return [isFields(frame.result) ? { kind: "context-reset", summary: textOf(frame.result.summary) } : { kind: "compaction-failed" }]
   if (frame.type === "message_end") return message(fieldsOf(frame.message))
   if (frame.type === "tool_execution_start" && !nested(frame)) return opened(frame)
   if (frame.type === "tool_execution_update" && !nested(frame)) return progressed(frame)
@@ -150,9 +152,54 @@ const partOf = (type: string): readonly ["message" | "thinking", string] | null 
 
 const isWords = (event: ProgramEvent): boolean => event.kind === "item-opened" && (event.what.kind === "message" || event.what.kind === "thinking")
 
+const HAND_KEY = "hand"
+
+const MODEL_LISTING_KEY = "tend:model-listing"
+
+const TERMINAL_ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g
+
+const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
+
+type Stats = { readonly tokens: number | null; readonly window: number | null; readonly percent: number | null; readonly cost: number | null; readonly cache: number | null }
+
+const NO_STATS: Stats = { tokens: null, window: null, percent: null, cost: null, cache: null }
+
+const statsOf = (data: Fields): Stats => {
+  const usage = fieldsOf(data.contextUsage)
+  const tokens = fieldsOf(data.tokens)
+  const percent = numberOf(usage.percent)
+  const cacheRead = numberOf(tokens.cacheRead) ?? 0
+  const read = (numberOf(tokens.input) ?? 0) + cacheRead
+  return { tokens: numberOf(usage.tokens), window: numberOf(usage.contextWindow), percent: percent === null ? null : wholePercent(percent), cost: numberOf(data.cost), cache: read > 0 ? Math.round((cacheRead / read) * 100) : null }
+}
+
+const contextValue = (stats: Stats): string | null => {
+  const window = stats.window === null ? "" : tokensOf(stats.window)
+  const percent = stats.percent === null ? "" : ` (${stats.percent}%)`
+  if (stats.tokens !== null) return `${tokensOf(stats.tokens)}${stats.window === null ? "" : ` / ${window}`}${percent}`
+  if (stats.window !== null) return `window ${window}${percent}`
+  return stats.percent === null ? null : `${stats.percent}%`
+}
+
+const piFacts = (stats: Stats, pace: number | null, statuses: ReadonlyMap<string, string>): readonly Fact[] => {
+  const context = contextValue(stats)
+  return [
+    ...(context === null ? [] : [{ id: "context", label: "context", value: context }]),
+    ...(stats.cost === null ? [] : [{ id: "cost", label: "cost", value: `$${amountOf(stats.cost)}` }]),
+    ...(stats.cache === null ? [] : [{ id: "cache", label: "cache", value: `${stats.cache}%` }]),
+    ...(pace === null ? [] : [{ id: "outputRate", label: "Pace", value: `${Math.round(pace)} tok/s` }]),
+    ...[...statuses].map(([key, value]) => ({ id: key, label: key, value })),
+  ]
+}
+
+export const STATS_COMMAND = "get_session_stats"
+
 export type Follow = (line: string) => readonly ProgramEvent[]
 
 export const following = (): Follow => {
+  let stats = NO_STATS
+  let pace: number | null = null
+  const statuses = new Map<string, string>()
   let messages = 0
   let message = ""
   let streamed = false
@@ -204,9 +251,31 @@ export const following = (): Follow => {
     return [...left, ...told, ...rest]
   }
 
+  const told = (): readonly ProgramEvent[] => [{ kind: "facts", facts: piFacts(stats, pace, statuses) }]
+
+  const statused = (frame: Fields): readonly ProgramEvent[] => {
+    const key = textOf(frame.statusKey) ?? ""
+    const text = textOf(frame.statusText)
+    if (key === HAND_KEY || key === MODEL_LISTING_KEY) return []
+    if (key === LAST_REPLY_KEY) {
+      const paced = pacedBy(text ?? "")
+      if (paced.kind === "unread") return []
+      pace = paced.rate
+      return told()
+    }
+    if (text === null) statuses.delete(key)
+    else statuses.set(key, text.replace(TERMINAL_ESCAPES, ""))
+    return told()
+  }
+
   return (line) => {
     const frame = parsed(line)
     if (frame === null) return []
+    if (frame.type === "response" && frame.command === STATS_COMMAND && frame.success === true) {
+      stats = statsOf(fieldsOf(frame.data))
+      return told()
+    }
+    if (frame.type === "extension_ui_request" && frame.method === "setStatus") return statused(frame)
     const said = fieldsOf(frame.message)
     const assistant = said.role === "assistant"
     if (frame.type === "message_start" && assistant) begun(said)

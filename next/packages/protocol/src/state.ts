@@ -1,6 +1,8 @@
 import { at, text, union, whole, type At } from "./decode"
 import { AskId } from "./ids"
 
+export const COMPACTING = "compacting"
+
 export type WorkState =
   | { readonly kind: "working"; readonly verb: string }
   | { readonly kind: "stalled"; readonly silentFor: number }

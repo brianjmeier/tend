@@ -47,6 +47,14 @@ const PLAN = /^show the person a plan$/i
 const THROUGH_TEND = /^ask through Tend "([^"]+)"$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
+
+const USAGE = /^say your usage$/i
+
+const COMPACT = /^compact$/i
+
+const STAND_IN_MODEL = "claude-stand-in"
+
+const STAND_IN_SUMMARY = "We put **jam** on the shelf and read the plan."
 const CHECK_ID = /The check's id:\n`+\n(.+)\n/
 const CALL = /The call is [^\n]*\n(`+)\n([\s\S]*?)\n\1\n/
 const ALLOWS = "review-allows"
@@ -388,6 +396,20 @@ const main = async (): Promise<void> => {
     const text = textOf(frame)
     appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`)
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
+    if (COMPACT.test(text.trim())) {
+      say(tagged({ type: "system", subtype: "status", status: "compacting" }))
+      say(tagged({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: 1200 } }))
+      say(tagged({ type: "user", message: { role: "user", content: STAND_IN_SUMMARY }, parent_tool_use_id: null }))
+      say(tagged({ type: "system", subtype: "status", status: null, compact_result: "success" }))
+      say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: "", usage: { input_tokens: 0, output_tokens: 0 }, total_cost_usd: 0.0512 })
+      return
+    }
+    if (USAGE.test(text.trim())) {
+      streamed({ type: "message_start", message: { id: "msg_stand_in_usage", type: "message", role: "assistant", content: [], model: STAND_IN_MODEL, usage: { input_tokens: 900, cache_creation_input_tokens: 100, cache_read_input_tokens: 11_000, output_tokens: 1 } } })
+      written("text", "My usage is on the line.")
+      say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: "My usage is on the line.", usage: { input_tokens: 900, output_tokens: 12 }, total_cost_usd: 0.0412, modelUsage: { [STAND_IN_MODEL]: { contextWindow: 200_000 } } })
+      return
+    }
     if (WAIT.test(text.trim())) {
       waiting = true
       begun()

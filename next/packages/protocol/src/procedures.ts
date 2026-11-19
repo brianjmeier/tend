@@ -8,6 +8,7 @@ import type { BoardEdit, Template } from "./garden-template"
 import { ActionId, AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { daemonReport } from "./health"
 import { landing } from "./landing"
+import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
 import { workState } from "./state"
@@ -65,6 +66,8 @@ export type TendyHosting = {
   readonly ladders: readonly LadderName[]
   readonly worktree: boolean
   readonly runsOn: RunsOn | null
+  readonly facts: readonly Fact[]
+  readonly limit: LimitShown | null
 }
 
 export const tendyHosting = struct<TendyHosting>({
@@ -75,6 +78,8 @@ export const tendyHosting = struct<TendyHosting>({
   ladders: list(LadderName),
   worktree: flag,
   runsOn: nullable(runsOn),
+  facts: list(fact),
+  limit: nullable(limitShown),
 })
 
 export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }

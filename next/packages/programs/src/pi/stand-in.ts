@@ -55,9 +55,28 @@ const say = (frame: Fields): void => {
   process.stdout.write(`${JSON.stringify(frame)}\n`)
 }
 
+let statuses = 0
+
+const STATUS_UI: Fields = {
+  ui: {
+    setStatus: (statusKey: string, statusText: string) => {
+      statuses += 1
+      say({ type: "extension_ui_request", id: `status-${statuses}`, method: "setStatus", statusKey, statusText })
+    },
+  },
+}
+
+const STATS = { tokens: { input: 900, output: 40, cacheRead: 100, cacheWrite: 0, total: 1040 }, cost: 0.02, contextUsage: { tokens: 1040, contextWindow: 200000, percent: 0.52 } }
+
 type Judged = { readonly block: true; readonly reason: string } | undefined
 
 type ToolCall = (event: Fields, ctx: Fields) => Promise<Judged>
+
+type Replied = (event: Fields, ctx: Fields) => void
+
+const REPLY_EVENTS = ["message_start", "message_end"]
+
+const replies = new Map<string, Replied>()
 
 const loaded = async (path: string): Promise<ToolCall> => {
   const registered: string[] = []
@@ -72,6 +91,10 @@ const loaded = async (path: string): Promise<ToolCall> => {
       }
       if (name === "on") {
         return (event: string, handler: ToolCall) => {
+          if (REPLY_EVENTS.includes(event)) {
+            replies.set(event, handler as unknown as Replied)
+            return
+          }
           if (event !== "tool_call") refuse(`Tend's add-on listened for ${event}`)
           handlers.push(handler)
         }
@@ -107,11 +130,15 @@ const main = async (): Promise<void> => {
     stamps += 1
     const timestamp = stamps
     const block = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text }
-    say({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending", timestamp } })
+    const started = { role: "assistant", content: [], stopReason: "pending", timestamp }
+    say({ type: "message_start", message: started })
+    replies.get("message_start")?.({ message: started }, STATUS_UI)
     say({ type: "message_update", assistantMessageEvent: { type: `${kind}_start`, contentIndex: 0 } })
     for (const delta of text.match(/\S+\s*|\s+/g) ?? []) say({ type: "message_update", assistantMessageEvent: { type: `${kind}_delta`, contentIndex: 0, delta } })
     say({ type: "message_update", assistantMessageEvent: { type: `${kind}_end`, contentIndex: 0 } })
-    say({ type: "message_end", message: { role: "assistant", content: [block], responseId, usage: { input: 0, output: 0 }, stopReason, timestamp } })
+    const ended = { role: "assistant", content: [block], responseId, usage: { input: 0, output: 0 }, stopReason, timestamp }
+    say({ type: "message_end", message: ended })
+    replies.get("message_end")?.({ message: ended }, STATUS_UI)
   }
   const dialogs = new Map<string, (answer: Fields) => void>()
   let dialogsOpened = 0
@@ -174,6 +201,7 @@ const main = async (): Promise<void> => {
       say({ id: command.id, type: "response", command: command.type, success: true })
     }
     if (command.type === "abort") aborted?.()
+    if (command.type === "get_session_stats") say({ id: command.id, type: "response", command: "get_session_stats", success: true, data: STATS })
   }
   await turns
 }

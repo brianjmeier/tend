@@ -4,9 +4,11 @@ import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, type Goes } from "../
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton } from "../kit/primitives"
+import { UsageLimitMark } from "../kit/usage-limit"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { composerCommandOf, type ComposerCommand } from "./keys"
 import { shortModel } from "./names"
+import type { PrintLine } from "./print-line"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
@@ -36,6 +38,7 @@ export type ComposerProps = {
   readonly onAttach: () => void
   readonly onFiles: (files: readonly File[]) => void
   readonly onRemove: (key: string) => void
+  readonly printLine: PrintLine
 }
 
 const STASH_SHOWN = 60
@@ -133,7 +136,7 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine }: ComposerProps) {
   const stops = working && draft.trim() === "" && files.length === 0
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   const field = useRef<HTMLTextAreaElement>(null)
@@ -215,7 +218,19 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           {routeRefusal}
         </p>
       )}
-      <div className="relative flex items-center gap-[10px] px-[6px] pt-[5px] font-mono text-[10.5px] text-faint" data-print-line="" />
+      <div className="relative flex flex-wrap items-center gap-x-[10px] gap-y-1 px-[6px] pt-[5px] font-mono text-[10.5px] text-faint" data-print-line="">
+        {printLine.facts.map((fact) => (
+          <span key={fact} className="min-w-0">
+            {fact.split(" · ").map((part, at) => (
+              <span key={part}>
+                {at === 0 ? "" : " · "}
+                <span className="whitespace-nowrap">{part}</span>
+              </span>
+            ))}
+          </span>
+        ))}
+        <UsageLimitMark mark={printLine.mark} />
+      </div>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { tendTool } from "../server"
-import type { Json } from "../../../protocol/src/index"
-import { itemOf, itemRef, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
+import type { At, Fact, Json } from "../../../protocol/src/index"
+import { contextFact, costFact } from "../facts"
+import { WindowName, itemOf, itemRef, providerReason, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
 type Fields = { readonly [key: string]: unknown }
 
@@ -34,7 +35,7 @@ const said = (content: unknown): string => {
 }
 
 const compaction = (frame: Fields): readonly ProgramEvent[] => {
-  if (frame.subtype === "compact_boundary") return [{ kind: "context-reset" }]
+  if (frame.subtype === "compact_boundary") return [{ kind: "context-reset", summary: null }]
   if (frame.subtype !== "status") return []
   if (frame.status === "compacting") return [{ kind: "compacting" }]
   if (frame.compact_result === "failed") return [{ kind: "compaction-failed" }]
@@ -136,12 +137,105 @@ const DELTA_FIELDS: Readonly<Record<string, string>> = { text_delta: "text", thi
 
 const isWords = (event: ProgramEvent): boolean => event.kind === "item-opened" && (event.what.kind === "message" || event.what.kind === "thinking")
 
+const UNNAMED = WindowName.spelled("usage")
+
+const LATEST_EPOCH_SECONDS = 8_640_000_000_000
+
+const EXPIRED_SIGN_IN = /\bNot logged in\b|\bLogin expired\b|\bOAuth (?:access )?token (?:has )?(?:been )?(?:revoked|expired)\b|\bOAuth session expired\b|\bAuthentication required · Sign in again\b|\bInvalid bearer token\b/
+
+const MODEL_MISSING = /API Error: 404\b|not_found_error|issue with the selected model|model[\s\S]{0,80}?(?:not found|does not exist|may not exist)/i
+
+const OVERLOADED = /overloaded_error/
+
+const UPSTREAM_DOWN = /API Error: 5\d\d\b/
+
+const LOCAL_ECHO = /^\s*<(command-name|local-command-stdout|local-command-stderr|local-command-caveat)>/
+
+const contextOf = (usage: Fields): number => (countOf(usage.input_tokens) ?? 0) + (countOf(usage.cache_creation_input_tokens) ?? 0) + (countOf(usage.cache_read_input_tokens) ?? 0)
+
+const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
+
+const resetOf = (seconds: number | null): At | null => (seconds === null || Math.abs(seconds) > LATEST_EPOCH_SECONDS ? null : new Date(seconds * 1000).toISOString())
+
+const windowOf = (said: unknown): WindowName => {
+  const named = typeof said === "string" ? WindowName.parse(said) : null
+  return named === null || named.kind === "refused" ? UNNAMED : named.id
+}
+
+const troubleOf = (error: unknown, text: string): ModelRefusal | null => {
+  if (error === "authentication_failed" || EXPIRED_SIGN_IN.test(text)) return { kind: "signed-out" }
+  if (MODEL_MISSING.test(text)) return { kind: "server-error" }
+  if (OVERLOADED.test(text)) return { kind: "overloaded" }
+  if (error === "server_error" || UPSTREAM_DOWN.test(text)) return { kind: "server-error" }
+  return null
+}
+
+const errorText = (frame: Fields): string => said(fieldsOf(frame.message).content) || (textOf(frame.error) ?? "")
+
+const failedResultText = (frame: Fields): string | null => {
+  if (frame.is_error !== true || frame.subtype === "success" || (textOf(frame.terminal_reason) ?? "").startsWith("aborted")) return null
+  const errors = listOf(frame.errors).flatMap((error) => textOf(error) ?? [])
+  return errors.length > 0 ? errors.join("\n") : (textOf(frame.result) ?? "")
+}
+
+const isSummary = (frame: Fields): boolean => {
+  const content = fieldsOf(frame.message).content
+  return frame.type === "user" && typeof content === "string" && !LOCAL_ECHO.test(content)
+}
+
 export type Follow = (line: string) => readonly ProgramEvent[]
 
 export const following = (): Follow => {
   let message: string | null = null
   const streamed = new Set<string>()
   const parts = new Map<number, ItemRef>()
+  const windows = new Map<string, number>()
+  let tokens: number | null = null
+  let model: string | null = null
+  let refusal: ModelRefusal | null = null
+  let boundary = false
+
+  const counted = (usage: Fields): void => {
+    const context = contextOf(usage)
+    if (context > 0) tokens = context
+  }
+
+  const factsOf = (cost: number | null): readonly Fact[] => {
+    const window = model === null ? null : (windows.get(model) ?? null)
+    return [...(tokens === null ? [] : [contextFact(tokens, window)]), ...(cost === null ? [] : [costFact(cost)])]
+  }
+
+  const limited = (frame: Fields): readonly ProgramEvent[] => {
+    const info = fieldsOf(frame.rate_limit_info)
+    const utilization = numberOf(info.utilization)
+    if (info.status === "allowed_warning") return utilization === null ? [] : [{ kind: "limit-warning", window: windowOf(info.rateLimitType), utilization }]
+    if (info.status !== "rejected") return []
+    refusal = { kind: "spent", window: windowOf(info.rateLimitType), resets: resetOf(numberOf(info.resetsAt)), reason: refusal?.kind === "spent" ? refusal.reason : null }
+    return []
+  }
+
+  const erred = (frame: Fields): void => {
+    const text = errorText(frame)
+    if (frame.error === "rate_limit") {
+      const reason = providerReason(text)
+      refusal = refusal?.kind === "spent" ? { ...refusal, reason } : { kind: "spent", window: UNNAMED, resets: null, reason }
+      return
+    }
+    refusal ??= troubleOf(frame.error, text)
+  }
+
+  const ending = (frame: Fields, read: readonly ProgramEvent[]): readonly ProgramEvent[] => {
+    const failed = failedResultText(frame)
+    if (failed !== null && refusal === null && EXPIRED_SIGN_IN.test(failed)) refusal = { kind: "signed-out" }
+    for (const [named, usage] of Object.entries(fieldsOf(frame.modelUsage))) {
+      const window = countOf(fieldsOf(usage).contextWindow)
+      if (window !== null) windows.set(named, window)
+    }
+    const facts = factsOf(numberOf(frame.total_cost_usd))
+    const refused: readonly ProgramEvent[] = refusal === null ? [] : [{ kind: "model-refused", refusal }]
+    refusal = null
+    return [...read.filter((event) => event.kind !== "turn-ended"), ...(facts.length === 0 ? [] : [{ kind: "facts", facts } as const]), ...refused, { kind: "turn-ended" }]
+  }
 
   const started = (index: number, block: Fields): readonly ProgramEvent[] => {
     const kind = PART_KINDS[textOf(block.type) ?? ""]
@@ -168,8 +262,12 @@ export const following = (): Follow => {
 
   const stream = (event: Fields): readonly ProgramEvent[] => {
     const index = countOf(event.index)
+    if (event.type === "message_delta") counted(fieldsOf(event.usage))
     if (event.type === "message_start") {
-      message = textOf(fieldsOf(event.message).id)
+      const started = fieldsOf(event.message)
+      counted(fieldsOf(started.usage))
+      model = textOf(started.model) ?? model
+      message = textOf(started.id)
       if (message !== null) streamed.add(message)
       parts.clear()
       return []
@@ -181,15 +279,28 @@ export const following = (): Follow => {
     return []
   }
 
-  return (line) => {
-    const frame = parsed(line)
-    if (frame === null) return []
+  const heard = (frame: Fields, line: string): readonly ProgramEvent[] => {
     if (frame.type === "stream_event") return typeof frame.parent_tool_use_id === "string" ? [] : stream(fieldsOf(frame.event))
+    if (frame.type === "rate_limit_event") return limited(frame)
+    if (frame.type === "assistant" && (frame.is_api_error_message === true || typeof frame.error === "string")) erred(frame)
     const read = translate(line)
+    if (frame.type === "result") return ending(frame, read)
     const id = textOf(fieldsOf(frame.message).id)
     if (frame.type !== "assistant" || id === null || !streamed.has(id)) return read
     const said = new Set(read.filter(isWords).flatMap((event) => itemOf(event) ?? []))
     return read.filter((event) => !said.has(itemOf(event) ?? itemRef("")))
+  }
+
+  return (line) => {
+    const frame = parsed(line)
+    if (frame === null) return []
+    const after = boundary
+    boundary = false
+    if (after && isSummary(frame)) return [{ kind: "context-reset", summary: textOf(fieldsOf(frame.message).content) }]
+    const read = heard(frame, line)
+    boundary = read.some((event) => event.kind === "context-reset")
+    const told: readonly ProgramEvent[] = after ? [{ kind: "context-reset", summary: null }] : []
+    return [...told, ...read.filter((event) => event.kind !== "context-reset")]
   }
 }
 

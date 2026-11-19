@@ -10,6 +10,7 @@ import { askedId, CredentialName, Effort, prompt, resumeToken, tendGuidance, typ
 import { FREEFORM } from "./asks"
 import { PI, pi } from "./index"
 import { addOn, TAG_VARIABLE } from "./launch"
+import { STATS_COMMAND } from "./translate"
 import { installUnder } from "../../../world/src/install"
 
 const EXECUTABLE = "/opt/pi/bin/pi"
@@ -87,10 +88,15 @@ const until = async (bench: Bench, kind: ProgramEvent["kind"]): Promise<void> =>
   while ((await nextEvent(bench)).kind !== kind) {}
 }
 
-const nextWritten = async (bench: Bench): Promise<{ readonly [key: string]: unknown }> => {
+const anyWritten = async (bench: Bench): Promise<{ readonly [key: string]: unknown }> => {
   const got = await bench.written.next()
   if (got.done === true) throw new Error("nothing more was written")
   return JSON.parse(got.value)
+}
+
+const nextWritten = async (bench: Bench): Promise<{ readonly [key: string]: unknown }> => {
+  const written = await anyWritten(bench)
+  return written.type === STATS_COMMAND ? nextWritten(bench) : written
 }
 
 const answered = async (bench: Bench, error: string | null): Promise<{ readonly [key: string]: unknown }> => {
@@ -312,7 +318,7 @@ describe("a Pi that ends", () => {
 })
 
 describe("Tend's add-on, loaded as Pi loads it", () => {
-  test("registers the plan's server as stdio under the launch's name, its env read from Pi's own environment, and holds tool calls, and nothing else", async () => {
+  test("registers the plan's server as stdio under the launch's name, its env read from Pi's own environment, and holds tool calls and marks each reply, and nothing else", async () => {
     const world = realWorld()
     const folder = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-pi-add-on-${world.ids.mint()}`
     const path = `${folder}/tend.ts`
@@ -331,9 +337,9 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
     } finally {
       await world.files.remove(folder)
     }
-    expect(reached).toEqual(["registerMcpServer", "on"])
+    expect(reached).toEqual(["registerMcpServer", "on", "on", "on"])
     expect(registered[0]).toEqual(["tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: "" }, exposure: "direct" }])
-    expect((registered[1] as readonly unknown[])[0]).toBe("tool_call")
+    expect(registered.slice(1).map((args) => (args as readonly unknown[])[0])).toEqual(["tool_call", "message_start", "message_end"])
   })
 })
 
@@ -450,3 +456,19 @@ programContract("Pi on the stand-in", () => ({
   world,
   base: (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, ""),
 }))
+
+describe("Pi's facts", () => {
+  test("Pi is asked for its session stats when it starts and after each turn, apart from the commands' own ids, and its answer is the facts", async () => {
+    const bench = await launched()
+    const first = await anyWritten(bench)
+    expect(first).toEqual({ type: STATS_COMMAND, id: "tend-stats-1" })
+    await said(bench, { id: first.id, type: "response", command: STATS_COMMAND, success: true, data: { cost: 0.01, contextUsage: { tokens: 210, contextWindow: 100000, percent: 1 } } })
+    await until(bench, "resumable")
+    expect(await nextEvent(bench)).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }] })
+    const { command } = await delivered(bench, prompt("go"), null)
+    expect(command.id).toBe("tend-1")
+    await said(bench, { type: "agent_settled", aborted: false })
+    await until(bench, "turn-ended")
+    expect(await anyWritten(bench)).toEqual({ type: STATS_COMMAND, id: "tend-stats-2" })
+  })
+})

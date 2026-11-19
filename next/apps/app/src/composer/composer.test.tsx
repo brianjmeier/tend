@@ -7,6 +7,7 @@ import { useState } from "react"
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import type { Slot } from "./attachments"
 import { Composer, type Route, type Stop } from "./composer"
+import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
 afterEach(cleanup)
 
@@ -16,7 +17,7 @@ const NOT_STOPPING: Stop = { kind: "none" }
 
 const NO_FILES: readonly Slot[] = []
 
-const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES) => {
+const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES, printLine: PrintLine = NO_PRINT_LINE) => {
   const sent: string[] = []
   const attaches: string[] = []
   const given: string[] = []
@@ -46,6 +47,7 @@ const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop 
         onAttach={() => attaches.push("attach")}
         onFiles={(chosen) => given.push(...chosen.map((file) => file.name))}
         onRemove={(key) => removed.push(key)}
+        printLine={printLine}
       />
     )
   }
@@ -157,5 +159,32 @@ describe("files in the box", () => {
     expect(view.getByRole("status").textContent).toBe(SENT_AS_FILE)
     fireEvent.change(field, { target: { value: "short again" } })
     expect(view.queryByText(SENT_AS_FILE)).toBeNull()
+  })
+})
+
+describe("the line under the box", () => {
+  const lineOf = (printLine: PrintLine): HTMLElement => composing(false, NO_ROUTE, NOT_STOPPING, NO_FILES, printLine).view.container.querySelector("[data-print-line]") as HTMLElement
+
+  test("prints the program's facts in the faint mono voice, and is empty when there are none", () => {
+    const line = lineOf({ facts: ["context 12k / 200k (6%) · cost $0.04"], mark: null })
+    expect([line.textContent, line.className.includes("font-mono"), line.className.includes("text-faint")]).toEqual(["context 12k / 200k (6%) · cost $0.04", true, true])
+    cleanup()
+    expect(lineOf(NO_PRINT_LINE).textContent).toBe("")
+  })
+
+  test("an exhausted limit is the amber chip titled with the whole sentence, with the reason and what Tend did on the line below it", () => {
+    const line = lineOf({ facts: ["context 12k / 200k (6%)"], mark: { kind: "spent", words: "work · five-hour window · free again at 11:20", below: "out of extra usage · moved to codex", title: "work hit its five-hour window (out of extra usage); moved to codex." } })
+    const chip = line.querySelector("[data-usage-limit='exhausted']") as HTMLElement
+    expect([chip.textContent, chip.getAttribute("title"), chip.className.includes("amber"), line.querySelector("[data-usage-limit-reason]")?.textContent]).toEqual([
+      "work · five-hour window · free again at 11:20",
+      "work hit its five-hour window (out of extra usage); moved to codex.",
+      true,
+      "out of extra usage · moved to codex",
+    ])
+  })
+
+  test("a warning is a plain word on the line, with no chip", () => {
+    const line = lineOf({ facts: [], mark: { kind: "warning", words: "seven-day limit 82% used" } })
+    expect([line.querySelector("[data-usage-limit='warning']")?.textContent, line.querySelector("[data-usage-limit='exhausted']")]).toEqual(["seven-day limit 82% used", null])
   })
 })

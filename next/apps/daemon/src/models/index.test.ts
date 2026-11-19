@@ -419,6 +419,61 @@ describe("the landing record", () => {
   })
 })
 
+describe("the spent limit a Tendy's conversation shows", () => {
+  const ONE = { program: CLAUDE, credential: home("one") }
+  const spentWhy: ModelRefusal = { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-01-05T11:00:00.000Z", reason: "out of extra usage" }
+
+  test("is none before an account of its refused it", async () => {
+    const { models } = await bench(standard())
+    expect(models().limit(tendy("builder-1"), first)).toBeNull()
+  })
+
+  test("names the account, the limit's kind, when it frees and the program's reason, and is held while the Tendy stays on that account", async () => {
+    const { models } = await bench(standard())
+    await models().mark(ONE, spentWhy)
+    models().refusedOn(tendy("builder-1"), ONE, spentWhy)
+    expect([models().limit(tendy("builder-1"), first), models().limit(tendy("builder-2"), first)]).toEqual([
+      { kind: "spent", account: "one", limit: "five-hour window", frees: "2026-01-05T11:00:00.000Z", reason: "out of extra usage", then: { kind: "held", until: { kind: "at", at: "2026-01-05T11:00:00.000Z" } } },
+      null,
+    ])
+  })
+
+  test("says where the Tendy moved once it runs on another account", async () => {
+    const { models } = await bench(standard())
+    await models().mark(ONE, spentAt("2026-01-05T11:00:00.000Z"))
+    models().refusedOn(tendy("builder-1"), ONE, spentAt("2026-01-05T11:00:00.000Z"))
+    expect(models().limit(tendy("builder-1"), second)).toEqual({ kind: "spent", account: "one", limit: "five-hour window", frees: "2026-01-05T11:00:00.000Z", reason: null, then: { kind: "moved", to: "pi acme/large" } })
+  })
+
+  test("a limit with no known end frees at no time and is held checking until it answers, and an own sign-in is named by its program", async () => {
+    const { models } = await bench(standard())
+    const own = { program: CLAUDE, credential: { kind: "own" } as Credential }
+    const spend: ModelRefusal = { kind: "spend-limit" }
+    await models().mark(own, spend)
+    models().refusedOn(tendy("builder-1"), own, spend)
+    expect(models().limit(tendy("builder-1"), { ...first, credential: { kind: "own" } })).toEqual({ kind: "spent", account: "claude-code", limit: "spend-limit limit", frees: null, reason: null, then: { kind: "held", until: { kind: "checking" } } })
+  })
+
+  test("is gone once the account frees, for a refusal that leaves no mark, for a sign-out, and when the Tendy is forgotten", async () => {
+    const { models, fake } = await bench(standard())
+    const shown = (refusal: ModelRefusal, name: string) => {
+      models().refusedOn(tendy(name), ONE, refusal)
+      return models().limit(tendy(name), first)
+    }
+    await models().mark(ONE, { kind: "signed-out" })
+    const signedOut = shown({ kind: "signed-out" }, "builder-1")
+    const overloaded = shown({ kind: "overloaded" }, "builder-2")
+    await models().mark(ONE, spentAt("2026-01-05T11:00:00.000Z"))
+    models().refusedOn(tendy("builder-3"), ONE, spentAt("2026-01-05T11:00:00.000Z"))
+    await models().forget(tendy("builder-3"))
+    const forgotten = models().limit(tendy("builder-3"), first)
+    models().refusedOn(tendy("builder-4"), ONE, spentAt("2026-01-05T11:00:00.000Z"))
+    const before = models().limit(tendy("builder-4"), first)?.kind
+    fake.clock.advance(Date.parse("2026-01-05T11:00:00.000Z") - fake.clock.now())
+    expect([signedOut, overloaded, forgotten, before, models().limit(tendy("builder-4"), first)]).toEqual([null, null, null, "spent", null])
+  })
+})
+
 describe("forget", () => {
   test("drops a Tendy's pin, last retry decision and landing, on disk as in memory", async () => {
     const setup = { ...standard(), ladders: [ladder("main", [first, second], [BUILDER]), ladder("us-only", [third], [])] }

@@ -485,6 +485,22 @@ describe("the fake program's turns", () => {
 
     expect(await turn(opened)).toContainEqual({ kind: "model-refused", refusal })
   })
+
+  test("a turn tells the program's facts, a warning and a compaction with its summary as it is played", async () => {
+    const w = fakeWorld(FAKE_START)
+    const program = fake(w, BLOCKING)
+    const told = [
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "4%" }] },
+      { kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.82 },
+      { kind: "compacting" },
+      { kind: "context-reset", summary: "We put the jam away." },
+    ] as const
+    program.play(told.map((event) => ({ kind: "tell", event })))
+    const opened = await launched(program, plan(hook()))
+    await opened.running.deliver(prompt("Go."))
+
+    expect((await turn(opened)).filter((event) => told.some((one) => one.kind === event.kind))).toEqual([...told])
+  })
 })
 
 const TENDY = TendyId.spelled("t-hours")

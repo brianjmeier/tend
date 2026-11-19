@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { itemRef, prompt, resumeToken } from "../index"
+import { itemRef, prompt, resumeToken, WindowName, type ProgramEvent } from "../index"
 import { interruptFrame, promptFrame } from "./frames"
 import { following, stopAnswer, translate } from "./translate"
 
@@ -181,7 +181,7 @@ describe("a Claude Code line becomes the program's events", () => {
     expect(translate(status({ status: null, compact_result: "success" }))).toEqual([])
     expect(translate(status({ status: null, compact_result: "failed" }))).toEqual([{ kind: "compaction-failed" }])
     const boundary = line({ type: "system", subtype: "compact_boundary", session_id: CONVERSATION, compact_metadata: { trigger: "manual", pre_tokens: 900, post_tokens: 300 } })
-    expect(translate(boundary)).toEqual([{ kind: "context-reset" }])
+    expect(translate(boundary)).toEqual([{ kind: "context-reset", summary: null }])
   })
 
   test("a result gives its usage and ends the turn", () => {
@@ -283,5 +283,134 @@ describe("the frames written to Claude Code", () => {
     const failed = line({ type: "control_response", response: { subtype: "error", request_id: "tend-stop-2", error: "nothing to interrupt" } })
     expect(stopAnswer(failed)).toEqual({ request: "tend-stop-2", interrupt: { kind: "refused", why: "Claude Code would not interrupt its turn: nothing to interrupt" } })
     expect(stopAnswer(RESULT)).toBeNull()
+  })
+})
+
+const usageStart = (model: string, usage: object): string => streamed({ type: "message_start", message: { id: "msg_used", type: "message", role: "assistant", content: [], model, usage } })
+
+const RECORDED_USAGE = { input_tokens: 2, cache_creation_input_tokens: 9166, cache_read_input_tokens: 19929, output_tokens: 1 }
+
+const MODEL_USAGE = {
+  "claude-haiku-4-5-20251001": { inputTokens: 904, outputTokens: 9, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0.000949, contextWindow: 200000 },
+  "claude-sonnet-5": { inputTokens: 2, outputTokens: 6, cacheReadInputTokens: 19929, cacheCreationInputTokens: 9166, costUSD: 0.0407138, contextWindow: 1000000 },
+}
+
+const ended = (fields: object): string => line({ type: "result", subtype: "success", is_error: false, session_id: CONVERSATION, usage: { input_tokens: 2, cache_creation_input_tokens: 9166, cache_read_input_tokens: 19929, output_tokens: 6 }, ...fields })
+
+const WARNING = line({ type: "rate_limit_event", rate_limit_info: { status: "allowed_warning", resetsAt: 1790132400, rateLimitType: "seven_day", utilization: 0.42, isUsingOverage: false }, uuid: "8b816a7a-7a03-47a1-a2cf-b1f12b9c41bc", session_id: CONVERSATION })
+
+const REJECTED = line({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1789575600, rateLimitType: "five_hour", utilization: 1, isUsingOverage: false }, uuid: "3f1c9a4e-0000-4000-8000-000000000001", session_id: CONVERSATION })
+
+const apiError = (error: string, text: string): string => line({ type: "assistant", error, is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text }] }, session_id: CONVERSATION, uuid: "a0a1a2a3-0000-4000-8000-000000000003" })
+
+const refusalsIn = (lines: readonly string[]): readonly ProgramEvent[] => lines.flatMap(following()).filter((event) => event.kind === "model-refused" || event.kind === "turn-ended")
+
+describe("Claude Code's facts under the box", () => {
+  test("the context counts the cached tokens of the last message against its model's window, and the cost follows it, both at the turn's end", () => {
+    const follow = following()
+    expect(follow(usageStart("claude-sonnet-5", RECORDED_USAGE))).toEqual([])
+    expect(follow(ended({ total_cost_usd: 0.0416628, modelUsage: MODEL_USAGE }))).toEqual([
+      { kind: "usage", inputTokens: 2, outputTokens: 6 },
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "29.1k / 1m (3%)" }, { id: "cost", label: "cost", value: "$0.04" }] },
+      { kind: "turn-ended" },
+    ])
+  })
+
+  test("a message's last usage is the context, and a model whose window is not known prints its tokens alone; a cost of ten or more is whole dollars", () => {
+    const follow = following()
+    follow(usageStart("claude-opus-9", RECORDED_USAGE))
+    follow(streamed({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { input_tokens: 4, cache_creation_input_tokens: 308, cache_read_input_tokens: 58277, output_tokens: 146 } }))
+    expect(follow(ended({ total_cost_usd: 12.4, modelUsage: MODEL_USAGE })).filter((event) => event.kind === "facts")).toEqual([
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "58.6k" }, { id: "cost", label: "cost", value: "$12" }] },
+    ])
+  })
+
+  test("a turn that names no usage and no cost says no facts, and a sub-agent's usage is not the context", () => {
+    const follow = following()
+    follow(streamed({ type: "message_start", message: { id: "msg_sub", role: "assistant", content: [], model: "claude-sonnet-5", usage: RECORDED_USAGE } }, "toolu_parent"))
+    expect(follow(RESULT)).toEqual(translate(RESULT))
+  })
+})
+
+describe("Claude Code's usage limits", () => {
+  test("the recorded allowed_warning is a limit not yet reached, with its window and its share used; an allowed limit or one naming no share says nothing", () => {
+    expect(following()(WARNING)).toEqual([{ kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42 }])
+    expect(following()(line({ type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: 1790132400, rateLimitType: "seven_day" } }))).toEqual([])
+    expect(following()(line({ type: "rate_limit_event", rate_limit_info: {} }))).toEqual([])
+    expect(following()(line({ type: "rate_limit_event", rate_limit_info: { status: "allowed_warning", rateLimitType: "seven_day" } }))).toEqual([])
+  })
+
+  test("rejected (UNVERIFIED: never recorded) refuses the turn as a spent window with its reset, once, before the turn ends", () => {
+    expect(refusalsIn([REJECTED, ended({})])).toEqual([
+      { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason: null } },
+      { kind: "turn-ended" },
+    ])
+    expect(refusalsIn([line({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }), ended({})])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("usage"), resets: null, reason: null } })
+  })
+
+  test("a refusal is said for the turn that heard it alone, and the next turn ends refusing nothing", () => {
+    expect(refusalsIn([REJECTED, ended({}), ended({})]).map((event) => event.kind)).toEqual(["model-refused", "turn-ended", "turn-ended"])
+  })
+
+  test("the provider's rate_limit words are the reason, kept on the limit the turn already reported, whichever came first", () => {
+    const words = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your 5-hour limit resets 11:20am (UTC)"
+    const reason = "You've hit your individual spend limit"
+    const spent: ProgramEvent = { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason } }
+    expect(refusalsIn([REJECTED, apiError("rate_limit", words), ended({})])).toEqual([spent, { kind: "turn-ended" }])
+    expect(refusalsIn([apiError("rate_limit", words), REJECTED, ended({})])).toEqual([spent, { kind: "turn-ended" }])
+    expect(refusalsIn([apiError("rate_limit", words), ended({})])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("usage"), resets: null, reason } })
+  })
+
+  const EXPIRED_SIGN_IN_TEXTS = [
+    "Not logged in · Please run /login",
+    "Login expired · Please run /login",
+    "OAuth token revoked · Please run /login",
+    "Authentication required · Sign in again to continue",
+    "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired. Please obtain a new token or refresh your existing token.\"}}",
+    "API Error: 403 {\"type\":\"error\",\"error\":{\"type\":\"permission_error\",\"message\":\"OAuth token has been revoked\"}}",
+    "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"Invalid bearer token\"}}",
+  ]
+
+  test("an assistant error saying the sign-in expired, or authentication_failed, or a failed result saying so, is signed out, once a turn", () => {
+    const signedOut: ProgramEvent[] = [{ kind: "model-refused", refusal: { kind: "signed-out" } }, { kind: "turn-ended" }]
+    for (const text of EXPIRED_SIGN_IN_TEXTS) expect(refusalsIn([apiError("unknown", text), ended({})])).toEqual(signedOut)
+    expect(refusalsIn([apiError("authentication_failed", "Please run /login"), ended({})])).toEqual(signedOut)
+    for (const text of EXPIRED_SIGN_IN_TEXTS) expect(refusalsIn([ended({ subtype: "error_during_execution", is_error: true, errors: [text] })])).toEqual(signedOut)
+    const text = "Login expired · Please run /login"
+    expect(refusalsIn([apiError("authentication_failed", text), ended({ subtype: "error_during_execution", is_error: true, result: text })])).toEqual(signedOut)
+  })
+
+  test("a model the API says is missing or a 5xx is a server error, an overloaded API is overloaded, and a plain API error or another process refreshing the login refuses nothing", () => {
+    const refusalOf = (error: string, text: string) => refusalsIn([apiError(error, text), ended({})]).filter((event) => event.kind === "model-refused")
+    expect(refusalOf("unknown", 'API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-opus-9"}}')).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" } }])
+    expect(refusalOf("unknown", "There's an issue with the selected model (claude-opus-9). It may not exist or you may not have access to it. Run /model to pick a different model.")).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" } }])
+    expect(refusalOf("server_error", "API Error: 500 Internal server error")).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" } }])
+    expect(refusalOf("unknown", 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')).toEqual([{ kind: "model-refused", refusal: { kind: "overloaded" } }])
+    expect(refusalOf("invalid_request", "API Error: 400 prompt is too long")).toEqual([])
+    expect(refusalOf("unknown", "Could not refresh your login because another Claude Code process is refreshing it (or exited mid-refresh) · Try again in a minute")).toEqual([])
+  })
+})
+
+describe("Claude Code's compaction summary", () => {
+  const BOUNDARY = line({ type: "system", subtype: "compact_boundary", session_id: CONVERSATION, uuid: "20285f5b-ac0e-404f-a13d-2d14dbc1942d", compact_metadata: { trigger: "manual", pre_tokens: 29455, post_tokens: 1962 } })
+  const SUMMARY = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   - Us…"
+  const SUMMARIZED = line({ type: "user", message: { role: "user", content: SUMMARY }, session_id: CONVERSATION, parent_tool_use_id: null, uuid: "8722d3aa-37c1-48db-bb7f-e2daacd2bc4d", isReplay: false, isSynthetic: true })
+  const ECHO = line({ type: "user", message: { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" }, session_id: CONVERSATION, parent_tool_use_id: null, uuid: "bc7f6021-9ecf-44ca-ae9a-24d16c86ef1e", isReplay: true })
+  const DONE = ended({ local_command: "compact", num_turns: 0, usage: { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 } })
+
+  test("the recorded boundary resets the context with the user message after it as the summary, and the echo after that is no second summary", () => {
+    const follow = following()
+    expect([BOUNDARY, SUMMARIZED, ECHO].flatMap(follow)).toEqual([{ kind: "context-reset", summary: SUMMARY }, ...translate(ECHO)])
+    expect(follow(DONE).map((event) => event.kind)).toEqual(["usage", "turn-ended"])
+  })
+
+  test("a boundary with no summary after it resets the context with none, before what came next", () => {
+    expect([BOUNDARY, DONE].flatMap(following()).map((event) => (event.kind === "context-reset" ? event : event.kind))).toEqual([{ kind: "context-reset", summary: null }, "usage", "turn-ended"])
+    expect([BOUNDARY, ECHO].flatMap(following())).toEqual([{ kind: "context-reset", summary: null }, ...translate(ECHO)])
+  })
+
+  test("read alone, a boundary resets the context with no summary", () => {
+    expect(translate(BOUNDARY)).toEqual([{ kind: "context-reset", summary: null }])
   })
 })

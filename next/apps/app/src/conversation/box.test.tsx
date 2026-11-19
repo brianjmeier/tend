@@ -43,6 +43,8 @@ const hostingOn = (effort: string | null): TendyHosting => ({
   pinned: null,
   ladders: [LadderName.spelled("default")],
   worktree: false,
+  facts: [],
+  limit: null,
   runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort },
 })
 

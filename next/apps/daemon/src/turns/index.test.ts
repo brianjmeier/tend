@@ -1275,10 +1275,41 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
     const fed = fedRunning()
     b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
     await settle()
-    for (const event of [{ kind: "compacting" }, { kind: "context-reset" }, { kind: "compacting" }, { kind: "compaction-failed" }] as const) fed.feed(event)
+    for (const event of [{ kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "compacting" }, { kind: "compaction-failed" }] as const) fed.feed(event)
     await settle()
     await settle()
     expect(await b.rows()).toEqual([{ kind: "compacted", summary: { kind: "unsaid" } }])
+  })
+
+  test("a compaction the program summed up is a row with its summary said, and the summary's whole is read back when the row cut it", async () => {
+    const LONG = Array.from({ length: KEPT_BYTES }, (_, n) => `point ${n}`).join("\n")
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    for (const event of [{ kind: "compacting" }, { kind: "context-reset", summary: "We read the plan." }, { kind: "compacting" }, { kind: "context-reset", summary: LONG }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    const rows = (await b.kept.pages(BUILDER).page(null)).rows
+    const [short, long] = rows.map((one) => one.row)
+    const whole = await b.kept.pages(BUILDER).whole(rows[1]!.n, "summary", 0)
+    expect([short, long?.kind === "compacted" && long.summary.kind === "said" ? long.summary.cut.kind : null, whole.kind === "read" ? whole.segment.text.slice(0, 7) : whole]).toEqual([{ kind: "compacted", summary: { kind: "said", words: "We read the plan.", cut: { kind: "whole" } } }, "cut", "point 0"])
+  })
+
+  test("while the program compacts, the conversation works on compacting, and it is idle again once the context is reset or the compaction failed", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    const states = []
+    for (const event of [{ kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "compacting" }, { kind: "compaction-failed" }] as const) {
+      const before = b.touches()
+      fed.feed(event)
+      await settle()
+      await settle()
+      states.push([conversation.state(), b.touches() > before])
+    }
+    expect(states).toEqual([[{ kind: "working", verb: "compacting" }, true], [{ kind: "idle" }, true], [{ kind: "working", verb: "compacting" }, true], [{ kind: "idle" }, true]])
   })
 
   test("a switch names the route it left and the route it took, as the person listed the program, its model and its effort, with its caveats", async () => {
@@ -1551,5 +1582,69 @@ describe("files said with words", () => {
     await conversation.deliver(withFiles("read it", "say-read", [notes]))
     await settle()
     expect((await conversation.stop(PERSON)).withdrawn).toEqual([{ words: "read it", files: [notes] }])
+  })
+})
+
+describe("the program's facts and its usage warning", () => {
+  const CONTEXT = [{ id: "context", label: "context", value: "1k / 200k (1%)" }]
+  const COST = [{ id: "context", label: "context", value: "2k / 200k (1%)" }, { id: "cost", label: "cost", value: "$0.04" }]
+  const WARNED = { kind: "limit-warning", window: "five_hour", utilization: 0.82 } as ProgramEvent
+
+  const fedOn = async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    const feed = async (events: readonly ProgramEvent[]): Promise<void> => {
+      for (const event of events) fed.feed(event)
+      await settle()
+      await settle()
+    }
+    return { b, feed }
+  }
+
+  test("are none before the program says any, and the newest set it says replaces the last", async () => {
+    const { b, feed } = await fedOn()
+    const before = b.kept.facts(BUILDER)
+    await feed([{ kind: "facts", facts: CONTEXT }])
+    const first = b.kept.facts(BUILDER)
+    const touched = b.touches()
+    await feed([{ kind: "facts", facts: COST }])
+    expect([before, first, b.kept.facts(BUILDER), b.touches() > touched]).toEqual([[], CONTEXT, COST, true])
+  })
+
+  test("an empty set keeps the last facts", async () => {
+    const { b, feed } = await fedOn()
+    await feed([{ kind: "facts", facts: CONTEXT }, { kind: "facts", facts: [] }])
+    expect(b.kept.facts(BUILDER)).toEqual(CONTEXT)
+  })
+
+  test("a start over and the Tendy's end clear them, and they are not kept for a new reader", async () => {
+    const { b, feed } = await fedOn()
+    await feed([{ kind: "facts", facts: CONTEXT }])
+    const fresh = b.again().facts(BUILDER)
+    await b.kept.startedOver(BUILDER)
+    const over = b.kept.facts(BUILDER)
+    await feed([{ kind: "facts", facts: CONTEXT }])
+    await b.kept.forget(BUILDER)
+    expect([fresh, over, b.kept.facts(BUILDER)]).toEqual([[], [], []])
+  })
+
+  test("a warning is heard by this Tendy alone, stays through the turn that heard it and the next, and is gone after the second settle", async () => {
+    const { b, feed } = await fedOn()
+    await feed([{ kind: "turn-started" }, WARNED])
+    const heard = [b.kept.warning(BUILDER), b.kept.warning(TendyId.spelled("t-other"))]
+    await feed([{ kind: "turn-ended" }])
+    const first = b.kept.warning(BUILDER)
+    await feed([{ kind: "turn-started" }])
+    const next = b.kept.warning(BUILDER)
+    await feed([{ kind: "turn-ended" }])
+    expect([...heard, first, next, b.kept.warning(BUILDER)]).toEqual([{ window: "five_hour", utilization: 0.82 }, null, { window: "five_hour", utilization: 0.82 }, { window: "five_hour", utilization: 0.82 }, null])
+  })
+
+  test("a warning heard again is new again", async () => {
+    const { b, feed } = await fedOn()
+    await feed([{ kind: "turn-started" }, WARNED, { kind: "turn-ended" }, { kind: "turn-started" }, { ...WARNED, utilization: 0.9 } as ProgramEvent, { kind: "turn-ended" }])
+    expect(b.kept.warning(BUILDER)).toEqual({ window: "five_hour", utilization: 0.9 })
   })
 })

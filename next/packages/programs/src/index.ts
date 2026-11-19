@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Fact, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -229,9 +229,11 @@ export type ProgramEvent =
   | { readonly kind: "tool-output"; readonly item: ItemRef; readonly output: ToolOutput }
   | { readonly kind: "item-closed"; readonly item: ItemRef; readonly outcome: ItemOutcome }
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
+  | { readonly kind: "facts"; readonly facts: readonly Fact[] }
+  | { readonly kind: "limit-warning"; readonly window: WindowName; readonly utilization: number }
   | { readonly kind: "compacting" }
   | { readonly kind: "compaction-failed" }
-  | { readonly kind: "context-reset" }
+  | { readonly kind: "context-reset"; readonly summary: string | null }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "turn-ended" }
   | { readonly kind: "exited"; readonly code: number | null }

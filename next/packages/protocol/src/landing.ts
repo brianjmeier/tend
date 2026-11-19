@@ -65,8 +65,9 @@ export const usageLimitNote = struct<UsageLimitNote>({ account: text, limit: tex
 
 export const USAGE_LIMIT_DETAIL = "usageLimit"
 
+export const limitThenWords = (then: LimitThen, now: At, zone: string): string => (then.kind === "moved" ? `moved to ${then.to}` : `held, ${untilWords(then.until, now, zone)}`)
+
 export const usageLimitWords = (note: UsageLimitNote, now: At, zone: string): string => {
   const reason = note.reason === null ? "" : ` (${note.reason})`
-  const then = note.then.kind === "moved" ? `moved to ${note.then.to}` : `held, ${untilWords(note.then.until, now, zone)}`
-  return `${note.account} hit its ${note.limit}${reason}; ${then}.`
+  return `${note.account} hit its ${note.limit}${reason}; ${limitThenWords(note.then, now, zone)}.`
 }

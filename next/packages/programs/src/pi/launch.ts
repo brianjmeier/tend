@@ -1,6 +1,7 @@
 import { FileError, type World } from "../../../world/src/index"
 import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer } from "../index"
 import { prepareHome } from "../home"
+import { LAST_REPLY_KEY } from "./pace"
 import { GATE_SAYS } from "./translate"
 
 export const HOME: HomeKind = {
@@ -52,6 +53,23 @@ export default function (pi) {
     if (String(event.toolName).startsWith(OWN_TOOLS)) return undefined
     return judged({ tool: event.toolName, input: event.input, cwd: ctx.cwd })
   })
+  let responseStartedAt = null
+  pi.on("message_start", (event) => {
+    if (event.message?.role === "assistant") responseStartedAt = Date.now()
+  })
+  pi.on("message_end", (event, ctx) => {
+    if (event.message?.role !== "assistant" || responseStartedAt === null) return
+    const reply = finishedReply(event.message, responseStartedAt, Date.now())
+    responseStartedAt = null
+    if (reply !== null) ctx.ui.setStatus(LAST_REPLY_KEY, JSON.stringify(reply))
+  })
+}
+
+const finishedReply = (message, responseStartedAt, endedAt) => {
+  if (message.stopReason === "aborted" || message.stopReason === "error") return null
+  const output = message.usage?.output
+  if (typeof output !== "number" || !Number.isSafeInteger(output)) return null
+  return { outputTokens: output, responseStartedAt, endedAt }
 }
 
 const blocked = (why) => ({ block: true, reason: \`\${GATE_SAYS} could not be asked, so the call was blocked: \${why}\` })
@@ -105,6 +123,7 @@ export const addOn = (server: string, mcp: McpServer, hook: Hook, patienceMs: nu
     `const OWN_TOOLS = ${JSON.stringify(`mcp__${server}__`)}`,
     `const GATE_SAYS = ${JSON.stringify(GATE_SAYS)}`,
     `const PATIENCE_MS = ${JSON.stringify(patienceMs)}`,
+    `const LAST_REPLY_KEY = ${JSON.stringify(LAST_REPLY_KEY)}`,
     ADD_ON_BODY,
   ].join("\n")
 }

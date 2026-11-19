@@ -1,4 +1,4 @@
-import { factsOf, isImage, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, factsOf, isImage, type Fact, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -19,6 +19,7 @@ import {
 import type { World } from "../../../../packages/world/src/index"
 import type { Prepared } from "../attached/index"
 import { assembler, type Moved } from "./assembler"
+import { kept as keptOf } from "./caps"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
 import { heldText, NOTHING_HELD, readHeld, writeHeld } from "./held"
@@ -68,7 +69,11 @@ export type Pages = {
   whole(row: number, part: WholePart, from: number): Promise<WholeRead>
 }
 
+export type Warning = { readonly window: string; readonly utilization: number }
+
 export type Conversations = {
+  facts(tendy: TendyId): readonly Fact[]
+  warning(tendy: TendyId): Warning | null
   open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits): Conversation
   of(tendy: TendyId): Conversation | null
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
@@ -139,7 +144,11 @@ const UNREADABLE_HELD = "What this conversation held could not be read."
 
 const STOPPED_NOTE: TurnRow = { kind: "note", words: "Stopped.", detail: null }
 
-const COMPACTED: TurnRow = { kind: "compacted", summary: { kind: "unsaid" } }
+const compacted = (summary: string | null): Kept => {
+  if (summary === null) return { row: { kind: "compacted", summary: { kind: "unsaid" } }, wholes: [] }
+  const made = keptOf(summary)
+  return { row: { kind: "compacted", summary: { kind: "said", words: made.text, cut: made.cut } }, wholes: made.whole === null ? [] : [{ part: "summary", text: made.whole }] }
+}
 
 const STARTED_OVER: TurnRow = { kind: "startedOver" }
 
@@ -163,6 +172,8 @@ type Owner = {
   readonly transcript: Transcript
   readonly says: Map<SayId, Promise<Delivered>>
   drafts: Promise<unknown>
+  facts: readonly Fact[]
+  warning: (Warning & { readonly fresh: boolean }) | null
 }
 
 type Owned = {
@@ -193,6 +204,7 @@ type Parts = {
   readonly appended: (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]) => void
   readonly grew: (tendy: TendyId, changes: readonly LiveChange[]) => void
   readonly launch: Launcher
+  readonly touched: () => void
 }
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null): readonly QueuedSay[] =>
@@ -222,7 +234,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, appended, grew, launch }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, appended, grew, launch, touched }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -313,13 +325,23 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     return null
   }
 
+  const settleWarning = (): void => {
+    const warned = owner.warning
+    if (warned === null) return
+    owner.warning = warned.fresh ? { ...warned, fresh: false } : null
+    if (owner.warning === null) touched()
+  }
+
   const restTurn = async (): Promise<void> => {
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
     quiet()
     stalled = false
-    if (live !== null) ungrace(live)
+    if (live !== null) {
+      ungrace(live)
+      settleWarning()
+    }
     closing = live !== null
     try {
       await move(left)
@@ -553,7 +575,18 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       compacting = true
       tell(tendy, { kind: "compacting" })
     }
-    if (event.kind === "context-reset" || event.kind === "compaction-failed") compacting = false
+    if (event.kind === "context-reset" || event.kind === "compaction-failed") {
+      compacting = false
+      touched()
+    }
+    if (event.kind === "facts" && event.facts.length > 0) {
+      owner.facts = event.facts
+      touched()
+    }
+    if (event.kind === "limit-warning") {
+      owner.warning = { window: event.window, utilization: event.utilization, fresh: true }
+      touched()
+    }
     if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
     if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
     if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
@@ -562,7 +595,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (turn !== null) listen()
     await move(items.read(event))
     if (items.resting()) await restTurn()
-    if (event.kind === "context-reset") await write([COMPACTED])
+    if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
     if (event.kind === "context-reset" || event.kind === "compaction-failed") await dispatch()
   }
 
@@ -722,6 +755,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] })
     },
     state: () => {
+      if (compacting) return { kind: "working", verb: COMPACTING }
       if (turn === null && !closing) return { kind: "idle" }
       if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
       return { kind: "working", verb: "working" }
@@ -839,7 +873,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map(), drafts: Promise.resolve() }
+    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map(), drafts: Promise.resolve(), facts: [], warning: null }
     owners.set(tendy, made)
     return made
   }
@@ -884,12 +918,17 @@ export const conversations = (
   }
 
   return {
+    facts: (tendy) => owners.get(tendy)?.facts ?? [],
+    warning: (tendy) => {
+      const warned = owners.get(tendy)?.warning ?? null
+      return warned === null ? null : { window: warned.window, utilization: warned.utilization }
+    },
     answer: (tendy, id, answer) => of(tendy)?.answer(id, answer) ?? Promise.resolve(noLongerAsked(tendy, id)),
     open: (tendy, running, can, limits) => {
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, grew: heard, launch })
+      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, grew: heard, launch, touched })
       owner.current = made
       return made.conversation
     },
@@ -904,11 +943,15 @@ export const conversations = (
     },
     said: (tendy) => spoken.get(tendy) ?? "",
     note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
-    startedOver: (tendy) =>
-      written(tendy, async (kept) => {
+    startedOver: (tendy) => {
+      const owner = ownerOf(tendy)
+      owner.facts = []
+      owner.warning = null
+      return written(tendy, async (kept) => {
         await kept.dropWholes()
         return kept.append([STARTED_OVER])
-      }),
+      })
+    },
     notify: (tendy, words) => {
       const open = of(tendy)
       if (open !== null) return open.notify(words)

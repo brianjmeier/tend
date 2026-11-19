@@ -50,6 +50,7 @@ export type Step =
   | { readonly kind: "fail"; readonly line: string; readonly why: string }
   | { readonly kind: "agent"; readonly name: string }
   | { readonly kind: "refused"; readonly refusal: ModelRefusal }
+  | { readonly kind: "tell"; readonly event: ProgramEvent }
   | { readonly kind: "exit"; readonly code: number | null }
   | { readonly kind: "ask"; readonly title: string; readonly questions: Asked["questions"]; readonly deadlineMs: number | null }
 
@@ -215,6 +216,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     }
     if (step.kind === "agent") return [opened(item(), { kind: "agent", name: step.name })]
     if (step.kind === "refused") return [event({ kind: "model-refused", refusal: step.refusal })]
+    if (step.kind === "tell") return [event(step.event)]
     if (step.kind === "ask") return [{ kind: "ask", asked: { id: askedId(`asked-${item()}`), title: step.title, questions: step.questions, deadlineMs: step.deadlineMs } }]
     return [event({ kind: "exited", code: step.code })]
   }

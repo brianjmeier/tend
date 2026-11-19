@@ -97,7 +97,7 @@ const nextEvent = async (events: AsyncIterator<ProgramEvent>, world: World): Pro
   const late = sleep(world.clock, WAIT_MS, timer.signal).then(() => "late" as const, () => "late" as const)
   const pull = (): Promise<IteratorResult<ProgramEvent> | "late"> => Promise.race([events.next(), late])
   let got = await pull()
-  while (got !== "late" && got.done !== true && got.value.kind === "resumable") got = await pull()
+  while (got !== "late" && got.done !== true && (got.value.kind === "resumable" || got.value.kind === "facts")) got = await pull()
   timer.abort()
   if (got === "late") return fail(`no event within ${WAIT_MS / 1000} s`)
   if (got.done === true) return fail("the program ended its events early")

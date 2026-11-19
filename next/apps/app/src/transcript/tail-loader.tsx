@@ -36,11 +36,13 @@ const nextLeafPhrase = (current: string, random: () => number): string => {
   return LEAF_PHRASES[slot >= currentIndex ? slot + 1 : slot]!
 }
 
-export function TailLoader({ word, leaves }: { readonly word: string; readonly leaves: Leaves }) {
+const busyWords = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}…`
+
+export function TailLoader({ word, still, leaves }: { readonly word: string; readonly still: boolean; readonly leaves: Leaves }) {
   const [phrase, setPhrase] = useState("Tending")
   const timers = useTimers()
   useEffect(() => {
-    if (leaves.still()) return
+    if (still || leaves.still()) return
     const held: { timer: unknown } = { timer: null }
     const rotate = () => {
       held.timer = timers.setTimeout(() => {
@@ -50,12 +52,12 @@ export function TailLoader({ word, leaves }: { readonly word: string; readonly l
     }
     rotate()
     return () => timers.clearTimeout(held.timer)
-  }, [word, leaves, timers])
+  }, [word, still, leaves, timers])
   return (
     <div role="status" aria-label={word} className="flex h-6 items-center gap-2" data-tail-loader="">
       <Loader />
       <span aria-hidden="true" className="font-mono text-fact text-faint" data-leaf-phrase="">
-        {phrase}
+        {still ? busyWords(word) : phrase}
       </span>
     </div>
   )

@@ -1,0 +1,26 @@
+import { limitThenWords, untilWords, usageLimitWords, warningWords, type At, type Fact, type LimitShown } from "../../../../packages/protocol/src/index"
+
+export type LimitMark = { readonly kind: "spent"; readonly words: string; readonly below: string; readonly title: string } | { readonly kind: "warning"; readonly words: string }
+
+export type PrintLine = { readonly facts: readonly string[]; readonly mark: LimitMark | null }
+
+export const NO_PRINT_LINE: PrintLine = { facts: [], mark: null }
+
+const factOf = (fact: Fact): string => `${fact.label} ${fact.value}`
+
+const joined = (words: readonly string[]): string => words.filter((word) => word !== "").join(" · ")
+
+const markOf = (limit: LimitShown, now: At, zone: string): LimitMark => {
+  if (limit.kind === "warning") return { kind: "warning", words: warningWords(limit.window, limit.utilization) }
+  return {
+    kind: "spent",
+    words: joined([limit.account, limit.limit, limit.frees === null ? "" : untilWords({ kind: "at", at: limit.frees }, now, zone)]),
+    below: joined([limit.reason ?? "", limitThenWords(limit.then, now, zone)]),
+    title: usageLimitWords({ account: limit.account, limit: limit.limit, reason: limit.reason, then: limit.then }, now, zone),
+  }
+}
+
+export const printLineOf = (facts: readonly Fact[], limit: LimitShown | null, now: At, zone: string): PrintLine => ({
+  facts: facts.length === 0 ? [] : [facts.map(factOf).join(" · ")],
+  mark: limit === null ? null : markOf(limit, now, zone),
+})

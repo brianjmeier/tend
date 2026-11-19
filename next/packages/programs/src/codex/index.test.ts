@@ -523,6 +523,17 @@ describe("Codex's own questions become Tend asks (from codex-transport.test.ts)"
   })
 })
 
+describe("Codex's facts through the running adapter", () => {
+  test("the context its token count names against its window and the sandbox its thread answered with are the facts, in that order, as the count comes in", async () => {
+    const bench = await launchedOn(fake(), plan({}), { ...HANDSHAKE, "thread/start": () => ({ result: { thread: { id: "thr_1" }, sandbox: { type: "readOnly" } } }) })
+    expect(await bench.running.deliver(prompt("go"))).toEqual({ kind: "taken" })
+    await bench.talk.say({ method: "turn/started", params: { threadId: "thr_1", turn: { id: "turn_1", status: "inProgress" } } })
+    await until(bench, "turn-started")
+    await bench.talk.say({ method: "thread/tokenUsage/updated", params: { threadId: "thr_1", turnId: "turn_1", tokenUsage: { last: { totalTokens: 41_300, inputTokens: 40_000, cachedInputTokens: 30_000, outputTokens: 1_300, reasoningOutputTokens: 100 }, modelContextWindow: 258_400 } } })
+    expect([await nextEvent(bench), await nextEvent(bench)]).toEqual([{ kind: "usage", inputTokens: 40_000, outputTokens: 1_300 }, { kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k / 258.4k (16%)" }, { id: "sandbox", label: "sandbox", value: "readOnly" }] }])
+  })
+})
+
 describe("words delivered to a running Codex", () => {
   test("a prompt starts a turn on the thread with the route's model and effort; mid-turn a prompt is busy, a steer goes to the running turn, and a queue or a follow-up is not taken", async () => {
     const bench = await launched()

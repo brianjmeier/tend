@@ -9,11 +9,11 @@ import { LEAF_PHRASES, ROTATE_EVERY_MS, TailLoader, type Leaves } from "./tail-l
 
 afterEach(cleanup)
 
-const loading = (leaves: Leaves) => {
+const loading = (leaves: Leaves, word = "working", still = false) => {
   const clock = manualClock(0)
   const view = render(
     <TimersContext.Provider value={clock}>
-      <TailLoader word="working" leaves={leaves} />
+      <TailLoader word={word} still={still} leaves={leaves} />
     </TimersContext.Provider>,
   )
   return { view, clock }
@@ -44,5 +44,32 @@ describe("the leaf's calm working words", () => {
     expect(clock.pending()).toEqual([])
     act(() => clock.advance(ROTATE_EVERY_MS * 3))
     expect(view.getByText("Tending")).toBeDefined()
+  })
+})
+
+describe("the leaf while the program compacts", () => {
+  test("reads its busy word capitalised, standing still, with the word as its accessible name", () => {
+    const { view, clock } = loading({ random: () => 0, still: () => false }, "compacting", true)
+    expect(clock.pending()).toEqual([])
+    act(() => clock.advance(ROTATE_EVERY_MS * 3))
+    expect([view.container.querySelector("[data-leaf-phrase]")?.textContent, view.getByRole("status").getAttribute("aria-label")]).toEqual(["Compacting…", "compacting"])
+  })
+
+  test("goes back to the rotating phrases once the program is working again", () => {
+    const clock = manualClock(0)
+    const leaves = { random: () => 0, still: () => false }
+    const view = render(
+      <TimersContext.Provider value={clock}>
+        <TailLoader word="compacting" still leaves={leaves} />
+      </TimersContext.Provider>,
+    )
+    view.rerender(
+      <TimersContext.Provider value={clock}>
+        <TailLoader word="working" still={false} leaves={leaves} />
+      </TimersContext.Provider>,
+    )
+    expect(view.container.querySelector("[data-leaf-phrase]")?.textContent).toBe("Tending")
+    act(() => clock.advance(ROTATE_EVERY_MS))
+    expect(view.container.querySelector("[data-leaf-phrase]")?.textContent).toBe("Meditating")
   })
 })

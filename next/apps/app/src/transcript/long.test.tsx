@@ -135,6 +135,16 @@ describe("a compacted context", () => {
     expect([divider.getAttribute("aria-expanded"), shown.container.querySelector("[data-summary] strong")!.textContent]).toEqual(["true", "moved"])
   })
 
+  test("a long summary the row cut opens on its head and reads the rest whole through the summary's own read", async () => {
+    const whole = `We moved the jam.\n${"and then the shelf. ".repeat(6)}`
+    const reads = segmented(new Map([["4.summary", whole]]), 64)
+    const shown = drawnRow(4, { kind: "compacted", summary: { kind: "said", words: "We moved the jam.", cut: { kind: "cut", bytes: encoder.encode(whole).length - 17, lines: 3, rest: { kind: "kept", bytes: encoder.encode(whole).length } } } }, reads.wholes)
+    fireEvent.click(shown.getByRole("button", { name: "compacted context" }))
+    fireEvent.click(shown.getByRole("button", { name: "+3 lines — show the rest" }))
+    await waitFor(() => expect(shown.container.querySelector("[data-cut]")).toBeNull())
+    expect([shown.container.querySelector("[data-summary]")!.textContent!.includes("and then the shelf. and then the shelf."), [...new Set(reads.asked.map((one) => one.part))]]).toEqual([true, ["summary"]])
+  })
+
   test("does not open when no summary was handed over", () => {
     const shown = drawnRow(4, { kind: "compacted", summary: { kind: "unsaid" } })
     expect([shown.queryByRole("button"), shown.container.querySelector("[data-divider='compacted']")!.textContent]).toEqual([null, "compacted context"])

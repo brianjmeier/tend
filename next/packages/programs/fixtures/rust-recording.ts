@@ -43,6 +43,7 @@ const event = (value: unknown): ProgramEvent | null => {
   if (named === "item-opened") return decodeProgramEvent({ kind: named, item: fields.item, what: tagged(fields.kind) })
   if (named === "item-closed") return decodeProgramEvent({ kind: named, item: fields.item, outcome: tagged(fields.outcome) })
   if (named === "model-refused") return decodeProgramEvent({ kind: named, refusal: refusal(inner) })
+  if (named === "context-reset") return decodeProgramEvent({ kind: named, summary: null })
   return decodeProgramEvent(isFields(inner) ? { kind: named, ...inner } : { kind: named })
 }
 

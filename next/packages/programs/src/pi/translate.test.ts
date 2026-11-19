@@ -84,7 +84,7 @@ describe("a Pi rpc line becomes the program's events", () => {
     expect(translate(line({ type: "agent_end", messages: [] }))).toEqual([])
     expect(translate(line({ type: "agent_settled", aborted: false }))).toEqual([{ kind: "turn-ended" }])
     expect(translate(line({ type: "compaction_start" }))).toEqual([{ kind: "compacting" }])
-    expect(translate(line({ type: "compaction_end", result: { summary: "…" } }))).toEqual([{ kind: "context-reset" }])
+    expect(translate(line({ type: "compaction_end", result: { summary: "…" } }))).toEqual([{ kind: "context-reset", summary: "…" }])
     expect(translate(line({ type: "compaction_end", aborted: true }))).toEqual([{ kind: "compaction-failed" }])
   })
 
@@ -227,5 +227,61 @@ describe("Pi's answer to a command", () => {
     expect(answerOf(line({ id: "tend-2", type: "response", command: "prompt", success: false, error: "No model selected" }))).toEqual({ id: "tend-2", success: false, error: "No model selected" })
     expect(answerOf(line({ type: "response", command: "abort", success: true }))).toBeNull()
     expect(answerOf(line({ type: "agent_start" }))).toBeNull()
+  })
+})
+
+const stats = (data: object, success = true): string => line({ id: "tend-2", type: "response", command: "get_session_stats", success, data })
+
+const status = (statusKey: string, statusText: string | null): string => line({ type: "extension_ui_request", id: "ui-1", method: "setStatus", statusKey, ...(statusText === null ? {} : { statusText }) })
+
+const reply = (outputTokens: number, responseStartedAt: number, endedAt: number): string => status("tend:last-reply", JSON.stringify({ outputTokens, responseStartedAt, endedAt }))
+
+const RECORDED_STATS = { tokens: { input: 100, output: 20, cacheRead: 80, cacheWrite: 10, total: 210 }, cost: 0.01, contextUsage: { tokens: 210, contextWindow: 100000, percent: 1 } }
+
+const lastFacts = (lines: readonly string[]) => lines.flatMap(following()).filter((event) => event.kind === "facts").at(-1) ?? null
+
+describe("Pi's facts under the box", () => {
+  test("its session stats are the context against the window with Pi's own share, the cost, and the cache's share of what was read, in that order", () => {
+    expect(following()(stats(RECORDED_STATS))).toEqual([
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }] },
+    ])
+  })
+
+  test("a context with no tokens names its window, one with neither its share alone; a cost of ten or more is whole dollars, and nothing read has no cache share", () => {
+    expect(lastFacts([stats({ contextUsage: { contextWindow: 1_000_000, percent: 4.4 }, cost: 12.4 })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "window 1m (4%)" }, { id: "cost", label: "cost", value: "$12" }] })
+    expect(lastFacts([stats({ contextUsage: { percent: 140 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "100%" }] })
+    expect(lastFacts([stats({ contextUsage: { tokens: 41_200 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k" }] })
+    expect(lastFacts([stats({}, false)])).toBeNull()
+  })
+
+  test("each other status an extension sets is a fact of its own, in the order first set, without terminal colour; one cleared goes; the hand and the model listing are not facts", () => {
+    const follow = following()
+    expect(follow(status("lsp", "\u001b[32m2 servers\u001b[0m"))).toEqual([{ kind: "facts", facts: [{ id: "lsp", label: "lsp", value: "2 servers" }] }])
+    expect(follow(stats(RECORDED_STATS))).toEqual([
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }, { id: "lsp", label: "lsp", value: "2 servers" }] },
+    ])
+    expect(follow(status("hand", "reading the shelf"))).toEqual([])
+    expect(follow(status("tend:model-listing", "{}"))).toEqual([])
+    expect(follow(status("lsp", null))).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }] }])
+  })
+})
+
+describe("Pi's pace on its last reply", () => {
+  const paceOf = (lines: readonly string[]) => lastFacts(lines)?.facts.find((fact) => fact.id === "outputRate") ?? null
+
+  test("a rated reply is its output tokens over the seconds from its first frame to its end, rounded, after the cache", () => {
+    expect(lastFacts([stats(RECORDED_STATS), reply(476, 1_000, 11_000)])).toEqual({
+      kind: "facts",
+      facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }, { id: "outputRate", label: "Pace", value: "48 tok/s" }],
+    })
+  })
+
+  test("a reply under 50 output tokens or under a second is not rated and clears the pace; one that does not read leaves it", () => {
+    const rated = reply(476, 1_000, 11_000)
+    expect(paceOf([rated, reply(49, 1_000, 11_000)])).toBeNull()
+    expect(paceOf([rated, reply(500, 1_000, 1_999)])).toBeNull()
+    expect(paceOf([rated, status("tend:last-reply", "not json")])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s" })
+    expect(paceOf([rated, status("tend:last-reply", JSON.stringify({ outputTokens: 60, responseStartedAt: 5, endedAt: 1, extra: 1 }))])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s" })
+    expect(paceOf([rated, reply(100, 2_000, 1_000)])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s" })
   })
 })

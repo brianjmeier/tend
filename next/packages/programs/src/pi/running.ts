@@ -4,11 +4,13 @@ import type { AskedId, AskTaken, TakenBack, Delivered, Delivery, Interrupt, Prog
 import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, wordsWithImages } from "../attachments"
 import { lineBytes, lines } from "../lines"
 import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from "./asks"
-import { answerOf, following, type Answer } from "./translate"
+import { answerOf, following, STATS_COMMAND, type Answer } from "./translate"
 
 const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]
 
 const COMMAND_PREFIX = "tend-"
+
+const STATS_PREFIX = "tend-stats-"
 
 type Command = { readonly type: string; readonly [field: string]: unknown }
 
@@ -39,6 +41,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
   let gone = false
   let busy = false
   let sent = 0
+  let statsAsked = 0
 
   const wake = (): void => {
     for (const woken of wakes.splice(0)) woken()
@@ -54,9 +57,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
     waiting.delete(id)
   }
 
-  const send = (command: Command): { readonly written: Promise<boolean>; readonly answered: Promise<Answer | null> } => {
-    sent += 1
-    const id = `${COMMAND_PREFIX}${sent}`
+  const sendAs = (id: string, command: Command): { readonly written: Promise<boolean>; readonly answered: Promise<Answer | null> } => {
     const answered = new Promise<Answer | null>((resolve) => { waiting.set(id, resolve) })
     const bytes = lineBytes(JSON.stringify({ ...command, id }))
     written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
@@ -65,6 +66,16 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
       return ok
     })
     return { written: wrote, answered }
+  }
+
+  const send = (command: Command): { readonly written: Promise<boolean>; readonly answered: Promise<Answer | null> } => {
+    sent += 1
+    return sendAs(`${COMMAND_PREFIX}${sent}`, command)
+  }
+
+  const askStats = (): void => {
+    statsAsked += 1
+    void sendAs(`${STATS_PREFIX}${statsAsked}`, { type: STATS_COMMAND })
   }
 
   const writeLine = (line: string): Promise<boolean> => {
@@ -117,6 +128,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
       if (event.kind === "turn-ended") {
         takenBack("turn-ended")
         tools = []
+        askStats()
       }
       push(event)
     }
@@ -143,6 +155,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
   if (signal.aborted) end()
   signal.addEventListener("abort", end, { once: true })
   void finish()
+  askStats()
 
   return {
     deliver: async (delivery): Promise<Delivered> => {

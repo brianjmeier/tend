@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { ProgramName, type At, type Json } from "../../protocol/src/index"
+import { ProgramName, type At, type Fact, type Json } from "../../protocol/src/index"
 import type { Files } from "../../world/src/index"
 import {
   WindowName,
@@ -122,7 +122,18 @@ const decodeRefusal = (value: unknown): ModelRefusal | null => {
   return { kind: "spent", window: window.id, resets: spent.resets, reason: spent.reason }
 }
 
-const BARE_EVENTS = ["turn-started", "compacting", "compaction-failed", "context-reset", "turn-ended"] as const
+const BARE_EVENTS = ["turn-started", "compacting", "compaction-failed", "turn-ended"] as const
+
+const decodeFact = (value: unknown): Fact | null => {
+  const fields = exactly(value, ["id", "label", "value"])
+  return fields === null || !isText(fields.id) || !isText(fields.label) || !isText(fields.value) ? null : { id: fields.id, label: fields.label, value: fields.value }
+}
+
+const decodeFacts = (value: unknown): readonly Fact[] | null => {
+  if (!Array.isArray(value)) return null
+  const facts = value.map(decodeFact)
+  return facts.every((one) => one !== null) ? (facts as Fact[]) : null
+}
 
 export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
   if (!isFields(value)) return null
@@ -157,6 +168,20 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
   if (value.kind === "usage") {
     const fits = exactly(value, ["kind", "inputTokens", "outputTokens"]) !== null && isCount(value.inputTokens) && isCount(value.outputTokens)
     return fits ? { kind: "usage", inputTokens: value.inputTokens as number, outputTokens: value.outputTokens as number } : null
+  }
+  if (value.kind === "facts") {
+    const facts = exactly(value, ["kind", "facts"]) === null ? null : decodeFacts(value.facts)
+    return facts === null ? null : { kind: "facts", facts }
+  }
+  if (value.kind === "limit-warning") {
+    const fields = exactly(value, ["kind", "window", "utilization"])
+    const window = fields === null || !isText(fields.window) ? null : WindowName.parse(fields.window)
+    if (fields === null || window === null || window.kind === "refused" || typeof fields.utilization !== "number" || !Number.isFinite(fields.utilization)) return null
+    return { kind: "limit-warning", window: window.id, utilization: fields.utilization }
+  }
+  if (value.kind === "context-reset") {
+    const fields = exactly(value, ["kind", "summary"])
+    return fields === null || !isTextOrNull(fields.summary) ? null : { kind: "context-reset", summary: fields.summary }
   }
   if (value.kind === "model-refused") {
     const refusal = exactly(value, ["kind", "refusal"]) === null ? null : decodeRefusal(value.refusal)

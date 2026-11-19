@@ -4,6 +4,7 @@ import { realWorld } from "../../../world/src/real"
 import { itemRef, type Hook } from "../index"
 import { hookAnswer, hookBlocked } from "./hook"
 import { addOn } from "./launch"
+import { LAST_REPLY_KEY } from "./pace"
 import { translate } from "./translate"
 
 const SERVER = "tend_00112233445566ff"
@@ -88,5 +89,40 @@ describe("Tend's add-on holds every one of Pi's tool calls on the plan's hook", 
     for (const tool of ["mcp__tend_ffeeddccbbaa9988__shelf_put", `mcp__${SERVER}_shelf_put`, `${SERVER}__shelf_put`, "mcp__tend__shelf_put", "tend"]) {
       expect([tool, (await asked(nowhere, call(tool)))?.block]).toEqual([tool, true])
     }
+  })
+})
+
+type Handler = (event: object, ctx: object) => unknown
+
+const replies = async (events: readonly (readonly [string, object])[]): Promise<readonly (readonly [string, unknown])[]> => {
+  const path = `${folder}/${world.ids.mint()}/tend.ts`
+  await world.files.writeAtomic(path, new TextEncoder().encode(addOn(SERVER, MCP, printing("", 0), PATIENCE_MS)))
+  const handlers = new Map<string, Handler>()
+  const set: (readonly [string, unknown])[] = []
+  const pi = { registerMcpServer: () => {}, on: (name: string, handler: Handler) => { handlers.set(name, handler) } }
+  const loaded = (await import(path)) as { readonly default: (pi: unknown) => void }
+  loaded.default(pi)
+  const ctx = { ui: { setStatus: (key: string, text: string) => { set.push([key, JSON.parse(text)]) } } }
+  for (const [name, event] of events) handlers.get(name)?.(event, ctx)
+  return set
+}
+
+const assistant = (fields: object) => ({ message: { role: "assistant", ...fields } })
+
+describe("Tend's add-on marks each reply Pi finishes", () => {
+  test("an assistant reply's output tokens, from its first frame to its end, go to the last-reply status", async () => {
+    const set = await replies([["message_start", assistant({})], ["message_end", assistant({ usage: { output: 476 }, stopReason: "stop" })]])
+    expect(set.map(([key]) => key)).toEqual([LAST_REPLY_KEY])
+    const reply = set[0]![1] as { readonly outputTokens: number; readonly responseStartedAt: number; readonly endedAt: number }
+    expect(Object.keys(reply).sort()).toEqual(["endedAt", "outputTokens", "responseStartedAt"])
+    expect([reply.outputTokens, reply.endedAt >= reply.responseStartedAt]).toEqual([476, true])
+  })
+
+  test("an aborted or failed reply, one with no output count, the person's own message, and an end with no start set nothing", async () => {
+    expect(await replies([["message_start", assistant({})], ["message_end", assistant({ usage: { output: 476 }, stopReason: "aborted" })]])).toEqual([])
+    expect(await replies([["message_start", assistant({})], ["message_end", assistant({ usage: { output: 476 }, stopReason: "error" })]])).toEqual([])
+    expect(await replies([["message_start", assistant({})], ["message_end", assistant({ usage: {}, stopReason: "stop" })]])).toEqual([])
+    expect(await replies([["message_start", { message: { role: "user" } }], ["message_end", { message: { role: "user", usage: { output: 9 } } }]])).toEqual([])
+    expect(await replies([["message_end", assistant({ usage: { output: 476 }, stopReason: "stop" })]])).toEqual([])
   })
 })

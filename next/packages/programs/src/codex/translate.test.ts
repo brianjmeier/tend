@@ -20,6 +20,8 @@ const followed = (frames: readonly Frame[]): readonly ProgramEvent[] => {
   return frames.flatMap((frame) => follow(line(frame)))
 }
 
+const unfacted = (events: readonly ProgramEvent[]): readonly ProgramEvent[] => events.filter((event) => event.kind !== "facts")
+
 const item = (method: "item/started" | "item/completed", body: Frame): Frame => ({ method, params: { threadId: "thr_1", turnId: "turn_1", item: body } })
 
 const ref = itemRef
@@ -39,7 +41,7 @@ const tape = (frames: readonly Frame[]): Recording => ({
 
 describe("the old transport's tape, read as Tend's program events", () => {
   test("the thread names the conversation; the turns start and end; the person's own words are not Codex's; an answer that carries the thread names it again; the reasoning, the reply and the command arrive as they are written; usage is the turn's last", () => {
-    expect(followed(CODEX_TAPE.slice(0, 37))).toEqual([
+    expect(unfacted(followed(CODEX_TAPE.slice(0, 37)))).toEqual([
       { kind: "resumable", token: resumeToken(CODEX_THREAD_ID) },
       { kind: "resumable", token: resumeToken(CODEX_THREAD_ID) },
       { kind: "turn-started" },
@@ -70,7 +72,7 @@ describe("the old transport's tape, read as Tend's program events", () => {
   })
 
   test("an interrupted turn closes what it left open as stopped before it ends; a compaction is compacting, then a reset context", () => {
-    expect(followed(CODEX_TAPE.slice(38))).toEqual([
+    expect(unfacted(followed(CODEX_TAPE.slice(38)))).toEqual([
       { kind: "turn-started" },
       { kind: "item-opened", item: ref("item_8"), what: { kind: "message" } },
       { kind: "text-delta", item: ref("item_8"), text: "one, " },
@@ -78,7 +80,7 @@ describe("the old transport's tape, read as Tend's program events", () => {
       { kind: "turn-ended" },
       { kind: "turn-started" },
       { kind: "compacting" },
-      { kind: "context-reset" },
+      { kind: "context-reset", summary: null },
       { kind: "usage", inputTokens: 800, outputTokens: 100 },
       { kind: "turn-ended" },
     ])
@@ -169,7 +171,7 @@ describe("the rest of what Codex says", () => {
     ])
     expect(read({ method: "turn/completed", params: { turn: { id: "turn_7", status: "failed", error: null } } })[1]).toEqual({ kind: "text-delta", item: ref("turn_7"), text: TURN_FAILED })
     expect(read(item("item/completed", { type: "contextCompaction", id: "item_9", status: "failed" }))).toEqual([{ kind: "compaction-failed" }])
-    expect(read({ method: "thread/compacted", params: { threadId: "thr_1" } })).toEqual([{ kind: "context-reset" }])
+    expect(read({ method: "thread/compacted", params: { threadId: "thr_1" } })).toEqual([{ kind: "context-reset", summary: null }])
   })
 
   test("a spent usage limit refuses the turn in the program's words, in the window the last snapshot named, or in no named window without one", () => {
@@ -181,7 +183,7 @@ describe("the rest of what Codex says", () => {
       { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("usage"), resets: null, reason: "You've hit your usage limit" } },
       { kind: "turn-ended" },
     ])
-    expect(followed([CODEX_RATE_LIMITS_WARNING, CODEX_USAGE_EXHAUSTED_TAPE[1]!])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("5_hour"), resets: "2026-09-15T05:26:40.000Z", reason: "You've hit your usage limit" } })
+    expect(followed([CODEX_RATE_LIMITS_WARNING, CODEX_USAGE_EXHAUSTED_TAPE[1]!])[1]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("5_hour"), resets: "2026-09-15T05:26:40.000Z", reason: "You've hit your usage limit" } })
   })
 
   test("what Tend has no event for yet, the person's own words, a plan, Codex's questions and lines that do not read are nothing", () => {
@@ -198,5 +200,38 @@ describe("the rest of what Codex says", () => {
     for (const frame of strangers) expect([frame, read(frame)]).toEqual([frame, []])
     expect(translate("not json")).toEqual([])
     expect(translate("[1]")).toEqual([])
+  })
+})
+
+describe("Codex's facts under the box and its usage limits", () => {
+  const factsIn = (frames: readonly Frame[]) => followed(frames).filter((event) => event.kind === "facts")
+
+  test("the recorded tape's context is the last turn's tokens without its reasoning against the model's window, then the sandbox the thread runs in, after each usage and each turn", () => {
+    const facts = [{ id: "context", label: "context", value: "5.2k / 258k (2%)" }, { id: "sandbox", label: "sandbox", value: "workspaceWrite" }]
+    expect(factsIn(CODEX_TAPE.slice(0, 20))).toEqual([{ kind: "facts", facts }, { kind: "facts", facts }])
+    expect(factsIn(CODEX_TAPE).at(-1)).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "880 / 258k (0%)" }, facts[1]!] })
+  })
+
+  test("a window Codex does not name prints the tokens alone, a sandbox named as a word prints as given, and no usage and no sandbox say no facts", () => {
+    const unwindowed = { method: "thread/tokenUsage/updated", params: { tokenUsage: { last: { totalTokens: 41_200, reasoningOutputTokens: 0, inputTokens: 41_000, outputTokens: 200 } } } }
+    expect(factsIn([{ id: "tend-cmd-1#thread", result: { thread: { id: "thr_1" }, sandbox: "readOnly" } }, unwindowed])).toEqual([
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k" }, { id: "sandbox", label: "sandbox", value: "readOnly" }] },
+    ])
+    expect(factsIn([{ method: "turn/completed", params: { turn: { id: "turn_1", status: "completed" } } }])).toEqual([])
+  })
+
+  test("the rate limits' fuller window, short of spent, is a warning with its share used; a spent one is no warning, and none named says nothing", () => {
+    expect(followed([CODEX_RATE_LIMITS_WARNING])).toEqual([{ kind: "limit-warning", window: WindowName.spelled("5_hour"), utilization: 0.87 }])
+    expect(followed([CODEX_USAGE_EXHAUSTED_TAPE[0]!])).toEqual([])
+    expect(followed([CODEX_TAPE.at(-2)!])).toEqual([])
+  })
+
+  test("one compaction writes one reset: the item's close and a thread/compacted after it in the same turn are one", () => {
+    const compacted = { method: "thread/compacted", params: { threadId: CODEX_THREAD_ID, turnId: "turn_4" } }
+    const resets = (frames: readonly Frame[]) => followed(frames).filter((event) => event.kind === "context-reset")
+    expect(resets(CODEX_TAPE)).toEqual([{ kind: "context-reset", summary: null }])
+    expect(resets([...CODEX_TAPE.slice(46, 49), compacted, ...CODEX_TAPE.slice(49)])).toEqual([{ kind: "context-reset", summary: null }])
+    expect(resets([CODEX_TAPE[46]!, compacted, CODEX_TAPE[48]!])).toEqual([{ kind: "context-reset", summary: null }])
+    expect(resets([CODEX_TAPE[46]!, compacted, CODEX_TAPE[51]!, CODEX_TAPE[46]!, compacted])).toHaveLength(2)
   })
 })

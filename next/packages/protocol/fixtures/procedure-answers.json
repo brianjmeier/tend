@@ -83,8 +83,13 @@
     }
   },
   "machines.hosts": {
-    "hosts": ["devbox", "studio"],
-    "notes": ["~/.ssh/config.d/work could not be read: it is not a file Tend may read"]
+    "hosts": [
+      "devbox",
+      "studio"
+    ],
+    "notes": [
+      "~/.ssh/config.d/work could not be read: it is not a file Tend may read"
+    ]
   },
   "machines.programs": [
     {
@@ -516,6 +521,32 @@
       "program": "pi",
       "model": "sonnet",
       "effort": "high"
+    },
+    "facts": [
+      {
+        "id": "context",
+        "label": "context",
+        "value": "41.2k / 1m (4%)"
+      },
+      {
+        "id": "cost",
+        "label": "cost",
+        "value": "$0.12"
+      }
+    ],
+    "limit": {
+      "kind": "spent",
+      "account": "work",
+      "limit": "five-hour window",
+      "frees": "2026-10-30T11:20:00.000Z",
+      "reason": "You've hit your limit",
+      "then": {
+        "kind": "held",
+        "until": {
+          "kind": "at",
+          "at": "2026-10-30T11:20:00.000Z"
+        }
+      }
     }
   },
   "tendies.picks": {

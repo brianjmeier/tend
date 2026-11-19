@@ -4,6 +4,8 @@ import {
   decodeWith,
   hand,
   landing as landingCodec,
+  limitKindWords,
+  modelChoiceWords,
   list,
   pinnedOn,
   nullable,
@@ -18,6 +20,7 @@ import {
   type Hand,
   type Json,
   type Landing,
+  type LimitShown,
   type LandingReason,
   type ModelChoice,
   type Picked,
@@ -82,6 +85,8 @@ export type Models = {
   moved(tendy: TendyId, from: Route, to: Route, why: Why): Promise<void>
   land(tendy: TendyId, route: Route): Landing
   retry(tendy: TendyId, refusal: ModelRefusal, retried: number): Promise<Retry>
+  refusedOn(tendy: TendyId, account: Account, refusal: ModelRefusal): void
+  limit(tendy: TendyId, on: Route): LimitShown | null
   lastRetry(tendy: TendyId): RetryRecord | null
   forget(tendy: TendyId): Promise<void>
   addAccount(program: ProgramName, name: CredentialName): Promise<Answer>
@@ -154,6 +159,7 @@ const heldKey = (garden: TendyId, role: RoleId): string => `${garden}\n${role}`
 export const models = (options: ModelsOptions): Models => {
   const { world, writer, ladders, gardenOf, usable, fenceOf, credentials } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
+  const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
 
   const now = (): At => stampOf(world.clock.now())
   const doc = (): Doc => writer.doc()
@@ -315,6 +321,25 @@ export const models = (options: ModelsOptions): Models => {
     return decision
   }
 
+  const limit = (tendy: TendyId, on: Route): LimitShown | null => {
+    const heard = refusals.get(tendy)
+    if (heard === undefined || heard.refusal.kind === "signed-out") return null
+    const window = markOf(heard.account, heard.refusal, now(), [])?.window ?? null
+    if (window === null) return null
+    const found = marks().find((one) => sameAccount(one.account, heard.account) && one.window === window)
+    if (found === undefined || (found.until !== null && Date.parse(found.until) <= world.clock.now())) return null
+    const reason = heard.refusal.kind === "spent" ? heard.refusal.reason : null
+    const until: Until = found.until === null ? { kind: "checking" } : { kind: "at", at: found.until }
+    return {
+      kind: "spent",
+      account: heard.account.credential.kind === "own" ? heard.account.program : heard.account.credential.name,
+      limit: limitKindWords(window, reason),
+      frees: found.until,
+      reason,
+      then: sameAccount(heard.account, accountOf(on)) ? { kind: "held", until } : { kind: "moved", to: modelChoiceWords({ program: on.program, model: on.model }) },
+    }
+  }
+
   const addAccount = async (program: ProgramName, name: CredentialName): Promise<Answer> => {
     const home: Account = { program, credential: { kind: "home", name } }
     if (added().some((setup) => sameAccount(setup.account, home))) return refused("invalid", `${program} already has an account named ${name}.`)
@@ -357,7 +382,12 @@ export const models = (options: ModelsOptions): Models => {
     land,
     retry,
     lastRetry: (tendy) => kept(tendy).retry,
+    refusedOn: (tendy, refused, refusal) => {
+      refusals.set(tendy, { account: refused, refusal })
+    },
+    limit,
     forget: async (tendy) => {
+      refusals.delete(tendy)
       await writer.commit(() => new Map<PartKey, Json | null>([[tendyKey(tendy), null]]))
     },
     addAccount,

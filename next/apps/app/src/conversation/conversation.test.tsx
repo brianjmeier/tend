@@ -47,6 +47,8 @@ const HOSTING: TendyHosting = {
   pinned: null,
   ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
   worktree: false,
+  facts: [],
+  limit: null,
   runsOn: { program: ProgramName.spelled("claude-code"), model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
 }
 
@@ -486,6 +488,27 @@ describe("the conversation region", () => {
     fireEvent.click(body().getByRole("button", { name: "Attach" }))
     await act(async () => {})
     expect(notices).toEqual([])
+  })
+
+  test("while the program compacts the leaf reads Compacting…, standing still, and says so to a reader", async () => {
+    talking({ ...hostingScript(HOSTING) }, MOSS, resting(fixture(), MOSS, { kind: "working", verb: "compacting" }), [])
+    await box()
+    expect([body().getByRole("status", { name: "compacting" }).textContent, body().queryByRole("status", { name: "working" })]).toEqual(["Compacting…", null])
+  })
+
+  test("the line under the box prints the facts and the usage limit the Tendy's hosting carries, read again each time the data moves, with the reset on the viewer's clock", async () => {
+    const facts = [{ id: "context", label: "context", value: "12k / 200k (6%)" }, { id: "cost", label: "cost", value: "$0.04" }]
+    const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, limit: { kind: "spent", account: "work", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: null, then: { kind: "moved", to: "codex" } } } }
+    const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, MOSS, fixture(), [])
+    await box()
+    const line = (): string => document.querySelector("[data-print-line]")!.textContent ?? ""
+    await waitFor(() => expect(line()).toBe("context 12k / 200k (6%) · cost $0.04work · five-hour window · free again at 13:20moved to codex"))
+    hosted.current = { ...HOSTING, facts: [], limit: { kind: "warning", window: "seven_day", utilization: 0.82 } }
+    show({ ...fixture() })
+    await waitFor(() => expect(line()).toBe("seven-day limit 82% used"))
+    hosted.current = HOSTING
+    show({ ...fixture() })
+    await waitFor(() => expect(line()).toBe(""))
   })
 
   test("the route press names the program, model and effort the Tendy runs on, read from its hosting each time the data moves", async () => {

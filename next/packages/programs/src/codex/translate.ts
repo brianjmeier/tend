@@ -1,4 +1,5 @@
-import type { At, Json } from "../../../protocol/src/index"
+import type { At, Fact, Json } from "../../../protocol/src/index"
+import { contextFact } from "../facts"
 import { fieldsOf, parsed, type Fields } from "../fields"
 import { WindowName, itemRef, providerReason, resumeToken, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
@@ -38,7 +39,9 @@ const windowName = (minutes: number | null, slot: string): WindowName => {
   return WindowName.spelled(`${minutes}_minute`)
 }
 
-export const standingOf = (params: Fields): Standing | null => {
+type Fullest = { readonly window: WindowName; readonly used: number; readonly resets: At | null }
+
+const fullestOf = (params: Fields): Fullest | null => {
   const limits = fieldsOf(params.rateLimits)
   const windows = SLOTS.flatMap((slot) => {
     const window = fieldsOf(limits[slot])
@@ -47,8 +50,22 @@ export const standingOf = (params: Fields): Standing | null => {
   const fullest = windows.reduce<(typeof windows)[number] | null>((most, window) => (most === null || window.used > most.used ? window : most), null)
   if (fullest === null) return null
   const seconds = countOf(fullest.window.resetsAt)
-  return { window: windowName(countOf(fullest.window.windowDurationMins), fullest.slot), resets: seconds === null ? null : new Date(seconds * 1000).toISOString() }
+  return { window: windowName(countOf(fullest.window.windowDurationMins), fullest.slot), used: fullest.used, resets: seconds === null ? null : new Date(seconds * 1000).toISOString() }
 }
+
+export const standingOf = (params: Fields): Standing | null => {
+  const fullest = fullestOf(params)
+  return fullest === null ? null : { window: fullest.window, resets: fullest.resets }
+}
+
+const SPENT_PERCENT = 100
+
+const warned = (params: Fields): readonly ProgramEvent[] => {
+  const fullest = fullestOf(params)
+  return fullest === null || fullest.used >= SPENT_PERCENT ? [] : [{ kind: "limit-warning", window: fullest.window, utilization: fullest.used / 100 }]
+}
+
+const sandboxOf = (answer: Fields): string | null => textOf(fieldsOf(answer.sandbox).type) ?? textOf(answer.sandbox)
 
 const turnCompleted = (params: Fields, standing: Standing | null): readonly ProgramEvent[] => {
   const turn = fieldsOf(params.turn)
@@ -147,7 +164,7 @@ const started = (item: Fields): readonly ProgramEvent[] => {
 }
 
 const completed = (item: Fields): readonly ProgramEvent[] => {
-  if (item.type === "contextCompaction") return [{ kind: item.status === "failed" ? "compaction-failed" : "context-reset" }]
+  if (item.type === "contextCompaction") return [item.status === "failed" ? { kind: "compaction-failed" } : { kind: "context-reset", summary: null }]
   const id = textOf(item.id)
   if (id === null) return []
   const ref = itemRef(id)
@@ -196,7 +213,7 @@ const NOTICES: Readonly<Record<string, (params: Fields, standing: Standing | nul
   "item/reasoning/summaryPartAdded": partAdded,
   "item/commandExecution/outputDelta": outputGrew,
   "thread/tokenUsage/updated": usage,
-  "thread/compacted": () => [{ kind: "context-reset" }],
+  "thread/compacted": () => [{ kind: "context-reset", summary: null }],
 }
 
 const translated = (frame: Fields, standing: Standing | null): readonly ProgramEvent[] => {
@@ -216,6 +233,33 @@ export type Follow = (line: string) => readonly ProgramEvent[]
 export const following = (): Follow => {
   const open = new Set<ItemRef>()
   let standing: Standing | null = null
+  let tokens: number | null = null
+  let window: number | null = null
+  let sandbox: string | null = null
+  let reset = false
+
+  const factsOf = (): readonly ProgramEvent[] => {
+    const facts: readonly Fact[] = [...(tokens === null ? [] : [contextFact(tokens, window)]), ...(sandbox === null ? [] : [{ id: "sandbox", label: "sandbox", value: sandbox }])]
+    return facts.length === 0 ? [] : [{ kind: "facts", facts }]
+  }
+
+  const used = (params: Fields): readonly ProgramEvent[] => {
+    const usage = fieldsOf(params.tokenUsage)
+    const last = fieldsOf(usage.last)
+    const total = countOf(last.totalTokens)
+    if (total === null) return []
+    tokens = Math.max(0, total - (countOf(last.reasoningOutputTokens) ?? 0))
+    window = countOf(usage.modelContextWindow) ?? window
+    return factsOf()
+  }
+
+  const once = (event: ProgramEvent): boolean => {
+    if (event.kind === "turn-started") reset = false
+    if (event.kind !== "context-reset") return true
+    const first = !reset
+    reset = true
+    return first
+  }
 
   const kept = (event: ProgramEvent): void => {
     if (event.kind === "item-opened") open.add(event.item)
@@ -226,10 +270,16 @@ export const following = (): Follow => {
     const frame = parsed(line)
     if (frame === null) return []
     if (frame.method === "account/rateLimits/updated") standing = standingOf(fieldsOf(frame.params)) ?? standing
-    const read = translated(frame, standing)
+    if (Object.hasOwn(frame, "id") && frame.method === undefined) sandbox = sandboxOf(fieldsOf(frame.result)) ?? sandbox
+    const read = translated(frame, standing).filter(once)
     const interrupted = frame.method === "turn/completed" && fieldsOf(fieldsOf(frame.params).turn).status === "interrupted"
     const left = interrupted ? [...open].map((item): ProgramEvent => ({ kind: "item-closed", item, outcome: { kind: "stopped" } })) : []
-    const events = [...left, ...read]
+    const told = frame.method === "account/rateLimits/updated" ? warned(fieldsOf(frame.params)) : []
+    const counted = frame.method === "thread/tokenUsage/updated" ? used(fieldsOf(frame.params)) : []
+    const ended = frame.method === "turn/completed" ? factsOf() : []
+    const said = read.filter((event) => event.kind !== "turn-ended")
+    const ends = read.filter((event) => event.kind === "turn-ended")
+    const events = [...left, ...told, ...said, ...counted, ...ended, ...ends]
     for (const event of events) kept(event)
     if (frame.method === "turn/completed") open.clear()
     return events

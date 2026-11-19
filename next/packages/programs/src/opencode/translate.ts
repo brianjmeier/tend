@@ -1,5 +1,6 @@
 import type { Json } from "../../../protocol/src/index"
 import { fieldsOf, isFields, parsed, type Fields } from "../fields"
+import { amountOf, contextFact } from "../facts"
 import { itemRef, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 
 export const DECLINED = "Tend's gate declined OpenCode's ask for it"
@@ -98,8 +99,25 @@ const toolCallUpdate = (update: Fields): readonly ProgramEvent[] => {
   return [...reopened, ...inputOf(update), ...outputOf(update), ...closed(update, command ?? textOf(update.title) ?? "tool")]
 }
 
+const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
+
+const DOLLARS = "USD"
+
+const used = (update: Fields): readonly ProgramEvent[] => {
+  const tokens = numberOf(update.used)
+  const size = numberOf(update.size)
+  if (tokens === null || size === null) return []
+  const cost = fieldsOf(update.cost)
+  const amount = numberOf(cost.amount)
+  const currency = textOf(cost.currency)
+  const sign = currency === null || currency === DOLLARS ? "$" : `${currency} `
+  const costs = amount === null || amount <= 0 ? [] : [{ id: "cost", label: "cost", value: `${sign}${amountOf(amount)}` }]
+  return [{ kind: "facts", facts: [contextFact(tokens, size), ...costs] }]
+}
+
 const updated = (update: Fields): readonly ProgramEvent[] => {
   const kind = textOf(update.sessionUpdate) ?? ""
+  if (kind === "usage_update") return used(update)
   const words = Object.hasOwn(WORDS, kind) ? WORDS[kind]! : null
   if (words !== null) return chunk(update, words)
   if (kind === "tool_call") return toolCall(update)
