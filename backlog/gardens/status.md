@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 20:05. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 20:18. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -548,10 +548,20 @@ built, and most of boot.
   environment, as the old daemon does. The rebuild had handed
   Pi only a named list of variables, which is why Pi's key
   command failed twice.
-- **One survey is running**: how the old app is built locally
-  and swapped in, and what the rebuild's install does, so that
-  the swap is ported and not reinvented (the Updates part of
-  16).
+- **The old swap is surveyed and one release builder is porting
+  it** (the Updates part of 16). What the old app does, which is
+  what is being carried: `install:local` builds a signed copy of
+  the app into a folder that a small server on this Mac serves;
+  the open window finds it, downloads it, test-runs the new
+  daemon against your kept state, and asks the running daemon
+  for a hold. The daemon waits until nothing is at work (or you
+  press "Switch now"), the window replaces the app in place and
+  restarts, and launchd starts the new daemon. The rebuild had
+  none of that: its install stopped the daemon and asked you to
+  quit the window first. The builder at work has the daemon's
+  and the command's side. The window's side (about 2,000 lines
+  of Rust, and the Updates panel) starts when one of the two
+  port builders hands back.
 - **Every part of the port that did not wait for you is built
   and landed.** Signing in from Tend comes after the first
   install, as you ruled.
@@ -1105,6 +1115,30 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **The swap, as it is being built (19 November).** It is the old
+  system, carried. These are the only places it differs, each
+  because Tend Gardens sits beside the old Tend or lives on a
+  branch. Say if any of it is wrong.
+  - It signs with the old app's key (`~/.tauri/tend.key`, read by
+    the command as `install:local` reads it; no builder and no
+    test reads it). The builds never leave this Mac.
+  - Its own server, on port 5197 with its own launchd label; the
+    old app's stays on 5198.
+  - `install:local` builds only from the main checkout on `main`.
+    Here it builds from a clean branch that is not behind origin,
+    until `next/` is merged.
+  - The version bump is committed as `chore(release): gardens
+    <version>` and tagged `gardens-v<version>`, so neither meets
+    the old app's, and the branch is pushed as `install:local`
+    pushes `main`.
+  - One command, `bun run install:next`: with nothing installed
+    it puts the app in `/Applications` as it does today; after
+    that it builds, publishes and tells the open window, which
+    does the swap.
+  - Not carried: the cutover floor (it exists for the phone).
+  - Built after these two: rolling back to the previous build,
+    and what a linked machine does when its build is newer than
+    the Mac's.
 - **The line under the box, as built (19 November).** Say if any
   of it is wrong.
   - The line prints everything the program says about itself, as
@@ -4837,8 +4871,9 @@ wait for all of it. Two builders at a time.
   - [x] proxied servers, on this machine and on a linked one.
         Not ported: the keychain store
   - [ ] updates: built locally and swapped in as the old app
-        is (answered 19 November; the old swap is being
-        surveyed)
+        is (answered 19 November; surveyed; the daemon's and
+        the command's side being built, the window's side
+        next, then rolling back)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split

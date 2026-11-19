@@ -1715,6 +1715,19 @@ Each port slice starts from the old code and is recorded in
   machine's settings are read and written by two calls
   addressed to it (`settings.listOn`, `settings.writeOn`), as
   its accounts and proxied servers are.
+- **Updates are the old swap, carried** (ruled 19 November:
+  "we just build locally and then switch with the same system
+  as the old TS version. The swap works great, no need to
+  reinvent it. Eventually they will be built on CD once the
+  repo goes public, but not yet."). So: a local channel on this
+  machine, the updater inside the window, and a hold on the
+  daemon, as in `tooling/release/local-channel.ts`,
+  `native/tend-shell/src/desktop/updat*.rs` and the old
+  daemon's update hold. A build is named `<version>+<digest>`
+  and is newer by its version alone. This replaces "Not built:
+  updates" above and "stop then start is enough" for a swap.
+  What differs from the old system is listed in `status.md`
+  under "Calls I made".
 
 ## Open
 
