@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 08:58. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 09:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,318 pass
+- **Tests:** the last full run on what is committed: 4,319 pass
   outside the app; 1,050 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (17 tests) was
   last run when the window landed and has not changed since. The old tree's whole
@@ -158,10 +158,8 @@ built, and most of boot.
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
 - **Nineteen things landed today**, each checked by my own full run
-  after the builder's. The last run: 4,318 pass outside the app,
-  1,050 in it, the checks pass. Two tests failed in that run, both
-  expectations that joining the last two slices had made stale; I
-  corrected them and ran those two files again, and they pass.
+  after the builder's. The last run: 4,319 pass outside the app,
+  1,050 in it, no failure, the checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -315,6 +313,13 @@ built, and most of boot.
     stopped turn read as idle a moment before its "Stopped."
     note was written, which made one tracer fail now and then; a
     turn now reads as working until its last rows are written.
+  - **A third fix of mine: one compaction of Pi's is one row.**
+    Asked to compact, Pi both answers the request and says
+    "compaction ended". When the answer came first, the Tendy's
+    conversation got two "context was reset" rows for the one
+    compaction. A failing test showed it; the answer and the
+    line are now read as one. No real Pi has compacted yet, so
+    which order the real one uses is not known.
   - **The line under the box** (port slice 6). The line prints
     what the program says about itself, joined with " · ":
     context used, cost, cache, Pi's pace, Codex's sandbox, Pi's
