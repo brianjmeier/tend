@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 06:29. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 07:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -289,12 +289,32 @@ built, and most of boot.
     I did not try again. The built page was pictured in WebKit
     instead (`.cache/app-shots/window/`), where 80 lines typed
     into the box never scrolled the page.
-- **Three builders run now**, each from a read-only survey of the
-  old code and a brief of mine: the line under the box (port
-  slice 6), commands in the box (port slice 9), and the first
-  three of five gaps between machines. What I decided in each
-  brief is yours to overrule and is listed first under the calls
-  below.
+- **Two builders have handed back and one still runs.** Nothing
+  of theirs is on the branch yet: each lands only after my own
+  full run on it. What I decided in each brief is yours to
+  overrule and is listed first under the calls below.
+  - **Three gaps between machines: handed back.** The builder's
+    own three rounds passed (4,224 outside the app, 1,000 in
+    it). I changed two things before my run: a call asked again
+    while its first attempt still runs waits for it and gets its
+    answer, where the builder refused it at once as cut off; and
+    a clean-up Tend keeps trying is reported once per reason,
+    not every 5 seconds. My full run on it is going.
+  - **The line under the box (port slice 6): handed back.** The
+    builder's own three rounds passed (4,243 outside the app,
+    1,015 in it). I read its pictures; they are in the builder's
+    checkout until it lands. My run comes after the gaps land.
+    Two things it leaves: a spent limit's chip is gone after a
+    daemon restart until the program is refused again, and Pi is
+    now asked for its session stats at start and after every
+    turn, as the old app did.
+  - **Commands in the box (port slice 9): being built.**
+- **One fix of mine is committed**: a stopped turn read as idle
+  a moment before its "Stopped." note was written, which made
+  one tracer fail now and then. A turn now reads as working
+  until its last rows are written. Checked by a new test, the
+  turns and Tendies tests, and that tracer three times; the full
+  run on it comes with the gaps.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -665,8 +685,9 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **The line under the box, in the brief its builder has (19
-  November).** Not built yet; say if any of it is wrong.
+- **The line under the box, in the brief its builder had (19
+  November).** Handed back, not landed; say if any of it is
+  wrong.
   - The line prints everything the program says about itself, as
     the old one did: context used, cost, cache, Pi's pace,
     Codex's sandbox, Pi's extension statuses, joined with " · ".
@@ -701,8 +722,9 @@ After that:
   - "Steer now" is hidden where the program cannot steer (Claude
     Code, OpenCode), which the queue slice left owing.
   - `/fork` is the next slice.
-- **Three gaps between machines, in the brief their builder has
-  (19 November).** Not built yet; say if any of it is wrong.
+- **Three gaps between machines, in the brief their builder had
+  (19 November).** Handed back, not landed; say if any of it is
+  wrong.
   - A call cut while it ran on the other machine is never run
     again: it is answered with a refusal that says it may or may
     not have applied and to look before sending it again. That is
@@ -3574,7 +3596,8 @@ wait for all of it. Two builders at a time.
       ⌥↑ ⌥↓, ⌘↵ and Tab to queue
 - [ ] 6. The line under the box: context %, tokens per second,
       the usage limit; and a compaction's summary on its row,
-      from the programs that report one (being built). The
+      from the programs that report one (handed back; lands
+      after my own run). The
       status line moved to slice 13: the old app never drew it
       under the box
 - [x] 7. Long conversations: load earlier, keep your place, the
