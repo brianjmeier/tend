@@ -1,4 +1,4 @@
-import { BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
+import { BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
@@ -12,11 +12,28 @@ import { readLinked } from "./linked"
 import { press, wireLink } from "./press"
 import { keepStarted, startFar, type FarCommand } from "./start"
 
+export type Ready = { readonly kind: "ready"; readonly far: FarCommand } | { readonly kind: "refused"; readonly why: string }
+
+export type Swept = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
+
+export type Reached = {
+  readonly pipe: Pipe
+  readonly otherBuild: "logged" | "replaced"
+  ready(doing: (start: MachineStart) => void, signal: AbortSignal): Promise<Ready>
+  linked(signal: AbortSignal): Promise<Swept>
+}
+
+export const toldReach = (reach: (alias: string) => Pipe, far: FarCommand) => (_machine: MachineId, alias: string): Reached => ({
+  pipe: reach(alias),
+  otherBuild: "logged",
+  ready: async () => ({ kind: "ready", far }),
+  linked: async () => ({ kind: "done" }),
+})
+
 export type LinkingOptions = {
   readonly credential: LinkCredential
   readonly serves: Served
-  readonly reach: (alias: string) => Pipe
-  readonly far: FarCommand
+  readonly reach: (machine: MachineId, alias: string) => Reached
   readonly world: Pick<World, "clock" | "ids">
   readonly report: Report
   readonly life: AbortSignal
@@ -44,12 +61,14 @@ type Kept = {
   starting: boolean
   readonly heard: Heard
   build: BuildId | null
+  doing: MachineStart
+  replacedFrom: BuildId | null
 }
 
 const TEND: Hand = { kind: "tend" }
 
 export const linking = (options: LinkingOptions): Linking => {
-  const { credential, serves, reach, far, world, report, life, listings, build, log, touched } = options
+  const { credential, serves, reach, world, report, life, listings, build, log, touched } = options
   const links = linksServing(credential, serves, world, report, life)
   const kept = new Map<MachineId, Kept>()
   let following: Promise<unknown> = Promise.resolve()
@@ -61,7 +80,8 @@ export const linking = (options: LinkingOptions): Linking => {
   }
 
   const linkNew = (machine: MachineId, alias: string): void => {
-    const pipe = reach(alias)
+    const reached = reach(machine, alias)
+    const { pipe } = reached
     const added = links.add(machine, pipe)
     const keeping = new AbortController()
     const signal = AbortSignal.any([life, keeping.signal])
@@ -72,14 +92,43 @@ export const linking = (options: LinkingOptions): Linking => {
       starting: false,
       heard: heardOver(machine, added, touched, signal),
       build: null,
+      doing: { kind: "steady" },
+      replacedFrom: null,
       start: async (by) => {
         one.starting = true
         try {
-          return await startFar(pipe, machine, far, credential, world.clock, by)
+          const ready = await reached.ready(doing, by)
+          if (ready.kind === "refused") {
+            doing({ kind: "failed", why: ready.why })
+            return refused("invalid", ready.why)
+          }
+          doing({ kind: "starting" })
+          const answer = await startFar(pipe, machine, ready.far, credential, world.clock, by)
+          doing(answer.kind === "refused" ? { kind: "failed", why: answer.refusal.why } : { kind: "steady" })
+          return answer
         } finally {
           one.starting = false
         }
       },
+    }
+    const doing = (start: MachineStart): void => {
+      one.doing = start
+    }
+    const replace = (other: BuildId): void => {
+      if (reached.otherBuild !== "replaced" || one.starting) return
+      if (one.replacedFrom === other) {
+        report(`Home's build did not take the place of another on ${machine}`, new Error(`${machine} still runs build ${other} after Home put ${build} there and started it`))
+        return
+      }
+      one.replacedFrom = other
+      void one.start(signal).then((answer) => {
+        if (answer.kind === "refused" && !signal.aborted) report(`Home's build was not put in place of another on ${machine}`, new Error(answer.refusal.why))
+      }, (error: unknown) => report(`putting Home's build in place of another on ${machine} failed`, error))
+    }
+    const sweep = (): void => {
+      void reached.linked(signal).then((swept) => {
+        if (swept.kind === "refused" && !signal.aborted) report(`the builds Home no longer runs were left on ${machine}`, new Error(swept.why))
+      }, (error: unknown) => report(`removing the builds Home no longer runs from ${machine} failed`, error))
     }
     let was: LinkState = added.state()
     let connection = 0
@@ -92,7 +141,13 @@ export const linking = (options: LinkingOptions): Linking => {
         return
       }
       one.build = read.value
-      if (read.value !== build) log({ kind: "link", reason: "another build", subject: machine, words: `${machine} runs build ${read.value}, and Home runs ${build}` })
+      if (read.value === build) {
+        one.replacedFrom = null
+        sweep()
+        return
+      }
+      log({ kind: "link", reason: "another build", subject: machine, words: `${machine} runs build ${read.value}, and Home runs ${build}` })
+      replace(read.value)
     }
     added.watch((next) => {
       if (next.kind === "connected" && was.kind !== "connected") {
@@ -127,7 +182,7 @@ export const linking = (options: LinkingOptions): Linking => {
       return next
     },
     link: (machine) => links.get(machine),
-    links: () => [...kept].map(([machine, one]) => ({ machine, link: wireLink(one.link.state()), seen: one.heard.seen(), build: one.build })),
+    links: () => [...kept].map(([machine, one]) => ({ machine, link: wireLink(one.link.state()), seen: one.heard.seen(), build: one.build, start: one.doing })),
     entries: () => [...kept.values()].map((one) => one.heard.entry()),
     press: async (pressed) => {
       const machine = pressed.machine as MachineId

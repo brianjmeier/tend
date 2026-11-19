@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { machineEntry } from "./machines"
+import { machineEntry, machineLink, machineStartWords, type MachineStart } from "./machines"
 
 describe("a machine entry", () => {
   test("decodes the machine a daemon runs on, a connected link and a link that is not connected", () => {
@@ -21,5 +21,31 @@ describe("a machine entry", () => {
   test("refuses a field its kind does not have", () => {
     expect(decodeWith(machineEntry, { kind: "connected", machine: "devbox", lastConnected: null }).kind).toBe("refused")
     expect(decodeWith(machineEntry, { kind: "away", machine: "devbox" }).kind).toBe("refused")
+  })
+})
+
+describe("what a linked machine's row says Tend is doing there", () => {
+  const STARTS: readonly MachineStart[] = [
+    { kind: "steady" },
+    { kind: "placing", build: "abc1234" as never },
+    { kind: "starting" },
+    { kind: "failed", why: "devbox runs Linux aarch64, and Home has Tend for linux-x64, macos-arm64 only" },
+    { kind: "nothingToPlace" },
+  ]
+
+  test("each state decodes in a row, and a row without one is refused", () => {
+    const rows = STARTS.map((start) => ({ machine: "devbox", link: { kind: "connected" }, seen: null, build: null, start }))
+    expect(rows.map((row) => decodeWith(machineLink, row).kind)).toEqual(STARTS.map(() => "decoded"))
+    expect(decodeWith(machineLink, { machine: "devbox", link: { kind: "connected" }, seen: null, build: null }).kind).toBe("refused")
+  })
+
+  test("each state but steady is said in words naming the machine", () => {
+    expect(STARTS.map((start) => machineStartWords("devbox", start))).toEqual([
+      null,
+      "putting Tend abc1234 on devbox",
+      "starting Tend on devbox",
+      "Tend did not start on devbox: devbox runs Linux aarch64, and Home has Tend for linux-x64, macos-arm64 only",
+      "Home has nothing to put on devbox: it was started with neither --ships nor --far",
+    ])
   })
 })

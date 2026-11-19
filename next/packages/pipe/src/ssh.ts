@@ -1,5 +1,5 @@
 import { sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
-import type { Channel, Lane, LinkFault, Outgoing, Pipe } from "./index"
+import { handMs, handRefusal, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe } from "./index"
 
 export type SshConfig = {
   readonly ssh: string
@@ -34,6 +34,19 @@ const SIGN_IN: readonly string[] = [
 ]
 
 const GCLOUD_ERROR = "ERROR: (gcloud."
+
+export const HAND = `set -eu
+umask 077
+p=$1
+t="$p.tend-handing"
+trap 'rm -f -- "$t"' EXIT
+trap 'rm -f -- "$t"; exit 1' HUP INT TERM
+mkdir -p -- "\${p%/*}/"
+gzip -dc > "$t"
+mv -f -- "$t" "$p"
+`
+
+const HAND_LEVEL = 1
 
 const UNREACHABLE: LinkFault = { kind: "unreachable" }
 
@@ -151,6 +164,26 @@ export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, confi
     stdin,
   })
 
+  const handOver = async (alias: string, machine: MachineId, bytes: Uint8Array, path: string, signal: AbortSignal | null): Promise<Handed> => {
+    const late = new AbortController()
+    const timer = world.clock.setTimeout(() => late.abort(), handMs(bytes.length))
+    const both = signal === null ? late.signal : AbortSignal.any([signal, late.signal])
+    const remote = ["/bin/sh", "-c", HAND, "tend-hand", path].map(shellWord).join(" ")
+    try {
+      const output = await world.processes.run(sshCommand(alias, remote, Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, { level: HAND_LEVEL })), both)
+      if (output.exit.kind === "not-started") return refused(`ssh could not start: ${output.exit.why}`)
+      if (output.exit.kind === "signal") return UNREACHABLE
+      if (output.exit.code === SSH_LOST) return faultOf(decoder.decode(output.stderr))
+      if (output.exit.code === 0) return { kind: "handed" }
+      return refused(`${path} was not handed to ${machine}: ${decoder.decode(output.stderr).trim()}`)
+    } catch (error) {
+      if (late.signal.aborted && !(signal?.aborted ?? false)) return UNREACHABLE
+      throw error
+    } finally {
+      world.clock.clearTimeout(timer)
+    }
+  }
+
   const laneCommand = (lane: Lane): string =>
     ["/bin/sh", "-c", `printf 'tend-ready\\n'; exec "$@"`, "tend-lane", ...config.remote, lane].map(shellWord).join(" ")
 
@@ -187,6 +220,14 @@ export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, confi
       if (output.exit.kind === "signal") return UNREACHABLE
       if (output.exit.code === SSH_LOST) return faultOf(decoder.decode(output.stderr))
       return { kind: "ran", output }
+    },
+    hand: async (machine, bytes, path, signal) => {
+      given(signal)
+      const why = handRefusal(path)
+      if (why !== null) return refused(why)
+      const host = aliasOf(machine)
+      if (host.kind !== "alias") return host
+      return handOver(host.alias, machine, bytes, path, signal)
     },
   }
 }

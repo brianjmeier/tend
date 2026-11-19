@@ -5,7 +5,10 @@
       "kind": "connected"
     },
     "seen": "2026-01-05T09:00:00Z",
-    "build": "devbox-build.3"
+    "build": "devbox-build.3",
+    "start": {
+      "kind": "steady"
+    }
   },
   {
     "machine": "build-box",
@@ -13,7 +16,11 @@
       "kind": "signedOut"
     },
     "seen": null,
-    "build": null
+    "build": null,
+    "start": {
+      "kind": "failed",
+      "why": "build-box is signed out"
+    }
   },
   {
     "machine": "lab",
@@ -22,6 +29,33 @@
       "since": "2026-10-28T09:30:00Z"
     },
     "seen": null,
-    "build": null
+    "build": null,
+    "start": {
+      "kind": "placing",
+      "build": "home-build.3"
+    }
+  },
+  {
+    "machine": "spare",
+    "link": {
+      "kind": "down",
+      "since": "2026-10-28T09:30:00Z"
+    },
+    "seen": null,
+    "build": null,
+    "start": {
+      "kind": "nothingToPlace"
+    }
+  },
+  {
+    "machine": "lab-two",
+    "link": {
+      "kind": "connected"
+    },
+    "seen": null,
+    "build": null,
+    "start": {
+      "kind": "starting"
+    }
   }
 ]

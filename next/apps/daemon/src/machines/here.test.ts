@@ -3,10 +3,11 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
-import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
+import { FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import { farLink, link, mintLinkCredential, servingNothing, type Link } from "../link/index"
 import { machineOf, machinesHere, type Machines, type ThisMachine } from "./here"
+import { ASK } from "./placer"
 import type { FarCommand } from "./start"
 
 const devbox = "devbox" as MachineId
@@ -32,7 +33,7 @@ const bench = (here: (reach: (alias: string) => Pipe) => ThisMachine): Bench => 
   const machines = machinesHere(here((alias) => {
     reached.push(alias)
     return pipe
-  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n) }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => null, build: BuildId.spelled("home-1"), log: () => {}, touched: () => {} })
+  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n), files: memFiles() }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => null, build: BuildId.spelled("home-1"), log: () => {}, touched: () => {} })
   return { machines, reported, reached, scripts, life }
 }
 
@@ -68,19 +69,34 @@ describe("Home told how a linked machine runs Tend", () => {
   })
 })
 
-describe("Home started without --far", () => {
-  test("refuses a value naming a machine, saying it was started without --far, and takes one naming none", () => {
+describe("Home started with neither --ships nor --far", () => {
+  test("refuses a value naming a machine, saying it has nothing to put there, and takes one naming none", () => {
     const b = bench(untold)
-    expect(b.machines.refusal({ devbox: "devbox-host" })).toBe("machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none")
+    expect(b.machines.refusal({ devbox: "devbox-host" })).toBe("machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none")
     expect(b.machines.refusal({})).toBeNull()
   })
 
-  test("a setting that already names a machine is reported once at start, and nothing is linked or reached", async () => {
+  test("a setting that already names a machine is reported once at start, its row says Home has nothing to put there, and nothing is linked or reached", async () => {
     const b = bench(untold)
     await b.machines.start({ devbox: "devbox-host" })
+    const named = b.machines.links()
     await b.machines.start({})
-    expect([b.reported, b.reached, b.machines.links(), b.machines.reaches()]).toEqual([["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"], [], [], []])
+    expect([b.reported, b.reached, b.machines.links(), b.machines.reaches()]).toEqual([["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"], [], [], []])
+    expect(named).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "nothingToPlace" } }])
     expect((await b.machines.press({ machine: "devbox", verb: "reconnect" })).kind).toBe("refused")
+  })
+})
+
+describe("Home told by --ships what it can put on other machines", () => {
+  test("links each machine the setting names, and before starting it asks the machine its home and system over the machine's ssh", async () => {
+    const ships = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "home", far: { kind: "ships", ships: { folder: "/ships", build: BuildId.spelled("home-1"), archives: [] }, shell: reach, lanes: () => reach } })
+    const b = bench(ships)
+    await b.machines.start({ devbox: "devbox-host" })
+    await settle()
+    expect([b.reached, b.scripts, b.machines.reaches()]).toEqual([["devbox-host"], [ASK], ["devbox"]])
+    expect(b.machines.links()[0]?.start).toEqual({ kind: "failed", why: "devbox did not say where its home folder is: it said \"\"" })
+    b.reported.splice(0)
+    b.life.abort()
   })
 })
 
@@ -103,7 +119,7 @@ describe("a linked daemon's handle on Home", () => {
     const up = link("local" as MachineId, fakePipe(), credential, { clock }, () => {}, life.signal)
     const followed: (readonly [MachineId, Link])[] = []
     let upward: Link | null = null
-    const machines = machinesHere(linked(), { world: { clock, ids: seqIds(), random: seededRandom(3n) }, report: () => {}, life: life.signal, listings: { follow: (machine, over) => { followed.push([machine, over]) }, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => upward, build: BuildId.spelled("devbox-1"), log: () => {}, touched: () => {} })
+    const machines = machinesHere(linked(), { world: { clock, ids: seqIds(), random: seededRandom(3n), files: memFiles() }, report: () => {}, life: life.signal, listings: { follow: (machine, over) => { followed.push([machine, over]) }, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => upward, build: BuildId.spelled("devbox-1"), log: () => {}, touched: () => {} })
     const before = machines.link("local" as MachineId)
     upward = up
     await machines.start({})
@@ -136,7 +152,7 @@ describe("the machines a daemon names in the app's data", () => {
     const pipe = fakePipe()
     const up = farLink(pipe.serve(devbox), "local" as MachineId, credential, servingNothing(devbox), { clock }, () => {}, life.signal)
     let touches = 0
-    const machines = machinesHere(linked(), { world: { clock, ids: seqIds(), random: seededRandom(3n) }, report: () => {}, life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => up.link, build: BuildId.spelled("devbox-1"), log: () => {}, touched: () => { touches += 1 } })
+    const machines = machinesHere(linked(), { world: { clock, ids: seqIds(), random: seededRandom(3n), files: memFiles() }, report: () => {}, life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => up.link, build: BuildId.spelled("devbox-1"), log: () => {}, touched: () => { touches += 1 } })
     await machines.start({})
     const unheard = [machines.entries(), touches]
     link(devbox, pipe, credential, { clock }, () => {}, life.signal)

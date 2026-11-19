@@ -26,7 +26,21 @@ export type FarEnd = {
 
 export type FarEnds = ReadableStream<FarEnd>
 
+export type Handed = { readonly kind: "handed" } | LinkFault
+
 export type Pipe = {
   open(machine: MachineId, lane: Lane, signal: AbortSignal | null): Promise<{ readonly kind: "opened"; readonly channel: Channel } | LinkFault>
   run(machine: MachineId, script: Uint8Array, signal: AbortSignal | null): Promise<{ readonly kind: "ran"; readonly output: Output } | LinkFault>
+  hand(machine: MachineId, bytes: Uint8Array, path: string, signal: AbortSignal | null): Promise<Handed>
 }
+
+export const HAND_FLOOR_MS = 60_000
+
+export const HAND_MS_PER_MIB = 2_000
+
+const MIB = 1024 * 1024
+
+export const handMs = (bytes: number): number => HAND_FLOOR_MS + Math.ceil((bytes / MIB) * HAND_MS_PER_MIB)
+
+export const handRefusal = (path: string): string | null =>
+  path.startsWith("/") && !path.endsWith("/") ? null : `a file is handed to an absolute path that names a file, and ${JSON.stringify(path)} is not one`

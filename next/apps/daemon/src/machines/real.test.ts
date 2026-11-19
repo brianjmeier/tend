@@ -10,7 +10,7 @@ import { realWorld } from "../../../../packages/world/src/real"
 import { link, mintLinkCredential, servingNothing, type Link } from "../link/index"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import type { Entry } from "../diagnostics/index"
-import { linking, type Linking } from "./linking"
+import { linking, toldReach, type Linking } from "./linking"
 
 const ENTRY = resolve(import.meta.dir, "../tend-daemon.ts")
 const FAR = resolve(import.meta.dir, "far.ts")
@@ -70,8 +70,7 @@ beforeAll(async () => {
   machines = linking({
     credential,
     serves: servingNothing("devbox" as MachineId),
-    reach: reach(socket),
-    far: { helper: [process.execPath, ENTRY, "helper"], daemon: [process.execPath, join(folder, "daemon.ts"), socket], log: join(folder, "daemon.log") },
+    reach: toldReach(reach(socket), { helper: [process.execPath, ENTRY, "helper"], daemon: [process.execPath, join(folder, "daemon.ts"), socket], log: join(folder, "daemon.log") }),
     world,
     report: (what, error) => { throw new Error(`${what}: ${String(error)}`) },
     life: life.signal,

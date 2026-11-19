@@ -19,7 +19,7 @@ if (packed.kind === "refused") {
   process.exit(2)
 }
 
-for (const file of packed.manifest.files) process.stdout.write(`${String(file.bytes).padStart(10)}  ${file.path}\n`)
+for (const file of [...packed.manifest.files, ...packed.manifest.archives]) process.stdout.write(`${String(file.bytes).padStart(10)}  ${file.path}\n`)
 process.stdout.write(`built ${packed.manifest.build} in ${packed.at}, listed in ${MANIFEST}\n`)
 for (const failed of packed.failed) process.stderr.write(`${failed.folder} was not built: ${failed.why}\n`)
 process.exit(packed.failed.length === 0 ? 0 : 1)

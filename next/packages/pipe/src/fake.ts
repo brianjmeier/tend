@@ -1,5 +1,5 @@
 import type { MachineId, Output } from "../../world/src/index"
-import type { Channel, FarEnd, FarEnds, Lane, LinkFault, Outgoing, Pipe } from "./index"
+import { handRefusal, type Channel, type FarEnd, type FarEnds, type Lane, type LinkFault, type Outgoing, type Pipe } from "./index"
 
 export type Shell = (script: Uint8Array) => Output
 
@@ -13,6 +13,8 @@ export type FakePipe = Pipe & {
   flow(machine: MachineId): void
   cut(machine: MachineId): void
   opened(machine: MachineId): Lane[]
+  landed(machine: MachineId): ReadonlyMap<string, Uint8Array>
+  breakHands(machine: MachineId): void
 }
 
 type Inbox = {
@@ -38,6 +40,8 @@ type Machine = {
   shell: Shell | null
   refusing: LinkFault | null
   stalled: boolean
+  breaksHands: boolean
+  readonly landed: Map<string, Uint8Array>
   readonly channels: Duplex[]
   readonly opened: Lane[]
 }
@@ -76,7 +80,7 @@ export const fakePipe = (): FakePipe => {
   const machine = (id: MachineId): Machine => {
     const found = machines.get(id)
     if (found !== undefined) return found
-    const made: Machine = { far: null, shell: null, refusing: null, stalled: false, channels: [], opened: [] }
+    const made: Machine = { far: null, shell: null, refusing: null, stalled: false, breaksHands: false, landed: new Map(), channels: [], opened: [] }
     machines.set(id, made)
     return made
   }
@@ -152,6 +156,8 @@ export const fakePipe = (): FakePipe => {
       }
     },
     opened: (id) => [...(machines.get(id)?.opened ?? [])],
+    landed: (id) => new Map(machines.get(id)?.landed ?? []),
+    breakHands: (id) => { machine(id).breaksHands = true },
 
     open: async (id, lane, signal) => {
       given(signal)
@@ -173,6 +179,18 @@ export const fakePipe = (): FakePipe => {
       if (at.refusing !== null) return at.refusing
       if (at.shell === null) return UNREACHABLE
       return { kind: "ran", output: at.shell(script) }
+    },
+    hand: async (id, bytes, path, signal) => {
+      given(signal)
+      const why = handRefusal(path)
+      if (why !== null) return { kind: "refused", why }
+      const at = machines.get(id)
+      if (at === undefined) return UNREACHABLE
+      if (at.refusing !== null) return at.refusing
+      if (at.shell === null) return UNREACHABLE
+      if (at.breaksHands) return { kind: "refused", why: `the hand-over of ${path} to ${id} ended before the file was whole` }
+      at.landed.set(path, bytes.slice())
+      return { kind: "handed" }
     },
   }
 }

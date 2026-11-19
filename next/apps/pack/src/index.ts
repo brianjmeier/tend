@@ -15,7 +15,9 @@ export type Planned = { readonly kind: "planned"; readonly plan: Plan } | { read
 
 export type Shipped = { readonly path: string; readonly bytes: number; readonly sha256: string }
 
-export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[] }
+export type Archive = Shipped & { readonly system: string }
+
+export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[] }
 
 export type Failed = { readonly folder: string; readonly why: string }
 
@@ -26,6 +28,10 @@ export const PROGRAM = "tend-daemon"
 export const MANIFEST = "manifest.json"
 
 const ENTRY = "next/apps/daemon/src/tend-daemon.ts"
+
+export const ARCHIVE = ".tar.gz"
+
+export const archiveName = (system: string): string => `${system}${ARCHIVE}`
 
 const TARGETS = [
   { folder: "macos-arm64", target: "bun-darwin-arm64" },
@@ -62,6 +68,45 @@ const filesUnder = async (files: Files, folder: string): Promise<readonly string
   }
   return found
 }
+
+export const SYSTEMS: readonly string[] = TARGETS.map(({ folder }) => folder)
+
+const FIXED = "uid=0 gid=0 uname=root gname=root time=0.0"
+
+const PLAIN = /^[A-Za-z0-9._/+-]$/
+
+const mtreeName = (path: string): string =>
+  [...new TextEncoder().encode(path)].map((byte) => {
+    const char = String.fromCharCode(byte)
+    return byte < 128 && PLAIN.test(char) ? char : `\\${byte.toString(8).padStart(3, "0")}`
+  }).join("")
+
+const foldersOf = (paths: readonly string[]): readonly string[] => {
+  const folders = new Set<string>()
+  for (const path of paths) {
+    const parts = path.split("/")
+    for (let at = 1; at < parts.length; at += 1) folders.add(parts.slice(0, at).join("/"))
+  }
+  return [...folders]
+}
+
+export const mtreeOf = (system: string, code: readonly string[]): Uint8Array => {
+  const entries = [...foldersOf(code).map((path) => ({ path, folder: true })), ...code.map((path) => ({ path, folder: false }))].sort((one, other) => (one.path < other.path ? -1 : 1))
+  const lines = [
+    "#mtree",
+    `./${PROGRAM} type=file mode=0755 ${FIXED} contents=${mtreeName(`${system}/${PROGRAM}`)}`,
+    ...entries.map(({ path, folder }) => (folder ? `./${mtreeName(path)} type=dir mode=0755 ${FIXED}` : `./${mtreeName(path)} type=file mode=0644 ${FIXED} contents=${mtreeName(path)}`)),
+  ]
+  return new TextEncoder().encode(`${lines.join("\n")}\n`)
+}
+
+export const archiveCommand = (at: string, system: string, code: readonly string[]): Command => ({
+  program: "tar",
+  args: ["--format", "ustar", "--options", "gzip:!timestamp", "-czf", `${at}/${archiveName(system)}`, "@-"],
+  cwd: at,
+  env: [],
+  stdin: mtreeOf(system, code),
+})
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
@@ -100,30 +145,43 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   return { kind: "planned", plan: { build, at, compiles, copies } }
 }
 
-export const pack = async (world: PackWorld, asked: Asked): Promise<Packed> => {
-  const planned = await planOf(world, asked)
-  if (planned.kind === "refused") return planned
-  const { build, at, compiles, copies } = planned.plan
+const shippedOf = async (files: Files, at: string, path: string): Promise<Shipped> => {
+  const bytes = await files.read(path)
+  return { path: path.slice(at.length + 1), bytes: bytes.length, sha256: sha256Of(bytes) }
+}
+
+export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
+  const { build, at, compiles, copies } = plan
   await world.files.remove(at)
   await world.files.createDirAll(at)
   const written: string[] = []
+  const compiled: string[] = []
   const failed: Failed[] = []
   for (const { folder, command } of compiles) {
     const output = await world.processes.run(command, null)
-    if (succeeded(output)) written.push(`${at}/${folder}/${PROGRAM}`)
-    else failed.push({ folder, why: wordsOf(output) })
+    if (succeeded(output)) {
+      written.push(`${at}/${folder}/${PROGRAM}`)
+      compiled.push(folder)
+    } else failed.push({ folder, why: wordsOf(output) })
   }
   for (const copy of copies) {
     await world.files.writeAtomic(copy.to, await world.files.read(copy.from))
     written.push(copy.to)
   }
-  const shipped = await Promise.all(
-    written.map(async (path) => {
-      const bytes = await world.files.read(path)
-      return { path: path.slice(at.length + 1), bytes: bytes.length, sha256: sha256Of(bytes) }
-    }),
-  )
-  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)) }
+  const code = copies.map((copy) => copy.to.slice(at.length + 1))
+  const archives: Archive[] = []
+  for (const system of compiled) {
+    const output = await world.processes.run({ ...archiveCommand(at, system, code), env: envOf(world.env) }, null)
+    if (succeeded(output)) archives.push({ system, ...(await shippedOf(world.files, at, `${at}/${archiveName(system)}`)) })
+    else failed.push({ folder: system, why: `its archive was not made: ${wordsOf(output)}` })
+  }
+  const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
+  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }
   await world.files.writeAtomic(`${at}/${MANIFEST}`, new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`))
   return { kind: "packed", at, manifest, failed }
+}
+
+export const pack = async (world: PackWorld, asked: Asked): Promise<Packed> => {
+  const planned = await planOf(world, asked)
+  return planned.kind === "refused" ? planned : built(world, planned.plan)
 }

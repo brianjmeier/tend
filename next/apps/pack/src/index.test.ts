@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
-import { pack, planOf, type Asked, type PackWorld } from "./index"
+import { mtreeOf, pack, planOf, type Asked, type PackWorld } from "./index"
 
 const REPO = "/checkout"
 const OUT = "/checkout/.cache/next-build"
@@ -33,10 +33,21 @@ const benched = async (porcelain: string): Promise<FakeWorld> => {
 
 const compiled = (folder: string): Uint8Array => encoded(`a compiled tend-daemon for ${folder}`)
 
-const compiling = (bench: FakeWorld, failing: string | null): PackWorld => {
+const archived = (stdin: Uint8Array): Uint8Array => encoded(`an archive of\n${new TextDecoder().decode(stdin)}`)
+
+const tars: Command[] = []
+
+const compiling = (bench: FakeWorld, failing: string | null, tarFails = false): PackWorld => {
+  tars.splice(0)
   const processes: Processes = {
     ...bench.processes,
     run: async (cmd: Command, signal) => {
+      if (cmd.program === "tar") {
+        tars.push(cmd)
+        if (tarFails) return said("tar: could not write", 1)
+        await bench.files.writeAtomic(cmd.args[cmd.args.indexOf("-czf") + 1]!, archived(cmd.stdin))
+        return said("")
+      }
       if (cmd.program !== BUN) return bench.processes.run(cmd, signal)
       const outfile = cmd.args[cmd.args.indexOf("--outfile") + 1]!
       const folder = outfile.split("/").at(-2)!
@@ -110,11 +121,48 @@ describe("what the build command writes", () => {
       ["linux-x64/tend-daemon", compiled("linux-x64")],
       ["macos-arm64/tend-daemon", compiled("macos-arm64")],
     ] as const
-    const manifest = { build: BuildId.spelled("abc1234"), files: files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })) }
+    const archives = await Promise.all(["linux-x64", "macos-arm64"].map(async (system) => {
+      const bytes = await bench.files.read(`${at}/${system}.tar.gz`)
+      return { system, path: `${system}.tar.gz`, bytes: bytes.length, sha256: sha256(bytes) }
+    }))
+    const manifest = { build: BuildId.spelled("abc1234"), files: files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives }
     expect(answer).toEqual({ kind: "packed", at, manifest, failed: [] })
     expect(JSON.parse(new TextDecoder().decode(await bench.files.read(`${at}/manifest.json`)))).toEqual(manifest)
     expect(await bench.files.read(`${at}/code/tools/shelf.ts`)).toEqual(encoded("export default 2\n"))
     expect(await bench.files.kind(`${at}/code/tools/shelf.test.ts`)).toEqual({ kind: "missing" })
+  })
+
+  test("each system's archive is made by the system tar from the build folder, reading an mtree of the program and the code folder with every owner, time and mode fixed, and gzip told to write no time", async () => {
+    const bench = await benched("")
+    await pack(compiling(bench, null), ASKED)
+    const at = `${OUT}/abc1234`
+    expect(tars.map((one) => [one.args, one.cwd, one.env])).toEqual(["macos-arm64", "linux-x64"].map((system) => [["--format", "ustar", "--options", "gzip:!timestamp", "-czf", `${at}/${system}.tar.gz`, "@-"], at, ENV]))
+    expect(new TextDecoder().decode(tars[0]!.stdin)).toBe([
+      "#mtree",
+      "./tend-daemon type=file mode=0755 uid=0 gid=0 uname=root gname=root time=0.0 contents=macos-arm64/tend-daemon",
+      "./code type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/roles type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/roles/builder type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/roles/builder/index.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/roles/builder/index.ts",
+      "./code/tools type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/tools/pr type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/tools/pr/fixtures.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/tools/pr/fixtures.ts",
+      "./code/tools/shelf.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/tools/shelf.ts",
+      "",
+    ].join("\n"))
+  })
+
+  test("an mtree name holding anything but letters, digits and ._/+- is written as octal escapes, so a space or a quote cannot split it", () => {
+    expect(new TextDecoder().decode(mtreeOf("linux-x64", ["code/tools/it's here.ts"]))).toContain("./code/tools/it\\047s\\040here.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/tools/it\\047s\\040here.ts")
+  })
+
+  test("an archive tar cannot make is named with tar's words, and only the archives made are listed", async () => {
+    const bench = await benched("")
+    const answer = await pack(compiling(bench, "linux-x64", true), ASKED)
+    expect(answer.kind === "packed" ? [answer.failed, answer.manifest.archives] : answer).toEqual([
+      [{ folder: "linux-x64", why: "could not fetch the linux-x64 runtime" }, { folder: "macos-arm64", why: "its archive was not made: tar: could not write" }],
+      [],
+    ])
   })
 
   test("a compile that fails leaves the rest built, and is named with its words; the manifest holds only what was written", async () => {

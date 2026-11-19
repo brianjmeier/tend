@@ -66,6 +66,7 @@ type Counted = Pipe & { opens(lane: Lane): number }
 const counted = (pipe: Pipe): Counted => {
   const opened: Lane[] = []
   return {
+    hand: (machine, bytes, path, signal) => pipe.hand(machine, bytes, path, signal),
     open: (machine, lane, signal) => {
       opened.push(lane)
       return pipe.open(machine, lane, signal)

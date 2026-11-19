@@ -16,6 +16,18 @@ export type PipeSubject = {
   pass(ms: number): Promise<void>
 }
 
+export type Landed = { readonly bytes: Uint8Array; readonly mode: number }
+
+export type HandSubject = {
+  readonly pipe: Pipe
+  readonly machine: MachineId
+  readonly cut: MachineId
+  readonly folder: string
+  readonly clock: Timers
+  read(path: string): Promise<Landed | null>
+  list(folder: string): Promise<readonly string[]>
+}
+
 export type ShellSubject = {
   readonly pipe: Pipe
   readonly sh: MachineId
@@ -118,6 +130,69 @@ export const shellClauses: Readonly<Record<string, (subject: ShellSubject) => Pr
   },
 }
 
+export const OWNER_ONLY = 0o600
+
+export const HANDED_BYTES = 300_000
+
+export const patterned = (length: number, seed: number): Uint8Array => {
+  const bytes = new Uint8Array(length)
+  let next = seed
+  for (let at = 0; at < length; at += 1) {
+    next = (next * 1_103_515_245 + 12_345) % 2_147_483_648
+    bytes[at] = next % 256
+  }
+  return bytes
+}
+
+const same = (one: Uint8Array, other: Uint8Array): boolean => one.length === other.length && one.every((byte, at) => byte === other[at])
+
+const handedTo = async ({ pipe, clock }: HandSubject, machine: MachineId, bytes: Uint8Array, path: string): Promise<Awaited<ReturnType<Pipe["hand"]>>> =>
+  within(clock, pipe.hand(machine, bytes, path, null), `the hand-over of ${path} to ${machine} was not answered`)
+
+const landedWhole = async (subject: HandSubject, path: string, bytes: Uint8Array): Promise<void> => {
+  const landed = await subject.read(path)
+  if (landed === null) return fail(`nothing landed at ${path}`)
+  if (!same(landed.bytes, bytes)) fail(`${path} landed with ${landed.bytes.length} bytes that are not the ${bytes.length} handed`)
+  if (landed.mode !== OWNER_ONLY) fail(`${path} landed with mode ${landed.mode.toString(8)}, where only its owner may use it (${OWNER_ONLY.toString(8)})`)
+}
+
+const alone = async (subject: HandSubject, folder: string, names: readonly string[]): Promise<void> => {
+  const listed = [...(await subject.list(folder))].sort()
+  if (JSON.stringify(listed) !== JSON.stringify(names)) fail(`${folder} holds ${JSON.stringify(listed)}, where it should hold ${JSON.stringify(names)}`)
+}
+
+export const handClauses: Readonly<Record<string, (subject: HandSubject) => Promise<void>>> = {
+  "a file handed lands whole at its path, in folders made for it, with a mode only its owner can use, and nothing else is left beside it": async (subject) => {
+    const bytes = patterned(HANDED_BYTES, 7)
+    const path = `${subject.folder}/made/for it/one.bin`
+    const handed = await handedTo(subject, subject.machine, bytes, path)
+    if (handed.kind !== "handed") return fail(`the hand-over of ${path} failed as ${JSON.stringify(handed)}`)
+    await landedWhole(subject, path, bytes)
+    await alone(subject, `${subject.folder}/made/for it`, ["one.bin"])
+  },
+  "a file handed onto one already there replaces it whole": async (subject) => {
+    const path = `${subject.folder}/again.bin`
+    const first = await handedTo(subject, subject.machine, patterned(HANDED_BYTES, 1), path)
+    const later = patterned(1_000, 2)
+    const second = await handedTo(subject, subject.machine, later, path)
+    if (first.kind !== "handed" || second.kind !== "handed") return fail(`a hand-over onto ${path} failed: ${JSON.stringify([first, second])}`)
+    await landedWhole(subject, path, later)
+  },
+  "a hand-over cut before the file is whole is answered as a fault, and nothing lands at its path or beside it": async (subject) => {
+    const folder = `${subject.folder}/cut`
+    const path = `${folder}/part.bin`
+    const handed = await handedTo(subject, subject.cut, patterned(HANDED_BYTES, 3), path)
+    if (handed.kind === "handed") return fail(`a hand-over cut on its way to ${path} was answered handed`)
+    if ((await subject.read(path)) !== null) fail(`a cut hand-over left a file at ${path}`)
+    const left = await subject.list(folder)
+    if (left.length > 0) fail(`a cut hand-over left ${JSON.stringify(left)} beside ${path}`)
+  },
+  "a path that is not absolute is refused, and nothing is handed": async (subject) => {
+    const handed = await handedTo(subject, subject.machine, patterned(10, 4), "relative/one.bin")
+    if (handed.kind !== "refused") fail(`a hand-over to a relative path was answered ${JSON.stringify(handed)}`)
+  },
+}
+
 const register = <S>(title: string, clauses: Readonly<Record<string, (subject: S) => Promise<void>>>, make: () => Promise<S>): void => {
   describe(title, () => {
     for (const [clause, check] of Object.entries(clauses)) {
@@ -128,6 +203,10 @@ const register = <S>(title: string, clauses: Readonly<Record<string, (subject: S
 
 export const pipeContract = (adapter: string, make: () => Promise<PipeSubject>): void => {
   register(`${adapter} pipe`, pipeClauses, make)
+}
+
+export const handContract = (adapter: string, make: () => Promise<HandSubject>): void => {
+  register(`${adapter} hand-over`, handClauses, make)
 }
 
 export const shellContract = (adapter: string, make: () => Promise<ShellSubject>): void => {

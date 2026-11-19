@@ -14,22 +14,26 @@ import { gitReach } from "./git-reach"
 import { ISOLATE_FLAG } from "./isolate/index"
 import { BUILD_FLAG, buildOf, HELPER_MODE, runsAgain, type Itself } from "./itself"
 import { handedLinkCredential } from "./link/index"
-import { FAR_FLAG, reachOver, readFarFile } from "./machines/far-file"
+import { FAR_FLAG, reachOver, readFarFile, shellOver } from "./machines/far-file"
 import type { ThisMachine } from "./machines/here"
+import { readShips, SHIPS_FLAG } from "./machines/placer"
+import { MANIFEST } from "../../pack/src/index"
 import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start"
 import { realBuild } from "./loader/real"
 import { fileSecretStore } from "./settings/real"
 import { createDaemonRuntime, DaemonStartupInterrupted } from "./scope/daemon-runtime"
 import { daemonStop, type Ending } from "./scope/stop"
 
-const VALUED = ["--under", "--code", BUILD_FLAG, MACHINE_FLAG, FAR_FLAG]
+const VALUED = ["--under", "--code", BUILD_FLAG, MACHINE_FLAG, FAR_FLAG, SHIPS_FLAG]
 
 const usageOf = (itself: Itself): string => {
-  const told = `--under <folder> --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG}]`
+  const told = `--under <folder> --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${SHIPS_FLAG} <folder> | ${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG}]`
   return itself.kind === "source" ? `usage: bun next/apps/daemon/src/tend-daemon.ts ${told}` : `usage: tend-daemon ${told}`
 }
 
-type Here = { readonly kind: "home"; readonly far: string | null } | { readonly kind: "linked"; readonly machine: MachineId }
+type Told = { readonly kind: "far"; readonly file: string } | { readonly kind: "ships"; readonly folder: string } | { readonly kind: "not-told" }
+
+type Here = { readonly kind: "home"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId }
 
 type Flags = { readonly under: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
@@ -50,10 +54,18 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   const named = read.get(MACHINE_FLAG) ?? null
   if ((named === null) !== !handed) return `${MACHINE_FLAG} and ${CREDENTIAL_FLAG} are given together or not at all; ${USAGE}`
   if (named !== null && read.has(FAR_FLAG)) return `${FAR_FLAG} is told to Home alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
+  if (named !== null && read.has(SHIPS_FLAG)) return `${SHIPS_FLAG} is told to Home alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
+  if (read.has(SHIPS_FLAG) && read.has(FAR_FLAG)) return `${SHIPS_FLAG} and ${FAR_FLAG} are two ways to say how a linked machine runs Tend: give one; ${USAGE}`
   const build = buildOf(itself, read.get(BUILD_FLAG) ?? null)
   if (build.kind === "refused") return build.why
   const flags = { under: read.get("--under")!, code: read.get("--code")!, build: build.build }
-  if (named === null) return { ...flags, here: { kind: "home", far: read.get(FAR_FLAG) ?? null } }
+  const far = read.get(FAR_FLAG) ?? null
+  const ships = read.get(SHIPS_FLAG) ?? null
+  if (named === null) {
+    if (far !== null) return { ...flags, here: { kind: "home", told: { kind: "far", file: far } } }
+    if (ships !== null) return { ...flags, here: { kind: "home", told: { kind: "ships", folder: ships } } }
+    return { ...flags, here: { kind: "home", told: { kind: "not-told" } } }
+  }
   const machine = parseMachineId(named)
   if (typeof machine !== "string") return `${MACHINE_FLAG} ${named} is not a machine's name: letters, digits, dots and dashes, at most 64`
   return { ...flags, here: { kind: "linked", machine } }
@@ -100,11 +112,20 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       }
       return { kind: "linked", machine: here.machine, credential, askToStop }
     }
-    if (here.far === null) return { kind: "home", far: { kind: "not-told" } }
-    const read = readFarFile(await world.files.read(resolve(here.far)).catch((error: unknown) => ended(`${FAR_FLAG} ${here.far} could not be read: ${String(error)}`)))
-    if (read.kind === "refused") return ended(read.why)
+    const { told } = here
+    if (told.kind === "not-told") return { kind: "home", far: { kind: "not-told" } }
+    const flag = told.kind === "far" ? FAR_FLAG : SHIPS_FLAG
     const ssh = Bun.which("ssh", { PATH: world.env.var("PATH") ?? "" })
-    if (ssh === null) return ended(`${FAR_FLAG} was given, but no ssh is on the PATH to reach a linked machine with`)
+    if (ssh === null) return ended(`${flag} was given, but no ssh is on the PATH to reach a linked machine with`)
+    if (told.kind === "ships") {
+      const folder = resolve(told.folder)
+      const bytes = await world.files.read(`${folder}/${MANIFEST}`).catch((error: unknown) => ended(`${SHIPS_FLAG} ${folder}/${MANIFEST} could not be read: ${String(error)}`))
+      const read = readShips(folder, bytes, flags.build)
+      if (read.kind === "refused") return ended(read.why)
+      return { kind: "home", far: { kind: "ships", ships: read.ships, shell: shellOver(world, ssh), lanes: (far) => reachOver(world, ssh, far) } }
+    }
+    const read = readFarFile(await world.files.read(resolve(told.file)).catch((error: unknown) => ended(`${FAR_FLAG} ${told.file} could not be read: ${String(error)}`)))
+    if (read.kind === "refused") return ended(read.why)
     return { kind: "home", far: { kind: "told", far: read.far, reach: reachOver(world, ssh, read.far) } }
   }
 

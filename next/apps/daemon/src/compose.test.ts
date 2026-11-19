@@ -1537,6 +1537,7 @@ const daemonOf = async (made: Awaited<ReturnType<typeof composedAs>>, under: str
 const linkedAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine: DEVBOX, credential, askToStop })
 
 const socketPipe = (socket: string): Pipe => ({
+  hand: async () => ({ kind: "unreachable" }),
   open: async (_machine, lane) => {
     const dialed = await realWorld().sockets.dial(socket)
     if (dialed.kind !== "dialed") return { kind: "unreachable" }
@@ -1575,7 +1576,7 @@ describe("the composed daemon and the machines Home links", () => {
     expect([kindOfBody(reload.body), kindOfBody(reconnect.body), far.aliases, reports]).toEqual(["refused invalid", "done", ["devbox-host", "devbox-host"], []])
   })
 
-  test("Home started without --far refuses a machines.linked naming a machine, keeps an empty one, and reports once at start a setting that already names one", async () => {
+  test("Home started with neither --ships nor --far refuses a machines.linked naming a machine, keeps an empty one, and reports once at start a setting that already names one", async () => {
     const under = await scratch()
     const far = farStandIn()
     const untoldReports: string[] = []
@@ -1592,9 +1593,9 @@ describe("the composed daemon and the machines Home links", () => {
     far.life.abort()
     const again = await daemonOf(await composedAs(UNTOLD, under, untoldReports), under)
     await again.stop()
-    expect([kindOfBody(named.body), whyOfBody(named.body), kindOfBody(empty.body), links.body]).toEqual(["refused invalid", "machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none", "done", []])
+    expect([kindOfBody(named.body), whyOfBody(named.body), kindOfBody(empty.body), links.body]).toEqual(["refused invalid", "machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none", "done", []])
     expect(data.machines).toEqual([{ kind: "here", machine: "local" }])
-    expect(untoldReports).toEqual(["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started without --far, so it does not know how a linked machine runs Tend and links none"])
+    expect(untoldReports).toEqual(["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"])
   })
 
   test("a daemon on a linked machine makes no root of its own and lists nothing before it hears from Home, links nothing, refuses presses as Home's to make, and serves no mail.collect over its link socket: mail is the table's", async () => {
@@ -1665,6 +1666,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   const lanes = new Set<Channel>()
   const heardUnlessStalled = (channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled) onward.enqueue(bytes) } })) })
   const pipe: Pipe = {
+    hand: async () => ({ kind: "unreachable" }),
     open: async (machine, lane, signal) => {
       if (severed) return { kind: "unreachable" }
       const opened = await socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal)
@@ -5260,6 +5262,7 @@ export default defineRole({
     }
     let farDaemon: Daemon | null = null
     const pipe: Pipe = {
+      hand: async () => ({ kind: "unreachable" }),
       open: (machine, lane, signal) => socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal),
       run: async (_machine, script) => {
         const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")

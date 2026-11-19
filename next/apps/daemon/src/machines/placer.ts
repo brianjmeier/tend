@@ -1,0 +1,180 @@
+import { ARCHIVE, MANIFEST, type Archive } from "../../../pack/src/index"
+import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
+import { BuildId, decodeWith, list, refined, struct, text, whole, type MachineStart } from "../../../../packages/protocol/src/index"
+import { installForHome, programPlace, type ProgramPlace, type System } from "../../../../packages/world/src/install"
+import type { Files, MachineId, Output } from "../../../../packages/world/src/index"
+import type { FarFile } from "./far-file"
+import type { Reached, Swept } from "./linking"
+import { shellWord } from "./start"
+
+export const SHIPS_FLAG = "--ships"
+
+export type Ships = { readonly folder: string; readonly build: BuildId; readonly archives: readonly Archive[] }
+
+export type ReadShips = { readonly kind: "read"; readonly ships: Ships } | { readonly kind: "refused"; readonly why: string }
+
+export type PlacerOptions = {
+  readonly files: Pick<Files, "read">
+  readonly ships: Ships
+  readonly shell: (alias: string) => Pipe
+  readonly lanes: (far: FarFile) => (alias: string) => Pipe
+}
+
+const PLACED = "placed"
+
+const SYSTEMS: Readonly<Record<string, { readonly archive: string; readonly install: System }>> = {
+  "Darwin arm64": { archive: "macos-arm64", install: "macos" },
+  "Linux x86_64": { archive: "linux-x64", install: "other" },
+}
+
+export const ASK = `set -eu
+printf '%s\\n' "$HOME"
+uname -sm
+`
+
+export const HELD = `set -eu
+if [ -f "$1" ] && [ -f "$2" ]; then cat -- "$2"; fi
+`
+
+export const PLACE = `set -eu
+umask 077
+a=$1
+s=$2
+f=$3
+t="$f.unpacking"
+if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum < "$a"); else h=$(shasum -a 256 < "$a"); fi
+h=\${h%% *}
+if [ "$h" != "$s" ]; then
+  rm -f -- "$a"
+  printf 'the archive handed to %s has sha256 %s, where Home sent %s\\n' "$a" "$h" "$s" >&2
+  exit 1
+fi
+rm -rf -- "$t"
+mkdir -p -- "$t"
+tar -xzf "$a" -C "$t"
+printf '%s\\n' "$s" > "$t/${PLACED}"
+rm -rf -- "$f"
+mv -- "$t" "$f"
+rm -f -- "$a"
+`
+
+export const SWEEP = `set -eu
+cd -- "$1"
+for d in */; do
+  d=\${d%/}
+  if [ "$d" != "$2" ] && [ "$d" != '*' ]; then rm -rf -- "$d"; fi
+done
+`
+
+export const wordsOf = (words: readonly string[]): string => `set -- ${words.map(shellWord).join(" ")}`
+
+const scriptOf = (body: string, words: readonly string[]): Uint8Array => new TextEncoder().encode(`${wordsOf(words)}\n${body}`)
+
+const sha256 = refined(text, (value) => (/^[0-9a-f]{64}$/.test(value) ? null : "must be a sha256 in 64 lowercase hex digits"))
+
+const shipped = struct<{ readonly path: string; readonly bytes: number; readonly sha256: string }>({ path: text, bytes: whole, sha256 })
+
+const manifestCodec = struct<{ readonly build: BuildId; readonly files: readonly unknown[]; readonly archives: readonly Archive[] }>({
+  build: BuildId,
+  files: list(shipped),
+  archives: list(struct<Archive>({ system: text, path: text, bytes: whole, sha256 })),
+})
+
+const parsed = (bytes: Uint8Array): unknown => {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    return undefined
+  }
+}
+
+export const readShips = (folder: string, bytes: Uint8Array, build: BuildId): ReadShips => {
+  const read = decodeWith(manifestCodec, parsed(bytes))
+  if (read.kind === "refused") return { kind: "refused", why: `${SHIPS_FLAG} ${folder}/${MANIFEST} is not a manifest the build command wrote: ${read.why}` }
+  const { value } = read
+  if (value.build !== build) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds Tend ${value.build}, and this daemon is ${build}: Home puts its own build on other machines` }
+  if (value.archives.length === 0) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds no archive for any system: build it with bun run build:next` }
+  return { kind: "read", ships: { folder, build, archives: value.archives } }
+}
+
+const decoder = new TextDecoder()
+
+const faultWords = (machine: MachineId, fault: LinkFault): string => {
+  if (fault.kind === "signed-out") return `${machine} is signed out: sign in to it again`
+  if (fault.kind === "refused") return fault.why
+  return `${machine} could not be reached`
+}
+
+const said = (output: Output): string => decoder.decode(output.stderr).trim()
+
+const ranOk = (output: Output): boolean => output.exit.kind === "code" && output.exit.code === 0
+
+type Asked = { readonly kind: "asked"; readonly home: string; readonly system: string } | { readonly kind: "refused"; readonly why: string }
+
+type Placed = { readonly place: ProgramPlace; readonly far: FarFile }
+
+const refusal = (why: string): { readonly kind: "refused"; readonly why: string } => ({ kind: "refused", why })
+
+export const placer = ({ files, ships, shell, lanes }: PlacerOptions) => (machine: MachineId, alias: string): Reached => {
+  const sh = shell(alias)
+  let placed: Placed | null = null
+  let opens: Pipe | null = null
+
+  const ran = async (script: Uint8Array, signal: AbortSignal): Promise<{ readonly kind: "ran"; readonly output: Output } | { readonly kind: "refused"; readonly why: string }> => {
+    const answer = await sh.run(machine, script, signal)
+    return answer.kind === "ran" ? answer : refusal(faultWords(machine, answer))
+  }
+
+  const asked = async (signal: AbortSignal): Promise<Asked> => {
+    const answer = await ran(new TextEncoder().encode(ASK), signal)
+    if (answer.kind === "refused") return answer
+    if (!ranOk(answer.output)) return refusal(`${machine} did not say where its home folder is: ${said(answer.output)}`)
+    const [home = "", system = ""] = decoder.decode(answer.output.stdout).split("\n")
+    if (!home.startsWith("/")) return refusal(`${machine} did not say where its home folder is: it said ${JSON.stringify(home)}`)
+    return { kind: "asked", home: home.replace(/\/+$/, "") || "/", system }
+  }
+
+  const put = async (place: ProgramPlace, archive: Archive, signal: AbortSignal): Promise<string | null> => {
+    const held = await ran(scriptOf(HELD, [place.program, `${place.folder}/${PLACED}`]), signal)
+    if (held.kind === "refused") return held.why
+    if (ranOk(held.output) && decoder.decode(held.output.stdout).trim() === archive.sha256) return null
+    const handedTo = `${place.folder}${ARCHIVE}`
+    const handed = await sh.hand(machine, await files.read(`${ships.folder}/${archive.path}`), handedTo, signal)
+    if (handed.kind !== "handed") return faultWords(machine, handed)
+    const unpacked = await ran(scriptOf(PLACE, [handedTo, archive.sha256, place.folder]), signal)
+    if (unpacked.kind === "refused") return unpacked.why
+    return ranOk(unpacked.output) ? null : `Tend could not be put on ${machine}: ${said(unpacked.output)}`
+  }
+
+  return {
+    pipe: {
+      open: (to, lane, signal) => (opens === null ? Promise.resolve({ kind: "unreachable" }) : opens.open(to, lane, signal)),
+      run: (to, script, signal) => sh.run(to, script, signal),
+      hand: (to, bytes, path, signal) => sh.hand(to, bytes, path, signal),
+    },
+    otherBuild: "replaced",
+    ready: async (doing: (start: MachineStart) => void, signal) => {
+      const where = await asked(signal)
+      if (where.kind === "refused") return where
+      const system = SYSTEMS[where.system]
+      const archive = system === undefined ? undefined : ships.archives.find((one) => one.system === system.archive)
+      if (system === undefined || archive === undefined) return refusal(`${machine} runs ${where.system}, and Home has Tend for ${ships.archives.map((one) => one.system).join(", ")} only`)
+      const install = installForHome(where.home, system.install)
+      if (install.kind === "refused") return install
+      const place = programPlace(where.home, ships.build)
+      doing({ kind: "placing", build: ships.build })
+      const why = await put(place, archive, signal)
+      if (why !== null) return refusal(why)
+      const far: FarFile = { helper: [place.program, "helper"], daemon: [place.program, "--under", install.install.dataDir, "--code", place.code], log: place.log, socket: install.install.linkSocket }
+      placed = { place, far }
+      opens = lanes(far)(alias)
+      return { kind: "ready", far: { helper: far.helper, daemon: far.daemon, log: far.log } }
+    },
+    linked: async (signal): Promise<Swept> => {
+      if (placed === null) return refusal(`Tend was not put on ${machine} by this Home yet, so nothing there is removed`)
+      const swept = await ran(scriptOf(SWEEP, [placed.place.root, ships.build]), signal)
+      if (swept.kind === "refused") return swept
+      return ranOk(swept.output) ? { kind: "done" } : refusal(`the builds Home no longer runs could not be removed from ${machine}: ${said(swept.output)}`)
+    },
+  }
+}

@@ -40,7 +40,10 @@
         "kind": "slow"
       },
       "seen": null,
-      "build": null
+      "build": null,
+      "start": {
+        "kind": "steady"
+      }
     }
   ],
   "machines.press": {

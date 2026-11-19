@@ -2,9 +2,26 @@ import { at, list, nullable, struct, text, union, whole, words, type At } from "
 import { BuildId } from "./health"
 import { linkState, type LinkState } from "./state"
 
-export type MachineLink = { readonly machine: string; readonly link: LinkState; readonly seen: At | null; readonly build: BuildId | null }
+export type MachineStart =
+  | { readonly kind: "steady" }
+  | { readonly kind: "placing"; readonly build: BuildId }
+  | { readonly kind: "starting" }
+  | { readonly kind: "failed"; readonly why: string }
+  | { readonly kind: "nothingToPlace" }
 
-export const machineLink = struct<MachineLink>({ machine: text, link: linkState, seen: nullable(at), build: nullable(BuildId) })
+export const machineStart = union<MachineStart>({ steady: {}, placing: { build: BuildId }, starting: {}, failed: { why: text }, nothingToPlace: {} })
+
+export const machineStartWords = (machine: string, start: MachineStart): string | null => {
+  if (start.kind === "placing") return `putting Tend ${start.build} on ${machine}`
+  if (start.kind === "starting") return `starting Tend on ${machine}`
+  if (start.kind === "failed") return `Tend did not start on ${machine}: ${start.why}`
+  if (start.kind === "nothingToPlace") return `Home has nothing to put on ${machine}: it was started with neither --ships nor --far`
+  return null
+}
+
+export type MachineLink = { readonly machine: string; readonly link: LinkState; readonly seen: At | null; readonly build: BuildId | null; readonly start: MachineStart }
+
+export const machineLink = struct<MachineLink>({ machine: text, link: linkState, seen: nullable(at), build: nullable(BuildId), start: machineStart })
 
 export type MachineEntry =
   | { readonly kind: "here"; readonly machine: string }

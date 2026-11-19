@@ -33,3 +33,5 @@ export const readFarFile = (bytes: Uint8Array): ReadFar => {
 
 export const reachOver = (world: Pick<World, "processes" | "clock" | "env">, ssh: string, far: FarFile): ((alias: string) => Pipe) => (alias) =>
   sshPipe(world, { ssh, host: () => alias, remote: [...far.helper, "lane", "--socket", far.socket] })
+
+export const shellOver = (world: Pick<World, "processes" | "clock" | "env">, ssh: string): ((alias: string) => Pipe) => (alias) => sshPipe(world, { ssh, host: () => alias, remote: [] })

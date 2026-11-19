@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { appCredential, installedTendFolders, installForCheckout as placedForCheckout, installForHome as placedForHome, installUnder, SOCKET_BYTES, stateDir, type Install, type Placed, type System } from "./install"
+import { appCredential, installedTendFolders, installForCheckout as placedForCheckout, installForHome as placedForHome, installUnder, programPlace, SOCKET_BYTES, stateDir, type Install, type Placed, type System } from "./install"
 
 const HOME = "/Users/someone"
 const FORTY = `/Users/${"p".repeat(33)}`
@@ -129,5 +129,18 @@ describe("an install", () => {
     const install = installForHome(HOME, "macos")
     expect(stateDir(install)).toBe(`${install.dataDir}/state`)
     expect(appCredential(install)).toBe(`${install.dataDir}/credentials/app`)
+  })
+})
+
+describe("where Tend's program is placed on a machine", () => {
+  test("each build in its own folder under ~/.local/lib/dev.tend, outside the daemon's own folder, with its program, its code folder and the one log beside the builds", () => {
+    expect(programPlace("/home/some one", "abc1234-dirty")).toEqual({
+      root: "/home/some one/.local/lib/dev.tend",
+      folder: "/home/some one/.local/lib/dev.tend/abc1234-dirty",
+      program: "/home/some one/.local/lib/dev.tend/abc1234-dirty/tend-daemon",
+      code: "/home/some one/.local/lib/dev.tend/abc1234-dirty/code",
+      log: "/home/some one/.local/lib/dev.tend/daemon.log",
+    })
+    for (const system of ["macos", "other"] as const) expect(installForHome("/home/some one", system).dataDir.startsWith(programPlace("/home/some one", "abc1234").root)).toBe(false)
   })
 })

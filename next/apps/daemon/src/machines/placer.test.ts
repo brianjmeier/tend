@@ -1,0 +1,203 @@
+import { describe, expect, test } from "bun:test"
+
+import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import type { Pipe } from "../../../../packages/pipe/src/index"
+import { BuildId, type MachineStart } from "../../../../packages/protocol/src/index"
+import { memFiles } from "../../../../packages/world/src/fake"
+import type { MachineId, Output } from "../../../../packages/world/src/index"
+import type { FarFile } from "./far-file"
+import { ASK, HELD, PLACE, placer, readShips, SWEEP, wordsOf, type Ships } from "./placer"
+
+const devbox = "devbox" as MachineId
+const BUILD = BuildId.spelled("home-1")
+const HOME = "/home/some one/it's here"
+const ROOT = `${HOME}/.local/lib/dev.tend`
+const FOLDER = `${ROOT}/home-1`
+const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
+const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+const LINUX = encoded("the linux archive")
+const MAC = encoded("the macos archive")
+
+const SHIPS: Ships = {
+  folder: "/ships",
+  build: BUILD,
+  archives: [
+    { system: "linux-x64", path: "linux-x64.tar.gz", bytes: LINUX.length, sha256: sha256(LINUX) },
+    { system: "macos-arm64", path: "macos-arm64.tar.gz", bytes: MAC.length, sha256: sha256(MAC) },
+  ],
+}
+
+const output = (code: number, stdout: string, stderr: string): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
+
+const wordsGiven = (script: string): readonly string[] => {
+  const first = script.split("\n")[0] ?? ""
+  if (!first.startsWith("set -- ")) return []
+  const found: string[] = []
+  const quoted = /'((?:[^']|'"'"')*)'/g
+  for (const match of first.slice(7).matchAll(quoted)) found.push((match[1] ?? "").replaceAll(`'"'"'`, "'"))
+  return found
+}
+
+type Far = {
+  readonly pipe: FakePipe
+  readonly scripts: string[]
+  uname: string
+  home: string
+  readonly placed: Map<string, string>
+  failsPlacing: string | null
+}
+
+const machine = (): Far => {
+  const pipe = fakePipe()
+  const far: Far = { pipe, scripts: [], uname: "Linux x86_64", home: HOME, placed: new Map(), failsPlacing: null }
+  pipe.shell(devbox, (bytes) => {
+    const script = decoded(bytes)
+    far.scripts.push(script)
+    const words = wordsGiven(script)
+    const body = script.slice(script.indexOf("\n") + 1)
+    if (script === ASK) return output(0, `${far.home}\n${far.uname}\n`, "")
+    if (body === HELD) return output(0, far.placed.get(words[0] ?? "") ?? "", "")
+    if (body === PLACE) {
+      const [archive, wanted, folder] = words
+      const handed = pipe.landed(devbox).get(archive ?? "")
+      if (far.failsPlacing !== null) return output(1, "", far.failsPlacing)
+      if (handed === undefined || sha256(handed) !== wanted) return output(1, "", `the archive handed to ${archive} has sha256 ${handed === undefined ? "none" : sha256(handed)}, where Home sent ${wanted}\n`)
+      far.placed.set(`${folder}/tend-daemon`, `${wanted}\n`)
+      return output(0, "", "")
+    }
+    if (body === SWEEP) return output(0, "", "")
+    return output(127, "", "sh: not a script the placer sends\n")
+  })
+  return far
+}
+
+type Bench = { readonly far: Far; readonly reached: ReturnType<ReturnType<typeof placer>>; readonly lanes: FarFile[]; readonly doing: MachineStart[] }
+
+const bench = async (): Promise<Bench> => {
+  const far = machine()
+  const files = memFiles()
+  await files.writeAtomic("/ships/linux-x64.tar.gz", LINUX)
+  await files.writeAtomic("/ships/macos-arm64.tar.gz", MAC)
+  const lanes: FarFile[] = []
+  const lanePipe = (told: FarFile) => (alias: string): Pipe => {
+    lanes.push(told)
+    expect(alias).toBe("tend-devbox")
+    return far.pipe
+  }
+  const reached = placer({ files, ships: SHIPS, shell: () => far.pipe, lanes: lanePipe })(devbox, "tend-devbox")
+  return { far, reached, lanes, doing: [] }
+}
+
+const readied = async (b: Bench) => b.reached.ready((start) => { b.doing.push(start) }, new AbortController().signal)
+
+describe("what Home was told it can put on other machines", () => {
+  const manifest = (value: unknown): Uint8Array => encoded(JSON.stringify(value))
+  const ARCHIVE = { system: "linux-x64", path: "linux-x64.tar.gz", bytes: 4, sha256: "a".repeat(64) }
+
+  test("the manifest of Home's own build names each archive by its system, size and sha256", () => {
+    expect(readShips("/ships", manifest({ build: "home-1", files: [], archives: [ARCHIVE] }), BUILD)).toEqual({ kind: "read", ships: { folder: "/ships", build: BUILD, archives: [ARCHIVE] } })
+  })
+
+  test("a manifest of another build, with no archive, or not a manifest is refused in words", () => {
+    expect([
+      readShips("/ships", manifest({ build: "other-2", files: [], archives: [ARCHIVE] }), BUILD),
+      readShips("/ships", manifest({ build: "home-1", files: [], archives: [] }), BUILD),
+      readShips("/ships", manifest({ build: "home-1", files: [], archives: [{ ...ARCHIVE, sha256: "short" }] }), BUILD),
+      readShips("/ships", encoded("not json"), BUILD),
+    ].map((read) => (read.kind === "refused" ? read.why : "read"))).toEqual([
+      "--ships /ships holds Tend other-2, and this daemon is home-1: Home puts its own build on other machines",
+      "--ships /ships holds no archive for any system: build it with bun run build:next",
+      expect.stringContaining("--ships /ships/manifest.json is not a manifest the build command wrote:"),
+      expect.stringContaining("--ships /ships/manifest.json is not a manifest the build command wrote:"),
+    ])
+  })
+})
+
+describe("placing Tend on a machine before it is started", () => {
+  test("Home asks the machine its home and its system in one run, hands the archive beside the build's place, has it checked and unpacked there, and derives how the machine runs Tend", async () => {
+    const b = await bench()
+    const ready = await readied(b)
+    const far: FarFile = {
+      helper: [`${FOLDER}/tend-daemon`, "helper"],
+      daemon: [`${FOLDER}/tend-daemon`, "--under", `${HOME}/.local/share/dev.tend`, "--code", `${FOLDER}/code`],
+      log: `${ROOT}/daemon.log`,
+      socket: `${HOME}/.local/share/dev.tend/link.sock`,
+    }
+    expect(ready).toEqual({ kind: "ready", far: { helper: far.helper, daemon: far.daemon, log: far.log } })
+    expect(b.lanes).toEqual([far])
+    expect(b.far.scripts.map((script) => (script === ASK ? ["ask"] : wordsGiven(script)))).toEqual([["ask"], [`${FOLDER}/tend-daemon`, `${FOLDER}/placed`], [`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER]])
+    expect([...b.far.pipe.landed(devbox)]).toEqual([[`${FOLDER}.tar.gz`, LINUX]])
+    expect(b.doing).toEqual([{ kind: "placing", build: BUILD }])
+  })
+
+  test("a Mac is handed the macOS archive, and its daemon's folder is the Mac's", async () => {
+    const b = await bench()
+    b.far.uname = "Darwin arm64"
+    const ready = await readied(b)
+    expect(ready.kind === "ready" ? ready.far.daemon[2] : ready).toBe(`${HOME}/Library/Application Support/dev.tend`)
+    expect([...b.far.pipe.landed(devbox).values()]).toEqual([MAC])
+  })
+
+  test("a system Home has no archive for is refused naming it, and nothing is handed", async () => {
+    const b = await bench()
+    b.far.uname = "Linux aarch64"
+    expect(await readied(b)).toEqual({ kind: "refused", why: "devbox runs Linux aarch64, and Home has Tend for linux-x64, macos-arm64 only" })
+    expect([b.far.pipe.landed(devbox).size, b.far.scripts.length]).toEqual([0, 1])
+  })
+
+  test("a place that already holds the build with the archive's sha256 is sent nothing, and one with another sha256 is placed again", async () => {
+    const b = await bench()
+    b.far.placed.set(`${FOLDER}/tend-daemon`, `${sha256(LINUX)}\n`)
+    const held = await readied(b)
+    expect([held.kind, b.far.pipe.landed(devbox).size, b.far.scripts.length]).toEqual(["ready", 0, 2])
+    b.far.placed.set(`${FOLDER}/tend-daemon`, `${"b".repeat(64)}\n`)
+    await readied(b)
+    expect(b.far.pipe.landed(devbox).size).toBe(1)
+  })
+
+  test("an archive whose sha256 does not match there is refused in the machine's words, and the lanes are not opened over it", async () => {
+    const b = await bench()
+    b.far.failsPlacing = "the archive handed to x has sha256 0, where Home sent 1\n"
+    expect(await readied(b)).toEqual({ kind: "refused", why: "Tend could not be put on devbox: the archive handed to x has sha256 0, where Home sent 1" })
+    expect(b.lanes).toEqual([])
+    expect(await b.reached.pipe.open(devbox, "control", null)).toEqual({ kind: "unreachable" })
+  })
+
+  test("a machine that cannot be reached, or whose home is not a folder's path, is refused in words", async () => {
+    const b = await bench()
+    b.far.pipe.refuse(devbox, { kind: "signed-out" })
+    const signedOut = await readied(b)
+    b.far.pipe.admit(devbox)
+    b.far.home = "nowhere"
+    expect([signedOut, await readied(b)]).toEqual([
+      { kind: "refused", why: "devbox is signed out: sign in to it again" },
+      { kind: "refused", why: "devbox did not say where its home folder is: it said \"nowhere\"" },
+    ])
+  })
+
+  test("its lanes open over the derived helper only once it is placed", async () => {
+    const b = await bench()
+    b.far.pipe.echo(devbox)
+    const before = await b.reached.pipe.open(devbox, "control", null)
+    await readied(b)
+    const after = await b.reached.pipe.open(devbox, "control", null)
+    expect([before.kind, after.kind]).toEqual(["unreachable", "opened"])
+  })
+
+  test("once linked, every build but the one placed is removed from the programs' folder, and nothing is removed before it was placed", async () => {
+    const b = await bench()
+    const early = await b.reached.linked(new AbortController().signal)
+    expect([early, b.far.scripts]).toEqual([{ kind: "refused", why: "Tend was not put on devbox by this Home yet, so nothing there is removed" }, []])
+    await readied(b)
+    expect(await b.reached.linked(new AbortController().signal)).toEqual({ kind: "done" })
+    expect(wordsGiven(b.far.scripts.at(-1) ?? "")).toEqual([ROOT, "home-1"])
+  })
+})
+
+describe("every script sent quotes each word it is given", () => {
+  test("a word with a space, a quote and a dollar is one word to sh", () => {
+    expect(wordsOf(["/home/it's $HOME", "two words"])).toBe(`set -- '/home/it'"'"'s $HOME' 'two words'`)
+  })
+})

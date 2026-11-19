@@ -4,6 +4,7 @@ import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../
 import { KILLED, type Exit, type MachineId, type Output } from "../../world/src/index"
 import type { Channel, Lane, LinkFault } from "./index"
 import { CONNECT_MS, READY, faultOf, hostRefusal, sshPipe } from "./ssh"
+import { handMs } from "./index"
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
@@ -304,5 +305,59 @@ describe("a host is checked before any ssh is started, and by anyone who keeps o
       null,
       "the ssh host of devbox is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long",
     ])
+  })
+})
+
+describe("a hand-over is one more ssh", () => {
+  const PATH_THERE = "/home/some one/it's here/tend.tar.gz"
+  const handedWith = async (answer: Output | null, path = PATH_THERE): Promise<{ readonly made: Bench; readonly handed: Awaited<ReturnType<Bench["pipe"]["hand"]>> }> => {
+    const made = bench({ devbox: HOST }, ["tend-far"])
+    if (answer !== null) made.fake.processes.script("/usr/bin/ssh", { kind: "ends", output: answer })
+    return { made, handed: await made.pipe.hand(devbox, encoded("the archive"), path, null) }
+  }
+
+  test("the bytes go gzipped on ssh's input to one quoted sh that writes them beside the path, owner-only, and moves them onto it once whole", async () => {
+    const { made, handed } = await handedWith(output({ kind: "code", code: 0 }, "", ""))
+    const cmd = made.fake.processes.ran()[0]
+    const remote = cmd?.args.at(-1) ?? ""
+    expect(handed).toEqual({ kind: "handed" })
+    expect(cmd?.args.slice(0, -1)).toEqual([...OPTIONS, "--", HOST])
+    expect(decoded(Bun.gunzipSync((cmd?.stdin ?? new Uint8Array()) as Uint8Array<ArrayBuffer>))).toBe("the archive")
+    expect(remote.startsWith("'/bin/sh' '-c' '")).toBe(true)
+    expect(remote.endsWith(` 'tend-hand' '/home/some one/it'"'"'s here/tend.tar.gz'`)).toBe(true)
+    expect(["umask 077", "gzip -dc >", "mv -f --"].filter((part) => !remote.includes(part))).toEqual([])
+  })
+
+  test("a script that fails is refused in its words, ssh's own exit is read as a fault, and a signal is unreachable", async () => {
+    const failed = (await handedWith(output({ kind: "code", code: 1 }, "", "gzip: stdin: unexpected end of file\n"))).handed
+    const lost = (await handedWith(output({ kind: "code", code: 255 }, "", SIGNED_OUT))).handed
+    const killed = (await handedWith(output({ kind: "signal", signal: KILLED }, "", ""))).handed
+    const notStarted = (await handedWith(null)).handed
+    expect([failed, lost, killed]).toEqual([{ kind: "refused", why: `${PATH_THERE} was not handed to devbox: gzip: stdin: unexpected end of file` }, { kind: "signed-out" }, { kind: "unreachable" }])
+    expect(notStarted.kind === "refused" && notStarted.why.includes("ssh could not start")).toBe(true)
+  })
+
+  test("a path that is not absolute is refused, and no ssh starts", async () => {
+    const { made, handed } = await handedWith(output({ kind: "code", code: 0 }, "", ""), "tend.tar.gz")
+    expect([handed.kind, made.fake.processes.ran()]).toEqual(["refused", []])
+  })
+
+  test("the time allowed is 60 s and 2 s more for each MiB: past it the ssh is stopped and the hand-over is unreachable", async () => {
+    const made = reaching()
+    const bytes = new Uint8Array(3 * 1024 * 1024)
+    const handing = made.pipe.hand(devbox, bytes, PATH_THERE, null)
+    await Promise.resolve()
+    made.fake.clock.advance(handMs(bytes.length) - 1)
+    const early = await settles(handing)
+    made.fake.clock.advance(1)
+    expect([handMs(bytes.length), early.settled, await handing]).toEqual([66_000, false, { kind: "unreachable" }])
+  })
+
+  test("a hand-over whose caller gives up rejects with the reason", async () => {
+    const made = reaching()
+    const stop = new AbortController()
+    const handing = made.pipe.hand(devbox, encoded("x"), PATH_THERE, stop.signal)
+    stop.abort("no longer wanted")
+    await expect(handing).rejects.toBe("no longer wanted")
   })
 })

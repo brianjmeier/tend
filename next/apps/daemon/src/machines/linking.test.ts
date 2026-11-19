@@ -8,7 +8,7 @@ import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from 
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import { mintLinkCredential, serveLink, servingNothing, type LinkCredential, type Served } from "../link/index"
 import type { Entry } from "../diagnostics/index"
-import { FAR_BUILD, linking, type Linking } from "./linking"
+import { FAR_BUILD, linking, toldReach, type Linking, type Reached } from "./linking"
 import { START_PATIENCE_MS, type FarCommand } from "./start"
 
 const devbox = "devbox" as MachineId
@@ -51,7 +51,11 @@ type Host = { readonly pipe: FakePipe; readonly scripts: string[]; opens: number
 
 type Bench = { readonly touches: number; readonly followed: string[]; readonly kept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
 
-const bench = (): Bench => {
+type Shape = (reach: (alias: string) => Pipe) => (machine: MachineId, alias: string) => Reached
+
+const bench = (): Bench => benchOf((reach) => toldReach(reach, FAR))
+
+const benchOf = (shape: Shape): Bench => {
   const clock = manualClock(FAKE_START)
   const credential = mintLinkCredential({ random: seededRandom(8n) })
   const life = new AbortController()
@@ -89,13 +93,14 @@ const bench = (): Bench => {
         if (at.holds) await new Promise<void>((resolve) => { at.held = resolve })
         return at.pipe.run(machine, script, signal)
       },
+      hand: (machine, bytes, path, signal) => at.pipe.hand(machine, bytes, path, signal),
     }
   }
   const followed: string[] = []
   const kept: (readonly string[])[] = []
   const touched = { count: 0 }
   const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
-  const machines = linking({ credential, serves: servingNothing(devbox), reach, far: FAR, world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) }, touched: () => { touched.count += 1 } })
+  const machines = linking({ credential, serves: servingNothing(devbox), reach: shape(reach), world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) }, touched: () => { touched.count += 1 } })
   return {
     get touches() { return touched.count },
     followed, kept, clock, credential, machines, life, host, reached, logged,
@@ -124,7 +129,7 @@ describe("linking follows Home's machines.linked", () => {
     expect(host("tend-devbox").scripts[0]?.split("\n")[0]).not.toContain(credential.line())
     await pass(clock, 2_000)
     expect(machines.link(devbox)?.state().kind).toBe("connected")
-    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1") }])
+    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1"), start: { kind: "steady" } }])
     life.abort()
   })
 
@@ -184,7 +189,7 @@ describe("what machines.links answers for a link", () => {
     const { machines, host, life } = bench()
     host("tend-devbox").serving = false
     await machines.follow({ devbox: "tend-devbox" })
-    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null }])
+    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "starting" } }])
     await settle()
     expect(machines.links()[0]?.link.kind).toBe("down")
     life.abort()
@@ -336,5 +341,107 @@ describe("the presses on a linked machine", () => {
     await machines.follow({ devbox: "tend-devbox" })
     expect(await machines.press({ machine: "devbax", verb: "reconnect" })).toEqual(refused({ kind: "unknown", closest: ["devbox"] }, "Tend links no machine devbax"))
     life.abort()
+  })
+})
+
+describe("a machine Home puts its own build on", () => {
+  type Placing = { readonly readied: string[]; readonly swept: string[]; refuses: string | null; held: (() => void) | null; holds: boolean; readonly builds: string[] }
+
+  const placingOn = (): { readonly b: Bench; readonly seen: Placing } => {
+    const seen: Placing = { readied: [], swept: [], refuses: null, held: null, holds: false, builds: [] }
+    const at: { bench: Bench | null } = { bench: null }
+    const shape: Shape = (reach) => (machine, alias) => ({
+      ...toldReach(reach, FAR)(machine, alias),
+      otherBuild: "replaced",
+      ready: async (doing) => {
+        seen.readied.push(machine)
+        doing({ kind: "placing", build: HOME_BUILD })
+        if (seen.holds) await new Promise<void>((resolve) => { seen.held = resolve })
+        if (seen.refuses !== null) return { kind: "refused", why: seen.refuses }
+        const next = seen.builds.shift()
+        if (next !== undefined && at.bench !== null) at.bench.farBuild = next
+        return { kind: "ready", far: FAR }
+      },
+      linked: async () => {
+        seen.swept.push(machine)
+        return { kind: "done" }
+      },
+    })
+    const b = benchOf(shape)
+    at.bench = b
+    return { b, seen }
+  }
+
+  test("each start places it first, and the row says placing, then starting, then nothing once it is up", async () => {
+    const { b, seen } = placingOn()
+    seen.builds.push("home-1")
+    seen.holds = true
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    const whilePlacing = b.machines.links()[0]?.start
+    seen.holds = false
+    seen.held?.()
+    await pass(b.clock, 2_000)
+    expect([whilePlacing, b.machines.links()[0]?.start, seen.readied, b.host("tend-devbox").scripts.length]).toEqual([{ kind: "placing", build: HOME_BUILD }, { kind: "steady" }, ["devbox"], 1])
+    b.life.abort()
+  })
+
+  test("a daemon there of another build is replaced by Home's: placed and started again, logged, and then the builds Home no longer runs are swept", async () => {
+    const { b, seen } = placingOn()
+    seen.builds.push("far-1", "home-1")
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 4_000)
+    expect([seen.readied, b.host("tend-devbox").scripts.length, b.logged.length, String(b.machines.links()[0]?.build), seen.swept]).toEqual([["devbox", "devbox"], 2, 1, "home-1", ["devbox"]])
+    b.life.abort()
+  })
+
+  test("nothing is swept while the daemon that answers runs another build", async () => {
+    const { b, seen } = placingOn()
+    seen.builds.push("far-1", "far-2")
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 4_000)
+    expect([seen.swept, String(b.machines.links()[0]?.build)]).toEqual([[], "far-2"])
+    b.life.abort()
+    reported.splice(0)
+  })
+
+  test("a daemon that still answers the build Home replaced is reported, not started again and again", async () => {
+    const { b, seen } = placingOn()
+    seen.builds.push("far-1", "far-1")
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 4_000)
+    expect([seen.readied.length, reported.splice(0)]).toEqual([2, ["Home's build did not take the place of another on devbox: devbox still runs build far-1 after Home put home-1 there and started it"]])
+    b.life.abort()
+  })
+
+  test("a place refused says why in the row and the start is reported, and the next start tries again", async () => {
+    const { b, seen } = placingOn()
+    seen.refuses = "devbox runs Linux aarch64, and Home has Tend for linux-x64 only"
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    expect([b.machines.links()[0]?.start, b.host("tend-devbox").scripts.length]).toEqual([{ kind: "failed", why: seen.refuses }, 0])
+    expect(reported.splice(0)).toEqual([`the daemon on devbox did not start: ${seen.refuses}`])
+    await pass(b.clock, START_PATIENCE_MS)
+    expect(seen.readied).toEqual(["devbox", "devbox"])
+    expect(reported.splice(0)).toEqual([`the daemon on devbox did not start: ${seen.refuses}`])
+    b.life.abort()
+  })
+
+  test("another build heard again while it is being replaced is not started a second time", async () => {
+    const { b, seen } = placingOn()
+    seen.builds.push("far-1", "home-1")
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    seen.holds = true
+    await pass(b.clock, 2_000)
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    await pass(b.clock, 2_000)
+    expect([seen.readied.length, b.logged.length]).toEqual([2, 2])
+    seen.holds = false
+    seen.held?.()
+    await pass(b.clock, 2_000)
+    expect(String(b.machines.links()[0]?.build)).toBe("home-1")
+    b.life.abort()
   })
 })

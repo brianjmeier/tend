@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 import type { MachineId } from "../../world/src/index"
 import { realWorld } from "../../world/src/real"
-import { pipeContract, shellContract } from "./contract"
+import { handContract, pipeContract, shellContract } from "./contract"
 import { farEnds } from "./far"
 import type { FarEnds, Pipe } from "./index"
 import { sshPipe } from "./ssh"
@@ -19,13 +19,15 @@ const here = "here" as MachineId
 const signedOut = "signed-out" as MachineId
 const stranger = "stranger" as MachineId
 const options = "options" as MachineId
+const cut = "cut" as MachineId
 
-const HOSTS: Readonly<Record<string, string>> = { here: "tend-here", "signed-out": "tend-signed-out", stranger: "tend-stranger", options: "tend-options" }
+const HOSTS: Readonly<Record<string, string>> = { here: "tend-here", "signed-out": "tend-signed-out", stranger: "tend-stranger", options: "tend-options", cut: "tend-cut" }
 
 const STAND_IN = standInSsh({
   "tend-here": RUNS_HERE,
   "tend-signed-out": `printf 'ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed.\\n' >&2; exit 255`,
   "tend-stranger": `printf 'Welcome to the machine\\n'; exec cat`,
+  "tend-cut": `head -c 1000 | /bin/sh -c "$command"`,
   "tend-options": `exec ${JSON.stringify(INSTALLED_SSH ?? "ssh")} -F /dev/null "$@" -G tend-made-up.invalid`,
 })
 
@@ -75,9 +77,20 @@ const piped = (): Pipe => {
 pipeContract("ssh, through a stand-in ssh and the helper's lane job on this machine,", async () => ({ pipe: piped(), echo: here, clock: world.clock, pass: async () => {} }))
 shellContract("ssh, through a stand-in ssh on this machine,", async () => ({ pipe: piped(), sh: here, clock: world.clock }))
 
+const listedIn = (path: string): Promise<readonly string[]> => readdir(path).catch(() => [])
+
+const landedAt = async (path: string): Promise<{ readonly bytes: Uint8Array; readonly mode: number } | null> => {
+  const found = await stat(path).catch(() => null)
+  return found === null ? null : { bytes: new Uint8Array(await readFile(path)), mode: found.mode & 0o777 }
+}
+
+let hands = 0
+
+handContract("ssh, through a stand-in ssh on this machine,", async () => ({ pipe: piped(), machine: here, cut, folder: `${folder}/hands-${(hands += 1)}`, clock: world.clock, read: landedAt, list: listedIn }))
+
 describe("the real ssh pipe, beyond the shared contract", () => {
-  test("an ssh that ends before the ready line saying gcloud is signed out is signed out, for a lane and a script alike", async () => {
-    expect([await piped().open(signedOut, "control", null), await piped().run(signedOut, new TextEncoder().encode("true\n"), null)]).toEqual([{ kind: "signed-out" }, { kind: "signed-out" }])
+  test("an ssh that ends before the ready line saying gcloud is signed out is signed out, for a lane, a script and a hand-over alike", async () => {
+    expect([await piped().open(signedOut, "control", null), await piped().run(signedOut, new TextEncoder().encode("true\n"), null), await piped().hand(signedOut, new Uint8Array(3), `${folder}/never`, null)]).toEqual([{ kind: "signed-out" }, { kind: "signed-out" }, { kind: "signed-out" }])
   })
 
   test("a far end that is not Tend is refused, and its ssh does not linger", async () => {

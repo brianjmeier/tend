@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { manualClock, FAKE_START } from "../../world/src/fake"
 import { parseMachineId, succeeded, type Clock, type MachineId, type Output } from "../../world/src/index"
-import { pipeClauses, pipeContract, SCRIPT, shellClauses, shellContract, WAIT_MS, type PipeSubject, type ShellSubject } from "./contract"
+import { handClauses, handContract, type HandSubject, OWNER_ONLY, patterned, pipeClauses, pipeContract, SCRIPT, shellClauses, shellContract, WAIT_MS, type PipeSubject, type ShellSubject } from "./contract"
 import { fakePipe, type FakePipe } from "./fake"
 import type { Channel, FarEnd, Lane, Pipe } from "./index"
 
@@ -35,6 +35,29 @@ const pipeSubject = (wrap: (pipe: FakePipe, clock: Clock) => Pipe) => {
 
 pipeContract("fake", async () => pipeSubject((pipe) => pipe).subject)
 shellContract("fake", async () => ({ pipe: shelled(), sh: devbox, clock: manualClock(FAKE_START) }))
+
+const cutbox = parseMachineId("cutbox") as MachineId
+
+const handing = () => {
+  const pipe = shelled()
+  pipe.shell(cutbox, sh)
+  pipe.breakHands(cutbox)
+  const landed = (): ReadonlyMap<string, Uint8Array> => new Map([...pipe.landed(devbox), ...pipe.landed(cutbox)])
+  return {
+    pipe,
+    machine: devbox,
+    cut: cutbox,
+    folder: "/home/someone/tend-hand",
+    clock: manualClock(FAKE_START),
+    read: async (path: string) => {
+      const bytes = landed().get(path)
+      return bytes === undefined ? null : { bytes, mode: OWNER_ONLY }
+    },
+    list: async (folder: string) => [...landed().keys()].filter((path) => path.startsWith(`${folder}/`)).map((path) => path.slice(folder.length + 1).split("/")[0]!),
+  }
+}
+
+handContract("fake", async () => handing())
 
 const opened = async (pipe: Pipe, lane: Lane): Promise<Channel> => {
   const answer = await pipe.open(devbox, lane, null)
@@ -111,6 +134,7 @@ const impatient = (pipe: FakePipe, clock: Clock): Pipe => ({
     return { kind: "opened", channel: { incoming, outgoing: answer.channel.outgoing } }
   },
   run: (machine, script, signal) => pipe.run(machine, script, signal),
+  hand: (machine, bytes, path, signal) => pipe.hand(machine, bytes, path, signal),
 })
 
 const lingering = (pipe: FakePipe): Pipe => ({
@@ -128,6 +152,7 @@ const lingering = (pipe: FakePipe): Pipe => ({
     return { kind: "opened", channel: { incoming, outgoing: answer.channel.outgoing } }
   },
   run: (machine, script, signal) => pipe.run(machine, script, signal),
+  hand: (machine, bytes, path, signal) => pipe.hand(machine, bytes, path, signal),
 })
 
 const faulting = (pipe: FakePipe): Pipe => ({
@@ -137,6 +162,7 @@ const faulting = (pipe: FakePipe): Pipe => ({
     if (ran.kind === "ran" && !succeeded(ran.output)) return { kind: "unreachable" }
     return ran
   },
+  hand: (machine, bytes, path, signal) => pipe.hand(machine, bytes, path, signal),
 })
 
 const merging = (pipe: FakePipe): Pipe => ({
@@ -147,6 +173,7 @@ const merging = (pipe: FakePipe): Pipe => ({
     const both = new Uint8Array([...ran.output.stdout, ...ran.output.stderr])
     return { kind: "ran", output: { exit: ran.output.exit, stdout: both, stderr: new Uint8Array() } }
   },
+  hand: (machine, bytes, path, signal) => pipe.hand(machine, bytes, path, signal),
 })
 
 describe("the pipe contract fails a pipe that", () => {
@@ -311,5 +338,53 @@ describe("the fake pipe", () => {
 
     await expect(pipe.open(devbox, "control", gone.signal)).rejects.toBe("no longer wanted")
     await expect(pipe.run(devbox, encoded("true\n"), gone.signal)).rejects.toBe("no longer wanted")
+  })
+})
+
+const clause = (named: string): ((subject: HandSubject) => Promise<void>) => {
+  const found = Object.entries(handClauses).find(([title]) => title.startsWith(named))
+  if (found === undefined) throw new Error(`no hand-over clause starts ${named}`)
+  return found[1]
+}
+
+describe("the hand-over contract fails a pipe that", () => {
+  test("keeps the part of a cut hand-over", async () => {
+    const subject = handing()
+    const keeping: Pipe = {
+      ...subject.pipe,
+      hand: async (machine, bytes, path, signal) => {
+        if (machine !== cutbox) return subject.pipe.hand(machine, bytes, path, signal)
+        await subject.pipe.hand(devbox, bytes.slice(0, 10), path, signal)
+        return { kind: "unreachable" }
+      },
+    }
+    expect(await failure(clause("a hand-over cut")({ ...subject, pipe: keeping }))).toContain("a cut hand-over left a file at")
+  })
+
+  test("lands a file others may read", async () => {
+    const subject = handing()
+    const shared = { ...subject, read: async (path: string) => { const landed = await subject.read(path); return landed === null ? null : { ...landed, mode: 0o644 } } }
+    expect(await failure(clause("a file handed lands whole")(shared))).toContain("where only its owner may use it")
+  })
+
+  test("lands only part of the file", async () => {
+    const subject = handing()
+    const short: Pipe = { ...subject.pipe, hand: (machine, bytes, path, signal) => subject.pipe.hand(machine, bytes.slice(1), path, signal) }
+    expect(await failure(clause("a file handed lands whole")({ ...subject, pipe: short }))).toContain("that are not the 300000 handed")
+  })
+})
+
+describe("the fake pipe's hand-over", () => {
+  test("hands nothing to a machine with no shell or one that refuses, and rejects a hand-over whose caller gave up", async () => {
+    const pipe = fakePipe()
+    const unshelled = await pipe.hand(devbox, patterned(4, 1), "/x/one", null)
+    pipe.shell(devbox, sh)
+    pipe.refuse(devbox, { kind: "signed-out" })
+    const signedOut = await pipe.hand(devbox, patterned(4, 1), "/x/one", null)
+    const stop = new AbortController()
+    stop.abort("no longer wanted")
+    expect([unshelled, signedOut]).toEqual([{ kind: "unreachable" }, { kind: "signed-out" }])
+    await expect(pipe.hand(devbox, patterned(4, 1), "/x/one", stop.signal)).rejects.toBe("no longer wanted")
+    expect(pipe.landed(devbox).size).toBe(0)
   })
 })

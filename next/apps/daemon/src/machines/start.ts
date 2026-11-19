@@ -17,7 +17,7 @@ export const CREDENTIAL_FLAG = "--link-credential-on-input"
 
 const WHAT = "the start"
 
-const shellWord = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
+export const shellWord = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
 
 export const startScript = (machine: MachineId, far: FarCommand, credential: LinkCredential): Uint8Array => {
   const job = [...far.helper, "start", "--log", far.log, "--", ...far.daemon, MACHINE_FLAG, machine, CREDENTIAL_FLAG].map(shellWord).join(" ")

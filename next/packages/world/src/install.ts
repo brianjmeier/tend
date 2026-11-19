@@ -87,3 +87,11 @@ export const installedTendFolders = (home: string): readonly string[] => [
 export const stateDir = (install: Install): string => `${install.dataDir}/state`
 
 export const appCredential = (install: Install): string => `${install.socket.slice(0, install.socket.lastIndexOf("/"))}/credentials/app`
+
+export type ProgramPlace = { readonly root: string; readonly folder: string; readonly program: string; readonly code: string; readonly log: string }
+
+export const programPlace = (home: string, build: string): ProgramPlace => {
+  const root = `${home}/.local/lib/${BUNDLE}`
+  const folder = `${root}/${build}`
+  return { root, folder, program: `${folder}/tend-daemon`, code: `${folder}/code`, log: `${root}/daemon.log` }
+}
