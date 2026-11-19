@@ -1,0 +1,127 @@
+export type ShellCommand =
+  | { readonly kind: "palette" }
+  | { readonly kind: "tree" }
+  | { readonly kind: "split"; readonly edge: "right" | "bottom" }
+  | { readonly kind: "close-tab" }
+  | { readonly kind: "focus-pane"; readonly index: number }
+  | { readonly kind: "tab"; readonly delta: 1 | -1 }
+  | { readonly kind: "history"; readonly delta: -1 | 1 }
+  | { readonly kind: "beside" }
+  | { readonly kind: "archive" }
+  | { readonly kind: "rename" }
+  | { readonly kind: "settings" }
+  | { readonly kind: "reload" }
+
+export type KeyFacts = {
+  readonly key: string
+  readonly metaKey: boolean
+  readonly ctrlKey: boolean
+  readonly shiftKey: boolean
+  readonly altKey: boolean
+  readonly repeat: boolean
+}
+
+export type Mods = "⌘" | "⌘⇧" | "none"
+
+export type Chord = { readonly mods: Mods; readonly keys: readonly string[]; readonly printed: string }
+
+export type Reach = "anywhere" | "page" | "page-or-palette" | "no-text" | "row"
+
+export type KeyGroup = "Shell" | "Garden"
+
+export type Shortcut = {
+  readonly keys: Chord
+  readonly group: KeyGroup
+  readonly words: string
+  readonly reach: Reach
+  readonly command: (key: string) => ShellCommand
+}
+
+const chord = (mods: Mods, printed: string, keys: readonly string[]): Chord => ({ mods, keys, printed })
+
+const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
+export const SHORTCUTS: readonly Shortcut[] = [
+  { keys: chord("⌘", "⌘K", ["k"]), group: "Shell", words: "Jump to…", reach: "page-or-palette", command: () => ({ kind: "palette" }) },
+  { keys: chord("⌘", "⌘B", ["b"]), group: "Shell", words: "Hide or show the gardens", reach: "page", command: () => ({ kind: "tree" }) },
+  { keys: chord("⌘", "⌘\\", ["\\"]), group: "Shell", words: "Split right", reach: "page", command: () => ({ kind: "split", edge: "right" }) },
+  { keys: chord("⌘⇧", "⌘⇧\\", ["\\", "|"]), group: "Shell", words: "Split down", reach: "page", command: () => ({ kind: "split", edge: "bottom" }) },
+  { keys: chord("⌘", "⌘W", ["w"]), group: "Shell", words: "Close tab", reach: "page", command: () => ({ kind: "close-tab" }) },
+  { keys: chord("⌘", "⌘1…9", DIGITS), group: "Shell", words: "Focus pane", reach: "page", command: (key) => ({ kind: "focus-pane", index: Number(key) - 1 }) },
+  { keys: chord("⌘⇧", "⌘⇧]", ["]", "}"]), group: "Shell", words: "Next tab", reach: "page", command: () => ({ kind: "tab", delta: 1 }) },
+  { keys: chord("⌘⇧", "⌘⇧[", ["[", "{"]), group: "Shell", words: "Previous tab", reach: "page", command: () => ({ kind: "tab", delta: -1 }) },
+  { keys: chord("⌘", "⌘[", ["["]), group: "Shell", words: "Back", reach: "page", command: () => ({ kind: "history", delta: -1 }) },
+  { keys: chord("⌘", "⌘]", ["]"]), group: "Shell", words: "Forward", reach: "page", command: () => ({ kind: "history", delta: 1 }) },
+  { keys: chord("⌘", "⌘↵", ["enter"]), group: "Shell", words: "Open beside", reach: "row", command: () => ({ kind: "beside" }) },
+  { keys: chord("⌘", "⌘E", ["e"]), group: "Shell", words: "Archive", reach: "page", command: () => ({ kind: "archive" }) },
+  { keys: chord("none", "⌫ · ⌦", ["backspace", "delete"]), group: "Shell", words: "Archive the focused row", reach: "row", command: () => ({ kind: "archive" }) },
+  { keys: chord("⌘", "⌘,", [","]), group: "Shell", words: "Settings", reach: "anywhere", command: () => ({ kind: "settings" }) },
+  { keys: chord("⌘⇧", "⌘⇧R", ["r"]), group: "Shell", words: "Reload Tend", reach: "anywhere", command: () => ({ kind: "reload" }) },
+  { keys: chord("none", "R", ["r"]), group: "Garden", words: "Rename", reach: "no-text", command: () => ({ kind: "rename" }) },
+]
+
+export const KEY_GROUPS: readonly KeyGroup[] = ["Shell", "Garden"]
+
+const REPEATS: ReadonlySet<ShellCommand["kind"]> = new Set(["tab", "history"])
+
+export const isEditable = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return target.closest("input, textarea, select, [contenteditable]") !== null
+}
+
+export const writesText = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false
+  return target.tagName === "TEXTAREA" || target.isContentEditable
+}
+
+export const ownsLetters = (target: EventTarget | null): boolean => isEditable(target) || (target instanceof HTMLElement && target.closest("[data-ask]") !== null)
+
+export const escapesOwnedSurface = (shortcut: Shortcut): boolean => shortcut.reach === "anywhere"
+
+export type Owner = "page" | "palette" | "dialog"
+
+export type Where = { readonly letters: boolean; readonly owner: Owner; readonly row: boolean }
+
+const modsOf = (event: KeyFacts): Mods | null => {
+  if (event.altKey) return null
+  if (event.metaKey || event.ctrlKey) return event.shiftKey ? "⌘⇧" : "⌘"
+  return event.shiftKey ? null : "none"
+}
+
+const reaches = (reach: Reach, where: Where): boolean => {
+  if (reach === "anywhere") return true
+  if (reach === "page-or-palette") return where.owner !== "dialog"
+  if (where.owner !== "page") return false
+  if (reach === "page") return true
+  if (where.letters) return false
+  return reach === "no-text" || where.row
+}
+
+export const shortcutOf = (event: KeyFacts): Shortcut | null => {
+  const mods = modsOf(event)
+  const key = event.key.toLowerCase()
+  return mods === null ? null : (SHORTCUTS.find((each) => each.keys.mods === mods && each.keys.keys.includes(key)) ?? null)
+}
+
+export const shellCommandOf = (event: KeyFacts, where: Where): ShellCommand | null => {
+  const shortcut = shortcutOf(event)
+  if (shortcut === null || !reaches(shortcut.reach, where)) return null
+  const command = shortcut.command(event.key.toLowerCase())
+  return event.repeat && !REPEATS.has(command.kind) ? null : command
+}
+
+export const printedFor = (kind: ShellCommand["kind"]): string | null => SHORTCUTS.find((each) => each.command(each.keys.keys[0]!).kind === kind)?.keys.printed ?? null
+
+export const ownerOf = (target: EventTarget | null): Owner => {
+  if (!(target instanceof Element)) return modalOpen()
+  if (target.closest("[data-palette]") !== null) return "palette"
+  if (target.closest('[role="alertdialog"], [aria-modal="true"], [data-terminal]') !== null) return "dialog"
+  return modalOpen()
+}
+
+const modalOpen = (): Owner => {
+  const modals = [...document.querySelectorAll('[aria-modal="true"]')]
+  if (modals.some((dialog) => dialog.closest("[data-palette]") === null)) return "dialog"
+  return modals.length > 0 ? "palette" : "page"
+}

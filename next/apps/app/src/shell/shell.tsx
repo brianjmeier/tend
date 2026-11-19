@@ -1,15 +1,39 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
-import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
+import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Acts, Board } from "../../../../packages/view/src/index"
 import { GardenBoard, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { EmptyState, FOCUS_RING, IconButton, Kbd, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, Surfacing, type Surfaces } from "../regions/regions"
-import { tabKey, type Tabs } from "./tabs"
-
-const HOME: Subject = { kind: "home" }
+import { dropWords, washRectOf } from "./drag-target"
+import { printedFor } from "./keys"
+import {
+  activated,
+  closable,
+  closedIn,
+  focusedLeaf,
+  focusedOn,
+  leaves,
+  movedInto,
+  paneClosed,
+  PANE_MIN_HEIGHT,
+  PANE_MIN_WIDTH,
+  splitWith,
+  adjusted,
+  evened,
+  tabKey,
+  type Leaf,
+  type PaneId,
+  type Panes,
+  type Path,
+  type Room,
+  type Workspace,
+} from "./layout"
+import type { HeldTabs } from "./tabs"
+import { withoutTree } from "./tree"
+import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
 
 const SETTINGS: Subject = { kind: "settings" }
 
@@ -17,100 +41,301 @@ const ARCHIVE: Subject = { kind: "archive" }
 
 const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive" }
 
-export function GardenShell({
-  tabs,
-  board,
-  onScreen,
-  onAct,
-  surfaces,
-  settings,
-  archive,
-}: {
-  readonly tabs: Tabs
-  readonly board: Board | null
-  readonly onScreen: TendyId
+export const roomOf = (pane: PaneId): Room => {
+  const box = document.querySelector(`[data-pane="${pane}"]`)?.getBoundingClientRect()
+  return box === undefined ? { width: 0, height: 0 } : { width: box.width, height: box.height }
+}
+
+export const NARROW_WORDS = "This pane is too narrow to split."
+
+export type ShellProps = {
+  readonly held: HeldTabs
+  readonly home: TendyId
+  readonly boardOf: (tab: Subject) => Board | null
   readonly onAct: Acts
   readonly surfaces: Surfaces
   readonly settings: ReactNode
   readonly archive: ReactNode
-}) {
-  const all: readonly Subject[] = [HOME, ...tabs.open]
-  const shownTab = all.find((tab) => tabKey(tab) === tabKey(tabs.active)) ?? HOME
+  readonly onWindow: (tab: Subject, from: PaneId) => void
+  readonly onNotice: (words: string) => void
+}
+
+type PaneProps = ShellProps & {
+  readonly leaf: Leaf
+  readonly first: boolean
+  readonly many: boolean
+  readonly focused: boolean
+  readonly seats: ReadonlyMap<string, Seat>
+  readonly onSeat: (key: string, seat: Seat) => void
+  readonly drag: PaneDrag
+}
+
+function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, seats, onSeat }: PaneProps) {
+  const shownTab = leaf.active
+  const { tabs } = held
   const label = tabs.labelOf(shownTab)
-  const [seats, setSeats] = useState<ReadonlyMap<string, Seat>>(new Map())
-  const seatKey = tabKey(shownTab)
-  const [last, setLast] = useState<TendyId | null>(null)
-  if (shownTab.kind === "tendy" && shownTab.tendy !== last) setLast(shownTab.tendy)
-  const lastIn = tabs.open.some((tab) => tab.kind === "tendy" && tab.tendy === last) ? last : null
-  const panel = (): ReactNode => {
-    if (shownTab.kind === "settings") {
-      return (
-        <div role="tabpanel" aria-label="Settings" className="flex min-h-0 flex-1 flex-col">
-          {settings}
-        </div>
-      )
-    }
-    if (shownTab.kind === "archive") {
-      return (
-        <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
-          {archive}
-        </div>
-      )
-    }
-    if (board !== null) {
-      return (
-        <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
-          <Surfacing.Provider value={surfaces}>
-            <GardenBoard key={seatKey} board={board} onAct={onAct} seat={seats.get(seatKey) ?? null} onSeat={(seat) => setSeats(new Map([...seats, [seatKey, seat]]))} />
-          </Surfacing.Provider>
-        </div>
-      )
-    }
-    if (shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy)) {
-      return (
-        <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
-          <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
-          <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
-            Open the Archive
-          </Press>
-        </div>
-      )
-    }
+  const key = tabKey(shownTab)
+  if (shownTab.kind === "settings") {
     return (
-      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
-        <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
+      <div role="tabpanel" aria-label="Settings" className="flex min-h-0 flex-1 flex-col">
+        {settings}
+      </div>
+    )
+  }
+  if (shownTab.kind === "archive") {
+    return (
+      <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
+        {archive}
+      </div>
+    )
+  }
+  const drawn = boardOf(shownTab)
+  if (drawn !== null) {
+    const board = tabs.workspace.tree === "hidden" ? withoutTree(drawn) : drawn
+    return (
+      <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
+        <Surfacing.Provider value={surfaces}>
+          <GardenBoard key={key} board={board} onAct={onAct} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} />
+        </Surfacing.Provider>
+      </div>
+    )
+  }
+  if (shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy)) {
+    return (
+      <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
+        <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
+        <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
+          Open the Archive
+        </Press>
       </div>
     )
   }
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-paper text-ink">
-      <div className="flex h-10 flex-none items-end gap-2 border-b border-line bg-paper px-[14px]">
+    <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
+      <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
+    </div>
+  )
+}
+
+const ownWindowFor = (tab: Subject): boolean => tab.kind === "home" || tab.kind === "tendy"
+
+function Pane(props: PaneProps) {
+  const { leaf, first, many, focused, held, home, boardOf, onAct, onWindow, onNotice, drag } = props
+  const { tabs } = held
+  const drawn = boardOf(leaf.active)
+  const onScreen = drawn === null ? home : drawn.of
+  const change = held.change
+  const splitRight = () => {
+    const splitting = splitWith(tabs.workspace, leaf.id, "right", { tab: leaf.active, from: null }, roomOf(leaf.id))
+    if (splitting.kind === "narrow") return onNotice(NARROW_WORDS)
+    change(() => splitting.workspace)
+  }
+  const begin = (event: ReactPointerEvent<HTMLElement>) => {
+    const tabElement = (event.target as Element).closest<HTMLElement>("[data-tab-id]")
+    if (tabElement === null || (event.target as Element).closest("button") !== null) return
+    const tab = leaf.tabs.find((each) => tabKey(each) === tabElement.dataset.tabId)
+    if (tab !== undefined) drag.begin(event, { tab, key: tabKey(tab), label: tabs.labelOf(tab), from: leaf.id })
+  }
+  return (
+    <section
+      data-pane={leaf.id}
+      data-pane-focused={focused ? "" : undefined}
+      aria-label={tabs.labelOf(leaf.active)}
+      className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper", many && focused && "shadow-[inset_0_0_0_1px_var(--color-line-strong)]")}
+      onPointerDownCapture={() => {
+        if (!focused) change((held) => focusedOn(held, leaf.id))
+      }}
+    >
+      <div data-pane-strip="" className="flex h-10 flex-none items-end gap-2 border-b border-line bg-paper px-[14px]" onPointerDown={begin}>
         <div role="tablist" aria-label="Gardens and Tendies" className="-mb-px flex min-w-0 flex-1 items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
-          {all.map((tab) => (
+          {leaf.tabs.map((tab) => (
             <PaneTab
               key={tabKey(tab)}
               tabId={tabKey(tab)}
               label={tabs.labelOf(tab)}
               icon={TAB_ICON[tab.kind]}
-              active={tabKey(tab) === tabKey(shownTab)}
-              onSelect={() => void onAct({ kind: "open", subject: tab })}
-              onClose={tab.kind === "home" ? null : () => void onAct({ kind: "close", subject: tab })}
+              active={tabKey(tab) === tabKey(leaf.active)}
+              onSelect={() => change((held) => activated(held, leaf.id, tab))}
+              onClose={closable(tabs.workspace, tab) ? () => change((held) => closedIn(held, leaf.id, tab)) : null}
             />
           ))}
           <IconButton name="plus" label="Spawn a Tendy" size={13} box={26} className="mb-[3px]" onClick={() => void onAct({ kind: "spawn", parent: onScreen })} />
         </div>
-        <button
-          type="button"
-          onClick={() => void onAct({ kind: "jump", tendy: onScreen })}
-          className={cx("mb-[6px] flex h-7 w-[280px] flex-none cursor-pointer items-center gap-2 rounded-press border border-line px-[10px] text-ui text-muted hover:bg-hover", FOCUS_RING)}
-        >
-          <Icon name="search" size={13} />
-          <span className="flex-1 text-left">Jump to a garden or a Tendy</span>
-          <Kbd>⌘K</Kbd>
-        </button>
-        <IconButton name="settings" label="Settings" size={14} box={28} className="mb-[6px]" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} />
+        {first ? (
+          <button
+            type="button"
+            onClick={() => void onAct({ kind: "jump", tendy: onScreen })}
+            className={cx("mb-[6px] flex h-7 w-[280px] min-w-[120px] flex-shrink cursor-pointer items-center gap-2 rounded-press border border-line px-[10px] text-ui text-muted hover:bg-hover", FOCUS_RING)}
+          >
+            <Icon name="search" size={13} />
+            <span className="min-w-0 flex-1 truncate text-left">Jump to a garden or a Tendy</span>
+            <Kbd>{printedFor("palette")}</Kbd>
+          </button>
+        ) : null}
+        <span className="mb-[6px] flex flex-none items-center gap-[2px]">
+          <IconButton name="split_right" label="Split right" size={14} box={28} className="" onClick={splitRight} />
+          {ownWindowFor(leaf.active) ? <IconButton name="window" label="Open in its own window" size={14} box={28} className="" onClick={() => onWindow(leaf.active, leaf.id)} /> : null}
+          {many ? <IconButton name="x" label="Close pane" size={14} box={28} className="" onClick={() => change((held) => paneClosed(held, leaf.id))} /> : null}
+          {first ? <IconButton name="settings" label="Settings" size={14} box={28} className="" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} /> : null}
+        </span>
       </div>
-      <ListingKept current={lastIn}>{panel()}</ListingKept>
+      <Panel {...props} />
+    </section>
+  )
+}
+
+function Divider({ direction, onDrag, onEven }: { readonly direction: "row" | "column"; readonly onDrag: (delta: number, across: number) => void; readonly onEven: () => void }) {
+  const row = direction === "row"
+  const [held, setHeld] = useState(false)
+  return (
+    <div
+      role="separator"
+      aria-orientation={row ? "vertical" : "horizontal"}
+      data-held={held ? "" : undefined}
+      className={cx(
+        "relative z-[1] flex-none after:absolute after:content-['']",
+        row ? "w-px cursor-col-resize after:inset-y-0 after:-left-[3px] after:w-[7px]" : "h-px cursor-row-resize after:inset-x-0 after:-top-[3px] after:h-[7px]",
+        held ? "bg-ink" : "bg-line-strong",
+      )}
+      onDoubleClick={onEven}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
+        event.preventDefault()
+        event.stopPropagation()
+        const bounds = event.currentTarget.parentElement?.getBoundingClientRect()
+        const across = row ? bounds?.width : bounds?.height
+        if (across === undefined || across <= 0) return
+        const pointer = event.pointerId
+        const handle = event.currentTarget
+        let last = row ? event.clientX : event.clientY
+        handle.setPointerCapture?.(pointer)
+        setHeld(true)
+        const move = (moved: PointerEvent) => {
+          if (moved.pointerId !== pointer) return
+          moved.preventDefault()
+          const now = row ? moved.clientX : moved.clientY
+          onDrag(now - last, across)
+          last = now
+        }
+        const release = () => {
+          setHeld(false)
+          handle.removeEventListener("lostpointercapture", release)
+          window.removeEventListener("pointermove", move)
+          window.removeEventListener("pointerup", finish)
+          window.removeEventListener("pointercancel", finish)
+        }
+        const finish = (finished: PointerEvent) => {
+          if (finished.pointerId === pointer) release()
+        }
+        handle.addEventListener("lostpointercapture", release)
+        window.addEventListener("pointermove", move, { passive: false })
+        window.addEventListener("pointerup", finish)
+        window.addEventListener("pointercancel", finish)
+      }}
+    />
+  )
+}
+
+type TreeProps = Omit<PaneProps, "leaf" | "first" | "focused"> & { readonly panes: Panes; readonly path: Path; readonly firstId: PaneId; readonly focusId: PaneId }
+
+function PaneTree(props: TreeProps) {
+  const { panes, path, firstId, focusId, held } = props
+  if (panes.kind === "leaf") return <Pane {...props} leaf={panes} first={panes.id === firstId} focused={panes.id === focusId} />
+  const total = panes.children.reduce((sum, child) => sum + child.ratio, 0)
+  const floor = panes.direction === "row" ? PANE_MIN_WIDTH : PANE_MIN_HEIGHT
+  return (
+    <div className={cx("flex min-h-0 min-w-0 flex-1", panes.direction === "row" ? "flex-row" : "flex-col")} data-split={path.join(".")}>
+      {panes.children.flatMap((child, index) => [
+        <div key={`part-${index}`} className="flex min-h-0 min-w-0 basis-0" style={{ flexGrow: child.ratio }}>
+          <PaneTree {...props} panes={child.node} path={[...path, index]} />
+        </div>,
+        ...(index === panes.children.length - 1
+          ? []
+          : [
+              <Divider
+                key={`divider-${index}`}
+                direction={panes.direction}
+                onDrag={(delta, across) => held.change((workspace) => adjusted(workspace, path, index, (delta / across) * total, Math.min((floor / across) * total, total / panes.children.length)))}
+                onEven={() => held.change((workspace) => evened(workspace, path))}
+              />,
+            ]),
+      ])}
+    </div>
+  )
+}
+
+const dropped = (workspace: Workspace, drop: DragDrop): Workspace | "narrow" => {
+  const { target, dragged } = drop
+  if (target === null) return workspace
+  const moving = { tab: dragged.tab, from: dragged.from }
+  if (target.kind === "into") {
+    const leaf = leaves(workspace.panes).find((each) => each.id === target.pane)
+    const before = leaf?.tabs.find((tab) => tabKey(tab) === target.before) ?? null
+    return movedInto(workspace, moving, target.pane, before)
+  }
+  const splitting = splitWith(workspace, target.pane, target.edge, moving, roomOf(target.pane))
+  return splitting.kind === "split" ? splitting.workspace : "narrow"
+}
+
+const treeRowAt = (target: Element): TendyId | null => {
+  const row = target.closest<HTMLElement>("[data-garden]")
+  if (row === null || target.closest("button") !== null) return null
+  const parsed = TendyId.parse(row.dataset.garden ?? "")
+  return parsed.kind === "id" ? parsed.id : null
+}
+
+export function GardenShell(props: ShellProps) {
+  const { held, onWindow, onNotice } = props
+  const { workspace } = held.tabs
+  const root = useRef<HTMLDivElement | null>(null)
+  const [seats, setSeats] = useState<ReadonlyMap<string, Seat>>(new Map())
+  const focusedTab = focusedLeaf(workspace).active
+  const [last, setLast] = useState<TendyId | null>(null)
+  if (focusedTab.kind === "tendy" && focusedTab.tendy !== last) setLast(focusedTab.tendy)
+  const lastIn = leaves(workspace.panes).some((leaf) => leaf.tabs.some((tab) => tab.kind === "tendy" && tab.tendy === last)) ? last : null
+  const drag = usePaneDrag(root, (drop) => {
+    if (drop.outside) {
+      if (drop.dragged.from !== null) onWindow(drop.dragged.tab, drop.dragged.from)
+      return
+    }
+    const next = dropped(workspace, drop)
+    if (next === "narrow") return onNotice(NARROW_WORDS)
+    held.change(() => next)
+  })
+  const all = leaves(workspace.panes)
+  const wash = drag.target === null ? null : washRectOf(drag.target)
+  return (
+    <div
+      ref={root}
+      className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink"
+      onPointerDownCapture={(event) => {
+        const tendy = treeRowAt(event.target as Element)
+        if (tendy !== null) drag.begin(event, { tab: { kind: "tendy", tendy }, key: tabKey({ kind: "tendy", tendy }), label: held.tabs.labelOf({ kind: "tendy", tendy }), from: null })
+      }}
+      onClickCapture={(event) => {
+        if (!drag.swallowsClick()) return
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+    >
+      <ListingKept current={lastIn}>
+        <PaneTree {...props} panes={workspace.panes} path={[]} firstId={all[0]!.id} focusId={focusedLeaf(workspace).id} many={all.length > 1} seats={seats} onSeat={(key, seat) => setSeats(new Map([...seats, [key, seat]]))} drag={drag} />
+      </ListingKept>
+      {wash === null || drag.target === null ? null : (
+        <div
+          data-drop-target={drag.target.kind === "edge" ? drag.target.edge : "into"}
+          className="pointer-events-none fixed z-[var(--z-drag)] flex items-start justify-center rounded-pane border border-line-strong bg-selection p-3"
+          style={{ left: wash.left, top: wash.top, width: wash.width, height: wash.height }}
+        >
+          <span className="rounded-press bg-card px-2 py-[3px] text-meta font-medium text-ink shadow-pop">{dropWords(drag.target)}</span>
+        </div>
+      )}
+      {drag.ghost === null ? null : (
+        <div data-drag-ghost="" className="pointer-events-none fixed z-[var(--z-drag)] flex items-center gap-[6px] rounded-press border border-line-strong bg-card px-2 py-1 text-ui text-ink shadow-pop" style={{ left: drag.ghost.at.x + 12, top: drag.ghost.at.y - 40 }}>
+          <Icon name="users" size={13} />
+          {drag.ghost.label}
+        </div>
+      )}
     </div>
   )
 }

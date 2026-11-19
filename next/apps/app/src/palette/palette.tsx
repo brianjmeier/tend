@@ -1,8 +1,48 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { PaletteRow, PaletteSection, PaletteView } from "../../../../packages/view/src/palette"
+import { labelParts, searchScorer, type LabelPart } from "../../../../packages/view/src/search-match"
+import type { IconName } from "../kit/icons"
 import { Palette } from "../kit/palette"
 import { Kbd } from "../kit/primitives"
+import { printedFor, shortcutOf, SHORTCUTS, type ShellCommand } from "../shell/keys"
+
+export type CommandRow = { readonly id: string; readonly label: string; readonly parts: readonly LabelPart[]; readonly keys: string; readonly command: ShellCommand }
+
+export type Opens = "here" | "beside"
+
+export const SHELL_SECTION = "Shell"
+
+const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set(["tree", "split", "close-tab", "tab", "history", "settings", "reload"])
+
+const ACTIONS_ONLY = ">"
+
+export const shellRows = (query: string): readonly CommandRow[] => {
+  const trimmed = query.trim()
+  const words = trimmed.startsWith(ACTIONS_ONLY) ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
+  if (trimmed.length === 0) return []
+  const score = searchScorer(words)
+  return SHORTCUTS.flatMap((shortcut, index) => {
+    const command = shortcut.command(shortcut.keys.keys[0]!)
+    if (!OFFERED.has(command.kind)) return []
+    const match = score(shortcut.words, shortcut.group, [])
+    if (match === null) return []
+    const parts = match.ranges.length === 0 ? [{ text: shortcut.words, matched: false }] : labelParts(shortcut.words, match.ranges)
+    return [{ id: `shell-${index}`, label: shortcut.words, parts, keys: shortcut.keys.printed, command }]
+  })
+}
+
+const COMMAND_ICON: Readonly<Partial<Record<ShellCommand["kind"], IconName>>> = { tree: "tree", settings: "settings", reload: "retry", "close-tab": "x" }
+
+const commandIcon = (command: ShellCommand): IconName => {
+  if (command.kind === "split") return command.edge === "right" ? "split_right" : "split_down"
+  return COMMAND_ICON[command.kind] ?? "chevron_r"
+}
+
+const opensBeside = (event: KeyboardEvent<HTMLInputElement>): boolean => {
+  const shortcut = shortcutOf({ key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, repeat: false })
+  return shortcut !== null && shortcut.command(event.key.toLowerCase()).kind === "beside"
+}
 
 const inHeldOrder = <Item,>(held: readonly string[], items: readonly Item[], key: (item: Item) => string): Item[] => {
   const byKey = new Map(items.map((item) => [key(item), item]))
@@ -34,19 +74,23 @@ const useOrderWhileOpen = (sections: readonly PaletteSection[], query: string): 
   return ordered
 }
 
-const optionId = (row: PaletteRow): string => `palette-${row.id}`
+const optionId = (id: string): string => `palette-${id}`
+
+type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kind: "command"; readonly row: CommandRow }
 
 export function JumpPalette({
   view,
   query,
   onQuery,
   onRun,
+  onCommand,
   onClose,
 }: {
   readonly view: PaletteView
   readonly query: string
   readonly onQuery: (query: string) => void
-  readonly onRun: (row: PaletteRow) => void
+  readonly onRun: (row: PaletteRow, opens: Opens) => void
+  readonly onCommand: (command: ShellCommand) => void
   readonly onClose: () => void
 }) {
   const [cursor, setCursor] = useState<string | null>(null)
@@ -56,13 +100,15 @@ export function JumpPalette({
   const reveal = useRef<string | null>(null)
   const revealedQuery = useRef(query)
   const ordered = useOrderWhileOpen(view.sections, query)
-  const flat = ordered.flatMap((section) => section.rows)
-  const found = cursor === null ? -1 : flat.findIndex((row) => row.id === cursor)
+  const commands = shellRows(query)
+  const flat: readonly Entry[] = [...ordered.flatMap((section) => section.rows.map((row): Entry => ({ kind: "row", row }))), ...commands.map((row): Entry => ({ kind: "command", row }))]
+  const found = cursor === null ? -1 : flat.findIndex((entry) => entry.row.id === cursor)
   const selected = flat.length === 0 ? -1 : Math.max(found, 0)
-  const selectedId = flat[selected]?.id
-  const run = (row: PaletteRow) => {
+  const selectedId = flat[selected]?.row.id
+  const run = (entry: Entry, opens: Opens) => {
     ran.current = true
-    onRun(row)
+    if (entry.kind === "command") return onCommand(entry.row.command)
+    onRun(entry.row, opens)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     pointerArmed.current = false
@@ -76,15 +122,15 @@ export function JumpPalette({
       event.preventDefault()
       if (flat.length === 0) return
       const delta = event.key === "ArrowDown" ? 1 : -1
-      const next = flat[(selected + delta + flat.length) % flat.length]?.id ?? null
+      const next = flat[(selected + delta + flat.length) % flat.length]?.row.id ?? null
       reveal.current = next
       setCursor(next)
       return
     }
     if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return
     event.preventDefault()
-    const row = flat[selected]
-    if (row !== undefined) run(row)
+    const entry = flat[selected]
+    if (entry !== undefined) run(entry, opensBeside(event) ? "beside" : "here")
   }
   useEffect(() => {
     const queryChanged = revealedQuery.current !== query
@@ -93,20 +139,37 @@ export function JumpPalette({
     reveal.current = null
     document.getElementById(`palette-${selectedId}`)?.scrollIntoView?.({ block: "nearest" })
   }, [selectedId, query])
-  const sections = ordered.map((section) => ({
-    label: section.label,
-    rows: section.rows.map((row) => ({
-      id: optionId(row),
-      icon: row.icon,
-      parts: row.parts,
-      sub: row.sub,
-      selected: row.id === selectedId,
-      onSelect: () => run(row),
-      onHover: () => {
-        if (pointerArmed.current) setCursor(row.id)
-      },
+  const hover = (id: string) => () => {
+    if (pointerArmed.current) setCursor(id)
+  }
+  const sections = [
+    ...ordered.map((section) => ({
+      label: section.label,
+      rows: section.rows.map((row) => ({
+        id: optionId(row.id),
+        icon: row.icon,
+        parts: row.parts,
+        sub: row.sub,
+        keys: null,
+        selected: row.id === selectedId,
+        onSelect: () => run({ kind: "row", row }, "here"),
+        onHover: hover(row.id),
+      })),
     })),
-  }))
+    {
+      label: SHELL_SECTION,
+      rows: commands.map((row) => ({
+        id: optionId(row.id),
+        icon: commandIcon(row.command),
+        parts: row.parts,
+        sub: "",
+        keys: row.keys,
+        selected: row.id === selectedId,
+        onSelect: () => run({ kind: "command", row }, "here"),
+        onHover: hover(row.id),
+      })),
+    },
+  ]
   return (
     <div
       className="fixed inset-0 z-[var(--z-dialog)] bg-scrim"
@@ -139,6 +202,9 @@ export function JumpPalette({
               </span>
               <span className="inline-flex items-center gap-1">
                 <Kbd>↵</Kbd> run
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Kbd>{printedFor("beside")}</Kbd> open beside
               </span>
               <span className="flex-1" />
               <span>{view.title}</span>

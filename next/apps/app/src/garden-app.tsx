@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
-import { startedBy, type Answer, type Picked, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type TendyId } from "../../../packages/protocol/src/index"
+import { startedBy, TendyId as TendyIdKind, type Answer, type Picked, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/fill"
-import { boardOf, homeOf, type Acts, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, homeOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
@@ -23,17 +23,19 @@ import { noticeOf, outcomeOf, picksOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/tip"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
-import { JumpPalette } from "./palette/palette"
+import { JumpPalette, type Opens } from "./palette/palette"
 import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
-import { GardenShell } from "./shell/shell"
-import { useTabs, type HeldTabs, type Opening } from "./shell/tabs"
+import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, split, tabStepped, treeToggled, walked } from "./shell/layout"
+import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
+import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { WordsContext, type Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 
-export const HOME_OPENING: Opening = { open: [], active: { kind: "home" } }
+export const HOME_OPENING: Opening = openingOf([], { kind: "home" })
 
 export const NOW_EVERY_MS = 60_000
 
@@ -140,11 +142,14 @@ const NO_WAITING: Data["waiting"] = []
 
 const NO_LINES: readonly ArchivedLine[] = []
 
-const aModalIsOpen = (): boolean =>
-  [...document.querySelectorAll('[aria-modal="true"]')].some((dialog) => dialog.closest("[data-palette]") === null)
+const rowTendyOf = (target: EventTarget | null): TendyId | null => {
+  const row = target instanceof Element ? target.closest<HTMLElement>('[role="treeitem"][data-garden]') : null
+  if (row === null) return null
+  const parsed = TendyIdKind.parse(row.dataset.garden ?? "")
+  return parsed.kind === "id" ? parsed.id : null
+}
 
-const isJumpKey = (event: KeyboardEvent): boolean =>
-  (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k" && !event.repeat
+const BESIDE_NARROW = "This pane is too narrow to open beside."
 
 type Remembered = { readonly runs: readonly PaletteRunRecord[]; readonly record: (run: PaletteRunRecord) => void }
 
@@ -163,7 +168,7 @@ const useArchivedWhileOpen = (client: Client, open: boolean): readonly ArchivedL
 
 type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
 
-type ShellProps = Omit<GardenAppProps, "opening" | "ids"> & {
+type ShellProps = Omit<GardenAppProps, "ids"> & {
   readonly drafting: Drafting
   readonly data: Data
   readonly home: Tendy
@@ -182,7 +187,7 @@ const whoIn =
     return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
   }
 
-function Shell({ client, clock, every, viewer, outside, leaves, appearance, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+function Shell({ client, clock, every, opening, viewer, outside, leaves, appearance, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
@@ -191,9 +196,11 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
   const archived = useArchivedWhileOpen(client, jumping !== null)
-  const subject = tabs.tabs.active
-  const garden = boardOf(data, subject)
-  const board = garden === null ? null : fillBoard(subject, garden, data, now)
+  const boardFor = (subject: Subject): Board | null => {
+    const garden = boardOf(data, subject)
+    return garden === null ? null : fillBoard(subject, garden, data, now)
+  }
+  const board = boardFor(tabs.tabs.active)
   const onScreen = board === null ? home.id : board.of
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
@@ -250,25 +257,82 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
 
   const toggle = useRef(() => {})
   toggle.current = () => setJumping((was) => (was === null ? { query: "" } : null))
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!isJumpKey(event) || aModalIsOpen()) return
-      event.preventDefault()
-      toggle.current()
+
+  const live = (tab: Subject): boolean => tab.kind !== "tendy" || data.tendies.some((each) => each.id === tab.tendy)
+  const tendyHere = (target: EventTarget | null): TendyId | null => {
+    const row = rowTendyOf(target)
+    if (row !== null) return row
+    const shown = focusedLeaf(tabs.tabs.workspace).active
+    return shown.kind === "tendy" && live(shown) ? shown.tendy : null
+  }
+  const openBeside = (subject: Subject): void => {
+    const beside = besideFocused(tabs.tabs.workspace, subject, roomOf(focusedLeaf(tabs.tabs.workspace).id))
+    if (beside.kind === "narrow") setRefusal(BESIDE_NARROW)
+    tabs.change(() => beside.workspace)
+  }
+  const command = (order: ShellCommand, target: EventTarget | null): void => {
+    const workspace = tabs.tabs.workspace
+    const leaf = focusedLeaf(workspace)
+    if (order.kind === "palette") return void onAct({ kind: "jump", tendy: onScreen })
+    if (order.kind === "tree") return tabs.change(treeToggled)
+    if (order.kind === "close-tab") return tabs.change((held) => closedIn(held, leaf.id, leaf.active))
+    if (order.kind === "focus-pane") return tabs.change((held) => focusedAt(held, order.index))
+    if (order.kind === "tab") return tabs.change((held) => tabStepped(held, order.delta))
+    if (order.kind === "history") return tabs.change((held) => walked(held, order.delta, live))
+    if (order.kind === "settings") return tabs.open({ kind: "settings" })
+    if (order.kind === "reload") return opening.reload()
+    if (order.kind === "split") {
+      const splitting = split(workspace, order.edge, roomOf(leaf.id))
+      if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS)
+      return tabs.change(() => splitting.workspace)
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    const tendy = tendyHere(target)
+    if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
+    if (tendy === null) return
+    if (order.kind === "rename") return setRenaming(tendy)
+    if (tendy !== home.id) void onAct({ kind: "archive", tendy })
+  }
+  const commands = useRef(command)
+  commands.current = command
+  useEffect(() => {
+    const answer = (event: KeyboardEvent) => {
+      const order = shellCommandOf(event, { letters: ownsLetters(event.target), owner: ownerOf(event.target), row: rowTendyOf(event.target) !== null })
+      if (order === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      commands.current(order, event.target)
+    }
+    const early = (event: KeyboardEvent) => {
+      if (shortcutOf(event)?.reach === "row") answer(event)
+    }
+    const late = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && shortcutOf(event)?.reach !== "row") answer(event)
+    }
+    window.addEventListener("keydown", early, true)
+    window.addEventListener("keydown", late)
+    return () => {
+      window.removeEventListener("keydown", early, true)
+      window.removeEventListener("keydown", late)
+    }
   }, [])
 
-  const runPalette = (row: PaletteRow): void => {
+  const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
+
+  const runPalette = (row: PaletteRow, opens: Opens): void => {
     remembered.record({ row: row.id, query: jumping?.query ?? "", at: clock.now() })
     setJumping(null)
     const { run } = row
-    if (run.kind === "open") return void onAct({ kind: "open", subject: run.subject })
+    if (run.kind === "open") return openFrom(run.subject, opens)
     if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
     setRefusal(null)
-    void restoreTendy(client, run.tendy).then((refusal) => (refusal === null ? tabs.openNamed(run.tendy, run.name) : setRefusal(refusal)))
+    void restoreTendy(client, run.tendy).then((refusal) => {
+      if (refusal !== null) return setRefusal(refusal)
+      tabs.openNamed(run.tendy, run.name)
+      if (opens === "beside") openBeside({ kind: "tendy", tendy: run.tendy })
+    })
   }
+
+  const openWindow = (subject: Subject): void => setRefusal(opening.windows.open(subject))
 
   const answeredOrRefused = (called: Answered | Refused | Waits): void => {
     const outcome = outcomeOf(called)
@@ -332,10 +396,12 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
       <WordsContext.Provider value={{ ...outside, notice: setNotice }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer }}>
           <GardenShell
-            tabs={tabs.tabs}
-            board={board}
-            onScreen={onScreen}
+            held={tabs}
+            home={home.id}
+            boardOf={boardFor}
             onAct={onAct}
+            onWindow={openWindow}
+            onNotice={setRefusal}
             surfaces={{ conversation }}
             settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} />}
             archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
@@ -348,6 +414,10 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
           onRun={runPalette}
+          onCommand={(order) => {
+            setJumping(null)
+            command(order, null)
+          }}
           onClose={() => setJumping(null)}
         />
       )}
@@ -383,7 +453,7 @@ export function GardenApp(props: GardenAppProps) {
   const data = dataOf(daemon)
   const tendies = data === null ? NO_TENDIES : data.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
-  const tabs = useTabs(props.opening, nameOf)
+  const tabs = useTabs(props.opening, nameOf, data !== null)
   const [holds, setHolds] = useState<Holds>(new Map())
   const [runs, setRuns] = useState<readonly PaletteRunRecord[]>([])
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)

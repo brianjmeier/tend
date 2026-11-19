@@ -12,10 +12,11 @@ import type { Appearances } from "./appearance"
 import { AppearanceSection } from "./appearance-section"
 import { DeclaredSettings, useDeclared, type Place } from "./declared"
 import type { Garden } from "./gardens"
+import { KeyboardSection } from "./keyboard-section"
 
-export type FirstSection = "appearance" | "home" | TendyId
+export type FirstSection = "appearance" | "keyboard" | "home" | TendyId
 
-type Section = { readonly kind: "appearance" } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
+type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
 
 const SETTINGS_MEASURE_PX = 560
 
@@ -23,6 +24,7 @@ const keyOf = (section: Section): string => (section.kind === "garden" ? section
 
 const nameOf = (section: Section): string => {
   if (section.kind === "appearance") return "Appearance"
+  if (section.kind === "keyboard") return "Keyboard"
   if (section.kind === "home") return HOME_NAME
   return section.garden.name
 }
@@ -58,7 +60,7 @@ export function SettingsPage({
   const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
   const homeSettings = useDeclared(client, home, HOME_NAME, readHome)
-  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
+  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
@@ -99,6 +101,7 @@ export function SettingsPage({
         <div className="min-h-0 overflow-y-auto px-2 py-3" data-settings-section={keyOf(section)}>
           <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
             {section.kind === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
+            {section.kind === "keyboard" ? <KeyboardSection /> : null}
             {section.kind === "home" ? (
               <>
                 {heard === null ? null : (

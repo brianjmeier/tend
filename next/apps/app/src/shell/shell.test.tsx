@@ -8,7 +8,7 @@ import { starterBoard, TendyId, type Subject } from "../../../../packages/protoc
 import type { Act, Board } from "../../../../packages/view/src/index"
 import { BILLING, drawnWith, DUSK_OTTER, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_GARDEN, SAMPLE_HOME, SAMPLE_SCENE, TIDAL_WREN, type Scene } from "../../test-support/boards"
 import { GardenShell } from "./shell"
-import { useTabs, type OpenTab, type Opening } from "./tabs"
+import { openingOf, useTabs, type OpenTab, type Opening } from "./tabs"
 
 afterEach(cleanup)
 
@@ -27,19 +27,30 @@ const boardFor = (world: World, tab: Subject): Board | null => {
 }
 
 function Shell({ opening, world, acts, settings }: { readonly opening: Opening; readonly world: World; readonly acts: Act[]; readonly settings: ReactNode }) {
-  const held = useTabs(opening, world.names)
-  const board = boardFor(world, held.tabs.active)
+  const held = useTabs(opening, world.names, true)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
     if (act.kind === "close") return held.close(act.subject)
     acts.push(act)
   }
-  return <GardenShell tabs={held.tabs} board={board} onScreen={board === null ? HOME : board.of} onAct={onAct} surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }} settings={settings} archive={<p>What ended</p>} />
+  return (
+    <GardenShell
+      held={held}
+      home={HOME}
+      boardOf={(tab) => boardFor(world, tab)}
+      onAct={onAct}
+      surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }}
+      settings={settings}
+      archive={<p>What ended</p>}
+      onWindow={() => {}}
+      onNotice={() => {}}
+    />
+  )
 }
 
 const shell = (tabs: readonly OpenTab[], active: Subject, world: World) => {
   const acts: Act[] = []
-  const { view } = drawnWith(<Shell opening={{ open: tabs, active }} world={world} acts={acts} settings={<p>What can be set</p>} />)
+  const { view } = drawnWith(<Shell opening={openingOf(tabs, active)} world={world} acts={acts} settings={<p>What can be set</p>} />)
   return { view, acts }
 }
 
@@ -159,7 +170,7 @@ describe("the garden shell", () => {
   })
 
   test("a tab reads its Tendy's name as the data has it now, not the name it was opened with", () => {
-    const drawn = (world: World) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} world={world} acts={[]} settings={null} />
+    const drawn = (world: World) => <Shell opening={openingOf([BILLING_TAB], BILLING_TAB)} world={world} acts={[]} settings={null} />
     const { view } = drawnWith(drawn(SAMPLE))
     view.rerender(drawn({ ...SAMPLE, names: (tendy) => (tendy === BILLING ? "Billing, take two" : SAMPLE.names(tendy)) }))
 
@@ -169,7 +180,7 @@ describe("the garden shell", () => {
 
   test("a tab whose Tendy has left says so in plain words; Spawn a Tendy from it acts on Home", () => {
     const acts: Act[] = []
-    const drawn = (world: World) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} world={world} acts={acts} settings={null} />
+    const drawn = (world: World) => <Shell opening={openingOf([BILLING_TAB], BILLING_TAB)} world={world} acts={acts} settings={null} />
     const { view } = drawnWith(drawn(SAMPLE))
     view.rerender(drawn({ ...SAMPLE, names: (tendy) => (tendy === BILLING ? null : SAMPLE.names(tendy)) }))
     const panel = view.getByRole("tabpanel")
@@ -181,7 +192,7 @@ describe("the garden shell", () => {
   })
 
   test("a tab whose Tendy has left offers the Archive, which opens in a tab of its own, drawn by what the shell is given", () => {
-    const drawn = (world: World) => <Shell opening={{ open: [BILLING_TAB], active: BILLING_TAB }} world={world} acts={[]} settings={null} />
+    const drawn = (world: World) => <Shell opening={openingOf([BILLING_TAB], BILLING_TAB)} world={world} acts={[]} settings={null} />
     const { view } = drawnWith(drawn(SAMPLE))
     view.rerender(drawn({ ...SAMPLE, names: (tendy) => (tendy === BILLING ? null : SAMPLE.names(tendy)) }))
     const open = within(view.getByRole("tabpanel")).getByRole("button", { name: "Open the Archive" })

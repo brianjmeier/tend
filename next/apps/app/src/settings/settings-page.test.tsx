@@ -140,13 +140,13 @@ const row = (id: string): HTMLElement => document.querySelector(`[data-setting="
 const mark = (id: string): string => within(row(id)).getByText(/^(chosen here|default|from .+|given|not given)$/).textContent!
 
 describe("the frame", () => {
-  test("a header says Settings and the section, beside a list of sections: Appearance, Home, then each garden by its name", async () => {
+  test("a header says Settings and the section, beside a list of sections: Appearance, Keyboard, Home, then each garden by its name", async () => {
     const { view } = await page(atHome([], ALWAYS).client)
     const header = document.querySelector("[data-page-header]") as HTMLElement
     expect(within(header).getByText("Settings")).toBeDefined()
     expect(within(header).getByText("Appearance")).toBeDefined()
     const nav = view.getByRole("navigation", { name: "Settings sections" })
-    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Home", "builder 1", "fixer 2"])
+    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "Home", "builder 1", "fixer 2"])
     expect(within(nav).getByRole("button", { name: "Appearance" }).getAttribute("aria-current")).toBe("page")
   })
 

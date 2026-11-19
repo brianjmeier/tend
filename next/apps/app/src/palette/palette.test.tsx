@@ -26,8 +26,12 @@ function Harness({ ran, closed }: { readonly ran: string[]; readonly closed: str
       view={viewOf(query)}
       query={query}
       onQuery={setQuery}
-      onRun={(row) => {
-        ran.push(row.label)
+      onRun={(row, opens) => {
+        ran.push(opens === "beside" ? `${row.label} beside` : row.label)
+        setOpen(false)
+      }}
+      onCommand={(command) => {
+        ran.push(command.kind)
         setOpen(false)
       }}
       onClose={() => {
@@ -58,7 +62,7 @@ describe("the palette dialog", () => {
     expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Spawn a Tendyin Home", "ArchiveRestore or delete what was archived"])
     expect(within(view.getByRole("group", { name: "Tendies" })).getAllByRole("option")[1]!.textContent).toBe("mossBuilder · in Home")
     expect((field() as HTMLInputElement).placeholder).toBe("A Tendy's name, or Spawn a Tendy")
-    expect(dialog.textContent!.endsWith("↑↓ move↵ runJump to a garden or a Tendy")).toBe(true)
+    expect(dialog.textContent!.endsWith("↑↓ move↵ run⌘↵ open besideJump to a garden or a Tendy")).toBe(true)
   })
 
   test("typing narrows the rows, and bolds the letters that matched", () => {
@@ -162,7 +166,7 @@ describe("the highlight stays on its row and the order holds while open", () => 
   const row = (id: string): PaletteRow => ({ id, icon: "leaf", label: id, parts: [{ text: id, matched: false }], sub: "", run: { kind: "open", subject: { kind: "home" } } })
   const sectioned = (...ids: readonly string[]): PaletteView => ({ title: "Jump", placeholder: "", sections: [{ label: "Tendies", rows: ids.map(row) }] satisfies readonly PaletteSection[] })
   const order = () => [...document.querySelectorAll('[role="option"]')].map((each) => each.id.replace("palette-", ""))
-  const palette = (view: PaletteView, ran: string[], query = "") => <JumpPalette view={view} query={query} onQuery={() => {}} onRun={(chosen) => ran.push(chosen.id)} onClose={() => {}} />
+  const palette = (view: PaletteView, ran: string[], query = "") => <JumpPalette view={view} query={query} onQuery={() => {}} onRun={(chosen) => ran.push(chosen.id)} onCommand={() => {}} onClose={() => {}} />
 
   test("an update that moves the highlighted row leaves Enter on that row", () => {
     const ran: string[] = []
@@ -207,9 +211,9 @@ describe("the list scrolls only when the selection moves", () => {
   }
 
   test("an update with the same selection leaves the list where it was, and ArrowDown brings the new row into view", () => {
-    const view = render(<JumpPalette view={viewOf("")} query="" onQuery={() => {}} onRun={() => {}} onClose={() => {}} />)
+    const view = render(<JumpPalette view={viewOf("")} query="" onQuery={() => {}} onRun={() => {}} onCommand={() => {}} onClose={() => {}} />)
     const scrolled = watchScrolls()
-    view.rerender(<JumpPalette view={viewOf("")} query="" onQuery={() => {}} onRun={() => {}} onClose={() => {}} />)
+    view.rerender(<JumpPalette view={viewOf("")} query="" onQuery={() => {}} onRun={() => {}} onCommand={() => {}} onClose={() => {}} />)
     expect(scrolled).toEqual([])
     fireEvent.keyDown(view.getByRole("combobox"), { key: "ArrowDown" })
     expect(scrolled).toEqual(["palette-archive"])
@@ -218,7 +222,7 @@ describe("the list scrolls only when the selection moves", () => {
   test("a wheel scroll stays where it was put when the data updates, even when the selected row leaves the list", () => {
     const row = (id: string): PaletteRow => ({ id, icon: "leaf", label: id, parts: [{ text: id, matched: false }], sub: "", run: { kind: "open", subject: { kind: "home" } } })
     const sectioned = (...ids: readonly string[]): PaletteView => ({ title: "Jump", placeholder: "", sections: [{ label: "Tendies", rows: ids.map(row) }] })
-    const palette = (view: PaletteView) => <JumpPalette view={view} query="" onQuery={() => {}} onRun={() => {}} onClose={() => {}} />
+    const palette = (view: PaletteView) => <JumpPalette view={view} query="" onQuery={() => {}} onRun={() => {}} onCommand={() => {}} onClose={() => {}} />
     const view = render(palette(sectioned("a", "b", "c", "d")))
     fireEvent.keyDown(view.getByRole("combobox"), { key: "ArrowDown" })
     const list = view.getByRole("listbox")
@@ -262,6 +266,7 @@ describe("closing returns focus to where it was", () => {
               setOpen(false)
               setOpened(true)
             }}
+            onCommand={() => {}}
             onClose={() => setOpen(false)}
           />
         ) : null}

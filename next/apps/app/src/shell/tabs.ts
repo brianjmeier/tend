@@ -1,24 +1,41 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
+import { closedEverywhere, focusedLeaf, HOME, opened, pruned, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
+
+export { tabKey } from "./layout"
 
 export type OpenTab = Exclude<Subject, { readonly kind: "home" }>
 
 export const HOME_NAME = "Home"
 
-export const tabKey = (tab: Subject): string => (tab.kind === "tendy" ? `tendy:${tab.tendy}` : tab.kind)
+export type Place = { readonly read: () => string | null; readonly write: (text: string) => void }
+
+export type BoardWindows = { readonly open: (tab: Subject) => string | null }
+
+export type Opening = {
+  readonly start: Workspace
+  readonly place: Place
+  readonly windows: BoardWindows
+  readonly reload: () => void
+}
+
+export const NOWHERE: Place = { read: () => null, write: () => {} }
+
+export const NO_WINDOWS: BoardWindows = { open: () => "This page cannot open a window of its own." }
+
+export const openingOf = (open: readonly OpenTab[], active: Subject): Opening => ({ start: workspaceOf([HOME, ...open], active), place: NOWHERE, windows: NO_WINDOWS, reload: () => {} })
 
 export type Tabs = {
-  readonly open: readonly OpenTab[]
+  readonly workspace: Workspace
   readonly active: Subject
   readonly seen: ReadonlyMap<TendyId, string>
   readonly labelOf: (tab: Subject) => string
 }
 
-export type Opening = Pick<Tabs, "open" | "active">
-
 export type HeldTabs = {
   readonly tabs: Tabs
+  readonly change: (edit: (workspace: Workspace) => Workspace) => void
   readonly open: (tab: Subject) => void
   readonly openNamed: (tendy: TendyId, name: string) => void
   readonly close: (tab: Subject) => void
@@ -28,37 +45,49 @@ const NONE_SEEN: ReadonlyMap<TendyId, string> = new Map()
 
 const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive" } as const
 
-export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null): HeldTabs => {
-  const [open, setOpen] = useState<readonly OpenTab[]>(opening.open)
-  const [active, setActive] = useState<Subject>(opening.active)
+type Kept = { readonly workspace: Workspace; readonly read: boolean }
+
+const keptOf = (opening: Opening): Kept => {
+  const text = opening.place.read()
+  const read = text === null ? null : workspaceRead(text)
+  return read === null ? { workspace: opening.start, read: false } : { workspace: read, read: true }
+}
+
+export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, known: boolean): HeldTabs => {
+  const [kept] = useState(() => keptOf(opening))
+  const [workspace, setWorkspace] = useState<Workspace>(kept.workspace)
   const [seen, setSeen] = useState(NONE_SEEN)
   const [given, setGiven] = useState(NONE_SEEN)
+  const prune = useRef(kept.read)
+  const { place } = opening
   useEffect(() => {
-    const named = open.flatMap((tab) => {
+    if (!known || !prune.current) return
+    prune.current = false
+    setWorkspace((held) => pruned(held, (tab) => tab.kind !== "tendy" || nameOf(tab.tendy) !== null))
+  }, [known, nameOf])
+  useEffect(() => place.write(workspaceText(workspace)), [place, workspace])
+  useEffect(() => {
+    const fresh = tabsOf(workspace).flatMap((tab) => {
       if (tab.kind !== "tendy") return []
       const name = nameOf(tab.tendy)
       return name === null || seen.get(tab.tendy) === name ? [] : [[tab.tendy, name] as const]
     })
-    if (named.length > 0) setSeen((held) => new Map([...held, ...named]))
-  }, [open, nameOf, seen])
+    if (fresh.length > 0) setSeen((held) => new Map([...held, ...fresh]))
+  }, [workspace, nameOf, seen])
   const labelOf = (tab: Subject): string => {
     if (tab.kind !== "tendy") return TAB_LABEL[tab.kind]
     return nameOf(tab.tendy) ?? seen.get(tab.tendy) ?? given.get(tab.tendy) ?? tab.tendy
   }
-  const openTab = (tab: Subject): void => {
-    if (tab.kind !== "home") setOpen((held) => (held.some((each) => tabKey(each) === tabKey(tab)) ? held : [...held, tab]))
-    setActive(tab)
-  }
+  const change = (edit: (workspace: Workspace) => Workspace): void => setWorkspace(edit)
+  const open = (tab: Subject): void => change((held) => opened(held, tab))
   return {
-    tabs: { open, active, seen, labelOf },
-    open: openTab,
+    tabs: { workspace, active: focusedLeaf(workspace).active, seen, labelOf },
+    change,
+    open,
     openNamed: (tendy, name) => {
       setGiven((held) => new Map(held).set(tendy, name))
-      openTab({ kind: "tendy", tendy })
+      open({ kind: "tendy", tendy })
     },
-    close: (tab) => {
-      setOpen((held) => held.filter((each) => tabKey(each) !== tabKey(tab)))
-      if (tabKey(tab) === tabKey(active)) setActive({ kind: "home" })
-    },
+    close: (tab) => change((held) => closedEverywhere(held, tab)),
   }
 }

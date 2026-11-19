@@ -1,0 +1,496 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import { fakeAppearanceEdge } from "../../test-support/appearance"
+import { answersBodies } from "../../test-support/pages"
+import { GardenApp } from "../garden-app"
+import { keptAppearance } from "../settings/appearance"
+import { KeyboardSection } from "../settings/keyboard-section"
+import { JumpPalette } from "../palette/palette"
+import { paletteView } from "../../../../packages/view/src/palette"
+import { homeOf } from "../../../../packages/view/src/index"
+import { KEY_GROUPS, SHORTCUTS } from "./keys"
+import { HOME, opened, split, workspaceOf, workspaceText, type Workspace } from "./layout"
+import { boardOfQuery, boardWindowAddress, MAIN_PLACE, ownWindowOpening } from "./own-window"
+import { NOWHERE, type Opening } from "./tabs"
+
+afterEach(cleanup)
+
+const MOSS = TendyId.spelled("t-moss")
+const FERN = TendyId.spelled("t-fern")
+const GONE = TendyId.spelled("t-gone")
+const JUNIPER = TendyId.spelled("t-juniper")
+const MOSS_TAB: Subject = { kind: "tendy", tendy: MOSS }
+const FERN_TAB: Subject = { kind: "tendy", tendy: FERN }
+
+const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) }
+
+type Outside = { readonly written: string[]; readonly windows: Subject[]; readonly reloads: number[] }
+
+const mounted = (stored: string | null, windowRefusal: string | null = null) => {
+  const outside: Outside = { written: [], windows: [], reloads: [] }
+  const opening: Opening = {
+    start: workspaceOf([HOME], HOME),
+    place: { read: () => stored, write: (text) => void outside.written.push(text) },
+    windows: {
+      open: (tab) => {
+        outside.windows.push(tab)
+        return windowRefusal
+      },
+    },
+    reload: () => void outside.reloads.push(1),
+  }
+  const client = fakeClient({ live: [], reachable: true, script: NO_TRANSCRIPT, stream: [fixture()] })
+  const view = render(
+    <GardenApp
+      client={client}
+      clock={manualClock(FIXTURE_NOW)}
+      every={() => () => {}}
+      opening={opening}
+      viewer={{ timeZone: "UTC", locale: "en-US" }}
+      outside={{ open: () => {}, copy: async () => {} }}
+      leaves={{ random: () => 0, still: () => false }}
+      appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      ids={seqIds()}
+    />,
+  )
+  return { view, client, outside }
+}
+
+const body = () => within(document.body)
+const panes = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-pane]")]
+const tabsIn = (pane: HTMLElement): string[] => [...pane.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent!.trim())
+const shownIn = (pane: HTMLElement): string => pane.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
+const focusedPane = (): HTMLElement => document.querySelector("[data-pane-focused]") as HTMLElement
+const gardenLine = (id: TendyId): HTMLElement => document.querySelector(`[data-pane-focused] [data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
+const key = (target: Element, key: string, mods: { readonly metaKey?: boolean; readonly shiftKey?: boolean } = {}) => act(async () => void fireEvent.keyDown(target, { key, ...mods }))
+const cmd = (key: string, shiftKey = false) => ({ key, metaKey: true, shiftKey })
+const press = (target: Element, chord: { readonly key: string; readonly metaKey: boolean; readonly shiftKey: boolean }) => act(async () => void fireEvent.keyDown(target, chord))
+const ready = () => waitFor(() => gardenLine(MOSS))
+const calls = (client: ReturnType<typeof fakeClient>, name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
+
+describe("every key of the table, answered in the app", () => {
+  test("⌘\\ splits right and ⌘⇧\\ splits down; ⌘1 and ⌘2 focus a pane by number; ⌘W closes the focused tab and then the pane it emptied", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    await press(document.body, cmd("\\"))
+    expect(panes().map(tabsIn)).toEqual([["Home", "moss"], ["moss"]])
+    expect(focusedPane()).toBe(panes()[1]!)
+    await press(document.body, cmd("\\", true))
+    expect(panes()).toHaveLength(3)
+    expect(document.querySelector('[data-split] [data-split]')).not.toBeNull()
+    await press(document.body, cmd("1"))
+    expect(focusedPane()).toBe(panes()[0]!)
+    await press(document.body, cmd("3"))
+    expect(focusedPane()).toBe(panes()[2]!)
+    await press(document.body, cmd("w"))
+    expect(panes()).toHaveLength(2)
+    await press(document.body, cmd("w"))
+    expect(panes()).toHaveLength(1)
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "moss"])
+  })
+
+  test("⌘⇧] and ⌘⇧[ step through the focused pane's tabs; ⌘[ and ⌘] walk back and forward", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    fireEvent.click(body().getByRole("tab", { name: /Home/ }))
+    fireEvent.click(gardenLine(FERN))
+    expect(shownIn(panes()[0]!)).toBe("fern")
+    await press(document.body, cmd("["))
+    expect(shownIn(panes()[0]!)).toBe("Home")
+    await press(document.body, cmd("["))
+    expect(shownIn(panes()[0]!)).toBe("moss")
+    await press(document.body, cmd("]"))
+    expect(shownIn(panes()[0]!)).toBe("Home")
+    await press(document.body, cmd("]", true))
+    expect(shownIn(panes()[0]!)).toBe("moss")
+    await press(document.body, cmd("]", true))
+    expect(shownIn(panes()[0]!)).toBe("fern")
+    await press(document.body, cmd("[", true))
+    expect(shownIn(panes()[0]!)).toBe("moss")
+  })
+
+  test("⌘B hides the gardens tree and gives its room to the region beside it, and shows it again", async () => {
+    mounted(null)
+    await ready()
+    await press(document.body, cmd("b"))
+    expect(document.querySelector('[data-region="gardens"]')).toBeNull()
+    expect((document.querySelector('[data-region="asks"]') as HTMLElement).style.gridColumn).toBe("1 / span 12")
+    await press(document.body, cmd("b"))
+    expect(document.querySelector('[data-region="gardens"]')).not.toBeNull()
+  })
+
+  test("⌘, opens Settings from anywhere, a dialog too; ⌘⇧R reloads through the port", async () => {
+    const { outside } = mounted(null)
+    await ready()
+    await press(document.body, cmd(","))
+    expect(shownIn(panes()[0]!)).toBe("Settings")
+    await press(document.body, cmd("r", true))
+    expect(outside.reloads).toEqual([1])
+  })
+
+  test("R renames the focused row's Tendy, ⌘E and ⌫ archive it, ⌘↵ opens it beside", async () => {
+    const { client } = mounted(null)
+    await ready()
+    gardenLine(MOSS).focus()
+    await key(gardenLine(MOSS), "r")
+    expect(body().getByRole("dialog", { name: "Rename Tendy" })).toBeDefined()
+    await key(within(body().getByRole("dialog", { name: "Rename Tendy" })).getByRole("textbox"), "Escape")
+    await press(gardenLine(FERN), cmd("e"))
+    await key(gardenLine(MOSS), "Backspace")
+    expect(calls(client, "tendies.end").map((input) => (input as { tendy: string }).tendy)).toEqual([FERN, MOSS])
+    await press(gardenLine(MOSS), cmd("Enter"))
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["moss"]])
+  })
+
+  test("R and ⌘E act on the garden in the focused pane when no row holds focus; Home is never archived", async () => {
+    const { client } = mounted(null)
+    await ready()
+    await press(document.body, cmd("e"))
+    expect(calls(client, "tendies.end")).toEqual([])
+    fireEvent.click(gardenLine(MOSS))
+    await key(document.body, "r")
+    expect(body().getByRole("dialog", { name: "Rename Tendy" })).toBeDefined()
+  })
+
+  test("Home is never archived, even from a tab that names its Tendy", async () => {
+    const homeTab: Subject = { kind: "tendy", tendy: JUNIPER }
+    const { client } = mounted(workspaceText(opened(workspaceOf([HOME], HOME), homeTab)))
+    await waitFor(() => expect(shownIn(panes()[0]!)).not.toBe(""))
+    await press(document.body, cmd("e"))
+    expect(calls(client, "tendies.end")).toEqual([])
+  })
+
+  test("a text box and an ask own the bare letters; a dialog owns the ⌘ chords but ⌘, and ⌘K's own toggle", async () => {
+    mounted(null)
+    await ready()
+    const box = document.createElement("input")
+    const ask = document.createElement("div")
+    ask.dataset.ask = "a1"
+    const card = document.createElement("button")
+    ask.append(card)
+    document.body.append(box, ask)
+    await key(box, "r")
+    await key(card, "r")
+    expect(body().queryByRole("dialog", { name: "Rename Tendy" })).toBeNull()
+    await press(box, cmd("\\"))
+    expect(panes()).toHaveLength(2)
+    gardenLine(MOSS).focus()
+    await key(gardenLine(MOSS), "r")
+    const dialog = body().getByRole("dialog", { name: "Rename Tendy" })
+    await press(within(dialog).getByRole("textbox"), cmd("w"))
+    await press(within(dialog).getByRole("textbox"), cmd("\\"))
+    expect(panes()).toHaveLength(2)
+    await press(within(dialog).getByRole("textbox"), cmd(","))
+    expect(shownIn(focusedPane())).toBe("Settings")
+    box.remove()
+    ask.remove()
+  })
+})
+
+describe("one table, read three times", () => {
+  test("the Keyboard section lists every shortcut of the table, grouped, in the table's order", () => {
+    render(<KeyboardSection />)
+    for (const group of KEY_GROUPS) {
+      const listed = [...document.querySelectorAll(`[data-key-group="${group}"] [data-key-row]`)].map((row) => [row.getAttribute("data-key-row"), row.lastElementChild!.textContent])
+      expect(listed).toEqual(SHORTCUTS.filter((each) => each.group === group).map((each) => [each.keys.printed, each.words]))
+    }
+    expect(document.querySelectorAll("[data-key-row]")).toHaveLength(SHORTCUTS.length)
+  })
+
+  test("the palette offers the table's pane and tab actions under Shell, printing the same keys, and runs them", async () => {
+    const data = fixture()
+    const home = homeOf(data)!
+    const ran: string[] = []
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW })
+    const drawn = render(<JumpPalette view={view("> split")} query="> split" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
+    const shell = drawn.getByRole("group", { name: "Shell" })
+    const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
+    expect(rows).toEqual(SHORTCUTS.filter((each) => each.words.startsWith("Split")).map((each) => [each.words, each.keys.printed]))
+    fireEvent.click(within(shell).getAllByRole("option")[1]!)
+    expect(ran).toEqual([JSON.stringify({ kind: "split", edge: "bottom" })])
+  })
+
+  test("a Tendy's row in the palette opens beside on ⌘↵ and here on ↵", async () => {
+    mounted(null)
+    await ready()
+    await press(document.body, cmd("k"))
+    const field = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    await act(async () => void fireEvent.change(field, { target: { value: "fern" } }))
+    await press(field, cmd("Enter"))
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["fern"]])
+    await press(document.body, cmd("k"))
+    const again = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    await act(async () => void fireEvent.change(again, { target: { value: "moss" } }))
+    await key(again, "Enter")
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["fern", "moss"]])
+  })
+})
+
+describe("the layout, kept across a reload", () => {
+  const twoPanes = (): Workspace => {
+    const splitting = split(opened(opened(workspaceOf([HOME], HOME), MOSS_TAB), FERN_TAB), "right", { width: 0, height: 0 })
+    if (splitting.kind !== "split") throw new Error("the split was refused")
+    return splitting.workspace
+  }
+
+  test("a kept layout comes back as it was, and every change is written back", async () => {
+    const { outside } = mounted(workspaceText(twoPanes()))
+    await ready()
+    expect(panes().map(tabsIn)).toEqual([["Home", "moss", "fern"], ["fern"]])
+    await press(document.body, cmd("w"))
+    expect(panes().map(tabsIn)).toEqual([["Home", "moss", "fern"]])
+    expect(outside.written.at(-1)).toContain('"kind":"leaf"')
+    expect(outside.written.at(-1)).not.toContain('"kind":"split"')
+  })
+
+  test("a kept layout that names a Tendy that is gone drops its tab and the pane it emptied", async () => {
+    const kept = split(opened(workspaceOf([HOME], HOME), { kind: "tendy", tendy: GONE }), "right", { width: 0, height: 0 })
+    if (kept.kind !== "split") throw new Error("the split was refused")
+    mounted(workspaceText(kept.workspace))
+    await ready()
+    await waitFor(() => expect(panes()).toHaveLength(1))
+    expect(tabsIn(panes()[0]!)).toEqual(["Home"])
+  })
+
+  test("what is kept but is not a layout is not read", async () => {
+    mounted("{ not a layout")
+    await ready()
+    expect(panes().map(tabsIn)).toEqual([["Home"]])
+  })
+})
+
+describe("a board in a window of its own", () => {
+  test("the pane's window press opens its board through the port; a refusal says why", async () => {
+    const { outside } = mounted(null, "The browser refused to open the window.")
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
+    expect(outside.windows).toEqual([MOSS_TAB])
+    expect(document.querySelector("[data-board-refusal]")!.textContent).toContain("The browser refused to open the window.")
+  })
+
+  test("Settings and the Archive have no window of their own", async () => {
+    mounted(null)
+    await ready()
+    await press(document.body, cmd(","))
+    expect(within(panes()[0]!).queryByRole("button", { name: "Open in its own window" })).toBeNull()
+  })
+
+  test("a window's address names its board, and the window opens on that board alone, kept apart from the main window's layout", () => {
+    const address = boardWindowAddress(MOSS_TAB)
+    expect(boardOfQuery(`?${address.query}`)).toEqual(MOSS_TAB)
+    expect(boardOfQuery("?board=home")).toEqual(HOME)
+    expect(boardOfQuery("?board=tendy%3Ano%20spaces")).toBeNull()
+    expect(boardOfQuery("")).toBeNull()
+    const keys: string[] = []
+    const world = { keptAt: (at: string) => (keys.push(at), NOWHERE), windows: { open: () => null }, reload: () => {} }
+    const own = ownWindowOpening(`?${address.query}`, world)
+    expect(own.start).toEqual(workspaceOf([MOSS_TAB], MOSS_TAB))
+    const main = ownWindowOpening("", world)
+    expect(main.start).toEqual(workspaceOf([HOME], HOME))
+    expect(keys).toEqual([`${MAIN_PLACE}.tendy:t-moss`, MAIN_PLACE])
+  })
+})
+
+type Box = { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
+
+const laidOut = (boxOf: (element: HTMLElement) => Box | null) => {
+  const real = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const box = boxOf(this)
+    if (box === null) return real.call(this)
+    return { ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON: () => box } as DOMRect
+  }
+  return () => {
+    HTMLElement.prototype.getBoundingClientRect = real
+  }
+}
+
+const PANE: Box = { left: 0, top: 0, width: 1000, height: 740 }
+
+const onePaneGeometry = (element: HTMLElement): Box | null => {
+  if (element.dataset.pane !== undefined) return PANE
+  if (element.dataset.paneStrip !== undefined) return { left: 0, top: 0, width: 1000, height: 40 }
+  const tab = element.dataset.tabId
+  if (tab === undefined) return null
+  const at = [...element.parentElement!.querySelectorAll("[data-tab-id]")].indexOf(element)
+  return { left: 14 + at * 120, top: 4, width: 110, height: 32 }
+}
+
+const drag = async (from: Element, to: { readonly x: number; readonly y: number }) => {
+  await act(async () => void fireEvent.pointerDown(from, { button: 0, pointerId: 1, clientX: 60, clientY: 20 }))
+  await act(async () => void fireEvent.pointerMove(window, { pointerId: 1, clientX: to.x, clientY: to.y }))
+}
+
+const release = (to: { readonly x: number; readonly y: number }) => act(async () => void fireEvent.pointerUp(window, { pointerId: 1, clientX: to.x, clientY: to.y }))
+
+describe("dragging a tab or a row into a pane", () => {
+  const EDGES = [
+    { edge: "right", at: { x: 990, y: 400 }, order: [["Home", "fern"], ["moss"]] },
+    { edge: "left", at: { x: 10, y: 400 }, order: [["moss"], ["Home", "fern"]] },
+    { edge: "top", at: { x: 500, y: 50 }, order: [["moss"], ["Home", "fern"]] },
+    { edge: "bottom", at: { x: 500, y: 730 }, order: [["Home", "fern"], ["moss"]] },
+  ] as const
+
+  for (const { edge, at, order } of EDGES) {
+    test(`a tab dropped on the ${edge} edge splits the pane there, washing that half while it is held`, async () => {
+      const restore = laidOut(onePaneGeometry)
+      try {
+        mounted(null)
+        await ready()
+        fireEvent.click(gardenLine(MOSS))
+        fireEvent.click(body().getByRole("tab", { name: /Home/ }))
+        fireEvent.click(gardenLine(FERN))
+        await drag(body().getByRole("tab", { name: /moss/ }), at)
+        expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe(edge)
+        expect(document.querySelector("[data-drag-ghost]")!.textContent).toBe("moss")
+        await release(at)
+        expect(document.querySelector("[data-drop-target]")).toBeNull()
+        expect(panes().map(tabsIn)).toEqual(order.map((each) => [...each]))
+      } finally {
+        restore()
+      }
+    })
+  }
+
+  test("a tab dropped in the middle of its own pane stays; a row from the tree dropped in the middle opens there", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      mounted(null)
+      await ready()
+      fireEvent.click(gardenLine(MOSS))
+      fireEvent.click(body().getByRole("tab", { name: /Home/ }))
+      await drag(body().getByRole("tab", { name: /moss/ }), { x: 500, y: 400 })
+      expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("into")
+      await release({ x: 500, y: 400 })
+      expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+      fireEvent.pointerDown(body().getByRole("tab", { name: /Home/ }), { button: 0, pointerId: 2 })
+      fireEvent.pointerUp(window, { pointerId: 2 })
+      fireEvent.click(body().getByRole("tab", { name: /Home/ }))
+      await drag(gardenLine(FERN), { x: 500, y: 400 })
+      await release({ x: 500, y: 400 })
+      expect(panes().map(tabsIn)).toEqual([["Home", "moss", "fern"]])
+      expect(shownIn(panes()[0]!)).toBe("fern")
+    } finally {
+      restore()
+    }
+  })
+
+  test("a row from the tree dropped on an edge opens beside, and the press that ends a drag opens nothing", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      mounted(null)
+      await ready()
+      const row = gardenLine(FERN)
+      await drag(row, { x: 990, y: 400 })
+      await release({ x: 990, y: 400 })
+      fireEvent.click(row)
+      expect(panes().map(tabsIn)).toEqual([["Home"], ["fern"]])
+    } finally {
+      restore()
+    }
+  })
+
+  test("a pane's only tab never splits its own pane: every edge of it reads as dropping it back", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      mounted(null)
+      await ready()
+      await drag(body().getByRole("tab", { name: /Home/ }), { x: 990, y: 400 })
+      expect(document.querySelector("[data-drop-target]")!.getAttribute("data-drop-target")).toBe("into")
+      await release({ x: 990, y: 400 })
+      expect(panes()).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+
+  test("a row let go outside the window opens nothing, and the press it ends does not open it either", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      const { outside } = mounted(null)
+      await ready()
+      const row = gardenLine(MOSS)
+      await drag(row, { x: 500, y: 400 })
+      await release({ x: 5000, y: 400 })
+      fireEvent.click(row)
+      expect(outside.windows).toEqual([])
+      expect(panes().map(tabsIn)).toEqual([["Home"]])
+    } finally {
+      restore()
+    }
+  })
+
+  test("a tab let go outside the window opens its board in a window of its own", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      const { outside } = mounted(null)
+      await ready()
+      fireEvent.click(gardenLine(MOSS))
+      await drag(body().getByRole("tab", { name: /moss/ }), { x: 500, y: 400 })
+      await release({ x: 5000, y: 400 })
+      expect(outside.windows).toEqual([MOSS_TAB])
+      expect(panes().map(tabsIn)).toEqual([["Home", "moss"]])
+    } finally {
+      restore()
+    }
+  })
+
+  test("Escape lets go of a drag without dropping it", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      mounted(null)
+      await ready()
+      fireEvent.click(gardenLine(MOSS))
+      await drag(body().getByRole("tab", { name: /moss/ }), { x: 990, y: 400 })
+      await key(document.body, "Escape")
+      await release({ x: 990, y: 400 })
+      expect(panes()).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+
+  test("a pane too narrow to halve refuses the split and says so", async () => {
+    const restore = laidOut((element) => (element.dataset.pane !== undefined ? { left: 0, top: 0, width: 700, height: 500 } : null))
+    try {
+      mounted(null)
+      await ready()
+      await press(document.body, cmd("\\"))
+      expect(panes()).toHaveLength(1)
+      expect(document.querySelector("[data-board-refusal]")!.textContent).toContain("This pane is too narrow to split.")
+    } finally {
+      restore()
+    }
+  })
+})
+
+describe("closing and the dividers", () => {
+  test("a pane's close press gives its room back; the divider between two panes drags their shares and a double press evens them", async () => {
+    mounted(null)
+    await ready()
+    await press(document.body, cmd("\\"))
+    const divider = body().getByRole("separator")
+    ;(divider.parentElement as HTMLElement).getBoundingClientRect = () => ({ width: 2000, height: 700 }) as DOMRect
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 7, clientX: 500, clientY: 300 })
+    expect(divider.hasAttribute("data-held")).toBe(true)
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 550, clientY: 300 })
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 550, clientY: 300 })
+    const parts = () => [...divider.parentElement!.children].filter((child) => child !== divider).map((child) => (child as HTMLElement).style.flexGrow)
+    expect(parts()).toEqual(["1.05", "0.95"])
+    fireEvent.doubleClick(divider)
+    expect(parts()).toEqual(["1", "1"])
+    fireEvent.click(within(panes()[1]!).getByRole("button", { name: "Close pane" }))
+    expect(panes()).toHaveLength(1)
+    expect(body().queryByRole("separator")).toBeNull()
+  })
+})

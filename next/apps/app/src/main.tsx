@@ -6,8 +6,10 @@ import { createRoot } from "react-dom/client"
 import { realClient } from "../../../packages/client/src/real"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
-import { GardenApp, HOME_OPENING } from "./garden-app"
+import { GardenApp } from "./garden-app"
 import { keptAppearance } from "./settings/appearance"
+import { boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
+import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
@@ -53,8 +55,25 @@ const appearance = keptAppearance({
   },
 })
 
+const keptAt = (key: string): Place => ({
+  read: () => window.localStorage.getItem(key),
+  write: (text) => window.localStorage.setItem(key, text),
+})
+
+const windows: BoardWindows = {
+  open: (tab) => {
+    const address = boardWindowAddress(tab)
+    const opened = window.open(`${window.location.pathname}?${address.query}`, address.name, `popup,width=${OWN_WINDOW_SIZE.width},height=${OWN_WINDOW_SIZE.height},left=${window.screenX + 120},top=${window.screenY + 120}`)
+    if (opened === null) return "The browser refused to open the window."
+    opened.focus()
+    return null
+  },
+}
+
+const opening = ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={HOME_OPENING} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} />
+    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} />
   </StrictMode>,
 )

@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   Archive,
   ArrowDown,
   ArrowUp,
@@ -8,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Columns2,
   Copy,
   Ellipsis,
   ExternalLink,
@@ -16,12 +18,14 @@ import {
   Leaf,
   List,
   MessageSquare,
+  PanelLeft,
   Paperclip,
   Pencil,
   Pin,
   PinOff,
   Plus,
   RotateCw,
+  Rows2,
   Search,
   Send,
   Server,
@@ -72,6 +76,10 @@ const ICONS = {
   program: SquareTerminal,
   up: ArrowUp,
   down: ArrowDown,
+  split_right: Columns2,
+  split_down: Rows2,
+  window: AppWindow,
+  tree: PanelLeft,
 } as const
 
 export type IconName = keyof typeof ICONS

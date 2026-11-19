@@ -1,0 +1,126 @@
+import "../../test-support/dom"
+
+import { describe, expect, test } from "bun:test"
+
+import { escapesOwnedSurface, ownsLetters, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
+
+const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, repeat: false, ...mods })
+const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
+
+const PAGE: Where = { letters: false, owner: "page", row: false }
+const TEXT: Where = { letters: true, owner: "page", row: false }
+const ROW: Where = { letters: false, owner: "page", row: true }
+const DIALOG: Where = { letters: true, owner: "dialog", row: false }
+const PALETTE: Where = { letters: true, owner: "palette", row: false }
+
+describe("the shell's keys", () => {
+  test("⌘ chords map to their verbs, and Ctrl stands for ⌘", () => {
+    expect(shellCommandOf(cmd("k"), PAGE)).toEqual({ kind: "palette" })
+    expect(shellCommandOf(cmd("b"), PAGE)).toEqual({ kind: "tree" })
+    expect(shellCommandOf(cmd("\\"), PAGE)).toEqual({ kind: "split", edge: "right" })
+    expect(shellCommandOf(cmd("\\", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
+    expect(shellCommandOf(cmd("|", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
+    expect(shellCommandOf(cmd("w"), PAGE)).toEqual({ kind: "close-tab" })
+    expect(shellCommandOf(cmd("e"), PAGE)).toEqual({ kind: "archive" })
+    expect(shellCommandOf(cmd("3"), PAGE)).toEqual({ kind: "focus-pane", index: 2 })
+    expect(shellCommandOf(cmd("9"), PAGE)).toEqual({ kind: "focus-pane", index: 8 })
+    expect(shellCommandOf(cmd("]", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
+    expect(shellCommandOf(cmd("}", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
+    expect(shellCommandOf(cmd("[", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: -1 })
+    expect(shellCommandOf(cmd("["), PAGE)).toEqual({ kind: "history", delta: -1 })
+    expect(shellCommandOf(cmd("]"), PAGE)).toEqual({ kind: "history", delta: 1 })
+    expect(shellCommandOf(press("w", { ctrlKey: true }), PAGE)).toEqual({ kind: "close-tab" })
+  })
+
+  test("⌘ chords work from a text box, but not from inside a dialog", () => {
+    expect(shellCommandOf(cmd("w"), TEXT)).toEqual({ kind: "close-tab" })
+    expect(shellCommandOf(cmd("\\"), TEXT)).toEqual({ kind: "split", edge: "right" })
+    expect(shellCommandOf(cmd("w"), DIALOG)).toBeNull()
+    expect(shellCommandOf(cmd("b"), DIALOG)).toBeNull()
+    expect(shellCommandOf(cmd("w"), PALETTE)).toBeNull()
+  })
+
+  test("⌘K answers from the palette, to close it, but not while another dialog owns the keys", () => {
+    expect(shellCommandOf(cmd("k"), PALETTE)).toEqual({ kind: "palette" })
+    expect(shellCommandOf(cmd("k"), DIALOG)).toBeNull()
+  })
+
+  test("⌘, opens Settings and ⌘⇧R reloads, from anywhere, a dialog too; bare , and ⌘R do nothing", () => {
+    expect(shellCommandOf(cmd(","), DIALOG)).toEqual({ kind: "settings" })
+    expect(shellCommandOf(cmd("r", { shiftKey: true }), DIALOG)).toEqual({ kind: "reload" })
+    expect(shellCommandOf(cmd("R", { shiftKey: true }), PAGE)).toEqual({ kind: "reload" })
+    expect(shellCommandOf(press(","), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd("r"), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd(",", { shiftKey: true }), PAGE)).toBeNull()
+  })
+
+  test("only ⌘, and ⌘⇧R escape a surface that owns its keys", () => {
+    const escaping = SHORTCUTS.filter(escapesOwnedSurface).map((each) => each.keys.printed)
+    expect(escaping).toEqual(["⌘,", "⌘⇧R"])
+  })
+
+  test("bare R renames, only outside a text box or an ask, and never shifted", () => {
+    expect(shellCommandOf(press("r"), PAGE)).toEqual({ kind: "rename" })
+    expect(shellCommandOf(press("R"), PAGE)).toEqual({ kind: "rename" })
+    expect(shellCommandOf(press("r"), TEXT)).toBeNull()
+    expect(shellCommandOf(press("R", { shiftKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf(press("r"), DIALOG)).toBeNull()
+  })
+
+  test("⌫ / ⌦ archive and ⌘↵ opens beside only while a row holds focus, never from a field; ⌘E stays ⌘E", () => {
+    expect(shellCommandOf(press("Backspace"), ROW)).toEqual({ kind: "archive" })
+    expect(shellCommandOf(press("Delete"), ROW)).toEqual({ kind: "archive" })
+    expect(shellCommandOf(press("Backspace"), PAGE)).toBeNull()
+    expect(shellCommandOf(press("Backspace"), { ...ROW, letters: true })).toBeNull()
+    expect(shellCommandOf(press("Backspace", { shiftKey: true }), ROW)).toBeNull()
+    expect(shellCommandOf(press("Backspace", { metaKey: true }), ROW)).toBeNull()
+    expect(shellCommandOf(cmd("Enter"), ROW)).toEqual({ kind: "beside" })
+    expect(shellCommandOf(cmd("Enter"), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd("e"), ROW)).toEqual({ kind: "archive" })
+  })
+
+  test("a held key repeats only stepping tabs and history", () => {
+    expect(shellCommandOf(cmd("k", { repeat: true }), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd("w", { repeat: true }), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd("]", { shiftKey: true, repeat: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
+    expect(shellCommandOf(cmd("[", { repeat: true }), PAGE)).toEqual({ kind: "history", delta: -1 })
+  })
+
+  test("nothing else is a chord: ⌥ with anything, ⌘0, ⌘Z, a bare letter that is not R", () => {
+    expect(shellCommandOf(cmd("z"), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd("k", { altKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd("k", { shiftKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf(press("ArrowLeft", { altKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf(press("x"), PAGE)).toBeNull()
+    expect(shellCommandOf(press("b"), PAGE)).toBeNull()
+    expect(shellCommandOf(cmd("0"), PAGE)).toBeNull()
+  })
+
+  test("every shortcut in the table is answered by the key it prints, and no two shortcuts share a key", () => {
+    const pressOf = (mods: string, key: string): KeyFacts => press(key, { metaKey: mods !== "none", shiftKey: mods === "⌘⇧" })
+    for (const shortcut of SHORTCUTS) {
+      for (const key of shortcut.keys.keys) expect(shortcutOf(pressOf(shortcut.keys.mods, key))).toBe(shortcut)
+    }
+    const chords = SHORTCUTS.flatMap((each) => each.keys.keys.map((key) => `${each.keys.mods}+${key}`))
+    expect(new Set(chords).size).toBe(chords.length)
+  })
+
+  test("an ask's cards own the bare letters like a field does; a text area writes text, a button does not", () => {
+    const ask = document.createElement("div")
+    ask.dataset.ask = "r1"
+    const card = document.createElement("button")
+    ask.append(card)
+    const plain = document.createElement("button")
+    const box = document.createElement("textarea")
+    document.body.append(ask, plain, box)
+    expect(ownsLetters(card)).toBe(true)
+    expect(ownsLetters(plain)).toBe(false)
+    expect(ownsLetters(box)).toBe(true)
+    expect(ownsLetters(null)).toBe(false)
+    expect(writesText(box)).toBe(true)
+    expect(writesText(plain)).toBe(false)
+    ask.remove()
+    plain.remove()
+    box.remove()
+  })
+})

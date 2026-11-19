@@ -3,12 +3,14 @@ import { Fragment, useId, useRef, type KeyboardEvent, type MouseEvent, type Reac
 import type { LabelPart } from "../../../../packages/view/src/search-match"
 import { cx, Icon, type IconName } from "./icons"
 import { useOverlayFocus } from "./intake"
+import { Kbd } from "./primitives"
 
 export type PaletteRowProps = {
   readonly id: string
   readonly icon: IconName
   readonly parts: readonly LabelPart[]
   readonly sub: string
+  readonly keys: string | null
   readonly selected: boolean
   readonly onSelect: () => void
   readonly onHover: () => void
@@ -29,7 +31,7 @@ const LabelText = ({ parts }: { readonly parts: readonly LabelPart[] }) =>
     ),
   )
 
-export function PaletteRow({ id, icon, parts, sub, selected, onSelect, onHover }: PaletteRowProps) {
+export function PaletteRow({ id, icon, parts, sub, keys, selected, onSelect, onHover }: PaletteRowProps) {
   return (
     <div
       role="option"
@@ -46,7 +48,12 @@ export function PaletteRow({ id, icon, parts, sub, selected, onSelect, onHover }
       <span className="max-w-[75%] shrink-0 truncate text-ui text-ink">
         <LabelText parts={parts} />
       </span>
-      <span className="min-w-0 truncate text-meta text-faint">{sub}</span>
+      <span className="min-w-0 flex-1 truncate text-meta text-faint">{sub}</span>
+      {keys === null ? null : (
+        <span data-row-keys="" className="flex-none">
+          <Kbd>{keys}</Kbd>
+        </span>
+      )}
     </div>
   )
 }

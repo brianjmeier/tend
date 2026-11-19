@@ -10,7 +10,7 @@ import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
-import type { Opening } from "./shell/tabs"
+import { openingOf, type Opening } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { fakeAppearanceEdge } from "../test-support/appearance"
@@ -125,7 +125,7 @@ describe("the Settings tab", () => {
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}
-        opening={{ open: [{ kind: "settings" }], active: { kind: "settings" } }}
+        opening={openingOf([{ kind: "settings" }], { kind: "settings" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {} }}
         leaves={{ random: () => 0, still: () => false }}
@@ -136,7 +136,7 @@ describe("the Settings tab", () => {
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
     const sections = within(within(panel).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)
-    expect(sections).toEqual(["Appearance", "Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"])
+    expect(sections).toEqual(["Appearance", "Keyboard", "Home", "moss", "tidal wren", "quiet heron", "calm moth", "dusk otter", "reed", "fern", "ember"])
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.write")).toEqual([{ tendy: JUNIPER, id: "agents.sound", path: [], value: false }]))
@@ -153,7 +153,7 @@ describe("a garden whose automations are off", () => {
   }
 
   test("the band's Open settings over its board opens the Settings tab on that garden's section, which reads that garden's settings", async () => {
-    const { client } = mountedOn({}, { open: [{ kind: "tendy", tendy: FERN }], active: { kind: "tendy", tendy: FERN } })
+    const { client } = mountedOn({}, openingOf([{ kind: "tendy", tendy: FERN }], { kind: "tendy", tendy: FERN }))
     const panel = await openSettingsFromBand()
     expect([selected(), sectionShown(panel)]).toEqual(["Settings", "fern"])
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: FERN }))
@@ -200,7 +200,7 @@ describe("the Archive tab", () => {
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}
-        opening={{ open: [{ kind: "archive" }], active: { kind: "archive" } }}
+        opening={openingOf([{ kind: "archive" }], { kind: "archive" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {} }}
         leaves={{ random: () => 0, still: () => false }}
@@ -947,7 +947,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("a Tendy spawned under one on devbox has devbox chosen at first", async () => {
-    const { client } = mountedOn({ script: STARTED }, { open: [{ kind: "tendy", tendy: EMBER }], active: { kind: "tendy", tendy: EMBER } })
+    const { client } = mountedOn({ script: STARTED }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }))
     await waitFor(() => expect(selected()).toBe("ember"))
     fireEvent.click(within(body().getByRole("tablist")).getByRole("button", { name: "Spawn a Tendy" }))
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in ember" })
@@ -977,7 +977,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("the settings page read from devbox says above Home's settings that they are as last heard, and when, until the link is back", async () => {
-    const { client } = mountedOn({ stream: [fromDevboxFixture()] }, { open: [{ kind: "settings" }], active: { kind: "settings" } })
+    const { client } = mountedOn({ stream: [fromDevboxFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }))
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     const line = () => panel.querySelector("[data-heard]")
@@ -987,7 +987,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   })
 
   test("the settings page at Home says nothing new while a link to another machine is down", async () => {
-    mountedOn({ stream: [linkDownFixture()] }, { open: [{ kind: "settings" }], active: { kind: "settings" } })
+    mountedOn({ stream: [linkDownFixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }))
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     fireEvent.click(within(panel).getByRole("button", { name: "Home" }))
     expect(panel.querySelector("[data-heard]")).toBeNull()
