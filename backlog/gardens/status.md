@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 08:36. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 08:46. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -354,13 +354,14 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **One builder and three surveys are at work.** The builder is
-  on the last two gaps between machines; what I decided in its
-  brief is listed first under the calls below. The surveys are
-  read-only maps: two for the next port slices (going back to a
-  message with the pencil and `/fork`; files a Tendy hands to
-  you), and one for the four pieces the first workflow missed.
-  Each builder starts once I have read its map.
+- **Two builders and two surveys are at work.** One builder is
+  on the last two gaps between machines, the other on going back
+  to a message (port slice 10: the pencil and `/fork`); what I
+  decided in each brief is listed first under the calls below.
+  The surveys are read-only maps: files a Tendy hands to you
+  (port slice 11), and the four pieces the first workflow
+  missed. Each of those builders starts once I have read its
+  map.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -760,6 +761,27 @@ After that:
     are held in memory; Pi is asked for its session stats at
     start and after every turn, as the old app did; the warning
     has no tooltip; and a long line wraps between two facts.
+- **Going back to a message, in the brief its builder has (19
+  November).** Being built; say if any of it is wrong.
+  - As the old app did, no program is asked to go back. The
+    same program is started fresh and handed the rows before
+    that message with your next words, under "Returned to an
+    earlier message. Workspace files are unchanged."
+  - Nothing is deleted. A divider row marks where you went
+    back, and the rows after that point are no longer served to
+    anyone: the page, a second window, a reload, ↑ in the box,
+    the program. The old app moved to a new folder and dropped
+    the old one later.
+  - Changed: a draft that was in the box is stashed, where the
+    old app replaced it. And a long message the page holds cut
+    is restored whole, where the old app told you to load it
+    first.
+  - As before: the files of the message you go back to do not
+    come back into the box; everything after the point goes
+    from view, mail included; nothing else is undone (results
+    left, the Tendy's role, its files).
+  - Only you can do it, and only while the Tendy is idle with
+    no ask open and nothing queued.
 - **The last two gaps between machines, in the brief their
   builder has (19 November).** Being built; say if any of it is
   wrong.
@@ -3755,7 +3777,8 @@ wait for all of it. Two builders at a time.
       there since slice 9
 - [x] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
       Tendy, Tendy names as links
-- [ ] 10. Go back to a message: the pencil and `/fork`
+- [ ] 10. Go back to a message: the pencil and `/fork` (being
+      built)
 - [ ] 11. Files handed to you: the card, the downloads shelf,
       file links
 - [ ] 12. Review notes on a diff
