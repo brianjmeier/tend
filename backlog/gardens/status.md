@@ -354,12 +354,13 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **One builder and two surveys are at work.** The builder is on
-  the last two gaps between machines; what I decided in its brief
-  is listed first under the calls below. The surveys are
-  read-only maps for the next two port slices: going back to a
-  message (the pencil and `/fork`), and files a Tendy hands to
-  you. Their builders start once I have read the maps.
+- **One builder and three surveys are at work.** The builder is
+  on the last two gaps between machines; what I decided in its
+  brief is listed first under the calls below. The surveys are
+  read-only maps: two for the next port slices (going back to a
+  message with the pencil and `/fork`; files a Tendy hands to
+  you), and one for the four pieces the first workflow missed.
+  Each builder starts once I have read its map.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
