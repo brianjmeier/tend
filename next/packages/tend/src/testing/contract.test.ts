@@ -11,6 +11,7 @@ const benchOf = (g: Garden): Bench => ({
   published: g.published,
   teach: g.isolate.teach,
   asks: () => g.record().asks,
+  endTurn: g.endTurn,
 })
 
 const fake: MakeBench = (tools, roles): Bench => benchOf(garden({ tools, roles }))

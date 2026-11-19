@@ -25,7 +25,7 @@ import {
   type WorkState,
 } from "../../protocol/src/index"
 
-export type Tendy = Omit<TendyLine, "result"> & {
+export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly line: string
   readonly startedAt: At
   readonly activeAt: At

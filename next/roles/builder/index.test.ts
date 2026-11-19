@@ -191,14 +191,14 @@ describe("the Builder's listener review, the edge from its own result to its Rev
     expect([entry(started[0]!.tendy)?.parent, entry(started[0]!.tendy)?.role, reviewBrief(name).includes(words), reviewBrief(name).includes(name), reviewBrief(name).includes("`tendy.result`")]).toEqual([entry(me)?.parent, "reviewer", false, true, true] as never)
   })
 
-  test("the Reviewer is started once under a key made of the result's time: a look that starts it again, its id never kept, answers the same Reviewer", async () => {
-    const { tend, reviewers, look } = loop()
+  test("the Reviewer is started once under a key made of the result's id: a look that starts it again, its id never kept, answers the same Reviewer", async () => {
+    const { tend, me, entry, reviewers, look } = loop()
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123, answered with `pr.reply`.")
     await look(1)
     await tend.store.remove(KEPT.reviewer)
     await tend.store.remove(KEPT.sent)
     await look(2)
-    expect(reviewers().map((start) => typeof start.once)).toEqual(["string"])
+    expect(reviewers().map((start) => start.once)).toEqual([`review ${entry(me)?.result?.id}`])
   })
 
   test("the same result on the next looks starts nothing and mails nothing", async () => {
@@ -298,43 +298,122 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
     expect(await tend.store.get(REVIEW_APPROVED)).toBeNull()
   })
 
-  test("a Reviewer's older result from the round before is not read again after a new ask, and the Reviewer resting with only that is chased", async () => {
-    const { tend, me, reviewers, reviewerTend, look, mailsTo } = loop()
+  test("a Reviewer's older result from the round before is not read again after a new ask, and the Reviewer that ends a turn with only that is chased", async () => {
+    const { g, tend, me, reviewers, reviewerTend, look, mailsTo } = loop()
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(1)
     await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
     await look(1)
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at def456.")
-    await look(4)
+    await look(1)
+    g.endTurn(reviewers()[0]!.tendy)
+    await look(3)
     expect([mailsTo(me), mailsTo(reviewers()[0]!.tendy).filter((body) => body === NO_RESULT)]).toEqual([[cameBackLetter(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")], [NO_RESULT]])
   })
 
-  test("a Reviewer resting with no result newer than the ask is chased on the second look in a row, and once", async () => {
-    const { g, tend, reviewers, look, mailsTo, entry } = loop()
+  test("a Reviewer whose turn ended with no newer result is reminded on the next look, once", async () => {
+    const { g, tend, reviewers, look, mailsTo } = loop()
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(1)
     const id = reviewers()[0]!.tendy
-    const before = mailsTo(id).length
+    g.endTurn(id)
     await look(1)
-    const afterTwo = mailsTo(id).length
+    const afterOne = [...mailsTo(id)]
     await look(4)
-    g.roster.put({ ...entry(id)!, state: { kind: "working", verb: "reviewing" } })
-    await look(2)
-    expect([before, afterTwo, mailsTo(id)]).toEqual([0, 1, [NO_RESULT]])
+    expect([afterOne, mailsTo(id)]).toEqual([[NO_RESULT], [NO_RESULT]])
   })
 
-  test("a look that falls while the Reviewer works breaks the row: two resting looks in a row are needed again", async () => {
+  test("a Reviewer that has not ended a turn since it was asked is not reminded, and a turn running when it was asked does not count", async () => {
+    const { g, tend, reviewers, reviewerTend, look, mailsTo, entry } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    const id = reviewers()[0]!.tendy
+    await look(4)
+    const unended = mailsTo(id).length
+    await reviewerTend().leaveResult(CHANGES_WANTED, "src/shelf.ts:4 drops the lid.")
+    await look(1)
+    g.roster.put({ ...entry(id)!, state: { kind: "working", verb: "reviewing" } })
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at def456.")
+    await look(1)
+    g.endTurn(id)
+    await look(2)
+    const runningWhenAsked = mailsTo(id).filter((body) => body === NO_RESULT).length
+    g.endTurn(id)
+    await look(1)
+    expect([unended, runningWhenAsked, mailsTo(id).filter((body) => body === NO_RESULT).length]).toEqual([0, 0, 1])
+  })
+
+  test("a Reviewer whose brief's turn ended before the Builder kept its ask is reminded on the next look", async () => {
+    const { g, tend, reviewers, look, mailsTo } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    const ended: Tend = { ...tend, call: async (call, input) => {
+      const answer = await tend.call(call, input)
+      if (call === "tendy.startOnce" && answer.kind === "done") g.endTurn(String(answer.done["started"]) as TendyId)
+      return answer
+    } }
+    const review = builder.listens.find((listener) => listener.id === "review")!
+    await review.then(ended, await review.when(ended))
+    await look(1)
+    expect(mailsTo(reviewers()[0]!.tendy)).toEqual([NO_RESULT])
+  })
+
+  test("a Reviewer already working on its brief when it is started is reminded once that turn ends with no result", async () => {
+    const { g, tend, reviewers, look, mailsTo } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    const working: Tend = { ...tend, roster: () => ({ ...tend.roster(), entries: tend.roster().entries.map((one) => (one.role === "reviewer" ? { ...one, state: { kind: "working", verb: "reviewing" } } : one)) }) }
+    const review = builder.listens.find((listener) => listener.id === "review")!
+    await review.then(working, await review.when(working))
+    const id = reviewers()[0]!.tendy
+    g.endTurn(id)
+    await look(1)
+    expect(mailsTo(id)).toEqual([NO_RESULT])
+  })
+
+  test("a Reviewer whose turn started and ended between two looks is reminded", async () => {
     const { g, tend, reviewers, look, mailsTo, entry } = loop()
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(1)
     const id = reviewers()[0]!.tendy
-    g.roster.put({ ...entry(id)!, state: { kind: "working", verb: "reviewing" } })
     await look(1)
+    g.roster.put({ ...entry(id)!, state: { kind: "working", verb: "reviewing" } })
+    g.endTurn(id)
+    await look(1)
+    expect(mailsTo(id)).toEqual([NO_RESULT])
+  })
+
+  test("a Reviewer that ended a turn and works again is reminded only on the look that finds it resting", async () => {
+    const { g, tend, reviewers, look, mailsTo, entry } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    const id = reviewers()[0]!.tendy
+    g.endTurn(id)
+    g.roster.put({ ...entry(id)!, state: { kind: "working", verb: "reviewing" } })
+    await look(2)
+    const whileWorking = mailsTo(id).length
     g.roster.put({ ...entry(id)!, state: { kind: "idle" } })
     await look(1)
-    const afterOne = mailsTo(id).length
-    await look(1)
-    expect([afterOne, mailsTo(id)]).toEqual([0, [NO_RESULT]])
+    expect([whileWorking, mailsTo(id)]).toEqual([0, [NO_RESULT]])
+  })
+
+  test("two results left in the same instant are two", async () => {
+    const { tend, me, entry, reviewers, reviewerTend, mailsTo } = loop()
+    const lookNow = async (): Promise<void> => {
+      for (const listener of builder.listens) {
+        const seen = await listener.when(tend)
+        if (seen !== null) await listener.then(tend, seen)
+      }
+    }
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await lookNow()
+    await reviewerTend().leaveResult(CHANGES_WANTED, "One: src/shelf.ts:4 drops the lid.")
+    const firstAt = entry(reviewers()[0]!.tendy)?.result?.at
+    await lookNow()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at def456.")
+    await lookNow()
+    await reviewerTend().leaveResult(CHANGES_WANTED, "Two: src/shelf.ts:9 drops the jar.")
+    await lookNow()
+    expect([entry(reviewers()[0]!.tendy)?.result?.at === firstAt, entry(me)?.result?.at === firstAt, reviewers().length]).toEqual([true, true, 1])
+    expect(mailsTo(me)).toEqual([cameBackLetter(CHANGES_WANTED, "One: src/shelf.ts:4 drops the lid."), cameBackLetter(CHANGES_WANTED, "Two: src/shelf.ts:9 drops the jar.")])
   })
 
   test("a refused mail marks nothing, and the next look sends it", async () => {
@@ -354,9 +433,10 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
     const { g, tend, reviewers, look, mailsTo } = loop()
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(1)
+    const id = reviewers()[0]!.tendy
+    g.endTurn(id)
     refusing.calls = ["messages.mail"]
     await look(3)
-    const id = reviewers()[0]!.tendy
     const whileRefused = mailsTo(id).length
     refusing.calls = []
     await look(3)

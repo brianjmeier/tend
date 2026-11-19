@@ -9,6 +9,7 @@
     "state": {
       "kind": "idle"
     },
+    "turns": 0,
     "result": null,
     "proposedName": null
   },
@@ -22,7 +23,9 @@
     "state": {
       "kind": "idle"
     },
+    "turns": 3,
     "result": {
+      "id": "r-1",
       "outcome": "approved",
       "at": "2026-10-28T10:02:00Z"
     },

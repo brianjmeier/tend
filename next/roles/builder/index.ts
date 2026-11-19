@@ -1,4 +1,4 @@
-import { defineRole, getTendy, outcomeOf, refusal, refusesNothing, struct, text, valueOf, type Got, type Outcome, type RosterEntry, type Tend } from "tend"
+import { defineRole, getTendy, outcomeOf, refusal, refusesNothing, text, valueOf, type Outcome, type RosterEntry, type Tend, type TendyResult } from "tend"
 
 import { APPROVED, READY_FOR_REVIEW, REVIEW_APPROVED } from "../reviewer/outcomes"
 
@@ -43,9 +43,10 @@ export const ROUNDS_AT_MOST = 3
 export const KEPT = {
   reviewer: "review.reviewer",
   sent: "review.sent",
+  askedTurns: "review.askedTurns",
+  before: "review.before",
   rounds: "review.rounds",
   read: "review.read",
-  quiet: "review.quiet",
   chased: "review.chased",
 } as const
 
@@ -59,17 +60,11 @@ export const ROUNDS_RAN = `${ROUNDS_AT_MOST} rounds of review ran on your work, 
 
 export const NO_RESULT = "Your turn ended with no result. Leave one with `tendy.leaveResult`."
 
-type LeftResult = { readonly outcome: string; readonly words: string; readonly at: string }
+type Ready = { readonly id: string }
 
-const leftResult = struct<LeftResult>({ outcome: text, words: text, at: text })
-
-type Ready = { readonly at: string }
-
-type Back = { readonly kind: "came-back"; readonly reviewer: string; readonly at: string } | { readonly kind: "quiet"; readonly reviewer: string; readonly asked: string }
+type Back = { readonly kind: "came-back"; readonly reviewer: string; readonly result: TendyResult } | { readonly kind: "quiet"; readonly reviewer: string; readonly asked: string }
 
 const SETTLED: Outcome = { kind: "settled" }
-
-const newer = (at: string, than: string): boolean => Date.parse(at) > Date.parse(than)
 
 const own = (tend: Tend): RosterEntry | null => (tend.caller.who.kind === "tendy" ? getTendy(tend.roster(), tend.caller.who.tendy) : null)
 
@@ -83,13 +78,18 @@ const keptReviewer = async (tend: Tend): Promise<RosterEntry | null> => {
   return id === null ? null : tend.roster().entries.find((entry) => entry.id === id) ?? null
 }
 
-const resultOf = async (tend: Tend, of: string): Promise<Got<LeftResult>> => valueOf(await tend.resultOf(of), "result", leftResult)
-
 const readyToSend = async (tend: Tend): Promise<Ready | null> => {
   const result = own(tend)?.result ?? null
   if (result === null || result.outcome !== READY_FOR_REVIEW) return null
-  const sent = await keptText(tend, KEPT.sent)
-  return sent === null || newer(result.at, sent) ? { at: result.at } : null
+  return (await keptText(tend, KEPT.sent)) === result.id ? null : { id: result.id }
+}
+
+const mailedTurns = (reviewer: RosterEntry): number => (reviewer.state.kind === "idle" ? reviewer.turns : reviewer.turns + 1)
+
+const asked = async (tend: Tend, ready: Ready, turns: number, before: string | null): Promise<void> => {
+  await tend.store.put(KEPT.sent, ready.id)
+  await tend.store.put(KEPT.askedTurns, turns)
+  await tend.store.put(KEPT.before, before)
 }
 
 const sendToReview = async (tend: Tend, ready: Ready): Promise<Outcome> => {
@@ -98,47 +98,41 @@ const sendToReview = async (tend: Tend, ready: Ready): Promise<Outcome> => {
   const rounds = Number((await tend.store.get(KEPT.rounds)) ?? 0)
   if (rounds >= ROUNDS_AT_MOST) {
     const told = await tend.call("messages.mail", { to: me.id, body: ROUNDS_RAN })
-    if (told.kind === "done") await tend.store.put(KEPT.sent, ready.at)
+    if (told.kind === "done") await tend.store.put(KEPT.sent, ready.id)
     return outcomeOf(told)
   }
   const reviewer = await keptReviewer(tend)
   if (reviewer === null) {
-    const started = valueOf(await tend.call("tendy.startOnce", { key: `review ${ready.at}`, role: "reviewer", brief: reviewBrief(me.name), place: "beside" }), "started", text)
+    const started = valueOf(await tend.call("tendy.startOnce", { key: `review ${ready.id}`, role: "reviewer", brief: reviewBrief(me.name), place: "beside" }), "started", text)
     if (started.kind !== "value") return outcomeOf(started)
     await tend.store.put(KEPT.reviewer, started.value)
+    await asked(tend, ready, 0, null)
   } else {
     const mailed = await tend.call("messages.mail", { to: reviewer.id, body: changedLetter(me.name) })
     if (mailed.kind !== "done") return outcomeOf(mailed)
+    await asked(tend, ready, mailedTurns(reviewer), reviewer.result?.id ?? null)
   }
-  await tend.store.put(KEPT.sent, ready.at)
   await tend.store.put(KEPT.rounds, rounds + 1)
   return SETTLED
 }
 
 const backFromReview = async (tend: Tend): Promise<Back | null> => {
   const reviewer = await keptReviewer(tend)
-  if (reviewer === null) return null
-  if (reviewer.state.kind !== "idle") {
-    await tend.store.remove(KEPT.quiet)
-    return null
-  }
-  const asked = await keptText(tend, KEPT.sent)
-  if (asked === null) return null
+  if (reviewer === null || reviewer.state.kind !== "idle") return null
+  const ask = await keptText(tend, KEPT.sent)
+  if (ask === null) return null
   const result = reviewer.result
-  if (result !== null && newer(result.at, asked)) {
-    const unread = (await keptText(tend, KEPT.read)) !== result.at
-    return unread || result.outcome === APPROVED ? { kind: "came-back", reviewer: reviewer.id, at: result.at } : null
+  if (result !== null && result.id !== (await keptText(tend, KEPT.before))) {
+    const unread = (await keptText(tend, KEPT.read)) !== result.id
+    return unread || result.outcome === APPROVED ? { kind: "came-back", reviewer: reviewer.id, result } : null
   }
-  return (await keptText(tend, KEPT.chased)) === asked ? null : { kind: "quiet", reviewer: reviewer.id, asked }
+  const ended = reviewer.turns > Number((await tend.store.get(KEPT.askedTurns)) ?? 0)
+  return ended && (await keptText(tend, KEPT.chased)) !== ask ? { kind: "quiet", reviewer: reviewer.id, asked: ask } : null
 }
 
-const chase = async (tend: Tend, reviewer: string, asked: string): Promise<Outcome> => {
-  if ((await keptText(tend, KEPT.quiet)) !== asked) {
-    await tend.store.put(KEPT.quiet, asked)
-    return SETTLED
-  }
+const chase = async (tend: Tend, reviewer: string, ask: string): Promise<Outcome> => {
   const mailed = await tend.call("messages.mail", { to: reviewer, body: NO_RESULT })
-  if (mailed.kind === "done") await tend.store.put(KEPT.chased, asked)
+  if (mailed.kind === "done") await tend.store.put(KEPT.chased, ask)
   return outcomeOf(mailed)
 }
 
@@ -146,17 +140,14 @@ const answerBack = async (tend: Tend, back: Back): Promise<Outcome> => {
   if (back.kind === "quiet") return chase(tend, back.reviewer, back.asked)
   const me = own(tend)
   if (me === null) return SETTLED
-  const read = await resultOf(tend, back.reviewer)
-  if (read.kind !== "value") return outcomeOf(read)
-  if ((await keptText(tend, KEPT.read)) !== read.value.at) {
-    const mailed = await tend.call("messages.mail", { to: me.id, body: cameBackLetter(read.value.outcome, read.value.words) })
+  if ((await keptText(tend, KEPT.read)) !== back.result.id) {
+    const mailed = await tend.call("messages.mail", { to: me.id, body: cameBackLetter(back.result.outcome, back.result.words) })
     if (mailed.kind !== "done") return outcomeOf(mailed)
-    await tend.store.put(KEPT.read, read.value.at)
+    await tend.store.put(KEPT.read, back.result.id)
   }
-  if (read.value.outcome !== APPROVED) return SETTLED
-  const work = await resultOf(tend, me.id)
-  if (work.kind !== "value") return outcomeOf(work)
-  const kept = await tend.store.put(REVIEW_APPROVED, work.value.words)
+  if (back.result.outcome !== APPROVED) return SETTLED
+  if (me.result === null) return { kind: "failed", refusal: refusal("unreachable", "the review approved work this Tendy has left no result for, so the role stays until it leaves one") }
+  const kept = await tend.store.put(REVIEW_APPROVED, me.result.words)
   if (kept.kind !== "written") return { kind: "failed", refusal: refusal("unreachable", "the review's approval was not kept, so the role stays until the next look") }
   return outcomeOf(await tend.call("tendy.takeRole", { role: "fixer" }))
 }

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { answer, hand, refusalRecord } from "./answer"
 import { answered, ask } from "./ask"
 import { letter, thread } from "./comments"
-import { decodeWith, isRecord, list, type Decoder } from "./decode"
+import { decodeWith, isRecord, list, type Decoder, type Json } from "./decode"
 import { boardFilter, filter } from "./filters"
 import { archivedLine, roleInfo, skill, tendyLine } from "./tendies"
 import { daemonReport, health } from "./health"
@@ -105,14 +105,22 @@ describe("the procedures the Tendy model adds", () => {
 })
 
 describe("a Tendy's line and its result", () => {
-  test("the fixture holds a line with no result and one with a result's outcome and when", async () => {
+  test("the fixture holds a line with no result and one with a result's id, outcome and when", async () => {
     const lines = (await fixture("tendy-line")) as readonly { readonly result: unknown }[]
-    expect(lines.map((line) => line.result)).toEqual([null, { outcome: "approved", at: "2026-10-28T10:02:00Z" }])
+    expect(lines.map((line) => line.result)).toEqual([null, { id: "r-1", outcome: "approved", at: "2026-10-28T10:02:00Z" }])
   })
 
-  test("a result on a line carries its outcome and when, never its words", () => {
-    const line = { id: "t-a", name: "a", role: "builder", parent: null, machine: "mac", helping: null, state: { kind: "idle" }, result: { outcome: "done", words: "all of it", at: "2026-10-28T10:02:00Z" }, proposedName: null }
-    expect(decodeWith(tendyLine, line).kind).toBe("refused")
+  test("a result on a line carries its id, outcome and when, never its words, and one without its id is refused", () => {
+    const line = (result: Json) => ({ id: "t-a", name: "a", role: "builder", parent: null, machine: "mac", helping: null, state: { kind: "idle" }, turns: 0, result, proposedName: null })
+    const withWords = line({ id: "r-1", outcome: "done", words: "all of it", at: "2026-10-28T10:02:00Z" })
+    const withoutId = line({ outcome: "done", at: "2026-10-28T10:02:00Z" })
+    expect([decodeWith(tendyLine, withWords).kind, decodeWith(tendyLine, withoutId).kind, decodeWith(tendyLine, line({ id: "r-1", outcome: "done", at: "2026-10-28T10:02:00Z" })).kind]).toEqual(["refused", "refused", "decoded"])
+  })
+
+  test("a line carries the turns its Tendy has ended, a whole number, and a line without it is refused", async () => {
+    const lines = (await fixture("tendy-line")) as readonly Record<string, unknown>[]
+    const { turns: _turns, ...without } = lines[1]!
+    expect([lines.map((line) => line.turns), decodeWith(tendyLine, without).kind, decodeWith(tendyLine, { ...lines[1]!, turns: 1.5 }).kind]).toEqual([[0, 3], "refused", "refused"])
   })
 
   test("the fixture holds a line with no proposed name and one with a name its Tendy proposed; a line without the field is refused", async () => {

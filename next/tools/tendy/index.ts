@@ -37,7 +37,7 @@ export default defineTool({
       call: async (tend, input) => tend.takeRole(input.role),
     },
     leaveResult: {
-      says: "Leaves your own result, never another Tendy's, and tells nobody: whoever reads it learns it from tendy.peers and tendy.result. outcome is a short label of 1 to 40 characters on one line that the reader branches on, such as approved, changes wanted or done; words say the rest, up to 4,000 characters. A new result replaces the one before, and nothing clears it.",
+      says: "Leaves your own result, never another Tendy's, and tells nobody: whoever reads it learns it from tendy.peers and tendy.result. outcome is a short label of 1 to 40 characters on one line that the reader branches on, such as approved, changes wanted or done; words say the rest, up to 4,000 characters. A new result replaces the one before under a new id that the answer names, and nothing clears it.",
       input: { outcome: "string", words: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.leaveResult(input.outcome, input.words),
@@ -49,7 +49,7 @@ export default defineTool({
       call: async (tend, input) => tend.proposeName(input.name),
     },
     result: {
-      says: "Reads the whole result a Tendy left (its outcome, words and when) or says none was left. of is an id or a name: your own, or one tendy.peers lists for you. It only reads.",
+      says: "Reads the whole result a Tendy left (its id, outcome, words and when) or says none was left. of is an id or a name: your own, or one tendy.peers lists for you. It only reads.",
       input: { of: "string" },
       onlyReads: true,
       call: async (tend, input) => tend.resultOf(input.of),
@@ -73,7 +73,7 @@ export default defineTool({
       call: async (tend) => done("listeners", tend.listeners().map((one) => ({ id: one.id, every: one.every, when: one.when, then: one.then }))),
     },
     peers: {
-      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the outcome and when of the last result it left or null.",
+      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null.",
       input: {},
       onlyReads: true,
       call: async (tend) =>

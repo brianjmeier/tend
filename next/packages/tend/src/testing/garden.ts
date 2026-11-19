@@ -14,6 +14,7 @@ import {
   ThreadId,
   tidiedName,
   withProposal,
+  ResultId,
   TendyId,
   writeAt,
   type Answer,
@@ -121,6 +122,7 @@ export type Garden = RoleBook & {
   choose(id: string, value: Json): void
   write(field: Setting, value: Json): void
   leave(tendy: TendyId): Promise<void>
+  endTurn(tendy: TendyId): void
   restart(): void
   swap(declaration: { readonly kind: "tool"; readonly tool: Tool } | { readonly kind: "role"; readonly role: Role }): void
   record(): Recorded
@@ -215,7 +217,7 @@ export const garden = (planted: Planted): Garden => {
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, result: null }])
+  const roster = fakeRoster([{ id: HOME, name: "home", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -278,7 +280,7 @@ export const garden = (planted: Planted): Garden => {
   const plant = (role: RoleId, parent: TendyId, helping: ToolId | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping, result: null })
+    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null })
     since.set(`tendy:${tendy}`, now())
     return tendy
   }
@@ -358,15 +360,12 @@ export const garden = (planted: Planted): Garden => {
     return done("role", role)
   }
 
-  const results = new Map<TendyId, TendyResult>()
-
   const leaveNow = (tend: Tend, outcome: string, words: string): Answer => {
     const who = tend.caller.who
     if (who.kind !== "tendy") return refused("denied", RESULT_LEFT_BY_ITS_TENDY)
-    const result: TendyResult = { outcome, words, at: at() }
-    results.set(who.tendy, result)
-    roster.put({ ...entryOf(who.tendy), result: { outcome, at: result.at } })
-    return done("left", { outcome, at: result.at })
+    const result: TendyResult = { id: ResultId.spelled(`r-${fake.world.ids.mint()}`), outcome, words, at: at() }
+    roster.put({ ...entryOf(who.tendy), result })
+    return done("left", { id: result.id, outcome, at: result.at })
   }
 
   const proposals = new Map<TendyId, string>()
@@ -388,8 +387,8 @@ export const garden = (planted: Planted): Garden => {
   }
 
   const resultNow = (tendy: TendyId): Answer => {
-    const result = results.get(tendy)
-    return result === undefined ? done("none", `${entryOf(tendy).name} has left no result`) : done("result", result)
+    const entry = entryOf(tendy)
+    return entry.result === null ? done("none", `${entry.name} has left no result`) : done("result", entry.result)
   }
 
   const withdrawNow = (tend: Tend, ask: AskId): Answer => {
@@ -798,6 +797,10 @@ export const garden = (planted: Planted): Garden => {
       const caller = toolCaller(standsIn(left))
       const gone = [...helpers.map((helper) => helper.id), tendy]
       await Promise.all(gone.flatMap((id) => [...tools.values()].map((tool) => withTend(opening(caller, { kind: "caller" }, toolStore(tool.id), [], tool.id), (tend) => tool.ended(tend, id)))))
+    },
+    endTurn: (tendy) => {
+      const entry = entryOf(tendy)
+      roster.put({ ...entry, turns: entry.turns + 1, state: { kind: "idle" } })
     },
     restart: () => {
       running.clear()

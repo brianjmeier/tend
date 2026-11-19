@@ -1,10 +1,10 @@
-import type { Gated, GatedCall, MadeBy, Ruling } from "tend"
+import { inReach, tendiesNamed, type Gated, type GatedCall, type Json, type MadeBy, type Roster, type Ruling } from "tend"
 
 import { innerOf, wordsOf } from "./git"
-import type { Answered } from "./rules"
+import { UNMATCHED, type Answered } from "./rules"
 import { readings, unquoted } from "./shell"
 
-export const RULES = ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "shared-rules"] as const
+export const RULES = ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"] as const
 
 export type RuleId = (typeof RULES)[number]
 
@@ -23,6 +23,12 @@ export const REQUEST_NEEDS_WORDS = "A reviewer request is allowed only on the pe
 export const NATIVE_ASK_GOES = "A program's own question goes to the person as a Tend ask."
 
 export const PERSON_CHOOSES = "The person chooses reviewers: a Tendy never asks for one."
+
+export const READS_IN_REACH = "A Tendy reads its own result, peers and listeners, and the results of the Tendies beside it and below it, without a reviewer: a reviewer sees the call, never the words it reads. A rule or decision that names the read still holds."
+
+const READS_OWN_REACH: readonly string[] = ["tendy.peers", "tendy.listeners"]
+
+const RESULT = "tendy.result"
 
 export const UNREAD_LINE = "This line runs words the rules cannot read plainly (a subshell, eval, bash -c), so it may ask for reviewers, and the person chooses reviewers. Run what it runs as plain commands."
 
@@ -77,13 +83,34 @@ export const readLine = (line: string): Line => {
 
 export type Judged = { readonly kind: "ruled"; readonly ruling: Ruling } | { readonly kind: "review"; readonly reason: string; readonly needsWords: boolean }
 
-export const ruleFor = (call: GatedCall): RuleId => {
+const ofField = (input: Json): string | null => {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return null
+  const of = (input as { readonly [key: string]: Json })["of"]
+  return typeof of === "string" ? of : null
+}
+
+const readsInReach = (gated: Gated, caller: GatedCall["caller"], roster: Roster): boolean => {
+  if (gated.kind !== "tool") return false
+  if (READS_OWN_REACH.includes(gated.call)) return true
+  if (gated.call !== RESULT) return false
+  const of = ofField(gated.input)
+  return of !== null && tendiesNamed(of, inReach(roster, caller.who)).length === 1
+}
+
+export const ruleFor = (call: GatedCall, roster: Roster): RuleId => {
   const gated = call.gated
   if (call.caller.role === REVIEWER) return "reviewer-runs-nothing"
   if (gated.kind === "program" && NATIVE_ASKS.includes(gated.tool)) return "native-asks"
   if (gated.kind === "tool" && gated.call === REQUEST_REVIEW) return "reviewers-by-hand"
   if (gated.kind === "command" && readLine(gated.line) !== "plain") return "reviewers-by-hand"
+  if (readsInReach(gated, call.caller, roster)) return "reads-in-reach"
   return "shared-rules"
+}
+
+export const readsJudged = (answered: Answered): Judged => {
+  if (answered.kind === "ruled") return answered
+  if (answered.reason === UNMATCHED) return { kind: "ruled", ruling: { kind: "allow", reason: READS_IN_REACH, words: null } }
+  return { kind: "review", reason: answered.reason, needsWords: false }
 }
 
 export const nativeAskRuling = (): Ruling => ({ kind: "allow", reason: NATIVE_ASK_GOES, words: null })

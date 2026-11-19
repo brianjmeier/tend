@@ -42,6 +42,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  turns: 0,
   result: null,
 })
 

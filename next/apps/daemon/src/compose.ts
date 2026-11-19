@@ -1,4 +1,4 @@
-import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -201,19 +201,11 @@ const writtenValue = (read: SettingValue | null, path: readonly string[], value:
   return writeAt(valueOf(read), path, value ?? null)
 }
 
-const markOf = (result: TendyResult | null): ResultMark | null => (result === null ? null : { outcome: result.outcome, at: result.at })
+const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result })
 
-const resultIn = (answer: Answer): TendyResult | null => {
-  if (answer.kind !== "done") return null
-  const read = decodeWith(tendyResult, answer.done["result"] ?? null)
-  return read.kind === "decoded" ? read.value : null
-}
+const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result), proposedName: one.proposedName })
 
-const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, result: markOf(one.result) })
-
-const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, result: markOf(one.result), proposedName: one.proposedName })
-
-const believedTendy = ({ result: _result, ...tendy }: FarTendy): Tendy => tendy
+const believedTendy = ({ result: _result, turns: _turns, ...tendy }: FarTendy): Tendy => tendy
 
 const archivedLineOf = ({ machine: _machine, ...line }: FarArchivedOn): ArchivedLine => line
 
@@ -894,7 +886,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     [FAR_LIVE]: farLive(liveHere),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
-      const live = roster.data().tendies.map((one) => ({ ...one, result: resultIn(roster.resultOf(one.id)) }))
+      const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))
+      const live = roster.data().tendies.flatMap((one) => {
+        const entry = entries.get(one.id)
+        return entry === undefined ? [] : [{ ...one, turns: entry.turns, result: entry.result }]
+      })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
       const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), relayed: relayedTo(from), listed })
       return { kind: "answered", value: listing as unknown as Json }

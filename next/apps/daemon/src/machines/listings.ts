@@ -14,7 +14,7 @@ export const READ_AGAIN_MS = 5_000
 
 export const LISTED_WAIT_MS = 10_000
 
-export type FarTendy = Tendy & { readonly result: TendyResult | null }
+export type FarTendy = Tendy & { readonly turns: number; readonly result: TendyResult | null }
 
 export type FarArchived = ArchivedLine
 
@@ -78,6 +78,7 @@ const lineFields = {
   machine: text,
   helping: nullable(ToolId),
   state: workState,
+  turns: whole,
   result: nullable(tendyResult),
   proposedName: nullable(text),
   line: text,

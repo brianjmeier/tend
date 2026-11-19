@@ -225,6 +225,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   worktree,
   state: { kind: "idle" },
   helping: null,
+  turns: 0,
   result: null,
 })
 

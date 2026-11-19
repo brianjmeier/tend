@@ -1,6 +1,6 @@
 import { hand, type Hand } from "./answer"
 import { at, flag, nullable, struct, text, whole, type At } from "./decode"
-import { RoleId, SkillName, TendyId, ToolId } from "./ids"
+import { ResultId, RoleId, SkillName, TendyId, ToolId } from "./ids"
 import { workState, type WorkState } from "./state"
 
 export const GARDENER = RoleId.spelled("gardener")
@@ -18,13 +18,15 @@ export type Skill = { readonly name: SkillName; readonly body: string }
 
 export const skill = struct<Skill>({ name: SkillName, body: text })
 
-export type ResultMark = { readonly outcome: string; readonly at: At }
+export type ResultMark = { readonly id: ResultId; readonly outcome: string; readonly at: At }
 
-export const resultMark = struct<ResultMark>({ outcome: text, at })
+export const resultMark = struct<ResultMark>({ id: ResultId, outcome: text, at })
 
-export type TendyResult = { readonly outcome: string; readonly words: string; readonly at: At }
+export type TendyResult = { readonly id: ResultId; readonly outcome: string; readonly words: string; readonly at: At }
 
-export const tendyResult = struct<TendyResult>({ outcome: text, words: text, at })
+export const tendyResult = struct<TendyResult>({ id: ResultId, outcome: text, words: text, at })
+
+export const markOf = (result: TendyResult | null): ResultMark | null => (result === null ? null : { id: result.id, outcome: result.outcome, at: result.at })
 
 export type TendyLine = {
   readonly id: TendyId
@@ -34,6 +36,7 @@ export type TendyLine = {
   readonly machine: string
   readonly helping: ToolId | null
   readonly state: WorkState
+  readonly turns: number
   readonly result: ResultMark | null
   readonly proposedName: string | null
 }
@@ -46,6 +49,7 @@ export const tendyLine = struct<TendyLine>({
   machine: text,
   helping: nullable(ToolId),
   state: workState,
+  turns: whole,
   result: nullable(resultMark),
   proposedName: nullable(text),
 })

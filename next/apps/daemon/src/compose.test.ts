@@ -6432,11 +6432,12 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const peer = await startUnder(second, "builder", home)
     const read = await tool(second, tendyToken(second, 0), "tendy.result", { of: builder })
     await second.stop()
-    expect([left, line?.result, line?.state.kind]).toEqual([done("left", { outcome: "done", at }), { outcome: "done", at }, "idle"])
-    expect([read, peer === builder]).toEqual([done("result", { outcome: "done", words: "Shelf built.", at }), false])
+    const id = left.kind === "done" ? (left.done["left"] as { readonly id: Json }).id : null
+    expect([typeof id, left, line?.result, line?.state.kind]).toEqual(["string", done("left", { id, outcome: "done", at }), { id, outcome: "done", at }, "idle"] as never)
+    expect([read, peer === builder]).toEqual([done("result", { id, outcome: "done", words: "Shelf built.", at }), false] as never)
   }, 60_000)
 
-  test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result; and a Tendy at Home reads its words as devbox listed them", async () => {
+  test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result and its id; a Tendy at Home reads its words as devbox listed them, by tendy.result and in its peers; and a turn it ends on devbox is counted on Home's line", async () => {
     const pair = await linkedPairOn(await resultCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const home = await homeOf(pair.home)
     const far = await startOn(pair.home, home, "devbox", "yolo")
@@ -6445,10 +6446,19 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const listed = (await until(() => linesOf(pair.home), (seen) => seen.find((one) => one.id === far)?.result !== null)).find((one) => one.id === far)
     const near = await startUnder(pair.home, "builder", home)
     const read = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "tendy.result", input: { of: far } })
+    const peers = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "tendy.peers", input: {} })
+    const turnsBefore = listed?.turns
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "and the jars", id: sayOf("and the jars"), goes: "now", files: [] })
+    const turnsThere = (await until(() => linesOf(pair.far()), (seen) => (seen.find((one) => one.id === far)?.turns ?? 0) > (turnsBefore ?? 0))).find((one) => one.id === far)?.turns
+    const turnsHome = (await until(() => linesOf(pair.home), (seen) => seen.find((one) => one.id === far)?.turns === turnsThere)).find((one) => one.id === far)?.turns
     const reports = [...pair.reports]
     await pair.stop()
+    const whole = { id: listed?.result?.id ?? "", outcome: "approved", words: "Built on devbox.", at: listed?.result?.at ?? "" }
+    const listedFar = (peers.body as unknown as { readonly done: { readonly peers: readonly { readonly id: string; readonly result: Json }[] } }).done.peers.find((one) => one.id === far)
     expect(kindOfBody(left.body)).toBe("done")
-    expect([read.body, listed?.result?.outcome, near === far, reports]).toEqual([{ kind: "done", done: { result: { outcome: "approved", words: "Built on devbox.", at: listed?.result?.at ?? "" } } }, "approved", false, []])
+    expect([read.body, listed?.result?.outcome, near === far, reports]).toEqual([{ kind: "done", done: { result: whole } }, "approved", false, []])
+    expect([listed?.result?.id === (left.body as unknown as { readonly done: { readonly left: { readonly id: string } } }).done.left.id, listedFar?.result]).toEqual([true, whole])
+    expect([typeof turnsBefore, turnsThere === (turnsBefore ?? 0) + 1, turnsHome]).toEqual(["number", true, turnsThere])
   }, 60_000)
 })
 
@@ -6682,6 +6692,45 @@ describe("the review loop, written as the Builder's own listeners, through the d
     await daemon.stop()
     expect([seen.woken.length, seen.toReviewer.length, seen.fixed.find((one) => one.id === daemon.builder)?.role, seen.fixed.filter((one) => one.role === "reviewer").length, seen.next.length]).toEqual([1, 1, "fixer", 1, 1] as never)
     expect(checked).toEqual(["tendy.leaveResult", "tendy.leaveResult", "tendy.leaveResult", "tendy.leaveResult"])
+  }, 60_000)
+
+  test("with reviewing chosen, a Reviewer reads its Builder's result and its peers asking no check; a read of a Tendy out of its reach and another tool's read still go to its reviewer, and the first is then refused", async () => {
+    const daemon = await looping("reviewing")
+    const allowChecks = checkAllower(daemon)
+    const judgedCall = async (call: string, input: Json): Promise<Answer> => {
+      const settled: { answer: Answer | null } = { answer: null }
+      void rpc(daemon, "tools.call", tokenOf(daemon, "reviewing"), { call, input }).then((answered) => {
+        settled.answer = answered.body as unknown as Answer
+      })
+      while (settled.answer === null) {
+        await allowChecks()
+        daemon.clock.advance(STEP_MS)
+        await settleFor(10)
+      }
+      return settled.answer
+    }
+    const name = await nameOn(daemon, daemon.builder)
+    const builderReady: { done: boolean } = { done: false }
+    void leave(daemon, "pull-requests", READY, roundOne).then(() => {
+      builderReady.done = true
+    })
+    while (!builderReady.done) {
+      await allowChecks()
+      daemon.clock.advance(STEP_MS)
+      await settleFor(10)
+    }
+    await reviewerStarted(daemon)
+    const before = checkedCalls(daemon)
+    const read = (await rpc(daemon, "tools.call", tokenOf(daemon, "reviewing"), { call: "tendy.result", input: { of: name } })).body as unknown as Answer
+    const peers = (await rpc(daemon, "tools.call", tokenOf(daemon, "reviewing"), { call: "tendy.peers", input: {} })).body as unknown as Answer
+    const unasked = checkedCalls(daemon)
+    const outOfReach = await judgedCall("tendy.result", { of: daemon.home })
+    const viewed = await judgedCall("pr.view", { owner: "acme", repo: "shelf", number: 7 })
+    const checked = checkedCalls(daemon)
+    await daemon.stop()
+    expect([read.kind, peers.kind, unasked]).toEqual(["done", "done", before] as never)
+    expect(read).toMatchObject({ kind: "done", done: { result: { outcome: READY, words: roundOne } } })
+    expect([outOfReach.kind, viewed.kind, checked.slice(before.length)]).toEqual(["refused", "done", ["tendy.result", "pr.view"]] as never)
   }, 60_000)
 
   const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "The shelf holds jars." }

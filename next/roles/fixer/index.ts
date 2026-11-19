@@ -1,4 +1,4 @@
-import { decodeWith, defineRole, dict, flag, json, list, outcomeOf, refusal, refusesNothing, struct, text, valueOf, type Got, type Json, type Outcome, type Tend } from "tend"
+import { decodeWith, defineRole, dict, flag, getTendy, json, list, outcomeOf, refusal, refusesNothing, struct, text, valueOf, type Got, type Json, type Outcome, type Tend } from "tend"
 
 import { REVIEW_APPROVED } from "../reviewer/outcomes"
 
@@ -49,8 +49,6 @@ const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
 
 const SETTLED: Outcome = { kind: "settled" }
 
-const leftResult = struct<{ readonly outcome: string; readonly words: string; readonly at: string }>({ outcome: text, words: text, at: text })
-
 type Gate = { readonly gate: string; readonly holds: boolean; readonly why: string }
 
 const gate = struct<Gate>({ gate: text, holds: flag, why: text })
@@ -72,8 +70,8 @@ const toldEntry = (pull: PullRequest, one: Debt): string => `${pull.link} ${one.
 
 const ownPullRequest = async (tend: Tend): Promise<PullRequest | null> => {
   if (tend.caller.who.kind !== "tendy") return null
-  const read = valueOf(await tend.resultOf(tend.caller.who.tendy), "result", leftResult)
-  return read.kind === "value" ? pullRequestIn(read.value.words) : null
+  const result = getTendy(tend.roster(), tend.caller.who.tendy)?.result ?? null
+  return result === null ? null : pullRequestIn(result.words)
 }
 
 const debtsOf = (owed: Json): Got<readonly Debt[]> => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, PageId, RegionId, RoleId, SettingId, TendyId, ThreadId, ToolId, type Ask, type GardenBoard, type Hand, type Json, type Thread } from "../../../../packages/protocol/src/index"
+import { AskId, PageId, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolId, type Ask, type GardenBoard, type Hand, type Json, type Thread } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
@@ -37,7 +37,8 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   machine,
   helping: null,
   state: { kind: "idle" },
-  result: { outcome: "landed", words: "The shelf holds.", at: new Date(FAKE_START).toISOString() },
+  turns: 0,
+  result: { id: ResultId.spelled("r-landed"), outcome: "landed", words: "The shelf holds.", at: new Date(FAKE_START).toISOString() },
   proposedName: "jam shelf",
   line: "",
   startedAt: new Date(FAKE_START).toISOString(),

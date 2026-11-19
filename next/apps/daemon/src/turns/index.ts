@@ -15,6 +15,7 @@ import {
   type TurnEvent,
   type TurnEvents,
   type TurnLimits,
+  type TurnOf,
 } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
 import type { Prepared } from "../attached/index"
@@ -193,6 +194,7 @@ const markerOf = (before: number): TurnRow => ({ kind: "wentBack", before })
 
 type Live = {
   readonly stops: number
+  readonly of: TurnOf
   aborted: boolean
   seen: boolean
   unanswered: Returned | null
@@ -285,6 +287,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   let stalled = false
   let closing = false
   let compacting = false
+  let compactionAsked = false
   let commands: readonly ProgramCommand[] = []
   let switching: Switching | null = null
   let retiring: Retiring | null = null
@@ -385,7 +388,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     } finally {
       closing = false
     }
-    if (live !== null && !life.aborted) tell(tendy, { kind: "ended" })
+    if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of })
     await dispatch()
   }
 
@@ -500,7 +503,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = NO_NOTICE
     owner.started = delivery.words
-    const live: Live = { stops: since, aborted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
+    const live: Live = { stops: since, of: "work", aborted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
+    compactionAsked = false
     turn = live
     tell(tendy, { kind: "started" })
     listen()
@@ -595,7 +599,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
 
   const started = (): void => {
     if (turn === null) {
-      turn = { stops, aborted: false, seen: false, unanswered: null, grace: null }
+      turn = { stops, of: compactionAsked ? "compaction" : "work", aborted: false, seen: false, unanswered: null, grace: null }
+      compactionAsked = false
       tell(tendy, { kind: "started" })
     }
     if (turn.seen) return
@@ -608,6 +613,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     const over = event.kind === "context-reset" || event.kind === "compaction-failed" || (compacting && (event.kind === "turn-ended" || event.kind === "exited"))
     if (event.kind === "turn-started") started()
     if (event.kind === "exited") gone = true
+    if (event.kind === "compaction-failed") compactionAsked = false
     if (event.kind === "compacting") {
       compacting = true
       tell(tendy, { kind: "compacting" })
@@ -683,6 +689,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     const answer = await running.compact()
     if (answer.kind === "taken") {
       compacting = true
+      compactionAsked = true
       return null
     }
     if (answer.kind === "gone") return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
@@ -876,7 +883,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
         quiet()
         if (live !== null) {
           ungrace(live)
-          tell(tendy, { kind: "ended" })
+          tell(tendy, { kind: "ended", of: live.of })
         }
       }).catch(noted)
     },

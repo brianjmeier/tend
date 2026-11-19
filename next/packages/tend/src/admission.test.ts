@@ -222,6 +222,7 @@ describe("reachTendy", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: helping === null ? null : ToolId.spelled(helping),
+    turns: 0,
     result: null,
   })
   const roster = fakeRoster([

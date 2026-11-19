@@ -49,6 +49,7 @@ export type Bench = {
   published(name: string): Json | null
   teach(source: string, runs: Taught): void
   asks(): readonly Ask[]
+  endTurn(tendy: TendyId): void | Promise<void>
 }
 
 export type ProposingBench = {
@@ -618,6 +619,21 @@ export const tendies = (make: MakeBench): void => {
   describe("Tendies", () => {
     const bench = (): Bench | Promise<Bench> => make([], [plain("planner", [])])
 
+    test("a Tendy's roster entry counts the turns it has ended: none at its start, and each turn it ends adds one and leaves it resting, as every reader of the roster sees", async () => {
+      const b = await bench()
+      const lead = await b.wear("planner")
+      const peer = await b.wear("planner")
+      const countOf = (tend: Tend, tendy: TendyId): Json => {
+        const entry = getTendy(tend.roster(), tendy)
+        return entry === null ? null : [entry.turns, entry.state.kind]
+      }
+      const before = countOf(peer, tendyOf(lead))
+      await b.endTurn(tendyOf(lead))
+      const once = countOf(peer, tendyOf(lead))
+      await b.endTurn(tendyOf(lead))
+      expect([before, once, countOf(peer, tendyOf(lead)), countOf(lead, tendyOf(lead)), countOf(lead, tendyOf(peer))]).toEqual([[0, "idle"], [1, "idle"], [2, "idle"], [2, "idle"], [0, "idle"]])
+    })
+
     test("no Tendy starts another as the Gardener", async () => {
       expect(kindOf(await (await wearOn(bench(), "planner")).start("gardener", "Be the Gardener.", "inside"))).toBe("denied")
     })
@@ -730,30 +746,35 @@ export const results = (make: MakeBench): void => {
     const markOf = (tend: Tend, tendy: TendyId): Json => getTendy(tend.roster(), tendy)?.result ?? null
     const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
 
-    test("a Tendy leaves a result and tells nobody: its roster entry shows the outcome and when, and a peer reads the words", async () => {
+    const idOf = (answer: Answer): Json => {
+      const left = field(answer, "left")
+      return left !== null && typeof left === "object" && !Array.isArray(left) ? ((left as { readonly [key: string]: Json })["id"] ?? null) : null
+    }
+
+    test("a Tendy leaves a result and tells nobody: the answer names the id Tend gave it, its roster entry carries the whole result, words included, and a peer reads the same", async () => {
       const b = await bench(quiet)
       const builder = await b.wear("worker")
       const peer = await b.wear("worker")
       const at = atOf(builder)
       const left = await builder.leaveResult("approved", "The rounding holds; two tests added.")
+      const id = idOf(left)
+      const whole = { id, outcome: "approved", words: "The rounding holds; two tests added.", at }
       const name = getTendy(peer.roster(), tendyOf(builder))!.name
-      expect([left, markOf(peer, tendyOf(builder)), await peer.resultOf(tendyOf(builder)), await peer.resultOf(name)]).toEqual([
-        done("left", { outcome: "approved", at }),
-        { outcome: "approved", at },
-        done("result", { outcome: "approved", words: "The rounding holds; two tests added.", at }),
-        done("result", { outcome: "approved", words: "The rounding holds; two tests added.", at }),
-      ])
+      expect([typeof id, left, markOf(peer, tendyOf(builder)), await peer.resultOf(tendyOf(builder)), await peer.resultOf(name)]).toEqual(["string", done("left", { id, outcome: "approved", at }), whole, done("result", whole), done("result", whole)])
     })
 
-    test("a second result replaces the first, with a later at", async () => {
+    test("a second result replaces the first under another id, also when the clock has not moved, and a later one under a third with a later at", async () => {
       const b = await bench(quiet)
       const builder = await b.wear("worker")
-      await builder.leaveResult("changes wanted", "The cap is wrong.")
-      const first = atOf(builder)
+      const first = idOf(await builder.leaveResult("changes wanted", "The cap is wrong."))
+      const firstAt = atOf(builder)
+      const second = idOf(await builder.leaveResult("changes wanted", "The cap is wrong."))
+      const sameInstant = markOf(builder, tendyOf(builder))
       await b.advance(MINUTE)
-      await builder.leaveResult("approved", "Fixed.")
-      const second = atOf(builder)
-      expect([second > first, await builder.resultOf(tendyOf(builder)), markOf(builder, tendyOf(builder))]).toEqual([true, done("result", { outcome: "approved", words: "Fixed.", at: second }), { outcome: "approved", at: second }])
+      const third = idOf(await builder.leaveResult("approved", "Fixed."))
+      const thirdAt = atOf(builder)
+      expect([new Set([first, second, third]).size, thirdAt > firstAt, sameInstant]).toEqual([3, true, { id: second, outcome: "changes wanted", words: "The cap is wrong.", at: firstAt }])
+      expect([await builder.resultOf(tendyOf(builder)), markOf(builder, tendyOf(builder))]).toEqual([done("result", { id: third, outcome: "approved", words: "Fixed.", at: thirdAt }), { id: third, outcome: "approved", words: "Fixed.", at: thirdAt }])
     })
 
     test("an outcome is 1 to 40 characters on one line and words at most 4,000: the rest is refused in words that name the limit, and nothing is kept or cut", async () => {
@@ -798,13 +819,13 @@ export const results = (make: MakeBench): void => {
       const other = await b.wear("worker")
       const below = await b.tendOf(startedOf(await other.start("worker", "Work below.", "inside")))
       await below.leaveResult("approved", "hidden")
-      await builder.leaveResult("done", "mine")
+      const mine = idOf(await builder.leaveResult("done", "mine"))
       const unseen = await builder.resultOf(tendyOf(below))
       expect([kindOf(unseen), ownWords(unseen).startsWith(`you see no Tendy called ${tendyOf(below)}`), kindOf(await builder.resultOf("nobody-at-all")), field(await builder.resultOf(tendyOf(builder)), "result")]).toEqual([
         "unknown",
         true,
         "unknown",
-        { outcome: "done", words: "mine", at: atOf(builder) },
+        { id: mine, outcome: "done", words: "mine", at: atOf(builder) },
       ])
       expect(kindOf(await other.resultOf(tendyOf(below)))).toBe("done")
     })

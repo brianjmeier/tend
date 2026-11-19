@@ -9,21 +9,24 @@ import tendyTool from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
 import { REQUEST_NEEDS_WORDS } from "./judging"
 
-const PEERS = "tendy.peers"
+const VIEW = "pr.view"
 const AT = "2026-01-05T09:00:00.000Z"
 
 const pr = defineTool({
   id: "pr",
   settings: [],
   secrets: [],
-  actions: { requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", tend.checked() as unknown as Json) } },
+  actions: {
+    view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
+    requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", tend.checked() as unknown as Json) },
+  },
   listens: [],
   publishes: {},
   supervises: null,
   ended: async () => {},
 })
 
-const builder = defineRole({ id: "builder", tools: [PEERS, "tendy.start", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.peers", "tendy.result", "tendy.start", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 
@@ -71,12 +74,12 @@ const answered = async (g: Garden, answer: Promise<Answer>): Promise<Answer> => 
   return answer
 }
 
-const LEFT_OPEN = { tend: { tend: { allow: [`${PEERS} *`] } } }
+const LEFT_OPEN = { tend: { tend: { allow: [`${VIEW} *`] } } }
 
 describe("Safety, a tool that supervises every Tendy with nothing picked, judges each call by code, and hands what the rules leave open to the Tendy's reviewer", () => {
-  test("it covers the owner of each call, supervises with four rules and starts the reviewer as its helper", () => {
+  test("it covers the owner of each call, supervises with five rules and starts the reviewer as its helper", () => {
     const supervising = safetyRulesTool.supervises!
-    expect([supervising.covers, supervising.supervisors.map((rule) => rule.id), supervising.helpers]).toEqual(["owner", ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "shared-rules"], ["safety-reviewer"]] as never)
+    expect([supervising.covers, supervising.supervisors.map((rule) => rule.id), supervising.helpers]).toEqual(["owner", ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"], ["safety-reviewer"]] as never)
   })
 
   test("the reviewer picks only its verdict, wears no skill, starts nobody, works in a folder, and its board shows its conversation", () => {
@@ -94,21 +97,40 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
   test("with no rules chosen, a tool call matches no rule and goes to the reviewer; rules that are not rules refuse it naming the setting", async () => {
     const { g, tend } = planted()
     homed(tend)
-    const check = await held(g, () => tend.call(PEERS, {}))
+    const check = await held(g, () => tend.call(VIEW, {}))
     expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
     expect(g.record().mails.at(-1)?.body).toContain("No allow, deny or check rule matched.")
     const unread = planted()
-    await ruled(unread.g, unread.tend, { tend: { tend: { allow: "tendy.peers *" } } })
-    expect(whyOf(await unread.tend.call(PEERS, {}))).toStartWith("safety-rules refused tendy.peers: safety-rules.rules is not rules (tend.tend.allow must be a list of patterns)")
+    await ruled(unread.g, unread.tend, { tend: { tend: { allow: "pr.view *" } } })
+    expect(whyOf(await unread.tend.call(VIEW, {}))).toStartWith("safety-rules refused pr.view: safety-rules.rules is not rules (tend.tend.allow must be a list of patterns)")
+  })
+
+  test("with no rules chosen, the Tendy reads its peers, its own result and a peer's with no reviewer, while a read out of its reach still goes to one", async () => {
+    const { g, tend, id } = planted()
+    homed(tend)
+    const beside = g.wear("builder")
+    const besideId = beside.caller.who.kind === "tendy" ? beside.caller.who.tendy : ("" as TendyId)
+    const reads = [await tend.call("tendy.peers", {}), await tend.call("tendy.result", { of: id }), await tend.call("tendy.result", { of: besideId })]
+    expect([reads.map((answer) => answer.kind), g.record().mails.length, g.record().starts.length]).toEqual([["done", "done", "done"], 0, 0])
+    const check = await held(g, () => tend.call("tendy.result", { of: g.home }))
+    expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
+  })
+
+  test("a read in reach that a check rule names still goes to a reviewer, while the reads no rule names need none", async () => {
+    const { g, tend, id } = planted()
+    await ruled(g, tend, { tend: { tend: { check: ["tendy.peers *"] } } })
+    expect([(await tend.call("tendy.result", { of: id })).kind, g.record().starts.length]).toEqual(["done", 0])
+    const check = await held(g, () => tend.call("tendy.peers", {}))
+    expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
   })
 
   test("a call the shared rules allow runs without a reviewer, and one they deny is refused in the rules' words", async () => {
     const allowing = planted()
     await ruled(allowing.g, allowing.tend, LEFT_OPEN)
-    expect([(await allowing.tend.call(PEERS, {})).kind, allowing.g.record().starts.length]).toEqual(["done", 0])
+    expect([(await allowing.tend.call(VIEW, {})).kind, allowing.g.record().starts.length]).toEqual(["done", 0])
     const denying = planted()
-    await ruled(denying.g, denying.tend, { tend: { tend: { deny: [`${PEERS} *`] } } })
-    expect(whyOf(await denying.tend.call(PEERS, {}))).toStartWith("safety-rules refused tendy.peers:")
+    await ruled(denying.g, denying.tend, { tend: { tend: { deny: [`${VIEW} *`] } } })
+    expect(whyOf(await denying.tend.call(VIEW, {}))).toStartWith("safety-rules refused pr.view:")
   })
 
   test("a call the rules leave to judgment is settled by the reviewer's verdict: an allow lets it run, a refuse refuses it in the reviewer's reason", async () => {
@@ -125,7 +147,7 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
 
   test("a call the rules leave open, made by a listener the Builder wrote, goes to a reviewer like the Builder's own call: writing a listener skips no review", async () => {
     const { g, tend } = planted()
-    await ruled(g, tend, { tend: { tend: { allow: [`${PEERS} *`, "tendy.listen *"] } } })
+    await ruled(g, tend, { tend: { tend: { allow: [`${VIEW} *`, "tendy.listen *"] } } })
     const source = "async (tend) => tend.call('tendy.start', { role: 'builder', brief: 'build the shelf', place: 'inside' })"
     const outcomes: string[] = []
     g.isolate.teach("async () => true", async () => true)
@@ -155,7 +177,7 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
     const check = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" }))
-    expect(whyOf(await g.tendOf(check.reviewer).call(PEERS, {}))).toBe("safety-reviewer does not pick tendy.peers")
+    expect(whyOf(await g.tendOf(check.reviewer).call(VIEW, {}))).toBe("safety-reviewer does not pick pr.view")
   })
 
   test("pr.requestReview goes to the reviewer, which allows it only citing the person's own typed words, and the call runs carrying them", async () => {

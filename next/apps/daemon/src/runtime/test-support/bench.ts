@@ -340,6 +340,15 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     proposedName: (tendy) => roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
     comment: (letter, key) => commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
+    endTurn: async (tendy) => {
+      const turnsOf = (): number => getTendy(roster.roster(), tendy)?.turns ?? 0
+      const before = turnsOf()
+      const conversation = talks.of(tendy)
+      if (conversation === null) throw new Error(`${tendy} has no conversation on the bench to end a turn of`)
+      await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [] })
+      for (let flush = 0; flush < 50 && (turnsOf() === before || roster.state(tendy).kind !== "idle"); flush += 1) await settle()
+      if (turnsOf() === before) throw new Error(`${tendy}'s turn did not end on the bench`)
+    },
   }
 }
 

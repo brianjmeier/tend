@@ -1330,6 +1330,58 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
   })
 })
 
+describe("which turns end as work and which as a compaction", () => {
+  const COMPACTIONS: readonly (readonly [string, readonly ProgramEvent[]])[] = [
+    ["Claude Code, which resets the context and then runs a turn of its own for the compaction", [{ kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-started" }, { kind: "turn-ended" }]],
+    ["Codex, which runs the compaction inside a turn of its own", [{ kind: "turn-started" }, { kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-ended" }]],
+    ["Pi, which compacts with no turn", [{ kind: "compacting" }, { kind: "context-reset", summary: "Kept the plan." }]],
+    ["OpenCode, which compacts with no turn", [{ kind: "compacting" }, { kind: "context-reset", summary: null }]],
+    ["a compaction that fails", [{ kind: "compacting" }, { kind: "compaction-failed" }]],
+  ]
+
+  const endsOf = (told: readonly TurnEvent[]): readonly TurnEvent[] => told.filter((event) => event.kind === "ended")
+
+  test.each(COMPACTIONS.map(([named, events]) => [named, events] as const))("a compaction the person asks of %s ends no turn of work, and the next turn the words start ends as work, as does one the program then begins by itself", async (_named, events) => {
+    const b = bench(COMPACTS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES)
+    await settle()
+    expect(await conversation.compact()).toBeNull()
+    for (const event of events) fed.feed(event)
+    await settle()
+    await settle()
+    const afterCompaction = endsOf(b.told)
+    expect(await conversation.deliver(person("go on"))).toEqual({ kind: "started" })
+    for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    expect([afterCompaction.filter((event) => event.kind === "ended" && event.of === "work"), endsOf(b.told).slice(afterCompaction.length)]).toEqual([[], [{ kind: "ended", of: "work" }, { kind: "ended", of: "work" }]])
+  })
+
+  test("after a compaction that failed, a turn the program begins by itself ends as work", async () => {
+    const b = bench(COMPACTS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES)
+    await settle()
+    expect(await conversation.compact()).toBeNull()
+    for (const event of [{ kind: "compacting" }, { kind: "compaction-failed" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work" }])
+  })
+
+  test("a turn the program begins by itself, with no compaction asked, ends as work, and so does a compaction the program runs inside a turn of work", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-ended" }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work" }, { kind: "ended", of: "work" }])
+  })
+})
+
 describe("a compaction the person asks for (from the old daemon's compact)", () => {
   const why = (refusal: Awaited<ReturnType<Conversation["compact"]>>): string | null => refusal?.why ?? null
 

@@ -363,9 +363,11 @@ export const providerReason = (text: string): string | null => {
   return `${space >= 0 ? head.slice(0, space) : head}…`
 }
 
+export type TurnOf = "work" | "compaction"
+
 export type TurnEvent =
   | { readonly kind: "started" }
-  | { readonly kind: "ended" }
+  | { readonly kind: "ended"; readonly of: TurnOf }
   | { readonly kind: "person-said" }
   | { readonly kind: "stalled"; readonly silentForMs: number }
   | { readonly kind: "working" }

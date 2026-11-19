@@ -248,17 +248,20 @@ describe("a result", () => {
   const leavers = () => garden({ tools: [tendy], roles: [role("builder", [...ALL, "tendy.leaveResult", "tendy.result"]), role("bare", ["tendy.peers"])] })
   const atOf = (tend: Tend): string => new Date(tend.world.clock.now()).toISOString()
 
-  test("tendy.leaveResult leaves the caller's own; tendy.peers lists each one's outcome and when; tendy.result reads the words by id or name", async () => {
+  test("tendy.leaveResult leaves the caller's own and names its id; tendy.peers lists each one's whole result, words included; tendy.result reads it by id or name", async () => {
     const g = leavers()
     const builder = g.wear("builder")
     const peer = g.wear("builder")
     const at = atOf(builder)
-    expect(await builder.call("tendy.leaveResult", { outcome: "approved", words: "Two tests added." })).toEqual(done("left", { outcome: "approved", at }))
+    const left = await builder.call("tendy.leaveResult", { outcome: "approved", words: "Two tests added." })
+    const id = left.kind === "done" ? (left.done["left"] as { readonly id: Json }).id : null
+    const whole = { id, outcome: "approved", words: "Two tests added.", at }
+    expect([typeof id, left]).toEqual(["string", done("left", { id, outcome: "approved", at })])
     const listed = await peer.call("tendy.peers", {})
-    expect(listed.kind === "done" ? (listed.done.peers as readonly { readonly result: Json }[]).map((one) => one.result) : null).toEqual([null, { outcome: "approved", at }])
+    expect(listed.kind === "done" ? (listed.done.peers as readonly { readonly result: Json }[]).map((one) => one.result) : null).toEqual([null, whole])
     expect([await peer.call("tendy.result", { of: tendyOf(builder) }), await peer.call("tendy.result", { of: "sprout 1" }), await builder.call("tendy.result", { of: "sprout 2" })]).toEqual([
-      done("result", { outcome: "approved", words: "Two tests added.", at }),
-      done("result", { outcome: "approved", words: "Two tests added.", at }),
+      done("result", whole),
+      done("result", whole),
       done("none", "sprout 2 has left no result"),
     ])
   })

@@ -178,7 +178,7 @@ const check = async (given: Given): Promise<number> => {
   }
   const owner = TendyId.spelled(`push-pr-check-${process.pid}`)
   const at = `${tmp}/worktrees/${owner}`
-  const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, result: null }
+  const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null }
   const acts = worktreeActs({ get: (id) => (id === owner ? entry : null) }, repo)
   const host = hostFor(entry, acts, given.token)
   const opening = (tool: Opening["tool"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, world, store, allowed: [], tool })

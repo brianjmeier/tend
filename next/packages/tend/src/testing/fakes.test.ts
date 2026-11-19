@@ -16,6 +16,7 @@ const entry = (id: string, name: string): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  turns: 0,
   result: null,
 })
 

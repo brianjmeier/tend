@@ -1,7 +1,7 @@
 import { defineTool, doneAll, json, list, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
 
 import { decisionsRefusal, inForce, readDecisions, type Decision, type Read } from "./decisions"
-import { nativeAskRuling, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
+import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
@@ -78,7 +78,7 @@ const answerOf = (verdict: Answered): Answer => {
   return doneAll({ answer: verdict.ruling.kind, reason: verdict.ruling.reason })
 }
 
-const matched = (rule: RuleId) => async (_tend: Tend, call: GatedCall): Promise<true | null> => (ruleFor(call) === rule ? true : null)
+const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<true | null> => (ruleFor(call, tend.roster()) === rule ? true : null)
 
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
   judged.kind === "ruled" ? judged.ruling : safetyRules.review(tend, call, { reason: judged.reason, helper: REVIEWER, needsWords: judged.needsWords })
@@ -137,6 +137,7 @@ export default defineTool({
       { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => reviewerRuling(call.gated) },
       { id: "native-asks", when: matched("native-asks"), then: async () => nativeAskRuling() },
       { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated)) },
+      { id: "reads-in-reach", when: matched("reads-in-reach"), then: async (tend, call) => settled(tend, call, readsJudged(await safetyRules.rule(tend, call))) },
       { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy)) },
     ],
     helpers: [REVIEWER],
