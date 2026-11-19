@@ -1678,6 +1678,20 @@ Each port slice starts from the old code and is recorded in
   new module, `tendies/release`, stops a rested Tendy's program
   after the minutes `models.release` names, on the clock passed
   in, reading the setting again when its timer fires.
+- **Proxied servers, and a pick with a target** (part of slice
+  16, 19 November). A new module of the daemon, `proxied`, owns
+  a machine's sign-ins to MCP servers: the OAuth flow of the
+  installed MCP client over the world's `http`, the tokens in
+  the secret store under a name made of the machine and the
+  server, and one client per call. The tool `proxied` reaches it
+  through `Tend.proxied`; nothing else does. In the SDK
+  `Role.tools` holds `ToolPick`s, and admission by role is the
+  one place a target is checked. The daemon lists a targeted or
+  pinned tool to its Tendy under its own name with the server's
+  own input, and wraps the input back into the tool's shape at
+  the door. Servers are the machine setting `proxied.servers`;
+  the four calls are addressed to a machine as its other calls
+  are.
 
 ## Open
 

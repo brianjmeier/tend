@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 17:00. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 18:06. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,589 pass
-  outside the app; 1,225 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,615 pass
+  outside the app; 1,230 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter last ran when notifications landed and have
   not changed since. The old tree's whole
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Thirty things landed today**, each checked by my own full
+- **Thirty-one things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,18 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **Proxied servers** (part of port slice 16). "This machine"
+    in settings lists the MCP servers Tend signs in to there:
+    add one by name and address, "Sign in" opens the server's
+    own sign-in page and you paste the address it lands on,
+    "Sign out" forgets it, the trash removes it and its sign-in.
+    A Tendy whose role picks the new `proxied` tool can search
+    those servers' tools, read one's input and call it. A role
+    can also pick one tool of one server alone, and then the
+    Tendy sees that tool as its own, with the server's own
+    description. Proved on a fake sign-in server on this machine
+    and a stand-in program; no real server was asked anything.
+    Pictures are in `.cache/app-shots/proxied/`.
   - **A ladder's rules, and "Waiting for an agent"** (part of
     port slice 16). Each ladder in settings has its rules:
     Warning ("Stay until the limit is spent" or "Write a
@@ -497,16 +509,14 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two port builders are at work**: one on a machine out of
-  reach with leaving (25 and 26), one on proxied servers (part
-  of 16). What I decided in each brief is under the calls below.
-  No release builder runs: the gaps between machines and the
-  four workflow pieces are all landed.
-- **One brief waits for a port builder**: accounts without
-  signing in (part of 16). It takes the next free slot; proxied
-  servers went ahead of it because accounts edits the ladder and
-  picker files that had not landed yet. With these, every part
-  of the port that does not wait for you has a brief.
+- **One port builder is at work**: on accounts without signing
+  in (part of 16), started when proxied servers landed. It is
+  the last brief: every part of the port that does not wait for
+  you is now built or being built. No release builder runs.
+- **A machine out of reach, with leaving, is handed back** (25
+  and 26), with three green runs of its builder's. I have read
+  it and its pictures; it is next for my own full run and lands
+  if that run is green.
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
@@ -717,6 +727,29 @@ weigh when it comes up.
     Home runs": a write landed after its test removed the
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
+- **What proxied servers leave.**
+  - No role picks the `proxied` tool yet, so no Tendy can use a
+    proxied server until you say which roles should. It is one
+    line in a role.
+  - A linked machine's proxied servers are not on the page yet:
+    they come with the section per machine that accounts builds.
+  - A role narrowed to one tool cannot search or describe the
+    others unless it also picks those two actions. It does not
+    need to: its tool is listed with the server's own input.
+  - A Tendy passes a proxied tool's arguments as JSON written
+    out as text when it calls through `proxied.call`. A tool
+    listed under its own name takes them plainly.
+  - A server's row has no editor: to change its address or its
+    pinned tools you remove it and add it again, and sign in
+    again. A row says its pinned tools (mine; they were hidden).
+    A signed-in server's row still cuts a long address; hover
+    shows it whole.
+  - The sign-in is kept in a file only you can read under the
+    daemon's folder, as a secret you enter is. The old app's
+    macOS keychain store is not ported.
+  - The address a sign-in lands on is one nothing listens on:
+    you copy it from the browser's bar and paste it. No real
+    server's sign-in has been through this.
 - **What a ladder's rules leave.**
   - A rung with no model of its own shows what it would start on
     in the same words as a chosen one ("work-pi · Opus X ·
@@ -1237,6 +1270,19 @@ After that:
     "What went wrong": it only repeats the start times above it.
   - Not ported on a tab's menu: rename, archive and the other
     verbs of a session. They are on a Tendy's row.
+- **Proxied servers, as built (19 November).** Say if any of it
+  is wrong.
+  - A server cannot be named "tend", "proxied" or as one of
+    Tend's own tools, so a proxied tool's name never collides
+    with a Tend tool's.
+  - Removing a server signs it out. Changing its address makes
+    its kept sign-in unusable, so you sign in again.
+  - "Sign in again" on a signed-in server always asks the server
+    afresh; a sign-in begun twice keeps only the second.
+  - A proxied call that changes something goes through Safety
+    like any other tool's action; search and describe only read.
+  - A role's pick of `proxied.call` alone also lists each
+    server's pinned tools under their own names.
 - **A ladder's rules, as built (19 November).** Say if any of it
   is wrong.
   - The setting the old app called "Release" is labelled "Stop a
@@ -2473,6 +2519,17 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- Proxied servers (19 November). In the SDK a role's `tools` is
+  a list of picks: a call, or a call and one target
+  (`proxied.call@notes.search`), admitted only when the call's
+  `target` is that one. `Tend` gains `proxied` (search, describe,
+  call). Four calls are new, the person's alone and answered by
+  the machine they name: `proxied.list`, `proxied.signIn.begin`,
+  `proxied.signIn.complete`, `proxied.signOut`. `proxied.servers`
+  is a new machine setting (a name, an address, pinned tools).
+  `SettingsPage` takes the machine it is on.
+  - Checked: 4,615 pass outside the app and 1,230 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - A ladder's rules (19 November). A ladder gains `onWarning`
   ("stay" or "handOff") and its refusal fallback gains `back`
   ("nextMessage" or "stay"), both required. The routing decision
@@ -4638,8 +4695,9 @@ wait for all of it. Two builders at a time.
         ported: "Compact: from N% full"
   - [ ] accounts without sign-in: list, add, remove, daily
         reset, an account on a rung, Claude Code on an
-        account's home, a section per machine (brief written)
-  - [ ] proxied servers (being built; large)
+        account's home, a section per machine (being built)
+  - [x] proxied servers. Not ported: the keychain store. A
+        linked machine's rows come with accounts
   - [ ] updates (waits for your answer)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
