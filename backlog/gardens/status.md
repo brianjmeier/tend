@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 12:09. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 12:24. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -424,12 +424,17 @@ built, and most of boot.
   13). What I decided in each brief is under the calls below.
   No release builder runs: the gaps between machines and the
   four workflow pieces are all landed.
+- **The next brief is written and waits for a port builder**:
+  notifications, then the rest of the archive and palette (slices
+  18 and 20), from a finished survey. What I decided in it is
+  under the calls below.
 - **Three read-only surveys are mapping the rest of the port**,
   so each brief is ready when a builder frees up: picker extras
-  with the missing settings (slices 15 and 16), notifications
-  with the rest of the archive and palette (18 and 20), and
-  terminals with the health page and what is left of keys and
-  panes (19, 21 and 17). They change nothing.
+  with the missing settings (slices 15 and 16), terminals with
+  the health page and what is left of keys and panes (19, 21 and
+  17), and two things of the old app I found in no slice: the
+  banner for a machine out of reach, and how an archived Tendy
+  leaves the page. They change nothing.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -971,6 +976,35 @@ After that:
     1 GB. The old app checked neither; I added both.
   - "Download again" makes a second copy with " (2)" and never
     overwrites, as before.
+- **Notifications and the archive, in the brief that waits (19
+  November).** Not built yet; say if any of it is wrong.
+  - "Open" on a notice opens the Tendy's conversation, where its
+    question stands above the box. Several questions at once open
+    Home's board, where "Needs you" lists them all (the old
+    Questions page is that region now).
+  - Only the main window notifies. A board in a window of its own
+    raises nothing, or each window would.
+  - The system notification goes through one command of the
+    window's own, with the title and body checked, not through
+    the notification plugin opened to the page. It posts with the
+    same crate the old app used.
+  - Opening a conversation at a given message is not ported. Only
+    a station's own view used it; the old notice never did, and
+    nothing in the rebuild would call it.
+  - "Clear all" is the page deleting each archived Tendy in turn
+    and gathering what each answered, not a new call in the
+    daemon. What you see is the same: the confirmation, "Deleted
+    N.", and one line per Tendy that could not be deleted.
+  - A machine that is not connected gets its line over the
+    archive ("its archived Tendies are missing"), with no
+    "Retry": its list arrives by itself when the link is back.
+  - Each archived row gains "Read", which opens the ended Tendy's
+    conversation read-only with "Restore" where the box would be.
+    The old app had no such thing; the parity map lists it.
+  - What the palette ran before is kept by the daemon the page
+    talks to (the last 500), never sent to another machine, as
+    before.
+  - Not ported: rows grouped under a station's plate.
 - **A file link, as built (19 November).** Say if any of it is
   wrong.
   - A file link is never launched. The old app sent a link with
@@ -4189,10 +4223,13 @@ wait for all of it. Two builders at a time.
       too; "Close others" and "Close to the right" on a tab. In
       Tend Gardens' own window that second window is now titled
       by its tab
-- [ ] 18. Notifications
+- [ ] 18. Notifications (brief written, with 20; waits for a
+      builder). Not ported: opening a conversation at a given
+      message
 - [ ] 19. Terminals
-- [ ] 20. Archive and palette: clear all, read an ended
-      conversation, recents kept
+- [ ] 20. Archive and palette: clear all, the machine on a row,
+      read an ended conversation, recents kept (brief written,
+      with 18)
 - [ ] 21. Health page
 - [x] 22. A program's own question becomes a Tend ask: on the
       board's needs-you list and in the conversation. On
@@ -4204,6 +4241,12 @@ wait for all of it. Two builders at a time.
 - [x] 24. OpenCode, from `packages/tend/src/programs/opencode.ts`
       and its transport. On a stand-in; a real OpenCode turn
       needs your word
+- [ ] 25. A machine out of reach: the banner with the cause and
+      "Try again now", and the note to the system (in no slice
+      until now; being mapped)
+- [ ] 26. Leaving: an archived Tendy and those under it leave the
+      page at once and come back if Tend refuses (in no slice
+      until now; being mapped)
 
 ### Step 6: before anything is deleted (from the goal review)
 
