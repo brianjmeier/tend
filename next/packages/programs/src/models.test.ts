@@ -236,6 +236,22 @@ describe("Claude Code's levels are per model, as Claude Code says them", () => {
       ],
     })
   })
+
+  test("a model named with square brackets, as it names a wider window, is listed", async () => {
+    const bench = await asking(SUBJECTS[0]!)
+    const [asked] = await bench.asked()
+    await said(bench.program, [{ type: "control_response", response: { subtype: "success", request_id: asked!.request_id, response: { models: [
+      { value: "default", displayName: "Default (recommended)" },
+      { value: "claude-sonnet-5-5[1m]", displayName: "Sonnet (1M context)" },
+    ] } } }])
+    expect(seen(await settled(bench))).toEqual({
+      kind: "listed",
+      models: [
+        { id: "default", name: "Default (recommended)", efforts: [], defaultEffort: null, preferred: true },
+        { id: "claude-sonnet-5-5[1m]", name: "Sonnet (1M context)", efforts: [], defaultEffort: null, preferred: false },
+      ],
+    })
+  })
 })
 
 describe("each adapter on its stand-in", () => {

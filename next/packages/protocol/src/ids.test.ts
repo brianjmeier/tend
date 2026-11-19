@@ -32,6 +32,13 @@ describe("an id", () => {
     expect(TendyId.parse("anthropic/claude-sonnet").kind).toBe("refused")
   })
 
+  test("a model's name may hold square brackets, as Claude Code writes a wider window", () => {
+    expect(ModelId.parse("claude-sonnet-5-5[1m]")).toEqual({ kind: "id", id: ModelId.spelled("claude-sonnet-5-5[1m]") })
+    expect(ModelId.parse("anthropic/claude-sonnet-5-5[1m]").kind).toBe("id")
+    expect(["[1m]", "a/[1m]", "a b[1m]"].map((text) => ModelId.parse(text).kind)).toEqual(["refused", "refused", "refused"])
+    expect(TendyId.parse("fern[1]").kind).toBe("refused")
+  })
+
   test("a skill's name is one lowercase path segment", () => {
     expect(SkillName.parse("review-pr").kind).toBe("id")
     expect(["Review", "a:b", "..", "a/b"].map((text) => SkillName.parse(text).kind)).toEqual(["refused", "refused", "refused", "refused"])

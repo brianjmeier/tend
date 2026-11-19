@@ -19,19 +19,17 @@ const LONGEST = 128
 const FENCE = "fence."
 
 const isLetterOrDigit = (char: string): boolean => /^[A-Za-z0-9]$/.test(char)
-const isMark = (char: string): boolean => char === "." || char === "_" || char === ":" || char === "-"
+const MARKS = "._:-"
+const MODEL_MARKS = `${MARKS}[]`
 
-const passesParts = (text: string, joined: boolean, longest: number): boolean => {
-  if (text.length === 0 || text.length > longest) return false
-  const parts = joined ? text.split("/") : [text]
-  return parts.every((part) => part.length > 0 && isLetterOrDigit(part[0]!) && [...part].every((char) => isLetterOrDigit(char) || isMark(char)))
-}
+const passesParts = (text: string, parts: readonly string[], marks: string, longest: number): boolean =>
+  text.length > 0 && text.length <= longest && parts.every((part) => part.length > 0 && isLetterOrDigit(part[0]!) && [...part].every((char) => isLetterOrDigit(char) || marks.includes(char)))
 
-export const passes = (text: string): boolean => passesParts(text, false, LONGEST)
+export const passes = (text: string): boolean => passesParts(text, [text], MARKS, LONGEST)
 
-const passesJoined = (text: string): boolean => passesParts(text, true, LONGEST)
+const passesModel = (text: string): boolean => passesParts(text, text.split("/"), MODEL_MARKS, LONGEST)
 
-const passesSetting = (text: string): boolean => passesParts(text, false, LONGEST + FENCE.length)
+const passesSetting = (text: string): boolean => passesParts(text, [text], MARKS, LONGEST + FENCE.length)
 
 const passesSegment = (text: string): boolean => passes(text) && !/[A-Z:]/.test(text)
 
@@ -99,7 +97,7 @@ export const Effort = common<Effort>("Effort")
 export const SettingId = idKind<SettingId>("SettingId", "1 to 134 letters, digits, '.', '_', ':' or '-', starting with a letter or digit", passesSetting)
 export const ModelId = idKind<ModelId>(
   "ModelId",
-  "1 to 128 letters, digits, '.', '_', ':', '-' or '/', each part between slashes starting with a letter or digit",
-  passesJoined,
+  "1 to 128 letters, digits, '.', '_', ':', '-', '[', ']' or '/', each part between slashes starting with a letter or digit",
+  passesModel,
 )
 export const SkillName = idKind<SkillName>("SkillName", "1 to 128 lowercase letters, digits, '.', '_' or '-', starting with a lowercase letter or digit", passesSegment)
