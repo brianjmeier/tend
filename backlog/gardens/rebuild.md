@@ -899,10 +899,10 @@ From "Machines" 7 ("Home on the devbox" only means the root Tendy
 runs there): the tree has one root, the Tendy with no parent, and it
 runs on one machine. As built:
 
-- `openTendies` takes `hostsRoot` (bound from `here` in `compose.ts`).
-  A daemon that does not host the root opens an empty roster, and
-  refuses kept state that holds a parentless Tendy. The roster is the
-  one owner of which Tendy is the root: `Tendies.root(): TendyId |
+- Until 19 November `openTendies` took `hostsRoot` (bound from `here`
+  in `compose.ts`) and a daemon with the flag made the root by
+  itself; see "Landed 19 November" below for what replaced it. The
+  roster is the one owner of which Tendy is the root: `Tendies.root(): TendyId |
   null`, its own, else the parentless one it is told runs elsewhere,
   else none. Settings, boards, listeners, the router and the peers'
   refusals take `root: () => TendyId | null` and read it at use.
@@ -919,15 +919,57 @@ runs on one machine. As built:
   id before anything else reads the address, so `Address`, the
   `about` of a waiting call and the peers' refusals never see it.
   With no root heard the call is refused as unknown, in words.
-- `aboutRefusal` refuses one thing about the root from a peer:
-  `settings.write`, in the words it had. This narrows "Machines" 12.
+- Until 19 November `aboutRefusal` refused `settings.write` about
+  the root from a peer. That refusal is gone (below).
 - In settings the top of the chain is the root, asked at use; secrets
   stay the daemon's own; `settings.list` on a daemon that does not
   host the root answers the root's values from the listing and its
-  own secrets, and what is declared for Home alone is listed only by
-  the daemon that hosts the root.
+  own secrets. A secret is the one thing still declared for Home
+  alone; `machines.linked` is each daemon's own since 19 November.
 
-What it showed: a second machine that has never heard from Home has
+**Landed 19 November: where Home runs is a choice.** From the
+ruling of 18 November (Home's Tendy runs on the machine picked; the
+machine the person sits at keeps a small daemon for the window; the
+two are peers):
+
+- Opening a daemon never makes a root, and no flag says who hosts
+  it. A daemon hosts the root when its roster holds the parentless
+  Tendy (`Tendies.homeOn(): string | null`). Kept state with a root
+  is a root's host; kept state without one hosts none. Listings read
+  the roster at each read, so a daemon that holds a root reports and
+  drops a parentless Tendy a peer lists.
+- `tendies.startHome` takes `{ machine }`, is addressed to a machine
+  as `tendies.start` is, and is for the person's hand alone. The
+  roster makes the root inside its own turn, so two starts at once
+  make one. A daemon that already knows a root refuses before any
+  routing: "Home already runs on X. Moving it to another machine is
+  not built."
+- `machines.linked` is the daemon's own, in its `settings/machine`
+  part: read and written with no root known (`settings.listHere`,
+  `settings.writeHere`, never forwarded), never in a listing. A
+  value kept the old way in Home's settings is ignored; nothing is
+  installed anywhere, so no conversion is written.
+- A daemon answers `settings.write` about its root from a peer in
+  the hand the peer states. A secret still never crosses and is
+  never read for a peer.
+- In code the daemon the person sits at is the dialing one:
+  `here.kind` is `"dialing"` or `"linked"`, `DIALING_MACHINE` names
+  its id. "Home" means only the root and where it runs.
+- The app: with no root in the data, the dialing daemon's page asks
+  "Where should Home run?" (`first-page.tsx`, decided by
+  `homeKnownOf` in the view) with this machine and each linked one.
+- Tests get their root the way a person does: one helper per harness
+  (`rootOf` on the runtime bench, `homeStarted` in the compose
+  tests, the acceptance harness and the tracers).
+
+Known limit: with three machines, a linked daemon never learns that
+the root runs on another linked daemon, since the dialing daemon's
+listing carries only its own Tendies. A start sent through the
+dialing daemon is refused; one sent to that linked daemon's own
+socket is not. Moving Home and a second root are not built.
+
+What it showed (and since 19 November holds on every daemon until
+Home is started): a second machine that has never heard from Home has
 no root, so its data is empty, `settings.list` answers nothing and a
 secret cannot be given there until Home has connected once; a Tendy
 whose chain does not reach the root is left out on either daemon, its
@@ -1027,8 +1069,9 @@ closes what the ended Tendy opened. The runtime now runs a tool's
 (`RuntimeOptions.machine`); it used to run on every daemon that saw
 the Tendy leave the joined roster.
 
-Calls made, open to overrule: the machine the person sits at is
-taken to be the root's machine; a secret is given on its own machine
+Calls made, open to overrule: the machine the person sits at was
+taken to be the root's machine (until 19 November, when the root's
+machine became the person's choice and tunnels open on it); a secret is given on its own machine
 and nothing is built to give one across the link; `machines.links`
 and `machines.press` stay Home's alone, since a link is opened from
 Home's side. Left open: tunnels a Tendy opened stay up when it ends

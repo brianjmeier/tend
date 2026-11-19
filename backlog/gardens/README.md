@@ -338,6 +338,12 @@ Answered on 2026-11-17:
     like any Tendy its daemon hosts, so the app works from either
     machine. What stays closed to the other machine: writing the
     root's own settings, and every secret.
+    Opened again by the build on 19 November, as a call open to
+    overrule: since Home's Tendy can run on the other machine from
+    the one the window is on (ruled 18 November), the root's
+    settings are written from either machine. Every secret stays
+    closed. Which machines a daemon links is that daemon's own and
+    is not Home's setting.
 13. With the link down, a change waits too. A read answers what was
     last read and says so; a change to a Tendy on the other machine
     is kept and applied when the link is back, like mail.
