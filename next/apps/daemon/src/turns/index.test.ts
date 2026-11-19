@@ -298,6 +298,30 @@ describe("stop", () => {
     expect(modes(b.program)).toEqual([["prompt", "start"], ["prompt", "kept"]])
   })
 
+  test("a stopped turn reads as working until its Stopped note is written, so whoever sees it idle reads the note", async () => {
+    const base = fakeWorld(FAKE_START)
+    const whileWriting: string[] = []
+    let read: () => string = () => "not open"
+    const files: Files = {
+      ...base.files,
+      appendPrivate: async (path, bytes) => {
+        if (new TextDecoder().decode(bytes).includes("Stopped.")) whileWriting.push(read())
+        await base.files.appendPrivate(path, bytes)
+      },
+    }
+    const b = bench(NONE, files)
+    const { conversation } = await b.open(b.program)
+    read = () => conversation.state().kind
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    await conversation.stop(PERSON)
+    b.freeCalls()
+    await settle()
+    expect([whileWriting, conversation.state()]).toEqual([["working"], { kind: "idle" }])
+  })
+
   test("a stop during word delivery stops the turn those words start", async () => {
     const b = bench(NONE, null)
     const { conversation, stops } = await b.open(b.program)

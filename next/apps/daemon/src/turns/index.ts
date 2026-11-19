@@ -236,6 +236,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   let gone = false
   let rested = false
   let stalled = false
+  let closing = false
   let compacting = false
   let switching: Switching | null = null
   let retiring: Retiring | null = null
@@ -319,8 +320,13 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     quiet()
     stalled = false
     if (live !== null) ungrace(live)
-    await move(left)
-    if (live?.aborted === true) await write([STOPPED_NOTE])
+    closing = live !== null
+    try {
+      await move(left)
+      if (live?.aborted === true) await write([STOPPED_NOTE])
+    } finally {
+      closing = false
+    }
     if (live !== null && !life.aborted) tell(tendy, { kind: "ended" })
     await dispatch()
   }
@@ -716,7 +722,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] })
     },
     state: () => {
-      if (turn === null) return { kind: "idle" }
+      if (turn === null && !closing) return { kind: "idle" }
       if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
       return { kind: "working", verb: "working" }
     },
