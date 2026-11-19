@@ -6,6 +6,18 @@ stay critical", and "propose everything that we can just grab
 instead of reinventing the wheel". Nothing here is built. You asked
 for it to be built after the QA of the first release.
 
+**Corrected the same evening, and to be rewritten.** You pointed
+out that the old composer already streams replies, and ruled that
+every feature of the old composer comes over complete, with nothing
+left behind. This page was written against the rebuild's thin
+composer, so several rows below are not T3 Code's to give: the old
+Tend already shows a message at once, streams the reply, takes
+files and drops, keeps drafts and history, and fills the line under
+the box. Read the table as "what the rebuild lacks", not "what T3
+Code adds". A full list of what the old app does and the rebuild
+does not is being made; this page is rewritten from it, with T3
+Code's ideas only where they go past what the old composer does.
+
 It comes from a reading of T3 Code's public source (the commit of
 18 November) against the rebuild's composer and conversation. Your
 installed T3 Code is a beta and may be ahead of that source;

@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 20:59. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 21:21. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -97,6 +97,19 @@ built, and most of boot.
   stand-in program and left nothing running. The Linux file has
   not run on a Linux machine: it is only checked to exist, match
   its hash and be an x86-64 program.
+- **The rebuild's composer left the old one's features behind,
+  and you ruled that wrong.** The old composer and conversation
+  are about 8,400 lines and already stream replies, take files,
+  keep drafts and history, show your message at once and fill the
+  line under the box. The rebuild's were written new against the
+  mockup, about 1,300 lines, with none of that. The same is likely
+  true of settings and other parts. A mapper is listing every
+  behaviour of the old app against the rebuild, with what a
+  complete port needs, in slices. It changes nothing.
+- **The composer proposal needs correcting** in the light of that:
+  several things it lists as taken from T3 Code the old composer
+  already has. T3 Code's ideas go on top of a complete port, not
+  in place of it. I rewrite it when the list is back.
 - **The composer proposal is written:
   `backlog/gardens/composer-proposal.md`.** Twenty-three things to
   take from T3 Code, each with its size and what the daemon must
@@ -2040,6 +2053,13 @@ describes what the flip of 17 November replaced.
   stays one per daemon, and a tool action opens a pull request.
 
 ## What you decided
+
+### 18 November: port, do not rebuild, what is not migrating
+
+1. **Every feature of the old composer comes over, complete.**
+   "Dont buld from scratch leaving stuff behind."
+2. **The same for anything that is not part of the change from
+   stations to gardens:** "like this and settings and others."
 
 ### 18 November: the composer, after the QA
 
