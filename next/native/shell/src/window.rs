@@ -1,0 +1,198 @@
+#![allow(clippy::let_underscore_must_use, reason = "tauri::command's async return-type check expands to a module-level non-binding let")]
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    sync::{Arc, Mutex},
+};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, LogicalSize, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc::Channel, webview::PageLoadEvent};
+use tokio::sync::oneshot;
+
+use crate::{
+    door::{self, Called, Door, Ended, LINE_BOUND, Route},
+    outside,
+    place::{self, PLACE_FILE, Told},
+};
+
+const MAIN: &str = "main";
+const PAGE: &str = "index.html";
+const TITLE: &str = "Tend Gardens";
+const MAIN_SIZE: (f64, f64) = (1280.0, 820.0);
+const SMALLEST: (f64, f64) = (780.0, 560.0);
+const BOARD: &str = "tend-board-";
+const BOARD_QUERY: &str = "board=";
+const LABEL_BOUND: usize = 128;
+const SIDE: std::ops::RangeInclusive<f64> = 320.0..=4096.0;
+
+struct Shell {
+    door: Door,
+    store: Option<[u8; 16]>,
+    streams: Mutex<HashMap<(String, u32), oneshot::Sender<()>>>,
+}
+
+impl Shell {
+    fn stop(&self, label: &str, stream: u32) {
+        if let Ok(mut streams) = self.streams.lock() {
+            streams.remove(&(label.to_owned(), stream));
+        }
+    }
+
+    fn stop_all(&self, label: &str) {
+        if let Ok(mut streams) = self.streams.lock() {
+            streams.retain(|(held, _), _| held != label);
+        }
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+enum Heard {
+    Line { text: String },
+    Ended { ended: Ended },
+}
+
+pub fn board_name(name: &str) -> bool {
+    name.len() <= LABEL_BOUND
+        && name
+            .strip_prefix(BOARD)
+            .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'))
+}
+
+pub fn board_query(query: &str) -> bool {
+    query.len() <= LABEL_BOUND * 3
+        && query
+            .strip_prefix(BOARD_QUERY)
+            .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"%._~-".contains(&byte)))
+}
+
+pub fn own_page(url: &Url) -> bool {
+    url.scheme() == "tauri" && url.host_str() == Some("localhost")
+}
+
+pub fn store_of(told: &Told) -> Option<[u8; 16]> {
+    let Told::Under { folder } = told else {
+        return None;
+    };
+    let digest = Sha256::digest(format!("tend-gardens --under {}", folder.display()).as_bytes());
+    let mut store = [0_u8; 16];
+    store.copy_from_slice(&digest[..16]);
+    Some(store)
+}
+
+fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str, size: (f64, f64)) -> tauri::Result<WebviewWindow> {
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .disable_drag_drop_handler()
+        .on_navigation(own_page);
+    match shell.store {
+        Some(store) => builder.data_store_identifier(store).build(),
+        None => builder.build(),
+    }
+}
+
+#[tauri::command]
+async fn daemon_call(shell: State<'_, Arc<Shell>>, name: String, body: String) -> Result<Called, ()> {
+    Ok(door::call(&shell.door, &name, body).await)
+}
+
+#[tauri::command]
+fn daemon_stream(window: WebviewWindow, shell: State<'_, Arc<Shell>>, route: Route, lines: Channel<Heard>) {
+    let key = (window.label().to_owned(), lines.id());
+    let (stopping, stopped) = oneshot::channel::<()>();
+    if let Ok(mut streams) = shell.streams.lock() {
+        streams.insert(key.clone(), stopping);
+    }
+    let shell = Arc::clone(&shell);
+    tauri::async_runtime::spawn(async move {
+        let stop = async {
+            drop(stopped.await);
+        };
+        let ended = door::stream(&shell.door, route, LINE_BOUND, stop, |text| lines.send(Heard::Line { text }).is_ok()).await;
+        shell.stop(&key.0, key.1);
+        drop(lines.send(Heard::Ended { ended }));
+    });
+}
+
+#[tauri::command]
+fn daemon_stream_stop(window: WebviewWindow, shell: State<'_, Arc<Shell>>, stream: u32) {
+    shell.stop(window.label(), stream);
+}
+
+#[tauri::command]
+fn open_outside(href: String) -> Result<(), String> {
+    outside::open_outside(&href)
+}
+
+#[tauri::command]
+async fn own_window(app: AppHandle, shell: State<'_, Arc<Shell>>, name: String, query: String, title: String, width: f64, height: f64) -> Result<(), String> {
+    if !board_name(&name) {
+        return Err(format!("{name:?} is not the name of a tab's window"));
+    }
+    if !board_query(&query) {
+        return Err(format!("{query:?} does not name a tab to show in its own window"));
+    }
+    if !SIDE.contains(&width) || !SIDE.contains(&height) {
+        return Err(format!("a window of {width} by {height} is not opened: each side is between {} and {}", SIDE.start(), SIDE.end()));
+    }
+    if let Some(open) = app.get_webview_window(&name) {
+        return open.unminimize().and_then(|()| open.show()).and_then(|()| open.set_focus()).map_err(|error| format!("the window of {title} could not be brought forward: {error}"));
+    }
+    windowed(&app, &shell, &name, &format!("{PAGE}?{query}"), &title, (width, height))
+        .map(drop)
+        .map_err(|error| format!("the window of {title} could not be opened: {error}"))
+}
+
+fn place_file() -> Result<PathBuf, String> {
+    let program = std::env::current_exe().map_err(|error| format!("Tend Gardens could not find where it runs from: {error}"))?;
+    let contents = program.parent().and_then(Path::parent).ok_or_else(|| format!("{} is not inside an app's Contents folder", program.display()))?;
+    Ok(contents.join("Resources").join(PLACE_FILE))
+}
+
+fn shell() -> Result<Shell, String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let told = place::told(&args, std::env::var_os("HOME").map(PathBuf::from))?;
+    let place = place::read_place(&place_file()?)?;
+    Ok(Shell { door: place::door_of(&place, &told), store: store_of(&told), streams: Mutex::default() })
+}
+
+pub fn run() -> ExitCode {
+    let shell = match shell() {
+        Ok(shell) => Arc::new(shell),
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::from(2);
+        }
+    };
+    let opening = Arc::clone(&shell);
+    let ran = tauri::Builder::default()
+        .manage(shell)
+        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, own_window])
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started {
+                webview.state::<Arc<Shell>>().stop_all(webview.label());
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                window.state::<Arc<Shell>>().stop_all(window.label());
+            }
+        })
+        .setup(move |app| {
+            let main = windowed(app.handle(), &opening, MAIN, PAGE, TITLE, MAIN_SIZE)?;
+            main.set_min_size(Some(LogicalSize::new(SMALLEST.0, SMALLEST.1)))?;
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    match ran {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Tend Gardens stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

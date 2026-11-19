@@ -110,22 +110,44 @@ export const archiveCommand = (at: string, system: string, code: readonly string
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
-export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> => {
-  const env = envOf(world.env)
-  const git = (args: readonly string[]): Promise<Output> => world.processes.run({ program: "git", args, cwd: asked.repo, env, stdin: new Uint8Array() }, null)
-  const status = await git(["status", "--porcelain", "--untracked-files=all", "--", "next"])
-  if (!succeeded(status)) return { kind: "refused", why: `git status failed in ${asked.repo}: ${wordsOf(status)}` }
+type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
+
+const gitIn = (processes: Processes, env: readonly (readonly [string, string])[], repo: string) => (args: readonly string[]): Promise<Output> =>
+  processes.run({ program: "git", args, cwd: repo, env, stdin: new Uint8Array() }, null)
+
+export const changedOf = async (processes: Processes, env: readonly (readonly [string, string])[], repo: string): Promise<Read<readonly string[]>> => {
+  const status = await gitIn(processes, env, repo)(["status", "--porcelain", "--untracked-files=all", "--", "next"])
+  if (!succeeded(status)) return { kind: "refused", why: `git status failed in ${repo}: ${wordsOf(status)}` }
   const changed = new TextDecoder()
     .decode(status.stdout)
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => line.slice(3))
-  if (changed.length > 0 && !asked.dirty) return { kind: "refused", why: `next/ has changes not committed (${changed.join(", ")}): commit them, or build with --dirty` }
-  const head = await git(["rev-parse", "--short", "HEAD"])
-  if (!succeeded(head)) return { kind: "refused", why: `git rev-parse --short HEAD failed in ${asked.repo}: ${wordsOf(head)}` }
-  const named = BuildId.parse(`${textOf(head.stdout)}${asked.dirty ? DIRTY : ""}`)
+  return { kind: "read", value: changed }
+}
+
+export const headOf = async (processes: Processes, env: readonly (readonly [string, string])[], repo: string): Promise<Read<string>> => {
+  const head = await gitIn(processes, env, repo)(["rev-parse", "--short", "HEAD"])
+  if (!succeeded(head)) return { kind: "refused", why: `git rev-parse --short HEAD failed in ${repo}: ${wordsOf(head)}` }
+  return { kind: "read", value: textOf(head.stdout) }
+}
+
+export const buildNamed = (head: string, dirty: boolean): { readonly kind: "named"; readonly build: BuildId } | { readonly kind: "refused"; readonly why: string } => {
+  const named = BuildId.parse(`${head}${dirty ? DIRTY : ""}`)
   if (named.kind === "refused") return { kind: "refused", why: `${named.refusal.text} is not a build's name: ${BUILD_GRAMMAR}` }
-  const build = named.id
+  return { kind: "named", build: named.id }
+}
+
+export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> => {
+  const env = envOf(world.env)
+  const changed = await changedOf(world.processes, env, asked.repo)
+  if (changed.kind === "refused") return changed
+  if (changed.value.length > 0 && !asked.dirty) return { kind: "refused", why: `next/ has changes not committed (${changed.value.join(", ")}): commit them, or build with --dirty` }
+  const head = await headOf(world.processes, env, asked.repo)
+  if (head.kind === "refused") return head
+  const named = buildNamed(head.value, asked.dirty)
+  if (named.kind === "refused") return named
+  const build = named.build
   const at = `${asked.out}/${build}`
   const compiles = TARGETS.map(({ folder, target }) => ({
     folder,

@@ -7,6 +7,7 @@ import { defineConfig, type Plugin, type ProxyOptions } from "vite"
 const proxies = (daemon: ReturnType<typeof daemonOf>): Record<string, ProxyOptions> =>
   daemon.kind === "ready" ? { "/v1": proxyTo(daemon.socket, daemon.credential) } : {}
 
+import { BUILT_PAGE } from "../pack/src/app"
 import { DENIED, bearerOf, daemonOf, endsWith, fromThePage, unreached } from "./proxy"
 
 const root = new URL("./", import.meta.url).pathname
@@ -67,6 +68,7 @@ export default defineConfig(({ command }) => {
     cacheDir: `${repository}.cache/vite/next-app`,
     publicDir: `${root}public`,
     plugins: [pageOnly, tailwindcss(), react()],
+    build: { outDir: `${repository}${BUILT_PAGE}`, emptyOutDir: true },
     server: {
       host: "127.0.0.1",
       port: PORT,

@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Tend Gardens",
+  "identifier": "dev.tend.gardens",
+  "build": {
+    "frontendDist": "../../../.cache/next-app"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../../../native/tend-shell/icons/icon.png",
+      "../../../native/tend-shell/icons/icon.icns"
+    ]
+  }
+}

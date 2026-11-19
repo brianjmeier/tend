@@ -7,7 +7,7 @@ import { done, queued, refusal as refusalWith, refused, type Refusing } from "..
 import { refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated, type Roster, type RosterEntry } from "../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../packages/tend/src/tend"
-import { installedTendFolders, installUnder } from "../../../packages/world/src/install"
+import { appCredential, installedTendFolders, installUnder } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
@@ -355,8 +355,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }
     declarations = read.declarations
   }, loading.signal)
-  const { socket, linkSocket } = installUnder(under)
-  const credential = `${under}/credentials/app`
+  const placed = installUnder(under)
+  const { socket, linkSocket } = placed
+  const credential = appCredential(placed)
   const app = new Uint8Array(CREDENTIAL_BYTES)
   world.random.fill(app)
 

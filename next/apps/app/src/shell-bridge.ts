@@ -1,0 +1,58 @@
+import { bridgeClient, type Bridge, type Bridged, type Ended } from "../../../packages/client/src/bridge"
+import type { Client } from "../../../packages/client/src/index"
+import { boardWindowAddress, OWN_WINDOW_SIZE } from "./shell/own-window"
+import type { BoardWindows } from "./shell/tabs"
+import type { Outside } from "./transcript/markdown"
+
+export type Heard = { readonly kind: "line"; readonly text: string } | { readonly kind: "ended"; readonly ended: Ended }
+
+export type Lines = { readonly id: number; readonly channel: unknown }
+
+export type Shell = {
+  readonly invoke: (command: string, args: Readonly<Record<string, unknown>>) => Promise<unknown>
+  readonly lines: (heard: (message: Heard) => void) => Lines
+}
+
+export type Bindings = { readonly client: Client; readonly outside: Outside; readonly windows: BoardWindows }
+
+export type Said = (why: string) => void
+
+const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+export const shellBridge = (shell: Shell): Bridge => ({
+  call: (name, body) =>
+    shell.invoke("daemon_call", { name, body }).then(
+      (called) => called as Bridged,
+      (error: unknown): Bridged => ({ kind: "refused", why: wordsOf(error) }),
+    ),
+  stream: (route, signal, seen) =>
+    new Promise<Ended>((resolve) => {
+      const lines = shell.lines((heard) => (heard.kind === "line" ? seen(heard.text) : resolve(heard.ended)))
+      const started = shell.invoke("daemon_stream", { route, lines: lines.channel }).then(
+        () => true,
+        (error: unknown) => {
+          resolve({ kind: "refused", status: 0, body: JSON.stringify({ error: { kind: "refused", why: wordsOf(error) } }) })
+          return false
+        },
+      )
+      const stop = (): void => void started.then((running) => (running ? shell.invoke("daemon_stream_stop", { stream: lines.id }) : null))
+      if (signal.aborted) stop()
+      else signal.addEventListener("abort", stop, { once: true })
+    }),
+})
+
+export const bindingsOf = (shell: Shell | null, browser: Bindings, said: Said): Bindings => {
+  if (shell === null) return browser
+  const told = (error: unknown): void => said(wordsOf(error))
+  return {
+    client: bridgeClient(shellBridge(shell)),
+    outside: { open: (href) => void shell.invoke("open_outside", { href }).catch(told), copy: browser.outside.copy },
+    windows: {
+      open: (tab, title) => {
+        const { name, query } = boardWindowAddress(tab)
+        void shell.invoke("own_window", { name, query, title, width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height }).catch(told)
+        return null
+      },
+    },
+  }
+}

@@ -32,6 +32,7 @@ export const SOCKET_BYTES = 104
 const BUNDLE = "dev.tend"
 const SOCKET = "daemon.sock"
 const LINK_SOCKET = "link.sock"
+const CREDENTIAL = "credentials/app"
 const PERSON_GATEWAY = 7520
 const CHECKOUT_GATEWAYS = { first: 20_000, count: 10_000 }
 
@@ -42,8 +43,10 @@ const fnv1a = (text: string): bigint =>
 
 const tooLong = (socket: string): boolean => new TextEncoder().encode(socket).length >= SOCKET_BYTES
 
+const dataOf = (bundle: string, system: System): string => (system === "macos" ? `Library/Application Support/${bundle}` : `.local/share/${bundle}`)
+
 const named = (home: string, bundle: string, gateway: number, system: System): Placed => {
-  const dataDir = system === "macos" ? `${home}/Library/Application Support/${bundle}` : `${home}/.local/share/${bundle}`
+  const dataDir = `${home}/${dataOf(bundle, system)}`
   const install: Install = {
     bundleId: bundle,
     dataDir,
@@ -86,7 +89,19 @@ export const installedTendFolders = (home: string): readonly string[] => [
 
 export const stateDir = (install: Install): string => `${install.dataDir}/state`
 
-export const appCredential = (install: Install): string => `${install.socket.slice(0, install.socket.lastIndexOf("/"))}/credentials/app`
+export const appCredential = (install: Install): string => `${install.dataDir}/${CREDENTIAL}`
+
+export type DaemonPlace = { readonly data: string; readonly socket: string; readonly credential: string }
+
+export const daemonPlace = (system: System): DaemonPlace => ({ data: dataOf(BUNDLE, system), socket: SOCKET, credential: CREDENTIAL })
+
+export type LaunchAgent = { readonly label: string; readonly plist: string; readonly logs: string; readonly log: string }
+
+export const launchAgentOf = (home: string): LaunchAgent => {
+  const label = `${BUNDLE}.daemon`
+  const logs = `${home}/Library/Logs/${BUNDLE}`
+  return { label, plist: `${home}/Library/LaunchAgents/${label}.plist`, logs, log: `${logs}/daemon.log` }
+}
 
 export type ProgramPlace = { readonly root: string; readonly folder: string; readonly program: string; readonly code: string; readonly log: string }
 

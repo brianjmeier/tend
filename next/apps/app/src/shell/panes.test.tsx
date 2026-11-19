@@ -33,16 +33,17 @@ const FERN_TAB: Subject = { kind: "tendy", tendy: FERN }
 
 const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) }
 
-type Outside = { readonly written: string[]; readonly windows: Subject[]; readonly reloads: number[] }
+type Outside = { readonly written: string[]; readonly windows: Subject[]; readonly titles: string[]; readonly reloads: number[] }
 
 const mounted = (stored: string | null, windowRefusal: string | null = null) => {
-  const outside: Outside = { written: [], windows: [], reloads: [] }
+  const outside: Outside = { written: [], windows: [], titles: [], reloads: [] }
   const opening: Opening = {
     start: workspaceOf([HOME], HOME),
     place: { read: () => stored, write: (text) => void outside.written.push(text) },
     windows: {
-      open: (tab) => {
+      open: (tab, title) => {
         outside.windows.push(tab)
+        outside.titles.push(title)
         return windowRefusal
       },
     },
@@ -291,12 +292,13 @@ describe("the layout, kept across a reload", () => {
 })
 
 describe("a board in a window of its own", () => {
-  test("the pane's window press opens its board through the port; a refusal says why", async () => {
+  test("the pane's window press opens its board through the port, titled by the tab; a refusal says why", async () => {
     const { outside } = mounted(null, "The browser refused to open the window.")
     await ready()
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
     expect(outside.windows).toEqual([MOSS_TAB])
+    expect(outside.titles).toEqual(["moss"])
     expect(document.querySelector("[data-board-refusal]")!.textContent).toContain("The browser refused to open the window.")
   })
 

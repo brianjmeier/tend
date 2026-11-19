@@ -50,7 +50,7 @@ type Daemon =
   | { readonly kind: "down"; readonly why: string }
   | { readonly kind: "lost"; readonly data: Data; readonly since: number }
 
-const REDIAL_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000]
+const REDIAL_MS: readonly number[] = [1_000, 2_000, 3_000]
 
 const redialAfter = (missed: number): number => REDIAL_MS[Math.min(missed, REDIAL_MS.length - 1)]!
 
@@ -359,7 +359,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     })
   }
 
-  const openWindow = (subject: Subject): void => setRefusal(opening.windows.open(subject))
+  const openWindow = (subject: Subject): void => setRefusal(opening.windows.open(subject, tabs.tabs.labelOf(subject)))
 
   const answeredOrRefused = <A,>(called: A | Refused | Waits): void => {
     const outcome = outcomeOf(called)

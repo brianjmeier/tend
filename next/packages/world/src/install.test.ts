@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { appCredential, installedTendFolders, installForCheckout as placedForCheckout, installForHome as placedForHome, installUnder, programPlace, SOCKET_BYTES, stateDir, type Install, type Placed, type System } from "./install"
+import { appCredential, daemonPlace, installedTendFolders, launchAgentOf, installForCheckout as placedForCheckout, installForHome as placedForHome, installUnder, programPlace, SOCKET_BYTES, stateDir, type Install, type Placed, type System } from "./install"
 
 const HOME = "/Users/someone"
 const FORTY = `/Users/${"p".repeat(33)}`
@@ -129,6 +129,25 @@ describe("an install", () => {
     const install = installForHome(HOME, "macos")
     expect(stateDir(install)).toBe(`${install.dataDir}/state`)
     expect(appCredential(install)).toBe(`${install.dataDir}/credentials/app`)
+  })
+})
+
+describe("where the window finds the daemon, and the launch agent that keeps it", () => {
+  test("the place the window reads names the data folder from the home folder, and the socket and the credential inside it, and gives back the person's install", () => {
+    const place = daemonPlace("macos")
+    expect(place).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
+    const mac = installForHome(HOME, "macos")
+    expect([`${HOME}/${place.data}`, `${HOME}/${place.data}/${place.socket}`, `${HOME}/${place.data}/${place.credential}`]).toEqual([mac.dataDir, mac.socket, appCredential(mac)])
+    const under = installUnder("/tmp/u")
+    expect([`/tmp/u/${place.socket}`, `/tmp/u/${place.credential}`]).toEqual([under.socket, appCredential(under)])
+    expect(`${HOME}/${daemonPlace("other").data}`).toBe(installForHome(HOME, "other").dataDir)
+  })
+
+  test("the launch agent is dev.tend.daemon in the person's LaunchAgents, logging to Logs/dev.tend, and never the installed Tend's label or folders", () => {
+    const agent = launchAgentOf(HOME)
+    expect(agent).toEqual({ label: "dev.tend.daemon", plist: `${HOME}/Library/LaunchAgents/dev.tend.daemon.plist`, logs: `${HOME}/Library/Logs/dev.tend`, log: `${HOME}/Library/Logs/dev.tend/daemon.log` })
+    expect(agent.label).not.toBe("dev.michiadas.tend.daemon")
+    expect([agent.plist, agent.logs, agent.log].filter((path) => path.includes("michiadas") || installedTendFolders(HOME).some((folder) => inside(path, folder)))).toEqual([])
   })
 })
 

@@ -11,7 +11,7 @@ export const HOME_NAME = "Home"
 
 export type Place = { readonly read: () => string | null; readonly write: (text: string) => void }
 
-export type BoardWindows = { readonly open: (tab: Subject) => string | null }
+export type BoardWindows = { readonly open: (tab: Subject, title: string) => string | null }
 
 export type Opening = {
   readonly start: Workspace

@@ -4,11 +4,13 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
 import { realClient } from "../../../packages/client/src/real"
+import { shellIn } from "../../desktop/src/shell"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
 import { stashKey, type Stashes } from "./composer/stash"
 import { GardenApp } from "./garden-app"
+import { bindingsOf } from "./shell-bridge"
 import { keptAppearance } from "./settings/appearance"
 import { boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
 import type { BoardWindows, Place } from "./shell/tabs"
@@ -29,11 +31,6 @@ const ids: Ids = { mint: () => crypto.randomUUID() }
 const every: Every = (ms, act) => {
   const timer = window.setInterval(act, ms)
   return () => window.clearInterval(timer)
-}
-
-const outside: Outside = {
-  open: (href) => void window.open(href, "_blank", "noopener,noreferrer"),
-  copy: (text) => navigator.clipboard.writeText(text),
 }
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -65,7 +62,12 @@ const keptAt = (key: string): Place => ({
 
 const stashes: Stashes = (tendy) => keptAt(stashKey(tendy))
 
-const windows: BoardWindows = {
+const browserOutside: Outside = {
+  open: (href) => void window.open(href, "_blank", "noopener,noreferrer"),
+  copy: (text) => navigator.clipboard.writeText(text),
+}
+
+const browserWindows: BoardWindows = {
   open: (tab) => {
     const address = boardWindowAddress(tab)
     const opened = window.open(`${window.location.pathname}?${address.query}`, address.name, `popup,width=${OWN_WINDOW_SIZE.width},height=${OWN_WINDOW_SIZE.height},left=${window.screenX + 120},top=${window.screenY + 120}`)
@@ -74,6 +76,8 @@ const windows: BoardWindows = {
     return null
   },
 }
+
+const { client, outside, windows } = bindingsOf(shellIn(window), { client: realClient(window.location.origin), outside: browserOutside, windows: browserWindows }, (why) => console.error(why))
 
 const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
 
@@ -123,6 +127,6 @@ const opening = ownWindowOpening(window.location.search, { keptAt, windows, relo
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp stashes={stashes} client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} />
+    <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} />
   </StrictMode>,
 )

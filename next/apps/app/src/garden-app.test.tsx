@@ -1025,15 +1025,25 @@ describe("the garden shell on the daemon's data", () => {
       expect(within(lostLine()!).getByRole("status").textContent).toBe(LOST_WORDS)
     })
 
-    test("dials again after 1, 2, 4, 8 and 15 seconds, and every 15 seconds after that", async () => {
+    test("dials again after 1 and 2 seconds, and every 3 seconds after that", async () => {
       const { client, clock } = await goneAway()
-      for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000]) {
+      for (const wait of [1_000, 2_000, 3_000, 3_000, 3_000]) {
         const dialed = client.dials()
         await waited(clock, wait - 1)
         expect(client.dials()).toBe(dialed)
         await waited(clock, 1)
         expect(client.dials()).toBe(dialed + 1)
       }
+    })
+
+    test("however long the daemon was away, the board comes back within 3 seconds of it answering again", async () => {
+      const { client, clock } = await goneAway()
+      for (let second = 0; second < 60; second += 1) await waited(clock, 1_000)
+      expect(lostLine()).not.toBeNull()
+      client.reaches(true)
+      for (let second = 0; second < 3; second += 1) await waited(clock, 1_000)
+      await waitFor(() => expect(lostLine()).toBeNull())
+      expect(gardenLine(MOSS)).toBeDefined()
     })
 
     test("data arriving takes the line away, and the next loss starts again at 1 second", async () => {

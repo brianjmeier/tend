@@ -1,7 +1,7 @@
 import { decodeWith, type ProcedureName } from "../../protocol/src/index"
 import { answerOf, errorFrame, followedOf, lineOf, parsedJson, refusal, type Client } from "./index"
 
-const UNREACHABLE = "nothing answers at the daemon's address"
+export const UNREACHABLE = "nothing answers at the daemon's address"
 
 const refusedStream = async (what: string, response: Response): Promise<Error> => {
   const parsed = parsedJson(await response.text())

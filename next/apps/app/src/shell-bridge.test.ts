@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, test } from "bun:test"
+
+import { fakeClient } from "../../../packages/client/src/fake"
+import { isRefused } from "../../../packages/client/src/index"
+import { TendyId } from "../../../packages/protocol/src/index"
+import { fixture } from "../../../packages/view/src/fake"
+import { bindingsOf, type Bindings, type Heard, type Shell } from "./shell-bridge"
+import { OWN_WINDOW_SIZE } from "./shell/own-window"
+
+type Asked = { readonly command: string; readonly args: Readonly<Record<string, unknown>> }
+
+type Scripted = Shell & { readonly asked: Asked[]; readonly hear: (message: Heard) => void }
+
+const scripted = (answer: (asked: Asked) => unknown): Scripted => {
+  const asked: Asked[] = []
+  let heard: (message: Heard) => void = () => {}
+  return {
+    asked,
+    hear: (message) => heard(message),
+    invoke: async (command, args) => {
+      const one = { command, args }
+      asked.push(one)
+      return answer(one)
+    },
+    lines: (listen) => {
+      heard = listen
+      return { id: 7, channel: "the channel" }
+    },
+  }
+}
+
+const browser = (): Bindings & { readonly opened: string[] } => {
+  const opened: string[] = []
+  return {
+    opened,
+    client: fakeClient({ reachable: true, script: {}, stream: [], live: [] }),
+    outside: { open: (href) => void opened.push(href), copy: async () => {} },
+    windows: { open: () => "the browser's window" },
+  }
+}
+
+const stops: AbortController[] = []
+
+const stopping = (): AbortController => {
+  const stop = new AbortController()
+  stops.push(stop)
+  return stop
+}
+
+afterEach(() => {
+  for (const stop of stops.splice(0)) stop.abort()
+})
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe("the page's entry decides once whether the shell's bridge is there", () => {
+  test("a page with no shell keeps the browser's client, links and windows", () => {
+    const held = browser()
+    const bound = bindingsOf(null, held, () => {})
+    expect([bound.client, bound.outside, bound.windows]).toEqual([held.client, held.outside, held.windows])
+  })
+
+  test("inside the shell, a call goes through the shell with the procedure's name and its input as JSON", async () => {
+    const shell = scripted(() => ({ kind: "answered", status: 200, body: "[]" }))
+    const bound = bindingsOf(shell, browser(), () => {})
+    expect(await bound.client.call("tendies.sent", { tendy: TendyId.spelled("t-moss") })).toEqual([])
+    expect(shell.asked).toEqual([{ command: "daemon_call", args: { name: "tendies.sent", body: JSON.stringify({ tendy: "t-moss" }) } }])
+  })
+
+  test("inside the shell, a daemon that is away is unreachable in the page's own words", async () => {
+    const answer = await bindingsOf(scripted(() => ({ kind: "unreachable" })), browser(), () => {}).client.call("tendies.sent", { tendy: TendyId.spelled("t-moss") })
+    expect(isRefused(answer)).toBe(true)
+    expect(answer).toMatchObject({ kind: "unreachable", why: "nothing answers at the daemon's address" })
+  })
+
+  test("inside the shell, the data stream is the shell's: its lines are handed on, and an abort tells the shell to stop that stream", async () => {
+    const shell = scripted(() => null)
+    const stop = stopping()
+    const seen: unknown[] = []
+    const following = bindingsOf(shell, browser(), () => {}).client.data(stop.signal, (data) => seen.push(data))
+    shell.hear({ kind: "line", text: JSON.stringify({ sequence: 0, data: fixture() }) })
+    stop.abort()
+    await settle()
+    shell.hear({ kind: "ended", ended: { kind: "stopped" } })
+    await following
+    expect(seen).toEqual([fixture()])
+    expect(shell.asked).toEqual([
+      { command: "daemon_stream", args: { route: { kind: "data" }, lines: "the channel" } },
+      { command: "daemon_stream_stop", args: { stream: 7 } },
+    ])
+  })
+
+  test("inside the shell, a stream the shell itself refuses fails in the shell's words", async () => {
+    const shell: Shell = { invoke: async () => Promise.reject(new Error("Command daemon_stream not allowed")), lines: () => ({ id: 1, channel: null }) }
+    const held = browser()
+    const bound = bindingsOf(shell, held, () => {})
+    expect(bound.client).not.toBe(held.client)
+    await expect(bound.client.data(stopping().signal, () => {})).rejects.toThrow("the data stream was refused: Command daemon_stream not allowed")
+  })
+
+  test("inside the shell, a link opens through the shell and a refusal is said, never opened by the page", async () => {
+    const said: string[] = []
+    const held = browser()
+    const shell = scripted(({ args }) => (String(args.href).startsWith("https:") ? null : Promise.reject('"file:///x" was not opened: only http, https and mailto links open in your browser')))
+    const bound = bindingsOf(shell, held, (why) => said.push(why))
+    bound.outside.open("https://example.com/")
+    bound.outside.open("file:///x")
+    await settle()
+    expect(shell.asked).toEqual([
+      { command: "open_outside", args: { href: "https://example.com/" } },
+      { command: "open_outside", args: { href: "file:///x" } },
+    ])
+    expect([held.opened, said]).toEqual([[], ['"file:///x" was not opened: only http, https and mailto links open in your browser']])
+    expect(bound.outside.copy).toBe(held.outside.copy)
+  })
+
+  test("inside the shell, a tab moved to its own window is a window of the shell, titled by the tab, at the own window's size", async () => {
+    const shell = scripted(() => null)
+    const bound = bindingsOf(shell, browser(), () => {})
+    expect(bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "moss")).toBeNull()
+    await settle()
+    expect(shell.asked).toEqual([{ command: "own_window", args: { name: "tend-board-tendy-t-moss", query: "board=tendy%3At-moss", title: "moss", width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height } }])
+  })
+})
