@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 08:46. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 08:53. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -354,14 +354,18 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two builders and two surveys are at work.** One builder is
-  on the last two gaps between machines, the other on going back
-  to a message (port slice 10: the pencil and `/fork`); what I
-  decided in each brief is listed first under the calls below.
-  The surveys are read-only maps: files a Tendy hands to you
-  (port slice 11), and the four pieces the first workflow
-  missed. Each of those builders starts once I have read its
-  map.
+- **Three builders and one survey are at work.** One builder is
+  on the last two gaps between machines, one on going back to a
+  message (port slice 10: the pencil and `/fork`), one on a
+  Tendy giving you a file (the first half of port slice 11: the
+  card, the downloads and their list); what I decided in each
+  brief is listed first under the calls below. The second half
+  of slice 11, a file link in a reply that opens on the Tendy's
+  machine, has its brief written and starts when one of the two
+  port builders hands back. The survey is a read-only map of the
+  four pieces the first workflow missed; its builder starts once
+  I have read the map and the builder on the gaps has handed
+  back.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -761,6 +765,52 @@ After that:
     are held in memory; Pi is asked for its session stats at
     start and after every turn, as the old app did; the warning
     has no tooltip; and a long line wraps between two facts.
+- **Files a Tendy hands to you, in the two briefs (19
+  November).** The first is being built, the second waits for a
+  builder; say if any of it is wrong.
+  - I split the slice in two, so each comes back small enough to
+    read whole: a Tendy gives you a file (the card, the
+    downloads, the list), then a file link in a reply that opens
+    on the Tendy's machine.
+  - Every program in the rebuild is already told to give you a
+    file with `files.give` and never to name a path, and no such
+    tool exists yet. A program that follows that today is
+    refused. The first half makes it true.
+  - The give is a tool, `files.give`, as mail is `messages.mail`.
+    The SDK gains one function for it. Only a Tendy may give,
+    as before.
+  - The copy is kept on the Tendy's machine until the Tendy is
+    forgotten. The old app dropped it when the session was
+    archived; in the rebuild an ended Tendy's conversation can
+    still be opened, so its "Download again" must still work.
+  - A give that would leave that machine short of free space is
+    refused in words. The old app did not check.
+  - Files land in `~/Downloads/Tend/<the Tendy's name when it
+    gave the file>/`. The folder was the call sign, and call
+    signs are gone. A renamed Tendy's later files go to a folder
+    under its new name.
+  - Only the machine you sit at downloads, and it learns of new
+    files the way the old app did, by a waiting call to each
+    linked machine. The other way was to add it to the listing
+    two machines exchange; I chose against it because another
+    builder is changing that listing now.
+  - "Downloads (n)" sits in a Tendy row's "More" menu and opens
+    the same dialog as before. The rebuild's conversation has no
+    menu of its own to hold it.
+  - "Open" may only show a folder inside `~/Downloads/Tend`; the
+    window refuses any other path.
+  - Two guards the old app lacked: a file or folder name coming
+    from another machine that would land outside
+    `~/Downloads/Tend` is refused.
+  - A file link opens through the ssh host you set for that
+    machine, which `machines.links` will now answer. A link from
+    a Tendy on a machine this one has no host for is refused in
+    a notice and never opened as a file on your Mac.
+  - With three machines, a Tendy on a machine yours has no link
+    to cannot hand you a file; I asked the builder to say what
+    its card shows, not to build a relay.
+  - The phone is put off by your ruling, so the old read-only
+    list for the phone does not come over.
 - **Going back to a message, in the brief its builder has (19
   November).** Being built; say if any of it is wrong.
   - As the old app did, no program is asked to go back. The
@@ -3779,8 +3829,9 @@ wait for all of it. Two builders at a time.
       Tendy, Tendy names as links
 - [ ] 10. Go back to a message: the pencil and `/fork` (being
       built)
-- [ ] 11. Files handed to you: the card, the downloads shelf,
-      file links
+- [ ] 11. Files handed to you: the card and the downloads list
+      (being built); file links that open on the Tendy's machine
+      (brief written, waits for a builder)
 - [ ] 12. Review notes on a diff
 - [ ] 13. Program extras: Pi's widgets, the skills line, the
       program's status line on a Tendy's row, "Continue",
