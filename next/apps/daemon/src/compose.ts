@@ -27,6 +27,7 @@ import { endedRefusal } from "./machines/forwarded"
 import { joined } from "./machines/joined"
 import { FAR_LISTED, listingOf, listings, type FarArchivedOn, type FarTendy, type KeptByTendy } from "./machines/listings"
 import { askedAgain, forPeers, route, type Host, type RouteOptions } from "./machines/route"
+import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
@@ -381,7 +382,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let upward: Link | null = null
   let started = false
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from) => peersServed.call(id, by, procedure, input, signal, from), frames: (from, signal) => peersServed.frames(from, signal) }
-  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
+  const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const laddersFor = (garden: TendyId): readonly Ladder[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
   const standing = (tendy: TendyId): TendyId => {
@@ -827,7 +828,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         }
   const listedOn = (tendy: TendyId): readonly MachineId[] => farListings.tendies().filter((one) => one.id === tendy).map((one) => one.machine as MachineId)
   const runsOn = (tendy: TendyId): readonly MachineId[] => [...(roster.known(tendy) ? [machine] : []), ...listedOn(tendy)]
-  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, appliedOn({ files: world.files, under: `${under}/applied`, report })), () => started)
+  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, appliedOn({ files: world.files, under: `${under}/applied`, report, machine })), () => started)
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())
@@ -876,6 +877,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await steps.next("the revive")
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
+  ownTask(runtime.scope("serve"), "running again the tools' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
   started = true
   catalogued.start()
   changes.touch()

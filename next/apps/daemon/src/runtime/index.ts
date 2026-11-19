@@ -1,4 +1,4 @@
-import { CheckId, closest, isRecord, RoleId, startedBy, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateActionInput } from "../../../../packages/tend/src/action-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Action } from "../../../../packages/tend/src/declare"
@@ -37,6 +37,7 @@ import { toolsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
+import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
@@ -93,8 +94,19 @@ export type Runtime = {
   toolHand(garden: TendyId, tool: ToolId, madeBy: MadeBy): Opening
   tendyHand(entry: RosterEntry, from: From, madeBy: MadeBy): Opening
   supervisorHand(over: Over, madeBy: MadeBy): Opening
+  endAgain(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
   stop(): Promise<void>
 }
+
+export const UNFINISHED = partKey(["endings", "unfinished"])
+
+export const UNFINISHED_AT_MOST = 256
+
+type Unfinished = { readonly tool: ToolId; readonly tendy: TendyId; readonly garden: TendyId }
+
+const unfinishedCodec = list(struct<Unfinished>({ tool: { decode: (value, where, refuse) => text.decode(value, where, refuse) as ToolId }, tendy: TendyIdCodec, garden: TendyIdCodec }))
+
+const sameEnding = (one: Unfinished, other: Unfinished): boolean => one.tool === other.tool && one.tendy === other.tendy
 
 type Live = { readonly line: LiveCall; readonly stop: AbortController; readonly settled: Promise<Answer> }
 
@@ -375,17 +387,75 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
   }
 
+  const readUnfinished = (): readonly Unfinished[] => {
+    const read = decodeWith(unfinishedCodec, writer.doc().part(UNFINISHED) ?? [])
+    if (read.kind === "decoded") return read.value
+    report(`the tools' ended hooks that did not finish, kept at ${UNFINISHED}, do not read, so this daemon runs none of them again`, new Error(read.why))
+    return []
+  }
+  let unfinished = readUnfinished()
+  const runningEnds = new Set<string>()
+  const saidOfEnds = new Map<string, string>()
+
+  const keptUnfinished = (next: readonly Unfinished[], words: string): Promise<void> => {
+    unfinished = next
+    return writer
+      .commit(() => new Map<PartKey, Json | null>([[UNFINISHED, unfinished.length === 0 ? null : (unfinished as unknown as Json)]]))
+      .then(() => undefined, (error: unknown) => report(words, error))
+  }
+
+  const finished = async (one: Unfinished): Promise<void> => {
+    if (!unfinished.some((kept) => sameEnding(kept, one))) return
+    await keptUnfinished(unfinished.filter((kept) => !sameEnding(kept, one)), `${one.tool}.ended for ${one.tendy} finished, and this daemon's state document still keeps it to run again`)
+  }
+
+  const unfinishedAgain = async (one: Unfinished): Promise<void> => {
+    if (unfinished.some((kept) => sameEnding(kept, one))) return
+    const next = [...unfinished, one]
+    const dropped = next.slice(0, Math.max(0, next.length - UNFINISHED_AT_MOST))
+    dropped.forEach((old) => report(`${old.tool}.ended for ${old.tendy} is no longer run again: ${UNFINISHED_AT_MOST} ended hooks that did not finish are kept, as many as this daemon keeps`, new Error(`${one.tool}.ended for ${one.tendy} did not finish after it`)))
+    await keptUnfinished(next.slice(dropped.length), `${one.tool}.ended for ${one.tendy} did not finish, and this daemon's state document did not keep it, so a restart does not run it again`)
+  }
+
+  const endOnce = async (one: Unfinished): Promise<void> => {
+    const key = `${one.tool}/${one.tendy}`
+    if (runningEnds.has(key)) return
+    const tool = registry().tool(one.tool)
+    if (tool === null) {
+      report(`${one.tool}.ended for ${one.tendy} is not run again: no tool ${one.tool} is loaded`, new Error("its tool is no longer in the code"))
+      await finished(one)
+      return
+    }
+    runningEnds.add(key)
+    try {
+      await withTend(toolHand(one.garden, one.tool, { kind: "caller" }), (tend) => tool.ended(tend, one.tendy))
+      saidOfEnds.delete(key)
+      await finished(one)
+    } catch (error) {
+      const why = String(error)
+      if (saidOfEnds.get(key) !== why) report(`${one.tool}.ended did not finish for ${one.tendy}, and Tend runs it again when a link connects`, error)
+      saidOfEnds.set(key, why)
+      await unfinishedAgain(one)
+    } finally {
+      runningEnds.delete(key)
+    }
+  }
+
+  const tracked = (one: Unfinished): void => {
+    const ran = endOnce(one)
+    endings.add(ran)
+    void ran.finally(() => endings.delete(ran)).catch(() => undefined)
+  }
+
   const ending = (left: RosterEntry): void => {
     const code = registry()
     toolsPicked(code).forEach((id) => {
-      const tool = code.tool(id)
-      if (tool === null) return
-      const ran = withTend(toolHand(standsIn(left), id, { kind: "caller" }), (tend) => tool.ended(tend, left.id)).catch((error: unknown) =>
-        report(`${id}.ended crashed for ${left.id}`, error),
-      )
-      endings.add(ran)
-      void ran.finally(() => endings.delete(ran)).catch(() => undefined)
+      if (code.tool(id) !== null) tracked({ tool: id, tendy: left.id, garden: standsIn(left) })
     })
+  }
+
+  const endAllAgain = (): void => {
+    unfinished.forEach(tracked)
   }
 
   let known = new Map<TendyId, RosterEntry>()
@@ -421,6 +491,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     toolHand,
     supervisorHand,
     tendyHand: (entry, from, madeBy) => (from.kind === "tool" ? opening(tendyCaller(entry), madeBy, toolStore(from.tool), [], from.tool) : opening(tendyCaller(entry), madeBy, tendyStore(entry.id), [], null)),
+    endAgain: async (connected, signal) => {
+      connected(endAllAgain, signal)
+      endAllAgain()
+      while (!signal.aborted) {
+        await sleep(world.clock, ASK_AGAIN_MS, signal).catch(() => undefined)
+        if (!signal.aborted) endAllAgain()
+      }
+    },
     stop: async () => {
       life.abort(new Error("the daemon is stopping"))
       await Promise.allSettled([...[...live.values()].map((one) => one.settled), ...endings])

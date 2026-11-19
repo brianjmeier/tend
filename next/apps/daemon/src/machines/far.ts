@@ -43,7 +43,7 @@ export const farServed = (procedures: Readonly<Record<string, Procedure>>, socke
     const doubted = unbelieved(by, from, runsOn)
     if (doubted !== null) return failed(doubted)
     const { handler } = door
-    return isKept(handler.name) ? applied.once(from, id, signal, () => answering(handler, as, input, signal)) : answering(handler, as, input, signal)
+    return isKept(handler.name) ? applied.once(from, id, () => answering(handler, as, input, signal)) : answering(handler, as, input, signal)
   },
   frames,
 })

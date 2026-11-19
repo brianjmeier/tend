@@ -64,7 +64,7 @@ const nobodyClaims = (): readonly MachineId[] => []
 
 const UNDER = "/tend/applied"
 
-const freshApplied = (): Applied => appliedOn({ files: fakeWorld(FAKE_START).files, under: UNDER, report })
+const freshApplied = (): Applied => appliedOn({ files: fakeWorld(FAKE_START).files, under: UNDER, report, machine: devbox })
 
 const served = (runsOn: (tendy: TendyId) => readonly MachineId[]) => farServed(procedures, socket, noFrames, runsOn, freshApplied())
 
@@ -254,7 +254,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
       delivered.push(input.body)
       return { kind: "read", answer: input.body === "refuse me" ? GONE : done("mailed", `${input.body} ${delivered.length}`) }
     })
-    let applied = appliedOn({ files, under: UNDER, report })
+    let applied = appliedOn({ files, under: UNDER, report, machine: devbox })
     let made = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, applied)
     const k: Kept = {
       files,
@@ -263,7 +263,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
       holding: false,
       served: () => made,
       restart: () => {
-        applied = appliedOn({ files, under: UNDER, report })
+        applied = appliedOn({ files, under: UNDER, report, machine: devbox })
         made = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, applied)
       },
     }

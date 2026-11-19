@@ -49,7 +49,7 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
 
 type Host = { readonly pipe: FakePipe; readonly scripts: string[]; opens: number; serving: boolean; held: (() => void) | null; holds: boolean }
 
-type Bench = { readonly touches: number; readonly followed: string[]; readonly kept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
+type Bench = { readonly touches: number; readonly followed: string[]; readonly kept: (readonly string[])[]; readonly heardKept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
 
 type Shape = (reach: (alias: string) => Pipe) => (machine: MachineId, alias: string) => Reached
 
@@ -98,12 +98,14 @@ const benchOf = (shape: Shape): Bench => {
   }
   const followed: string[] = []
   const kept: (readonly string[])[] = []
+  const heardKept: (readonly string[])[] = []
   const touched = { count: 0 }
   const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
-  const machines = linking({ credential, serves: servingNothing(devbox), reach: shape(reach), world: { clock, ids: seqIds() }, report, life: life.signal, listings, build: HOME_BUILD, log: (entry) => { logged.push(entry) }, touched: () => { touched.count += 1 } })
+  const heard = { seen: () => null, keep: async () => {}, keepOnly: async (machines: readonly MachineId[]) => { heardKept.push([...machines]) } }
+  const machines = linking({ credential, serves: servingNothing(devbox), reach: shape(reach), world: { clock, ids: seqIds() }, report, life: life.signal, listings, heard, build: HOME_BUILD, log: (entry) => { logged.push(entry) }, touched: () => { touched.count += 1 } })
   return {
     get touches() { return touched.count },
-    followed, kept, clock, credential, machines, life, host, reached, logged,
+    followed, kept, heardKept, clock, credential, machines, life, host, reached, logged,
     get farBuild() { return said.farBuild },
     set farBuild(build: string) { said.farBuild = build },
   }
@@ -116,6 +118,14 @@ describe("linking follows Home's machines.linked", () => {
     await machines.follow({ devbox: "tend-devbox-2" })
     await machines.follow({})
     expect([followed, kept]).toEqual([["devbox", "devbox"], [["devbox"], ["devbox"], []]])
+    life.abort()
+  })
+
+  test("the time each machine was last heard is kept for the machines a value names alone, so one no longer linked has its time dropped with its listing", async () => {
+    const { heardKept, machines, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await machines.follow({})
+    expect(heardKept).toEqual([["devbox"], []])
     life.abort()
   })
 
@@ -251,6 +261,31 @@ describe("the machines Home links, as the app's data names them", () => {
     const connected = [{ kind: "connected", machine: "devbox" }]
     const notConnected = [{ kind: "notConnected", machine: "devbox", lastConnected: at(62_000) }]
     expect<readonly unknown[]>([up, pinged, cut, back]).toEqual([[connected, 1], [connected, 1], [notConnected, 2], [connected, 3]])
+  })
+
+  test("whoever asks to hear of a link connecting hears each time one connects, and stops hearing once it lets go", async () => {
+    const b = bench()
+    const heard: string[] = []
+    const listening = new AbortController()
+    b.machines.connected(() => heard.push("connected"), listening.signal)
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 2_000)
+    const first = [...heard]
+    b.host("tend-devbox").pipe.refuse(devbox, { kind: "unreachable" })
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    const cut = [...heard]
+    b.host("tend-devbox").pipe.admit(devbox)
+    await pass(b.clock, 40_000)
+    const back = [...heard]
+    listening.abort()
+    b.host("tend-devbox").pipe.refuse(devbox, { kind: "unreachable" })
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    b.host("tend-devbox").pipe.admit(devbox)
+    await pass(b.clock, 40_000)
+    b.life.abort()
+    expect([first, cut, back, heard]).toEqual([["connected"], ["connected"], ["connected", "connected"], ["connected", "connected"]])
   })
 })
 

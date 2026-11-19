@@ -5,10 +5,10 @@ import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
 import { mintLinkCredential, type Link, type LinkCredential, type Served } from "../link/index"
 import type { Report } from "../scope/task"
-import { heardOver, unheard, type Heard } from "./heard"
+import { heardOver, unheard, type Heard, type HeardKept } from "./heard"
 import { MACHINES_LINKED, readLinked } from "./linked"
 import type { FarFile } from "./far-file"
-import { linking, toldReach, type Reached } from "./linking"
+import { hearing, linking, toldReach, type Reached } from "./linking"
 import type { Listings } from "./listings"
 import { placer, SHIPS_FLAG, type Ships } from "./placer"
 import type { FarCommand } from "./start"
@@ -35,6 +35,7 @@ export type Machines = {
   entries(): readonly MachineEntry[]
   reaches(): readonly MachineId[]
   press(pressed: MachinePress): Promise<Answer>
+  connected(heard: () => void, signal: AbortSignal): void
 }
 
 export type MachinesOptions = {
@@ -42,6 +43,7 @@ export type MachinesOptions = {
   readonly report: Report
   readonly life: AbortSignal
   readonly listings: Pick<Listings, "follow" | "keepOnly">
+  readonly heard: HeardKept
   readonly serves: Served
   readonly upward: () => Link | null
   readonly build: BuildId
@@ -64,8 +66,8 @@ const reachOf = (far: Exclude<Told, { readonly kind: "not-told" }>, files: World
   far.kind === "told" ? toldReach(far.reach, far.far) : placer({ files, ships: far.ships, shell: far.shell, lanes: far.lanes })
 
 const told = (far: Exclude<Told, { readonly kind: "not-told" }>, options: MachinesOptions): Machines => {
-  const { world, report, life, listings, serves, build, log, touched } = options
-  const linked = linking({ credential: mintLinkCredential(world), serves, reach: reachOf(far, world.files), world, report, life, listings, build, log, touched })
+  const { world, report, life, listings, heard, serves, build, log, touched } = options
+  const linked = linking({ credential: mintLinkCredential(world), serves, reach: reachOf(far, world.files), world, report, life, listings, heard, build, log, touched })
   return {
     link: linked.link,
     refusal: shapeRefusal,
@@ -78,6 +80,7 @@ const told = (far: Exclude<Told, { readonly kind: "not-told" }>, options: Machin
     entries: () => [ownEntry, ...linked.entries()],
     reaches: () => linked.links().map((one) => one.machine as MachineId),
     press: linked.press,
+    connected: linked.connected,
   }
 }
 
@@ -87,7 +90,7 @@ const untoldRefusal = (value: Json): string | null => {
   return read.linked.size > 0 ? `${MACHINES_LINKED} names ${[...read.linked.keys()].join(", ")}, but ${UNTOLD}` : null
 }
 
-const untold = (report: Report, listings: Pick<Listings, "keepOnly">, clock: World["clock"]): Machines => {
+const untold = (report: Report, listings: Pick<Listings, "keepOnly">, heard: HeardKept, clock: World["clock"]): Machines => {
   const named = new Map<string, string>()
   const name = (value: Json): void => {
     const read = readLinked(value)
@@ -105,6 +108,7 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">, clock: Wor
     },
     start: async (value) => {
       await listings.keepOnly([])
+      await heard.keepOnly([])
       name(value)
       const why = untoldRefusal(value)
       if (why !== null) report(AT_START, new Error(why))
@@ -113,12 +117,14 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">, clock: Wor
     entries: () => [ownEntry],
     reaches: () => [],
     press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),
+    connected: () => {},
   }
 }
 
-const elsewhere = (machine: MachineId, { upward, listings, life, touched }: MachinesOptions): Machines => {
+const elsewhere = (machine: MachineId, { upward, listings, heard, life, touched, report }: MachinesOptions): Machines => {
   const away = `links run from the machine you sit at, and this daemon is ${machine}'s`
   let dialing: Heard | null = null
+  const connects = hearing()
   return {
     link: (to) => (to === DIALING ? upward() : null),
     refusal: () => `${MACHINES_LINKED} is not written here: ${away}`,
@@ -126,20 +132,26 @@ const elsewhere = (machine: MachineId, { upward, listings, life, touched }: Mach
     start: async () => {
       const up = upward()
       if (up === null) return
-      dialing = heardOver(DIALING, up, touched, life)
+      dialing = heardOver(DIALING, up, touched, life, heard, report)
+      let was = up.state()
+      up.watch((next) => {
+        if (next.kind === "connected" && was.kind !== "connected") connects.tell()
+        was = next
+      }, life)
       listings.follow(DIALING, up, life)
     },
     links: () => [],
     entries: () => [{ kind: "here", machine }, dialing === null ? unheard(DIALING) : dialing.entry()],
     reaches: () => [DIALING],
     press: async (pressed) => refused("invalid", `${pressed.machine} is not pressed here: ${away}`),
+    connected: connects.connected,
   }
 }
 
 export const machinesHere = (here: ThisMachine, options: MachinesOptions): Machines => {
   if (here.kind === "linked") return elsewhere(here.machine, options)
   if (here.far.kind !== "not-told") return told(here.far, options)
-  return untold(options.report, options.listings, options.world.clock)
+  return untold(options.report, options.listings, options.heard, options.world.clock)
 }
 
 export const handedCredential = (here: ThisMachine): LinkCredential | null => (here.kind === "linked" ? here.credential : null)

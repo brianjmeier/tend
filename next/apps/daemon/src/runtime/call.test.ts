@@ -16,7 +16,8 @@ import { localMachine, parseBranch, parseRefName, type MachineId, type NameRefus
 import { CHECK_WAIT_MS, type Safety } from "../gate/index"
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
-import { runtime, type Runtime } from "./index"
+import { ASK_AGAIN_MS } from "../machines/waiting"
+import { runtime, UNFINISHED, UNFINISHED_AT_MOST, type Runtime } from "./index"
 import { roleBookOf } from "./ports"
 import safetyRulesTool from "../../../../tools/safety-rules/index"
 import { POLL_MS, reviewCall, settleFrom, WAIT_MS } from "../../../../tools/safety-rules/review"
@@ -997,5 +998,166 @@ describe("a Tendy answers comments on its pages", () => {
     const tool = await withTend(b.calls.toolHand(BUILDER, toolOf(CallName.spelled("probe.reply")), { kind: "caller" }), async (tend) => [await tend.resolve(ThreadId.spelled("th-1"), true), tend.threads()])
     expect([pressed, read, tool]).toEqual([done("replied", "th-1"), done("threads", []), [done("resolved", "th-1"), []]])
     expect(b.c.events).toEqual(["reply the person th-1 fixed", "resolve the tend th-1 true"])
+  })
+})
+
+describe("a tool's ended that did not finish is run again until it returns", () => {
+  const FAILED = "shelf.ended did not finish for t-builder, and Tend runs it again when a link connects"
+
+  const failing = (b: Bench, why: string): string[] => {
+    const ran: string[] = []
+    b.c.byTool = async (tend) => {
+      ran.push(`ended in ${tend.caller.garden}`)
+      throw new Error(why)
+    }
+    return ran
+  }
+
+  const finishing = (b: Bench): string[] => {
+    const ran: string[] = []
+    b.c.byTool = async () => {
+      ran.push("finished")
+    }
+    return ran
+  }
+
+  type Connect = { heard: (() => void) | null }
+
+  const following = (b: Bench): { readonly connect: Connect; readonly stop: AbortController } => {
+    const connect: Connect = { heard: null }
+    const stop = new AbortController()
+    void b.calls.endAgain((heard) => {
+      connect.heard = heard
+    }, stop.signal)
+    return { connect, stop }
+  }
+
+  const keptIn = (b: Bench): Json | null => b.writer.doc().part(UNFINISHED)
+
+  test("one that throws is reported naming the tool, the Tendy and why, and kept in its own part of the state document", async () => {
+    const b = await bench(asIs)
+    const ran = failing(b, "the link to local is down")
+    b.roster.remove(BUILDER)
+    await flush()
+    await b.calls.stop()
+    expect([ran, b.reports, keptIn(b)]).toEqual([[`ended in ${HOME}`], [FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
+  })
+
+  test("a kept one runs again when a link connects, and is dropped once it returns", async () => {
+    const b = await bench(asIs)
+    failing(b, "the link to local is down")
+    b.roster.remove(BUILDER)
+    await flush()
+    const { connect, stop } = following(b)
+    await flush()
+    const ran = finishing(b)
+    connect.heard?.()
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([ran, keptIn(b), b.reports]).toEqual([["finished"], null, [FAILED]])
+  })
+
+  test("a kept one that fails again for the same reason is reported once, and again when the reason changes", async () => {
+    const b = await bench(asIs)
+    failing(b, "the link to local is down")
+    b.roster.remove(BUILDER)
+    await flush()
+    const { connect, stop } = following(b)
+    await flush()
+    b.fake.clock.advance(ASK_AGAIN_MS)
+    await flush()
+    const sameReason = [...b.reports]
+    failing(b, "local refused it")
+    connect.heard?.()
+    await flush()
+    connect.heard?.()
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([sameReason, b.reports]).toEqual([[FAILED], [FAILED, FAILED]])
+  })
+
+  test("a kept one runs again at start, after a restart, in the garden its Tendy stood in", async () => {
+    const before = await bench(asIs)
+    failing(before, "the link to local is down")
+    before.roster.remove(BUILDER)
+    await flush()
+    const b = await before.restart((tools) => tools)
+    const ran = failing(b, "still down")
+    const { stop } = following(b)
+    await flush()
+    const after = finishing(b)
+    b.fake.clock.advance(ASK_AGAIN_MS)
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([ran, after, keptIn(b), b.reports]).toEqual([[`ended in ${HOME}`], ["finished"], null, [FAILED]])
+  })
+
+  test("on the period it is run again each time, and never two at once for one tool and Tendy", async () => {
+    const b = await bench(asIs)
+    failing(b, "the link to local is down")
+    b.roster.remove(BUILDER)
+    await flush()
+    const gate = held()
+    const runs: string[] = []
+    b.c.byTool = async () => {
+      runs.push("running")
+      await gate.promise
+    }
+    const { connect, stop } = following(b)
+    await flush()
+    connect.heard?.()
+    b.fake.clock.advance(ASK_AGAIN_MS)
+    await flush()
+    connect.heard?.()
+    await flush()
+    const whileHeld = [...runs]
+    gate.release()
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([whileHeld, keptIn(b)]).toEqual([["running"], null])
+  })
+
+  test(`at most ${UNFINISHED_AT_MOST} are kept: past that the oldest is dropped with a report that names it`, async () => {
+    const before = await bench(asIs)
+    const old = Array.from({ length: UNFINISHED_AT_MOST }, (_, n) => ({ tool: "shelf", tendy: `t-old-${n}`, garden: HOME }))
+    await before.writer.commit(() => new Map([[UNFINISHED, old as unknown as Json]]))
+    const b = await before.restart((tools) => tools)
+    failing(b, "the link to local is down")
+    b.roster.remove(BUILDER)
+    await flush()
+    await b.calls.stop()
+    const kept = keptIn(b) as readonly { readonly tendy: string }[]
+    expect([kept.length, kept[0]?.tendy, kept.at(-1)?.tendy]).toEqual([UNFINISHED_AT_MOST, "t-old-1", BUILDER])
+    expect(b.reports).toEqual([FAILED, `shelf.ended for t-old-0 is no longer run again: ${UNFINISHED_AT_MOST} ended hooks that did not finish are kept, as many as this daemon keeps`])
+  })
+
+  test("one whose tool is no longer loaded is dropped with a report, and nothing runs", async () => {
+    const before = await bench(asIs)
+    failing(before, "the link to local is down")
+    before.roster.remove(BUILDER)
+    await flush()
+    const b = await before.restart((tools) => tools.filter((tool) => tool.id !== "shelf"))
+    const ran = finishing(b)
+    const { stop } = following(b)
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([ran, keptIn(b), b.reports]).toEqual([[], null, [`shelf.ended for ${BUILDER} is not run again: no tool shelf is loaded`]])
+  })
+
+  test("a part that does not read is reported and the daemon starts with none kept", async () => {
+    const before = await bench(asIs)
+    await before.writer.commit(() => new Map([[UNFINISHED, [{ tool: "shelf", tendy: BUILDER }] as unknown as Json]]))
+    const b = await before.restart((tools) => tools)
+    const ran = finishing(b)
+    const { stop } = following(b)
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([ran, b.reports.map((one) => one.split(":")[0])]).toEqual([[], ["the tools' ended hooks that did not finish, kept at endings/unfinished, do not read, so this daemon runs none of them again"]])
   })
 })

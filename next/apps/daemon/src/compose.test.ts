@@ -41,6 +41,7 @@ import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { worktrees } from "./worktrees/index"
 import { HIDDEN_ANSWER } from "./asks/index"
+import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
@@ -2057,6 +2058,19 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     expect(mended).toEqual([["here", "connected"], ["here", "connected"]])
   }, 60_000)
 
+  test("each daemon restarted while the link is cut shows the other as last heard at the same time as before the restart", async () => {
+    const pair = await linkedPair("yolo")
+    const machinesOn = async (daemon: Daemon): Promise<Data["machines"]> => (await firstData(daemon)).data.machines
+    await pair.cut()
+    const before = [await longer(() => machinesOn(pair.home), (seen) => seen[1]?.kind === "notConnected"), await longer(() => machinesOn(pair.far()), (seen) => seen[1]?.kind === "notConnected")]
+    const farAfter = await machinesOn(await pair.restartFar())
+    const after = [await machinesOn(await pair.restartHome()), farAfter]
+    await pair.stop()
+    expect(before.map((machines) => machines[1]?.kind === "notConnected" && machines[1].lastConnected !== null)).toEqual([true, true])
+    expect(after).toEqual(before)
+    expect(pair.reports).toEqual([])
+  }, 60_000)
+
   test("tendies.list and the data stream on devbox, with devbox's own credential, show a Tendy at Home as living at Home, beside devbox's own", async () => {
     const pair = await linkedPair("yolo")
     const { home, near, far } = await homeAndFar(pair)
@@ -2690,6 +2704,26 @@ const cutOff = async (pair: Severable): Promise<void> => {
   await until(() => linkKind(pair.home), (kind) => kind !== "connected")
 }
 
+const DIED = "the daemon died before it wrote the answer"
+
+const appliedUnwritten = async <T>(work: () => Promise<T>): Promise<T> => {
+  shaping.world = (world, machine) => {
+    if (machine.kind !== "linked") return world
+    const writeAtomic = async (path: string, bytes: Uint8Array): Promise<void> => {
+      if (path.includes("/applied/") && new TextDecoder().decode(bytes).includes(`"answered"`)) throw new Error(DIED)
+      return world.files.writeAtomic(path, bytes)
+    }
+    return { ...world, files: { ...world.files, writeAtomic } }
+  }
+  try {
+    return await work()
+  } finally {
+    shaping.world = (world) => world
+  }
+}
+
+const unkeptOnDevbox = (reports: readonly string[]): readonly string[] => reports.filter((line) => line.includes("could not keep that it was"))
+
 const reachPair = (): Promise<Severable> => reachCode().then((code) => linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing"))
 
 const startedIn = async (pair: Pair, token: string, key: string, brief: string, place: string): Promise<Answer> => (await rpc(pair.far(), "tools.call", token, { call: "reach.once", input: { key, role: "builder", brief, place } })).body as unknown as Answer
@@ -3072,6 +3106,28 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     expect(words).toContain(" for the link to devbox, was refused when it was asked again: ")
   }, 60_000)
 
+  test("a letter with no key cut off on devbox after it landed and before devbox wrote its answer is not delivered again: its sender is told once, as mail from Tend, that it may or may not have been applied", async () => {
+    await appliedUnwritten(async () => {
+      const pair = await linkedPair("yolo")
+      const { near, far, nearToken } = await mailers(pair)
+      const kept = await landedUnanswered(pair, nearToken, far, "cut while it landed")
+      const firstRun = bodiesOn(pair.far())
+      await pair.restartFar()
+      pair.mend()
+      const fromTend = async (): Promise<readonly TranscriptRow[]> => (await mailRows(pair.home, near)).filter((row) => row.kind === "mail" && row.from.kind === "tend")
+      const told = await longer(fromTend, (rows) => rows.length > 0)
+      await until(fromTend, (rows) => rows.length > 1)
+      const later = await fromTend()
+      const delivered = bodiesOn(pair.far())
+      await pair.stop()
+      const words = told[0]?.kind === "mail" ? told[0].words : ""
+      expect([waitsFor(kept), firstRun, delivered, told.length, later.length]).toEqual([`the link to devbox to carry it to ${far}`, ["cut while it landed"], [], 1, 1])
+      expect(words).toStartWith(`Mail from Tend:\n\nmail.deliver about ${far}, waiting since `)
+      expect(words).toEndWith(`was refused when it was asked again: devbox refused mail.deliver: ${cutOffWords(DEVBOX)}`)
+      expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
+    })
+  }, 60_000)
+
   test("a linked daemon stating the hand of a Tendy Home hosts on mail.deliver is refused in words, and mail in Tend's hand to Home's root is delivered as to any Tendy Home hosts", async () => {
     const under = await scratch()
     const far = farStandIn()
@@ -3160,6 +3216,28 @@ describe("with the link down, a change waits in the router's list, which the app
     expect([dropped.body, kindOfBody(unknown.body), listed, takenBack]).toEqual([{ kind: "done", done: { dropped: waitsOf(said.body)!.id } }, "refused unknown", [], 0])
   }, 60_000)
 
+  test("a rename in the person's hand cut off on devbox after it applied and before devbox wrote its answer stays in the list, refused with why, and is not applied again", async () => {
+    await appliedUnwritten(async () => {
+      const pair = await linkedPair("yolo")
+      const far = await farOf(pair)
+      pair.stall()
+      const sent = rpc(pair.home, "tendies.rename", pair.home.app, { tendy: far, name: "Shelf Keeper" })
+      await longer(() => nameOn(pair.far(), far), (name) => name === "Shelf Keeper")
+      await cutOff(pair)
+      const renamed = await sent
+      await pair.restartFar()
+      await rpc(pair.far(), "tendies.rename", pair.far().app, { tendy: far, name: "Renamed On Devbox" })
+      pair.mend()
+      const refusedLate = await longer(() => waitingOn(pair.home), (waiting) => waiting[0]?.refused !== null)
+      const nameAfter = await nameOn(pair.far(), far)
+      const dropped = await rpc(pair.home, "waiting.drop", pair.home.app, { id: waitsOf(renamed.body)!.id })
+      await pair.stop()
+      expect([renamed.status, refusedLate.map((one) => [one.id, one.procedure, one.hand, one.refused?.why])]).toEqual([202, [[waitsOf(renamed.body)!.id, "tendies.rename", { kind: "person" }, `devbox refused tendies.rename: ${cutOffWords(DEVBOX)}`]]])
+      expect([nameAfter, kindOfBody(dropped.body)]).toEqual(["Renamed On Devbox", "done"])
+      expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
+    })
+  }, 60_000)
+
   test("a call in the person's hand refused when it lands late, the Tendy having ended meanwhile, stays in the list with why, and leaves it when the person drops it", async () => {
     const pair = await linkedPair("yolo")
     const far = await farOf(pair)
@@ -3221,7 +3299,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, replies: [{ kind: "words", words: "npm_4471_hidden" }] })
     const waiting = await waitingOn(pair.home)
     const parts = join(pair.home.under, "state/parts")
-    const kept = await Promise.all((await readdir(parts)).map((file) => readFile(join(parts, file), "utf8")))
+    const kept = await Promise.all((await readdir(parts)).filter((file) => !file.startsWith(".")).map((file) => readFile(join(parts, file), "utf8")))
     await pair.stop()
     expect([answer.status === 202, errorOf(answer.body).why, waiting]).toEqual([false, notWritten(DEVBOX, HIDDEN_ANSWER), []])
     expect(kept.some((text) => text.includes("npm_4471_hidden"))).toBe(false)
@@ -7174,14 +7252,44 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     await until(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
     const cut = (await rpc(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } })).body as unknown as Answer
     await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "shipped" })
-    const reported = await until(async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended crashed for ${far}`)), (seen) => seen.length > 0)
+    const reported = await until(async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended did not finish for ${far}`)), (seen) => seen.length > 0)
     const ran = ranOn(pair)
     await pair.stopFar()
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
     expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
-    expect(reported).toEqual([`tunnels.ended crashed for ${far}: the tunnels ${far} opened stay up on local: the link to local is down, so tools.run got no answer`])
+    expect(reported).toEqual([`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to local is down, so tools.run got no answer`])
   }, 60_000)
+
+  const leftUpThenClosed = async (between: (pair: Severable) => Promise<void>) => {
+    const { pair, far, farToken, nearToken } = await tunnelPair()
+    const opened = (await rpc(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } })).body
+    await cutOff(pair)
+    await longer(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "shipped" })
+    const reported = await longer(async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended did not finish for ${far}`)), (seen) => seen.length > 0)
+    const whileCut = ranOn(pair).filter(([, args]) => args === "stop 3000")
+    await between(pair)
+    pair.mend()
+    const closed = await longer(async () => ranOn(pair).filter(([, args]) => args === "stop 3000"), (seen) => seen.length > 0)
+    const listed = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
+    await until(async () => ranOn(pair).filter(([, args]) => args === "stop 3000"), (seen) => seen.length > 1)
+    const stops = ranOn(pair).filter(([, args]) => args === "stop 3000")
+    await pair.stop()
+    expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
+    expect(reported[0]).toBe(`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to local is down, so tools.run got no answer`)
+    expect([whileCut, closed, stops, listed]).toEqual([[], [["local", "stop 3000"]], [["local", "stop 3000"]], { kind: "done", done: { tunnels: [] } }])
+  }
+
+  test("a Tendy on devbox that opened one and ended while the link was down has it closed at Home when the link returns, with no call from anyone", async () => {
+    await leftUpThenClosed(async () => {})
+  }, 90_000)
+
+  test("the same, with devbox's daemon restarted between the Tendy's end and the link's return", async () => {
+    await leftUpThenClosed(async (pair) => {
+      await pair.restartFar()
+    })
+  }, 90_000)
 })
 
 describe("what Safety learned from the person is settings on gardens", () => {

@@ -75,6 +75,7 @@ beforeAll(async () => {
     report: (what, error) => { throw new Error(`${what}: ${String(error)}`) },
     life: life.signal,
     listings: { follow: () => {}, keepOnly: async () => {} },
+    heard: { seen: () => null, keep: async () => {}, keepOnly: async () => {} },
     build: BuildId.spelled("home-build"),
     log: (entry) => { logged.push(entry) },
     touched: () => {},

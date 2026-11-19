@@ -5,7 +5,7 @@ import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
 import type { Link, LinkCredential, LinkState, Served } from "../link/index"
 import type { Report } from "../scope/task"
-import { heardOver, type Heard } from "./heard"
+import { heardOver, type Heard, type HeardKept } from "./heard"
 import { linksServing } from "./index"
 import type { Listings } from "./listings"
 import { readLinked } from "./linked"
@@ -38,6 +38,7 @@ export type LinkingOptions = {
   readonly report: Report
   readonly life: AbortSignal
   readonly listings: Pick<Listings, "follow" | "keepOnly">
+  readonly heard: HeardKept
   readonly build: BuildId
   readonly log: (entry: Entry) => void
   readonly touched: () => void
@@ -51,6 +52,19 @@ export type Linking = {
   links(): readonly MachineLink[]
   entries(): readonly MachineEntry[]
   press(pressed: MachinePress): Promise<Answer>
+  connected(heard: () => void, signal: AbortSignal): void
+}
+
+export const hearing = (): { readonly connected: Linking["connected"]; readonly tell: () => void } => {
+  const hearers = new Set<() => void>()
+  return {
+    connected: (heard, signal) => {
+      if (signal.aborted) return
+      hearers.add(heard)
+      signal.addEventListener("abort", () => hearers.delete(heard), { once: true })
+    },
+    tell: () => hearers.forEach((heard) => heard()),
+  }
 }
 
 type Kept = {
@@ -68,9 +82,10 @@ type Kept = {
 const TEND: Hand = { kind: "tend" }
 
 export const linking = (options: LinkingOptions): Linking => {
-  const { credential, serves, reach, world, report, life, listings, build, log, touched } = options
+  const { credential, serves, reach, world, report, life, listings, heard, build, log, touched } = options
   const links = linksServing(credential, serves, world, report, life)
   const kept = new Map<MachineId, Kept>()
+  const connects = hearing()
   let following: Promise<unknown> = Promise.resolve()
 
   const unlink = (machine: MachineId, was: Kept): void => {
@@ -90,7 +105,7 @@ export const linking = (options: LinkingOptions): Linking => {
       link: added,
       keeping,
       starting: false,
-      heard: heardOver(machine, added, touched, signal),
+      heard: heardOver(machine, added, touched, signal, heard, report),
       build: null,
       doing: { kind: "steady" },
       replacedFrom: null,
@@ -154,6 +169,7 @@ export const linking = (options: LinkingOptions): Linking => {
       if (next.kind === "connected" && was.kind !== "connected") {
         connection += 1
         void hear(connection).catch((error: unknown) => report(`hearing which build ${machine} runs failed`, error))
+        connects.tell()
       }
       if (next.kind !== "connected") one.build = null
       was = next
@@ -170,6 +186,7 @@ export const linking = (options: LinkingOptions): Linking => {
       if (read.linked.get(machine) !== was.alias) unlink(machine, was)
     }
     await listings.keepOnly([...read.linked.keys()])
+    await heard.keepOnly([...read.linked.keys()])
     for (const [machine, alias] of read.linked) {
       if (!kept.has(machine)) linkNew(machine, alias)
     }
@@ -191,5 +208,6 @@ export const linking = (options: LinkingOptions): Linking => {
       if (one === undefined) return refused({ kind: "unknown", closest: closest(pressed.machine, kept.keys()) }, `Tend links no machine ${pressed.machine}`)
       return press(pressed.verb, { machine, link: one.link, starting: one.starting, restart: () => one.start(one.keeping.signal) })
     },
+    connected: connects.connected,
   }
 }

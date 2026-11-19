@@ -670,7 +670,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
   }
 
-  const freshApplied = () => appliedOn({ files: fakeWorld(FAKE_START).files, under: "/tend/applied", report })
+  const freshApplied = () => appliedOn({ files: fakeWorld(FAKE_START).files, under: "/tend/applied", report, machine: devbox })
 
   const servedBench = async () => {
     const clock = manualClock(FAKE_START)
