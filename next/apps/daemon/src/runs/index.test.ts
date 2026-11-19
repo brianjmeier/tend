@@ -148,6 +148,33 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("a run's credential opens for its Tendy while its program is still launching, and opens nothing once the launch is refused", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const inner = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const during: (TendyId | null)[] = []
+    const tokens: string[] = []
+    const answers: ("launch" | "refuse")[] = ["launch", "refuse"]
+    let kept: ReturnType<typeof composed>["kept"] | null = null
+    const program: Program = {
+      ...inner,
+      launch: async (plan, signal) => {
+        const token = plan.mcp.env[TOKEN_VARIABLE]!
+        tokens.push(token)
+        during.push(kept!.holder(token))
+        return answers.shift() === "launch" ? inner.launch(plan, signal) : { kind: "missing", why: "it is not there" }
+      },
+    }
+    const made = composed(fake.world, program, true)
+    kept = made.kept
+    const first = await made.kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+    const second = await made.kept.launch({ tendy: OTHER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+
+    expect([first.kind, second.kind]).toEqual(["launched", "refused"])
+    expect(during).toEqual([BUILDER, OTHER])
+    expect(tokens.map((token) => made.kept.holder(token))).toEqual([BUILDER, null])
+    await made.runtime.dispose()
+  })
+
   test("stopping the daemon stops the run: its record says so, its credential opens nothing and nothing more is delivered", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)

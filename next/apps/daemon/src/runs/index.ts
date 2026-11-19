@@ -205,13 +205,14 @@ export const runs = (options: RunsOptions): Runs => {
     ownTask(scope, `the run ${id} of ${tendy}`, report, async (signal) => {
       const replaced = new AbortController()
       const ending = AbortSignal.any([signal, replaced.signal])
+      credentials.set(token, tendy)
       const launched = await program.launch(plan, ending).catch((error: unknown) => ({ kind: "invalid", why: String(error) }) as const)
       if (launched.kind !== "running") {
+        credentials.delete(token)
         outcome.resolve({ kind: "not-started", why: launched.why })
         return
       }
       records.push({ id, tendy, plan, startedAt: at(), token: null, ended: null, home, leftFrom })
-      credentials.set(token, tendy)
       let exit: RunEnd = { kind: "exited", code: null }
       let turned = false
       const finished = Promise.withResolvers<void>()
