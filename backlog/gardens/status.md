@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 23:55. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 00:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -120,6 +120,30 @@ built, and most of boot.
   ruling of yours. The composer and conversation alone miss 55.
   They come over in 21 slices, each starting from the old files;
   the list is under "The port" in the plan below.
+- **The first real programs ran under the rebuild** (19
+  November, on your word: one turn each, from the built file, in
+  a scratch folder, automations off).
+  - Claude Code: works. Home's Tendy answered "ready" in 5 s
+    through the daemon, and the daemon stopped with nothing left
+    running. It ran as it is signed in on your Mac.
+  - Claude Code's list of models is refused whole: it names
+    `claude-sonnet-5-5[1m]`, and Tend's rule for a model's name
+    has no square brackets. The picker would show Claude Code
+    with no models. Owed.
+  - Pi's list of models reads: 76 models, each with its own
+    effort levels (some reach `xhigh` or `max`, two have none),
+    your usual one marked. The three field names I had taken on
+    trust hold.
+  - Pi's turn did not run, and spent nothing. Pi could not get
+    its key: its key command failed in the daemon's bare
+    environment. The old daemon takes `PATH` from your login
+    shell and the rebuild does not yet. Owed, with the launch
+    agent.
+  - That failure showed a second defect: the Tendy went back to
+    idle with nothing said. Pi reported the error and the rebuild
+    dropped it. Owed, with the live-replies slice, which adds how
+    a reply ended.
+  - Pi's turn is owed again once those are in.
 - **Three builders run now, each in its own checkout.** One on
   the release: the first connection puts Tend on a machine and
   starts it. Two on the port, as you allowed: a reply paints as
@@ -553,10 +577,10 @@ After that:
     reasons and which top levels it maps. So Pi's five base level
     words are written in its adapter. Claude Code's levels are
     read per model from its own answer.
-  - Three of Pi's field names are taken on trust (`reasoning`,
-    `thinkingLevelMap`, the level word `max`): they are in T3
-    Code's reading of Pi, and in no recording of ours. A recording
-    with a real Pi would settle them; that needs your word.
+  - Three of Pi's field names were taken on trust (`reasoning`,
+    `thinkingLevelMap`, the level word `max`). The real Pi's list
+    read with them on 19 November: 76 models, levels differing by
+    model.
   - One model that does not read makes the whole answer
     unavailable, and the last good list stays. The builder would
     drop only that model; I left it strict.
@@ -2760,8 +2784,15 @@ Its own program, `dev.tend`, beside the installed Tend:
       launch agent that keeps its daemon
 - [ ] One install command for the Mac, never run without your
       word
-- [ ] From this checkout, in a scratch home with automations
-      off: one real turn on Claude Code and one on Pi
+- [x] One real turn on Claude Code, from the built file in a
+      scratch folder with automations off
+- [ ] A model's name may hold square brackets, so Claude Code's
+      real list reads (`claude-sonnet-5-5[1m]`)
+- [ ] The daemon takes `PATH` from the person's login shell, as
+      the old one does (`apps/daemon/src/bootstrap/shell-launch-path.ts`)
+- [ ] A turn Pi ends with an error says so under the reply
+- [ ] One real turn on Pi (tried 19 November: Pi could not get
+      its key in the daemon's environment; nothing was spent)
 - [ ] The app is named "Tend Gardens"
 - [ ] The first real start on your Mac with real Claude Code and
       Pi, then the devbox. Asked before each. Waits for the whole
