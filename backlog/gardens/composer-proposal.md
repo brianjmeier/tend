@@ -103,12 +103,15 @@ picker, stop with its words coming back, comment threads that last,
 asks with consequences and a lean, mail from another Tendy folded
 to a line.
 
-**What I build on if you say nothing:** Part 1 now, in the order
-above, beside the release. Part 2 after the QA.
+**The order:** Part 1 now, two builders at a time, beside the
+release. Part 2 after the QA.
 
 **Settled on 18 November:** the desk's file editor went with the
 file explorer, and the freehand pen stays, since comments draw
 marks with it.
 
-**Yours to settle:** anything in "left out on purpose" that you
-want.
+**Also settled on 18 November:** nothing from "left out on
+purpose" is wanted. Your QA starts after all of Part 1. A
+program's own question (Claude Code's or Pi's) becomes a Tend ask,
+shown on the board's needs-you list and in the conversation; it is
+slice 22.

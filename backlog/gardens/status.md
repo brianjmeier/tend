@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 21:48. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 23:41. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -87,7 +87,21 @@ built, and most of boot.
   Mac and for Linux, which is what gets installed and copied.
   Being built now: the first connection copies it to a machine
   and starts it. Then the set-up flow, then the window, the
-  launch agent and the install command.
+  launch agent and the install command. By your word of 18
+  November, late, the install itself waits for the whole port
+  and for the four gaps between machines to be closed.
+- **Every open question is answered** (18 November, late). Twelve
+  answers, listed first under "What you decided". In short: Home's
+  Tendy runs on the machine you pick and the Mac keeps a small
+  daemon; the app is called Tend Gardens; I ask before the install
+  and again before the first ssh to the devbox; one real turn on
+  Claude Code and one on Pi may run from this checkout before
+  that; your QA starts after all 21 port slices; two port builders
+  at once; a program's own question is a Tend ask shown on the
+  board and in the conversation; nothing more from T3 Code's
+  left-out list; a tool's action across machines is judged once;
+  the four gaps between machines are closed now; the four pieces
+  the first workflow missed are built.
 - **Tend is one file a machine runs** (built). `bun run
   build:next` writes one program for the Mac (63 MB) and one for
   Linux (82 MB), with the roles and tools as a folder beside it;
@@ -221,17 +235,8 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-One more is at the end of `composer-proposal.md`: whether you
-want anything from what was left out of T3 Code's list. It
-blocks nothing.
-
-1. **What "where Home runs" means.** Built on: it is the machine
-   Home's Tendy runs on, as you ruled on 16 November (the two
-   daemons are peers). The Mac keeps a small daemon of its own
-   for the window; Home's Tendy and its work live on the machine
-   you pick. Blocks: the set-up flow and making Home's machine a
-   choice are built on this reading. The one-file daemon (built)
-   and the first connection (being built) do not depend on it.
+None. You answered all twelve on 18 November, late; they are
+first under "What you decided".
 
 ### Waiting on you to unblock
 
@@ -273,15 +278,15 @@ weigh when it comes up.
 - **A tunnel left up when the link was down.** When a Tendy on the
   second machine ends while the link to Home is down, its tunnels
   stay up on Home's machine and the daemon's report says which.
-  Nothing closes them later. My lean: leave it until the devbox
-  run shows it matters.
+  Nothing closes them later. You ruled on 18 November: closed
+  before the install (Step 5).
 - **What a tool on the second machine can now make Home's machine
   do.** Run that tool's own actions there, in the tool's hand, with
   Home's settings and secrets, not judged again. The Tendy's call
   that led to it was judged on its own machine. So the second
   machine's copy of a tool's code decides the input of an action
   that runs on your Mac. It can run only what Home's copy of that
-  tool declares.
+  tool declares. You ruled on 18 November: keep it as built.
 - **A call can be judged on a listing one step old.** Each machine
   now decides its own new Tendy's place from what the other last
   listed. So a start sent in the instant after a setting was
@@ -295,6 +300,7 @@ weigh when it comes up.
   call across the link says how much its sender had listed, and the
   other machine answers after it has read that much. It costs a
   change to the link's messages and makes a call wait on a listing.
+  You ruled on 18 November: closed before the install (Step 5).
 - **One test hung once.** In the builder's first full run a test of
   the calls that wait ran ten minutes before giving up. It passed
   in every run since: ten times alone, three more full runs of the
@@ -306,8 +312,8 @@ weigh when it comes up.
 - **"Last heard" is forgotten when the daemon restarts.** The time
   a link was last connected is kept in memory only, so after a
   restart with the link still down the app says "not heard from
-  yet" where it would have said "last heard 5m ago". My lean: leave
-  it; a store for one time is not worth it.
+  yet" where it would have said "last heard 5m ago". You ruled on
+  18 November: closed before the install (Step 5).
 - **A second machine before it first hears from Home** shows no
   Tendy and says "This machine has not heard from Home yet". Its
   settings page is empty until then, so a secret cannot be given
@@ -329,9 +335,10 @@ weigh when it comes up.
   If its daemon dies between the two, or the call is cancelled or
   the daemon stopped while the call runs and the call finished all
   the same, the call is not written down and runs again when it is
-  asked again. Closing that needs each procedure to take part; I
-  left it. It holds across a lost answer and across a restart, which
-  are the cases a link makes.
+  asked again. Closing that needs each procedure to take part. It
+  holds across a lost answer and across a restart, which are the
+  cases a link makes. You ruled on 18 November: closed before the
+  install (Step 5).
 - **A call that never returns on the other machine holds the queue
   for that machine**, until you drop it. Asking it again joins the
   one still running, so everything behind it waits. Dropping it
@@ -352,8 +359,8 @@ weigh when it comes up.
   test of stopping a running turn timed out after 5 s. It passed
   alone five times and in my three full runs after. Its code did not
   change today.
-- **What the first workflow showed is missing from the pieces** (none blocks,
-  each is a small addition if you want it):
+- **What the first workflow showed is missing from the pieces.**
+  You ruled on 18 November: build all four (Step 5).
   - A listener cannot tell that a turn ended, only that a Tendy rests.
     The loop waits for two looks in a row before it reminds a
     Reviewer. A count of turns on each Tendy would replace that.
@@ -490,8 +497,8 @@ After that:
   - The machine is reached by plain `ssh <host>` from your ssh
     config, and the Linux file is copied over that same
     connection, again whenever the two builds differ.
-  - The app's name beside "Tend" in Applications is not chosen
-    yet.
+  - The app's name in Applications is "Tend Gardens", as you
+    chose.
 
 - **The app's pages for programs (18 November).**
   - The picker is a centred overlay in all three places, as the
@@ -2050,6 +2057,41 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 18 November, late: every open question, answered
+
+1. **"Where Home runs" is the machine Home's Tendy runs on.** The
+   Mac keeps a small daemon of its own for the window and for a
+   Tendy started on the Mac. Two peer daemons.
+2. **The app is called "Tend Gardens"** in Applications and the
+   Dock.
+3. **I ask before each real step:** before the install on your
+   Mac, and again before the first ssh to the devbox.
+4. **Real programs before the install: one short turn on Claude
+   Code and one on Pi**, from this checkout, in a scratch home,
+   with automations off.
+5. **Your QA starts after the whole port**, all 21 slices. The
+   install waits for it.
+6. **Two port builders at once**, beside the release builder.
+7. **A program's own question is a Tend ask**: listed under what
+   needs you on the board, and drawn in that Tendy's conversation,
+   answered in either.
+8. **Nothing from T3 Code's left-out list**: no message to
+   several models, no model named in a message, no voice input,
+   no imported themes.
+9. **A tool's action that crosses machines is judged once**,
+   where the Tendy called. As built.
+10. **The four gaps between machines are closed now**, before the
+    install: tunnels left up when a Tendy ends with the link
+    down; a call judged on a list one step old; a call run twice
+    when a daemon dies before writing it down; "last heard"
+    forgotten on restart.
+11. **All four pieces the first workflow missed are built:** a
+    count of turns a listener can read; results with names of
+    their own; a result's words in a list; a Tendy reads its own
+    results without the reviewer.
+12. **The three backup branches from the rebase are deleted.**
+    Done.
+
 ### 18 November: port, do not rebuild, what is not migrating
 
 1. **Every feature of the old composer comes over, complete.**
@@ -2717,8 +2759,29 @@ Its own program, `dev.tend`, beside the installed Tend:
       launch agent that keeps its daemon
 - [ ] One install command for the Mac, never run without your
       word
+- [ ] From this checkout, in a scratch home with automations
+      off: one real turn on Claude Code and one on Pi
+- [ ] The app is named "Tend Gardens"
 - [ ] The first real start on your Mac with real Claude Code and
-      Pi, then the devbox
+      Pi, then the devbox. Asked before each. Waits for the whole
+      port and the four boxes below
+
+Between two machines, closed before the install:
+
+- [ ] A Tendy that ends while the link is down: its tunnels on
+      the other machine are closed when the link returns
+- [ ] A call across the link says how much its sender had listed,
+      and is answered after that much is read
+- [ ] A call is written down as applied so that a daemon dying
+      mid-call never runs it twice
+- [ ] The time a link was last heard is kept across a restart
+
+What the first workflow missed:
+
+- [ ] A count of turns on each Tendy that a listener can read
+- [ ] A result has a name of its own
+- [ ] A list of results carries their words
+- [ ] A Tendy reads a result addressed to it without the reviewer
 
 What main gained that the rebuild lacks:
 
@@ -2770,7 +2833,8 @@ Carrying what a Tendy knows (`proposals.md`, part 3):
 ### The port: what the old app does and the rebuild does not
 
 Ruled on 18 November. From `reviews/parity-map.md`; each slice
-starts from the old files it names there.
+starts from the old files it names there. Your QA and the install
+wait for all of it. Two builders at a time.
 
 - [ ] 1. Your words at once: your row on send, the retry ladder,
       "Not delivered" on the row with Retry and Delete
@@ -2806,6 +2870,8 @@ starts from the old files it names there.
 - [ ] 20. Archive and palette: clear all, read an ended
       conversation, recents kept
 - [ ] 21. Health page
+- [ ] 22. A program's own question becomes a Tend ask: on the
+      board's needs-you list and in the conversation
 
 ### Step 6: before anything is deleted (from the goal review)
 

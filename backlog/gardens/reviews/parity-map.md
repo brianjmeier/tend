@@ -480,6 +480,8 @@ page script and Phone deferred.
    (`messages.ask`, the needs-you region) and refuses or gates program
    calls. Whether a program's own question reaches the person in the
    rebuild was not found in the code read.
+   **Answered 18 November:** it becomes a Tend ask, on the board's
+   needs-you list and in the conversation.
 2. **Board comments as mail.** Whether a comment delivered by
    `comments.send` reaches a transcript as plain mail words or with its
    board and place; row 76 assumes plain words.
