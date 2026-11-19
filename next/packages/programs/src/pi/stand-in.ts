@@ -14,6 +14,10 @@ const MODELS = [
 ]
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const ASKS = /\bask the person\b/i
+const COMMANDS = [
+  { name: "reload", description: "Reload extensions, skills and prompts", source: "extension" },
+  { name: "review", description: "Review the changes", source: "prompt" },
+]
 const FREEFORM = "\u270f\ufe0f Type custom response..."
 
 const refuse = (why: string): never => {
@@ -191,6 +195,12 @@ const main = async (): Promise<void> => {
     say({ type: "agent_end", messages: [] })
     say({ type: "agent_settled", aborted: false })
   }
+  const compacted = (id: unknown): void => {
+    say({ type: "compaction_start", reason: "manual" })
+    const result = { summary: "The person asked the stand-in to do things.", firstKeptEntryId: "stand-in-kept", tokensBefore: 1200 }
+    say({ type: "compaction_end", reason: "manual", result, aborted: false, willRetry: false })
+    say({ id, type: "response", command: "compact", success: true, data: result })
+  }
   let turns: Promise<void> = Promise.resolve()
   for await (const line of lines(Bun.stdin.stream())) {
     const frame: unknown = line.trim() === "" ? {} : JSON.parse(line)
@@ -202,6 +212,8 @@ const main = async (): Promise<void> => {
     }
     if (command.type === "abort") aborted?.()
     if (command.type === "get_session_stats") say({ id: command.id, type: "response", command: "get_session_stats", success: true, data: STATS })
+    if (command.type === "get_commands") say({ id: command.id, type: "response", command: "get_commands", success: true, data: { commands: COMMANDS } })
+    if (command.type === "compact") turns = turns.then(() => compacted(command.id))
   }
   await turns
 }

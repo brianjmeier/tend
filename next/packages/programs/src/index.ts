@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type Fact, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Fact, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -16,6 +16,7 @@ export type Capabilities = {
   readonly ownApprovalAsks: boolean
   readonly blockingHook: boolean
   readonly toolsListChanged: boolean
+  readonly compact: boolean
 }
 
 export const NONE: Capabilities = {
@@ -26,6 +27,7 @@ export const NONE: Capabilities = {
   ownApprovalAsks: false,
   blockingHook: false,
   toolsListChanged: false,
+  compact: false,
 }
 
 export const gated = (can: Capabilities): boolean => can.blockingHook || can.ownApprovalAsks
@@ -234,6 +236,7 @@ export type ProgramEvent =
   | { readonly kind: "compacting" }
   | { readonly kind: "compaction-failed" }
   | { readonly kind: "context-reset"; readonly summary: string | null }
+  | { readonly kind: "commands"; readonly commands: readonly ProgramCommand[] }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "turn-ended" }
   | { readonly kind: "exited"; readonly code: number | null }
@@ -250,6 +253,7 @@ export type Running = {
   events(): AsyncIterable<ProgramEvent>
   stop(): Promise<Interrupt>
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>
+  compact(): Promise<Delivered>
 }
 
 export type CallKind = "edit" | "read" | "mcp" | "web" | "other"

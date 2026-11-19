@@ -15,7 +15,7 @@ import { translate } from "./translate"
 
 export const CODEX = ProgramName.spelled("codex")
 
-const CAN: Capabilities = { ...NONE, steer: true, ownApprovalAsks: true }
+const CAN: Capabilities = { ...NONE, steer: true, ownApprovalAsks: true, compact: true }
 
 export type CodexOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string; readonly passes: readonly string[] }
 

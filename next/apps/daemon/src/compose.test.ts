@@ -461,6 +461,15 @@ describe("the daemon's account of itself", () => {
     expect(older.map((group) => group.kind)).toEqual(["start"])
   })
 
+  test("tendies.compact is the person's alone: a Tendy's credential is refused at the door, and its program is never told to compact", async () => {
+    const daemon = await started("yolo")
+    const tendy = await startBuilder(daemon)
+    const asked = await rpc(daemon, "tendies.compact", tendyToken(daemon, 0), { tendy })
+    const compactions = daemon.program.compactions()
+    await daemon.stop()
+    expect([asked.status, (asked.body as { error: { why: string } }).error.why, compactions]).toEqual([401, "tendies.compact is the app's to call, with its own credential", 0])
+  })
+
   test("daemon.report is refused without the person's credential, and with a Tendy's", async () => {
     const { daemon } = await reporting()
     await startBuilder(daemon)
@@ -943,7 +952,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null } })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, can: { steer: false, compact: false }, commands: [], facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
     })
     expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, runsOn: null })
   })
@@ -1642,7 +1651,7 @@ const shaping: { world: (world: World, machine: ThisMachine) => World } = { worl
 const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[]) => {
   const runtime = createDaemonRuntime()
   const world = shaping.world(tunnelStandIn(helperStandIn(realWorld()), under), machine)
-  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, compact: true }, world)
   const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   return { runtime, composed, program, machine }
 }
@@ -1984,6 +1993,30 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     ])
   })
 
+
+  test("a compaction asked through Home crosses the link and runs on devbox, and hosting through Home reads what devbox's program can do and the commands it lists", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    type Offered = { readonly alive: boolean; readonly can: Json; readonly commands: readonly Json[] }
+    const hostingOf = async (): Promise<Offered> => (await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far })).body as unknown as Offered
+    await until(hostingOf, (seen) => seen.alive)
+    pair.far().program.announce([{ name: "reload", description: "Reload the extensions" }])
+    const offered = await until(hostingOf, (seen) => seen.commands.length > 0)
+    const compacted = (await rpc(pair.home, "tendies.compact", pair.home.app, { tendy: far })).body
+    const state = (await rpc(pair.home, "tendies.state", pair.home.app, { tendy: far })).body
+    const twice = (await rpc(pair.home, "tendies.compact", pair.home.app, { tendy: far })).body
+    const compactions = [pair.home.program.compactions(), pair.far().program.compactions()]
+    await pair.stop()
+    expect([offered.can, offered.commands]).toEqual([{ steer: false, compact: true }, [{ name: "reload", description: "Reload the extensions" }]])
+    expect([compacted, state, twice, compactions]).toEqual([
+      { kind: "done", done: { compacting: far } },
+      { kind: "working", verb: "compacting" },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Wait for the conversation to settle before compacting it." } },
+      [0, 1],
+    ])
+  })
 
   test("a Tendy's draft on devbox is read and kept through Home, and what the person sent is read from there", async () => {
     const pair = await linkedPair("yolo")

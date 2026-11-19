@@ -93,6 +93,14 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(steer.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "No turn is running" } }))).toBe(true)
   })
 
+  test("a Tendy's conversation is compacted by the Tendy's id alone, and it answers as every call does", () => {
+    const compact = PROCEDURES["tendies.compact"]
+    expect(decodes(decodeWith(compact.input, { tendy: "t-1" }))).toBe(true)
+    expect(decodes(decodeWith(compact.input, { tendy: "t-1", keep: "the plan" }))).toBe(false)
+    expect(decodes(decodeWith(compact.answer, { kind: "done", done: { compacting: "t-1" } }))).toBe(true)
+    expect(decodes(decodeWith(compact.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Wait for the conversation to settle before compacting it." } }))).toBe(true)
+  })
+
   test("a transcript is read a page at a time from a cursor, newest first with none, and a row is the person's words, the agent's words, a tool call, a letter or a note, and nothing else", () => {
     const transcript = PROCEDURES["tendies.transcript"]
     expect(decodes(decodeWith(transcript.input, { tendy: "t-1", at: null }))).toBe(true)
@@ -185,12 +193,23 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting names the route it runs on, null when it never launched; a route's model is null when the program chooses its own", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, facts: [], limit: null }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, facts: [], limit: null, can: { steer: false, compact: true }, commands: [] }
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: "opus", effort: "high" } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: null, effort: null } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: null }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, model: null, effort: null }))).toBe(false)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
+  })
+
+  test("a Tendy's hosting says whether its program steers and compacts, and the commands it lists, each named with its description or none", () => {
+    const hosting = PROCEDURES["tendies.hosting"].answer
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, facts: [], limit: null }
+    const can = { steer: true, compact: false }
+    expect(decodes(decodeWith(hosting, { ...facts, can, commands: [{ name: "reload", description: "Reload the extensions" }, { name: "review", description: null }] }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, can, commands: [{ name: "review" }] }))).toBe(false)
+    expect(decodes(decodeWith(hosting, { ...facts, can: { steer: true }, commands: [] }))).toBe(false)
+    expect(decodes(decodeWith(hosting, { ...facts, commands: [] }))).toBe(false)
+    expect(decodes(decodeWith(hosting, { ...facts, can }))).toBe(false)
   })
 
   test("nothing picks a supervisor: tendies.supervise is no procedure, and a Tendy's hosting carries no word of being supervised", () => {
@@ -292,6 +311,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.stop": tendy("t-quiet-heron"),
   "tendies.withdraw": tendy("t-quiet-heron"),
   "tendies.steer": tendy("t-quiet-heron"),
+  "tendies.compact": tendy("t-quiet-heron"),
   "tendies.resume": tendy("t-quiet-heron"),
   "tendies.state": tendy("t-quiet-heron"),
   "tendies.told": tendy("t-quiet-heron"),
@@ -400,7 +420,7 @@ describe("what a link that gives no answer means", () => {
   })
 
   test("what acts on the turn that runs now, wipes a conversation, starts a Tendy or Home, restores or forgets, or drops what waits, is refused with the link down", () => {
-    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.withdraw", "tendies.steer", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.startHome", "tendies.restore", "tendies.forget", "waiting.drop"]
+    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.withdraw", "tendies.steer", "tendies.compact", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.startHome", "tendies.restore", "tendies.forget", "waiting.drop"]
     expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(refusedOnes.map((name) => [name, "refused"]))
   })
 

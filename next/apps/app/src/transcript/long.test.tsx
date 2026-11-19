@@ -11,6 +11,7 @@ import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { WordsContext, type Words } from "./markdown"
+import { NO_TENDY_REFS } from "./tendy-refs"
 import { Entry, MAIL_CALL, type NameOf } from "./rows"
 import { ScrollContext } from "./scroll"
 import { TranscriptView, type Paging } from "./transcript"
@@ -22,7 +23,7 @@ const FERN = TendyId.spelled("t-fern")
 
 const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
 
-const WORDS: Words = { open: () => {}, copy: async () => {}, notice: () => {} }
+const WORDS: Words = { open: () => {}, copy: async () => {}, notice: () => {}, tendies: NO_TENDY_REFS }
 
 const VIEWER = { timeZone: "UTC", locale: "en-US" }
 

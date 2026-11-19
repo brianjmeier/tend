@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type ProgramCan, type ProgramCommand, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
@@ -28,7 +28,8 @@ import {
   type Slot,
   type Uploaded,
 } from "../composer/attachments"
-import { Composer, type BoxCommand, type Route } from "../composer/composer"
+import { tendCommandsFor } from "../composer/commands"
+import { Composer, type BoxCommand, type Commands, type Route } from "../composer/composer"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import type { ComposerCommand } from "../composer/keys"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
@@ -40,9 +41,10 @@ import { FileChip } from "../kit/file-chip"
 import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { useTimers } from "../kit/tip"
-import { RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
+import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, toldOf } from "../outcome"
 import { WordsContext, type Outside } from "../transcript/markdown"
+import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Carried, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { TranscriptView, type Mine } from "../transcript/transcript"
@@ -96,6 +98,26 @@ const runsOnOf = (hosting: Hosting): RunsOn | null => (hosting.kind === "read" ?
 
 const printedOf = (hosting: Hosting, now: number, zone: string): PrintLine =>
   hosting.kind === "read" ? printLineOf(hosting.hosting.facts, hosting.hosting.limit, new Date(now).toISOString(), zone) : NO_PRINT_LINE
+
+const steersOf = (hosting: Hosting): boolean => hosting.kind !== "read" || hosting.hosting.can.steer
+
+const NOTHING_KNOWN: ProgramCan = { steer: false, compact: false }
+
+const commandsOf = (hosting: Hosting): Commands => {
+  const can = hosting.kind === "read" ? hosting.hosting.can : NOTHING_KNOWN
+  const listed: readonly ProgramCommand[] = hosting.kind === "read" ? hosting.hosting.commands : []
+  return { tend: tendCommandsFor(can), program: listed.map((command) => ({ id: command.name, description: command.description })) }
+}
+
+export const NO_EFFORT = "The program has not described its effort yet."
+
+export const COMPACT_AFTER_RUN = "Compact after the current run settles."
+
+export const NO_RELOAD = "The program declares no reload command."
+
+export const RELOAD_AFTER_RUN = "Reload after the current run settles."
+
+const reloadWaits = (busy: string): string => `Wait for the program to finish ${busy} before reloading.`
 
 type Stepped = { readonly on: RunsOn; readonly effort: Effort }
 
@@ -322,6 +344,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const send = (goes: Goes) => {
     const words = held.draft.trim()
     if (words.length === 0 && held.files.length === 0) return
+    if (held.files.length === 0 && ranHere(words)) return
     if (boxAnswer !== null && goes === "now") return held.files.length > 0 ? refused(ANSWER_TAKES_WORDS) : answerFromBox(boxAnswer.ask, held.draft)
     if (isLongMessage(words)) return void sendLong(words, goes)
     go(words, goes, held.files)
@@ -384,8 +407,10 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     return { kind: "failed", why: travel.why, onRetry: () => retry(send), onDelete: () => carry.change(deleted(send.id)) }
   }
 
+  const steers = steersOf(hosting)
+
   const queuedCaption = (one: QueuedSay): Caption =>
-    one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: () => void steer(one.id), onTakeBack: () => void takeBack(one.id) }
+    one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: () => void takeBack(one.id) }
 
   const mine: readonly Mine[] = [
     ...inLine(queued).map((one) => ({ key: one.id, words: one.words, carried: { kind: "sent", files: one.files } as const, caption: queuedCaption(one) })),
@@ -393,6 +418,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   ]
 
   const [picking, setPicking] = useState<Picks | null>(null)
+  const [opens, setOpens] = useState<PickerOpens>(OPENS_ON_ROUTE)
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null)
   const [stepped, setStepped] = useState<Stepped | null>(null)
   const runsOn = runsOnOf(hosting)
@@ -400,6 +426,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
 
   const openPicker = (): void => {
     if (picking !== null) return setPicking(null)
+    setOpens(OPENS_ON_ROUTE)
     setPicking({ kind: "reading" })
     setRouteRefusal(null)
     void client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }).then((called) => setPicking((was) => (was === null ? null : picksOf(called))))
@@ -429,6 +456,47 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     }
     if (told !== null) notice(told)
     hostAgain()
+  }
+
+  const openEffort = async (): Promise<void> => {
+    if (runsOn === null || route === null || route.model === null) return refused(NO_EFFORT)
+    const picks = picksOf(await client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }))
+    const offer = picks.kind === "read" ? picks.pickable.entries.find((entry) => entry.name === runsOn.program)?.models?.listed?.models.find((model) => model.id === route.model) : undefined
+    if (offer === undefined || offer.efforts.length === 0) return refused(NO_EFFORT)
+    setRouteRefusal(null)
+    setOpens({ kind: "effort", program: runsOn.program, model: offer.id, effort: offer.efforts.find((level) => level === route.effort) ?? null })
+    setPicking(picks)
+  }
+
+  const compact = async (): Promise<void> => {
+    if (tendy.state.kind === "working" && tendy.state.verb !== COMPACTING) return refused(COMPACT_AFTER_RUN)
+    const why = noticeOf(await client.call("tendies.compact", { tendy: tendy.id }))
+    if (why !== null) refused(why)
+  }
+
+  const reload = (): void => {
+    if (hosting.kind !== "read" || !hosting.hosting.commands.some((command) => command.name === "reload")) return refused(NO_RELOAD)
+    if (tendy.state.kind === "working" && tendy.state.verb === COMPACTING) return refused(reloadWaits(COMPACTING))
+    if (tendy.state.kind === "working") return refused(RELOAD_AFTER_RUN)
+    go("/reload", "after", [])
+  }
+
+  const local: Readonly<Record<string, () => void>> = {
+    "/compact": () => void compact(),
+    "/reload": reload,
+    "/model": () => {
+      if (picking === null) openPicker()
+    },
+    "/effort": () => void openEffort(),
+  }
+
+  const ranHere = (words: string): boolean => {
+    const run = local[words]
+    if (run === undefined) return false
+    browse.current = null
+    onHeld((was) => ({ ...was, draft: "" }))
+    run()
+    return true
   }
 
   const onBox = (command: BoxCommand): boolean => {
@@ -484,8 +552,9 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   }
   useEffect(() => boxes.hold(tendy.id, (command) => ran.current(command)), [boxes, tendy.id])
   const { isDraggingFiles, dropHandlers } = useFileDrop(attach)
+  const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
   return (
-    <WordsContext.Provider value={{ ...outside, notice }}>
+    <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs }}>
       <section
         aria-label={`Conversation with ${tendy.name}`}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -533,6 +602,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
                     picks={picking}
                     chosen={chosenOf(hosting)}
                     ladders="each"
+                    opens={opens}
                     onChoose={choose}
                     onSettings={() => {
                       setPicking(null)
@@ -544,6 +614,9 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               }
               routeRefusal={routeRefusal}
               stop={stopper.stop}
+              commands={commandsOf(hosting)}
+              tendies={data.tendies}
+              own={tendy.id}
               onSend={send}
               onBox={onBox}
               stash={stash}

@@ -4,6 +4,8 @@ import type { AskedId, AskTaken, TakenBack, Delivered, Delivery, Interrupt, Prog
 import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, wordsWithImages } from "../attachments"
 import { lineBytes, lines } from "../lines"
 import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from "./asks"
+import { commandsOf } from "../commands"
+import { fieldsOf } from "../fields"
 import { answerOf, following, STATS_COMMAND, type Answer } from "./translate"
 
 const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]
@@ -13,6 +15,15 @@ const COMMAND_PREFIX = "tend-"
 const STATS_PREFIX = "tend-stats-"
 
 type Command = { readonly type: string; readonly [field: string]: unknown }
+
+type Sent = { readonly written: Promise<boolean>; readonly answered: Promise<Answer | null> }
+
+const COMMANDS_PREFIX = "tend-commands-"
+
+const summaryOf = (data: unknown): string | null => {
+  const said = fieldsOf(data).summary
+  return typeof said === "string" && said !== "" ? said : null
+}
 
 type Worded = { readonly kind: "command"; readonly command: Command } | { readonly kind: "refused"; readonly why: string }
 
@@ -40,8 +51,10 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
   let ended = false
   let gone = false
   let busy = false
+  let compacting = false
   let sent = 0
   let statsAsked = 0
+  let listings = 0
 
   const wake = (): void => {
     for (const woken of wakes.splice(0)) woken()
@@ -57,7 +70,12 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
     waiting.delete(id)
   }
 
-  const sendAs = (id: string, command: Command): { readonly written: Promise<boolean>; readonly answered: Promise<Answer | null> } => {
+  const send = (command: Command): Sent => {
+    sent += 1
+    return sendAs(`${COMMAND_PREFIX}${sent}`, command)
+  }
+
+  const sendAs = (id: string, command: Command): Sent => {
     const answered = new Promise<Answer | null>((resolve) => { waiting.set(id, resolve) })
     const bytes = lineBytes(JSON.stringify({ ...command, id }))
     written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
@@ -66,11 +84,6 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
       return ok
     })
     return { written: wrote, answered }
-  }
-
-  const send = (command: Command): { readonly written: Promise<boolean>; readonly answered: Promise<Answer | null> } => {
-    sent += 1
-    return sendAs(`${COMMAND_PREFIX}${sent}`, command)
   }
 
   const askStats = (): void => {
@@ -119,6 +132,14 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
 
   const follow = following()
 
+  const askCommands = (): void => {
+    listings += 1
+    void sendAs(`${COMMANDS_PREFIX}${listings}`, { type: "get_commands" }).answered.then((answer) => {
+      const commands = answer === null || !answer.success ? null : commandsOf(fieldsOf(answer.data).commands)
+      if (commands !== null) push({ kind: "commands", commands })
+    })
+  }
+
   const heard = (line: string): void => {
     const answer = answerOf(line)
     if (answer !== null) settle(answer.id, answer)
@@ -130,7 +151,9 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
         tools = []
         askStats()
       }
+      if (event.kind === "context-reset" || event.kind === "compaction-failed") compacting = false
       push(event)
+      if (event.kind === "turn-ended") askCommands()
     }
   }
 
@@ -156,6 +179,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
   signal.addEventListener("abort", end, { once: true })
   void finish()
   askStats()
+  askCommands()
 
   return {
     deliver: async (delivery): Promise<Delivered> => {
@@ -196,6 +220,19 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
       if (answer === null) return { kind: "nothing-running" }
       if (answer.success) return { kind: "accepted" }
       return { kind: "refused", why: `Pi would not abort its turn: ${answer.error}` }
+    },
+    compact: async (): Promise<Delivered> => {
+      if (gone) return { kind: "gone" }
+      if (busy) return { kind: "busy" }
+      compacting = true
+      const command = send({ type: "compact" })
+      if (!(await command.written)) return { kind: "gone" }
+      void command.answered.then((answer) => {
+        if (!compacting) return
+        compacting = false
+        push(answer !== null && answer.success ? { kind: "context-reset", summary: summaryOf(answer.data) } : { kind: "compaction-failed" })
+      })
+      return { kind: "taken" }
     },
     answer: async (id, answer): Promise<AskTaken> => {
       const held = asks.held(id)

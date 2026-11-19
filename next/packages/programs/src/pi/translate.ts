@@ -285,11 +285,11 @@ export const following = (): Follow => {
   }
 }
 
-export type Answer = { readonly id: string; readonly success: boolean; readonly error: string }
+export type Answer = { readonly id: string; readonly success: boolean; readonly error: string; readonly data: unknown }
 
 export const answerOf = (line: string): Answer | null => {
   const frame = parsed(line)
   const id = frame === null ? null : textOf(frame.id)
   if (frame === null || frame.type !== "response" || id === null) return null
-  return { id, success: frame.success !== false, error: textOf(frame.error) ?? "no reason given" }
+  return { id, success: frame.success !== false, error: textOf(frame.error) ?? "no reason given", data: frame.data }
 }

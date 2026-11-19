@@ -1,5 +1,6 @@
 import { tendTool } from "../server"
 import type { At, Fact, Json } from "../../../protocol/src/index"
+import { commandsOf } from "../commands"
 import { contextFact, costFact } from "../facts"
 import { WindowName, itemOf, itemRef, providerReason, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
@@ -42,10 +43,33 @@ const compaction = (frame: Fields): readonly ProgramEvent[] => {
   return []
 }
 
+const listed = (value: unknown): readonly ProgramEvent[] => {
+  const commands = commandsOf(value)
+  return commands === null ? [] : [{ kind: "commands", commands }]
+}
+
 const system = (frame: Fields): readonly ProgramEvent[] => {
   const conversation = textOf(frame.session_id)
+  if (frame.subtype === "commands_changed") return listed(frame.commands)
   if (frame.subtype !== "init" || conversation === null) return compaction(frame)
-  return [{ kind: "resumable", token: resumeToken(conversation) }]
+  return [{ kind: "resumable", token: resumeToken(conversation) }, ...listed(frame.slash_commands)]
+}
+
+export const isInit = (line: string): boolean => {
+  const frame = parsed(line)
+  return frame !== null && frame.type === "system" && frame.subtype === "init"
+}
+
+export const COMMANDS_REQUEST = "tend-commands"
+
+export const commandsAsked = (): string => JSON.stringify({ type: "control_request", request_id: COMMANDS_REQUEST, request: { subtype: "initialize" } })
+
+export const commandsAnswer = (line: string): readonly ProgramEvent[] => {
+  const frame = parsed(line)
+  if (frame === null || frame.type !== "control_response") return []
+  const response = fieldsOf(frame.response)
+  if (response.request_id !== COMMANDS_REQUEST || response.subtype !== "success") return []
+  return listed(fieldsOf(response.response).commands)
 }
 
 const rejected = (frame: Fields, id: string): boolean =>

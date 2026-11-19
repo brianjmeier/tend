@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, type PickEntry } from "../../../../packages/protocol/src/index"
-import { RoutePicker, type LaddersOffered, type Picks, type RouteChoice } from "./route-picker"
+import { OPENS_ON_ROUTE, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice } from "./route-picker"
 
 afterEach(cleanup)
 
@@ -24,16 +24,18 @@ const PICKS: Pickable = {
   ladders: [LadderName.spelled("agents"), LadderName.spelled("solo")],
 }
 
-const shown = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered) => {
+const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered, opens: PickerOpens) => {
   const chose: RouteChoice[] = []
   const settings: string[] = []
   const closed: string[] = []
-  const view = render(<RoutePicker title="Runs on" picks={picks} chosen={chosen} ladders={ladders} onChoose={(choice) => chose.push(choice)} onSettings={() => settings.push("settings")} onClose={() => closed.push("close")} />)
+  const view = render(<RoutePicker title="Runs on" picks={picks} chosen={chosen} ladders={ladders} opens={opens} onChoose={(choice) => chose.push(choice)} onSettings={() => settings.push("settings")} onClose={() => closed.push("close")} />)
   const dialog = view.getByRole("dialog", { name: "Runs on" })
   const group = (name: string) => within(dialog).getByRole("group", { name })
   const options = (name: string) => within(group(name)).getAllByRole("option").map((one) => one.textContent)
   return { view, dialog, group, options, chose, settings, closed }
 }
+
+const shown = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered) => shownOn(picks, chosen, ladders, OPENS_ON_ROUTE)
 
 const READ = (pickable: Pickable): Picks => ({ kind: "read", pickable })
 
@@ -158,5 +160,23 @@ describe("the route picker", () => {
     expect(chose).toEqual([picked("work-pi", "opus-x", "low")])
     fireEvent.keyDown(list, { key: "Escape" })
     expect(closed).toEqual(["close"])
+  })
+})
+
+describe("the route picker opened by /effort (from SessionSurface.tsx's thinking popover)", () => {
+  test("it opens on the levels of the model the Tendy runs on, whatever is pinned, with the level in use under the cursor, and a level pressed is chosen for that model", () => {
+    const opens: PickerOpens = { kind: "effort", program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }
+    const { options, dialog, chose } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("agents") }, "each", opens)
+    expect(options("Effort of Opus X")).toEqual(["the model's own", "low", "high"])
+    expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("high")
+    fireEvent.keyDown(dialog, { key: "ArrowUp" })
+    fireEvent.keyDown(dialog, { key: "Enter" })
+    expect(chose).toEqual([picked("work-pi", "opus-x", "low")])
+  })
+
+  test("with no level in use the model's own is under the cursor", () => {
+    const opens: PickerOpens = { kind: "effort", program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: null }
+    const { dialog } = shownOn(READ(PICKS), null, "none", opens)
+    expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("the model's own")
   })
 })

@@ -19,7 +19,7 @@ export type Caption =
   | { readonly kind: "failed"; readonly why: string; readonly onRetry: () => void; readonly onDelete: () => void }
   | { readonly kind: "attaching" }
   | { readonly kind: "unattached"; readonly why: string; readonly onRetry: () => void; readonly onWithout: () => void; readonly onDelete: () => void }
-  | { readonly kind: "queued"; readonly onSteer: () => void; readonly onTakeBack: () => void }
+  | { readonly kind: "queued"; readonly onSteer: (() => void) | null; readonly onTakeBack: () => void }
   | { readonly kind: "steering" }
 
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
@@ -114,9 +114,11 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
       return (
         <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
           <span data-queued-caption="">Queued…</span>
-          <Press kind="ghost" icon="send" onClick={caption.onSteer}>
-            Steer now
-          </Press>
+          {caption.onSteer === null ? null : (
+            <Press kind="ghost" icon="send" onClick={caption.onSteer}>
+              Steer now
+            </Press>
+          )}
           <Press kind="ghost" icon="undo" onClick={caption.onTakeBack}>
             Take back
           </Press>

@@ -14,7 +14,7 @@ import { translate } from "./translate"
 
 export const OPENCODE = ProgramName.spelled("opencode")
 
-const CAN: Capabilities = { ...NONE, ownApprovalAsks: true }
+const CAN: Capabilities = { ...NONE, ownApprovalAsks: true, compact: true }
 
 export const CLIENT = { name: "tend", version: "0.1.0" }
 

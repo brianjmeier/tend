@@ -406,6 +406,7 @@ describe("runs", () => {
       deliver: async () => ({ kind: "gone" }),
       stop: async () => ({ kind: "nothing-running" }),
       answer: async () => ({ kind: "not-waiting", why: "stand-in asks nothing" }),
+      compact: async () => ({ kind: "gone" }),
       events: async function* () {
         yield { kind: "launched", launched: { guidance: "", toolsAt: "", mcp: plan.mcp, hook: plan.hook } }
         yield { kind: "exited", code: 1 }
@@ -454,6 +455,7 @@ describe("runs", () => {
             deliver: async () => ({ kind: "taken" }),
             stop: async () => ({ kind: "nothing-running" }),
             answer: async () => ({ kind: "not-waiting", why: "sleeper asks nothing" }),
+            compact: async () => ({ kind: "gone" }),
             events: async function* () {
               await ended
               await started.group.kill()

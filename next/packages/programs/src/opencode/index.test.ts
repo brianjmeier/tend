@@ -289,6 +289,76 @@ describe("OpenCode launched through the world", () => {
   })
 })
 
+const listing = (names: readonly string[]): Fields => ({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "available_commands_update", availableCommands: names.map((name) => ({ name, description: `${name} it` })) } } })
+
+describe("OpenCode's commands and compaction (from opencode-transport.ts)", () => {
+  test("the commands OpenCode lists before its conversation opens come right after it opens, and a later list replaces them", async () => {
+    const opensLate: Readonly<Record<string, (params: Fields) => Reply>> = { ...HANDSHAKE, "session/new": () => null }
+    const w = fake()
+    const { launch, talk } = await (async () => {
+      const launching = made(w).launch(plan({}), new AbortController().signal)
+      const held = talking(await w.processes.piped(), opensLate)
+      const opened = await held.sentWith((frame) => frame.method === "session/new")
+      await held.say(listing(["init", "review"]))
+      await held.say({ id: opened.id, result: { sessionId: OPENED, configOptions: [] } })
+      return { launch: await launching, talk: held }
+    })()
+    if (launch.kind !== "running") throw new Error(`refused: ${JSON.stringify(launch)}`)
+    const events = launch.running.events()[Symbol.asyncIterator]()
+    const kinds: ProgramEvent[] = []
+    for (let got = await events.next(); got.done !== true && kinds.push(got.value) < 3; got = await events.next()) {}
+    expect(kinds.map((event) => event.kind)).toEqual(["launched", "resumable", "commands"])
+    expect(kinds[2]).toEqual({ kind: "commands", commands: [{ name: "init", description: "init it" }, { name: "review", description: "review it" }] })
+    await talk.say(listing(["review"]))
+    expect((await events.next()).value).toEqual({ kind: "commands", commands: [{ name: "review", description: "review it" }] })
+  })
+
+  test("a compaction asked of it is a prompt of /compact; it is compacting at once, its end is the reset, and the turn's words are the reset's summary, never a reply", async () => {
+    const bench = await launched()
+    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+    const asked = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    expect(asked.params).toEqual({ sessionId: OPENED, prompt: [{ type: "text", text: "/compact" }] })
+    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.deliver(prompt("meanwhile"))).toEqual({ kind: "busy" })
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "agent_message_chunk", messageId: "msg_summary", content: { type: "text", text: "Summary: kept the plan." } } } })
+    await bench.talk.say({ id: asked.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
+    const seen = await eventsUntil(bench, "context-reset")
+    expect(seen.map((event) => event.kind)).toEqual(["launched", "resumable", "compacting", "context-reset"])
+    expect(seen.at(-1)).toEqual({ kind: "context-reset", summary: "Summary: kept the plan." })
+    expect(await bench.running.deliver(prompt("after"))).toEqual({ kind: "taken" })
+    expect((await nextEvent(bench)).kind).toBe("turn-started")
+  })
+
+  test("a compaction that ends with no words said resets with no summary, and the words of one compaction are not the next one's", async () => {
+    const bench = await launched()
+    await bench.running.compact()
+    const first = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "agent_message_chunk", messageId: "msg_summary", content: { type: "text", text: "Summary: first." } } } })
+    await bench.talk.say({ id: first.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
+    expect((await eventsUntil(bench, "context-reset")).at(-1)).toEqual({ kind: "context-reset", summary: "Summary: first." })
+    await bench.running.compact()
+    const second = await bench.talk.sentWith((frame) => frame.method === "session/prompt" && frame.id !== first.id)
+    await bench.talk.say({ id: second.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
+    expect((await eventsUntil(bench, "context-reset")).at(-1)).toEqual({ kind: "context-reset", summary: null })
+  })
+
+  test("a compaction OpenCode answers with an error is a failed compaction, and the next prompt is taken", async () => {
+    const bench = await launched()
+    await bench.running.compact()
+    const asked = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    await bench.talk.say({ id: asked.id, error: { code: -32603, message: "nothing to compact" } })
+    const seen = await eventsUntil(bench, "compaction-failed")
+    expect(seen.map((event) => event.kind)).toEqual(["launched", "resumable", "compacting", "compaction-failed"])
+    expect(await bench.running.deliver(prompt("after"))).toEqual({ kind: "taken" })
+  })
+
+  test("a compaction mid-turn is busy", async () => {
+    const bench = await launched()
+    await bench.running.deliver(prompt("hello"))
+    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+  })
+})
+
 describe("what a launch writes", () => {
   test("goes only into the run's own folder, cleared first: Tend's guidance naming where its tools are, and each skill one folder deep under its name", async () => {
     const w = fake()
@@ -509,6 +579,7 @@ describe("words delivered to a running OpenCode", () => {
     const message = itemRef("msg_0aacc952c001XDoO0QYo1LLV4h.message")
     expect(await eventsUntil(bench, "turn-ended")).toEqual([
       { kind: "turn-started" },
+      { kind: "commands", commands: [{ name: "customize-opencode", description: "Use ONLY when the user is editing or creating opencode's own configura" }, { name: "init", description: "guided AGENTS.md setup" }, { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted" }] },
       { kind: "item-opened", item: message, what: { kind: "message" } },
       { kind: "text-delta", item: message, text: "You said: " },
       { kind: "item-opened", item: message, what: { kind: "message" } },

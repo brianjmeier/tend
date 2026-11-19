@@ -92,12 +92,14 @@ type Opened = {
   readonly end: AbortController
 }
 
+const ANY_TIME: readonly ProgramEvent["kind"][] = ["resumable", "facts", "commands"]
+
 const nextEvent = async (events: AsyncIterator<ProgramEvent>, world: World): Promise<ProgramEvent> => {
   const timer = new AbortController()
   const late = sleep(world.clock, WAIT_MS, timer.signal).then(() => "late" as const, () => "late" as const)
   const pull = (): Promise<IteratorResult<ProgramEvent> | "late"> => Promise.race([events.next(), late])
   let got = await pull()
-  while (got !== "late" && got.done !== true && (got.value.kind === "resumable" || got.value.kind === "facts")) got = await pull()
+  while (got !== "late" && got.done !== true && ANY_TIME.includes(got.value.kind)) got = await pull()
   timer.abort()
   if (got === "late") return fail(`no event within ${WAIT_MS / 1000} s`)
   if (got.done === true) return fail("the program ended its events early")
@@ -273,6 +275,30 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     if (answer === null) return fail(`no answer about its models within ${WAIT_MS / 1000} s`)
     const fault = answerFault(answer)
     if (fault !== null) fail(`its answer about its models is not one Tend keeps: ${fault}`)
+  },
+
+  "a compaction between turns is compacting, then a reset context, and the next prompt is taken; a program that cannot compact refuses it": async (bench) => {
+    const { world, program } = bench.subject
+    const opened = await launch(bench, bench.plan)
+    const asked = await opened.running.compact()
+    if (!program.can().compact) {
+      if (asked.kind !== "refused") fail(`a compaction the port does not advertise answered ${shown(asked)}, not refused`)
+      return
+    }
+    if (asked.kind !== "taken") fail(`a compaction between turns was not taken: ${shown(asked)}`)
+    const seen: ProgramEvent["kind"][] = []
+    while (!seen.includes("context-reset")) {
+      const event = await nextEvent(opened.events, world)
+      if (event.kind === "compaction-failed") fail("a compaction between turns failed")
+      seen.push(event.kind)
+    }
+    if (!seen.includes("compacting")) fail(`a compaction reset the context without saying it was compacting: ${shown(seen)}`)
+    const first = await opened.running.deliver({ text: THEN_STOP, mode: "prompt", attachments: [] })
+    if (first.kind === "taken") return
+    if (first.kind !== "busy") fail(`a prompt after a compaction was refused: ${shown(first)}`)
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") event = await nextEvent(opened.events, world)
+    await prompted(opened, THEN_STOP)
   },
 
   "a delivery mode mid-turn is taken exactly when the port advertises it": async (bench) => {

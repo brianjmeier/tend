@@ -1,7 +1,7 @@
 import type { Json } from "../../../protocol/src/index"
 import type { Piped, World } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
-import { askedId, nothingToPick, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type ResumeToken, type Running } from "../index"
+import { askedId, nothingToPick, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type ItemRef, type Launched, type ProgramEvent, type ResumeToken, type Running } from "../index"
 import { FOUR_IMAGES, NO_WORDS, splitInline } from "../attachments"
 import { lines } from "../lines"
 import { allowed, question, type Question } from "./hook"
@@ -74,6 +74,10 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   let ended = false
   let gone = false
   let prompting: number | null = null
+  let compaction: number | null = null
+  let summary = ""
+  const summarising = new Set<ItemRef>()
+  let early: readonly ProgramEvent[] = []
 
   const wake = (): void => {
     for (const woken of wakes.splice(0)) woken()
@@ -147,9 +151,22 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     if (prompting === null || frame.id !== prompting || Object.hasOwn(frame, "method")) return []
     prompting = null
     const back = cancelAsks("turn-ended")
+    if (frame.id === compaction) {
+      compaction = null
+      return [...back, frame.error === undefined ? { kind: "context-reset", summary: summary === "" ? null : summary } : { kind: "compaction-failed" }]
+    }
     if (frame.error === undefined) return back
     const message = fieldsOf(frame.error).message
     return [...back, ...follow.failedTurn(typeof message === "string" ? message : "OpenCode reported an error.")]
+  }
+
+  const compacted = (events: readonly ProgramEvent[]): readonly ProgramEvent[] => {
+    if (compaction === null) return events
+    for (const event of events) {
+      if (event.kind === "item-opened" && event.what.kind === "message") summarising.add(event.item)
+      if (event.kind === "text-delta" && summarising.has(event.item)) summary += event.text
+    }
+    return events.filter((event) => event.kind === "commands" || event.kind === "asked")
   }
 
   const heard = (line: string): void => {
@@ -157,8 +174,12 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     const method = frame === null || typeof frame.method !== "string" ? null : frame.method
     if (frame !== null && method === null) rpc.heard(frame)
     if (frame !== null && method !== null && Object.hasOwn(frame, "id")) void answer(frame.id, method, fieldsOf(frame.params))
-    if (!listening) return
-    const events = follow.heard(line)
+    if (!listening) {
+      const listed = follow.heard(line).filter((event) => event.kind === "commands")
+      if (listed.length > 0) early = listed.slice(-1)
+      return
+    }
+    const events = compacted(follow.heard(line))
     const first = frame === null ? [] : answeredPrompt(frame)
     push([...first, ...events])
   }
@@ -221,6 +242,21 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
         else yield event
       }
     },
+    compact: async (): Promise<Delivered> => {
+      if (gone) return { kind: "gone" }
+      if (prompting !== null) return { kind: "busy" }
+      follow.turnStarted()
+      const asked = rpc.request("session/prompt", { sessionId: conversation, prompt: [{ type: "text", text: "/compact" }] })
+      prompting = asked.id
+      compaction = asked.id
+      summary = ""
+      summarising.clear()
+      push([{ kind: "compacting" }])
+      if (await asked.sent) return { kind: "taken" }
+      if (prompting === asked.id) prompting = null
+      if (compaction === asked.id) compaction = null
+      return { kind: "gone" }
+    },
     stop: async (): Promise<Interrupt> => {
       if (gone || prompting === null) return { kind: "nothing-running" }
       const sent = await rpc.notify("session/cancel", { sessionId: conversation })
@@ -239,7 +275,8 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
 
   const opened = (token: ResumeToken): void => {
     listening = true
-    push([{ kind: "resumable", token }])
+    push([{ kind: "resumable", token }, ...early])
+    early = []
   }
 
   return { rpc, running, opened, end }

@@ -236,6 +236,15 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       if (stopped.kind === "gone") return { kind: "nothing-running" }
       return { kind: "refused", why: `Codex would not interrupt its turn: ${stopped.why}` }
     },
+    compact: async (): Promise<Delivered> => {
+      if (gone) return { kind: "gone" }
+      if (busy) return { kind: "busy" }
+      busy = true
+      const asked = await rpc.request("thread/compact/start", { threadId: thread })
+      if (asked.kind === "result") return { kind: "taken" }
+      busy = false
+      return asked.kind === "gone" ? { kind: "gone" } : { kind: "refused", why: asked.why }
+    },
     answer: async (id, answer): Promise<AskTaken> => {
       const held = asks.held(id)
       if (held === null || gone) return notWaiting("Codex", id)

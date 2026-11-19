@@ -3,8 +3,10 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
+import { TendyId } from "../../../../packages/protocol/src/index"
 import type { Notice } from "../kit/refusal"
 import { Markdown, WordsContext, type Words } from "./markdown"
+import { NO_TENDY_REFS, tendyRefsOf, type TendyRefs } from "./tendy-refs"
 
 afterEach(cleanup)
 
@@ -25,6 +27,7 @@ const held = (copy: (text: string) => Promise<void>): Held => {
         written.push(text)
       },
       notice: (notice) => void said.push(notice),
+      tendies: NO_TENDY_REFS,
     },
   }
 }
@@ -356,5 +359,69 @@ describe("copying a code block", () => {
     )
     fireEvent.click(view.getByRole("button", { name: "Copy" }))
     await waitFor(() => expect(said).toEqual([{ words: "The clipboard refused", tone: "error" }]))
+  })
+})
+
+describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown-inline.tsx)", () => {
+  const MOSS = TendyId.spelled("t-moss")
+  const TAYBERRY = TendyId.spelled("t-moss-tayberry")
+  const SAGE_ONE = TendyId.spelled("t-sage-1")
+  const SAGE_TWO = TendyId.spelled("t-sage-2")
+  const ROSTER = [
+    { id: MOSS, name: "moss" },
+    { id: TAYBERRY, name: "Moss Tayberry" },
+    { id: SAGE_ONE, name: "sage" },
+    { id: SAGE_TWO, name: "sage" },
+    { id: TendyId.spelled("t-tidal"), name: "tidal" },
+    { id: TendyId.spelled("t-tidal-wren"), name: "tidal wren" },
+  ]
+
+  const named = (text: string) => {
+    const opened: TendyId[] = []
+    const refs: TendyRefs = tendyRefsOf(ROSTER, (tendy) => void opened.push(tendy))
+    const world = held(writes)
+    const view = render(
+      <WordsContext.Provider value={{ ...world.words, tendies: refs }}>
+        <Markdown text={text} drawnIn="row" />
+      </WordsContext.Provider>,
+    )
+    const chips = () => [...view.container.querySelectorAll("[data-tendy-ref]")].map((chip) => [chip.textContent, chip.getAttribute("title"), chip.getAttribute("data-tendy-ref"), chip.querySelector("svg") !== null])
+    return { view, opened, chips }
+  }
+
+  test("a name and an id in the words read as the Tendy's chip, its name with the users mark and its id as the title", () => {
+    const { view, chips } = named("Ask moss, or t-moss-tayberry, to check.")
+    expect(chips()).toEqual([
+      ["moss", "t-moss", "t-moss", true],
+      ["Moss Tayberry", "t-moss-tayberry", "t-moss-tayberry", true],
+    ])
+    expect(view.container.textContent).toBe("Ask moss, or Moss Tayberry, to check.")
+  })
+
+  test("the longest name that starts at a word wins, and a name inside a longer word or in another case stays words", () => {
+    const { chips, view } = named("Moss Tayberry and mossy Moss and moss.")
+    expect(chips().map(([name, id]) => [name, id])).toEqual([["Moss Tayberry", "t-moss-tayberry"], ["moss", "t-moss"]])
+    expect(view.container.textContent).toBe("Moss Tayberry and mossy Moss and moss.")
+    expect(named("Ask tidal wren, not tidal.").chips().map(([, id]) => id)).toEqual(["t-tidal-wren", "t-tidal"])
+  })
+
+  test("a backticked name is the chip; a name in bold is too, and one inside a web link's words stays words", () => {
+    const { chips, view } = named("Run `moss` then **t-sage-1**, see [moss](https://example.com/moss).")
+    expect(chips().map(([name]) => name)).toEqual(["moss", "sage"])
+    expect(view.getByRole("link", { name: "moss" }).getAttribute("href")).toBe("https://example.com/moss")
+  })
+
+  test("a name two Tendies share stays words though each id links, and a name no Tendy has stays words", () => {
+    const { chips, view } = named("sage said t-sage-2 and fern agree.")
+    expect(chips().map(([, id]) => id)).toEqual(["t-sage-2"])
+    expect(view.container.textContent).toBe("sage said sage and fern agree.")
+  })
+
+  test("a click on a chip and a ⌘ click both open the Tendy as a board row's click does", () => {
+    const { opened, view } = named("Ask moss and t-moss-tayberry.")
+    const [first, second] = [...view.container.querySelectorAll<HTMLElement>("[data-tendy-ref]")]
+    fireEvent.click(first!)
+    fireEvent.click(second!, { metaKey: true })
+    expect(opened).toEqual([MOSS, TAYBERRY])
   })
 })

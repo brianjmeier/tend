@@ -23,6 +23,7 @@ const PERSON: Hand = { kind: "person" }
 const TEND: Hand = { kind: "tend" }
 const PEER: Hand = { kind: "tendy", tendy: TendyId.spelled("t-peer") }
 const STEERS: Capabilities = { ...NONE, steer: true }
+const COMPACTS: Capabilities = { ...NONE, compact: true }
 const QUEUES: Capabilities = { ...NONE, queue: true }
 const CLAUDE_CODE = ADAPTERS["claude-code"].make({ world: fakeWorld(FAKE_START).world, homes: "/homes" }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: "/bin/claude", on: true }).can()
 
@@ -61,7 +62,7 @@ const launched = async (program: FakeProgram): Promise<Counted> => {
   let stops = 0
   const inner = launch.running
   return {
-    running: { deliver: (delivery) => inner.deliver(delivery), events: () => inner.events(), stop: () => { stops += 1; return inner.stop() }, answer: (asked, answer) => inner.answer(asked, answer) },
+    running: { deliver: (delivery) => inner.deliver(delivery), events: () => inner.events(), stop: () => { stops += 1; return inner.stop() }, answer: (asked, answer) => inner.answer(asked, answer), compact: () => inner.compact() },
     stops: () => stops,
     end,
   }
@@ -1265,6 +1266,7 @@ const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): v
       })(),
     stop: async () => ({ kind: "nothing-running" }),
     answer: async () => ({ kind: "not-waiting", why: "fed program asks nothing" }),
+    compact: async () => ({ kind: "taken" }),
   }
   return { running, feed: (event) => { queue.push(event); for (const woken of wakes.splice(0)) woken() } }
 }
@@ -1325,6 +1327,121 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
     const b = bench(NONE, null)
     await b.kept.startedOver(BUILDER)
     expect(await b.rows()).toEqual([{ kind: "startedOver" }])
+  })
+})
+
+describe("a compaction the person asks for (from the old daemon's compact)", () => {
+  const why = (refusal: Awaited<ReturnType<Conversation["compact"]>>): string | null => refusal?.why ?? null
+
+  test("asked between turns, the program is told to compact, words said meanwhile wait for it, and they go once the context is reset", async () => {
+    const b = bench(COMPACTS, null)
+    const { conversation } = await b.open(b.program)
+    expect(await conversation.compact()).toBeNull()
+    expect(b.program.compactions()).toBe(1)
+    expect(conversation.state()).toEqual({ kind: "working", verb: "compacting" })
+    expect(await conversation.deliver(say("and then", "say-then"))).toEqual({ kind: "held", why: "compacting" })
+    await settle()
+    expect(modes(b.program)).toEqual([])
+    b.program.carryOn()
+    await settle()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "and then"]])
+    expect((await b.rows()).map((row) => row.kind)).toEqual(["compacted", "person"])
+  })
+
+  test("is refused in words while a turn runs, while it compacts already, and when the program cannot compact", async () => {
+    const running = await busy(COMPACTS)
+    const settling = "Wait for the conversation to settle before compacting it."
+    expect(why(await running.conversation.compact())).toBe(settling)
+    const b = bench(COMPACTS, null)
+    const twice = await b.open(b.program)
+    await twice.conversation.compact()
+    expect(why(await twice.conversation.compact())).toBe(settling)
+    expect(b.program.compactions()).toBe(1)
+    const cannot = bench(NONE, null)
+    const plain = await cannot.open(cannot.program)
+    expect(await plain.conversation.compact()).toEqual({ kind: { kind: "invalid" }, why: "This conversation's program cannot compact it." })
+    expect(running.b.program.compactions() + cannot.program.compactions()).toBe(0)
+  })
+
+  test("while a turn runs the program is not asked at all, even one that would take it", async () => {
+    const b = bench(COMPACTS, null)
+    const fed = fedRunning()
+    let asked = 0
+    const conversation = b.kept.open(BUILDER, { ...fed.running, compact: async () => { asked += 1; return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES)
+    fed.feed({ kind: "turn-started" })
+    await settle()
+    expect(why(await conversation.compact())).toBe("Wait for the conversation to settle before compacting it.")
+    expect(asked).toBe(0)
+  })
+
+  test("a compaction the program ends without saying its context was reset is over when its turn ends: words that waited go, and the next compaction is taken", async () => {
+    const b = bench(COMPACTS, null)
+    const fed = fedRunning()
+    const taken: string[] = []
+    const conversation = b.kept.open(BUILDER, { ...fed.running, deliver: async (delivery) => { taken.push(delivery.text); return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES)
+    await settle()
+    expect(await conversation.compact()).toBeNull()
+    expect(await conversation.deliver(say("and then", "say-then"))).toEqual({ kind: "held", why: "compacting" })
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+    expect(taken).toEqual(["and then"])
+    fed.feed({ kind: "turn-started" })
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+    expect([conversation.state(), await conversation.compact()]).toEqual([{ kind: "idle" }, null])
+  })
+
+  test("a program that exits while it compacts is not compacting any more", async () => {
+    const b = bench(COMPACTS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES)
+    await settle()
+    await conversation.compact()
+    expect(conversation.state()).toEqual({ kind: "working", verb: "compacting" })
+    fed.feed({ kind: "exited", code: 1 })
+    await settle()
+    await settle()
+    expect(conversation.state()).toEqual({ kind: "idle" })
+  })
+
+  test("a compaction asked of an ended program is refused as gone, and once a compaction resets the context the conversation is idle and takes words again", async () => {
+    const b = bench(COMPACTS, null)
+    const gone = await b.open(b.program)
+    gone.end.abort()
+    await settle()
+    await settle()
+    expect(await gone.conversation.compact()).toEqual({ kind: { kind: "gone" }, why: "the conversation's program has ended" })
+    expect(gone.conversation.state()).toEqual({ kind: "idle" })
+    const after = bench(COMPACTS, null)
+    const compacted = await after.open(after.program)
+    await compacted.conversation.compact()
+    await settle()
+    after.program.carryOn()
+    await settle()
+    await settle()
+    expect(compacted.conversation.state()).toEqual({ kind: "idle" })
+    expect(await compacted.conversation.deliver(person("still here"))).toEqual({ kind: "started" })
+  })
+})
+
+describe("the commands a program offers", () => {
+  test("are the latest list it announced, replaced when it announces another, touching the roster each time, and gone with the run", async () => {
+    const b = bench(COMPACTS, null)
+    const { conversation } = await b.open(b.program)
+    expect(conversation.offers()).toEqual({ can: { steer: false, compact: true }, commands: [] })
+    const before = b.touches()
+    b.program.announce([{ name: "reload", description: "Reload the extensions" }, { name: "review", description: null }])
+    await settle()
+    expect(conversation.offers().commands).toEqual([{ name: "reload", description: "Reload the extensions" }, { name: "review", description: null }])
+    b.program.announce([{ name: "review", description: null }])
+    await settle()
+    expect(conversation.offers().commands).toEqual([{ name: "review", description: null }])
+    expect(b.touches()).toBeGreaterThanOrEqual(before + 2)
+    const next = await b.open(fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world))
+    expect(next.conversation.offers()).toEqual({ can: { steer: true, compact: false }, commands: [] })
   })
 })
 

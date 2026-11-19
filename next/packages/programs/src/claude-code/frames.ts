@@ -21,3 +21,5 @@ export const promptFrame = (delivery: Delivery): Framed => {
 
 export const interruptFrame = (request: string): string =>
   JSON.stringify({ type: "control_request", request_id: request, request: { subtype: "interrupt" } })
+
+export const compactFrame = (): string => JSON.stringify({ type: "user", message: { role: "user", content: "/compact" } })

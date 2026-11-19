@@ -575,6 +575,40 @@ describe("a garden's board", () => {
     expect(document.querySelector("[data-chat-tray]")).toBeNull()
   })
 
+  test("Escape while a / or @ menu is open over the box closes only the menu: the box hears it and the tray stays", () => {
+    const heard: string[] = []
+    const { view } = drawnWith(
+      <Surfacing.Provider
+        value={{
+          conversation: (tendy) => (
+            <div>
+              <div data-menu="" role="listbox" aria-label="Commands" />
+              <input
+                aria-label="Message"
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  heard.push(tendy)
+                }}
+              />
+            </div>
+          ),
+        }}
+      >
+        <GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+      </Surfacing.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Talk to juniper" }))
+    const message = view.getByRole("textbox", { name: "Message" })
+    message.focus()
+    fireEvent.keyDown(message, { key: "Escape" })
+
+    expect(heard).toEqual(["juniper"])
+    expect(document.querySelector("[data-chat-tray]")).not.toBeNull()
+  })
+
   test("a long name in a header a board draws carries the whole name in its title", () => {
     const long = "Rewrite the billing service so every endpoint caps its retries per plan and per endpoint alike"
     drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: long, palette: "home", role: null, facts: [], heard: null, said: "" } }))

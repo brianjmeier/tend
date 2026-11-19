@@ -6,6 +6,10 @@ import { lines } from "../lines"
 
 type Fields = { readonly [key: string]: unknown }
 
+const COMMANDS = [
+  { name: "init", description: "guided AGENTS.md setup" },
+  { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted" },
+]
 const GATED = { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" }
 const LINGER_MS = 400
 const PAUSE_MS = 30
@@ -174,7 +178,14 @@ const main = async (): Promise<void> => {
       }
     })
 
+  const compacted = async (now: Turn): Promise<void> => {
+    await spoken("agent_message_chunk", "Summary: the person asked the stand-in to do things.")
+    running = null
+    say({ id: now.id, result: { stopReason: "end_turn", usage: { inputTokens: 120, outputTokens: 12, totalTokens: 132 }, _meta: {} } })
+  }
+
   const turn = async (now: Turn, words: string): Promise<void> => {
+    if (words.trim() === "/compact") return compacted(now)
     const line = COMMAND.exec(words)?.[1] ?? null
     const thing = SHELF.exec(words)?.[1] ?? null
     await spoken("agent_thought_chunk", `Reading what was asked: ${words.trim().split("\n")[0]!.slice(0, 60)}`)
@@ -209,6 +220,7 @@ const main = async (): Promise<void> => {
     }
     server = await connect(servers[0]!)
     answer(id, method === "session/new" ? { sessionId: conversation, configOptions: [] } : { configOptions: [] })
+    update({ sessionUpdate: "available_commands_update", availableCommands: COMMANDS })
   }
 
   const handle = async (frame: Fields): Promise<void> => {

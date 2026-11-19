@@ -270,7 +270,7 @@ function Floating({
             data-chat-tray=""
             className={cx("flex flex-col gap-3 rounded-palette border border-line-strong bg-card px-3 py-3 shadow-pop outline-none", tendy.talk === null ? "w-[300px]" : "w-[480px]")}
             onKeyDownCapture={(event) => {
-              if (event.key !== "Escape") return
+              if (event.key !== "Escape" || event.currentTarget.querySelector("[data-menu]") !== null) return
               event.preventDefault()
               event.stopPropagation()
               setOpen(false)

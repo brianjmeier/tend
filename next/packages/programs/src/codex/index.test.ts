@@ -593,6 +593,37 @@ describe("words delivered to a running Codex", () => {
   })
 })
 
+describe("Codex compacting (from codex-transport.ts)", () => {
+  test("a compaction asked of it is thread/compact/start on its thread; the compaction item reads as compacting and the reset inside the turn Codex runs for it", async () => {
+    const bench = await launchedOn(fake(), plan({}), { ...HANDSHAKE, "thread/compact/start": () => ({ result: {} }) })
+    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+    const asked = await bench.talk.sentWith((frame) => frame.method === "thread/compact/start")
+    expect(asked.params).toEqual({ threadId: "thr_1" })
+    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.deliver(words("meanwhile", "prompt"))).toEqual({ kind: "busy" })
+    await bench.talk.say({ method: "turn/started", params: { threadId: "thr_1", turn: { id: "turn_4", status: "inProgress", items: [] } } })
+    await bench.talk.say({ method: "item/started", params: { item: { type: "contextCompaction", id: "item_9" }, threadId: "thr_1", turnId: "turn_4" } })
+    await bench.talk.say({ method: "item/completed", params: { item: { type: "contextCompaction", id: "item_9" }, threadId: "thr_1", turnId: "turn_4" } })
+    await bench.talk.say({ method: "turn/completed", params: { threadId: "thr_1", turn: { id: "turn_4", status: "completed", items: [] } } })
+    const kinds: string[] = []
+    let got = await nextEvent(bench)
+    while (got.kind !== "turn-ended") {
+      kinds.push(got.kind)
+      got = await nextEvent(bench)
+    }
+    expect(kinds.filter((kind) => kind !== "launched" && kind !== "resumable")).toEqual(["turn-started", "compacting", "context-reset"])
+    expect(await bench.running.deliver(words("after", "prompt"))).toEqual({ kind: "taken" })
+  })
+
+  test("a compaction Codex refuses comes back in its words, and the next is taken", async () => {
+    let refuse = true
+    const bench = await launchedOn(fake(), plan({}), { ...HANDSHAKE, "thread/compact/start": () => (refuse ? { error: { code: -32600, message: "thread is busy" } } : { result: {} }) })
+    expect(await bench.running.compact()).toEqual({ kind: "refused", why: "thread is busy" })
+    refuse = false
+    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+  })
+})
+
 describe("a stop", () => {
   test("between turns says nothing was running; mid-turn it interrupts the turn Codex named, and Codex's refusal comes back in its words", async () => {
     const bench = await launchedOn(fake(), plan({}), { ...HANDSHAKE, "turn/interrupt": (params) => (params.turnId === "turn_1" ? { result: {} } : { error: { code: -32600, message: "no active turn" } }) })

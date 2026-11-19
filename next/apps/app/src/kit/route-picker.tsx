@@ -11,11 +11,16 @@ export type LaddersOffered = "none" | "garden" | "each"
 
 export type Picks = { readonly kind: "reading" } | { readonly kind: "read"; readonly pickable: Pickable } | { readonly kind: "refused"; readonly why: string }
 
+export type PickerOpens = { readonly kind: "route" } | { readonly kind: "effort"; readonly program: ProgramName; readonly model: ModelId; readonly effort: Effort | null }
+
+export const OPENS_ON_ROUTE: PickerOpens = { kind: "route" }
+
 export type RoutePickerProps = {
   readonly title: string
   readonly picks: Picks
   readonly chosen: RouteChoice | null
   readonly ladders: LaddersOffered
+  readonly opens: PickerOpens
   readonly onChoose: (choice: RouteChoice) => void
   readonly onSettings: () => void
   readonly onClose: () => void
@@ -63,7 +68,8 @@ const programNote = (entry: PickEntry): Note | null => {
 
 const pickedOf = (chosen: RouteChoice | null): Picked | null => (chosen !== null && chosen.kind === "picked" ? chosen.picked : null)
 
-const startDraft = (picks: Picks, chosen: RouteChoice | null): Draft => {
+const startDraft = (picks: Picks, chosen: RouteChoice | null, opens: PickerOpens): Draft => {
+  if (opens.kind === "effort") return { program: opens.program, model: opens.model }
   const on = picks.kind === "read" ? picks.pickable.entries.filter((entry) => entry.on) : []
   const was = pickedOf(chosen)
   if (was !== null && on.some((entry) => entry.name === was.program)) return { program: was.program, model: was.model }
@@ -132,13 +138,15 @@ export function RoutePicker(props: RoutePickerProps) {
   )
 }
 
-function Picker({ title, picks, chosen, ladders, onChoose, onSettings, onClose }: RoutePickerProps) {
-  const [draft, setDraft] = useState<Draft>(() => startDraft(picks, chosen))
-  const [cursor, setCursor] = useState<string | null>(null)
+const startCursor = (opens: PickerOpens): string | null => (opens.kind === "effort" ? `effort-${opens.effort ?? "own"}` : null)
+
+function Picker({ title, picks, chosen, ladders, opens, onChoose, onSettings, onClose }: RoutePickerProps) {
+  const [draft, setDraft] = useState<Draft>(() => startDraft(picks, chosen, opens))
+  const [cursor, setCursor] = useState<string | null>(() => startCursor(opens))
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, '[role="listbox"]', ALWAYS_RETURNS_FOCUS)
   const ids = useId()
-  const program = picks.kind === "read" && draft.program === null ? startDraft(picks, chosen) : draft
+  const program = picks.kind === "read" && draft.program === null ? startDraft(picks, chosen, opens) : draft
   const groups = picks.kind === "read" ? groupsOf(picks.pickable, program, chosen, ladders) : []
   const rows = groups.flatMap((group) => group.rows)
   const at = Math.max(0, rows.findIndex((row) => row.key === cursor))

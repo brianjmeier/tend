@@ -6,7 +6,9 @@ import { useState } from "react"
 
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import type { Slot } from "./attachments"
-import { Composer, type Route, type Stop } from "./composer"
+import { TEND_COMMANDS, type CommandRow } from "./commands"
+import { Composer, type BoxCommand, type Route, type Stop } from "./composer"
+import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
 afterEach(cleanup)
@@ -37,6 +39,9 @@ const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop 
         picker={null}
         routeRefusal={null}
         stop={stop}
+        commands={{ tend: [], program: [] }}
+        tendies={[]}
+        own="t-own"
         onSend={() => sent.push(draft)}
         onBox={() => false}
         stash={[]}
@@ -186,5 +191,190 @@ describe("the line under the box", () => {
   test("a warning is a plain word on the line, with no chip", () => {
     const line = lineOf({ facts: [], mark: { kind: "warning", words: "seven-day limit 82% used" } })
     expect([line.querySelector("[data-usage-limit='warning']")?.textContent, line.querySelector("[data-usage-limit='exhausted']")]).toEqual(["seven-day limit 82% used", null])
+  })
+})
+
+const PROGRAM_ROWS: readonly CommandRow[] = [
+  { id: "review", description: "Review the branch" },
+  { id: "reload", description: null },
+]
+
+const TENDIES: readonly Mentionable[] = [
+  { id: "t-own", name: "fern" },
+  { id: "t-1", name: "Moss Tayberry" },
+  { id: "t-2", name: "sage" },
+  { id: "t-3", name: "mossy" },
+]
+
+const menuing = (working: boolean) => {
+  const sent: string[] = []
+  const boxed: string[] = []
+  const shell: string[] = []
+  const heard = (event: KeyboardEvent): void => {
+    shell.push(event.key)
+  }
+  window.addEventListener("keydown", heard)
+  const Held = () => {
+    const [draft, setDraft] = useState("")
+    return (
+      <Composer
+        placeholder="Message…"
+        draft={draft}
+        onDraft={setDraft}
+        working={working}
+        route={NO_ROUTE}
+        onRoute={() => {}}
+        picker={null}
+        routeRefusal={null}
+        stop={NOT_STOPPING}
+        commands={{ tend: TEND_COMMANDS, program: PROGRAM_ROWS }}
+        tendies={TENDIES}
+        own="t-own"
+        onSend={() => sent.push(draft)}
+        onBox={(command: BoxCommand) => {
+          boxed.push(command.kind)
+          return true
+        }}
+        stash={[]}
+        onRestore={() => {}}
+        onDiscard={() => {}}
+        onStop={() => {}}
+        files={NO_FILES}
+        onAttach={() => {}}
+        onFiles={() => {}}
+        onRemove={() => {}}
+        printLine={NO_PRINT_LINE}
+      />
+    )
+  }
+  const view = render(<Held />)
+  const field = view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+  const typeAt = (value: string, caret: number): void => {
+    fireEvent.change(field, { target: { value, selectionStart: caret, selectionEnd: caret } })
+  }
+  const type = (value: string): void => typeAt(value, value.length)
+  const rows = (name: string): readonly string[] => {
+    const list = view.queryByRole("listbox", { name })
+    return list === null ? [] : [...list.querySelectorAll("[role=option]")].map((row) => row.textContent ?? "")
+  }
+  const chosen = (name: string): string | null => view.queryByRole("listbox", { name })?.querySelector("[aria-selected=true]")?.textContent ?? null
+  const done = (): void => window.removeEventListener("keydown", heard)
+  return { view, field, sent, boxed, shell, type, typeAt, rows, chosen, done }
+}
+
+describe("the / menu over the box (from SessionSurface.tsx)", () => {
+  test("/ opens the Commands list over the box with Tend's rows first, then the program's, each with its description; typing narrows it to one row and a space closes it", () => {
+    const box = menuing(false)
+    box.type("/")
+    expect(box.rows("Commands")).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/reviewReview the branch", "/reload"])
+    expect(box.view.container.querySelector("[data-composer] > [data-menu]")?.compareDocumentPosition(box.field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    box.type("/rev")
+    expect(box.rows("Commands")).toEqual(["/reviewReview the branch"])
+    box.type("/review now")
+    expect(box.rows("Commands")).toEqual([])
+    box.type("hello /model")
+    expect(box.rows("Commands")).toEqual([])
+    box.done()
+  })
+
+  test("↓ and ↑ walk the rows and wrap, Enter completes /id and a space, Tab completes too, and the next Enter sends", () => {
+    const box = menuing(false)
+    box.type("/")
+    expect(box.chosen("Commands")).toBe("/compactCompact the context")
+    fireEvent.keyDown(box.field, { key: "ArrowUp" })
+    expect(box.chosen("Commands")).toBe("/reload")
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    expect(box.chosen("Commands")).toBe("/modelChoose the model")
+    fireEvent.keyDown(box.field, { key: "Enter" })
+    expect([box.field.value, box.rows("Commands"), box.sent]).toEqual(["/model ", [], []])
+    box.type("/rel")
+    fireEvent.keyDown(box.field, { key: "Tab" })
+    expect(box.field.value).toBe("/reload ")
+    fireEvent.keyDown(box.field, { key: "Enter" })
+    expect(box.sent).toEqual(["/reload "])
+    box.done()
+  })
+
+  test("a click on a row completes it", () => {
+    const box = menuing(false)
+    box.type("/e")
+    fireEvent.click(box.view.getByRole("option", { name: /effort/ }))
+    expect(box.field.value).toBe("/effort ")
+    box.done()
+  })
+
+  test("Esc closes the list for this query alone; another query opens it again; each change of the draft selects the first row", () => {
+    const box = menuing(false)
+    box.type("/")
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    fireEvent.keyDown(box.field, { key: "Escape" })
+    expect(box.rows("Commands")).toEqual([])
+    box.type("/r")
+    expect([box.rows("Commands").length, box.chosen("Commands")]).toEqual([3, "/reviewReview the branch"])
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    box.type("/re")
+    expect(box.chosen("Commands")).toBe("/reviewReview the branch")
+    box.done()
+  })
+
+  test("while the list is open its keys are its own: Enter does not send, ↑ walks no history, Tab queues nothing, and none of them, Esc too, reaches the window to stop the run or close a tray", () => {
+    const box = menuing(true)
+    box.type("/")
+    fireEvent.keyDown(box.field, { key: "ArrowUp" })
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    fireEvent.keyDown(box.field, { key: "Enter" })
+    box.type("/r")
+    fireEvent.keyDown(box.field, { key: "Tab" })
+    box.type("/")
+    fireEvent.keyDown(box.field, { key: "Escape" })
+    expect([box.sent, box.boxed, box.shell, box.field.value]).toEqual([[], [], [], "/"])
+    fireEvent.keyDown(box.field, { key: "Escape" })
+    expect(box.shell).toEqual(["Escape"])
+    box.done()
+  })
+
+  test("the list leaves a foot under its rows with nothing drawn in it", () => {
+    const box = menuing(false)
+    box.type("/")
+    const foot = box.view.container.querySelector("[data-menu] [data-menu-foot]")
+    expect([foot !== null, foot?.textContent, foot?.previousElementSibling?.getAttribute("role")]).toEqual([true, "", "listbox"])
+    box.done()
+  })
+})
+
+describe("the @ menu over the box (from SessionSurface.tsx and composer-keys.ts)", () => {
+  test("@ at a word's start lists the other Tendies, never the one typing; names that start with the query first; an @ inside a word opens nothing", () => {
+    const box = menuing(false)
+    box.type("ask @")
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry", "@sage", "@mossy"])
+    box.type("ask @mo")
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry", "@mossy"])
+    box.type("mail me@mo")
+    expect(box.rows("Tendies")).toEqual([])
+    box.type("ask @fe")
+    expect(box.rows("Tendies")).toEqual([])
+    box.done()
+  })
+
+  test("Enter puts @name and a space at the caret, a two-word name whole, and the words after it stay", () => {
+    const box = menuing(false)
+    box.typeAt("ask @mo about it", 7)
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry", "@mossy"])
+    fireEvent.keyDown(box.field, { key: "Enter" })
+    expect([box.field.value, box.field.selectionStart, box.sent]).toEqual(["ask @Moss Tayberry  about it", 19, []])
+    box.done()
+  })
+
+  test("↓ walks to the next Tendy, Tab completes it, and Esc closes the list for this query", () => {
+    const box = menuing(false)
+    box.type("@")
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    fireEvent.keyDown(box.field, { key: "Tab" })
+    expect(box.field.value).toBe("@sage ")
+    box.type("@s")
+    fireEvent.keyDown(box.field, { key: "Escape" })
+    expect(box.rows("Tendies")).toEqual([])
+    box.done()
   })
 })

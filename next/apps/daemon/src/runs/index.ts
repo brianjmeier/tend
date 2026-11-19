@@ -232,6 +232,7 @@ export const runs = (options: RunsOptions): Runs => {
         deliver: (delivery) => inner.deliver(delivery),
         stop: () => inner.stop(),
         answer: (asked, answer) => inner.answer(asked, answer),
+        compact: () => inner.compact(),
         events: async function* () {
           try {
             for await (const event of inner.events()) {

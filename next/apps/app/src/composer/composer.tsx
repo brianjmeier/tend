@@ -1,18 +1,23 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, type Goes } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
+import { PaletteRow } from "../kit/palette"
 import { FOCUS_RING, IconButton } from "../kit/primitives"
 import { UsageLimitMark } from "../kit/usage-limit"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
+import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
 import { composerCommandOf, type ComposerCommand } from "./keys"
+import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
 import { shortModel } from "./names"
 import type { PrintLine } from "./print-line"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
 export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null }
+
+export type Commands = { readonly tend: readonly CommandRow[]; readonly program: readonly CommandRow[] }
 
 export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | { readonly kind: "stillStopping" }
 
@@ -28,6 +33,9 @@ export type ComposerProps = {
   readonly picker: ReactNode
   readonly routeRefusal: string | null
   readonly stop: Stop
+  readonly commands: Commands
+  readonly tendies: readonly Mentionable[]
+  readonly own: string
   readonly onSend: (goes: Goes) => void
   readonly onBox: (command: BoxCommand) => boolean
   readonly stash: readonly string[]
@@ -43,7 +51,32 @@ export type ComposerProps = {
 
 const STASH_SHOWN = 60
 
-type Caret = "start" | "end"
+type Caret = "start" | "end" | number
+
+type MenuRow = { readonly label: string; readonly sub: string; readonly choose: () => void }
+
+type Menu = { readonly name: "Commands" | "Tendies"; readonly icon: "program" | "users"; readonly key: string; readonly rows: readonly MenuRow[] }
+
+const caretOf = (at: Caret, length: number): number => {
+  if (at === "start") return 0
+  return at === "end" ? length : at
+}
+
+const MENU_KEYS = new Set(["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"])
+
+function BoxMenu({ menu, selected, onHover }: { readonly menu: Menu; readonly selected: number; readonly onHover: (index: number) => void }) {
+  const ids = useId()
+  return (
+    <div data-menu="" className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 overflow-hidden rounded-menu bg-card p-1 shadow-pop">
+      <div role="listbox" aria-label={menu.name}>
+        {menu.rows.map((row, index) => (
+          <PaletteRow key={row.label} id={`${ids}-${index}`} icon={menu.icon} parts={[{ text: row.label, matched: false }]} sub={row.sub} keys={null} selected={index === selected} onSelect={row.choose} onHover={() => onHover(index)} />
+        ))}
+      </div>
+      <div data-menu-foot="" />
+    </div>
+  )
+}
 
 const goesOf = (command: ComposerCommand): Goes | null => {
   if (command.kind === "send") return "now"
@@ -136,25 +169,69 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine }: ComposerProps) {
   const stops = working && draft.trim() === "" && files.length === 0
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
+  const [at, setAt] = useState(draft.length)
+  const [selected, setSelected] = useState(0)
+  const [dismissed, setDismissed] = useState<string | null>(null)
   useLayoutEffect(() => {
-    const at = caret.current
+    setSelected(0)
+    const wanted = caret.current
     const box = field.current
     caret.current = null
-    if (at === null || box === null) return
-    const to = at === "start" ? 0 : box.value.length
+    if (wanted === null || box === null) return
+    const to = caretOf(wanted, box.value.length)
     box.setSelectionRange(to, to)
+    setAt(to)
   }, [draft])
+  const completeTo = (next: string, to: Caret): void => {
+    caret.current = to
+    onDraft(next)
+  }
+  const menuOf = (): Menu | null => {
+    const query = slashQueryOf(draft)
+    if (query !== null) {
+      const rows = commandRowsOf(query, commands.tend, commands.program).map((row) => ({ label: `/${row.id}`, sub: row.description ?? "", choose: () => completeTo(completeCommand(row), "end") }))
+      return { name: "Commands", icon: "program", key: `/${query}`, rows }
+    }
+    const mention = mentionQueryOf(draft, Math.min(at, draft.length))
+    if (mention === null) return null
+    const rows = mentionRowsOf(tendies, mention.query, own).map((tendy) => {
+      const done = completeMention(draft, mention, tendy.name)
+      return { label: `@${tendy.name}`, sub: "", choose: () => completeTo(done.draft, done.caret) }
+    })
+    return { name: "Tendies", icon: "users", key: `@${mention.start}:${mention.query}`, rows }
+  }
+  const found = menuOf()
+  const menu = found === null || found.rows.length === 0 || found.key === dismissed ? null : found
+  const chosen = menu === null ? 0 : Math.min(selected, menu.rows.length - 1)
+  const menuKeyed = (open: Menu, event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    const count = open.rows.length
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      setSelected((chosen + (event.key === "ArrowDown" ? 1 : count - 1)) % count)
+      return
+    }
+    if (event.key === "Escape") {
+      setDismissed(open.key)
+      return
+    }
+    open.rows[chosen]?.choose()
+  }
   const keyed = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (menu !== null && MENU_KEYS.has(event.key)) {
+      menuKeyed(menu, event)
+      return
+    }
     const box = event.currentTarget
     const collapsed = box.selectionStart === box.selectionEnd
     const command = composerCommandOf(
       { key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, composing: event.nativeEvent.isComposing },
-      { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, menuOpen: picker !== null },
+      { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, menuOpen: picker !== null || menu !== null },
     )
     if (command === null || command.kind === "abort") return
     const goes = goesOf(command)
@@ -169,6 +246,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
   }
   return (
     <div className="relative mt-auto pb-[6px] pt-2" data-composer="">
+      {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
       {stop.kind === "none" ? null : (
         <p role="status" className="m-0 px-3 text-meta text-muted">
           {STOP_WORD[stop.kind]}
@@ -183,7 +261,11 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           rows={1}
           placeholder={placeholder}
           value={draft}
-          onChange={(event) => onDraft(event.target.value)}
+          onChange={(event) => {
+            setAt(event.target.selectionStart)
+            onDraft(event.target.value)
+          }}
+          onSelect={(event) => setAt(event.currentTarget.selectionStart)}
           onKeyDown={keyed}
           onPaste={(event) => {
             const pasted = pastedFiles(event.clipboardData)

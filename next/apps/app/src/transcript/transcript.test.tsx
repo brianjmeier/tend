@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { WordsContext, type Words } from "./markdown"
+import { NO_TENDY_REFS } from "./tendy-refs"
 import { Entry, type NameOf } from "./rows"
 import type { Transcript } from "../conversation/transcript"
 import { TranscriptView, type Mine } from "./transcript"
@@ -25,7 +26,7 @@ const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
 
 const opened: string[] = []
 
-const WORDS: Words = { open: (href) => void opened.push(href), copy: async () => {}, notice: () => {} }
+const WORDS: Words = { open: (href) => void opened.push(href), copy: async () => {}, notice: () => {}, tendies: NO_TENDY_REFS }
 
 const NOTHING_KEPT: Wholes = { read: async () => ({ kind: "refused", why: "nothing is kept" }) }
 

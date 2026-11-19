@@ -273,6 +273,19 @@ const main = async (): Promise<void> => {
       void turn(words(params))
       return
     }
+    if (method === "thread/compact/start") {
+      if (running !== null) return fault(id, "a turn is already running")
+      turns += 1
+      const now = `turn_${turns}`
+      const item = mint("cc_")
+      answer(id, {})
+      note("turn/started", { turn: { id: now, status: "inProgress", items: [], error: null } })
+      note("item/started", { turnId: now, item: { type: "contextCompaction", id: item } })
+      await paused()
+      note("item/completed", { turnId: now, item: { type: "contextCompaction", id: item } })
+      note("turn/completed", { turn: { id: now, status: "completed", items: [], error: null } })
+      return
+    }
     if (method === "turn/steer") {
       if (running === null || params.expectedTurnId !== running.id) return fault(id, "no active turn to steer")
       running.steered.push(words(params))

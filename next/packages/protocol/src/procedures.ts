@@ -58,6 +58,12 @@ export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })
 
+export type ProgramCommand = { readonly name: string; readonly description: string | null }
+export const programCommand = struct<ProgramCommand>({ name: text, description: nullable(text) })
+
+export type ProgramCan = { readonly steer: boolean; readonly compact: boolean }
+export const programCan = struct<ProgramCan>({ steer: flag, compact: flag })
+
 export type TendyHosting = {
   readonly displayName: string
   readonly alive: boolean
@@ -68,6 +74,8 @@ export type TendyHosting = {
   readonly runsOn: RunsOn | null
   readonly facts: readonly Fact[]
   readonly limit: LimitShown | null
+  readonly can: ProgramCan
+  readonly commands: readonly ProgramCommand[]
 }
 
 export const tendyHosting = struct<TendyHosting>({
@@ -80,6 +88,8 @@ export const tendyHosting = struct<TendyHosting>({
   runsOn: nullable(runsOn),
   facts: list(fact),
   limit: nullable(limitShown),
+  can: programCan,
+  commands: list(programCommand),
 })
 
 export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }
@@ -302,6 +312,7 @@ export const PROCEDURES = {
   "tendies.stop": procedure(tendyOf, stopping, itsTendy, unkept),
   "tendies.withdraw": procedure(sayOf, takenBack, itsTendy, unkept),
   "tendies.steer": procedure(sayOf, answer, itsTendy, unkept),
+  "tendies.compact": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.resume": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.state": procedure(tendyOf, workState, itsTendy, unkept),
   "tendies.told": procedure(tendyOf, telling, itsTendy, unkept),

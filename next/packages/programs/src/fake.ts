@@ -1,4 +1,4 @@
-import type { Hand, Json, ProgramName, Refusal, TendyId } from "../../protocol/src/index"
+import type { Hand, Json, ProgramCommand, ProgramName, Refusal, TendyId } from "../../protocol/src/index"
 import { FileError, succeeded, type Command, type MachineId, type World } from "../../world/src/index"
 import { ADAPTERS, type Adapters } from "./adapters"
 import { answerRefusal, notWaiting } from "./asking"
@@ -78,6 +78,8 @@ export type FakeProgram = Program & {
   offer(answer: ModelsAnswer): void
   report(agent: string): void
   carryOn(): void
+  announce(commands: readonly ProgramCommand[]): void
+  compactions(): number
   launches(): readonly LaunchPlan[]
   deliveries(): readonly Delivery[]
   traffic(): readonly Traffic[]
@@ -102,7 +104,9 @@ type Shared = {
   readonly traffic: Traffic[]
   readonly reporters: ((agent: string) => void)[]
   readonly carriers: (() => void)[]
+  readonly announcers: ((commands: readonly ProgramCommand[]) => void)[]
   readonly offers: ModelsAnswer[]
+  compactions: number
 }
 
 const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
@@ -178,6 +182,12 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
 
   shared.carriers.push(() => {
     paused = false
+    poke()
+  })
+
+  shared.announcers.push((commands) => {
+    if (ended) return
+    pending.push(event({ kind: "commands", commands }))
     poke()
   })
 
@@ -318,6 +328,16 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       poke()
       return { kind: "accepted" }
     },
+    compact: async (): Promise<Delivered> => {
+      if (ended) return { kind: "gone" }
+      if (!shared.can.compact) return { kind: "refused", why: `${plan.route.program} cannot compact its context` }
+      if (busy) return { kind: "busy" }
+      shared.compactions += 1
+      shared.traffic.push({ kind: "sent", message: JSON.stringify({ compact: true }) })
+      pending.push(event({ kind: "compacting" }), { kind: "pause" }, event({ kind: "context-reset", summary: null }))
+      poke()
+      return { kind: "taken" }
+    },
     answer: async (id, answer) => {
       const open = asked.get(id)
       if (open === undefined || ended) return notWaiting("the fake program", id)
@@ -335,7 +355,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
 
 export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilities, world: World): FakeProgram => {
   const launches: LaunchPlan[] = []
-  const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], refusedAnswers: [], answers: [], deliveries: [], traffic: [], reporters: [], carriers: [], offers: [] }
+  const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], refusedAnswers: [], answers: [], deliveries: [], traffic: [], reporters: [], carriers: [], announcers: [], offers: [], compactions: 0 }
 
   const written = async (plan: LaunchPlan): Promise<LaunchRefusal | null> => {
     try {
@@ -386,6 +406,10 @@ export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilit
     carryOn: () => {
       for (const carrier of shared.carriers) carrier()
     },
+    announce: (commands) => {
+      for (const announcer of shared.announcers) announcer(commands)
+    },
+    compactions: () => shared.compactions,
     launches: () => [...launches],
     deliveries: () => [...shared.deliveries],
     traffic: () => [...shared.traffic],

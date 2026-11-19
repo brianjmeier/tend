@@ -223,8 +223,8 @@ describe("Pi's stream, read along one run", () => {
 
 describe("Pi's answer to a command", () => {
   test("is read by the command's id, and a refusal keeps Pi's words", () => {
-    expect(answerOf(line({ id: "tend-1", type: "response", command: "prompt", success: true }))).toEqual({ id: "tend-1", success: true, error: "no reason given" })
-    expect(answerOf(line({ id: "tend-2", type: "response", command: "prompt", success: false, error: "No model selected" }))).toEqual({ id: "tend-2", success: false, error: "No model selected" })
+    expect(answerOf(line({ id: "tend-1", type: "response", command: "prompt", success: true }))).toEqual({ id: "tend-1", success: true, error: "no reason given", data: undefined })
+    expect(answerOf(line({ id: "tend-2", type: "response", command: "prompt", success: false, error: "No model selected" }))).toEqual({ id: "tend-2", success: false, error: "No model selected", data: undefined })
     expect(answerOf(line({ type: "response", command: "abort", success: true }))).toBeNull()
     expect(answerOf(line({ type: "agent_start" }))).toBeNull()
   })

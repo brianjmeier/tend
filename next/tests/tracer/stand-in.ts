@@ -58,6 +58,11 @@ const STAND_IN_SUMMARY = "We put **jam** on the shelf and read the plan."
 const CHECK_ID = /The check's id:\n`+\n(.+)\n/
 const CALL = /The call is [^\n]*\n(`+)\n([\s\S]*?)\n\1\n/
 const ALLOWS = "review-allows"
+const COMMANDS = [
+  { name: "compact", description: "Free up context by summarizing the conversation so far", argumentHint: "<optional custom summarization instructions>" },
+  { name: "review", description: "Review the changes on this branch", argumentHint: "" },
+]
+const SUMMARY = "This session is being continued from a previous conversation. The summary: the person asked the stand-in to do things."
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in: ${why}\n`)
@@ -230,7 +235,18 @@ const main = async (): Promise<void> => {
     const whole = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text, signature: "stand-in" }
     say(tagged({ type: "assistant", message: { id, role: "assistant", content: [whole] } }))
   }
-  say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`) })
+  const init = (): void => say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`), slash_commands: COMMANDS.map((command) => command.name) })
+  init()
+
+  const compacted = (): void => {
+    say(tagged({ type: "system", subtype: "status", status: "compacting" }))
+    say(tagged({ type: "system", subtype: "status", status: null, compact_result: "success" }))
+    init()
+    say(tagged({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual" } }))
+    say(tagged({ type: "user", message: { role: "user", content: SUMMARY }, parent_tool_use_id: null, isReplay: false }))
+    say(tagged({ type: "user", message: { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" }, parent_tool_use_id: null, isReplay: true }))
+    say({ type: "result", subtype: "success", is_error: false, session_id: conversation, result: "", local_command: "compact", usage: { input_tokens: 0, output_tokens: 0 } })
+  }
 
   const rejected = (id: string, why: string): void => {
     say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: why, is_error: true }] }, tool_result_meta: [{ id, permission_decision: { decision: "reject" } }] }))
@@ -374,7 +390,8 @@ const main = async (): Promise<void> => {
   let waiting = false
 
   const controlled = (frame: Fields): void => {
-    say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } })
+    const initialize = fieldsOf(frame.request).subtype === "initialize"
+    say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: initialize ? { commands: COMMANDS, models: MODELS } : {} } })
     if (fieldsOf(frame.request).subtype !== "interrupt") return
     const open = asking
     if (open !== null) {
@@ -395,6 +412,7 @@ const main = async (): Promise<void> => {
   const turn = async (frame: Fields): Promise<void> => {
     const text = textOf(frame)
     appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`)
+    if (text.trim() === "/compact") return compacted()
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
     if (COMPACT.test(text.trim())) {
       say(tagged({ type: "system", subtype: "status", status: "compacting" }))

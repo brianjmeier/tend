@@ -70,8 +70,22 @@ describe("each line OpenCode writes, read alone", () => {
     expect(translate(JSON.stringify({ jsonrpc: "2.0", id: 4, result: { stopReason: "refusal" } }))).toEqual([{ kind: "model-refused", refusal: { kind: "content-refused" } }, { kind: "turn-ended" }])
   })
 
-  test("what the contract has no event for yet reads as nothing: the context window and cost, the commands, the settings, the handshake's answers, an ask, a line that is not JSON", () => {
-    for (const line of [TAPE.commands, TAPE.configured, TAPE.initialized, TAPE.opened, TAPE.bashAsked, TAPE.fileAsked, TAPE.lost, "not json", "[]"]) expect(translate(line)).toEqual([])
+  test("what the contract has no event for yet reads as nothing: the settings, the handshake's answers, an ask, a line that is not JSON", () => {
+    for (const line of [TAPE.configured, TAPE.initialized, TAPE.opened, TAPE.bashAsked, TAPE.fileAsked, TAPE.lost, "not json", "[]"]) expect(translate(line)).toEqual([])
+  })
+
+  test("the commands OpenCode makes available are its list, each with its description (from opencode-transport.ts available_commands_update)", () => {
+    expect(translate(TAPE.commands)).toEqual([
+      {
+        kind: "commands",
+        commands: [
+          { name: "customize-opencode", description: "Use ONLY when the user is editing or creating opencode's own configura" },
+          { name: "init", description: "guided AGENTS.md setup" },
+          { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted" },
+        ],
+      },
+    ])
+    expect(translate(update({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "" }, { description: "no name" }, { name: "plan" }] }))).toEqual([{ kind: "commands", commands: [{ name: "plan", description: null }] }])
   })
 
   test("is the same on a second read, after other lines", () => {

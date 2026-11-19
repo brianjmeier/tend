@@ -662,6 +662,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return taken
     }),
     procedure("tendies.steer", "app", (input) => roster.steer(input)),
+    procedure("tendies.compact", "app", (input, as) => roster.compact(input.tendy, handOf(as))),
     procedure("tendies.resume", "app", (input, as) => roster.resume(input.tendy, handOf(as))),
     procedure("tendies.pin", "app", (input, as) => roster.pin(input, handOf(as))),
     procedure("tendies.unpin", "app", (input, as) => roster.unpin(input.tendy, handOf(as))),

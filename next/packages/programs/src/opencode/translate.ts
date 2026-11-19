@@ -1,4 +1,5 @@
 import type { Json } from "../../../protocol/src/index"
+import { commandsOf } from "../commands"
 import { fieldsOf, isFields, parsed, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
 import { itemRef, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
@@ -115,6 +116,11 @@ const used = (update: Fields): readonly ProgramEvent[] => {
   return [{ kind: "facts", facts: [contextFact(tokens, size), ...costs] }]
 }
 
+const listed = (value: unknown): readonly ProgramEvent[] => {
+  const commands = commandsOf(value)
+  return commands === null ? [] : [{ kind: "commands", commands }]
+}
+
 const updated = (update: Fields): readonly ProgramEvent[] => {
   const kind = textOf(update.sessionUpdate) ?? ""
   if (kind === "usage_update") return used(update)
@@ -122,6 +128,7 @@ const updated = (update: Fields): readonly ProgramEvent[] => {
   if (words !== null) return chunk(update, words)
   if (kind === "tool_call") return toolCall(update)
   if (kind === "tool_call_update") return toolCallUpdate(update)
+  if (kind === "available_commands_update") return listed(update.availableCommands)
   return []
 }
 

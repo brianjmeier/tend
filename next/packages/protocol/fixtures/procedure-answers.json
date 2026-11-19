@@ -465,6 +465,12 @@
       "steered": "t-quiet-heron"
     }
   },
+  "tendies.compact": {
+    "kind": "done",
+    "done": {
+      "compacting": "t-quiet-heron"
+    }
+  },
   "tendies.resume": {
     "kind": "done",
     "done": {
@@ -547,7 +553,21 @@
           "at": "2026-10-30T11:20:00.000Z"
         }
       }
-    }
+    },
+    "can": {
+      "steer": true,
+      "compact": true
+    },
+    "commands": [
+      {
+        "name": "reload",
+        "description": "Reload the extensions"
+      },
+      {
+        "name": "review",
+        "description": null
+      }
+    ]
   },
   "tendies.picks": {
     "entries": [

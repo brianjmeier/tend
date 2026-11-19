@@ -1,4 +1,4 @@
-import { COMPACTING, factsOf, isImage, type Fact, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, factsOf, isImage, type Fact, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -58,10 +58,18 @@ export type Conversation = {
   note(words: string, detail: Json): Promise<void>
   switched(from: Route, to: Route, caveats: readonly string[]): Promise<void>
   again(): Promise<Delivered>
+  compact(): Promise<Refusal | null>
+  offers(): Offers
   state(): WorkState
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
 }
+
+export type Offers = { readonly can: ProgramCan; readonly commands: readonly ProgramCommand[] }
+
+export const UNSETTLED_COMPACT = "Wait for the conversation to settle before compacting it."
+
+export const CANNOT_COMPACT = "This conversation's program cannot compact it."
 
 export type Pages = {
   page(at: Cursor | null): Promise<TranscriptPage>
@@ -201,10 +209,10 @@ type Parts = {
   readonly owner: Owner
   readonly heldAt: string
   readonly tell: (tendy: TendyId, event: TurnEvent) => void
+  readonly touched: () => void
   readonly appended: (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]) => void
   readonly grew: (tendy: TendyId, changes: readonly LiveChange[]) => void
   readonly launch: Launcher
-  readonly touched: () => void
 }
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null): readonly QueuedSay[] =>
@@ -234,7 +242,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, appended, grew, launch, touched }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, touched, appended, grew, launch }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -250,6 +258,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   let stalled = false
   let closing = false
   let compacting = false
+  let commands: readonly ProgramCommand[] = []
   let switching: Switching | null = null
   let retiring: Retiring | null = null
   let heard = clock.now()
@@ -569,13 +578,14 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
 
   const read = async (event: ProgramEvent): Promise<void> => {
     if (rested) return
+    const over = event.kind === "context-reset" || event.kind === "compaction-failed" || (compacting && (event.kind === "turn-ended" || event.kind === "exited"))
     if (event.kind === "turn-started") started()
     if (event.kind === "exited") gone = true
     if (event.kind === "compacting") {
       compacting = true
       tell(tendy, { kind: "compacting" })
     }
-    if (event.kind === "context-reset" || event.kind === "compaction-failed") {
+    if (over) {
       compacting = false
       touched()
     }
@@ -588,6 +598,10 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       touched()
     }
     if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
+    if (event.kind === "commands") {
+      commands = event.commands
+      touched()
+    }
     if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
     if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
     if (event.kind === "ask-taken-back") tell(tendy, { kind: "ask-taken-back", id: event.id, because: event.because })
@@ -596,7 +610,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     await move(items.read(event))
     if (items.resting()) await restTurn()
     if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
-    if (event.kind === "context-reset" || event.kind === "compaction-failed") await dispatch()
+    if (over) await dispatch()
   }
 
   const stopNow = (by: Hand): Stopped => {
@@ -626,6 +640,27 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (compacting) return "Wait for the program to finish compacting before steering."
     if (switching !== null) return "The conversation's program is being switched; wait for it to settle before steering."
     return null
+  }
+
+  const compactRefusal = (): Refusal | null => {
+    if (rested) return { kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` }
+    if (gone) return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
+    if (!can.compact) return { kind: { kind: "invalid" }, why: CANNOT_COMPACT }
+    if (turn !== null || compacting || switching !== null || delivering > 0) return { kind: { kind: "invalid" }, why: UNSETTLED_COMPACT }
+    return null
+  }
+
+  const compactNow = async (): Promise<Refusal | null> => {
+    const why = compactRefusal()
+    if (why !== null) return why
+    const answer = await running.compact()
+    if (answer.kind === "taken") {
+      compacting = true
+      return null
+    }
+    if (answer.kind === "gone") return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
+    if (answer.kind === "busy") return { kind: { kind: "invalid" }, why: UNSETTLED_COMPACT }
+    return { kind: { kind: "invalid" }, why: `the program refused to compact: ${faultWords(answer)}` }
   }
 
   const steerOne = async (id: SayId): Promise<Delivered> => {
@@ -754,6 +789,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
       return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] })
     },
+    compact: () => job(compactNow),
+    offers: () => ({ can: { steer: can.steer, compact: can.compact }, commands }),
     state: () => {
       if (compacting) return { kind: "working", verb: COMPACTING }
       if (turn === null && !closing) return { kind: "idle" }
@@ -928,7 +965,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, grew: heard, launch, touched })
+      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch })
       owner.current = made
       return made.conversation
     },

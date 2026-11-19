@@ -4,14 +4,15 @@ import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { parseMarkdownBlocks, type MarkdownBlock, type TableAlignment } from "./markdown-blocks"
-import { renderMarkdownInline, renderProseAutolinks, type OpenLink } from "./markdown-inline"
+import { renderMarkdownInline, renderProseAutolinks, type Links, type OpenLink } from "./markdown-inline"
+import type { TendyRefs } from "./tendy-refs"
 
 export type Outside = {
   readonly open: OpenLink
   readonly copy: (text: string) => Promise<void>
 }
 
-export type Words = Outside & { readonly notice: (notice: Notice) => void }
+export type Words = Outside & { readonly notice: (notice: Notice) => void; readonly tendies: TendyRefs }
 
 export const WordsContext = createContext<Words | null>(null)
 
@@ -19,6 +20,11 @@ const useWords = (): Words => {
   const words = useContext(WordsContext)
   if (words === null) throw new Error("Links and the clipboard are handed in at the app's root.")
   return words
+}
+
+const useLinks = (): Links => {
+  const { open, tendies } = useWords()
+  return { web: open, tendies }
 }
 
 function CodeBlock({ block }: { readonly block: Extract<MarkdownBlock, { kind: "code" }> }) {
@@ -52,8 +58,7 @@ function CodeBlock({ block }: { readonly block: Extract<MarkdownBlock, { kind: "
 }
 
 export function ProseLinks({ text }: { readonly text: string }) {
-  const { open } = useWords()
-  return <>{renderProseAutolinks(text, "prose", open)}</>
+  return <>{renderProseAutolinks(text, "prose", useLinks())}</>
 }
 
 const tableCellClass = (alignment: TableAlignment): string | null => {
@@ -73,14 +78,14 @@ const headingLook = (level: number, drawnIn: DrawnIn): string => {
   return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!
 }
 
-const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: DrawnIn): ReactNode => {
+const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: DrawnIn): ReactNode => {
   switch (block.kind) {
     case "code":
       return <CodeBlock key={key} block={block} />
     case "heading":
       return (
         <h4 key={key} className={cx(headingLook(block.level, drawnIn), "font-semibold text-ink")}>
-          {renderMarkdownInline(block.text, key, open)}
+          {renderMarkdownInline(block.text, key, links)}
         </h4>
       )
     case "list": {
@@ -89,7 +94,7 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: Dra
         <Tag key={key} className={cx("my-2 pl-[22px]", block.ordered ? "list-decimal" : "list-disc")}>
           {block.items.map((item, index) => (
             <li key={`${key}-${index}`} className="mt-[3px] first:mt-0">
-              {renderMarkdownInline(item, `${key}-${index}`, open)}
+              {renderMarkdownInline(item, `${key}-${index}`, links)}
             </li>
           ))}
         </Tag>
@@ -98,7 +103,7 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: Dra
     case "quote":
       return (
         <blockquote key={key} className="my-2 border-l-2 border-line pl-[10px] text-muted">
-          {renderMarkdownInline(block.lines.join(" "), key, open)}
+          {renderMarkdownInline(block.lines.join(" "), key, links)}
         </blockquote>
       )
     case "table":
@@ -109,7 +114,7 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: Dra
               <tr>
                 {(block.rows[0] ?? []).map((cell, cellIndex) => (
                   <th className={cx(CELL, "bg-paper-deep font-semibold", tableCellClass(block.alignments[cellIndex] ?? null))} key={`${key}-head-${cellIndex}`} scope="col">
-                    {renderMarkdownInline(cell, `${key}-head-${cellIndex}`, open)}
+                    {renderMarkdownInline(cell, `${key}-head-${cellIndex}`, links)}
                   </th>
                 ))}
               </tr>
@@ -119,7 +124,7 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: Dra
                 <tr key={`${key}-row-${rowIndex}`}>
                   {row.map((cell, cellIndex) => (
                     <td className={cx(CELL, tableCellClass(block.alignments[cellIndex] ?? null))} key={`${key}-row-${rowIndex}-${cellIndex}`}>
-                      {renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, open)}
+                      {renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, links)}
                     </td>
                   ))}
                 </tr>
@@ -131,7 +136,7 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: Dra
     case "paragraph":
       return (
         <p key={key} className="my-2">
-          {renderMarkdownInline(block.lines.join(" "), key, open)}
+          {renderMarkdownInline(block.lines.join(" "), key, links)}
         </p>
       )
   }
@@ -140,11 +145,10 @@ const blockOf = (block: MarkdownBlock, key: string, open: OpenLink, drawnIn: Dra
 export const MARKDOWN_LOOK = "min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]"
 
 export function MarkdownBlockShown({ block, index, drawnIn }: { readonly block: MarkdownBlock; readonly index: number; readonly drawnIn: DrawnIn }) {
-  const { open } = useWords()
-  return blockOf(block, `b${index}`, open, drawnIn)
+  return blockOf(block, `b${index}`, useLinks(), drawnIn)
 }
 
 export function Markdown({ text, drawnIn }: { readonly text: string; readonly drawnIn: DrawnIn }) {
-  const { open } = useWords()
-  return <div className={MARKDOWN_LOOK}>{parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, open, drawnIn))}</div>
+  const links = useLinks()
+  return <div className={MARKDOWN_LOOK}>{parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, links, drawnIn))}</div>
 }

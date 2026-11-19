@@ -42,6 +42,7 @@ type Bench = {
   readonly events: AsyncIterator<ProgramEvent>
   readonly program: PipedProgram
   readonly written: AsyncIterator<string>
+  readonly listed: AsyncIterator<string>
   readonly args: readonly string[]
   readonly env: Readonly<Record<string, string>>
 }
@@ -66,10 +67,41 @@ const launchedOn = async (w: FakeWorld, launching: LaunchPlan): Promise<Bench> =
     running: launch.running,
     events: launch.running.events()[Symbol.asyncIterator](),
     program,
-    written: lines(program.sent)[Symbol.asyncIterator](),
+    ...split(lines(program.sent), "get_commands"),
     args: ran.args,
     env: Object.fromEntries(ran.env),
   }
+}
+
+type Lines = { readonly written: AsyncIterator<string>; readonly listed: AsyncIterator<string> }
+
+const queue = (): { readonly put: (line: string | null) => void; readonly iterator: AsyncIterator<string> } => {
+  const held: (string | null)[] = []
+  const waiting: ((line: string | null) => void)[] = []
+  return {
+    put: (line) => {
+      const taker = waiting.shift()
+      if (taker === undefined) held.push(line)
+      else taker(line)
+    },
+    iterator: {
+      next: async () => {
+        const line = held.length > 0 ? held.shift()! : await new Promise<string | null>((resolve) => { waiting.push(resolve) })
+        return line === null ? { done: true, value: undefined } : { done: false, value: line }
+      },
+    },
+  }
+}
+
+const split = (from: AsyncIterable<string>, type: string): Lines => {
+  const written = queue()
+  const listed = queue()
+  void (async () => {
+    for await (const line of from) (JSON.parse(line).type === type ? listed : written).put(line)
+    written.put(null)
+    listed.put(null)
+  })()
+  return { written: written.iterator, listed: listed.iterator }
 }
 
 const launched = (launching: LaunchPlan = plan({})): Promise<Bench> => launchedOn(fake(), launching)
@@ -112,6 +144,74 @@ const delivered = async (bench: Bench, delivery: Delivery, error: string | null)
 }
 
 const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [] })
+
+const listedAsked = async (bench: Bench): Promise<{ readonly [key: string]: unknown }> => {
+  const got = await bench.listed.next()
+  if (got.done === true) throw new Error("Pi was never asked for its commands")
+  return JSON.parse(got.value)
+}
+
+describe("Pi's commands and compaction (from pi-transport.ts)", () => {
+  test("is asked for its commands with get_commands as it starts, and lists them from the answer", async () => {
+    const bench = await launched()
+    const asked = await listedAsked(bench)
+    expect(asked).toEqual({ type: "get_commands", id: "tend-commands-1" })
+    await said(bench, { id: asked.id, type: "response", command: "get_commands", success: true, data: { commands: [{ name: "reload", description: "Reload extensions", source: "extension" }, { name: "plan" }] } })
+    await until(bench, "resumable")
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "reload", description: "Reload extensions" }, { name: "plan", description: null }] })
+  })
+
+  test("is asked again when each turn ends, and a refused ask lists nothing", async () => {
+    const bench = await launched()
+    const first = await listedAsked(bench)
+    await said(bench, { id: first.id, type: "response", command: "get_commands", success: false, error: "not now" })
+    await delivered(bench, words("go", "prompt"), null)
+    await said(bench, { type: "agent_settled", aborted: false })
+    await until(bench, "turn-ended")
+    const again = await listedAsked(bench)
+    expect(again).toEqual({ type: "get_commands", id: "tend-commands-2" })
+    await said(bench, { id: again.id, type: "response", command: "get_commands", success: true, data: { commands: [{ name: "reload", description: "Reload" }] } })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "reload", description: "Reload" }] })
+  })
+
+  test("a compaction asked of it is the RPC compact; compaction_start and compaction_end read as compacting and the reset, and its answer adds nothing", async () => {
+    const bench = await launched()
+    const compacting = bench.running.compact()
+    const command = await nextWritten(bench)
+    expect(command).toEqual({ type: "compact", id: "tend-1" })
+    expect(await compacting).toEqual({ kind: "taken" })
+    await said(bench, { type: "compaction_start", reason: "manual" })
+    await said(bench, { type: "compaction_end", reason: "manual", result: { summary: "kept", tokensBefore: 10 }, aborted: false, willRetry: false })
+    await said(bench, { id: command.id, type: "response", command: "compact", success: true, data: { summary: "kept" } })
+    await until(bench, "compacting")
+    expect(await nextEvent(bench)).toEqual({ kind: "context-reset", summary: "kept" })
+  })
+
+  test("a compaction answered with no events of its own is read from its answer: success the reset, a refusal a failed compaction", async () => {
+    const bench = await launched()
+    const first = bench.running.compact()
+    const asked = await nextWritten(bench)
+    await first
+    await said(bench, { id: asked.id, type: "response", command: "compact", success: true, data: { summary: "kept" } })
+    await until(bench, "resumable")
+    expect(await nextEvent(bench)).toEqual({ kind: "context-reset", summary: "kept" })
+    const second = bench.running.compact()
+    const again = await nextWritten(bench)
+    await second
+    await said(bench, { id: again.id, type: "response", command: "compact", success: false, error: "Nothing to compact" })
+    expect(await nextEvent(bench)).toEqual({ kind: "compaction-failed" })
+  })
+
+  test("a compaction mid-turn is busy, and one asked of a Pi that has ended is gone", async () => {
+    const bench = await launched()
+    await delivered(bench, words("go", "prompt"), null)
+    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    await bench.program.says.close()
+    bench.w.processes.end(bench.program.group, { kind: "code", code: 0 })
+    await until(bench, "exited")
+    expect(await bench.running.compact()).toEqual({ kind: "gone" })
+  })
+})
 
 describe("Pi launched through the world", () => {
   test("runs over rpc in the working folder, Tend's guidance in its system prompt naming where the tools are, its route as flags", async () => {

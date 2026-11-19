@@ -4,7 +4,7 @@ import { decodeWith, Effort, isRecord, ModelId, nullable, ProgramName, RoleId, S
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
-import { pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
+import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { DeclaredState, Place } from "./declared"
 import { isHere, shownItems } from "./edits"
 import { allPicks, textOf, type MachinePicks } from "./machine-picks"
@@ -151,7 +151,7 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
             Add a rung
           </Press>
           {picking === null ? null : (
-            <RoutePicker title={pickerTitle} picks={picks} chosen={chosenPick === null ? null : { kind: "picked", picked: chosenPick }} ladders="none" onChoose={chosenRung} onSettings={() => setPicking(null)} onClose={() => setPicking(null)} />
+            <RoutePicker title={pickerTitle} picks={picks} chosen={chosenPick === null ? null : { kind: "picked", picked: chosenPick }} ladders="none" opens={OPENS_ON_ROUTE} onChoose={chosenRung} onSettings={() => setPicking(null)} onClose={() => setPicking(null)} />
           )}
         </div>
       )}

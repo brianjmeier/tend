@@ -7,6 +7,7 @@ import type { Ids } from "../../../packages/world/src/index"
 import { useDrafting } from "../src/comments/book"
 import { CommentsContext } from "../src/comments/context"
 import { WordsContext } from "../src/transcript/markdown"
+import { NO_TENDY_REFS } from "../src/transcript/tendy-refs"
 import { PagesGiven } from "./pages"
 
 export const VIEWER = { timeZone: "UTC", locale: "en-US" } as const
@@ -21,7 +22,7 @@ const whoOf = (hand: Hand): string => {
 export function CommentsGiven({ call, ids, threads, waiting, named, now, children }: Commented) {
   const drafting = useDrafting(call, ids, waiting)
   return (
-    <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, notice: () => {} }}>
+    <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, notice: () => {}, tendies: NO_TENDY_REFS }}>
       <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, call, now, viewer: VIEWER }}>
         <PagesGiven call={call} named={named}>
           {children}

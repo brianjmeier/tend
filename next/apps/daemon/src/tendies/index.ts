@@ -67,7 +67,7 @@ import type { RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
-import type { Conversation, Conversations, Delivered } from "../turns/index"
+import { UNSETTLED_COMPACT, type Conversation, type Conversations, type Delivered, type Offers } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
@@ -121,6 +121,7 @@ export type Tendies = {
   stop(tendy: TendyId, by: Hand): Promise<Stopping>
   withdraw(saying: SayOf): Promise<TakenBack>
   steer(saying: SayOf): Promise<Answer>
+  compact(tendy: TendyId, by: Hand): Promise<Answer>
   resume(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
   roster(): Roster
@@ -293,6 +294,8 @@ const changerOf = (tendy: TendyId, by: Hand, madeBy: MadeBy): RoleChanger | null
   if (by.kind !== "tendy" || by.tendy !== tendy) return null
   return madeBy.kind === "caller" ? { kind: "itself" } : { kind: "listener", listener: madeBy.listener }
 }
+
+const NOTHING_OFFERED: Offers = { can: { steer: false, compact: false }, commands: [] }
 
 const refusedWith = (kind: Parameters<typeof refusal>[0], why: string): Refused => ({ kind: "refused", refusal: refusal(kind, why) })
 
@@ -1107,6 +1110,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     const on = entry.routes?.on ?? null
+    const offers = conversations.of(entry.id)?.offers() ?? NOTHING_OFFERED
     return {
       kind: "hosting",
       hosting: {
@@ -1119,6 +1123,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         runsOn: on === null ? null : { program: on.program, model: on.model, effort: on.effort },
         facts: conversations.facts(entry.id),
         limit: limitOf(entry.id, on),
+        can: offers.can,
+        commands: offers.commands,
       },
     }
   }
@@ -1153,6 +1159,17 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (conversation === null) return refused("gone", `${entry.name} has no run, so nothing is live to steer into`)
     const delivered = await conversation.steer(saying.id)
     return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("steered", entry.id)
+  }
+
+  const compact = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    if (by.kind !== "person") return refused("denied", "Only the person compacts a Tendy's conversation.")
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    const conversation = conversations.of(entry.id)
+    if (conversation === null) return refused("gone", `${entry.name} has no run, so there is no conversation to compact`)
+    if (waiting(entry.id) !== null) return refused("invalid", UNSETTLED_COMPACT)
+    const refusal = await conversation.compact()
+    return refusal === null ? done("compacting", entry.id) : { kind: "refused", refusal }
   }
 
   const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
@@ -1283,6 +1300,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     stop,
     withdraw,
     steer,
+    compact,
     resume,
     state,
     roster: rosterNow,

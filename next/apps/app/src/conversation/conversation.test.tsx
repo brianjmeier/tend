@@ -50,6 +50,8 @@ const HOSTING: TendyHosting = {
   facts: [],
   limit: null,
   runsOn: { program: ProgramName.spelled("claude-code"), model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
+  can: { steer: false, compact: true },
+  commands: [],
 }
 
 const hostingScript = (hosting: TendyHosting): Script => ({ "tendies.hosting": () => answered(hosting) })
@@ -747,5 +749,160 @@ describe("the conversation region", () => {
     await box()
     act(() => client.cuts("reed has ended"))
     expect((await body().findByRole("alert")).textContent).toBe("The transcript could not be read: reed has ended")
+  })
+})
+
+describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalCommand and chat-session.ts reload)", () => {
+  const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true }
+  const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort: "high" } }
+  const PICKS: Pickable = {
+    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
+    ladders: [],
+  }
+  const RELOADS: TendyHosting = { ...HOSTING, can: { steer: true, compact: true }, commands: [{ name: "reload", description: "Reload the extensions" }, { name: "review", description: null }] }
+  const SAID = { kind: "done", done: { said: true } } as const
+
+  const sentAs = async (words: string): Promise<HTMLTextAreaElement> => {
+    const field = await typed(words)
+    if (body().queryByRole("listbox", { name: "Commands" }) !== null) fireEvent.keyDown(field, { key: "Enter" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    return field
+  }
+
+  const menuRows = (): readonly string[] => [...(body().queryByRole("listbox", { name: "Commands" })?.querySelectorAll("[role=option]") ?? [])].map((row) => row.textContent ?? "")
+
+  test("/ lists Tend's rows and then the commands the program lists, from tendies.hosting; /compact is left out where the program cannot compact", async () => {
+    talking(hostingScript(RELOADS), REED, fixture(), [])
+    await typed("/")
+    await waitFor(() => expect(menuRows()).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/reloadReload the extensions", "/review"]))
+    cleanup()
+    talking(hostingScript({ ...RELOADS, can: { steer: true, compact: false } }), REED, fixture(), [])
+    await typed("/")
+    await waitFor(() => expect(menuRows()).toEqual(["/modelChoose the model", "/effortSet the thinking level", "/reloadReload the extensions", "/review"]))
+  })
+
+  test("/model alone opens the route picker and says nothing; words after it go to the program as words", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.picks": () => answered(PICKS), "tendies.say": () => answered(SAID) }, REED, fixture(), [])
+    const field = await sentAs("/model")
+    expect(await body().findByRole("dialog", { name: "What reed runs on" })).toBeDefined()
+    expect([field.value, callsOf(client.calls, "tendies.say")]).toEqual(["", 0])
+    fireEvent.click(body().getByRole("button", { name: "Close" }))
+    await sentAs("/model gpt please")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)).toEqual(["/model gpt please"]))
+  })
+
+  test("/effort opens the picker on the levels of the model in use with its level under the cursor; with none described it is refused in the old words", async () => {
+    talking({ ...hostingScript(ON_OPUS), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
+    await waitFor(() => expect(body().getByRole("button", { name: "Runs on: claude-code · opus-x · high" })).toBeDefined())
+    await sentAs("/effort")
+    const dialog = within(await body().findByRole("dialog", { name: "What reed runs on" }))
+    expect(dialog.getAllByRole("option", { selected: true }).map((one) => one.textContent)).toEqual(["high"])
+    expect(within(dialog.getByRole("group", { name: "Effort of Opus X" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["the model's own", "low", "high"])
+    cleanup()
+    const plain = talking({ ...hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: "plain-x", effort: null } }), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
+    await waitFor(() => expect(body().getByRole("button", { name: "Runs on: claude-code · plain-x" })).toBeDefined())
+    const field = await sentAs("/effort")
+    await waitFor(() => expect(plain.notices).toEqual([{ words: "The program has not described its effort yet.", tone: "error" }]))
+    expect([field.value, body().queryByRole("dialog", { name: "What reed runs on" })]).toEqual(["", null])
+  })
+
+  test("/compact asks the daemon to compact the Tendy and clears the box; the daemon's refusal is said in its words; /compact with words after it goes to the program", async () => {
+    const answer: { current: "done" | "refuse" } = { current: "done" }
+    const { client, notices } = talking(
+      {
+        ...hostingScript(HOSTING),
+        "tendies.say": () => answered(SAID),
+        "tendies.compact": () => (answer.current === "done" ? answered({ kind: "done", done: { compacting: REED } }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Wait for the conversation to settle before compacting it." } })),
+      },
+      REED,
+      fixture(),
+      [],
+    )
+    const field = await sentAs("/compact")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.compact").map((call) => call.input)).toEqual([{ tendy: REED }]))
+    expect([field.value, notices, callsOf(client.calls, "tendies.say")]).toEqual(["", [], 0])
+    answer.current = "refuse"
+    await sentAs("/compact")
+    await waitFor(() => expect(notices).toEqual([{ words: "Wait for the conversation to settle before compacting it.", tone: "error" }]))
+    await sentAs("/compact keep the plan")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)).toEqual(["/compact keep the plan"]))
+    expect(callsOf(client.calls, "tendies.compact")).toBe(2)
+  })
+
+  test("/compact while a run goes is refused on the page in the old words and nothing is asked", async () => {
+    const { client, notices } = talking({ ...hostingScript(HOSTING), "tendies.compact": () => answered({ kind: "done", done: { compacting: MOSS } }) }, MOSS, fixture(), [])
+    await sentAs("/compact")
+    await waitFor(() => expect(notices).toEqual([{ words: "Compact after the current run settles.", tone: "error" }]))
+    expect(callsOf(client.calls, "tendies.compact")).toBe(0)
+  })
+
+  test("/reload goes to the program as the person's words after the run when its list holds reload; it is refused in the old words when the list lacks it, while a run goes, and while the program compacts", async () => {
+    const { client } = talking({ ...hostingScript(RELOADS), "tendies.say": () => answered(SAID) }, REED, fixture(), [])
+    await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
+    await act(async () => {})
+    const field = await sentAs("/reload")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "/reload", id: SayId.spelled("id-1"), goes: "after", files: [] }]))
+    expect(field.value).toBe("")
+    cleanup()
+    const refusals = async (hosting: TendyHosting, tendy: TendyId, data: Data): Promise<readonly Notice[]> => {
+      const { client: asked, notices } = talking({ ...hostingScript(hosting), "tendies.say": () => answered(SAID) }, tendy, data, [])
+      await waitFor(() => expect(callsOf(asked.calls, "tendies.hosting")).toBeGreaterThan(0))
+      await act(async () => {})
+      await sentAs("/reload")
+      await waitFor(() => expect(notices.length).toBe(1))
+      expect(callsOf(asked.calls, "tendies.say")).toBe(0)
+      cleanup()
+      return notices
+    }
+    expect([
+      await refusals(HOSTING, REED, fixture()),
+      await refusals(RELOADS, MOSS, fixture()),
+      await refusals(RELOADS, REED, resting(fixture(), REED, { kind: "working", verb: "compacting" })),
+    ]).toEqual([
+      [{ words: "The program declares no reload command.", tone: "error" }],
+      [{ words: "Reload after the current run settles.", tone: "error" }],
+      [{ words: "Wait for the program to finish compacting before reloading.", tone: "error" }],
+    ])
+  })
+
+  test("Steer now is left off a queued row where the program cannot steer, and offered where it can", async () => {
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: "queued" }]
+    const { client } = talking(hostingScript(HOSTING), REED, fixture(), [], queued)
+    await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
+    await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisQueued…Take back"))
+    cleanup()
+    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), model: null, effort: null }, can: { steer: true, compact: true } }), REED, fixture(), [], queued)
+    await waitFor(() => expect(callsOf(steers.client.calls, "tendies.hosting")).toBeGreaterThan(0))
+    await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisQueued…Steer nowTake back"))
+  })
+
+  test("@ lists the other Tendies on the page by name, never the one typing, and completes the name at the caret", async () => {
+    talking(hostingScript(HOSTING), REED, fixture(), [])
+    const field = await typed("ask @r")
+    const names = [...body().getByRole("listbox", { name: "Tendies" }).querySelectorAll("[role=option]")].map((row) => row.textContent)
+    expect(names).toEqual(["@juniper", "@tidal wren", "@quiet heron", "@dusk otter", "@fern", "@ember", "@pale rush"])
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(field.value).toBe("ask @tidal wren ")
+  })
+})
+
+describe("Tendies named in the conversation's replies (from chat-session-refs.tsx)", () => {
+  test("a reply naming a Tendy on the page draws its chip, and a click or a ⌘ click opens it as a board row's click does", async () => {
+    const { acts } = talking(hostingScript(HOSTING), REED, fixture(), [{ kind: "agent", words: "Ask fern, then t-moss.", ended: { kind: "whole" } }])
+    const chips = await waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLElement>("[data-tendy-ref]")]
+      if (found.length < 2) throw new Error("no chips yet")
+      return found
+    })
+    expect(chips.map((chip) => chip.textContent)).toEqual(["fern", "moss"])
+    fireEvent.click(chips[0]!)
+    fireEvent.click(chips[1]!, { metaKey: true })
+    expect(acts).toEqual([
+      { kind: "open", subject: { kind: "tendy", tendy: FERN } },
+      { kind: "open", subject: { kind: "tendy", tendy: MOSS } },
+    ])
   })
 })

@@ -187,6 +187,11 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     const refusal = exactly(value, ["kind", "refusal"]) === null ? null : decodeRefusal(value.refusal)
     return refusal === null ? null : { kind: "model-refused", refusal }
   }
+  if (value.kind === "commands") {
+    const listed = exactly(value, ["kind", "commands"]) === null || !Array.isArray(value.commands) ? null : value.commands.map((one) => exactly(one, ["name", "description"]))
+    const commands = listed === null ? null : listed.flatMap((one) => (one !== null && isText(one.name) && isTextOrNull(one.description) ? [{ name: one.name, description: one.description }] : []))
+    return commands === null || listed === null || commands.length !== listed.length ? null : { kind: "commands", commands }
+  }
   if (value.kind === "exited") {
     const fits = exactly(value, ["kind", "code"]) !== null && (value.code === null || Number.isSafeInteger(value.code))
     return fits ? { kind: "exited", code: value.code as number | null } : null

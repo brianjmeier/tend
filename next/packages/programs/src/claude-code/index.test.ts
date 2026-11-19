@@ -52,11 +52,14 @@ const launched = async (): Promise<Bench & { readonly env: Readonly<Record<strin
   const program = await w.processes.piped()
   const ran = w.processes.ran().find((one) => one.args[0] === "-p")
   if (ran === undefined) throw new Error("nothing ran")
+  const written = lines(program.sent)[Symbol.asyncIterator]()
+  const asked = await written.next()
+  if (asked.done === true || JSON.parse(asked.value).request?.subtype !== "initialize") throw new Error(`the first line written was not the ask for its commands: ${JSON.stringify(asked.value)}`)
   return {
     running: launch.running,
     events: launch.running.events()[Symbol.asyncIterator](),
     program,
-    written: lines(program.sent)[Symbol.asyncIterator](),
+    written,
     env: Object.fromEntries(ran.env),
     end: (code) => { w.processes.end(program.group, { kind: "code", code }) },
   }
@@ -272,6 +275,75 @@ const turnBegun = async (): Promise<Bench & { readonly end: (code: number) => vo
 }
 
 const allowed = (answers: object): object => ({ type: "control_response", response: { subtype: "success", request_id: REQUEST, response: { behavior: "allow", updatedInput: { answers } } } })
+
+const untilKind = async (bench: Bench, kind: ProgramEvent["kind"]): Promise<ProgramEvent> => {
+  let got = await nextEvent(bench)
+  while (got.kind !== kind) got = await nextEvent(bench)
+  return got
+}
+
+const COMPACT_FRAMES = [
+  { type: "system", subtype: "status", status: "compacting", session_id: "conversation-1" },
+  { type: "system", subtype: "status", status: null, compact_result: "success", session_id: "conversation-1" },
+  { type: "system", subtype: "init", session_id: "conversation-1", slash_commands: ["design", "compact"] },
+  { type: "system", subtype: "compact_boundary", session_id: "conversation-1", compact_metadata: { trigger: "manual", pre_tokens: 29455, post_tokens: 1962 } },
+  { type: "user", message: { role: "user", content: "This session is being continued from a previous conversation that ran out of context." }, session_id: "conversation-1", isReplay: false },
+  { type: "user", message: { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" }, session_id: "conversation-1", isReplay: true },
+  { type: "result", subtype: "success", is_error: false, result: "", local_command: "compact", usage: { input_tokens: 0, output_tokens: 0 } },
+]
+
+describe("Claude Code's commands and compaction (from claude-code-transport.ts)", () => {
+  test("asks for its commands as it starts, with initialize, and lists them from the answer with their descriptions", async () => {
+    const bench = await launched()
+    expect((await nextEvent(bench)).kind).toBe("launched")
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-commands", response: { commands: [{ name: "design", description: "Grant or revoke Claude agent access to your Design projects", argumentHint: "consent | revoke" }, { name: "compact", description: "Free up context by summarizing the conversation so far" }], models: [] } } })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "design", description: "Grant or revoke Claude agent access to your Design projects" }, { name: "compact", description: "Free up context by summarizing the conversation so far" }] })
+  })
+
+  test("the init line's commands stand in only while none are known, and a commands_changed replaces them", async () => {
+    const bench = await launched()
+    await bench.running.deliver(prompt("hello"))
+    await said(bench, { type: "system", subtype: "init", session_id: "conversation-1", slash_commands: ["design", "compact"] })
+    await untilKind(bench, "resumable")
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "design", description: null }, { name: "compact", description: null }] })
+    await said(bench, { type: "system", subtype: "commands_changed", commands: [{ name: "review", description: "Review the branch" }] })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "review", description: "Review the branch" }] })
+    await said(bench, { type: "system", subtype: "init", session_id: "conversation-1", slash_commands: ["design"] })
+    await said(bench, { type: "result", subtype: "success", usage: { input_tokens: 1, output_tokens: 2 } })
+    const after: ProgramEvent["kind"][] = []
+    let got = await nextEvent(bench)
+    while (got.kind !== "turn-ended") {
+      after.push(got.kind)
+      got = await nextEvent(bench)
+    }
+    expect(after).not.toContain("commands")
+  })
+
+  test("a compaction asked of it is the user message /compact, and its status, boundary and result read as compacting, the reset and the end, with no words written as a reply", async () => {
+    const bench = await launched()
+    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: "/compact" } })
+    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.deliver(prompt("meanwhile"))).toEqual({ kind: "busy" })
+    for (const frame of COMPACT_FRAMES) await said(bench, frame)
+    const seen: ProgramEvent[] = []
+    let got = await nextEvent(bench)
+    while (got.kind !== "turn-ended") {
+      seen.push(got)
+      got = await nextEvent(bench)
+    }
+    expect(seen.map((event) => event.kind)).toEqual(["launched", "compacting", "resumable", "commands", "context-reset", "turn-started", "usage"])
+    expect(await bench.running.deliver(prompt("after compaction"))).toEqual({ kind: "taken" })
+  })
+
+  test("a compaction asked of a program that has ended is gone", async () => {
+    const bench = await launched()
+    await bench.program.says.close()
+    bench.end(0)
+    await untilKind(bench, "exited")
+    expect(await bench.running.compact()).toEqual({ kind: "gone" })
+  })
+})
 
 describe("Claude Code's own question, read from its control requests (from claude-code-transport.test.ts)", () => {
   test("AskUserQuestion with one question is one question titled by its header that takes the person's words; a pick and words ride updatedInput keyed by the question's words", async () => {

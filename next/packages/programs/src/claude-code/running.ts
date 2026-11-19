@@ -2,9 +2,9 @@ import type { Piped } from "../../../world/src/index"
 import { answeredWith, book } from "../asking"
 import type { Delivered, Interrupt, Launched, ProgramEvent, Running, TakenBack } from "../index"
 import { controlOf, spelled, type Spelling } from "./asks"
-import { interruptFrame, promptFrame } from "./frames"
+import { compactFrame, interruptFrame, promptFrame } from "./frames"
 import { lineBytes, lines } from "../lines"
-import { following, stopAnswer } from "./translate"
+import { commandsAnswer, commandsAsked, following, isInit, stopAnswer } from "./translate"
 
 const STOP_PREFIX = "tend-stop-"
 
@@ -17,6 +17,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   let ended = false
   let gone = false
   let busy = false
+  let known = false
   let requests = 0
 
   const wake = (): void => {
@@ -52,12 +53,15 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     if (control.kind === "refuse") void send(control.frame)
   }
 
+  const fresh = (line: string, event: ProgramEvent): boolean => event.kind !== "commands" || !known || !isInit(line)
+
   const heard = (line: string): void => {
     const answer = stopAnswer(line)
     if (answer !== null) settle(answer.request, answer.interrupt)
     controlled(line)
-    for (const event of follow(line)) {
+    for (const event of [...commandsAnswer(line), ...follow(line)].filter((one) => fresh(line, one))) {
       if (event.kind === "turn-ended") takenBack("turn-ended")
+      if (event.kind === "commands" && !isInit(line)) known = true
       push(event)
     }
   }
@@ -85,6 +89,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   if (signal.aborted) end()
   signal.addEventListener("abort", end, { once: true })
   void finish()
+  void send(commandsAsked())
 
   return {
     deliver: async (delivery): Promise<Delivered> => {
@@ -119,6 +124,14 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
         if (!sent) settle(request, { kind: "refused", why: "Claude Code's input is closed" })
       })
       return answered
+    },
+    compact: async (): Promise<Delivered> => {
+      if (gone) return { kind: "gone" }
+      if (busy) return { kind: "busy" }
+      busy = true
+      if (await send(compactFrame())) return { kind: "taken" }
+      busy = false
+      return { kind: "gone" }
     },
     answer: (id, answer) => answeredWith("Claude Code", asks, id, answer, spelled, async (frames) => {
       const sent = await Promise.all(frames.map(send))

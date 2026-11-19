@@ -5,7 +5,7 @@ import type { Choice } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
 import { ALWAYS_RETURNS_FOCUS, Intake, IntakeChoice, IntakeField, IntakeLine, IntakeOneLine, IntakeText, useOverlayFocus } from "../kit/intake"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
-import { pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
+import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
 
 export type Spawned = { readonly kind: "started" } | { readonly kind: "refused"; readonly why: string }
 
@@ -155,6 +155,7 @@ export function SpawnTendyDialog({
                     picks={picks}
                     chosen={choice}
                     ladders="garden"
+                    opens={OPENS_ON_ROUTE}
                     onChoose={(next) => {
                       setChoice(next)
                       setPicking(false)

@@ -36,6 +36,7 @@ import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { WordsContext, type Outside } from "./transcript/markdown"
+import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import { ScrollContext, type Scroll } from "./transcript/scroll"
@@ -425,7 +426,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
-      <WordsContext.Provider value={{ ...outside, notice: setNotice }}>
+      <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer }}>
           <GardenShell
             held={tabs}

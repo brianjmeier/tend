@@ -257,6 +257,9 @@
     "tendy": "t-quiet-heron",
     "id": "say-3"
   },
+  "tendies.compact": {
+    "tendy": "t-quiet-heron"
+  },
   "tendies.resume": {
     "tendy": "t-quiet-heron"
   },

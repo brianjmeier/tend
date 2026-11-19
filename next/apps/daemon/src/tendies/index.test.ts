@@ -971,6 +971,74 @@ describe("a route is picked from what the programs offer", () => {
   })
 })
 
+describe("a compaction the person asks of a Tendy (from conversation-host.ts's compact)", () => {
+  const COMPACTS: Setup = { ...OPEN, can: { ...STEERS, compact: true } }
+  const SETTLE = "Wait for the conversation to settle before compacting it."
+  const why = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+
+  test("the person's ask of an idle Tendy tells its program to compact, and the Tendy reads compacting until it is done", async () => {
+    const b = await bench(fakeWorld(FAKE_START), COMPACTS)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    const answer = await b.roster.compact(tendy, PERSON)
+    const during = b.roster.state(tendy)
+    await settle()
+    b.program.carryOn()
+    await rested(b, tendy)
+    await b.stop()
+    expect([answer, b.program.compactions(), during]).toEqual([{ kind: "done", done: { compacting: tendy } } as never, 1, { kind: "working", verb: "compacting" }])
+  })
+
+  test("is refused from a Tendy's hand, with an ask open, while a turn runs, while it compacts, for a program that cannot compact, and for a Tendy with no run", async () => {
+    const b = await bench(fakeWorld(FAKE_START), COMPACTS)
+    const home = b.roster.root()!
+    const tendy = await unbriefedUnder(b, home)
+    await rested(b, tendy)
+    const fromTendy = await b.roster.compact(tendy, { kind: "tendy", tendy: home })
+    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    const asking = await b.roster.compact(tendy, PERSON)
+    b.waits.delete(tendy)
+    b.fake.processes.script("/bun", { kind: "runs" })
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
+    await working(b.roster, tendy)
+    const turning = await b.roster.compact(tendy, PERSON)
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    await rested(b, tendy)
+    await b.roster.compact(tendy, PERSON)
+    const twice = await b.roster.compact(tendy, PERSON)
+    const noRun = await b.roster.compact(home, PERSON)
+    await b.stop()
+    const plain = await bench(fakeWorld(FAKE_START))
+    const cannot = await unbriefedUnder(plain, plain.roster.root()!)
+    await rested(plain, cannot)
+    const refused = await plain.roster.compact(cannot, PERSON)
+    await plain.stop()
+    expect([fromTendy, asking, turning, twice, noRun, refused].map(why)).toEqual([
+      "denied: Only the person compacts a Tendy's conversation.",
+      `invalid: ${SETTLE}`,
+      `invalid: ${SETTLE}`,
+      `invalid: ${SETTLE}`,
+      "gone: home has no run, so there is no conversation to compact",
+      "invalid: This conversation's program cannot compact it.",
+    ])
+    expect(b.program.compactions()).toBe(1)
+  })
+
+  test("hosting says what the program can do and the commands it lists, and a Tendy with no run can do nothing and lists none", async () => {
+    const b = await bench(fakeWorld(FAKE_START), COMPACTS)
+    const home = b.roster.root()!
+    const tendy = await unbriefedUnder(b, home)
+    await rested(b, tendy)
+    b.program.announce([{ name: "reload", description: "Reload the extensions" }])
+    await settle()
+    const [hosted, resting] = [b.roster.hosting(tendy), b.roster.hosting(home)]
+    await b.stop()
+    expect(hosted.kind === "hosting" && [hosted.hosting.can, hosted.hosting.commands]).toEqual([{ steer: true, compact: true }, [{ name: "reload", description: "Reload the extensions" }]])
+    expect(resting.kind === "hosting" && [resting.hosting.can, resting.hosting.commands]).toEqual([{ steer: false, compact: false }, []])
+  })
+})
+
 describe("what hosts a Tendy is read whole", () => {
   test("a Builder names its role, its live run, the route's model, its pin, the ladders its role may take; Home never launched has no run and no model", async () => {
     const b = await bench(fakeWorld(FAKE_START))
@@ -983,7 +1051,7 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, facts: [], limit: null },
+      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, facts: [], limit: null, can: { steer: true, compact: false }, commands: [] },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("solo") })
     expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual(["home", GARDENER, false, null])
