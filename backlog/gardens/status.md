@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 03:21. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 03:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -228,13 +228,23 @@ built, and most of boot.
     another is "Message to X"; a switch is drawn old → new with
     why; a compaction and a start over are dividers. Pictures
     are in `.cache/app-shots/long/`.
-- **The box remembers (port slice 5) is built and being checked
-  by its builder; not on the branch.** It stopped early with a
-  check still going and was sent back to finish and hand back.
-- **One other builder runs now**: the set-up flow (the first
-  page offers the ssh hosts your Mac knows, connects to the one
-  you press, and after Home is started lists the programs found
-  on that machine for you to add).
+- **The box remembers (port slice 5) is handed back and I am
+  checking it; not on the branch.** Its builder's runs were green.
+  Rebased onto the branch, its own page tests needed one fix for
+  the long-conversations work; my full run on the rebased work is
+  still going. Its builder took no pictures, so I take them.
+- **The set-up flow is handed back, not checked by me yet and not
+  on the branch.** The first page offers the ssh hosts your Mac
+  knows, connects to the one you press, and after Home is started
+  lists the programs found on that machine for you to add. Its
+  builder's runs were green and its pictures read well. It goes
+  on the branch after the box, on my own full run.
+- **No builder runs now.** Two briefs are written from read-only
+  surveys of the old code and start once the box and the set-up
+  flow are on the branch: a program's own question becomes a
+  Tend ask (port slice 22), and files given to a Tendy (port
+  slice 4). What I decided in each is yours to overrule and will
+  be listed here when it is built.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -3103,7 +3113,7 @@ Its own program, `dev.tend`, beside the installed Tend:
       builds differ
 - [ ] A set-up flow at first launch: where Home runs, picked from
       the ssh hosts the Mac knows, and the programs found on that
-      machine (a builder is running)
+      machine (handed back, being checked)
 - [ ] A window of its own (the native shell, no port open) and a
       launch agent that keeps its daemon
 - [ ] One install command for the Mac, never run without your
@@ -3207,7 +3217,7 @@ wait for all of it. Two builders at a time.
 - [ ] 4. Files: attach, paste, drop, limits, chips, a long
       message as a file
 - [ ] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
-      ⌥↑ ⌥↓, ⌘↵ and Tab to queue (a builder is running)
+      ⌥↑ ⌥↓, ⌘↵ and Tab to queue (handed back, being checked)
 - [ ] 6. The line under the box: context %, tokens per second,
       the status line, the usage limit; and a compaction's
       summary on its row, from the programs that report one
