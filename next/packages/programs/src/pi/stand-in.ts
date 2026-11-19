@@ -14,10 +14,13 @@ const MODELS = [
 ]
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const ASKS = /\bask the person\b/i
+const WIDGET = /\bprint a widget\b/i
 const COMMANDS = [
   { name: "reload", description: "Reload extensions, skills and prompts", source: "extension" },
   { name: "review", description: "Review the changes", source: "prompt" },
+  { name: "skill:tidy", description: "Pi's own way to tidy", source: "skill", location: "user", sourceInfo: { path: "/home/stand-in/.pi/agent/skills/tidy/SKILL.md" } },
 ]
+const PLAN_WIDGET = { widgetKey: "plan", widgetPlacement: "aboveEditor", widgetLines: ["\x1b[1mPlan (2 steps)\x1b[0m", "✓ done read what was asked", "○ next do it"] }
 const FREEFORM = "\u270f\ufe0f Type custom response..."
 
 const refuse = (why: string): never => {
@@ -42,13 +45,16 @@ const answerModels = async (): Promise<void> => {
   }
 }
 
+const handed: string[] = []
+
 const flagsOf = (args: readonly string[]): Map<string, string> => {
   const seen = new Map<string, string>()
   for (let at = 0; at < args.length; at += 2) {
     const flag = args[at] ?? ""
     const value = args[at + 1]
     if (!VALUED.has(flag) || value === undefined) refuse(`Pi takes no ${JSON.stringify(flag)} here`)
-    if (flag !== "--skill") seen.set(flag, value!)
+    if (flag === "--skill") handed.push(value!)
+    else seen.set(flag, value!)
   }
   for (const flag of REQUIRED) if (!seen.has(flag)) refuse(`${flag} is missing`)
   if (seen.get("--mode") !== "rpc") refuse("the mode is rpc")
@@ -184,6 +190,7 @@ const main = async (): Promise<void> => {
     const input = { command: COMMAND.exec(message)?.[1] ?? "true" }
     say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
     say({ type: "agent_start" })
+    if (WIDGET.test(message)) say({ type: "extension_ui_request", id: `widget-${messages}`, method: "setWidget", ...PLAN_WIDGET })
     written(`thinking-${messages}`, "thinking", `Reading what was asked: ${message.trim().split("\n")[0]!.slice(0, 60)}`, "toolUse")
     say({ type: "tool_execution_start", toolCallId: call, toolName: "bash", args: input })
     const judged = await held({ type: "tool_call", toolCallId: call, toolName: "bash", input }, { cwd: process.cwd() })
@@ -212,7 +219,7 @@ const main = async (): Promise<void> => {
     }
     if (command.type === "abort") aborted?.()
     if (command.type === "get_session_stats") say({ id: command.id, type: "response", command: "get_session_stats", success: true, data: STATS })
-    if (command.type === "get_commands") say({ id: command.id, type: "response", command: "get_commands", success: true, data: { commands: COMMANDS } })
+    if (command.type === "get_commands") say({ id: command.id, type: "response", command: "get_commands", success: true, data: { commands: [...COMMANDS, ...handed.map((folder) => ({ name: `skill:${folder.split("/").at(-1)}`, description: null, source: "skill", location: "path", sourceInfo: { path: `${folder}/SKILL.md` } }))] } })
     if (command.type === "compact") turns = turns.then(() => compacted(command.id))
   }
   await turns

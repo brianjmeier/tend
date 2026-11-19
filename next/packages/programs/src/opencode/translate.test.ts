@@ -79,13 +79,13 @@ describe("each line OpenCode writes, read alone", () => {
       {
         kind: "commands",
         commands: [
-          { name: "customize-opencode", description: "Use ONLY when the user is editing or creating opencode's own configura" },
-          { name: "init", description: "guided AGENTS.md setup" },
-          { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted" },
+          { name: "customize-opencode", description: "Use ONLY when the user is editing or creating opencode's own configura", kind: "unsaid" },
+          { name: "init", description: "guided AGENTS.md setup", kind: "unsaid" },
+          { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted", kind: "unsaid" },
         ],
       },
     ])
-    expect(translate(update({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "" }, { description: "no name" }, { name: "plan" }] }))).toEqual([{ kind: "commands", commands: [{ name: "plan", description: null }] }])
+    expect(translate(update({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "" }, { description: "no name" }, { name: "plan" }] }))).toEqual([{ kind: "commands", commands: [{ name: "plan", description: null, kind: "unsaid" }] }])
   })
 
   test("is the same on a second read, after other lines", () => {

@@ -6,6 +6,7 @@ import { lineBytes, lines } from "../lines"
 import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from "./asks"
 import { commandsOf } from "../commands"
 import { fieldsOf } from "../fields"
+import { skillKind } from "./skills"
 import { answerOf, following, STATS_COMMAND, type Answer } from "./translate"
 
 const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]
@@ -40,7 +41,7 @@ const kindOf = (delivery: Delivery, busy: boolean): string => {
   return delivery.mode === "steer" ? "steer" : "follow_up"
 }
 
-export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], signal: AbortSignal): Running => {
+export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], handed: readonly string[], signal: AbortSignal): Running => {
   const queued: ProgramEvent[] = [...opening]
   const wakes: (() => void)[] = []
   const waiting = new Map<string, (answer: Answer | null) => void>()
@@ -133,10 +134,12 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
 
   const follow = following()
 
+  const commandKind = skillKind(handed)
+
   const askCommands = (): void => {
     listings += 1
     void sendAs(`${COMMANDS_PREFIX}${listings}`, { type: "get_commands" }).answered.then((answer) => {
-      const commands = answer === null || !answer.success ? null : commandsOf(fieldsOf(answer.data).commands)
+      const commands = answer === null || !answer.success ? null : commandsOf(fieldsOf(answer.data).commands, commandKind)
       if (commands !== null) push({ kind: "commands", commands })
     })
   }

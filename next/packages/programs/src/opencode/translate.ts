@@ -1,5 +1,5 @@
 import type { Json } from "../../../protocol/src/index"
-import { commandsOf } from "../commands"
+import { commandsOf, UNSAID } from "../commands"
 import { fieldsOf, isFields, parsed, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
 import { itemRef, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
@@ -117,7 +117,7 @@ const used = (update: Fields): readonly ProgramEvent[] => {
 }
 
 const listed = (value: unknown): readonly ProgramEvent[] => {
-  const commands = commandsOf(value)
+  const commands = commandsOf(value, UNSAID)
   return commands === null ? [] : [{ kind: "commands", commands }]
 }
 

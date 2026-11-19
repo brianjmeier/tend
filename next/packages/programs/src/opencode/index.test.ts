@@ -308,9 +308,9 @@ describe("OpenCode's commands and compaction (from opencode-transport.ts)", () =
     const kinds: ProgramEvent[] = []
     for (let got = await events.next(); got.done !== true && kinds.push(got.value) < 3; got = await events.next()) {}
     expect(kinds.map((event) => event.kind)).toEqual(["launched", "resumable", "commands"])
-    expect(kinds[2]).toEqual({ kind: "commands", commands: [{ name: "init", description: "init it" }, { name: "review", description: "review it" }] })
+    expect(kinds[2]).toEqual({ kind: "commands", commands: [{ name: "init", description: "init it", kind: "unsaid" }, { name: "review", description: "review it", kind: "unsaid" }] })
     await talk.say(listing(["review"]))
-    expect((await events.next()).value).toEqual({ kind: "commands", commands: [{ name: "review", description: "review it" }] })
+    expect((await events.next()).value).toEqual({ kind: "commands", commands: [{ name: "review", description: "review it", kind: "unsaid" }] })
   })
 
   test("a compaction asked of it is a prompt of /compact; it is compacting at once, its end is the reset, and the turn's words are the reset's summary, never a reply", async () => {
@@ -579,7 +579,7 @@ describe("words delivered to a running OpenCode", () => {
     const message = itemRef("msg_0aacc952c001XDoO0QYo1LLV4h.message")
     expect(await eventsUntil(bench, "turn-ended")).toEqual([
       { kind: "turn-started" },
-      { kind: "commands", commands: [{ name: "customize-opencode", description: "Use ONLY when the user is editing or creating opencode's own configura" }, { name: "init", description: "guided AGENTS.md setup" }, { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted" }] },
+      { kind: "commands", commands: [{ name: "customize-opencode", description: "Use ONLY when the user is editing or creating opencode's own configura", kind: "unsaid" }, { name: "init", description: "guided AGENTS.md setup", kind: "unsaid" }, { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted", kind: "unsaid" }] },
       { kind: "item-opened", item: message, what: { kind: "message" } },
       { kind: "text-delta", item: message, text: "You said: " },
       { kind: "item-opened", item: message, what: { kind: "message" } },

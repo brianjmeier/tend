@@ -1,4 +1,4 @@
-import { COMPACTING, factsOf, isImage, type Fact, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, factsOf, isImage, type Fact, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -19,12 +19,14 @@ import {
 } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
 import type { Prepared } from "../attached/index"
+import type { Report } from "../scope/task"
 import { assembler, type Moved } from "./assembler"
 import { kept as keptOf } from "./caps"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
 import { heldText, NOTHING_HELD, readHeld, writeHeld } from "./held"
 import { liveHub, type LiveNext } from "./live"
+import { keptWidget } from "./widgets"
 import { transcript, type Cursor, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
@@ -52,6 +54,7 @@ export type Conversation = {
   withdraw(id: SayId): Promise<Withdrawn>
   steer(id: SayId): Promise<Delivered>
   resume(by: Hand): Promise<void>
+  carryOn(words: string): Promise<Delivered>
   rest(by: Hand): Promise<readonly Delivery[]>
   retire(): Promise<readonly Delivery[]>
   carry(): Promise<void>
@@ -82,6 +85,8 @@ export const UNSETTLED_COMPACT = "Wait for the conversation to settle before com
 
 export const CANNOT_COMPACT = "This conversation's program cannot compact it."
 
+export const UNSETTLED_CONTINUE = "Wait for the conversation to settle before carrying its interrupted turn on."
+
 export type Pages = {
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
@@ -92,6 +97,7 @@ export type Warning = { readonly window: string; readonly utilization: number }
 
 export type Conversations = {
   facts(tendy: TendyId): readonly Fact[]
+  widgets(tendy: TendyId): readonly ProgramWidget[]
   warning(tendy: TendyId): Warning | null
   open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits): Conversation
   of(tendy: TendyId): Conversation | null
@@ -196,6 +202,7 @@ type Live = {
   readonly stops: number
   readonly of: TurnOf
   aborted: boolean
+  interrupted: boolean
   seen: boolean
   unanswered: Returned | null
   grace: unknown
@@ -209,6 +216,7 @@ type Owner = {
   readonly says: Map<SayId, Promise<Delivered>>
   drafts: Promise<unknown>
   facts: readonly Fact[]
+  widgets: readonly ProgramWidget[]
   warning: (Warning & { readonly fresh: boolean }) | null
 }
 
@@ -242,6 +250,7 @@ type Parts = {
   readonly appended: (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]) => void
   readonly grew: (tendy: TendyId, changes: readonly LiveChange[]) => void
   readonly launch: Launcher
+  readonly report: Report
 }
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null): readonly QueuedSay[] =>
@@ -271,7 +280,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, touched, appended, grew, launch }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, report }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -281,6 +290,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   let kept = ""
   let turn: Live | null = null
   let stops = 0
+  let stoppedBy: Hand | null = null
   let delivering = 0
   let gone = false
   let rested = false
@@ -388,6 +398,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     } finally {
       closing = false
     }
+    if (live !== null && !life.aborted && live.of === "work" && (live.interrupted || gone)) tell(tendy, { kind: "interrupted" })
     if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of })
     await dispatch()
   }
@@ -407,6 +418,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   const interrupt = (live: Live): void => {
     void running.stop().catch(noted)
     live.aborted = true
+    live.interrupted = stoppedBy?.kind === "person"
     graced(live)
   }
 
@@ -503,7 +515,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = NO_NOTICE
     owner.started = delivery.words
-    const live: Live = { stops: since, of: "work", aborted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
+    const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
     compactionAsked = false
     turn = live
     tell(tendy, { kind: "started" })
@@ -599,7 +611,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
 
   const started = (): void => {
     if (turn === null) {
-      turn = { stops, of: compactionAsked ? "compaction" : "work", aborted: false, seen: false, unanswered: null, grace: null }
+      turn = { stops, of: compactionAsked ? "compaction" : "work", aborted: false, interrupted: false, seen: false, unanswered: null, grace: null }
       compactionAsked = false
       tell(tendy, { kind: "started" })
     }
@@ -635,6 +647,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       commands = event.commands
       touched()
     }
+    if (event.kind === "widget") keepWidget(event)
     if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
     if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
     if (event.kind === "ask-taken-back") tell(tendy, { kind: "ask-taken-back", id: event.id, because: event.because })
@@ -646,8 +659,17 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (over) await dispatch()
   }
 
+  const keepWidget = (said: Extract<ProgramEvent, { readonly kind: "widget" }>): void => {
+    const kept = keptWidget(owner.widgets, said)
+    if (kept.kind === "refused") report(`keeping a widget of ${tendy}'s program`, new Error(kept.why))
+    if (kept.kind !== "kept") return
+    owner.widgets = kept.widgets
+    touched()
+  }
+
   const stopNow = (by: Hand): Stopped => {
     stops += 1
+    stoppedBy = by
     const person = by.kind === "person"
     const live = turn
     const taken = person ? queue.filter(isPerson).map(returnedOf) : []
@@ -659,6 +681,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (live !== null) {
       live.unanswered = null
       live.aborted = true
+      live.interrupted = person
       graced(live)
     }
     tell(tendy, { kind: "stopped", by })
@@ -784,6 +807,16 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       job(async () => {
         stopped = false
         await dispatch()
+      }),
+    carryOn: (words) =>
+      job(async () => {
+        if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
+        if (turn !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
+        const answer = await begin({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] }, stops)
+        if (answer.kind === "refused") return answer
+        stopped = false
+        await dispatch()
+        return answer
       }),
     rest: (by) =>
       job(async () => {
@@ -923,6 +956,7 @@ export const conversations = (
   life: AbortSignal,
   touched: () => void,
   launch: Launcher,
+  report: Report,
 ): Conversations => {
   const listeners = new Set<Listener>()
   const owners = new Map<TendyId, Owner>()
@@ -955,7 +989,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map(), drafts: Promise.resolve(), facts: [], warning: null }
+    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map(), drafts: Promise.resolve(), facts: [], widgets: [], warning: null }
     owners.set(tendy, made)
     return made
   }
@@ -1019,6 +1053,7 @@ export const conversations = (
 
   return {
     facts: (tendy) => owners.get(tendy)?.facts ?? [],
+    widgets: (tendy) => owners.get(tendy)?.widgets ?? [],
     warning: (tendy) => {
       const warned = owners.get(tendy)?.warning ?? null
       return warned === null ? null : { window: warned.window, utilization: warned.utilization }
@@ -1028,7 +1063,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch })
+      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, report })
       owner.current = made
       return made.conversation
     },
@@ -1046,6 +1081,7 @@ export const conversations = (
     startedOver: (tendy) => {
       const owner = ownerOf(tendy)
       owner.facts = []
+      owner.widgets = []
       owner.warning = null
       return written(tendy, async (kept) => {
         await kept.dropWholes()
@@ -1074,6 +1110,7 @@ export const conversations = (
       await written(tendy, (kept) => kept.append([markerOf(row)]))
       const owner = ownerOf(tendy)
       owner.facts = []
+      owner.widgets = []
       owner.warning = null
       hub.reset(tendy)
       await keepDraft(tendy, gone.words)

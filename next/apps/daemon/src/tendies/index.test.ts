@@ -198,7 +198,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   }
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, touched, async () => "no move in this test")
+  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, touched, async () => "no move in this test", (what, error) => { throw new Error(`${what}: ${String(error)}`) })
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => { kept.open(tendy, running, able, limits) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder) })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
   const forgotten: TendyId[] = []
@@ -1154,11 +1154,11 @@ describe("a compaction the person asks of a Tendy (from conversation-host.ts's c
     const home = b.roster.root()!
     const tendy = await unbriefedUnder(b, home)
     await rested(b, tendy)
-    b.program.announce([{ name: "reload", description: "Reload the extensions" }])
+    b.program.announce([{ name: "reload", description: "Reload the extensions", kind: "command" }])
     await settle()
     const [hosted, resting] = [b.roster.hosting(tendy), b.roster.hosting(home)]
     await b.stop()
-    expect(hosted.kind === "hosting" && [hosted.hosting.can, hosted.hosting.commands]).toEqual([{ steer: true, compact: true }, [{ name: "reload", description: "Reload the extensions" }]])
+    expect(hosted.kind === "hosting" && [hosted.hosting.can, hosted.hosting.commands]).toEqual([{ steer: true, compact: true }, [{ name: "reload", description: "Reload the extensions", kind: "command" }]])
     expect(resting.kind === "hosting" && [resting.hosting.can, resting.hosting.commands]).toEqual([{ steer: false, compact: false }, []])
   })
 })
@@ -1175,7 +1175,7 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, facts: [], limit: null, can: { steer: true, compact: false }, commands: [] },
+      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("solo") })
     expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual(["home", GARDENER, false, null])
@@ -2330,7 +2330,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     const b = await bench(fake)
     const tendy = await builderUnder(b, b.roster.root()!)
     await conversed(b, tendy)
-    const { kind: _kind, worktree: _worktree, turn: _turn, ...held } = recordOf(b, tendy)
+    const { kind: _kind, worktree: _worktree, turn: _turn, interrupted: _interrupted, ...held } = recordOf(b, tendy)
     fake.clock.advance(MINUTE)
     const before = b.writer.doc().revision
     await b.roster.end(tendy, PERSON, "the shelf is built")
@@ -3225,6 +3225,210 @@ describe("a turn cut off by a restart", () => {
     const later = [turnsIn(third, tendy), await third.roster.revive(tendy)]
     await third.stop()
     expect([whileCut, beforeRevive, revived, later]).toEqual([0, 0, 1, [1, { kind: "untouched" }]])
+  })
+})
+
+describe("an interrupted turn, offered and carried on (from conversation-host.ts's continuationStop and continue)", () => {
+  const CONTINUED = "Continue the interrupted work."
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
+  }
+  const interruptedIn = (b: Bench, tendy: TendyId): boolean | null => {
+    const hosted = b.roster.hosting(tendy)
+    return hosted.kind === "hosting" ? hosted.hosting.interrupted : null
+  }
+  const texts = (b: Bench): readonly string[] => b.program.deliveries().map((one) => one.text)
+  const words = (b: Bench, tendy: TendyId, said: string): Promise<Answer> => b.roster.say({ tendy, words: said, id: sayOf(said), goes: "now", files: [] }, [])
+
+  const stoppedMidTurn = async (fake: FakeWorld): Promise<{ readonly b: Bench; readonly tendy: TendyId }> => {
+    const b = await bench(fake)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
+    await words(b, tendy, "build the shelf")
+    await working(b.roster, tendy)
+    await b.roster.stop(tendy, PERSON)
+    await until(() => interruptedIn(b, tendy) === true && b.roster.state(tendy).kind === "idle")
+    return { b, tendy }
+  }
+
+  test("is offered once a person's Stop of a running turn has settled, and still after a restart of the daemon", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const { b, tendy } = await stoppedMidTurn(fake)
+    const offered = interruptedIn(b, tendy)
+    await b.stop()
+    const again = await bench(fake)
+    const afterRestart = interruptedIn(again, tendy)
+    await again.stop()
+    expect([offered, afterRestart]).toEqual([true, true])
+  })
+
+  test("is offered when the program ends while its turn runs", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "exit", code: 1 }])
+    await words(b, tendy, "build the shelf")
+    await until(() => interruptedIn(b, tendy) === true)
+    const offered = interruptedIn(b, tendy)
+    await b.stop()
+    expect(offered).toBe(true)
+  })
+
+  test("is not offered after a Stop with no turn running, nor once a turn has begun", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    await b.roster.stop(tendy, PERSON)
+    await settle()
+    const noTurn = interruptedIn(b, tendy)
+    await b.stop()
+    const { b: other, tendy: stopped } = await stoppedMidTurn(fakeWorld(FAKE_START))
+    other.program.play([{ kind: "say", text: "on the newer words" }, { kind: "pause" }])
+    await words(other, stopped, "the honey first")
+    await working(other.roster, stopped)
+    await until(() => interruptedIn(other, stopped) === false)
+    const begun = interruptedIn(other, stopped)
+    await other.stop()
+    expect([noTurn, begun]).toEqual([false, false])
+  })
+
+  test("tendies.continue hands the program Tend's words, then lets go of what the Stop held, in that order; the turn it starts counts once", async () => {
+    const { b, tendy } = await stoppedMidTurn(fakeWorld(FAKE_START))
+    const before = turnsIn(b, tendy)
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the jars are in", kind: "mail", id: null, goes: "now", files: [] })
+    b.program.play([{ kind: "say", text: "carrying on" }])
+    const carried = await b.roster.carryOn(tendy, PERSON)
+    b.program.play([{ kind: "say", text: "read it" }])
+    await until(() => texts(b).length === 3 && b.roster.state(tendy).kind === "idle" && turnsIn(b, tendy) === before + 2)
+    const rows = await b.rows(tendy)
+    const seen = [held.kind, carried, texts(b), interruptedIn(b, tendy), turnsIn(b, tendy) - before]
+    await b.stop()
+    expect(seen).toEqual(["held", { kind: "done", done: { continued: tendy } as never }, ["build the shelf", CONTINUED, "the jars are in"], false, 2])
+    expect(rows.filter((row) => (row as { kind: string }).kind === "mail").map((row) => (row as { words: string }).words)).toEqual([CONTINUED, "the jars are in"])
+  })
+
+  test("tendies.continue wakes a Tendy whose program ended mid-turn, on its own conversation, and hands it the words", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "exit", code: 1 }])
+    await words(b, tendy, "build the shelf")
+    await until(() => interruptedIn(b, tendy) === true && b.ran.live(tendy) === null)
+    b.program.play([{ kind: "say", text: "carrying on" }])
+    const carried = await b.roster.carryOn(tendy, PERSON)
+    await until(() => texts(b).length === 2 && b.roster.state(tendy).kind === "idle")
+    const seen = [carried.kind, b.program.launches().length, b.program.launches().at(-1)?.resume?.kind ?? null, texts(b)]
+    await b.stop()
+    expect(seen).toEqual(["done", 2, "continue", ["build the shelf", CONTINUED]])
+  })
+
+  test("is refused from a Tendy's hand, when nothing was interrupted, while an ask is open and while a turn runs, and nothing is sent", async () => {
+    const { b, tendy } = await stoppedMidTurn(fakeWorld(FAKE_START))
+    const fresh = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, fresh)
+    const byTendy = await b.roster.carryOn(tendy, { kind: "tendy", tendy: b.roster.root()! })
+    const nothing = await b.roster.carryOn(fresh, PERSON)
+    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    const asked = await b.roster.carryOn(tendy, PERSON)
+    b.waits.delete(tendy)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
+    await b.talks.of(tendy)!.carryOn(CONTINUED)
+    await working(b.roster, tendy)
+    const running = await b.roster.carryOn(tendy, PERSON)
+    const sent = texts(b)
+    await b.stop()
+    expect([byTendy, nothing, asked, running].map((one) => (one.kind === "refused" ? [one.refusal.kind.kind, one.refusal.why] : one))).toEqual([
+      ["denied", "Only the person carries a Tendy's interrupted turn on."],
+      ["invalid", `No turn of ${nameIn(b, fresh)} was interrupted, so there is nothing to continue.`],
+      ["invalid", "Answer what is asked of you before carrying the interrupted turn on."],
+      ["invalid", "Wait for the conversation to settle before carrying its interrupted turn on."],
+    ])
+    expect(sent).toEqual(["build the shelf", CONTINUED])
+  })
+
+  test("a start over clears it", async () => {
+    const { b, tendy } = await stoppedMidTurn(fakeWorld(FAKE_START))
+    await b.roster.startOver(tendy, PERSON)
+    const over = interruptedIn(b, tendy)
+    await b.stop()
+    expect(over).toBe(false)
+  })
+})
+
+describe("the person's words to a Tendy the daemon stopped mid-turn (from conversation-host-surface.test.ts's interrupted turn)", () => {
+  const CONTINUED = "Continue the interrupted work."
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
+  }
+  const texts = (b: Bench): readonly string[] => b.program.deliveries().map((one) => one.text)
+
+  const cutOff = async (fake: FakeWorld): Promise<TendyId> => {
+    const first = await bench(fake)
+    const tendy = await unbriefedUnder(first, first.roster.root()!)
+    first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
+    await working(first.roster, tendy)
+    await until(() => (recordOf(first, tendy).turn as { kind: string } | null)?.kind === "running")
+    await first.stop()
+    return tendy
+  }
+
+  test("words that reach it while the revive is still launching are heard first, and the continue words are never sent after them", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const tendy = await cutOff(fake)
+    const again = await bench(fake)
+    const state = again.roster.state(tendy).kind
+    again.program.play([{ kind: "say", text: "on the newer words" }])
+    const reviving = again.roster.revive(tendy)
+    const said = again.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now", files: [] }, [])
+    await Promise.all([reviving, said])
+    await until(() => texts(again).length > 0 && again.roster.state(tendy).kind === "idle")
+    for (let tries = 0; tries < 20; tries += 1) await settle()
+    const seen = [state, texts(again)]
+    await again.stop()
+    expect(seen).toEqual(["stoppedByDaemon", ["the honey first"]])
+  })
+
+  test("words that wake it after a revive was refused are heard alone, and the continue words are not sent after them", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const tendy = await cutOff(fake)
+    let registry = changed(REGISTRY, BUILDER, () => null)
+    const again = await bench(fake, { ...OPEN, get registry() { return registry } })
+    const revived = await again.roster.revive(tendy)
+    registry = REGISTRY
+    again.program.play([{ kind: "say", text: "on the newer words" }])
+    await again.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now", files: [] }, [])
+    await until(() => texts(again).length > 0 && again.roster.state(tendy).kind === "idle")
+    for (let tries = 0; tries < 20; tries += 1) await settle()
+    const seen = [revived.kind, texts(again)]
+    await again.stop()
+    expect(seen).toEqual(["refused", ["the honey first"]])
+    expect(texts(again)).not.toContain(CONTINUED)
+  })
+})
+
+describe("a Tendy's widgets, served with its hosting", () => {
+  test("hosting serves the widgets its program printed, in the order they came, and none for a Tendy that printed none", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    b.program.play([
+      { kind: "tell", event: { kind: "widget", key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ done read"] } },
+      { kind: "tell", event: { kind: "widget", key: "clock", placement: "below", lines: ["09:12 tick"] } },
+      { kind: "say", text: "on it" },
+    ])
+    await b.roster.say({ tendy, words: "go", id: sayOf("go"), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+    const hosted = b.roster.hosting(tendy)
+    const home = b.roster.hosting(b.roster.root()!)
+    await b.stop()
+    expect(hosted.kind === "hosting" && hosted.hosting.widgets).toEqual([
+      { key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ done read"] },
+      { key: "clock", placement: "below", lines: ["09:12 tick"] },
+    ])
+    expect(home.kind === "hosting" && home.hosting.widgets).toEqual([])
   })
 })
 

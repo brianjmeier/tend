@@ -73,6 +73,7 @@ type Bench = {
   readonly program: FakeProgram
   readonly kept: Conversations
   readonly told: TurnEvent[]
+  readonly reported: string[]
   touches(): number
   open(program: FakeProgram): Promise<Counted & { readonly conversation: Conversation }>
   again(): Conversations
@@ -92,7 +93,11 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   }
   let launcher: Launcher = async () => "no launcher in this test"
   const launch: Launcher = (tendy, to) => launcher(tendy, to)
-  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, callOf, life.signal, touched, launch)
+  const reported: string[] = []
+  const report = (what: string, error: unknown): void => {
+    reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, callOf, life.signal, touched, launch, report)
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -103,6 +108,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     program: fakeProgram("claude-code", ProgramName.spelled("fake"), can, w.world),
     kept,
     told,
+    reported,
     touches: () => touches,
     open: async (program) => {
       const counted = await launched(program)
@@ -110,7 +116,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, callOf, life.signal, touched, launch),
+    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, callOf, life.signal, touched, launch, report),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
@@ -565,7 +571,7 @@ describe("turn events", () => {
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
-    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, callOf, life.signal, () => {}, async () => "no launcher in this test")
+    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, callOf, life.signal, () => {}, async () => "no launcher in this test", () => {})
     const told: string[] = []
     const watching = new AbortController()
     const heard = (async () => {
@@ -1485,12 +1491,12 @@ describe("the commands a program offers", () => {
     const { conversation } = await b.open(b.program)
     expect(conversation.offers()).toEqual({ can: { steer: false, compact: true }, commands: [] })
     const before = b.touches()
-    b.program.announce([{ name: "reload", description: "Reload the extensions" }, { name: "review", description: null }])
+    b.program.announce([{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "command" }])
     await settle()
-    expect(conversation.offers().commands).toEqual([{ name: "reload", description: "Reload the extensions" }, { name: "review", description: null }])
-    b.program.announce([{ name: "review", description: null }])
+    expect(conversation.offers().commands).toEqual([{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "command" }])
+    b.program.announce([{ name: "review", description: null, kind: "command" }])
     await settle()
-    expect(conversation.offers().commands).toEqual([{ name: "review", description: null }])
+    expect(conversation.offers().commands).toEqual([{ name: "review", description: null, kind: "command" }])
     expect(b.touches()).toBeGreaterThanOrEqual(before + 2)
     const next = await b.open(fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world))
     expect(next.conversation.offers()).toEqual({ can: { steer: true, compact: false }, commands: [] })
@@ -1815,6 +1821,143 @@ describe("the program's facts and its usage warning", () => {
     const { b, feed } = await fedOn()
     await feed([{ kind: "turn-started" }, WARNED, { kind: "turn-ended" }, { kind: "turn-started" }, { ...WARNED, utilization: 0.9 } as ProgramEvent, { kind: "turn-ended" }])
     expect(b.kept.warning(BUILDER)).toEqual({ window: "five_hour", utilization: 0.9 })
+  })
+})
+
+describe("the program's widgets (from conversation-state.ts)", () => {
+  const WIDGET = (key: string, lines: readonly string[] | null, placement: "above" | "below"): ProgramEvent => ({ kind: "widget", key, placement, lines })
+
+  const fedOn = async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    const feed = async (events: readonly ProgramEvent[]): Promise<void> => {
+      for (const event of events) fed.feed(event)
+      await settle()
+      await settle()
+    }
+    return { b, feed }
+  }
+
+  test("are kept in the order they first came, a replaced one in its place and one said with no lines gone, each change touching the data", async () => {
+    const { b, feed } = await fedOn()
+    const before = b.kept.widgets(BUILDER)
+    await feed([WIDGET("plan", ["one"], "above"), WIDGET("clock", ["09:00"], "below")])
+    const touched = b.touches()
+    await feed([WIDGET("plan", ["two"], "above"), WIDGET("clock", null, "below")])
+    expect([before, b.kept.widgets(BUILDER), b.touches() > touched, b.kept.widgets(TendyId.spelled("t-other"))]).toEqual([[], [{ key: "plan", placement: "above", lines: ["two"] }], true, []])
+  })
+
+  test("one past a bound is refused with one report, and what was kept stays", async () => {
+    const { b, feed } = await fedOn()
+    await feed([WIDGET("plan", ["one"], "above"), WIDGET("k".repeat(129), ["x"], "above"), WIDGET("big", ["x".repeat(65 * 1024)], "above")])
+    expect([b.kept.widgets(BUILDER), b.reported]).toEqual([
+      [{ key: "plan", placement: "above", lines: ["one"] }],
+      [
+        "keeping a widget of t-builder's program: A program widget was ignored because its key exceeded 128 UTF-8 bytes.",
+        "keeping a widget of t-builder's program: A program widget was ignored because a line exceeded 64 KiB.",
+      ],
+    ])
+  })
+
+  test("as facts do, they outlast the run that said them, and a start over and the Tendy's end clear them; a new reader has none", async () => {
+    const { b, feed } = await fedOn()
+    await feed([WIDGET("plan", ["one"], "above"), { kind: "exited", code: 0 }])
+    const afterRun = b.kept.widgets(BUILDER)
+    const fresh = b.again().widgets(BUILDER)
+    await b.kept.startedOver(BUILDER)
+    const over = b.kept.widgets(BUILDER)
+    const again = fedRunning()
+    b.kept.open(BUILDER, again.running, NONE, FOUR_IMAGES)
+    await settle()
+    again.feed(WIDGET("plan", ["one"], "above"))
+    await settle()
+    await settle()
+    const told = b.kept.widgets(BUILDER).length
+    await b.kept.forget(BUILDER)
+    expect([afterRun, fresh, over, told, b.kept.widgets(BUILDER)]).toEqual([[{ key: "plan", placement: "above", lines: ["one"] }], [], [], 1, []])
+  })
+})
+
+describe("a turn of work cut before it ended (from conversation-host.ts's continuationStop)", () => {
+  const cutOf = (told: readonly TurnEvent[]): readonly string[] => told.flatMap((event) => (event.kind === "interrupted" || event.kind === "ended" || event.kind === "started" ? [event.kind] : []))
+
+  test("is told once a person's Stop of a running turn has settled, before the turn's end", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
+    await conversation.deliver(person("go"))
+    await settle()
+    const before = cutOf(b.told)
+    await conversation.stop(PERSON)
+    while (conversation.state().kind !== "idle") await settle()
+    await settle()
+    expect([before, cutOf(b.told)]).toEqual([["started"], ["started", "interrupted", "ended"]])
+  })
+
+  test("is told when the program ends while its turn runs", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "exit", code: 1 }])
+    await conversation.deliver(person("go"))
+    while (!b.told.some((event) => event.kind === "ended")) await settle()
+    expect(cutOf(b.told)).toEqual(["started", "interrupted", "ended"])
+  })
+
+  test("is not told for a Stop with no turn running, a turn that ends of itself, or a turn Tend stops", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    await conversation.stop(PERSON)
+    await conversation.resume(PERSON)
+    b.program.play([{ kind: "say", text: "done" }])
+    await conversation.deliver(person("go"))
+    while (!b.told.some((event) => event.kind === "ended")) await settle()
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
+    await conversation.deliver(person("again"))
+    await settle()
+    await b.kept.events.stop(BUILDER, TEND)
+    while (b.told.filter((event) => event.kind === "ended").length < 2) await settle()
+    expect(cutOf(b.told)).toEqual(["started", "ended", "started", "ended"])
+  })
+})
+
+describe("carrying an interrupted turn on", () => {
+  const CONTINUE = "Continue the interrupted work."
+
+  test("hands the program the words first, then lets go of what the Stop held, which goes once that turn ends", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
+    await conversation.deliver(person("build the shelf"))
+    await settle()
+    await conversation.stop(PERSON)
+    while (conversation.state().kind !== "idle") await settle()
+    const held = await conversation.deliver(mail("the jars are in"))
+    b.program.play([{ kind: "say", text: "carrying on" }])
+    const carried = await conversation.carryOn(CONTINUE)
+    b.program.play([{ kind: "say", text: "read it" }])
+    while (b.program.deliveries().length < 3 || conversation.state().kind !== "idle") await settle()
+    const rows = await b.rows()
+    expect([held, carried, b.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "held", why: "stopped" }, { kind: "started" }, ["build the shelf", CONTINUE, "the jars are in"]])
+    expect(rows.filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: TEND, words: CONTINUE }, { kind: "mail", from: PEER, words: "the jars are in" }])
+  })
+
+  test("is refused while a turn runs, and once the program has ended", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
+    await conversation.deliver(person("go"))
+    await settle()
+    const running = await conversation.carryOn(CONTINUE)
+    b.program.carryOn()
+    while (conversation.state().kind !== "idle") await settle()
+    b.program.play([{ kind: "exit", code: 0 }])
+    await conversation.deliver(person("end"))
+    while (!b.told.some((event) => event.kind === "ended")) await settle()
+    await settle()
+    const ended = await conversation.carryOn(CONTINUE)
+    expect([running, ended.kind === "refused" && ended.refusal.kind.kind]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Wait for the conversation to settle before carrying its interrupted turn on." } }, "gone"])
   })
 })
 

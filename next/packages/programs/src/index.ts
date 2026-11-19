@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type Fact, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type Refusal, type TendyId, type Skill } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Fact, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -237,6 +237,7 @@ export type ProgramEvent =
   | { readonly kind: "compaction-failed" }
   | { readonly kind: "context-reset"; readonly summary: string | null }
   | { readonly kind: "commands"; readonly commands: readonly ProgramCommand[] }
+  | { readonly kind: "widget"; readonly key: string; readonly placement: WidgetPlacement; readonly lines: readonly string[] | null }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "turn-ended" }
   | { readonly kind: "exited"; readonly code: number | null }
@@ -368,6 +369,7 @@ export type TurnOf = "work" | "compaction"
 export type TurnEvent =
   | { readonly kind: "started" }
   | { readonly kind: "ended"; readonly of: TurnOf }
+  | { readonly kind: "interrupted" }
   | { readonly kind: "person-said" }
   | { readonly kind: "stalled"; readonly silentForMs: number }
   | { readonly kind: "working" }

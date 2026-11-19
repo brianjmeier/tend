@@ -240,6 +240,35 @@ const RECORDED_STATS = { tokens: { input: 100, output: 20, cacheRead: 80, cacheW
 
 const lastFacts = (lines: readonly string[]) => lines.flatMap(following()).filter((event) => event.kind === "facts").at(-1) ?? null
 
+const widget = (fields: object): string => line({ type: "extension_ui_request", id: "ui-9", method: "setWidget", ...fields })
+
+describe("Pi's widgets (from pi-transport.ts)", () => {
+  test("a widget prints above the box unless Pi places it below the editor, its lines stripped of terminal codes", () => {
+    expect([
+      ...translate(widget({ widgetKey: "plan", widgetLines: ["\x1b[31mPlan (2 steps)\x1b[0m", "✓ done read"] })),
+      ...translate(widget({ widgetKey: "clock", widgetPlacement: "aboveEditor", widgetLines: ["09:12 tick"] })),
+      ...translate(widget({ widgetKey: "", widgetPlacement: "belowEditor", widgetLines: ["\x1b[31mplain\x1b[0m"] })),
+    ]).toEqual([
+      { kind: "widget", key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ done read"] },
+      { kind: "widget", key: "clock", placement: "above", lines: ["09:12 tick"] },
+      { kind: "widget", key: "", placement: "below", lines: ["plain"] },
+    ])
+  })
+
+  test("no lines is the widget gone, and a widget with no key or a line that is not text is not read", () => {
+    expect([
+      ...translate(widget({ widgetKey: "clock" })),
+      ...translate(widget({ widgetKey: 7, widgetLines: ["bad"] })),
+      ...translate(widget({ widgetKey: "clock", widgetLines: ["ok", 7] })),
+      ...translate(widget({ widgetKey: "clock", widgetLines: "ok" })),
+    ]).toEqual([{ kind: "widget", key: "clock", placement: "above", lines: null }])
+  })
+
+  test("the run's reader reads a widget as the plain reader does", () => {
+    expect(following()(widget({ widgetKey: "plan", widgetPlacement: "belowEditor", widgetLines: ["one"] }))).toEqual([{ kind: "widget", key: "plan", placement: "below", lines: ["one"] }])
+  })
+})
+
 describe("Pi's facts under the box", () => {
   test("its session stats are the context against the window with Pi's own share, the cost, and the cache's share of what was read, in that order", () => {
     expect(following()(stats(RECORDED_STATS))).toEqual([

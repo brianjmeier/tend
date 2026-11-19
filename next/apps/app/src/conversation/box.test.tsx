@@ -48,6 +48,8 @@ const hostingOn = (effort: string | null): TendyHosting => ({
   runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort },
   can: { steer: false, compact: true },
   commands: [],
+  widgets: [],
+  interrupted: false,
 })
 
 type Daemon = {

@@ -128,9 +128,23 @@ const closed = (frame: Fields): readonly ProgramEvent[] => {
 
 const nested = (frame: Fields): boolean => Object.hasOwn(frame, "parentToolCallId")
 
+const TERMINAL_ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g
+
+const isLines = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((one) => typeof one === "string")
+
+const widget = (frame: Fields): readonly ProgramEvent[] => {
+  const key = textOf(frame.widgetKey)
+  if (key === null) return []
+  const placement = frame.widgetPlacement === "belowEditor" ? "below" : "above"
+  if (frame.widgetLines === undefined) return [{ kind: "widget", key, placement, lines: null }]
+  if (!isLines(frame.widgetLines)) return []
+  return [{ kind: "widget", key, placement, lines: frame.widgetLines.map((one) => one.replace(TERMINAL_ESCAPES, "")) }]
+}
+
 export const translate = (line: string): readonly ProgramEvent[] => {
   const frame = parsed(line)
   if (frame === null) return []
+  if (frame.type === "extension_ui_request" && frame.method === "setWidget") return widget(frame)
   if (frame.type === "agent_start") return [{ kind: "turn-started" }]
   if (frame.type === "agent_settled") return [{ kind: "turn-ended" }]
   if (frame.type === "compaction_start") return [{ kind: "compacting" }]
@@ -155,8 +169,6 @@ const isWords = (event: ProgramEvent): boolean => event.kind === "item-opened" &
 const HAND_KEY = "hand"
 
 const MODEL_LISTING_KEY = "tend:model-listing"
-
-const TERMINAL_ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g
 
 const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
 

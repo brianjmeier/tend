@@ -93,8 +93,8 @@ describe("a Claude Code stand-in's commands and a compaction the person asks for
     expect(isRefused(hosting) ? hosting : [hosting.can, hosting.commands]).toEqual([
       { steer: false, compact: true },
       [
-        { name: "compact", description: "Free up context by summarizing the conversation so far" },
-        { name: "review", description: "Review the changes on this branch" },
+        { name: "compact", description: "Free up context by summarizing the conversation so far", kind: "unsaid" },
+        { name: "review", description: "Review the changes on this branch", kind: "unsaid" },
       ],
     ])
   })

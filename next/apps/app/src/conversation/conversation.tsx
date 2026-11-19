@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type ProgramCan, type ProgramCommand, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
@@ -29,7 +29,8 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { tendCommandsFor } from "../composer/commands"
-import { Composer, FORKS_CLOSED, type BoxCommand, type Commands, type Forks, type Route } from "../composer/composer"
+import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route } from "../composer/composer"
+import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import type { ComposerCommand } from "../composer/keys"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
@@ -57,6 +58,7 @@ import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, r
 import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
+import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
 import { Banner } from "../kit/banner"
@@ -107,7 +109,20 @@ const NOTHING_KNOWN: ProgramCan = { steer: false, compact: false }
 const commandsOf = (hosting: Hosting): Commands => {
   const can = hosting.kind === "read" ? hosting.hosting.can : NOTHING_KNOWN
   const listed: readonly ProgramCommand[] = hosting.kind === "read" ? hosting.hosting.commands : []
-  return { tend: tendCommandsFor(can), program: listed.map((command) => ({ id: command.name, description: command.description })) }
+  const on = runsOnOf(hosting)
+  const foot = on === null ? null : skillsLineOf(on.program, listed)
+  return { tend: tendCommandsFor(can), program: listed.map((command) => ({ id: command.name, description: command.description })), foot }
+}
+
+const widgetsOf = (hosting: Hosting): readonly ProgramWidget[] => (hosting.kind === "read" ? hosting.hosting.widgets : [])
+
+export const STOPPED_BY_DAEMON = "Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write."
+
+type Continuing = { readonly going: boolean; readonly offered: boolean; readonly press: () => void }
+
+const carryOnOf = (continuing: Continuing): CarryOn => {
+  if (continuing.going) return { kind: "going" }
+  return continuing.offered ? { kind: "offered", onContinue: continuing.press } : NO_CARRY_ON
 }
 
 export const NO_EFFORT = "The program has not described its effort yet."
@@ -613,6 +628,19 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   )
   const stoppable = working || queued.length > 0
 
+  const folded = useFolded()
+  const [goingOn, setGoingOn] = useState(false)
+  const carryOn = async (): Promise<void> => {
+    setGoingOn(true)
+    const why = noticeOf(await client.call("tendies.continue", { tendy: tendy.id }))
+    setGoingOn(false)
+    if (why !== null) refused(why)
+    hostAgain()
+  }
+  const interruptedTurn = hosting.kind === "read" && hosting.hosting.interrupted
+  const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
+  const offered = interruptedTurn && tendy.state.kind === "idle" && asks.length === 0 && boxAnswer === null && nothingOnTheWay
+
   const ran = useRef((_: ComposerCommand) => {})
   ran.current = (command) => {
     if (command.kind === "send") return send("now")
@@ -673,6 +701,12 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               </p>
             )}
             {held.takenBack === null ? null : <TakenBack taken={held.takenBack} onRestore={() => onHeld(restored)} />}
+            {tendy.state.kind === "stoppedByDaemon" ? (
+              <p role="status" data-stopped-by-daemon="" className="m-0 pt-2 text-meta text-muted">
+                {STOPPED_BY_DAEMON}
+              </p>
+            ) : null}
+            <Widgets widgets={widgetsOf(hosting)} placement="above" folded={folded} />
             <Composer
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: boxAnswer?.placeholder ?? null })}
               draft={held.draft}
@@ -699,6 +733,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               }
               routeRefusal={routeRefusal}
               stop={stopper.stop}
+              carryOn={carryOnOf({ going: goingOn, offered, press: () => void carryOn() })}
               commands={commandsOf(hosting)}
               tendies={data.tendies}
               own={tendy.id}
@@ -715,6 +750,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               printLine={printedOf(hosting, now, viewer.timeZone)}
               forks={forks}
             />
+            <Widgets widgets={widgetsOf(hosting)} placement="below" folded={folded} />
           </div>
         </div>
       </section>

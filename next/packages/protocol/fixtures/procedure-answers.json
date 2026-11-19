@@ -487,6 +487,12 @@
       "resumed": "t-quiet-heron"
     }
   },
+  "tendies.continue": {
+    "kind": "done",
+    "done": {
+      "continued": "t-quiet-heron"
+    }
+  },
   "tendies.state": {
     "kind": "stoppedByDaemon"
   },
@@ -571,13 +577,32 @@
     "commands": [
       {
         "name": "reload",
-        "description": "Reload the extensions"
+        "description": "Reload the extensions",
+        "kind": "command"
       },
       {
-        "name": "review",
-        "description": null
+        "name": "skill:gardening",
+        "description": "Tend the garden",
+        "kind": "tendSkill"
+      },
+      {
+        "name": "skill:review",
+        "description": null,
+        "kind": "ownSkill"
       }
-    ]
+    ],
+    "widgets": [
+      {
+        "key": "plan",
+        "placement": "above",
+        "lines": [
+          "Plan (2 steps)",
+          "✓ done read the shelf",
+          "○ next stock the jars"
+        ]
+      }
+    ],
+    "interrupted": true
   },
   "tendies.picks": {
     "entries": [

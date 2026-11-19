@@ -59,8 +59,16 @@ export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })
 
-export type ProgramCommand = { readonly name: string; readonly description: string | null }
-export const programCommand = struct<ProgramCommand>({ name: text, description: nullable(text) })
+export type CommandKind = "tendSkill" | "ownSkill" | "command" | "unsaid"
+export const commandKind = words<CommandKind>(["tendSkill", "ownSkill", "command", "unsaid"])
+
+export type ProgramCommand = { readonly name: string; readonly description: string | null; readonly kind: CommandKind }
+export const programCommand = struct<ProgramCommand>({ name: text, description: nullable(text), kind: commandKind })
+
+export type WidgetPlacement = "above" | "below"
+
+export type ProgramWidget = { readonly key: string; readonly placement: WidgetPlacement; readonly lines: readonly string[] }
+export const programWidget = struct<ProgramWidget>({ key: text, placement: words<WidgetPlacement>(["above", "below"]), lines: list(text) })
 
 export type ProgramCan = { readonly steer: boolean; readonly compact: boolean }
 export const programCan = struct<ProgramCan>({ steer: flag, compact: flag })
@@ -77,6 +85,8 @@ export type TendyHosting = {
   readonly limit: LimitShown | null
   readonly can: ProgramCan
   readonly commands: readonly ProgramCommand[]
+  readonly widgets: readonly ProgramWidget[]
+  readonly interrupted: boolean
 }
 
 export const tendyHosting = struct<TendyHosting>({
@@ -91,6 +101,8 @@ export const tendyHosting = struct<TendyHosting>({
   limit: nullable(limitShown),
   can: programCan,
   commands: list(programCommand),
+  widgets: list(programWidget),
+  interrupted: flag,
 })
 
 export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }
@@ -319,6 +331,7 @@ export const PROCEDURES = {
   "tendies.steer": procedure(sayOf, answer, itsTendy, unkept),
   "tendies.compact": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.resume": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.continue": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.state": procedure(tendyOf, workState, itsTendy, unkept),
   "tendies.told": procedure(tendyOf, telling, itsTendy, unkept),
   "tendies.landed": procedure(tendyOf, landing, itsTendy, unkept),

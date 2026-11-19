@@ -158,7 +158,43 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
     expect(asked).toEqual({ type: "get_commands", id: "tend-commands-1" })
     await said(bench, { id: asked.id, type: "response", command: "get_commands", success: true, data: { commands: [{ name: "reload", description: "Reload extensions", source: "extension" }, { name: "plan" }] } })
     await until(bench, "resumable")
-    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "reload", description: "Reload extensions" }, { name: "plan", description: null }] })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "reload", description: "Reload extensions", kind: "command" }, { name: "plan", description: null, kind: "command" }] })
+  })
+
+  test("a skill Tend handed over is told apart from Pi's own by where Pi says it was read from, and the skill: prefix stays the command's name (from guidance-facts.ts)", async () => {
+    const bench = await launched()
+    const asked = await listedAsked(bench)
+    const commands = [
+      { name: "skill:review", description: "The review skill", source: "skill", location: "path", sourceInfo: { path: "/runs/run-1/skills/review/SKILL.md" } },
+      { name: "skill:nested", description: null, source: "skill", location: "path", sourceInfo: { skill: { filePath: "/runs/run-1/skills/review/SKILL.md" } } },
+      { name: "skill:by-location", source: "skill", location: "/runs/run-1/skills/review/SKILL.md" },
+      { name: "skill:fake", description: "A fake skill", source: "skill", location: "user" },
+      { name: "skill:beside", source: "skill", location: "/runs/run-1/skills-of-mine/review/SKILL.md" },
+      { name: "session-name", description: "Name it", source: "extension" },
+    ]
+    await said(bench, { id: asked.id, type: "response", command: "get_commands", success: true, data: { commands } })
+    await until(bench, "resumable")
+    expect(await nextEvent(bench)).toEqual({
+      kind: "commands",
+      commands: [
+        { name: "skill:review", description: "The review skill", kind: "tendSkill" },
+        { name: "skill:nested", description: null, kind: "tendSkill" },
+        { name: "skill:by-location", description: null, kind: "tendSkill" },
+        { name: "skill:fake", description: "A fake skill", kind: "ownSkill" },
+        { name: "skill:beside", description: null, kind: "ownSkill" },
+        { name: "session-name", description: "Name it", kind: "command" },
+      ],
+    })
+  })
+
+  test("a malformed answer yields no command and never throws (from guidance-facts.ts)", async () => {
+    const bench = await launched()
+    const asked = await listedAsked(bench)
+    const cyclic: { self?: unknown } = {}
+    cyclic.self = cyclic
+    await said(bench, { id: asked.id, type: "response", command: "get_commands", success: true, data: { commands: [null, 7, "skill:str", { source: "skill" }, { name: 3, source: "skill" }, { name: "skill:ok", source: "skill", location: "/runs/run-1/skills/review/SKILL.md", sourceInfo: { deep: { deeper: { deepest: { deeper_still: "x" } } } } }] } })
+    await until(bench, "resumable")
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "skill:str", description: null, kind: "command" }, { name: "skill:ok", description: null, kind: "tendSkill" }] })
   })
 
   test("is asked again when each turn ends, and a refused ask lists nothing", async () => {
@@ -171,7 +207,7 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
     const again = await listedAsked(bench)
     expect(again).toEqual({ type: "get_commands", id: "tend-commands-2" })
     await said(bench, { id: again.id, type: "response", command: "get_commands", success: true, data: { commands: [{ name: "reload", description: "Reload" }] } })
-    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "reload", description: "Reload" }] })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "reload", description: "Reload", kind: "command" }] })
   })
 
   test("a compaction asked of it is the RPC compact; compaction_start and compaction_end read as compacting and the reset, and its answer adds nothing", async () => {

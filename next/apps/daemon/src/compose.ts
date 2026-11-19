@@ -406,7 +406,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const talks = conversations(world, `${under}/conversations`, handed.prepare, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
-  })
+  }, report)
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({
     world,
@@ -682,6 +682,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.steer", "app", (input) => roster.steer(input)),
     procedure("tendies.compact", "app", (input, as) => roster.compact(input.tendy, handOf(as))),
     procedure("tendies.resume", "app", (input, as) => roster.resume(input.tendy, handOf(as))),
+    procedure("tendies.continue", "app", (input, as) => roster.carryOn(input.tendy, handOf(as))),
     procedure("tendies.pin", "app", (input, as) => roster.pin(input, handOf(as))),
     procedure("tendies.unpin", "app", (input, as) => roster.unpin(input.tendy, handOf(as))),
     procedure("tendies.rename", "app", (input, as) => roster.rename(input, handOf(as))),

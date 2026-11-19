@@ -952,7 +952,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null } })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, can: { steer: false, compact: false }, commands: [], facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
     })
     expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, runsOn: null })
   })
@@ -2079,20 +2079,44 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     type Offered = { readonly alive: boolean; readonly can: Json; readonly commands: readonly Json[] }
     const hostingOf = async (): Promise<Offered> => (await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far })).body as unknown as Offered
     await until(hostingOf, (seen) => seen.alive)
-    pair.far().program.announce([{ name: "reload", description: "Reload the extensions" }])
+    pair.far().program.announce([{ name: "reload", description: "Reload the extensions", kind: "command" }])
     const offered = await until(hostingOf, (seen) => seen.commands.length > 0)
     const compacted = (await rpc(pair.home, "tendies.compact", pair.home.app, { tendy: far })).body
     const state = (await rpc(pair.home, "tendies.state", pair.home.app, { tendy: far })).body
     const twice = (await rpc(pair.home, "tendies.compact", pair.home.app, { tendy: far })).body
     const compactions = [pair.home.program.compactions(), pair.far().program.compactions()]
     await pair.stop()
-    expect([offered.can, offered.commands]).toEqual([{ steer: false, compact: true }, [{ name: "reload", description: "Reload the extensions" }]])
+    expect([offered.can, offered.commands]).toEqual([{ steer: false, compact: true }, [{ name: "reload", description: "Reload the extensions", kind: "command" }]])
     expect([compacted, state, twice, compactions]).toEqual([
       { kind: "done", done: { compacting: far } },
       { kind: "working", verb: "compacting" },
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Wait for the conversation to settle before compacting it." } },
       [0, 1],
     ])
+  })
+
+  test("hosting through Home serves the widgets devbox's program printed and the turn the person stopped there, and tendies.continue through Home carries it on there", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    type Offered = { readonly alive: boolean; readonly widgets: readonly Json[]; readonly interrupted: boolean }
+    const hostingOf = async (): Promise<Offered> => (await rpc(pair.home, "tendies.hosting", pair.home.app, { tendy: far })).body as unknown as Offered
+    await until(hostingOf, (seen) => seen.alive)
+    pair.far().program.play([{ kind: "tell", event: { kind: "widget", key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next build the shelf"] } }, { kind: "say", text: "on it" }, { kind: "pause" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] })
+    const shown = await until(hostingOf, (seen) => seen.widgets.length > 0)
+    await rpc(pair.home, "tendies.stop", pair.home.app, { tendy: far })
+    const offered = await until(hostingOf, (seen) => seen.interrupted)
+    pair.far().program.play([{ kind: "say", text: "carrying on" }])
+    const carried = (await rpc(pair.home, "tendies.continue", pair.home.app, { tendy: far })).body
+    const after = await until(hostingOf, (seen) => !seen.interrupted)
+    const deliveries = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.length === 2)
+    const again = (await rpc(pair.home, "tendies.continue", pair.home.app, { tendy: far })).body
+    const homes = [pair.home.program.deliveries().length]
+    await pair.stop()
+    expect([shown.widgets, shown.interrupted, offered.interrupted, after.interrupted]).toEqual([[{ key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next build the shelf"] }], false, true, false])
+    expect([carried, deliveries, kindOfBody(again), homes]).toEqual([{ kind: "done", done: { continued: far } }, ["build the shelf", "Continue the interrupted work."], "refused invalid", [0]])
   })
 
   test("a Tendy's draft on devbox is read and kept through Home, and what the person sent is read from there", async () => {

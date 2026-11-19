@@ -40,7 +40,7 @@ export const pi = (world: World, options: PiOptions): Program => ({
     const at = toolsAt(server)
     const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: admission.hook }
     const opening = [{ kind: "launched", launched } as const, { kind: "resumable", token: resumeToken(prepared.conversation) } as const]
-    return { kind: "running", running: runningOver(started.piped, opening, signal) }
+    return { kind: "running", running: runningOver(started.piped, opening, prepared.skills, signal) }
   },
   translate,
   ownCall,

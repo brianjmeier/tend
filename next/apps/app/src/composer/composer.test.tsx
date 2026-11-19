@@ -7,7 +7,7 @@ import { useState } from "react"
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
-import { Composer, FORKS_CLOSED, type BoxCommand, type Forks, type Route, type Stop } from "./composer"
+import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type Forks, type Route, type Stop } from "./composer"
 import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
@@ -39,7 +39,8 @@ const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop 
         picker={null}
         routeRefusal={null}
         stop={stop}
-        commands={{ tend: [], program: [] }}
+        carryOn={NO_CARRY_ON}
+        commands={{ tend: [], program: [], foot: null }}
         tendies={[]}
         own="t-own"
         onSend={() => sent.push(draft)}
@@ -228,7 +229,8 @@ const menuing = (working: boolean) => {
         picker={null}
         routeRefusal={null}
         stop={NOT_STOPPING}
-        commands={{ tend: TEND_COMMANDS, program: PROGRAM_ROWS }}
+        carryOn={NO_CARRY_ON}
+        commands={{ tend: TEND_COMMANDS, program: PROGRAM_ROWS, foot: null }}
         tendies={TENDIES}
         own="t-own"
         onSend={() => sent.push(draft)}
@@ -399,7 +401,8 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           picker={null}
           routeRefusal={null}
           stop={NOT_STOPPING}
-          commands={{ tend: TEND_COMMANDS, program: [] }}
+          carryOn={NO_CARRY_ON}
+        commands={{ tend: TEND_COMMANDS, program: [], foot: null }}
           tendies={[]}
           own="t-own"
           onSend={() => sent.push("sent")}

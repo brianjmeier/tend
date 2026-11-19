@@ -52,6 +52,8 @@ const HOSTING: TendyHosting = {
   runsOn: { program: ProgramName.spelled("claude-code"), model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
   can: { steer: false, compact: true },
   commands: [],
+  widgets: [],
+  interrupted: false,
 }
 
 const hostingScript = (hosting: TendyHosting): Script => ({ "tendies.hosting": () => answered(hosting) })
@@ -759,7 +761,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
     ladders: [],
   }
-  const RELOADS: TendyHosting = { ...HOSTING, can: { steer: true, compact: true }, commands: [{ name: "reload", description: "Reload the extensions" }, { name: "review", description: null }] }
+  const RELOADS: TendyHosting = { ...HOSTING, can: { steer: true, compact: true }, commands: [{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "command" }] }
   const SAID = { kind: "done", done: { said: true } } as const
 
   const sentAs = async (words: string): Promise<HTMLTextAreaElement> => {
@@ -1067,5 +1069,134 @@ describe("going back to an earlier message (from SessionSurface.tsx forkAt and k
     await sent()
     await waitFor(() => expect(empty.notices).toEqual([{ words: "There is no previous message to fork from yet.", tone: "error" }]))
     expect([callsOf(working.client.calls, "tendies.goBack"), callsOf(empty.client.calls, "tendies.goBack"), body().queryByRole("listbox", { name: "Fork from a message" })]).toEqual([0, 0, null])
+  })
+})
+
+describe("a program's widgets above and below the box (from ConversationWidgets.tsx and the kit's DefaultConversationWidget)", () => {
+  const PLAN = { key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ done read the shelf", "○ next stock the jars"] } as const
+  const CLOCK = { key: "clock", placement: "below", lines: ["09:12 tick"] } as const
+  const LONG = { key: "log", placement: "above", lines: Array.from({ length: 14 }, (_, at) => `line ${at + 1}`) } as const
+
+  const widgetNamed = (name: string): Promise<HTMLElement> => body().findByRole("region", { name })
+
+  test("each sits on its side of the box, titled by its heading with its count or else by its key, its lines read as states and stamps", async () => {
+    talking(hostingScript({ ...HOSTING, widgets: [PLAN, CLOCK] }), REED, fixture(), [])
+    const plan = await widgetNamed("Plan")
+    const clock = await widgetNamed("clock")
+    const composer = document.querySelector("[data-composer]")!
+    expect([Boolean(plan.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING), Boolean(clock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_PRECEDING)]).toEqual([true, true])
+    expect([within(plan).getByRole("button").textContent, [...plan.querySelectorAll("[data-line-state]")].map((one) => one.getAttribute("data-line-state")), clock.textContent]).toEqual(["Plansteps 2", ["returned", "queued"], "clock09:12tick"])
+  })
+
+  test("a fold is kept by its key and outlasts a new reading of the widgets", async () => {
+    let widgets: TendyHosting["widgets"] = [PLAN]
+    const { show } = talking({ "tendies.hosting": () => answered({ ...HOSTING, widgets }) }, REED, fixture(), [])
+    fireEvent.click(within(await widgetNamed("Plan")).getByRole("button"))
+    widgets = [{ ...PLAN, lines: [...PLAN.lines, "◉ working on the lids"] }, CLOCK]
+    show({ ...fixture() })
+    await widgetNamed("clock")
+    const plan = await widgetNamed("Plan")
+    expect([plan.getAttribute("data-widget-fold"), plan.querySelector("[data-widget-lines]")]).toEqual(["folded", null])
+  })
+
+  test("past ten lines it shows ten and opens to the whole and back", async () => {
+    talking(hostingScript({ ...HOSTING, widgets: [LONG] }), REED, fixture(), [])
+    const log = await widgetNamed("log")
+    const lines = () => [...log.querySelectorAll("[data-widget-lines] pre")].length
+    const ten = lines()
+    fireEvent.click(within(log).getByRole("button", { name: "Show complete widget" }))
+    const all = lines()
+    fireEvent.click(within(log).getByRole("button", { name: "Show fewer widget lines" }))
+    expect([ten, all, lines()]).toEqual([10, 14, 10])
+  })
+
+  test("a Tendy whose program printed none shows no widget block", async () => {
+    talking(hostingScript(HOSTING), REED, fixture(), [])
+    await box()
+    expect(document.querySelector("[data-widget-placement]")).toBeNull()
+  })
+})
+
+describe("the skills line at the foot of the / menu (from SessionSurface.tsx's guidance fact)", () => {
+  const PI = ProgramName.spelled("pi")
+  const foot = (): string => document.querySelector("[data-menu] [data-menu-foot]")?.textContent ?? ""
+
+  test("names Tend's skills and the program's own by the program's name, and says nothing for a program that does not tell them apart", async () => {
+    const commands: TendyHosting["commands"] = [
+      { name: "reload", description: null, kind: "command" },
+      { name: "skill:gardening", description: null, kind: "tendSkill" },
+      { name: "skill:tidy", description: null, kind: "ownSkill" },
+    ]
+    talking(hostingScript({ ...HOSTING, runsOn: { program: PI, model: null, effort: null }, commands }), REED, fixture(), [])
+    await typed("/")
+    await waitFor(() => expect(foot()).toBe("Guidance this process registered from Tend: gardening; pi's own skills: tidy — registration only, not proof a model read or followed it."))
+    cleanup()
+    talking(hostingScript({ ...HOSTING, commands: [{ name: "review", description: null, kind: "unsaid" }] }), REED, fixture(), [])
+    await typed("/")
+    await body().findByRole("listbox", { name: "Commands" })
+    expect(foot()).toBe("")
+  })
+})
+
+describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun and the kit's chat.tsx send press)", () => {
+  const STOPPED: TendyHosting = { ...HOSTING, interrupted: true }
+  const CONTINUED = { kind: "done", done: { continued: REED } } as const
+  const quiet = (): Data => ({ ...fixture(), waiting: [] })
+  const press = (): HTMLButtonElement => body().getByRole("button", { name: "Continue" }) as HTMLButtonElement
+
+  test("the send press reads Continue with its title while the box is empty, and pressing it calls tendies.continue once even when pressed again while it goes", async () => {
+    const { client } = talking({ ...hostingScript(STOPPED), "tendies.continue": () => answered(CONTINUED) }, REED, quiet(), [])
+    await waitFor(() => expect(press().getAttribute("title")).toBe("Continue interrupted turn"))
+    const release = client.holds()
+    fireEvent.click(press())
+    await waitFor(() => expect(press().disabled).toBe(true))
+    fireEvent.click(press())
+    await act(async () => release())
+    await waitFor(() => expect(callsOf(client.calls, "tendies.continue")).toBe(1))
+    expect(client.calls.find((call) => call.name === "tendies.continue")?.input).toEqual({ tendy: REED })
+  })
+
+  test("with words in the box it is the send press again", async () => {
+    talking(hostingScript(STOPPED), REED, quiet(), [])
+    await waitFor(() => press())
+    await typed("the honey first")
+    expect([body().queryByRole("button", { name: "Continue" }), body().getByRole("button", { name: "Send" }) !== null]).toEqual([null, true])
+  })
+
+  test("is not offered when nothing was interrupted, while the Tendy works, while an ask of it is open, or while a message to it waits", async () => {
+    talking(hostingScript(HOSTING), REED, quiet(), [])
+    await box()
+    const nothing = body().queryByRole("button", { name: "Continue" })
+    cleanup()
+    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "working", verb: "working" }), [])
+    await box()
+    const working = body().queryByRole("button", { name: "Continue" })
+    cleanup()
+    talking(hostingScript(STOPPED), REED, { ...asking([GO_ON]), waiting: [] }, [])
+    await box()
+    const asked = body().queryByRole("button", { name: "Continue" })
+    cleanup()
+    talking(hostingScript(STOPPED), REED, fixture(), [])
+    await box()
+    expect([nothing, working, asked, body().queryByRole("button", { name: "Continue" })]).toEqual([null, null, null, null])
+  })
+
+  test("a refusal is told as a notice", async () => {
+    const { notices } = talking({ ...hostingScript(STOPPED), "tendies.continue": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "No turn of reed was interrupted, so there is nothing to continue." } }) }, REED, quiet(), [])
+    await waitFor(() => press())
+    fireEvent.click(press())
+    await waitFor(() => expect(notices).toEqual([{ words: "No turn of reed was interrupted, so there is nothing to continue.", tone: "error" }]))
+  })
+})
+
+describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted turn)", () => {
+  test("says Tend stopped during the turn, and says nothing of it otherwise", async () => {
+    talking(hostingScript(HOSTING), REED, resting(fixture(), REED, { kind: "stoppedByDaemon" }), [])
+    await box()
+    const said = document.querySelector("[data-stopped-by-daemon]")?.textContent ?? null
+    cleanup()
+    talking(hostingScript(HOSTING), REED, fixture(), [])
+    await box()
+    expect([said, document.querySelector("[data-stopped-by-daemon]")]).toEqual(["Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write.", null])
   })
 })

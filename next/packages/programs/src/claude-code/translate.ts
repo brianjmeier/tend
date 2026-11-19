@@ -1,6 +1,6 @@
 import { tendTool } from "../server"
 import type { At, Fact, Json } from "../../../protocol/src/index"
-import { commandsOf } from "../commands"
+import { commandsOf, UNSAID } from "../commands"
 import { contextFact, costFact } from "../facts"
 import { WindowName, itemOf, itemRef, providerReason, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
@@ -44,7 +44,7 @@ const compaction = (frame: Fields): readonly ProgramEvent[] => {
 }
 
 const listed = (value: unknown): readonly ProgramEvent[] => {
-  const commands = commandsOf(value)
+  const commands = commandsOf(value, UNSAID)
   return commands === null ? [] : [{ kind: "commands", commands }]
 }
 

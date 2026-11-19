@@ -297,7 +297,7 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
     const bench = await launched()
     expect((await nextEvent(bench)).kind).toBe("launched")
     await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-commands", response: { commands: [{ name: "design", description: "Grant or revoke Claude agent access to your Design projects", argumentHint: "consent | revoke" }, { name: "compact", description: "Free up context by summarizing the conversation so far" }], models: [] } } })
-    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "design", description: "Grant or revoke Claude agent access to your Design projects" }, { name: "compact", description: "Free up context by summarizing the conversation so far" }] })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "design", description: "Grant or revoke Claude agent access to your Design projects", kind: "unsaid" }, { name: "compact", description: "Free up context by summarizing the conversation so far", kind: "unsaid" }] })
   })
 
   test("the init line's commands stand in only while none are known, and a commands_changed replaces them", async () => {
@@ -305,9 +305,9 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
     await bench.running.deliver(prompt("hello"))
     await said(bench, { type: "system", subtype: "init", session_id: "conversation-1", slash_commands: ["design", "compact"] })
     await untilKind(bench, "resumable")
-    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "design", description: null }, { name: "compact", description: null }] })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "design", description: null, kind: "unsaid" }, { name: "compact", description: null, kind: "unsaid" }] })
     await said(bench, { type: "system", subtype: "commands_changed", commands: [{ name: "review", description: "Review the branch" }] })
-    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "review", description: "Review the branch" }] })
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "review", description: "Review the branch", kind: "unsaid" }] })
     await said(bench, { type: "system", subtype: "init", session_id: "conversation-1", slash_commands: ["design"] })
     await said(bench, { type: "result", subtype: "success", usage: { input_tokens: 1, output_tokens: 2 } })
     const after: ProgramEvent["kind"][] = []

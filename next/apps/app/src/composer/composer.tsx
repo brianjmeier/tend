@@ -17,7 +17,7 @@ export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "hi
 
 export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null }
 
-export type Commands = { readonly tend: readonly CommandRow[]; readonly program: readonly CommandRow[] }
+export type Commands = { readonly tend: readonly CommandRow[]; readonly program: readonly CommandRow[]; readonly foot: string | null }
 
 export type ForkRow = { readonly key: string; readonly label: string; readonly choose: () => void }
 
@@ -31,6 +31,12 @@ export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | {
 
 const STOP_WORD: Readonly<Record<Exclude<Stop["kind"], "none">, string>> = { stopping: "Stopping…", stillStopping: "Still stopping…" }
 
+export type CarryOn = { readonly kind: "none" } | { readonly kind: "offered"; readonly onContinue: () => void } | { readonly kind: "going" }
+
+export const NO_CARRY_ON: CarryOn = { kind: "none" }
+
+export const CONTINUE_TITLE = "Continue interrupted turn"
+
 export type ComposerProps = {
   readonly placeholder: string
   readonly draft: string
@@ -41,6 +47,7 @@ export type ComposerProps = {
   readonly picker: ReactNode
   readonly routeRefusal: string | null
   readonly stop: Stop
+  readonly carryOn: CarryOn
   readonly commands: Commands
   readonly tendies: readonly Mentionable[]
   readonly own: string
@@ -64,7 +71,7 @@ type Caret = "start" | "end" | number
 
 type MenuRow = { readonly key: string; readonly label: string; readonly sub: string; readonly choose: () => void }
 
-type Menu = { readonly name: "Commands" | "Tendies" | typeof FORK_LIST; readonly icon: "program" | "users" | "pencil"; readonly key: string; readonly rows: readonly MenuRow[]; readonly dismiss: () => void }
+type Menu = { readonly name: "Commands" | "Tendies" | typeof FORK_LIST; readonly icon: "program" | "users" | "pencil"; readonly key: string; readonly rows: readonly MenuRow[]; readonly foot: string | null; readonly dismiss: () => void }
 
 const caretOf = (at: Caret, length: number): number => {
   if (at === "start") return 0
@@ -82,7 +89,7 @@ function BoxMenu({ menu, selected, onHover }: { readonly menu: Menu; readonly se
           <PaletteRow key={row.key} id={`${ids}-${index}`} icon={menu.icon} parts={[{ text: row.label, matched: false }]} sub={row.sub} keys={null} selected={index === selected} onSelect={row.choose} onHover={() => onHover(index)} />
         ))}
       </div>
-      <div data-menu-foot="" />
+      <div data-menu-foot="">{menu.foot === null ? null : <p className="m-0 px-2 pb-1 pt-[6px] text-meta text-faint">{menu.foot}</p>}</div>
     </div>
   )
 }
@@ -178,9 +185,27 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks }: ComposerProps) {
+function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
+  const going = carryOn.kind !== "offered"
+  return (
+    <button
+      type="button"
+      aria-label="Continue"
+      title={CONTINUE_TITLE}
+      disabled={going}
+      data-continue-press=""
+      className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 bg-ink text-paper disabled:cursor-default disabled:opacity-40", FOCUS_RING)}
+      onClick={carryOn.kind === "offered" ? carryOn.onContinue : undefined}
+    >
+      <Icon name="play" size={13} />
+    </button>
+  )
+}
+
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks }: ComposerProps) {
   const stops = working && draft.trim() === "" && files.length === 0
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
+  const continues = !stops && carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
   const [at, setAt] = useState(draft.length)
@@ -201,12 +226,12 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
     onDraft(next)
   }
   const menuOf = (): Menu | null => {
-    if (forks.kind === "open") return { name: FORK_LIST, icon: "pencil", key: "fork", rows: forks.rows.map((row) => ({ key: row.key, label: row.label, sub: "", choose: row.choose })), dismiss: forks.onClose }
+    if (forks.kind === "open") return { name: FORK_LIST, icon: "pencil", key: "fork", rows: forks.rows.map((row) => ({ key: row.key, label: row.label, sub: "", choose: row.choose })), foot: null, dismiss: forks.onClose }
     const query = slashQueryOf(draft)
     if (query !== null) {
       const key = `/${query}`
       const rows = commandRowsOf(query, commands.tend, commands.program).map((row) => ({ key: row.id, label: `/${row.id}`, sub: row.description ?? "", choose: () => completeTo(completeCommand(row), "end") }))
-      return { name: "Commands", icon: "program", key, rows, dismiss: () => setDismissed(key) }
+      return { name: "Commands", icon: "program", key, rows, foot: commands.foot, dismiss: () => setDismissed(key) }
     }
     const mention = mentionQueryOf(draft, Math.min(at, draft.length))
     if (mention === null) return null
@@ -215,7 +240,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
       return { key: tendy.name, label: `@${tendy.name}`, sub: "", choose: () => completeTo(done.draft, done.caret) }
     })
     const key = `@${mention.start}:${mention.query}`
-    return { name: "Tendies", icon: "users", key, rows, dismiss: () => setDismissed(key) }
+    return { name: "Tendies", icon: "users", key, rows, foot: null, dismiss: () => setDismissed(key) }
   }
   const found = menuOf()
   const menu = found === null || found.rows.length === 0 || found.key === dismissed ? null : found
@@ -291,14 +316,18 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={onAttach} />
           <RoutePress route={route} open={picker !== null} onPress={onRoute} />
           <span className="flex-1" />
-          <button
-            type="button"
-            aria-label={stops ? stopLabel : "Send"}
-            className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper", stops ? "bg-red" : "bg-ink", FOCUS_RING)}
-            onClick={stops ? onStop : () => onSend("now")}
-          >
-            <Icon name={stops ? "square" : "send"} size={13} />
-          </button>
+          {continues ? (
+            <ContinuePress carryOn={carryOn} />
+          ) : (
+            <button
+              type="button"
+              aria-label={stops ? stopLabel : "Send"}
+              className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper", stops ? "bg-red" : "bg-ink", FOCUS_RING)}
+              onClick={stops ? onStop : () => onSend("now")}
+            >
+              <Icon name={stops ? "square" : "send"} size={13} />
+            </button>
+          )}
         </div>
       </div>
       {isLongMessage(draft.trim()) ? (

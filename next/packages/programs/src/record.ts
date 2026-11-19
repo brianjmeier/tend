@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { ProgramName, type At, type Fact, type Json } from "../../protocol/src/index"
+import { ProgramName, type At, type CommandKind, type Fact, type Json, type WidgetPlacement } from "../../protocol/src/index"
 import type { Files } from "../../world/src/index"
 import {
   WindowName,
@@ -66,6 +66,10 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value)
 
 const isStrings = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every(isText)
+
+const COMMAND_KINDS: readonly string[] = ["tendSkill", "ownSkill", "command", "unsaid"] satisfies readonly CommandKind[]
+
+const isCommandKind = (value: unknown): value is CommandKind => isText(value) && COMMAND_KINDS.includes(value)
 
 const decodeHelper = (value: unknown): Helper | null => {
   const fields = exactly(value, ["command", "args", "env"])
@@ -188,9 +192,13 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     return refusal === null ? null : { kind: "model-refused", refusal }
   }
   if (value.kind === "commands") {
-    const listed = exactly(value, ["kind", "commands"]) === null || !Array.isArray(value.commands) ? null : value.commands.map((one) => exactly(one, ["name", "description"]))
-    const commands = listed === null ? null : listed.flatMap((one) => (one !== null && isText(one.name) && isTextOrNull(one.description) ? [{ name: one.name, description: one.description }] : []))
+    const listed = exactly(value, ["kind", "commands"]) === null || !Array.isArray(value.commands) ? null : value.commands.map((one) => exactly(one, ["name", "description", "kind"]))
+    const commands = listed === null ? null : listed.flatMap((one) => (one !== null && isText(one.name) && isTextOrNull(one.description) && isCommandKind(one.kind) ? [{ name: one.name, description: one.description, kind: one.kind }] : []))
     return commands === null || listed === null || commands.length !== listed.length ? null : { kind: "commands", commands }
+  }
+  if (value.kind === "widget") {
+    const fits = exactly(value, ["kind", "key", "placement", "lines"]) !== null && isText(value.key) && (value.placement === "above" || value.placement === "below") && (value.lines === null || isStrings(value.lines))
+    return fits ? { kind: "widget", key: value.key as string, placement: value.placement as WidgetPlacement, lines: value.lines as readonly string[] | null } : null
   }
   if (value.kind === "exited") {
     const fits = exactly(value, ["kind", "code"]) !== null && (value.code === null || Number.isSafeInteger(value.code))
