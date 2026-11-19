@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 20:18. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 20:39. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,641 pass
+- **Tests:** the last full run on what is committed: 4,645 pass
   outside the app; 1,272 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Thirty-three things landed today**, each checked by my own full
+- **Thirty-four things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,17 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **The MCP proxy is a base tool** (your comment of 19
+    November). The tool that was called `proxied` is `mcp_proxy`
+    now, and every role holds it without naming it: a Tendy of
+    any role can search, describe and call the tools of the MCP
+    servers its machine is signed in to, and sees the pinned
+    ones under their own names. "Base tool" is new in the SDK: a
+    tool says `base: true` or `base: false`, and every role
+    holds every action of a base one. A role that also picks a
+    base tool's action is refused when the code loads, in words
+    that say why. The settings section is labelled "MCP
+    servers", and the code says "MCP proxy" throughout.
   - **Accounts, without signing in** (part of port slice 16).
     A machine's settings list its accounts for each program it
     runs: the machine's own sign-in first, then the accounts you
@@ -789,20 +800,32 @@ weigh when it comes up.
     machine's given files could start on a link that was down
     and sleep through its coming back; it now wakes when the
     link is back.
-- **What proxied servers leave.**
-  - No role picks the `proxied` tool, and I leave it so. It is
-    the old app's "proxied MCP servers": Tend signs in to an MCP
-    server once and an agent uses its tools through Tend. In the
-    old app a station had to grant it, and no station in this
-    repository or in your own setup did. A role gains it with
-    one line when you want one to.
-  - A linked machine's proxied servers are on the page now, in
-    that machine's section (built with accounts).
-  - A role narrowed to one tool cannot search or describe the
-    others unless it also picks those two actions. It does not
-    need to: its tool is listed with the server's own input.
-  - A Tendy passes a proxied tool's arguments as JSON written
-    out as text when it calls through `proxied.call`. A tool
+- **What the MCP proxy leaves** (it was called "proxied
+  servers" until your comment of 19 November).
+  - `mcp_proxy` is the only base tool so far. `tendy.peers`,
+    `messages.mail` and `files.give` are picked by most roles
+    and may be the next ones; a base tool is held whole, so a
+    tool with actions only some roles should have would need
+    splitting first. I moved none of them.
+  - Every role now reaches every tool of every MCP server its
+    machine is signed in to, the Reviewer too, whose own picks
+    only read. That is what "all roles" means here, and it is
+    wider than the old app, where a station had to be granted
+    it. What stands between a Tendy and a call that changes
+    something is Safety, as for any other tool's action; search
+    and describe only read. Say if a role should be kept out.
+  - The Safety reviewer is a role, so it lists the MCP proxy's
+    three actions too. It cannot use them: the rule "The Safety
+    reviewer answers checks and runs nothing else" refuses every
+    call of its but its verdict.
+  - A role can no longer be narrowed to one tool of one server
+    (`proxied.call@notes.search`). With every role holding the
+    whole tool that had no use left, so the `@` form is removed
+    from the SDK.
+  - A linked machine's MCP servers are on the page, in that
+    machine's section (built with accounts).
+  - A Tendy passes an MCP tool's arguments as JSON written out
+    as text when it calls through `mcp_proxy.call`. A tool
     listed under its own name takes them plainly.
   - A server's row has no editor: to change its address or its
     pinned tools you remove it and add it again, and sign in
@@ -1380,9 +1403,8 @@ After that:
     secret you enter, not in the macOS keychain, unless the
     rebuild's secrets already use the keychain.
   - Which Tendies may use proxied tools was a station's grant.
-    Here it is a role's, whole or narrowed to one tool of one
-    server. No role is given it by the builder: that is yours to
-    choose.
+    You ruled on 19 November that every role holds it: see "The
+    MCP proxy is a base tool".
   - Proved on a fake sign-in server on this machine only. No
     real server is asked anything.
 - **Tabs and the Health page, as built (19 November).** Say if
@@ -1400,17 +1422,17 @@ After that:
     verbs of a session. They are on a Tendy's row.
 - **Proxied servers, as built (19 November).** Say if any of it
   is wrong.
-  - A server cannot be named "tend", "proxied" or as one of
-    Tend's own tools, so a proxied tool's name never collides
-    with a Tend tool's.
+  - A server cannot be named "tend", "mcp_proxy" or as one of
+    Tend's own tools, so an MCP tool's name never collides with
+    a Tend tool's.
   - Removing a server signs it out. Changing its address makes
     its kept sign-in unusable, so you sign in again.
   - "Sign in again" on a signed-in server always asks the server
     afresh; a sign-in begun twice keeps only the second.
   - A proxied call that changes something goes through Safety
     like any other tool's action; search and describe only read.
-  - A role's pick of `proxied.call` alone also lists each
-    server's pinned tools under their own names.
+  - Every Tendy is listed each server's pinned tools under
+    their own names, beside search, describe and call.
 - **A ladder's rules, as built (19 November).** Say if any of it
   is wrong.
   - The setting the old app called "Release" is labelled "Stop a
@@ -3989,6 +4011,15 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 19 November: the MCP proxy is a base tool
+
+On the tool I had called `proxied`: "we should rename it, that's
+a bad name. Maybe mcp_proxy? All roles should have it, should be
+a base tool. If we don't have that concept (or a similar one) we
+should add it, there are going to be base tools just shared by
+all roles." Done as said: the name is `mcp_proxy`, and a tool
+now says whether it is a base tool.
+
 ### 19 November: the terminal, updates and Pi's key
 
 1. **A Tendy's terminal is "a terminal on the same directory the
@@ -4000,9 +4031,8 @@ describes what the flip of 17 November replaced.
 3. **Pi's key works "exactly the same as the old TS version"**,
    and where the old app already did a job I read its code and
    copy it instead of asking or inventing.
-4. **The `proxied` tool** was not known to you by that name; it
-   is explained under "What proxied servers leave" and no role
-   picks it.
+4. **The `proxied` tool** was not known to you by that name.
+   (Renamed and made a base tool since: see above.)
 
 ### 19 November: your feedback list before the install
 
@@ -4868,8 +4898,9 @@ wait for all of it. Two builders at a time.
   - [x] accounts without sign-in: list, add, remove, daily
         reset, an account on a rung, Claude Code on an
         account's home, a section per machine
-  - [x] proxied servers, on this machine and on a linked one.
-        Not ported: the keychain store
+  - [x] MCP servers (the MCP proxy), on this machine and on a
+        linked one, held by every role as a base tool. Not
+        ported: the keychain store
   - [ ] updates: built locally and swapped in as the old app
         is (answered 19 November; surveyed; the daemon's and
         the command's side being built, the window's side

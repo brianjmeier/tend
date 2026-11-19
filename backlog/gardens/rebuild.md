@@ -1728,6 +1728,21 @@ Each port slice starts from the old code and is recorded in
   updates" above and "stop then start is enough" for a swap.
   What differs from the old system is listed in `status.md`
   under "Calls I made".
+- **Base tools, and the MCP proxy** (ruled 19 November: "All
+  roles should have it, should be a base tool… there are going
+  to be base tools just shared by all roles."). A tool declares
+  `base`, required: `true` for a tool every role holds, `false`
+  for one a role picks. The registry (and the SDK's test garden)
+  hands out each role with every action of every base tool after
+  its own picks, so admission, the list a program sees,
+  listeners and settings all read one resolved list. A role that
+  picks a base tool's action does not load. The tool `proxied`
+  is `mcp_proxy`; its module, its calls (`mcpProxy.list`, …),
+  its setting (`mcpProxy.servers`) and `Tend.mcpProxy` follow.
+  This replaces "a pick with a target" above: `Role.tools` holds
+  `CallName`s again and the `@` form is gone.
+  - Checked: 4,645 pass outside the app and 1,272 in the app, the
+    checks pass.
 
 ## Open
 
