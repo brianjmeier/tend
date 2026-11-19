@@ -16,6 +16,11 @@ describe("the Gardener, the role Home's Tendy wears", () => {
     expect(["supervisedBy" in gardener, gardener.template, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "home", ["tendy.start", "tendy.peers", "messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], false, [], []] as never)
   })
 
+  test("its skill says what Home's Tendy is for, the person feeling in control, and to keep everything tidied up", () => {
+    const body = gardener.skills[0]!.body
+    expect([body.includes("You are here so the person feels in control of everything that is running."), body.includes("- Keep everything tidied up")]).toEqual([true, true])
+  })
+
   test("its one skill, gardening, names only the calls the role picks", () => {
     const [gardening] = gardener.skills
     const named = [...gardening!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
