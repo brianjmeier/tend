@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { ISOLATE_FLAG, type IsolateCommand } from "./isolate/index"
 import { existsSync } from "node:fs"
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -1583,9 +1583,11 @@ const tunnelStandIn = (world: World, under: string): World => {
   return { ...world, processes: { ...world.processes, run } }
 }
 
+const shaping: { world: (world: World, machine: ThisMachine) => World } = { world: (world) => world }
+
 const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[]) => {
   const runtime = createDaemonRuntime()
-  const world = tunnelStandIn(helperStandIn(realWorld()), under)
+  const world = shaping.world(tunnelStandIn(helperStandIn(realWorld()), under), machine)
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
   const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics })
   return { runtime, composed, program, machine }
@@ -7240,4 +7242,99 @@ describe("the call a program's tool spelling names", () => {
     const named = callOf(() => loaded.registry)
     expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])
   })
+})
+
+describe("the set-up flow's two reads: the ssh hosts the machine you sit at knows, and the programs a machine has", () => {
+  type Shaped = { readonly reads: string[]; readonly home: string; readonly bins: { readonly near: string; readonly far: string } }
+
+  const programAt = async (path: string, mode: number): Promise<void> => {
+    await writeFile(path, "#!/bin/sh\n")
+    await chmod(path, mode)
+  }
+
+  const shapedWorld = async (): Promise<Shaped> => {
+    const home = await scratch()
+    const near = await scratch()
+    const far = await scratch()
+    await mkdir(`${home}/.ssh`)
+    await writeFile(`${home}/.ssh/config`, "Host devbox studio\n  HostName 10.0.0.2\nHost *\nInclude work.conf\n")
+    await writeFile(`${home}/.ssh/work.conf`, "Host lab\n")
+    await programAt(`${near}/claude`, 0o755)
+    await programAt(`${far}/codex`, 0o755)
+    await programAt(`${far}/pi`, 0o644)
+    const shaped: Shaped = { reads: [], home, bins: { near, far } }
+    shaping.world = (world, machine) => {
+      const vars = { HOME: home, PATH: machine.kind === "dialing" ? `${near}:/no/such/folder` : far }
+      const read = (path: string) => {
+        shaped.reads.push(path)
+        return world.files.read(path)
+      }
+      return { ...world, env: { vars: () => vars, var: (name) => vars[name as keyof typeof vars] ?? null }, files: { ...world.files, read } }
+    }
+    return shaped
+  }
+
+  const unshaped = (): void => {
+    shaping.world = (world) => world
+  }
+
+  const underSsh = (shaped: Shaped): readonly string[] => shaped.reads.filter((path) => path.includes("/.ssh/"))
+
+  test("a fresh daemon reads no file under .ssh as it starts; asked, it answers the plain aliases of the config and the files it includes, and nothing else of them", async () => {
+    const shaped = await shapedWorld()
+    try {
+      const under = await scratch()
+      const daemon = await socketOf(await composedAs(UNTOLD, under, []), under)
+      const atStart = [...underSsh(shaped)]
+      const hosts = await rpc(daemon, "machines.hosts", daemon.app, {})
+      const byTendy = await rpc(daemon, "machines.hosts", null, {})
+      await daemon.stop()
+      expect(atStart).toEqual([])
+      expect(hosts.body).toEqual({ hosts: ["devbox", "studio", "lab"], notes: [] })
+      expect(underSsh(shaped)).toEqual([`${shaped.home}/.ssh/config`, `${shaped.home}/.ssh/work.conf`])
+      expect(byTendy.status).not.toBe(200)
+    } finally {
+      unshaped()
+    }
+  })
+
+  test("a daemon on a linked machine refuses the hosts read in words and reads no file under .ssh", async () => {
+    const shaped = await shapedWorld()
+    try {
+      const under = await scratch()
+      const daemon = await socketOf(await composedAs(linkedAs(mintLinkCredential(realWorld()), () => {}), under, []), under)
+      const hosts = await rpc(daemon, "machines.hosts", daemon.app, {})
+      await daemon.stop()
+      expect([hosts.status, (hosts.body as { readonly error: { readonly why: string } }).error.why]).toEqual([400, "the ssh hosts are read on the machine you sit at, and devbox is a machine it links"])
+      expect(underSsh(shaped)).toEqual([])
+    } finally {
+      unshaped()
+    }
+  })
+
+  test("the programs found on a machine's launch PATH are read on this daemon and asked of devbox across the link: a program by its path, a file that is not a program passed over, the rest missing", async () => {
+    const shaped = await shapedWorld()
+    try {
+      const pair = await linkedPair("yolo")
+      const here = await rpc(pair.home, "machines.programs", pair.home.app, { machine: "local" })
+      const there = await rpc(pair.home, "machines.programs", pair.home.app, { machine: "devbox" })
+      const nowhere = await rpc(pair.home, "machines.programs", pair.home.app, { machine: "attic" })
+      await pair.stop()
+      expect(here.body).toEqual([
+        { kind: "found", adapter: "claude-code", path: `${shaped.bins.near}/claude` },
+        { kind: "missing", adapter: "pi" },
+        { kind: "missing", adapter: "codex" },
+        { kind: "missing", adapter: "opencode" },
+      ])
+      expect(there.body).toEqual([
+        { kind: "missing", adapter: "claude-code" },
+        { kind: "missing", adapter: "pi" },
+        { kind: "found", adapter: "codex", path: `${shaped.bins.far}/codex` },
+        { kind: "missing", adapter: "opencode" },
+      ])
+      expect([nowhere.status, (nowhere.body as { readonly error: { readonly why: string } }).error.why]).toEqual([404, "Tend links no machine attic, so machines.programs is not asked there"])
+    } finally {
+      unshaped()
+    }
+  }, 60_000)
 })

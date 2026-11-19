@@ -4,14 +4,16 @@ import { linkState, type LinkState } from "./state"
 
 export type MachineStart =
   | { readonly kind: "steady" }
+  | { readonly kind: "asking" }
   | { readonly kind: "placing"; readonly build: BuildId }
   | { readonly kind: "starting" }
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "nothingToPlace" }
 
-export const machineStart = union<MachineStart>({ steady: {}, placing: { build: BuildId }, starting: {}, failed: { why: text }, nothingToPlace: {} })
+export const machineStart = union<MachineStart>({ steady: {}, asking: {}, placing: { build: BuildId }, starting: {}, failed: { why: text }, nothingToPlace: {} })
 
 export const machineStartWords = (machine: string, start: MachineStart): string | null => {
+  if (start.kind === "asking") return `asking ${machine} what it runs`
   if (start.kind === "placing") return `putting Tend ${start.build} on ${machine}`
   if (start.kind === "starting") return `starting Tend on ${machine}`
   if (start.kind === "failed") return `Tend did not start on ${machine}: ${start.why}`
@@ -63,3 +65,15 @@ export type MachineVerb = "reconnect" | "restart" | "reload" | "sync"
 export type MachinePress = { readonly machine: string; readonly verb: MachineVerb }
 
 export const machinePress = struct<MachinePress>({ machine: text, verb: words<MachineVerb>(["reconnect", "restart", "reload", "sync"]) })
+
+export type SshHosts = { readonly hosts: readonly string[]; readonly notes: readonly string[] }
+
+export const sshHosts = struct<SshHosts>({ hosts: list(text), notes: list(text) })
+
+export type ProgramFound = { readonly kind: "found"; readonly adapter: string; readonly path: string } | { readonly kind: "missing"; readonly adapter: string }
+
+export const programFound = union<ProgramFound>({ found: { adapter: text, path: text }, missing: { adapter: text } })
+
+export type ProgramsOf = { readonly machine: string }
+
+export const programsOf = struct<ProgramsOf>({ machine: text })

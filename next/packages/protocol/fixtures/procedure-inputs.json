@@ -23,6 +23,10 @@
     "machine": "devbox",
     "verb": "reconnect"
   },
+  "machines.hosts": {},
+  "machines.programs": {
+    "machine": "mac"
+  },
   "memory.configure": {
     "machine": "mac",
     "floorBytes": null

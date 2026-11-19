@@ -82,6 +82,21 @@
       "reconnected": "devbox"
     }
   },
+  "machines.hosts": {
+    "hosts": ["devbox", "studio"],
+    "notes": ["~/.ssh/config.d/work could not be read: it is not a file Tend may read"]
+  },
+  "machines.programs": [
+    {
+      "kind": "found",
+      "adapter": "claude-code",
+      "path": "/usr/local/bin/claude"
+    },
+    {
+      "kind": "missing",
+      "adapter": "pi"
+    }
+  ],
   "memory.configure": {
     "floor": "a quarter of memory"
   },

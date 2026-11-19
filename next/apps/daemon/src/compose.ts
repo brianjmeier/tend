@@ -1,5 +1,5 @@
 import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
-import { programOf, type Adapters } from "../../../packages/programs/src/adapters"
+import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -32,6 +32,7 @@ import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
 import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
 import type { LiveNext } from "./turns/live"
+import { sshHostsOf } from "./machines/ssh-hosts"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail, type Waited } from "./mail/index"
@@ -695,6 +696,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("machines.links", "app", async () => machines.links()),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), diagnostics)),
       procedure("machines.press", "app", (input) => machines.press(input)),
+      reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
+      procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),

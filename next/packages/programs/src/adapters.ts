@@ -1,4 +1,5 @@
-import type { World } from "../../world/src/index"
+import type { ProgramFound } from "../../protocol/src/index"
+import type { Files, World } from "../../world/src/index"
 import { claudeCode } from "./claude-code/index"
 import * as claudeCodeHook from "./claude-code/hook"
 import { codex } from "./codex/index"
@@ -15,6 +16,7 @@ export type Made = { readonly world: World; readonly homes: string }
 export type Adapter<K extends AdapterKind> = {
   make(made: Made, entry: Extract<ProgramEntry, { readonly kind: K }>): Program
   readonly door: HookDoor
+  readonly command: string
 }
 
 export type Adapters = { readonly [K in AdapterKind]: Adapter<K> }
@@ -23,18 +25,22 @@ export const ADAPTERS: Adapters = {
   "claude-code": {
     make: ({ world }, entry) => claudeCode(world, { name: entry.name, executable: entry.executable }),
     door: { call: claudeCodeHook.hookCall, answer: claudeCodeHook.hookAnswer, blocked: claudeCodeHook.hookBlocked },
+    command: "claude",
   },
   pi: {
     make: ({ world, homes }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
     door: { call: piHook.hookCall, answer: piHook.hookAnswer, blocked: piHook.hookBlocked },
+    command: "pi",
   },
   codex: {
     make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
     door: { call: codexHook.hookCall, answer: codexHook.hookAnswer, blocked: codexHook.hookBlocked },
+    command: "codex",
   },
   opencode: {
     make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable, passes: entry.passes }),
     door: { call: opencodeHook.hookCall, answer: opencodeHook.hookAnswer, blocked: opencodeHook.hookBlocked },
+    command: "opencode",
   },
 }
 
@@ -44,4 +50,24 @@ export const programOf = (adapters: Adapters, made: Made, entry: ProgramEntry): 
 export const doorOf = (adapters: Adapters, kind: string): HookDoor | null => {
   const known = KINDS.find((one) => one === kind) ?? null
   return known === null ? null : adapters[known].door
+}
+
+const isProgramAt = async (files: Pick<Files, "isProgram">, path: string): Promise<boolean> => files.isProgram(path).catch(() => false)
+
+const foundIn = async (files: Pick<Files, "isProgram">, folders: readonly string[], command: string): Promise<string | null> => {
+  for (const folder of folders) {
+    const path = `${folder.replace(/\/+$/, "")}/${command}`
+    if (await isProgramAt(files, path)) return path
+  }
+  return null
+}
+
+export const programsFound = async (adapters: Adapters, files: Pick<Files, "isProgram">, launchPath: string | null): Promise<readonly ProgramFound[]> => {
+  const folders = (launchPath ?? "").split(":").filter((folder) => folder.startsWith("/"))
+  return Promise.all(
+    KINDS.map(async (adapter): Promise<ProgramFound> => {
+      const path = await foundIn(files, folders, adapters[adapter].command)
+      return path === null ? { kind: "missing", adapter } : { kind: "found", adapter, path }
+    }),
+  )
 }

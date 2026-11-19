@@ -10,6 +10,7 @@ import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
+import { LINKS_EVERY_MS } from "./first-page"
 import { NOWHERE, openingOf, type Opening } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
@@ -798,47 +799,175 @@ describe("the garden shell on the daemon's data", () => {
 
   describe("the first page, on the machine you sit at before Home is started", () => {
     const ALONE: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }] }
-    const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:00:00.000Z" }] }
+    const TWO: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }] }
+    const STUDIO_DOWN: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "studio", lastConnected: null }] }
+    const STUDIO_UP: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "studio" }] }
+    const MISSING = "~/.ssh/config is not there, so no ssh hosts are offered."
+    const DOWN = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
     const question = () => body().findByRole("heading", { name: "Where should Home run?" })
-    const startPress = () => body().getByRole("button", { name: /^Start Home/ })
-    const starts = (calls: readonly { readonly name: string; readonly input: unknown }[]) => calls.filter((call) => call.name === "tendies.startHome").map((call) => call.input)
+    const programsQuestion = () => body().findByRole("heading", { name: "Which programs should Tendies use?" })
+    const mainPress = () => body().getByRole("button", { name: /^(Start Home|Connect to)/ })
+    const inputsOf = (calls: readonly { readonly name: string; readonly input: unknown }[], name: string) => calls.filter((call) => call.name === name).map((call) => call.input)
+    const placeRows = () => [...document.querySelectorAll("[data-place]")].map((row) => [row.getAttribute("data-place"), row.querySelector('[role="radio"]')!.getAttribute("aria-label")])
+    const rowOf = (machine: string): HTMLElement => body().getByRole("radio", { name: machine }).closest("[data-place]") as HTMLElement
+    const hostsAre = (hosts: readonly string[], notes: readonly string[] = []): Script => ({ "machines.hosts": () => answered({ hosts, notes }) })
+    const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, link, seen: null, build: null, start })
+    const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: {}, items: null }]) })
+    const DONE = () => answered({ kind: "done", done: {} })
 
     test("with this machine alone, it asks where Home should run, offers this machine chosen, and one press with a glyph", async () => {
       mounted({ stream: [ALONE] })
       expect(await question()).toBeDefined()
       const choices = body().getAllByRole("radio")
       expect(choices.map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")])).toEqual([["This machine", "true"]])
-      expect([startPress().textContent, startPress().querySelector("svg") !== null]).toEqual(["Start Home here", true])
+      expect([mainPress().textContent, mainPress().querySelector("svg") !== null]).toEqual(["Start Home here", true])
       expect(body().queryByText("This machine has not heard from Home yet.")).toBeNull()
     })
 
-    test("with a linked machine, each is a choice with how lately it was heard, and the press starts Home on the one chosen", async () => {
-      const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, "tendies.startHome": () => answered({ kind: "done", done: { started: "t-home" } }) } })
+    test("a connected linked machine is a choice that says so, and the press starts Home on the one chosen", async () => {
+      const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([linkOf("devbox", { kind: "connected" }, { kind: "steady" })]), "tendies.startHome": () => answered({ kind: "done", done: { started: "t-home" } }) } })
       await question()
-      expect(body().getAllByRole("radio").map((one) => one.textContent)).toEqual(["This machine", "devboxlast heard 30m ago"])
+      await waitFor(() => expect(body().getAllByRole("radio").map((one) => one.textContent)).toEqual(["This machine", "devboxconnected"]))
       await act(async () => void fireEvent.click(body().getByRole("radio", { name: "devbox" })))
-      expect(startPress().textContent).toBe("Start Home on devbox")
-      await act(async () => void fireEvent.click(startPress()))
-      expect(starts(client.calls)).toEqual([{ machine: "devbox" }])
+      expect(mainPress().textContent).toBe("Start Home on devbox")
+      await act(async () => void fireEvent.click(mainPress()))
+      expect(inputsOf(client.calls, "tendies.startHome")).toEqual([{ machine: "devbox" }])
     })
 
     test("a refused start says the daemon's words under the press, and choosing again clears them", async () => {
       const why = "Home already runs on devbox. Moving it to another machine is not built."
       mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, "tendies.startHome": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
       await question()
-      await act(async () => void fireEvent.click(startPress()))
+      await act(async () => void fireEvent.click(mainPress()))
       expect((await body().findByRole("alert")).textContent).toBe(why)
       await act(async () => void fireEvent.click(body().getByRole("radio", { name: "devbox" })))
       expect(body().queryByRole("alert")).toBeNull()
     })
 
-    test("once a root is heard, the board is in its place", async () => {
-      const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, "tendies.startHome": () => answered({ kind: "done", done: { started: "t-juniper" } }) } })
+    test("with no ssh hosts found, it offers this machine and says why in the read's own words, and the hosts are asked once", async () => {
+      const { client, ticks } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...hostsAre([], [MISSING]) } })
       await question()
-      await act(async () => void fireEvent.click(startPress()))
-      await act(async () => client.show(fixture()))
-      await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
-      expect(body().queryByRole("heading", { name: "Where should Home run?" })).toBeNull()
+      expect(await body().findByText(MISSING)).toBeDefined()
+      ticks.tick(LINKS_EVERY_MS)
+      ticks.tick(NOW_EVERY_MS)
+      expect([placeRows(), inputsOf(client.calls, "machines.hosts").length]).toEqual([[["here", "This machine"]], 1])
+    })
+
+    test("with ssh hosts, each not yet linked is offered under this machine and the linked ones, and choosing one makes the press read Connect to it", async () => {
+      const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, ...hostsAre(["devbox", "studio", "attic"]) } })
+      await question()
+      await waitFor(() => expect(placeRows()).toEqual([["here", "This machine"], ["linked", "devbox"], ["host", "studio"], ["host", "attic"]]))
+      await act(async () => void fireEvent.click(body().getByRole("radio", { name: "attic" })))
+      expect([mainPress().textContent, mainPress().querySelector("svg") !== null]).toEqual(["Connect to attic", true])
+      expect(inputsOf(client.calls, "settings.writeHere")).toEqual([])
+    })
+
+    test("Connect to X writes that host alone into machines.linked, beside what is linked, name and alias the same, and starts nothing", async () => {
+      const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, ...hostsAre(["studio", "attic"]), ...linkedHere({ devbox: "devbox-host" }), "settings.writeHere": DONE } })
+      await question()
+      await act(async () => void fireEvent.click(await body().findByRole("radio", { name: "studio" })))
+      await act(async () => void fireEvent.click(mainPress()))
+      await waitFor(() => expect(inputsOf(client.calls, "settings.writeHere")).toEqual([{ id: "machines.linked", path: [], value: { devbox: "devbox-host", studio: "studio" } }]))
+      expect(inputsOf(client.calls, "tendies.startHome")).toEqual([])
+    })
+
+    test("each stage of the first connection shows on its row in the link's words as the page reads it again, and Start Home on X waits until it is connected", async () => {
+      const at: { link: unknown } = { link: linkOf("studio", DOWN, { kind: "asking" }) }
+      const { client, ticks } = mounted({ stream: [STUDIO_DOWN], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([at.link]), "tendies.startHome": DONE } })
+      await question()
+      await act(async () => void fireEvent.click(body().getByRole("radio", { name: "studio" })))
+      const seen: (readonly [string | null, string | null, boolean])[] = []
+      const look = async (link: unknown, words: string) => {
+        at.link = link
+        await act(async () => ticks.tick(LINKS_EVERY_MS))
+        await waitFor(() => expect(within(rowOf("studio")).getByRole("status").textContent).toBe(words))
+        seen.push([within(rowOf("studio")).getByRole("status").textContent, mainPress().textContent, (mainPress() as HTMLButtonElement).disabled])
+      }
+      await look(linkOf("studio", DOWN, { kind: "asking" }), "asking studio what it runs")
+      await look(linkOf("studio", DOWN, { kind: "placing", build: "tracer.4" }), "putting Tend tracer.4 on studio")
+      await look(linkOf("studio", DOWN, { kind: "starting" }), "starting Tend on studio")
+      expect(seen).toEqual([
+        ["asking studio what it runs", "Start Home on studio", true],
+        ["putting Tend tracer.4 on studio", "Start Home on studio", true],
+        ["starting Tend on studio", "Start Home on studio", true],
+      ])
+      at.link = linkOf("studio", { kind: "connected" }, { kind: "steady" })
+      await act(async () => client.show(STUDIO_UP))
+      await waitFor(() => expect(within(rowOf("studio")).getByText("connected")).toBeDefined())
+      expect([mainPress().textContent, (mainPress() as HTMLButtonElement).disabled]).toEqual(["Start Home on studio", false])
+      await act(async () => void fireEvent.click(mainPress()))
+      expect(inputsOf(client.calls, "tendies.startHome")).toEqual([{ machine: "studio" }])
+    })
+
+    test("a failed connection says why on its row with a way to try again, which starts Tend there again", async () => {
+      const why = "Tend did not start on studio: the ssh host studio did not answer"
+      const { client } = mounted({ stream: [STUDIO_DOWN], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([linkOf("studio", DOWN, { kind: "failed", why: "the ssh host studio did not answer" })]), "machines.press": DONE } })
+      await question()
+      expect(await within(rowOf("studio")).findByText(why)).toBeDefined()
+      const again = within(rowOf("studio")).getByRole("button", { name: "Try again" })
+      expect(again.querySelector("svg")).not.toBeNull()
+      await act(async () => void fireEvent.click(again))
+      expect(inputsOf(client.calls, "machines.press")).toEqual([{ machine: "studio", verb: "restart" }])
+    })
+
+    test("a linked machine is let go from its row with one press that takes it alone out of machines.linked", async () => {
+      const { client } = mounted({ stream: [STUDIO_DOWN], script: { ...NO_TRANSCRIPT, ...linkedHere({ devbox: "devbox-host", studio: "studio" }), "settings.writeHere": DONE } })
+      await question()
+      const letGo = within(rowOf("studio")).getByRole("button", { name: "Let go of studio" })
+      expect(letGo.querySelector("svg")).not.toBeNull()
+      await act(async () => void fireEvent.click(letGo))
+      await waitFor(() => expect(inputsOf(client.calls, "settings.writeHere")).toEqual([{ id: "machines.linked", path: [], value: { devbox: "devbox-host" } }]))
+    })
+
+    describe("once Home is started, the programs found", () => {
+      const homeOn = (machine: string): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
+      const listedAre = (value: unknown): Script => ({ "settings.list": () => answered([{ setting: { id: "programs", path: [], label: "Programs", value, control: { kind: "json" } }, chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, default: [], items: null }]) })
+      const found = (adapter: string, path: string) => ({ kind: "found", adapter, path })
+      const missing = (adapter: string) => ({ kind: "missing", adapter })
+      const programRows = () => [...document.querySelectorAll("[data-program]")].map((row) => [row.getAttribute("data-program"), row.textContent])
+      const startedThen = async (client: ReturnType<typeof fakeClient>, data: Data) => {
+        await question()
+        await act(async () => client.show(data))
+        return programsQuestion()
+      }
+
+      test("on the machine you sit at: each found program by name, machine and path, none chosen for the person, and the line about settings", async () => {
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([]), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude"), missing("pi"), missing("codex"), found("opencode", "/opt/bin/opencode")]) } })
+        await startedThen(client, homeOn("local"))
+        await waitFor(() => expect(programRows()).toEqual([["local:claude-code", "claude-code on this machine/usr/local/bin/claudeAdd"], ["local:opencode", "opencode on this machine/opt/bin/opencodeAdd"]]))
+        expect([inputsOf(client.calls, "machines.programs"), inputsOf(client.calls, "settings.write"), body().getByText("Programs can be added later in settings.").tagName]).toEqual([[{ machine: "local" }], [], "P"])
+      })
+
+      test("on two machines when Home runs elsewhere, Home's first; one already listed says so, and a press adds another with what every entry has", async () => {
+        const listed = [{ name: "claude-code", kind: "claude-code", machine: "devbox", executable: "/home/fern/.local/bin/claude", on: true }]
+        const programs = (input: unknown) => answered((input as { readonly machine: string }).machine === "devbox" ? [found("claude-code", "/home/fern/.local/bin/claude")] : [found("pi", "/usr/local/bin/pi")])
+        const { client } = mounted({ stream: [TWO], script: { ...NO_TRANSCRIPT, ...listedAre(listed), "machines.programs": programs, "settings.write": DONE } })
+        await startedThen(client, { ...homeOn("devbox"), machines: TWO.machines })
+        await waitFor(() => expect(programRows().map(([key]) => key)).toEqual(["devbox:claude-code", "local:pi"]))
+        expect(within(document.querySelector('[data-program="devbox:claude-code"]') as HTMLElement).getByText("Added")).toBeDefined()
+        const add = body().getByRole("button", { name: "Add pi on this machine" })
+        expect(add.querySelector("svg")).not.toBeNull()
+        await act(async () => void fireEvent.click(add))
+        await waitFor(() => expect(inputsOf(client.calls, "settings.write")).toEqual([{ tendy: "t-juniper", id: "programs", path: [], value: [...listed, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true, passes: [] }] }]))
+      })
+
+      test("the page stays on the programs step after Home is known, until Open Home leaves it for the board", async () => {
+        const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([]), "machines.programs": () => answered([missing("claude-code")]) } })
+        await startedThen(client, fixture())
+        expect(await body().findByText("No program Tend has an adapter for was found on this machine.")).toBeDefined()
+        expect(document.querySelector('[data-region="gardens"]')).toBeNull()
+        const open = body().getByRole("button", { name: "Open Home" })
+        expect(open.querySelector("svg")).not.toBeNull()
+        await act(async () => void fireEvent.click(open))
+        await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+        expect(body().queryByRole("heading", { name: "Which programs should Tendies use?" })).toBeNull()
+      })
+
+      test("a window opened, or reloaded, after Home is started goes to the board", async () => {
+        mounted({ stream: [fixture()] })
+        await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+        expect([body().queryByRole("heading", { name: "Where should Home run?" }), body().queryByRole("heading", { name: "Which programs should Tendies use?" })]).toEqual([null, null])
+      })
     })
   })
 

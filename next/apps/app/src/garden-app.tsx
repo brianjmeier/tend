@@ -475,6 +475,8 @@ function Archive({ client, data, now, open }: { readonly client: Client; readonl
   return <ArchivePage archive={useArchive(client, data, open)} data={data} now={now} />
 }
 
+type SetUpShown = "unseen" | "shown" | "left"
+
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial } = useDaemon(props.client, props.clock)
   const now = useNow(props.clock, props.every)
@@ -487,6 +489,7 @@ export function GardenApp(props: GardenAppProps) {
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
   const record = useCallback((run: PaletteRunRecord) => setRuns((held) => withRun(held, run)), [])
+  const [setUp, setSetUp] = useState<SetUpShown>("unseen")
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
     [],
@@ -514,8 +517,9 @@ export function GardenApp(props: GardenAppProps) {
           <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
         </div>
       )
-    const known = homeKnownOf(data, now)
-    if (known.kind === "place") return <FirstPage client={props.client} places={known.places} />
+    const known = homeKnownOf(data)
+    if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
+    if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setSetUp("left")} />
     if (known.kind === "unheard")
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">

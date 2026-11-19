@@ -345,16 +345,17 @@ describe("the presses on a linked machine", () => {
 })
 
 describe("a machine Home puts its own build on", () => {
-  type Placing = { readonly readied: string[]; readonly swept: string[]; refuses: string | null; held: (() => void) | null; holds: boolean; readonly builds: string[] }
+  type Placing = { readonly readied: string[]; readonly swept: string[]; refuses: string | null; held: (() => void) | null; holds: boolean; asked: (() => void) | null; asks: boolean; readonly builds: string[] }
 
   const placingOn = (): { readonly b: Bench; readonly seen: Placing } => {
-    const seen: Placing = { readied: [], swept: [], refuses: null, held: null, holds: false, builds: [] }
+    const seen: Placing = { readied: [], swept: [], refuses: null, held: null, holds: false, asked: null, asks: false, builds: [] }
     const at: { bench: Bench | null } = { bench: null }
     const shape: Shape = (reach) => (machine, alias) => ({
       ...toldReach(reach, FAR)(machine, alias),
       otherBuild: "replaced",
       ready: async (doing) => {
         seen.readied.push(machine)
+        if (seen.asks) await new Promise<void>((resolve) => { seen.asked = resolve })
         doing({ kind: "placing", build: HOME_BUILD })
         if (seen.holds) await new Promise<void>((resolve) => { seen.held = resolve })
         if (seen.refuses !== null) return { kind: "refused", why: seen.refuses }
@@ -383,6 +384,19 @@ describe("a machine Home puts its own build on", () => {
     seen.held?.()
     await pass(b.clock, 2_000)
     expect([whilePlacing, b.machines.links()[0]?.start, seen.readied, b.host("tend-devbox").scripts.length]).toEqual([{ kind: "placing", build: HOME_BUILD }, { kind: "steady" }, ["devbox"], 1])
+    b.life.abort()
+  })
+
+  test("while the machine is asked what it runs, before anything is placed, the row says it is being asked", async () => {
+    const { b, seen } = placingOn()
+    seen.asks = true
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    const whileAsking = b.machines.links()[0]?.start
+    seen.asks = false
+    seen.asked?.()
+    await pass(b.clock, 2_000)
+    expect([whileAsking, b.machines.links()[0]?.start]).toEqual([{ kind: "asking" }, { kind: "steady" }])
     b.life.abort()
   })
 

@@ -97,6 +97,7 @@ export const linking = (options: LinkingOptions): Linking => {
       start: async (by) => {
         one.starting = true
         try {
+          doing({ kind: "asking" })
           const ready = await reached.ready(doing, by)
           if (ready.kind === "refused") {
             doing({ kind: "failed", why: ready.why })

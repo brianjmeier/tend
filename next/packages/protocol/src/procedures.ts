@@ -8,7 +8,7 @@ import type { BoardEdit, Template } from "./garden-template"
 import { ActionId, AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { daemonReport } from "./health"
 import { landing } from "./landing"
-import { machineLink, machinePress, machineReports, memoryFloor, storageLine } from "./machines"
+import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
@@ -251,6 +251,8 @@ export const PROCEDURES = {
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
   "machines.press": procedure(machinePress, answer, daemon, unkept),
+  "machines.hosts": procedure(noInput, sshHosts, daemon, unkept),
+  "machines.programs": procedure(programsOf, list(programFound), itsMachine, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),
   "boards.filter": procedure(boardOf, nullable(filter), itsBoard, unkept),

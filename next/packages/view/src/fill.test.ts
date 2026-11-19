@@ -18,9 +18,13 @@ import {
   type Subject,
   type View,
   type WaitingCall,
+  type Json,
+  type MachineEntry,
+  type MachineLink,
+  type ProgramFound,
 } from "../../protocol/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture, LEASES } from "./fake"
-import { fillBoard, homeKnownOf } from "./fill"
+import { fillBoard, homeKnownOf, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 
 const JUNIPER = TendyId.spelled("t-juniper")
@@ -447,24 +451,150 @@ describe("calls that wait for a link", () => {
 describe("what a window opens on, by whether a root is heard", () => {
   test("data with a root opens on Home", () => {
     const data = fixture()
-    expect(homeKnownOf(data, FIXTURE_NOW)).toEqual({ kind: "home", home: data.tendies.find((one) => one.parent === null)! })
+    expect(homeKnownOf(data)).toEqual({ kind: "home", home: data.tendies.find((one) => one.parent === null)! })
   })
 
-  test("with no root on the machine you sit at, it asks where Home should run: this machine first, then each linked machine with how lately it was heard", () => {
-    const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }, { kind: "notConnected", machine: "studio", lastConnected: "2026-11-11T09:30:00.000Z" }, { kind: "notConnected", machine: "attic", lastConnected: null }] }
-    expect(homeKnownOf(data, FIXTURE_NOW)).toEqual({
-      kind: "place",
-      places: [
-        { kind: "here", machine: "local", label: "This machine" },
-        { kind: "connected", machine: "devbox", label: "devbox" },
-        { kind: "notConnected", machine: "studio", label: "studio", heard: "last heard 2h ago" },
-        { kind: "notConnected", machine: "attic", label: "attic", heard: "not heard from yet" },
-      ],
-    })
+  test("with no root on the machine you sit at, it asks where Home should run", () => {
+    expect(homeKnownOf({ ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }] })).toEqual({ kind: "place" })
   })
 
   test("with no root on a linked machine, it has not heard from Home", () => {
     const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null }] }
-    expect(homeKnownOf(data, FIXTURE_NOW)).toEqual({ kind: "unheard" })
+    expect(homeKnownOf(data)).toEqual({ kind: "unheard" })
+  })
+})
+
+describe("the set-up page, step by step, from the data and the reads' answers", () => {
+  const LOCAL: MachineEntry = { kind: "here", machine: "local" }
+  const READING: SetUpReads = { hosts: { kind: "reading" }, links: [], chosen: null, programs: new Map(), listed: [] }
+  const hostsRead = (hosts: readonly string[], notes: readonly string[] = []): SetUpReads["hosts"] => ({ kind: "read", hosts: { hosts, notes } })
+  const rootless = (machines: readonly MachineEntry[]): Data => ({ ...fixture(), tendies: [], machines })
+  const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, link, seen: null, build: null, start })
+  const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
+  const placeIn = (shown: SetUp): Extract<SetUp, { readonly kind: "place" }> => {
+    if (shown.kind !== "place") throw new Error(`the page is on ${shown.kind}`)
+    return shown
+  }
+
+  test("with no hosts read yet, this machine alone is offered and chosen, the press starts Home here, and nothing is said about hosts", () => {
+    expect(setUpOf(rootless([LOCAL]), FIXTURE_NOW, READING)).toEqual({
+      kind: "place",
+      question: "Where should Home run?",
+      rows: [{ kind: "here", machine: "local", label: "This machine" }],
+      chosen: "local",
+      press: { kind: "start", machine: "local", words: "Start Home here" },
+      hostsNotes: [],
+    })
+  })
+
+  test("with no ssh hosts found, the page says why: the read's own sentence, or that the config names none", () => {
+    const missing = "~/.ssh/config is not there, so no ssh hosts are offered."
+    expect(placeIn(setUpOf(rootless([LOCAL]), FIXTURE_NOW, { ...READING, hosts: hostsRead([], [missing]) })).hostsNotes).toEqual([missing])
+    expect(placeIn(setUpOf(rootless([LOCAL]), FIXTURE_NOW, { ...READING, hosts: hostsRead([]) })).hostsNotes).toEqual(["~/.ssh/config names no ssh host Tend can connect to."])
+    expect(placeIn(setUpOf(rootless([LOCAL]), FIXTURE_NOW, { ...READING, hosts: { kind: "refused", why: "the daemon is gone" } })).hostsNotes).toEqual(["the daemon is gone"])
+  })
+
+  test("this machine, then each linked machine, then each ssh host not yet linked; a linked host is not offered twice", () => {
+    const data = rootless([LOCAL, { kind: "connected", machine: "devbox" }])
+    const shown = placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, hosts: hostsRead(["devbox", "studio", "attic"]), links: [linkOf("devbox", { kind: "connected" }, { kind: "steady" })] }))
+    expect(shown.rows).toEqual([
+      { kind: "here", machine: "local", label: "This machine" },
+      { kind: "linked", machine: "devbox", label: "devbox", stage: { kind: "connected" } },
+      { kind: "host", machine: "studio", label: "studio" },
+      { kind: "host", machine: "attic", label: "attic" },
+    ])
+  })
+
+  test("a host chosen makes the press connect to that host alone, and a chosen machine that is gone falls back to this machine", () => {
+    const reads = { ...READING, hosts: hostsRead(["studio", "attic"]) }
+    expect(placeIn(setUpOf(rootless([LOCAL]), FIXTURE_NOW, { ...reads, chosen: "attic" })).press).toEqual({ kind: "connect", host: "attic", words: "Connect to attic" })
+    expect(placeIn(setUpOf(rootless([LOCAL]), FIXTURE_NOW, { ...reads, chosen: "gone" }))).toMatchObject({ chosen: "local", press: { kind: "start", words: "Start Home here" } })
+  })
+
+  test("each stage of the first connection is said on the linked row in the link's own words, and the press waits until it is connected", () => {
+    const data = rootless([LOCAL, { kind: "notConnected", machine: "studio", lastConnected: null }])
+    const stages = [
+      linkOf("studio", DOWN, { kind: "asking" }),
+      linkOf("studio", DOWN, { kind: "placing", build: "tracer.4" as never }),
+      linkOf("studio", DOWN, { kind: "starting" }),
+      linkOf("studio", DOWN, { kind: "steady" }),
+      linkOf("studio", { kind: "connected" }, { kind: "steady" }),
+    ].map((link) => placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, chosen: "studio", links: [link] })))
+    expect(stages.map((shown) => [shown.rows[1], shown.press])).toEqual([
+      [{ kind: "linked", machine: "studio", label: "studio", stage: { kind: "connecting", words: "asking studio what it runs" } }, { kind: "wait", machine: "studio", words: "Start Home on studio" }],
+      [{ kind: "linked", machine: "studio", label: "studio", stage: { kind: "connecting", words: "putting Tend tracer.4 on studio" } }, { kind: "wait", machine: "studio", words: "Start Home on studio" }],
+      [{ kind: "linked", machine: "studio", label: "studio", stage: { kind: "connecting", words: "starting Tend on studio" } }, { kind: "wait", machine: "studio", words: "Start Home on studio" }],
+      [{ kind: "linked", machine: "studio", label: "studio", stage: { kind: "notConnected", heard: "not heard from yet" } }, { kind: "wait", machine: "studio", words: "Start Home on studio" }],
+      [{ kind: "linked", machine: "studio", label: "studio", stage: { kind: "connected" } }, { kind: "start", machine: "studio", words: "Start Home on studio" }],
+    ])
+  })
+
+  test("a failed connection says why on its row, and so does one that has nothing to place; with no link read, the data says how lately it was heard", () => {
+    const data = rootless([LOCAL, { kind: "notConnected", machine: "studio", lastConnected: "2026-11-11T09:30:00.000Z" }])
+    const failed = placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, links: [linkOf("studio", DOWN, { kind: "failed", why: "the ssh host studio did not answer" })] }))
+    const nothing = placeIn(setUpOf(data, FIXTURE_NOW, { ...READING, links: [linkOf("studio", DOWN, { kind: "nothingToPlace" })] }))
+    const unread = placeIn(setUpOf(data, FIXTURE_NOW, READING))
+    expect([failed.rows[1], nothing.rows[1], unread.rows[1]]).toEqual([
+      { kind: "linked", machine: "studio", label: "studio", stage: { kind: "failed", words: "Tend did not start on studio: the ssh host studio did not answer" } },
+      { kind: "linked", machine: "studio", label: "studio", stage: { kind: "failed", words: "This machine has nothing to put on studio: it was started with neither --ships nor --far" } },
+      { kind: "linked", machine: "studio", label: "studio", stage: { kind: "notConnected", heard: "last heard 2h ago" } },
+    ])
+  })
+
+  test("connecting writes exactly the chosen host, name and alias the same, beside what is linked; letting go takes out that one alone", () => {
+    expect(linkedWith({ devbox: "devbox-host" }, "studio")).toEqual({ devbox: "devbox-host", studio: "studio" })
+    expect(linkedWith(null, "studio")).toEqual({ studio: "studio" })
+    expect(linkedWithout({ devbox: "devbox-host", studio: "studio" }, "studio")).toEqual({ devbox: "devbox-host" })
+  })
+
+  describe("once Home is started, the programs found", () => {
+    const home = (machine: string): Data => ({ ...fixture(), machines: [LOCAL, { kind: "connected", machine: "devbox" }], tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
+    const found = (adapter: string, path: string): ProgramFound => ({ kind: "found", adapter, path })
+    const programsIn = (shown: SetUp): Extract<SetUp, { readonly kind: "programs" }> => {
+      if (shown.kind !== "programs") throw new Error(`the page is on ${shown.kind}`)
+      return shown
+    }
+
+    test("on one machine, when Home runs where you sit: each found program by name, machine and path, none listed, with the line about settings", () => {
+      const reads: SetUpReads = { ...READING, programs: new Map([["local", { kind: "read", found: [found("claude-code", "/usr/local/bin/claude"), { kind: "missing", adapter: "pi" }, found("codex", "/opt/bin/codex")] }]]) }
+      const shown = programsIn(setUpOf(home("local"), FIXTURE_NOW, reads))
+      expect(setUpMachinesOf(home("local"), shown.home)).toEqual(["local"])
+      expect([shown.question, shown.reading, shown.notes, shown.later]).toEqual(["Which programs should Tendies use?", false, [], "Programs can be added later in settings."])
+      expect(shown.lines).toEqual([
+        { key: "local:claude-code", name: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", listed: false, entry: { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true } },
+        { key: "local:codex", name: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", listed: false, entry: { name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true, passes: [] } },
+      ])
+    })
+
+    test("on two machines when Home runs elsewhere: Home's machine first; one already listed says so, and the same kind on the other machine takes that machine's name beside its own", () => {
+      const listed: Json = [{ name: "claude-code", kind: "claude-code", machine: "devbox", executable: "/home/fern/.local/bin/claude", on: true }]
+      const reads: SetUpReads = {
+        ...READING,
+        listed,
+        programs: new Map<string, ProgramsRead>([
+          ["devbox", { kind: "read", found: [found("claude-code", "/home/fern/.local/bin/claude")] }],
+          ["local", { kind: "read", found: [found("claude-code", "/usr/local/bin/claude"), found("pi", "/usr/local/bin/pi")] }],
+        ]),
+      }
+      const shown = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, reads))
+      expect(shown.lines.map((line) => [line.name, line.where, line.listed, line.entry])).toEqual([
+        ["claude-code", "devbox", true, { name: "claude-code-devbox", kind: "claude-code", machine: "devbox", executable: "/home/fern/.local/bin/claude", on: true }],
+        ["claude-code", "this machine", false, { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }],
+        ["pi", "this machine", false, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true, passes: [] }],
+      ])
+      expect(programsWith(listed, shown.lines[2]!.entry)).toEqual([...(listed as readonly Json[]), shown.lines[2]!.entry])
+    })
+
+    test("a machine still being read says so, one that could not be read says why, and one with none found says that", () => {
+      const reads: SetUpReads = { ...READING, programs: new Map<string, ProgramsRead>([["devbox", { kind: "refused", why: "the link to devbox gave no answer" }]]) }
+      const reading = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, reads))
+      const none = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, { ...reads, programs: new Map<string, ProgramsRead>([...reads.programs, ["local", { kind: "read", found: [{ kind: "missing", adapter: "pi" }] }]]) }))
+      expect([reading.reading, reading.notes, none.reading, none.notes]).toEqual([
+        true,
+        ["The programs on devbox could not be read: the link to devbox gave no answer"],
+        false,
+        ["The programs on devbox could not be read: the link to devbox gave no answer", "No program Tend has an adapter for was found on this machine."],
+      ])
+    })
   })
 })

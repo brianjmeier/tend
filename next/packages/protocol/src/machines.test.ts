@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { machineEntry, machineLink, machineStartWords, type MachineStart } from "./machines"
+import { machineEntry, machineLink, machineStartWords, programFound, sshHosts, type MachineStart } from "./machines"
 
 describe("a machine entry", () => {
   test("decodes the machine a daemon runs on, a connected link and a link that is not connected", () => {
@@ -27,6 +27,7 @@ describe("a machine entry", () => {
 describe("what a linked machine's row says Tend is doing there", () => {
   const STARTS: readonly MachineStart[] = [
     { kind: "steady" },
+    { kind: "asking" },
     { kind: "placing", build: "abc1234" as never },
     { kind: "starting" },
     { kind: "failed", why: "devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only" },
@@ -42,10 +43,25 @@ describe("what a linked machine's row says Tend is doing there", () => {
   test("each state but steady is said in words naming the machine", () => {
     expect(STARTS.map((start) => machineStartWords("devbox", start))).toEqual([
       null,
+      "asking devbox what it runs",
       "putting Tend abc1234 on devbox",
       "starting Tend on devbox",
       "Tend did not start on devbox: devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only",
       "This machine has nothing to put on devbox: it was started with neither --ships nor --far",
     ])
+  })
+})
+
+describe("the ssh hosts the machine you sit at knows, and the programs a machine has", () => {
+  test("hosts are a list of aliases with the sentences that say what was not read, and nothing else", () => {
+    const read = { hosts: ["devbox", "studio"], notes: ["~/.ssh/config is not there, so no ssh hosts are offered"] }
+    expect(decodeWith(sshHosts, read)).toEqual({ kind: "decoded", value: read })
+    expect([decodeWith(sshHosts, { hosts: ["devbox"] }).kind, decodeWith(sshHosts, { ...read, config: "Host devbox" }).kind]).toEqual(["refused", "refused"])
+  })
+
+  test("a program is found at a path or missing, by the adapter's kind", () => {
+    const found = [{ kind: "found", adapter: "claude-code", path: "/usr/local/bin/claude" }, { kind: "missing", adapter: "pi" }]
+    expect(found.map((one) => decodeWith(programFound, one))).toEqual(found.map((value) => ({ kind: "decoded", value }) as never))
+    expect([decodeWith(programFound, { kind: "found", adapter: "pi" }).kind, decodeWith(programFound, { kind: "missing", adapter: "pi", path: "/x" }).kind]).toEqual(["refused", "refused"])
   })
 })

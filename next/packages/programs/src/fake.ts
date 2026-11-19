@@ -347,10 +347,10 @@ export const fakeEntry = (program: Pick<Program, "name" | "kind">, machine: Mach
 }
 
 export const fakeAdapters = (made: (entry: ProgramEntry) => Program): Adapters => ({
-  "claude-code": { make: (_made, entry) => made(entry), door: ADAPTERS["claude-code"].door },
-  pi: { make: (_made, entry) => made(entry), door: ADAPTERS.pi.door },
-  codex: { make: (_made, entry) => made(entry), door: ADAPTERS.codex.door },
-  opencode: { make: (_made, entry) => made(entry), door: ADAPTERS.opencode.door },
+  "claude-code": { make: (_made, entry) => made(entry), door: ADAPTERS["claude-code"].door, command: ADAPTERS["claude-code"].command },
+  pi: { make: (_made, entry) => made(entry), door: ADAPTERS.pi.door, command: ADAPTERS.pi.command },
+  codex: { make: (_made, entry) => made(entry), door: ADAPTERS.codex.door, command: ADAPTERS.codex.command },
+  opencode: { make: (_made, entry) => made(entry), door: ADAPTERS.opencode.door, command: ADAPTERS.opencode.command },
 })
 
 type Held = { readonly route: Route; readonly landed: () => void }
