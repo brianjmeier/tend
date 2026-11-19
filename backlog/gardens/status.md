@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 00:20. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 00:10. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -165,10 +165,15 @@ built, and most of boot.
   no real machine has been reached over ssh. Read from their help
   text only: the installed Claude Code and Pi both accept every
   flag the rebuild passes.
-- **`codex` and `opencode` come after the release.** They matter
-  when you share Tend with others. The Codex builder was stopped
-  part-way; what it wrote is kept outside the tree, with its map
-  and brief, and nothing of it is committed.
+- **`codex` and `opencode` come in before your QA, as ports**
+  (your word of 19 November). The source is the old TypeScript
+  that runs Codex and OpenCode today
+  (`packages/tend/src/codex-transport.ts`, `programs/codex.ts`,
+  `programs/opencode.ts`), not the Rust port. Codex first, on top
+  of the live-replies work; then OpenCode. The earlier Codex
+  builder had been writing fresh from the Rust port; what it left
+  is kept outside the tree as something to take from, not as the
+  base.
 - **`codex` and `opencode` are mapped, not built.** The Rust port
   holds both adapters against nearly this contract, never run on
   a real program. Codex has no hook that blocks, so Tend judges
@@ -540,17 +545,20 @@ After that:
     section's name in lower case ("programs" over "Programs").
     Every settings group does this; it is one fix for the page,
     not for these two.
-- **Codex, in the brief its builder will get (18 November).**
-  - Its policy is to ask on request inside the read-only sandbox,
-    the 3 November ruling from the Rust port. The gate is weaker
-    than the other programs': it never sees a command Codex
-    itself deems safe.
+- **Codex, in the brief its builder gets (19 November).**
+  - Its policy is the old app's gated config, carried as it is
+    (`approval_policy="untrusted"` with the read-only sandbox).
+    The gate is weaker than the other programs': it never sees a
+    command Codex itself deems safe. The builder is to list which.
+  - What the old transport reads and the rebuild has no place for
+    yet (rate limits, the context window, a rerouted model,
+    warnings, plans) is listed, not built in this slice: later
+    port slices carry those for every program at once.
   - A resume Codex refuses starts fresh with Tend's history, as
     for every program, never a quiet new thread.
   - The env passed to Codex is your list on its entry, as for Pi.
-  - Left out for now: forks, a version floor (none is proved on a
-    real program), and relaunching Codex when Tend's tools
-    change.
+  - Left out for now: forks and a version floor unless the old
+    code has them, and relaunching Codex when Tend's tools change.
 - **Picking a route (18 November).**
   - A picked route uses the program's own sign-in. Choosing an
     account comes with sign-in.
@@ -2082,6 +2090,12 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 19 November: Codex and OpenCode before the QA, ported
+
+1. **Both come in before your QA**: "since we are adding all this
+   work before QA".
+2. **Ported, not rebuilt**: from the old TypeScript adapters.
+
 ### 18 November, late: every open question, answered
 
 1. **"Where Home runs" is the machine Home's Tendy runs on.** The
@@ -2904,6 +2918,10 @@ wait for all of it. Two builders at a time.
 - [ ] 21. Health page
 - [ ] 22. A program's own question becomes a Tend ask: on the
       board's needs-you list and in the conversation
+- [ ] 23. Codex, from `packages/tend/src/codex-transport.ts` and
+      `programs/codex.ts`
+- [ ] 24. OpenCode, from `packages/tend/src/programs/opencode.ts`
+      and its transport
 
 ### Step 6: before anything is deleted (from the goal review)
 
