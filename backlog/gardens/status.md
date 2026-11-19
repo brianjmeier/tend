@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 15:14. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 15:28. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,10 +17,11 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,553 pass
-  outside the app; 1,176 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,555 pass
+  outside the app; 1,199 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
-  and its linter ran in the same run. The old tree's whole
+  and its linter last ran when notifications landed and have
+  not changed since. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -157,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty-seven things landed today**, each checked by my own full
+- **Twenty-eight things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -324,6 +325,18 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **What was left of tabs, and a Health page** (port slices 17
+    and 21). A tab has its old menu: "Close tab", "Close
+    others", "Close to the right", "Close all"; Home always
+    stays. A tab moved to a window of its own now leaves the
+    main window. "Health" is a tab opened from ⌘K or from "This
+    machine" in settings: for each machine its build, since when
+    it runs, how long each part of its start took, and what went
+    wrong, newest first; a machine that is not connected says
+    so in its place. It reads when opened and on "Read again",
+    never on a timer. Proved on the page's fake data and on two
+    real daemons linked over a fake pipe. Pictures are in
+    `.cache/app-shots/tabs-health/`.
   - **Notifications, and the rest of the archive and palette**
     (port slices 18 and 20). A new question from a Tendy you are
     not looking at raises a notice in the corner with "Open";
@@ -455,16 +468,15 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two port builders are at work**: one on what is left of
-  tabs with a page for a daemon's health (slices 17 and 21), one
-  on the picker's extras with two small settings (15 and part of
-  16), started when notifications landed. What I decided in each
-  brief is under the calls below. No release builder runs: the
-  gaps between machines and the four workflow pieces are all
-  landed.
-- **Four briefs are written and wait for a port builder**, in
+- **Two port builders are at work**: one on the picker's extras
+  with two small settings (slice 15 and part of 16), one on a
+  ladder's rules with "Waiting for an agent" (part of 16),
+  started when tabs and the Health page landed. What I decided
+  in each brief is under the calls below. No release builder
+  runs: the gaps between machines and the four workflow pieces
+  are all landed.
+- **Three briefs are written and wait for a port builder**, in
   this order: a
-  ladder's rules with "Waiting for an agent" (part of 16); a
   machine out of reach with leaving (25 and 26, after
   notifications, whose notifier it uses); accounts without
   signing in (part of 16); proxied servers (part of 16). What I
@@ -1160,9 +1172,22 @@ After that:
     choose.
   - Proved on a fake sign-in server on this machine only. No
     real server is asked anything.
+- **Tabs and the Health page, as built (19 November).** Say if
+  any of it is wrong.
+  - The press to Health in settings sits in "This machine",
+    "Health of every machine": the settings page has no list of
+    machines to put it in.
+  - "Close all" in a window with several panes closes that pane;
+    in a single pane it leaves Home alone. A row of the menu
+    that would change nothing is off.
+  - A pane has no menu of its own, so none was added.
+  - The report's line about the start itself is left out of
+    "What went wrong": it only repeats the start times above it.
+  - Not ported on a tab's menu: rename, archive and the other
+    verbs of a session. They are on a Tendy's row.
 - **Tabs, health, the picker and a ladder's rules, in three
-  briefs that wait (19 November).** Not built yet; say if any of
-  it is wrong.
+  briefs (19 November).** Tabs and health are built; the other
+  two are being built. Say if any of it is wrong.
   - The health page is new: the old app had none, and its grouped
     log was read only by the Upkeep station. It is a tab of its
     own, "Health", opened from the palette and from the machines
@@ -2356,6 +2381,14 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- Tabs and the Health page (19 November). `daemon.report` now
+  names a machine and is answered by it (it took nothing and was
+  answered by the daemon called). What a tab can show gains
+  `health`, and a kept layout reads it back. The kit's tab takes
+  a menu, and a menu row gains a kind with a glyph, its keys and
+  whether it is on.
+  - Checked: 4,555 pass outside the app and 1,199 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - Notifications and the archive (19 November). An archived line
   gains `machine`, in the call's answer and in what a linked
   machine lists. Two calls are new, both the person's alone and
@@ -4487,7 +4520,7 @@ wait for all of it. Two builders at a time.
   - [ ] appearance kept by the daemon, the keyboard list's two
         rows (being built, with 15)
   - [ ] a ladder's rules, what a rung would start on, "Waiting
-        for an agent", Release (brief written)
+        for an agent", Release (being built)
   - [ ] accounts without sign-in: list, add, remove, daily
         reset, an account on a rung, Claude Code on an
         account's home, a section per machine (brief written)
@@ -4495,21 +4528,17 @@ wait for all of it. Two builders at a time.
   - [ ] updates (waits for your answer)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
-- [~] 17. Keys and panes. Built: the keys, back and forward,
-      split panes, drag to an edge, the layout kept, a board in
-      its own window, the Keyboard page. Still less than the old
-      app, and being built with 21: a tab moved to its own window stays in the main one
-      too; "Close others" and "Close to the right" on a tab. In
-      Tend Gardens' own window that second window is now titled
-      by its tab
+- [x] 17. Keys and panes: the keys, back and forward, split
+      panes, drag to an edge, the layout kept, a board in its
+      own window that leaves the main one, the Keyboard page, a
+      tab's menu
 - [x] 18. Notifications. Not ported: opening a conversation at
       a given message, the dock badge
 - [ ] 19. Terminals (waits for your answer: nothing to attach
       to here)
 - [x] 20. Archive and palette: clear all, the machine on a row,
       read an ended conversation, recents kept
-- [ ] 21. Health page (being built, with what is left of 17;
-      a new page, the old app had none)
+- [x] 21. Health page (a new page, the old app had none)
 - [x] 22. A program's own question becomes a Tend ask: on the
       board's needs-you list and in the conversation. On
       stand-ins and recorded frames; a real turn on each

@@ -1645,6 +1645,14 @@ Each port slice starts from the old code and is recorded in
   part that does not decode is refused in words and left as it
   is. `tendies.transcript` joins restore and forget as a call
   sent to the machine that keeps an ended Tendy.
+- **A machine's report is asked of that machine** (slice 21, 19
+  November). `daemon.report` takes the machine it is about and
+  is addressed to it, so Home's routing carries it across the
+  link as it carries a tool's run; the page asks each machine
+  that is here or connected and draws a machine that is not
+  from its link's state. A tab's subject gains `health`; like
+  settings and the archive it has no board, and the boards
+  module refuses a change to it in words.
 
 ## Open
 
