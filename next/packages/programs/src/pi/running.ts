@@ -52,6 +52,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
   let gone = false
   let busy = false
   let compacting = false
+  let toldByAnswer = false
   let sent = 0
   let statsAsked = 0
   let listings = 0
@@ -151,8 +152,11 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
         tools = []
         askStats()
       }
-      if (event.kind === "context-reset" || event.kind === "compaction-failed") compacting = false
-      push(event)
+      const over = event.kind === "context-reset" || event.kind === "compaction-failed"
+      const toldAlready = over && toldByAnswer
+      if (over) compacting = false
+      if (over || event.kind === "compacting") toldByAnswer = false
+      if (!toldAlready) push(event)
       if (event.kind === "turn-ended") askCommands()
     }
   }
@@ -225,11 +229,13 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
       if (gone) return { kind: "gone" }
       if (busy) return { kind: "busy" }
       compacting = true
+      toldByAnswer = false
       const command = send({ type: "compact" })
       if (!(await command.written)) return { kind: "gone" }
       void command.answered.then((answer) => {
         if (!compacting) return
         compacting = false
+        toldByAnswer = true
         push(answer !== null && answer.success ? { kind: "context-reset", summary: summaryOf(answer.data) } : { kind: "compaction-failed" })
       })
       return { kind: "taken" }

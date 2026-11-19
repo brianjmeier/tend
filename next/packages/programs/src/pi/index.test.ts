@@ -187,6 +187,22 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
     expect(await nextEvent(bench)).toEqual({ kind: "context-reset", summary: "kept" })
   })
 
+  test("a compaction whose answer comes before its compaction_end is one reset, and a later compaction of Pi's own is read again", async () => {
+    const bench = await launched()
+    const compacting = bench.running.compact()
+    const command = await nextWritten(bench)
+    await compacting
+    await said(bench, { type: "compaction_start", reason: "manual" })
+    await said(bench, { id: command.id, type: "response", command: "compact", success: true, data: { summary: "kept" } })
+    await said(bench, { type: "compaction_end", reason: "manual", result: { summary: "kept", tokensBefore: 10 }, aborted: false, willRetry: false })
+    await said(bench, { type: "compaction_start", reason: "threshold" })
+    await said(bench, { type: "compaction_end", reason: "threshold", result: { summary: "again", tokensBefore: 10 }, aborted: false, willRetry: false })
+    await until(bench, "compacting")
+    expect(await nextEvent(bench)).toEqual({ kind: "context-reset", summary: "kept" })
+    expect(await nextEvent(bench)).toEqual({ kind: "compacting" })
+    expect(await nextEvent(bench)).toEqual({ kind: "context-reset", summary: "again" })
+  })
+
   test("a compaction answered with no events of its own is read from its answer: success the reset, a refusal a failed compaction", async () => {
     const bench = await launched()
     const first = bench.running.compact()
