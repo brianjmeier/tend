@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 09:05. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 09:10. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -370,9 +370,12 @@ built, and most of boot.
   port builders hands back. The four pieces the first workflow
   missed are mapped and their brief is written; their builder
   starts when the builder on the gaps has handed back, since
-  both change what two machines list to each other. A second
-  survey maps the next three small port slices together: review
-  notes on a diff, program extras, mail rows whole.
+  both change what two machines list to each other. The next
+  three port slices are mapped too (review notes on a diff,
+  program extras, mail rows whole) and have two briefs written,
+  which wait their turn for a port builder. The map found them
+  larger than the plan said: about a week for one builder, so I
+  split them in two.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -788,6 +791,56 @@ After that:
     are held in memory; Pi is asked for its session stats at
     start and after every turn, as the old app did; the warning
     has no tooltip; and a long line wraps between two facts.
+- **Review notes, mail rows and the program's extras, in the two
+  briefs (19 November).** Both wait for a builder; say if any of
+  it is wrong.
+  - A diff in a tool's row, old: only Pi's edits, and only
+    inside the Workers station's own view. Now: Tend's own row
+    draws it, for Pi, Claude Code and Codex. Each program's
+    adapter hands over the diff of its own edits; the page never
+    looks at which program it was. OpenCode sends no old side,
+    so its edits stay as they are today.
+  - The old bar at the left of a hovered diff line does not
+    come over, by your ruling on left-border accents.
+  - A folded letter today most likely reads "Mail from name
+    (id):" as its one line and not the letter (read from the
+    code, not run). The builder proves it first and fixes it.
+  - A letter waiting in the queue shows as "waiting" with "Steer
+    now". It has no "Take back": it is not yours to withdraw.
+  - A comment you leave on a Tendy's page arrives as a letter
+    that names the page and the place, and a click opens the
+    page at that thread, as before.
+  - **Not ported: the stamp under an opened letter** ("via
+    action · tags · message n"). Everything it named was a
+    station's. Say if you want something there.
+  - **Not ported here: opening a conversation scrolled to a
+    letter.** Nothing called it but a station's view; it comes
+    with notifications (slice 18), its first caller.
+  - Pi's widgets are kept to 64 KiB for one Tendy, where the old
+    app allowed 1 MiB and put off sending them when too large.
+    The page reads them again on every change, so I kept the
+    whole small. Say if your extensions print more.
+  - "Continue" hands every program the words "Continue the
+    interrupted work.", as the daemon already does after a
+    restart. The old Codex began an empty turn instead.
+  - "Continue" is also offered when the program ended in the
+    middle of a turn, not only after your Stop.
+  - **Not ported: "Revive" as its own press.** Words wake a
+    resting Tendy, a turn cut by a restart is revived by the
+    daemon, and a turn cut by the program ending is carried on
+    by "Continue". Say if you want the press back.
+  - **Not ported: the program's status line on a Tendy's row.**
+    Nothing in either tree ever wrote it.
+  - **Moved: "Waiting for an agent: free again at …"** goes with
+    the ladder's policies in the settings slice (16). The line
+    under the box already says when a spent limit is free again.
+  - The skills line at the foot of the `/` menu: the adapter
+    says which skills Tend gave the program; the page no longer
+    matches folder names.
+  - "Tend stopped during this turn. … or answers you first if
+    you write." The rebuild seems to send the continue words
+    before yours (read, not run); the builder proves it and
+    makes your words come first.
 - **The four pieces the first workflow missed, in the brief (19
   November).** Waits for a builder; say if any of it is wrong.
   - "A result has a name of its own" is an id Tend gives each
@@ -3892,12 +3945,15 @@ wait for all of it. Two builders at a time.
 - [ ] 11. Files handed to you: the card and the downloads list
       (being built); file links that open on the Tendy's machine
       (brief written, waits for a builder)
-- [ ] 12. Review notes on a diff
-- [ ] 13. Program extras: Pi's widgets, the skills line, the
-      program's status line on a Tendy's row, "Continue",
-      "Revive"
-- [ ] 14. Mail rows whole: the stamp, "waiting", a comment's
-      place
+- [ ] 12. Review notes on a diff (brief written, with 14; waits
+      for a builder)
+- [ ] 13. Program extras: Pi's widgets, the skills line,
+      "Continue", "Tend stopped during this turn" (brief written;
+      waits for a builder). Not ported: the status line on a
+      Tendy's row, "Revive" as its own press
+- [ ] 14. Mail rows whole: the letter's own words, "waiting",
+      "Steer now", a comment's place (brief written, with 12).
+      Not ported: the stamp
 - [ ] 15. Picker extras: search, recents, a list's age
 - [ ] 16. Settings: updates, accounts and sign-in, ladder
       policies, agent sign-ins, proxied servers, the keyboard list
