@@ -1580,9 +1580,10 @@ Each port slice starts from the old code and is recorded in
   fresh; the hand-off gains the reason `wentBack`, whose headline
   is "Returned to an earlier message. Workspace files are
   unchanged." No program is asked to go back or to fork. The
-  marker is written before the token is dropped, the reverse of
-  start over; a daemon dying between the two leaves the program
-  its memory of the cut turns.
+  marker is written last, as start over's is: the conversation
+  rests, the run ends, the token is dropped, then the marker is
+  written (`conversations.goBack` takes what must end first as a
+  function and writes nothing if it is refused).
 - **A Tendy gives the person a file, and a file link opens on its
   machine** (slice 11, 19 November). The SDK gains
   `tend.give(path, label)`, a Tendy's own call alone; the tool is

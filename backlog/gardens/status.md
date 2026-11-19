@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 11:52. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 12:07. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,10 +17,11 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,482 pass
+- **Tests:** the last full run on what is committed: 4,484 pass
   outside the app; 1,100 in the app, the view and the client; no
-  failure; the checks clean; the window's own Rust (37 tests)
-  and its linter clean. The old tree's whole
+  failure; the checks clean. The window's own Rust (37 tests)
+  and its linter were last run when the file links landed and
+  have not changed since. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -626,11 +627,7 @@ weigh when it comes up.
 - **What going back to a message leaves.** The files of the
   message you go back to stay kept as sent and do not return to
   the box, as in the old app; the builder suggests returning
-  them, which I have not built. If the daemon dies in the
-  instant between writing the divider and forgetting the
-  program's own memory of the conversation, the program still
-  remembers what you went back past; start over does those two
-  steps in the safer order. A long message you sent while it
+  them, which I have not built. A long message you sent while it
   went back, if the going back is then refused, returns to the
   box as its attached file and notice, not as the long text.
   Until a page has read the divider, a "load messages in this
@@ -2087,6 +2084,19 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- Going back writes its divider last (19 November, my own
+  review finding). The divider was written before the run ended
+  and the program's resume token was dropped; if the record then
+  could not be kept, or the daemon died in between, the
+  conversation had gone back and the program still remembered
+  what was cut. Now the order is start over's: the conversation
+  rests, the run ends, the token is dropped, and only then is the
+  divider written. A record that cannot be kept answers "did not
+  go back to an earlier message: its run is stopped, but its
+  record could not be kept", and the conversation stands whole.
+  - Checked: a failing test first on each side (the Tendies and
+    the turns), then 4,484 pass outside the app and 1,100 in the
+    app, the checks pass.
 - Going back to a message (19 November). `tendies.goBack {
   tendy, row }`, the person's alone, answered by the daemon that
   runs the Tendy, not kept while a link is down. A new row,
