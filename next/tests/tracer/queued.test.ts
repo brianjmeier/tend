@@ -59,11 +59,11 @@ const ran = async (): Promise<Seen> => {
     const started = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null })) as Answer
     const tendy = startedBy(started)
     if (tendy === null) throw new Error(`tendies.start did not start a builder: ${JSON.stringify(started)}`)
-    await rpc("tendies.say", { tendy, words: "begin", id: "say-begin" })
+    await rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now" })
     await appeared(`${gate}/compacting`)
     const queued = [
-      (await rpc("tendies.say", { tendy, words: "take me back", id: "say-back" })) as Answer,
-      (await rpc("tendies.say", { tendy, words: "steer me in", id: "say-steer" })) as Answer,
+      (await rpc("tendies.say", { tendy, words: "take me back", id: "say-back", goes: "now" })) as Answer,
+      (await rpc("tendies.say", { tendy, words: "steer me in", id: "say-steer", goes: "now" })) as Answer,
     ]
     const early = (await rpc("tendies.steer", { tendy, id: "say-steer" })) as Answer
     const taken = (await rpc("tendies.withdraw", { tendy, id: "say-back" })) as TakenBack

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
 import { TendyId } from "./ids"
-import { about, KEPT_NAMES, PROCEDURES, startedBy, type Address, type Addressing, type InputOf, type KeptName, type ProcedureName } from "./procedures"
+import { about, DRAFT_BYTES, DRAFT_TOO_LARGE, KEPT_NAMES, PROCEDURES, startedBy, type Address, type Addressing, type InputOf, type KeptName, type ProcedureName } from "./procedures"
 import type { Subject } from "./view"
 
 const decodes = (decoded: { readonly kind: string }): boolean => decoded.kind === "decoded"
@@ -51,11 +51,29 @@ describe("the procedures the acceptance run drives", () => {
 
   test("the person's words reach a Tendy by the Tendy alone, under the one id the page minted for that send", () => {
     const say = PROCEDURES["tendies.say"]
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1" }))).toBe(true)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello" }))).toBe(false)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: null }))).toBe(false)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: " " }))).toBe(false)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", machine: "devbox" }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now" }))).toBe(true)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", goes: "now" }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: null, goes: "now" }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: " ", goes: "now" }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", machine: "devbox" }))).toBe(false)
+  })
+
+  test("the person says whether words go into a live run now or after it, and a say that leaves it out or names another way is refused", () => {
+    const say = PROCEDURES["tendies.say"].input
+    const given = { tendy: "t-1", words: "hello", id: "say-1" }
+    expect([decodes(decodeWith(say, { ...given, goes: "now" })), decodes(decodeWith(say, { ...given, goes: "after" }))]).toEqual([true, true])
+    expect([decodes(decodeWith(say, given)), decodes(decodeWith(say, { ...given, goes: "steer" })), decodes(decodeWith(say, { ...given, goes: null }))]).toEqual([false, false, false])
+  })
+
+  test("a Tendy's draft is read and kept by the Tendy alone, at most 16 KiB of UTF-8, and what the person sent is read as words, newest last", () => {
+    const draft = PROCEDURES["tendies.draft"]
+    const keep = PROCEDURES["tendies.keepDraft"]
+    const sent = PROCEDURES["tendies.sent"]
+    expect([decodes(decodeWith(draft.input, { tendy: "t-1" })), decodes(decodeWith(draft.answer, "half a thought")), decodes(decodeWith(draft.answer, null))]).toEqual([true, true, false])
+    const atBound = "é".repeat(DRAFT_BYTES / 2)
+    expect([decodes(decodeWith(keep.input, { tendy: "t-1", draft: "" })), decodes(decodeWith(keep.input, { tendy: "t-1", draft: atBound })), decodes(decodeWith(keep.input, { tendy: "t-1" }))]).toEqual([true, true, false])
+    expect(decodeWith(keep.input, { tendy: "t-1", draft: `${atBound}a` })).toMatchObject({ kind: "refused", why: expect.stringContaining(DRAFT_TOO_LARGE) })
+    expect([decodes(decodeWith(sent.input, { tendy: "t-1" })), decodes(decodeWith(sent.answer, ["first", "second"])), decodes(decodeWith(sent.answer, [{ line: "first" }]))]).toEqual([true, true, false])
   })
 
   test("one queued message is taken back by its id, and the answer hands its words back or says why not", () => {
@@ -256,6 +274,9 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.startHome": machine("mac"),
   "tendies.end": tendy("t-builder-1"),
   "tendies.say": tendy("t-builder-1"),
+  "tendies.draft": tendy("t-builder-1"),
+  "tendies.keepDraft": tendy("t-builder-1"),
+  "tendies.sent": tendy("t-builder-1"),
   "tendies.transcript": tendy("t-builder-1"),
   "tendies.whole": tendy("t-builder-1"),
   "tendies.takeRole": tendy("t-builder-1"),

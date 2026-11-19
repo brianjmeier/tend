@@ -1,3 +1,5 @@
+import type { ComposerCommand } from "../composer/keys"
+
 export type ShellCommand =
   | { readonly kind: "palette" }
   | { readonly kind: "tree" }
@@ -11,6 +13,7 @@ export type ShellCommand =
   | { readonly kind: "rename" }
   | { readonly kind: "settings" }
   | { readonly kind: "reload" }
+  | { readonly kind: "composer"; readonly command: ComposerCommand }
 
 export type KeyFacts = {
   readonly key: string
@@ -21,13 +24,13 @@ export type KeyFacts = {
   readonly repeat: boolean
 }
 
-export type Mods = "⌘" | "⌘⇧" | "none"
+export type Mods = "⌘" | "⌘⇧" | "⌥" | "none"
 
 export type Chord = { readonly mods: Mods; readonly keys: readonly string[]; readonly printed: string }
 
-export type Reach = "anywhere" | "page" | "page-or-palette" | "no-text" | "row"
+export type Reach = "anywhere" | "page" | "page-or-palette" | "no-text" | "row" | "box" | "conversation"
 
-export type KeyGroup = "Shell" | "Garden"
+export type KeyGroup = "Shell" | "Garden" | "Composer"
 
 export type Shortcut = {
   readonly keys: Chord
@@ -41,7 +44,23 @@ const chord = (mods: Mods, printed: string, keys: readonly string[]): Chord => (
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
 
-export const SHORTCUTS: readonly Shortcut[] = [
+const composer =
+  (command: ComposerCommand) =>
+  (): ShellCommand => ({ kind: "composer", command })
+
+export const COMPOSER_KEYS: readonly Shortcut[] = [
+  { keys: chord("none", "↵", ["enter"]), group: "Composer", words: "Send now, into the run if one is live", reach: "box", command: composer({ kind: "send" }) },
+  { keys: chord("⌘", "⌘↵", ["enter"]), group: "Composer", words: "Send after the run", reach: "box", command: composer({ kind: "follow-up" }) },
+  { keys: chord("none", "Tab", ["tab"]), group: "Composer", words: "Queue after the live run", reach: "box", command: composer({ kind: "queue" }) },
+  { keys: chord("⌘", "⌘S", ["s"]), group: "Composer", words: "Stash the draft, or bring the latest back", reach: "box", command: composer({ kind: "stash" }) },
+  { keys: chord("none", "↑", ["arrowup"]), group: "Composer", words: "Earlier message you sent", reach: "box", command: composer({ kind: "history", delta: -1 }) },
+  { keys: chord("none", "↓", ["arrowdown"]), group: "Composer", words: "Later message, then your draft", reach: "box", command: composer({ kind: "history", delta: 1 }) },
+  { keys: chord("⌥", "⌥↑", ["arrowup"]), group: "Composer", words: "Raise the effort", reach: "box", command: composer({ kind: "effort", delta: 1 }) },
+  { keys: chord("⌥", "⌥↓", ["arrowdown"]), group: "Composer", words: "Lower the effort", reach: "box", command: composer({ kind: "effort", delta: -1 }) },
+  { keys: chord("none", "Esc", ["escape"]), group: "Composer", words: "Stop the run", reach: "conversation", command: composer({ kind: "abort" }) },
+]
+
+const SHELL_KEYS: readonly Shortcut[] = [
   { keys: chord("⌘", "⌘K", ["k"]), group: "Shell", words: "Jump to…", reach: "page-or-palette", command: () => ({ kind: "palette" }) },
   { keys: chord("⌘", "⌘B", ["b"]), group: "Shell", words: "Hide or show the gardens", reach: "page", command: () => ({ kind: "tree" }) },
   { keys: chord("⌘", "⌘\\", ["\\"]), group: "Shell", words: "Split right", reach: "page", command: () => ({ kind: "split", edge: "right" }) },
@@ -60,7 +79,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: chord("none", "R", ["r"]), group: "Garden", words: "Rename", reach: "no-text", command: () => ({ kind: "rename" }) },
 ]
 
-export const KEY_GROUPS: readonly KeyGroup[] = ["Shell", "Garden"]
+export const SHORTCUTS: readonly Shortcut[] = [...SHELL_KEYS, ...COMPOSER_KEYS]
+
+export const KEY_GROUPS: readonly KeyGroup[] = ["Shell", "Garden", "Composer"]
 
 const REPEATS: ReadonlySet<ShellCommand["kind"]> = new Set(["tab", "history"])
 
@@ -83,13 +104,14 @@ export type Owner = "page" | "palette" | "dialog"
 
 export type Where = { readonly letters: boolean; readonly owner: Owner; readonly row: boolean }
 
-const modsOf = (event: KeyFacts): Mods | null => {
-  if (event.altKey) return null
+export const modsOf = (event: Pick<KeyFacts, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): Mods | null => {
+  if (event.altKey) return event.metaKey || event.ctrlKey || event.shiftKey ? null : "⌥"
   if (event.metaKey || event.ctrlKey) return event.shiftKey ? "⌘⇧" : "⌘"
   return event.shiftKey ? null : "none"
 }
 
 const reaches = (reach: Reach, where: Where): boolean => {
+  if (reach === "box" || reach === "conversation") return false
   if (reach === "anywhere") return true
   if (reach === "page-or-palette") return where.owner !== "dialog"
   if (where.owner !== "page") return false
@@ -101,7 +123,7 @@ const reaches = (reach: Reach, where: Where): boolean => {
 export const shortcutOf = (event: KeyFacts): Shortcut | null => {
   const mods = modsOf(event)
   const key = event.key.toLowerCase()
-  return mods === null ? null : (SHORTCUTS.find((each) => each.keys.mods === mods && each.keys.keys.includes(key)) ?? null)
+  return mods === null ? null : (SHELL_KEYS.find((each) => each.keys.mods === mods && each.keys.keys.includes(key)) ?? null)
 }
 
 export const shellCommandOf = (event: KeyFacts, where: Where): ShellCommand | null => {

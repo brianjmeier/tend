@@ -6,8 +6,10 @@ import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src
 import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
-import { CLOSES, HISTORY_FILE, OPENS, type HandOffWhy } from "./hand-off"
+import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
+import { readHeld, writeHeld } from "./held"
 import { NO_LONGER_QUEUED, STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
+import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
 import { rowLine, type WholeRead } from "./transcript"
@@ -26,10 +28,11 @@ const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
-const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null })
-const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null })
-const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null })
-const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id) })
+const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now" })
+const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now" })
+const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null, goes: "now" })
+const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now" })
+const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after" })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
@@ -1294,5 +1297,132 @@ describe("the whole of a tool's output the row cut", () => {
     const n = await used(b)
     await b.kept.startedOver(BUILDER)
     expect(await b.kept.pages(BUILDER).whole(n, "output", 0)).toEqual({ kind: "refused", why: `the whole of row ${n}'s output is no longer kept: Tend lets the oldest go when a conversation holds more than it keeps of them, and all of them when it is started over` })
+  })
+})
+
+describe("words the person says after the run", () => {
+  const liveOn = async (can: Capabilities) => {
+    const b = bench(can, null)
+    const opened = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    expect(await opened.conversation.deliver(say("first", "say-first"))).toEqual({ kind: "started" })
+    await settle()
+    return { b, ...opened }
+  }
+
+  test("are never steered into a program that can steer: they wait for the turn to end and start the next one, while words said now steer in past them", async () => {
+    const { b, conversation } = await liveOn(STEERS)
+    expect(await conversation.deliver(sayAfter("then the honey", "say-honey"))).toEqual({ kind: "queued" })
+    expect(await conversation.deliver(say("and the jam now", "say-jam"))).toEqual({ kind: "steered" })
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["steer", "and the jam now"]])
+    b.freeCalls()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["steer", "and the jam now"], ["prompt", "then the honey"]])
+  })
+
+  test("are not steered in when the turn goes silent either", async () => {
+    const { b, conversation } = await liveOn(STEERS)
+    await conversation.deliver(sayAfter("then the honey", "say-honey"))
+    b.w.clock.advance(STALL_SILENCE_MS)
+    await settle()
+    expect([conversation.state().kind, modes(b.program)]).toEqual(["stalled", [["prompt", "first"]]])
+  })
+
+  test("are steered in by Steer now", async () => {
+    const { b, conversation } = await liveOn(STEERS)
+    await conversation.deliver(sayAfter("then the honey", "say-honey"))
+    expect(await conversation.steer(SayId.spelled("say-honey"))).toEqual({ kind: "steered" })
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["steer", "then the honey"]])
+  })
+
+  test("with no run live, words said after start a turn as words said now do", async () => {
+    const b = bench(STEERS, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }])
+    expect(await conversation.deliver(sayAfter("stock the shelf", "say-stock"))).toEqual({ kind: "started" })
+    expect(modes(b.program)).toEqual([["prompt", "stock the shelf"]])
+  })
+
+  test("the same id said twice is delivered once, said now or after", async () => {
+    const { b, conversation } = await liveOn(STEERS)
+    const after = await Promise.all([conversation.deliver(sayAfter("then the honey", "say-honey")), conversation.deliver(sayAfter("then the honey", "say-honey"))])
+    const now = await Promise.all([conversation.deliver(say("and the jam", "say-jam")), conversation.deliver(say("and the jam", "say-jam"))])
+    expect([after, now]).toEqual([[{ kind: "queued" }, { kind: "queued" }], [{ kind: "steered" }, { kind: "steered" }]])
+    b.freeCalls()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["steer", "and the jam"], ["prompt", "then the honey"]])
+  })
+
+  test("are kept as words said after in what a conversation holds, so a daemon started anew still waits with them", async () => {
+    const b = bench(NONE, null)
+    const kept = { stopped: false, words: [sayAfter("then the honey", "say-honey"), say("and the jam", "say-jam")], notice: NO_NOTICE }
+    await writeHeld(b.w.world.files, "/tend/held.json", kept)
+    expect(await readHeld(b.w.world.files, "/tend/held.json")).toEqual({ kind: "read", held: kept })
+  })
+})
+
+describe("a Tendy's draft", () => {
+  test("is kept by the daemon, read back by a daemon started anew on the same folder, and an empty draft leaves no file", async () => {
+    const b = bench(NONE, null)
+    expect(await b.kept.draft(BUILDER)).toBe("")
+    await b.kept.keepDraft(BUILDER, "half a thought")
+    expect([await b.kept.draft(BUILDER), await b.again().draft(BUILDER)]).toEqual(["half a thought", "half a thought"])
+    await b.kept.keepDraft(BUILDER, "")
+    expect([await b.again().draft(BUILDER), await b.w.world.files.kind(`${UNDER}/${BUILDER}/${DRAFT_FILE}`)]).toEqual(["", { kind: "missing" }])
+  })
+
+  test("writes land in the order they were asked, and a read waits for the writes before it", async () => {
+    const b = bench(NONE, null)
+    const writes = [b.kept.keepDraft(BUILDER, "a"), b.kept.keepDraft(BUILDER, "ab"), b.kept.keepDraft(BUILDER, "abc")]
+    expect(await b.kept.draft(BUILDER)).toBe("abc")
+    await Promise.all(writes)
+  })
+
+  test("is gone when the Tendy is forgotten", async () => {
+    const b = bench(NONE, null)
+    await b.kept.keepDraft(BUILDER, "half a thought")
+    await b.kept.forget(BUILDER)
+    expect(await b.again().draft(BUILDER)).toBe("")
+  })
+
+  test("a write still on its way when the Tendy is forgotten lands before the folder goes, so nothing is left behind", async () => {
+    const b = bench(NONE, null)
+    const writing = b.kept.keepDraft(BUILDER, "half a thought")
+    await b.kept.forget(BUILDER)
+    await writing
+    expect(await b.again().draft(BUILDER)).toBe("")
+  })
+})
+
+describe("what the person sent, for ↑", () => {
+  const sentAfterSaying = async (words: readonly string[]) => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    for (const [at, each] of words.entries()) {
+      b.program.play([{ kind: "say", text: "ok" }])
+      await conversation.deliver(say(each, `say-${at}`))
+      await settle()
+    }
+    return b
+  }
+
+  test("is the person's own words, trimmed and newest last, with a word sent twice in a row kept once, and no letter or wake among them", async () => {
+    const b = await sentAfterSaying(["first", "  second  ", "second", "", "third"])
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "ok" }])
+    await conversation.deliver(mail("from a peer"))
+    await settle()
+    expect(await b.kept.sent(BUILDER)).toEqual(["first", "second", "third"])
+    expect(await b.again().sent(BUILDER)).toEqual(["first", "second", "third"])
+  })
+
+  test(`keeps the newest ${SENT_KEPT} and no more than ${SENT_BYTES} bytes, dropping the oldest`, async () => {
+    const many = Array.from({ length: SENT_KEPT + 3 }, (_, at) => `message ${at}`)
+    const b = await sentAfterSaying(many)
+    expect(await b.kept.sent(BUILDER)).toEqual(many.slice(3))
+    const large = "x".repeat(SENT_BYTES / 2)
+    const big = await sentAfterSaying([`a${large}`, `b${large}`, "c"])
+    expect((await big.kept.sent(BUILDER)).map((one) => one.slice(0, 1))).toEqual(["b", "c"])
   })
 })

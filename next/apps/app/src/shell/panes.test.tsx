@@ -50,6 +50,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
   const client = fakeClient({ live: [], reachable: true, script: NO_TRANSCRIPT, stream: [fixture()] })
   const view = render(
     <GardenApp
+      stashes={() => NOWHERE}
       client={client}
       clock={manualClock(FIXTURE_NOW)}
       every={() => () => {}}
@@ -219,6 +220,23 @@ describe("one table, read three times", () => {
     expect(rows).toEqual(SHORTCUTS.filter((each) => each.words.startsWith("Split")).map((each) => [each.words, each.keys.printed]))
     fireEvent.click(within(shell).getAllByRole("option")[1]!)
     expect(ran).toEqual([JSON.stringify({ kind: "split", edge: "bottom" })])
+  })
+
+  test("each of the composer's keys is listed on the Keyboard page and offered in the palette, and runs as a composer command", () => {
+    render(<KeyboardSection />)
+    const composerRows = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => row.getAttribute("data-key-row"))
+    expect(composerRows).toEqual(["↵", "⌘↵", "Tab", "⌘S", "↑", "↓", "⌥↑", "⌥↓", "Esc"])
+    cleanup()
+    const data = fixture()
+    const home = homeOf(data)!
+    const ran: string[] = []
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW })
+    const drawn = render(<JumpPalette view={view("> effort")} query="> effort" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
+    const shell = drawn.getByRole("group", { name: "Shell" })
+    const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
+    expect(rows).toEqual([["Raise the effort", "⌥↑"], ["Lower the effort", "⌥↓"]])
+    fireEvent.click(within(shell).getAllByRole("option")[0]!)
+    expect(ran).toEqual([JSON.stringify({ kind: "composer", command: { kind: "effort", delta: 1 } })])
   })
 
   test("a Tendy's row in the palette opens beside on ⌘↵ and here on ↵", async () => {

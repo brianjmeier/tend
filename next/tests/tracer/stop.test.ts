@@ -72,7 +72,7 @@ const ran = async (root: string): Promise<Seen> => {
     }
 
     const hosting = await call("tendies.hosting", { tendy: builder })
-    await call("tendies.say", { tendy: builder, words: "wait until stopped", id: SayId.spelled("say-75") })
+    await call("tendies.say", { tendy: builder, words: "wait until stopped", id: SayId.spelled("say-75"), goes: "now" })
     const working = await until(stateOf, (state) => state.kind === "working")
     const stopped = await call("tendies.stop", { tendy: builder })
     const idle = await until(stateOf, (state) => state.kind === "idle")

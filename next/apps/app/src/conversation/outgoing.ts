@@ -1,5 +1,5 @@
 import type { Call } from "../../../../packages/client/src/index"
-import type { QueuedSay, Row, SayId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import type { Goes, QueuedSay, Row, SayId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
 import { sleep, type Timers } from "../../../../packages/world/src/index"
 import { outcomeOf } from "../outcome"
 
@@ -14,7 +14,7 @@ export type Travel =
   | { readonly kind: "accepted" }
   | { readonly kind: "waits"; readonly call: string; readonly machine: string; readonly seen: boolean }
 
-export type Send = { readonly id: SayId; readonly words: string; readonly travel: Travel }
+export type Send = { readonly id: SayId; readonly words: string; readonly goes: Goes; readonly travel: Travel }
 
 export type Sends = readonly Send[]
 
@@ -22,7 +22,7 @@ export type Change = (sends: Sends) => Sends
 
 const travelling = (id: SayId, travel: Travel): Change => (sends) => sends.map((send) => (send.id === id ? { ...send, travel } : send))
 
-export const sent = (id: SayId, words: string): Change => (sends) => [...sends.filter((send) => send.id !== id), { id, words, travel: { kind: "sending" } }]
+export const sent = (id: SayId, words: string, goes: Goes): Change => (sends) => [...sends.filter((send) => send.id !== id), { id, words, goes, travel: { kind: "sending" } }]
 
 export const retried = (id: SayId): Change => (sends) =>
   sends.map((send) => (send.id === id && send.travel.kind === "failed" ? { ...send, travel: { kind: "sending" } } : send))
@@ -47,9 +47,9 @@ export const sameSends = (left: Sends, right: Sends): boolean => left.length ===
 
 export type Carry = { readonly call: Call; readonly timers: Timers; readonly tendy: TendyId; readonly change: (change: Change) => void }
 
-export const deliver = async ({ call, timers, tendy, change }: Carry, id: SayId, words: string): Promise<void> => {
+export const deliver = async ({ call, timers, tendy, change }: Carry, { id, words, goes }: Pick<Send, "id" | "words" | "goes">): Promise<void> => {
   for (let tries = 0; ; tries += 1) {
-    const outcome = outcomeOf(await call("tendies.say", { tendy, words, id }))
+    const outcome = outcomeOf(await call("tendies.say", { tendy, words, id, goes }))
     if (outcome.kind === "waits") return change(travelling(id, { kind: "waits", call: outcome.call, machine: outcome.machine, seen: false }))
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return change(travelling(id, { kind: "failed", why: outcome.answer.refusal.why }))
     if (outcome.kind === "answer") return change(travelling(id, { kind: "accepted" }))

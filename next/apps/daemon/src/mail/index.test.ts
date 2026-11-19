@@ -206,7 +206,7 @@ describe("delivery is through the receiver's conversation", () => {
     const program = await home.open(MOSS)
     w.processes.script(HELPER, { kind: "runs" })
     program.play([{ kind: "call", tool: "shelf_peek" }])
-    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null })
+    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null, goes: "now" })
     await settle()
     expect(await home.mail.send(by(FERN), MOSS.id, "meanwhile", null)).toEqual({ kind: "done", done: { mailed: MOSS.id } as never })
     expect(program.deliveries().map((delivery) => delivery.text)).toEqual(["look into it"])

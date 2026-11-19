@@ -2,7 +2,7 @@ import "../../test-support/dom"
 
 import { describe, expect, test } from "bun:test"
 
-import { escapesOwnedSurface, ownsLetters, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
+import { COMPOSER_KEYS, escapesOwnedSurface, ownsLetters, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
 
 const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, repeat: false, ...mods })
 const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
@@ -96,13 +96,22 @@ describe("the shell's keys", () => {
     expect(shellCommandOf(cmd("0"), PAGE)).toBeNull()
   })
 
-  test("every shortcut in the table is answered by the key it prints, and no two shortcuts share a key", () => {
+  test("every shell shortcut in the table is answered by the key it prints, and no two shell shortcuts share a key", () => {
+    const shell = SHORTCUTS.filter((each) => !COMPOSER_KEYS.includes(each))
     const pressOf = (mods: string, key: string): KeyFacts => press(key, { metaKey: mods !== "none", shiftKey: mods === "⌘⇧" })
-    for (const shortcut of SHORTCUTS) {
+    for (const shortcut of shell) {
       for (const key of shortcut.keys.keys) expect(shortcutOf(pressOf(shortcut.keys.mods, key))).toBe(shortcut)
     }
-    const chords = SHORTCUTS.flatMap((each) => each.keys.keys.map((key) => `${each.keys.mods}+${key}`))
+    const chords = shell.flatMap((each) => each.keys.keys.map((key) => `${each.keys.mods}+${key}`))
     expect(new Set(chords).size).toBe(chords.length)
+  })
+
+  test("the composer's keys are in the one table but the shell never answers them: they belong to the box and the conversation", () => {
+    expect(COMPOSER_KEYS.every((each) => SHORTCUTS.includes(each) && each.group === "Composer")).toBe(true)
+    for (const where of [PAGE, TEXT, ROW]) {
+      expect([press("Enter"), cmd("s"), press("Tab"), press("ArrowUp"), press("ArrowUp", { altKey: true }), press("Escape")].map((key) => shellCommandOf(key, where))).toEqual([null, null, null, null, null, null])
+    }
+    expect(shellCommandOf(cmd("Enter"), ROW)).toEqual({ kind: "beside" })
   })
 
   test("an ask's cards own the bare letters like a field does; a text area writes text, a button does not", () => {

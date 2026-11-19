@@ -567,7 +567,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null
       ? refusedWith("gone", "its program ended before its brief reached it")
-      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null })
+      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now" })
     if (delivered.kind !== "refused") return
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
@@ -664,7 +664,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const continued = async (entry: Live): Promise<void> => {
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake", id: null })
+    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now" })
     if (delivered !== null && delivered.kind !== "refused") return
     owed.add(entry.id)
     report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
@@ -706,7 +706,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(still)) return still
     const conversation = conversations.of(entry.id)
     if (conversation === null) return refused("gone", `${entry.name}'s run ended before it heard you`)
-    return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id }))
+    return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes }))
   }
 
   const mayEnd = (entry: Live, by: Hand): string | null => {

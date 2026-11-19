@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { SayId, type Answer, type PinnedOn, type QueuedSay, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { SayId, type Answer, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
-import { Composer, type Route, type Unbuilt } from "../composer/composer"
+import { Composer, type BoxCommand, type Route, type Unbuilt } from "../composer/composer"
+import { historyStep, type HistoryBrowse } from "../composer/history"
+import type { ComposerCommand } from "../composer/keys"
+import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
+import type { Place } from "../shell/tabs"
 import { placeholderOf } from "../composer/placeholder"
 import type { Notice } from "../kit/refusal"
 import { Icon } from "../kit/icons"
@@ -23,6 +27,7 @@ import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
 import { deleted, deliver, retried, sameSends, sent, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
 import { useStop } from "./stop"
+import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
 import { Banner } from "../kit/banner"
 
@@ -43,7 +48,24 @@ const UNBUILT: Readonly<Record<Unbuilt, string>> = {
   attach: "Attaching files",
 }
 
-const routeOf = (hosting: Hosting): Route | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
+const runsOnOf = (hosting: Hosting): RunsOn | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
+
+type Stepped = { readonly on: RunsOn; readonly effort: Effort }
+
+const shownRoute = (on: RunsOn | null, stepped: Stepped | null): Route | null => {
+  if (on === null || stepped === null || stepped.on !== on) return on
+  return { ...on, effort: stepped.effort }
+}
+
+export const effortStep = (levels: readonly Effort[], at: Effort | null, delta: 1 | -1): Effort | null => {
+  if (at === null) return null
+  const from = levels.indexOf(at)
+  return levels[(from + delta + levels.length) % levels.length] ?? null
+}
+
+export type Boxes = { readonly hold: (tendy: TendyId, run: (command: ComposerCommand) => void) => () => void }
+
+const lastSaid = (rows: readonly Row[]): number => rows.filter((one) => one.row.kind === "person").at(-1)?.n ?? -1
 
 const choiceOf = (on: PinnedOn | null): RouteChoice => {
   if (on === null) return { kind: "garden" }
@@ -100,9 +122,26 @@ export type TalkProps = {
   readonly held: Held
   readonly onHeld: (change: (held: Held) => Held) => void
   readonly onSettings: (garden: TendyId) => void
+  readonly stashAt: Place
+  readonly boxes: Boxes
 }
 
-export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings }: TalkProps) {
+const useSent = (client: Client, tendy: TendyId, said: number): readonly string[] => {
+  const [sent, setSent] = useState<readonly string[]>([])
+  useEffect(() => {
+    let mounted = true
+    void client.call("tendies.sent", { tendy }).then((called) => {
+      const outcome = outcomeOf(called)
+      if (mounted && outcome.kind === "answer") setSent(outcome.answer)
+    })
+    return () => {
+      mounted = false
+    }
+  }, [client, tendy, said])
+  return sent
+}
+
+export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -126,20 +165,30 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
 
   const carry: Carry = { call: client.call, timers, tendy: tendy.id, change: (change: Change) => onHeld((now) => ({ ...now, sends: change(now.sends) })) }
 
-  const send = () => {
+  const refused = (why: string) => notice({ words: why, tone: "error" })
+
+  useKeptDraft(client, tendy.id, held.draft, (draft) => onHeld((now) => ({ ...now, draft })), lost, refused)
+  const sentBefore = useSent(client, tendy.id, lastSaid(rows))
+  const browse = useRef<HistoryBrowse | null>(null)
+  const [stash, setStashHeld] = useState<readonly string[]>(() => loadStash(stashAt))
+  const setStash = (next: readonly string[]): void => {
+    setStashHeld(next)
+    saveStash(stashAt, next)
+  }
+
+  const send = (goes: Goes) => {
     const words = held.draft.trim()
     if (words.length === 0) return
     const id = SayId.spelled(ids.mint())
-    onHeld((now) => ({ ...now, draft: "", sends: sent(id, words)(now.sends) }))
-    void deliver(carry, id, words)
+    browse.current = null
+    onHeld((now) => ({ ...now, draft: "", sends: sent(id, words, goes)(now.sends) }))
+    void deliver(carry, { id, words, goes })
   }
 
   const retry = (send: Send) => {
     carry.change(retried(send.id))
-    void deliver(carry, send.id, send.words)
+    void deliver(carry, send)
   }
-
-  const refused = (why: string) => notice({ words: why, tone: "error" })
 
   const steer = async (id: SayId): Promise<void> => {
     const why = noticeOf(await client.call("tendies.steer", { tendy: tendy.id, id }))
@@ -173,6 +222,9 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
 
   const [picking, setPicking] = useState<Picks | null>(null)
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null)
+  const [stepped, setStepped] = useState<Stepped | null>(null)
+  const runsOn = runsOnOf(hosting)
+  const route = shownRoute(runsOn, stepped)
 
   const openPicker = (): void => {
     if (picking !== null) return setPicking(null)
@@ -186,6 +238,51 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     if (told !== null && told.tone === "error") return setRouteRefusal(told.words)
     if (told !== null) return notice(told)
     hostAgain()
+  }
+
+  const stepEffort = async (delta: 1 | -1): Promise<void> => {
+    if (runsOn === null || route === null || route.model === null) return
+    const picks = outcomeOf(await client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }))
+    if (picks.kind !== "answer") return
+    const offer = picks.answer.entries.find((entry) => entry.name === runsOn.program)?.models?.listed?.models.find((model) => model.id === route.model)
+    if (offer === undefined) return
+    const next = effortStep(offer.efforts, offer.efforts.find((level) => level === route.effort) ?? offer.defaultEffort, delta)
+    if (next === null) return
+    setStepped({ on: runsOn, effort: next })
+    setRouteRefusal(null)
+    const told = toldOf(await client.call("tendies.pin", { tendy: tendy.id, on: { kind: "route", route: { program: runsOn.program, model: offer.id, effort: next } } }), procedureWords("tendies.pin", tendy.name))
+    if (told !== null && told.tone === "error") {
+      setStepped(null)
+      return setRouteRefusal(told.words)
+    }
+    if (told !== null) notice(told)
+    hostAgain()
+  }
+
+  const onBox = (command: BoxCommand): boolean => {
+    if (command.kind === "effort") {
+      void stepEffort(command.delta)
+      return true
+    }
+    if (command.kind === "stash") {
+      const next = stashToggle(held.draft, stash)
+      browse.current = null
+      onHeld((now) => ({ ...now, draft: next.draft }))
+      setStash(next.stash)
+      return true
+    }
+    const recalled = historyStep(sentBefore, browse.current, held.draft, command.delta)
+    if (recalled === null) return false
+    browse.current = recalled.browse
+    onHeld((now) => ({ ...now, draft: recalled.draft }))
+    return true
+  }
+
+  const restore = (index: number): void => {
+    const next = stashRestore(held.draft, stash, index)
+    browse.current = null
+    onHeld((now) => ({ ...now, draft: next.draft }))
+    setStash(next.stash)
   }
 
   const choose = (choice: RouteChoice): void => {
@@ -204,6 +301,15 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     refused,
   )
   const stoppable = working || queued.length > 0
+
+  const ran = useRef((_: ComposerCommand) => {})
+  ran.current = (command) => {
+    if (command.kind === "send") return send("now")
+    if (command.kind === "follow-up" || command.kind === "queue") return send(working ? "after" : "now")
+    if (command.kind === "abort") return stoppable ? stopper.press() : undefined
+    onBox(command)
+  }
+  useEffect(() => boxes.hold(tendy.id, (command) => ran.current(command)), [boxes, tendy.id])
   return (
     <WordsContext.Provider value={{ ...outside, notice }}>
       <section
@@ -235,7 +341,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               draft={held.draft}
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
-              route={routeOf(hosting)}
+              route={route}
               onRoute={openPicker}
               picker={
                 picking === null ? null : (
@@ -256,6 +362,10 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               routeRefusal={routeRefusal}
               stop={stopper.stop}
               onSend={send}
+              onBox={onBox}
+              stash={stash}
+              onRestore={restore}
+              onDiscard={(index) => setStash(stashDiscard(stash, index))}
               onStop={stopper.press}
               onUnbuilt={(control) => notice({ words: `${UNBUILT[control]} is not in this version of Tend yet.`, tone: "error" })}
             />

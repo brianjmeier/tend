@@ -192,7 +192,7 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
     const id = startedBy(answer)
     if (id === null) throw new Error(`no Tendy started on devbox: ${JSON.stringify(answer)}`)
     await until(async () => ((await running().send("settings.write", { tendy: id, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done", WAIT_MS)
-    await until(async () => ((await running().send("tendies.say", { tendy: id, words: "hello devbox", id: "say-195" })) as Answer).kind, (kind) => kind === "done", WAIT_MS)
+    await until(async () => ((await running().send("tendies.say", { tendy: id, words: "hello devbox", id: "say-195", goes: "now" })) as Answer).kind, (kind) => kind === "done", WAIT_MS)
     const rows = await until(() => rowsOf(id), (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: hello devbox"), WAIT_MS)
     expect(rows.filter((row) => row.kind === "agent").map((row) => (row.kind === "agent" ? row.words : ""))).toContain("I heard: hello devbox")
     expect(ours().some((one) => one.command.includes(`${root}/program`) || one.command.includes("stand-in.ts"))).toBe(true)

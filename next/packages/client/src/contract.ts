@@ -68,14 +68,14 @@ export const clientContract = (name: string, make: MakeClient): void => {
 
     test("an error frame comes back as a refusal value with its kind and why", async () => {
       const scene = sceneOf({ script: { "tendies.say": () => failed(400, "invalid", "words must be text") } })
-      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-71") }))
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-71"), goes: "now" }))
       expect(isRefused(answer)).toBe(true)
       expect(answer).toMatchObject({ kind: "invalid", why: "words must be text" })
     })
 
     test("a call that waits comes back as a marked wait with the id it waits under and the machine, never as an answer or a refusal", async () => {
       const scene = sceneOf({ script: { "tendies.say": () => waiting("call-7", "devbox") } })
-      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-78") }))
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-78"), goes: "now" }))
       expect([isWaits(answer), isRefused(answer)]).toEqual([true, false])
       expect(answer).toEqual({ id: "call-7", machine: "devbox" } as never)
     })
@@ -105,6 +105,34 @@ export const clientContract = (name: string, make: MakeClient): void => {
       expect(answers).toEqual([{ text: "row 7's output", next: 64 }, { text: " and the rest", next: null }])
       const refused = await using(make, sceneOf({ script: { "tendies.whole": () => answered({ text: 5 }) } }), (client) => client.call("tendies.whole", { tendy: MOSS, row: 7, part: "output", from: 0 }))
       expect(isRefused(refused)).toBe(true)
+    })
+
+    test("a Tendy's draft is kept and read, what the person sent comes back newest last, and words say whether they go now or after the run", async () => {
+      const kept: string[] = []
+      const said: unknown[] = []
+      const scene = sceneOf({
+        script: {
+          "tendies.keepDraft": (input) => {
+            kept.push(input.draft)
+            return answered({ kept: input.tendy })
+          },
+          "tendies.draft": () => answered(kept.at(-1) ?? ""),
+          "tendies.sent": () => answered(["first", "second"]),
+          "tendies.say": (input) => {
+            said.push(input.goes)
+            return answered({ kind: "done", done: done("said", MOSS) })
+          },
+        },
+      })
+      const answers = await using(make, scene, async (client): Promise<readonly unknown[]> => [
+        await client.call("tendies.keepDraft", { tendy: MOSS, draft: "then the honey" }),
+        await client.call("tendies.draft", { tendy: MOSS }),
+        await client.call("tendies.sent", { tendy: MOSS }),
+        await client.call("tendies.say", { tendy: MOSS, words: "now", id: SayId.spelled("say-now"), goes: "now" }),
+        await client.call("tendies.say", { tendy: MOSS, words: "later", id: SayId.spelled("say-later"), goes: "after" }),
+      ])
+      expect(answers.slice(0, 3)).toEqual([{ kept: MOSS }, "then the honey", ["first", "second"]])
+      expect(said).toEqual(["now", "after"])
     })
 
     test("an unknown procedure is a refusal, not a throw", async () => {

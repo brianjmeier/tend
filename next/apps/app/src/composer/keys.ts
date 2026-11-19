@@ -1,3 +1,50 @@
-export type KeyFacts = { readonly key: string; readonly shiftKey: boolean; readonly composing: boolean }
+import { COMPOSER_KEYS, modsOf, type Shortcut } from "../shell/keys"
 
-export const sendsOnEnter = (event: KeyFacts): boolean => event.key === "Enter" && !event.shiftKey && !event.composing
+export type ComposerKeyFacts = {
+  readonly key: string
+  readonly metaKey: boolean
+  readonly ctrlKey: boolean
+  readonly shiftKey: boolean
+  readonly altKey: boolean
+  readonly composing: boolean
+}
+
+export type ComposerCommand =
+  | { readonly kind: "send" }
+  | { readonly kind: "follow-up" }
+  | { readonly kind: "queue" }
+  | { readonly kind: "stash" }
+  | { readonly kind: "abort" }
+  | { readonly kind: "effort"; readonly delta: 1 | -1 }
+  | { readonly kind: "history"; readonly delta: 1 | -1 }
+
+export type ComposerFacts = {
+  readonly running: boolean
+  readonly draft: string
+  readonly caretAtStart: boolean
+  readonly caretAtEnd: boolean
+  readonly menuOpen: boolean
+}
+
+export const composerShortcutOf = (event: Omit<ComposerKeyFacts, "composing">): Shortcut | null => {
+  const mods = modsOf(event)
+  const key = event.key.toLowerCase()
+  return mods === null ? null : (COMPOSER_KEYS.find((each) => each.keys.mods === mods && each.keys.keys.includes(key)) ?? null)
+}
+
+const answers = (command: ComposerCommand, facts: ComposerFacts): ComposerCommand | null => {
+  if (command.kind === "history" && command.delta === -1) return facts.caretAtStart ? command : null
+  if (command.kind === "history") return facts.caretAtEnd ? command : null
+  if (command.kind === "abort") return facts.running ? command : null
+  if (command.kind === "follow-up") return facts.running ? command : { kind: "send" }
+  if (command.kind === "queue") return facts.running && !facts.menuOpen && facts.draft.trim() !== "" ? command : null
+  return command
+}
+
+export const composerCommandOf = (event: ComposerKeyFacts, facts: ComposerFacts): ComposerCommand | null => {
+  if (event.composing) return null
+  const shortcut = composerShortcutOf(event)
+  if (shortcut === null) return null
+  const order = shortcut.command(event.key.toLowerCase())
+  return order.kind === "composer" ? answers(order.command, facts) : null
+}

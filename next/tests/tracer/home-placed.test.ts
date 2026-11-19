@@ -86,7 +86,7 @@ const SAID_NEAR = SayId.spelled("say-near")
 const SAID_FAR = SayId.spelled("say-far")
 
 const turnOf = async (of: string, words: string, id: SayId): Promise<readonly TranscriptRow[]> => {
-  const said = (await running().send("tendies.say", { tendy: of, words, id })) as Answer
+  const said = (await running().send("tendies.say", { tendy: of, words, id, goes: "now" })) as Answer
   if (said.kind !== "done") throw new Error(`words to ${of} were not taken: ${JSON.stringify(said)}`)
   return (await until(() => rowsOf(of), (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
 }

@@ -11,13 +11,16 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
-import { LOST_WORDS, NOTHING_HELD, Talk, type Held } from "./conversation"
+import { NOWHERE } from "../shell/tabs"
+import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
 import { STOP_GRACE_MS } from "./stop"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 
 afterEach(cleanup)
+
+const NO_BOXES: Boxes = { hold: () => () => {} }
 
 const body = () => within(document.body)
 
@@ -95,6 +98,8 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
             held={held}
             onHeld={(change) => setHeld(change)}
             onSettings={(garden) => settings.push(garden)}
+            stashAt={NOWHERE}
+            boxes={NO_BOXES}
           />
         </ScrollContext.Provider>
       </TimersContext.Provider>
@@ -146,7 +151,7 @@ describe("the conversation region", () => {
     fireEvent.keyDown(field, { key: "Enter" })
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(field.value).toBe(""))
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1 }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now" }])
     expect(body().queryByText("Queued…")).toBeNull()
   })
 
@@ -184,7 +189,7 @@ describe("the conversation region", () => {
     act(() => clock.advance(15_000))
     await waitFor(() => expect(body().queryByText("Trying again…")).toBeNull())
     expect(waits).toEqual([1_000, 2_000, 4_000, 8_000])
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1 })))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now" })))
     expect(body().queryByText("Not delivered")).toBeNull()
   })
 
@@ -229,8 +234,8 @@ describe("the conversation region", () => {
     fireEvent.click(body().getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([
-      { tendy: REED, words: "hello", id: ID_1 },
-      { tendy: REED, words: "hello", id: ID_1 },
+      { tendy: REED, words: "hello", id: ID_1, goes: "now" },
+      { tendy: REED, words: "hello", id: ID_1, goes: "now" },
     ])
     answers.current = "refuse"
     fireEvent.keyDown(await typed("goodbye"), { key: "Enter" })
@@ -348,7 +353,7 @@ describe("the conversation region", () => {
     show(fixture())
     expect(body().getByText("Waits for the link to devbox")).toBeDefined()
     expect(document.querySelector("[data-waiting-says]")).toBeNull()
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1 }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1, goes: "now" }])
     show({ ...fixture(), waiting: [] })
     await waitFor(() => expect(body().queryByText("Waits for the link to devbox")).toBeNull())
     expect(body().getByText("and also this")).toBeDefined()
@@ -617,7 +622,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}>
-          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} />
+          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} />
         </ScrollContext.Provider>
       </TimersContext.Provider>,
     )

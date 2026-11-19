@@ -107,7 +107,7 @@ const ran = async (root: string): Promise<Seen> => {
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
     const turn = async (words: string): Promise<string> => {
       const before = await agentRows()
-      await rpc("tendies.say", app, { tendy: home.id, words, id: nextSay() })
+      await rpc("tendies.say", app, { tendy: home.id, words, id: nextSay(), goes: "now" })
       for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
       return lastWords(await rows())
     }

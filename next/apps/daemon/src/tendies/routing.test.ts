@@ -81,7 +81,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
       await settle()
     },
     say: async (words) => {
-      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null })
+      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now" })
       await settle()
     },
     rows: async () => (await talks.pages(TENDY).page(null)).rows.map((row) => row.row),

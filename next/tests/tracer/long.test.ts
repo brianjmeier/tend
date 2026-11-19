@@ -51,7 +51,7 @@ const ran = async (): Promise<Seen> => {
       throw new Error(`no reply said ${words}`)
     }
     const turn = async (n: number, words: string, reply: string): Promise<void> => {
-      await rpc("tendies.say", { tendy: started, words, id: SayId.spelled(`say-long-${n}`) })
+      await rpc("tendies.say", { tendy: started, words, id: SayId.spelled(`say-long-${n}`), goes: "now" })
       await answered(reply)
     }
     await turn(0, `run \`seq 1 ${SEQ}\``, `I ran \`seq 1 ${SEQ}\``)

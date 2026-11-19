@@ -66,7 +66,7 @@ const ran = async (): Promise<Seen> => {
     const builder = await start("builder")
     const reviewer = await start("reviewer")
     const answered = async (tendy: string): Promise<readonly TranscriptRow[]> => {
-      await rpc("tendies.say", { tendy, words: "hello", id: nextSay() })
+      await rpc("tendies.say", { tendy, words: "hello", id: nextSay(), goes: "now" })
       for (let read = 0; read < READS; read += 1) {
         const rows = ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
         if (rows.some((row) => row.kind === "agent")) return rows

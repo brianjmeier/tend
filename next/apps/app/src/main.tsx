@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client"
 import { realClient } from "../../../packages/client/src/real"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
+import { stashKey, type Stashes } from "./composer/stash"
 import { GardenApp } from "./garden-app"
 import { keptAppearance } from "./settings/appearance"
 import { boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
@@ -61,6 +62,8 @@ const keptAt = (key: string): Place => ({
   write: (text) => window.localStorage.setItem(key, text),
 })
 
+const stashes: Stashes = (tendy) => keptAt(stashKey(tendy))
+
 const windows: BoardWindows = {
   open: (tab) => {
     const address = boardWindowAddress(tab)
@@ -106,6 +109,6 @@ const opening = ownWindowOpening(window.location.search, { keptAt, windows, relo
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} />
+    <GardenApp stashes={stashes} client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} />
   </StrictMode>,
 )

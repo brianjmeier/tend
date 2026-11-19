@@ -10,7 +10,7 @@ import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
-import { openingOf, type Opening } from "./shell/tabs"
+import { NOWHERE, openingOf, type Opening } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { fakeAppearanceEdge } from "../test-support/appearance"
@@ -74,6 +74,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
   const ticks = manualEvery()
   const view = render(
     <GardenApp
+      stashes={() => NOWHERE}
       client={client}
       clock={clock}
       every={ticks.every}
@@ -124,6 +125,7 @@ describe("the Settings tab", () => {
     })
     render(
       <GardenApp
+        stashes={() => NOWHERE}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}
@@ -200,6 +202,7 @@ describe("the Archive tab", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: { ...archived(), "tendies.restore": () => answered({ kind: "done", done: { restored: CLOVER } }) } })
     render(
       <GardenApp
+        stashes={() => NOWHERE}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={manualEvery().every}
@@ -389,7 +392,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(region("conversation")).getByRole("region", { name: "Conversation with moss" })).toBeDefined()
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1" }]))
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now" }]))
   })
 
   test("a Tendy's markdown page is drawn on its canvas when its board is opened", async () => {

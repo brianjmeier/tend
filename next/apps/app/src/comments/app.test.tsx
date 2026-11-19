@@ -13,6 +13,7 @@ import { answersBodies } from "../../test-support/pages"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { keptAppearance } from "../settings/appearance"
 import { fakeScroll } from "../../test-support/scroll"
+import { NOWHERE } from "../shell/tabs"
 
 afterEach(cleanup)
 
@@ -31,6 +32,7 @@ const mounted = () => {
   const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [fixture()] })
   render(
     <GardenApp
+      stashes={() => NOWHERE}
       client={client}
       clock={manualClock(FIXTURE_NOW)}
       every={() => () => {}}

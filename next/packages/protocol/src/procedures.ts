@@ -138,8 +138,20 @@ const template: Decoder<Template> = { decode: decodeTemplate }
 export type TemplateWriting = { readonly template: Template }
 export const templateWriting = struct<TemplateWriting>({ template })
 
-export type Saying = { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
-export const saying = struct<Saying>({ tendy: TendyId, words: text, id: SayId })
+export type Goes = "now" | "after"
+export const goes = words<Goes>(["now", "after"])
+
+export type Saying = { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes: Goes }
+export const saying = struct<Saying>({ tendy: TendyId, words: text, id: SayId, goes })
+
+export const DRAFT_BYTES = 16 * 1024
+
+export const DRAFT_TOO_LARGE = `A conversation draft may be at most ${DRAFT_BYTES} UTF-8 bytes.`
+
+const draftText = refined(text, (draft) => (new TextEncoder().encode(draft).byteLength > DRAFT_BYTES ? DRAFT_TOO_LARGE : null))
+
+export type DraftWriting = { readonly tendy: TendyId; readonly draft: string }
+export const draftWriting = struct<DraftWriting>({ tendy: TendyId, draft: draftText })
 
 export type SayOf = { readonly tendy: TendyId; readonly id: SayId }
 export const sayOf = struct<SayOf>({ tendy: TendyId, id: SayId })
@@ -265,6 +277,9 @@ export const PROCEDURES = {
   "tendies.startHome": procedure(homeStart, answer, itsMachine, unkept),
   "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),
   "tendies.say": procedure(saying, answer, itsTendy, "kept"),
+  "tendies.draft": procedure(tendyOf, text, itsTendy, unkept),
+  "tendies.keepDraft": procedure(draftWriting, doneCodec, itsTendy, unkept),
+  "tendies.sent": procedure(tendyOf, list(text), itsTendy, unkept),
   "tendies.transcript": procedure(transcriptAt, transcriptPage, itsTendy, unkept),
   "tendies.whole": procedure(wholeAt, wholeSegment, itsTendy, unkept),
   "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),

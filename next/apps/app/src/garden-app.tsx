@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, TendyId as TendyIdKind, type Answer, type Picked, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
@@ -14,7 +14,9 @@ import { CommentsContext, type Commenting } from "./comments/context"
 import { PagesContext, usePageBook } from "./pages/context"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
-import { NOTHING_HELD, Talk, type Held } from "./conversation/conversation"
+import type { ComposerCommand } from "./composer/keys"
+import type { Stashes } from "./composer/stash"
+import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation/conversation"
 import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
@@ -123,6 +125,7 @@ const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): N
 }
 
 export type GardenAppProps = {
+  readonly stashes: Stashes
   readonly client: Client
   readonly clock: Clock
   readonly every: Every
@@ -190,7 +193,24 @@ const whoIn =
     return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
   }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, command: ComposerCommand) => void } => {
+  const held = useRef(new Map<TendyId, (command: ComposerCommand) => void>())
+  const boxes = useMemo<Boxes>(
+    () => ({
+      hold: (tendy, run) => {
+        held.current.set(tendy, run)
+        return () => {
+          if (held.current.get(tendy) === run) held.current.delete(tendy)
+        }
+      },
+    }),
+    [],
+  )
+  return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) }
+}
+
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+  const { boxes, run: runInBox } = useBoxes()
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
@@ -290,6 +310,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       return tabs.change(() => splitting.workspace)
     }
     const tendy = tendyHere(target)
+    if (order.kind === "composer") return tendy === null ? undefined : runInBox(tendy, order.command)
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
     if (tendy === null) return
     if (order.kind === "rename") return setRenaming(tendy)
@@ -391,6 +412,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         held={holds.get(tendy) ?? NOTHING_HELD}
         onHeld={holding(tendy)}
         onSettings={(garden) => void onAct({ kind: "settings", garden })}
+        stashAt={stashes(tendy)}
+        boxes={boxes}
       />
     )
   }

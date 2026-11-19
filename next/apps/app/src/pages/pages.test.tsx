@@ -16,6 +16,7 @@ import { GardenApp, HOME_OPENING } from "../garden-app"
 import { RENDERS } from "../regions/regions"
 import { keptAppearance } from "../settings/appearance"
 import { fakeScroll } from "../../test-support/scroll"
+import { NOWHERE } from "../shell/tabs"
 
 afterEach(cleanup)
 
@@ -320,6 +321,7 @@ describe("the words held, across the app", () => {
   const mounted = (client: FakeClient) =>
     render(
       <GardenApp
+        stashes={() => NOWHERE}
         client={client}
         clock={manualClock(FIXTURE_NOW)}
         every={() => () => {}}

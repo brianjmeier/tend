@@ -182,7 +182,18 @@
   "tendies.say": {
     "tendy": "t-builder-1",
     "words": "Start with the slowest query.",
-    "id": "say-1"
+    "id": "say-1",
+    "goes": "now"
+  },
+  "tendies.draft": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.keepDraft": {
+    "tendy": "t-builder-1",
+    "draft": "Then look at the index"
+  },
+  "tendies.sent": {
+    "tendy": "t-builder-1"
   },
   "tendies.transcript": {
     "tendy": "t-builder-1",

@@ -31,6 +31,10 @@ const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop 
         routeRefusal={null}
         stop={stop}
         onSend={() => sent.push(draft)}
+        onBox={() => false}
+        stash={[]}
+        onRestore={() => {}}
+        onDiscard={() => {}}
         onStop={() => stops.push("stop")}
         onUnbuilt={(control) => unbuilt.push(control)}
       />

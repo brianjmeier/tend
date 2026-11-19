@@ -1,4 +1,4 @@
-import { AUTOMATIONS_CHOICES, closest, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type AskId, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -213,6 +213,8 @@ const believedTendy = ({ result: _result, ...tendy }: FarTendy): Tendy => tendy
 const archivedLineOf = ({ machine: _machine, ...line }: FarArchivedOn): ArchivedLine => line
 
 const answered = <A>(answer: A): Answered<A> => ({ kind: "read", answer })
+
+const keptDraft = (tendy: TendyId): Done => doneOf("kept", tendy)
 
 const errorOf = (refusing: Refusal): ReadError => {
   if (refusing.kind.kind === "gone") return "gone"
@@ -606,6 +608,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const read = await talks.pages(input.tendy).whole(input.row, input.part, input.from)
       return read.kind === "read" ? answered(read.segment) : { kind: "refused", error: "invalid", why: read.why }
     }),
+    reading("tendies.draft", "app", async (input) => (roster.known(input.tendy) ? answered(await talks.draft(input.tendy)) : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` })),
+    reading("tendies.keepDraft", "app", async (input) => {
+      if (!roster.known(input.tendy)) return { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` }
+      await talks.keepDraft(input.tendy, input.draft)
+      return answered(keptDraft(input.tendy))
+    }),
+    reading("tendies.sent", "app", async (input) => (roster.known(input.tendy) ? answered(await talks.sent(input.tendy)) : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` })),
     procedure("tendies.state", "app", async (input) => roster.state(input.tendy)),
     procedure("tendies.end", "app", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
     procedure("tendies.end", "runtime", (input, as) => roster.end(input.tendy, handOf(as), input.why)),

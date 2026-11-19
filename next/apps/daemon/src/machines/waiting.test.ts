@@ -157,7 +157,7 @@ const bench = async (start: Start): Promise<Bench> => {
       const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
       return handler.run({ to, from: "quiet fern", body, key: `key-${body}` }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }> }, life.signal)
     },
-    say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words, id: nextSay() }, { kind: "app" }, life.signal),
+    say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words, id: nextSay(), goes: "now" }, { kind: "app" }, life.signal),
     stop: (to) => route(table, options()).find((one) => one.name === "tendies.stop")!.run({ tendy: to }, { kind: "app" }, life.signal),
     follow: () => {
       const stop = new AbortController()

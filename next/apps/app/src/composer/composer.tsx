@@ -1,10 +1,12 @@
-import type { ReactNode } from "react"
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 
-import { PROGRAMS_OWN_CHOICE } from "../../../../packages/protocol/src/index"
+import { PROGRAMS_OWN_CHOICE, type Goes } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton } from "../kit/primitives"
-import { sendsOnEnter } from "./keys"
+import { composerCommandOf, type ComposerCommand } from "./keys"
 import { shortModel } from "./names"
+
+export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
 export type Unbuilt = "attach"
 
@@ -24,9 +26,52 @@ export type ComposerProps = {
   readonly picker: ReactNode
   readonly routeRefusal: string | null
   readonly stop: Stop
-  readonly onSend: () => void
+  readonly onSend: (goes: Goes) => void
+  readonly onBox: (command: BoxCommand) => boolean
+  readonly stash: readonly string[]
+  readonly onRestore: (index: number) => void
+  readonly onDiscard: (index: number) => void
   readonly onStop: () => void
   readonly onUnbuilt: (control: Unbuilt) => void
+}
+
+const STASH_SHOWN = 60
+
+type Caret = "start" | "end"
+
+const goesOf = (command: ComposerCommand): Goes | null => {
+  if (command.kind === "send") return "now"
+  return command.kind === "follow-up" || command.kind === "queue" ? "after" : null
+}
+
+function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly string[]; readonly onRestore: (index: number) => void; readonly onDiscard: (index: number) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1 px-3 pt-2" data-stash="">
+      {stash.map((text, index) => (
+        <span key={`stash-${index}`} data-stashed="" className="inline-flex h-[22px] min-w-0 max-w-full items-center gap-[2px] rounded-chip bg-accent-wash pl-[6px] text-meta text-accent-text">
+          <button
+            type="button"
+            title="Restore"
+            aria-label={`Restore stashed message: ${text.slice(0, STASH_SHOWN)}`}
+            className={cx("flex min-w-0 cursor-pointer items-center gap-1 rounded-chip border-0 bg-transparent p-0 text-meta text-accent-text hover:text-ink", FOCUS_RING)}
+            onClick={() => onRestore(index)}
+          >
+            <Icon name="restore" size={12} />
+            <span className="truncate">stashed · {text.slice(0, STASH_SHOWN)}</span>
+          </button>
+          <button
+            type="button"
+            title="Discard"
+            aria-label="Discard stashed message"
+            className={cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink", FOCUS_RING)}
+            onClick={() => onDiscard(index)}
+          >
+            <Icon name="x" size={10} />
+          </button>
+        </span>
+      ))}
+    </div>
+  )
 }
 
 const NO_ROUTE = "Choose a program"
@@ -56,9 +101,37 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onStop, onUnbuilt }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onBox, stash, onRestore, onDiscard, onStop, onUnbuilt }: ComposerProps) {
   const stops = working && draft.trim() === ""
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
+  const field = useRef<HTMLTextAreaElement>(null)
+  const caret = useRef<Caret | null>(null)
+  useLayoutEffect(() => {
+    const at = caret.current
+    const box = field.current
+    caret.current = null
+    if (at === null || box === null) return
+    const to = at === "start" ? 0 : box.value.length
+    box.setSelectionRange(to, to)
+  }, [draft])
+  const keyed = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    const box = event.currentTarget
+    const collapsed = box.selectionStart === box.selectionEnd
+    const command = composerCommandOf(
+      { key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, composing: event.nativeEvent.isComposing },
+      { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, menuOpen: picker !== null },
+    )
+    if (command === null || command.kind === "abort") return
+    const goes = goesOf(command)
+    if (goes !== null) {
+      event.preventDefault()
+      onSend(goes)
+      return
+    }
+    if (command.kind === "send" || command.kind === "follow-up" || command.kind === "queue" || !onBox(command)) return
+    event.preventDefault()
+    if (command.kind === "history") caret.current = command.delta === -1 ? "start" : "end"
+  }
   return (
     <div className="relative mt-auto pb-[6px] pt-2" data-composer="">
       {stop.kind === "none" ? null : (
@@ -67,17 +140,15 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
         </p>
       )}
       <div className="border-t border-line">
+        {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         <textarea
+          ref={field}
           aria-label="Message"
           rows={1}
           placeholder={placeholder}
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (!sendsOnEnter({ key: event.key, shiftKey: event.shiftKey, composing: event.nativeEvent.isComposing })) return
-            event.preventDefault()
-            onSend()
-          }}
+          onKeyDown={keyed}
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
@@ -88,7 +159,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
             type="button"
             aria-label={stops ? stopLabel : "Send"}
             className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper", stops ? "bg-red" : "bg-ink", FOCUS_RING)}
-            onClick={stops ? onStop : onSend}
+            onClick={stops ? onStop : () => onSend("now")}
           >
             <Icon name={stops ? "square" : "send"} size={13} />
           </button>

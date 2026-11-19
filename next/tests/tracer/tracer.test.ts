@@ -100,7 +100,7 @@ const traced = async (root: string): Promise<Seen> => {
     if (started === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
     const shown = await until(async () => tendies.find((tendy) => tendy.id === started) ?? null, (tendy) => tendy !== null)
 
-    const said = await call("tendies.say", { tendy: started, words: SAID, id: SayId.spelled("say-103") })
+    const said = await call("tendies.say", { tendy: started, words: SAID, id: SayId.spelled("say-103"), goes: "now" })
     const rows = await until(
       async () => {
         const read = await call("tendies.transcript", { tendy: started, at: null })

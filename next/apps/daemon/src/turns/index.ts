@@ -1,4 +1,4 @@
-import type { Hand, Json, LiveChange, QueuedSay, Refusal, RefusalKind, Row, RunsOn, SayId, TendyId, WholePart, WorkState } from "../../../../packages/protocol/src/index"
+import type { Goes, Hand, Json, LiveChange, QueuedSay, Refusal, RefusalKind, Row, RunsOn, SayId, TendyId, WholePart, WorkState } from "../../../../packages/protocol/src/index"
 import {
   prompt,
   type Capabilities,
@@ -14,6 +14,7 @@ import {
 } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
 import { assembler, type Moved } from "./assembler"
+import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
 import { heldText, NOTHING_HELD, readHeld, writeHeld } from "./held"
 import { liveHub, type LiveNext } from "./live"
@@ -22,7 +23,7 @@ import { transcript, type Cursor, type Kept, type PersonLine, type Transcript, t
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
 export type { HandOffWhy } from "./hand-off"
 
-export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null }
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null; readonly goes: Goes }
 
 export type Delivered =
   | { readonly kind: "started" }
@@ -69,6 +70,9 @@ export type Conversations = {
   startedOver(tendy: TendyId): Promise<void>
   notify(tendy: TendyId, notice: string): Promise<void>
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>
+  draft(tendy: TendyId): Promise<string>
+  keepDraft(tendy: TendyId, draft: string): Promise<void>
+  sent(tendy: TendyId): Promise<readonly string[]>
   forget(tendy: TendyId): Promise<void>
   events: TurnEvents
 }
@@ -108,6 +112,8 @@ const isPerson = (delivery: Delivery): boolean => delivery.by.kind === "person"
 const said = (delivery: Delivery): TurnRow =>
   isPerson(delivery) ? { kind: "person", words: delivery.words, id: delivery.id } : { kind: "mail", from: delivery.by, words: delivery.words }
 
+const goesNow = (delivery: Delivery): boolean => delivery.goes === "now"
+
 const isSay = (id: SayId) => (delivery: Delivery): boolean => isPerson(delivery) && delivery.id === id
 
 const UNREADABLE_HELD = "What this conversation held could not be read."
@@ -137,6 +143,7 @@ type Owner = {
   started: string | null
   readonly transcript: Transcript
   readonly says: Map<SayId, Promise<Delivered>>
+  drafts: Promise<unknown>
 }
 
 type Owned = {
@@ -353,17 +360,20 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
 
   const steerWaiting = async (): Promise<boolean> => {
     const mode = intoTurn()
-    while (queue.length > 0) {
-      const next = queue[0]
-      if (mode === null || next === undefined) return false
+    for (const next of queue.filter(goesNow)) {
+      if (mode === null) return false
       const answer = await sendInto(next, mode)
       if (answer.kind !== "taken") return false
-      queue.shift()
+      queue = queue.filter((one) => one !== next)
     }
     return true
   }
 
   const into = async (delivery: Delivery): Promise<Delivered> => {
+    if (!goesNow(delivery)) {
+      queue.push(delivery)
+      return QUEUED
+    }
     const mode = intoTurn()
     if (mode === null || !(await steerWaiting())) {
       queue.push(delivery)
@@ -669,7 +679,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
-      return conversation.deliver({ by: TEND, words, kind: "wake", id: null })
+      return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now" })
     },
     state: () => {
       if (turn === null) return { kind: "idle" }
@@ -788,7 +798,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map() }
+    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map(), drafts: Promise.resolve() }
     owners.set(tendy, made)
     return made
   }
@@ -870,9 +880,17 @@ export const conversations = (
         return row === null ? null : { rows: [row], change: (now) => ({ ...now, handOff: { why, folder } }) }
       })
     },
+    draft: (tendy) => ownerOf(tendy).drafts.then(() => readDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`)),
+    keepDraft: (tendy, draft) => {
+      const owner = ownerOf(tendy)
+      const written = owner.drafts.then(() => writeDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`, draft))
+      owner.drafts = written.catch(() => undefined)
+      return written
+    },
+    sent: async (tendy) => sentOf((await ownerOf(tendy).transcript.personLines()).map((line) => line.line)),
     forget: async (tendy) => {
       const owner = owners.get(tendy)
-      if (owner !== undefined) await owner.chain
+      if (owner !== undefined) await Promise.all([owner.chain, owner.drafts])
       owners.delete(tendy)
       spoken.delete(tendy)
       await world.files.remove(`${under}/${tendy}`)

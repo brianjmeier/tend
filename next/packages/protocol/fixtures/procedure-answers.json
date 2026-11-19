@@ -260,6 +260,14 @@
       "said": true
     }
   },
+  "tendies.draft": "Then look at the index",
+  "tendies.keepDraft": {
+    "kept": "t-builder-1"
+  },
+  "tendies.sent": [
+    "Start with the slowest query.",
+    "Now the index."
+  ],
   "tendies.transcript": {
     "rows": [
       {

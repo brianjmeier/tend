@@ -65,7 +65,7 @@ const restarted = async (root: string): Promise<Seen> => {
   try {
     const builder = await builderOf(first, under)
     const put = await first.send("POST", "/v1/rpc/tools.call", builder.token, { call: "shelf.put", input: { item: "jam" } })
-    await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello", id: "say-hello" })
+    await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello", id: "say-hello", goes: "now" })
     let before = await rowsOf(first, builder.id)
     for (let reads = 0; reads < READS && !before.some((row) => row.kind === "agent"); reads += 1) {
       await Bun.sleep(25)
@@ -88,7 +88,7 @@ const restarted = async (root: string): Promise<Seen> => {
     const peek = await second.send("POST", "/v1/rpc/tools.call", after.token, { call: "shelf.peek", input: {} })
     const read = await second.send("POST", "/v1/rpc/tendies.transcript", second.app, { tendy: builder.id, at: null })
     const listed = (await second.send("POST", "/v1/rpc/tendies.list", second.app, {})).body as readonly TendyLine[]
-    const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?", id: "say-back" })
+    const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?", id: "say-back", goes: "now" })
     let rows = await rowsOf(second, builder.id)
     for (let reads = 0; reads < READS && !rows.some((row) => row.kind === "agent" && row.words === "I heard: are you back?"); reads += 1) {
       await Bun.sleep(25)

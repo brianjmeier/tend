@@ -73,7 +73,7 @@ const gated = async (root: string): Promise<Seen> => {
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
     const turn = async (words: string, id: string): Promise<void> => {
       const before = await agentRows()
-      await send("POST", "/v1/rpc/tendies.say", app, { tendy: builder, words, id })
+      await send("POST", "/v1/rpc/tendies.say", app, { tendy: builder, words, id, goes: "now" })
       for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
     }
     await turn("run `touch let-in`", "say-let-in")
