@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 08:53. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 08:58. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -362,10 +362,12 @@ built, and most of boot.
   brief is listed first under the calls below. The second half
   of slice 11, a file link in a reply that opens on the Tendy's
   machine, has its brief written and starts when one of the two
-  port builders hands back. The survey is a read-only map of the
-  four pieces the first workflow missed; its builder starts once
-  I have read the map and the builder on the gaps has handed
-  back.
+  port builders hands back. The four pieces the first workflow
+  missed are mapped and their brief is written; their builder
+  starts when the builder on the gaps has handed back, since
+  both change what two machines list to each other. A second
+  survey maps the next three small port slices together: review
+  notes on a diff, program extras, mail rows whole.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -627,8 +629,24 @@ weigh when it comes up.
   test of stopping a running turn timed out after 5 s. It passed
   alone five times and in my three full runs after. Its code did not
   change today.
+- **A build after the first install cannot add to what is
+  kept.** A record is read exactly as it was written, and since
+  18 November there is nothing that reads an older shape: a
+  state kept by an earlier build is refused, naming the Tendy
+  and the field. That is right today, with nothing installed.
+  After the first install, the first update that adds a field
+  to a Tendy's record would refuse your state. It needs a way to
+  carry kept state forward before the second build is installed,
+  not before the first.
+- **Nothing checks a result's words for a secret.** A result's
+  words already travel between machines, and with the four
+  pieces every listener and tool that lists Tendies reads them.
+  Tend has no check for a secret in words anywhere (mail and
+  conversations are the same), so I built none here.
 - **What the first workflow showed is missing from the pieces.**
-  You ruled on 18 November: build all four (Step 5).
+  You ruled on 18 November: build all four (Step 5). Mapped, and
+  their brief is written; what I decided in it is under the
+  calls below.
   - A listener cannot tell that a turn ended, only that a Tendy rests.
     The loop waits for two looks in a row before it reminds a
     Reviewer. A count of turns on each Tendy would replace that.
@@ -765,6 +783,40 @@ After that:
     are held in memory; Pi is asked for its session stats at
     start and after every turn, as the old app did; the warning
     has no tooltip; and a long line wraps between two facts.
+- **The four pieces the first workflow missed, in the brief (19
+  November).** Waits for a builder; say if any of it is wrong.
+  - "A result has a name of its own" is an id Tend gives each
+    result when it is left. Nobody picks a name, and a Tendy
+    still holds one result at a time; a new one replaces the one
+    before. Several named results per Tendy would be a much
+    larger change, and nothing reads them.
+  - "A Tendy reads a result addressed to it without the
+    reviewer" is: a Tendy reads the results, the peers and the
+    listeners inside its reach without the reviewer (its own,
+    its peers beside, the Tendies below). Your words on 18
+    November were "its own results"; that alone would not cover
+    the one case the loop has, a Reviewer reading its Builder's
+    result. A result has no "for whom", and the Builder leaves
+    its result before its Reviewer exists, so it could not name
+    one. The reviewer is shown the call and never the words it
+    returns, so reviewing the read protected nothing. Every
+    other read still goes to the reviewer.
+  - The count is of turns of work a Tendy has ended, whatever
+    woke them and however they ended. A compaction alone does
+    not count. A turn cut by the daemon dying counts once, when
+    the turn it is revived with ends.
+  - The words of a result reach every listener and tool that
+    lists Tendies, on either machine. The app's own list keeps
+    the label and time only: nothing on the page reads the
+    words, and they would ride every list.
+  - No reading of older kept state is written, as you ruled on
+    18 November, since nothing is installed. See the open point
+    on what that means after the first install.
+  - A listener is still woken by its timer alone, every 30
+    seconds for the loop. Waking it on a change is not built.
+  - The Builder then reminds a Reviewer on the first look after
+    its turn ended with no result, where today it waits for two
+    looks in a row.
 - **Files a Tendy hands to you, in the two briefs (19
   November).** The first is being built, the second waits for a
   builder; say if any of it is wrong.
@@ -1687,10 +1739,11 @@ After that:
   Tendy it starts beside itself, which stands outside that garden.
   Home's Safety still covers it and the start itself is judged. I
   added nothing for it: Safety in every role removes picks on gardens.
-- A result is not shown in the app yet, and is not read or left
-  across machines: a Builder on another machine is refused, and a
-  Tendy at Home reading its result is told it is not read across
-  machines yet.
+- A result is not shown in the app yet. It is read across
+  machines: a Tendy at Home reads the words of a result left on
+  the devbox, as the devbox last listed them.
+  (This line said the opposite until 19 November; the code and
+  its test were right, the line was stale.)
 - You, a supervisor and a tool read any Tendy's result; only a Tendy
   leaves one.
 - The review loop, where I chose: the Builder asks for a review by
@@ -3742,9 +3795,11 @@ Between two machines, closed before the install:
 What the first workflow missed:
 
 - [ ] A count of turns on each Tendy that a listener can read
-- [ ] A result has a name of its own
-- [ ] A list of results carries their words
+      (brief written, waits for a builder)
+- [ ] A result has a name of its own (brief written)
+- [ ] A list of results carries their words (brief written)
 - [ ] A Tendy reads a result addressed to it without the reviewer
+      (brief written)
 
 What main gained that the rebuild lacks:
 
