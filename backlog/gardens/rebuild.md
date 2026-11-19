@@ -795,6 +795,21 @@ pages, threads) is the shape a peer reads.
     since every ask again joins it: dropping a call (2.4.6) has to
     stop the one being asked. The 256 are shared by every kept
     procedure of a sending machine.
+    Closed 19 November, with nothing new on the wire: "began" is
+    written before the run and the answer after, so an id that began
+    and has no answer (a cancel, a stop, a crash between the run and
+    the write) is refused in one sentence naming the machine and is
+    never run again; an ask again while the first run is still going
+    waits for it. That is at most once, and said; exactly once would
+    need every kept handler to write its mark in its own commit and
+    is not built. Beside it: the runtime keeps each tool's `ended`
+    hook that did not finish (`endings/unfinished`, at most 256) and
+    runs it again when a link connects, at start and on the waiting
+    list's period, which is what closes a tunnel left up by a Tendy
+    that ended while the link was down; and the time a link was last
+    heard is kept (`machines/heard`) and dropped with the machine.
+    The state writer now writes what was asked before it let go:
+    at stop it waited for its queue and refused what was in it.
   - 2.4.6 Every procedure that changes something is kept while the
     link is down (item 10), and the person sees what waits. In three
     parts: (a) the envelope says a call waits, `{ kind: "waits", id,
@@ -1504,6 +1519,20 @@ Each port slice starts from the old code and is recorded in
   `Delivery` carries `attachments`, and each program says its
   `limits()`; the daemon refuses a send over them before it queues,
   since queued messages are not joined into one turn.
+- **A Tendy is served with what its program says about itself**
+  (slice 6, 19 November). The programs contract gains the events
+  `facts` (an ordered list of `{ id, label, value }`) and
+  `limit-warning`, and `context-reset` carries `summary: string |
+  null`, never optional. The turns module keeps a Tendy's last
+  facts in memory (an empty set keeps the last; a start over and
+  the Tendy's end clear them) and a warning until the second settle
+  after it. The models module hands out the spent mark for the
+  account and window a Tendy runs on. `tendies.hosting` gains
+  `facts: readonly Fact[]` and `limit: LimitShown | null`, answered
+  by the daemon that runs the Tendy. `WorkState`'s verb is
+  `compacting` while the program compacts. Nothing of this is
+  written to disk: after a daemon restart the line is empty until
+  the program speaks again.
 
 ## Open
 

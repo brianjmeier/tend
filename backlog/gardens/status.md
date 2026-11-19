@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 07:49. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 08:25. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,9 +17,10 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,193 pass
-  outside the app; 1,000 in the app, the view and the client; 17
-  in the window's own Rust; no failure; the checks clean. The old tree's whole
+- **Tests:** the last full run on what is committed: 4,277 pass
+  outside the app; 1,015 in the app, the view and the client; no
+  failure; the checks clean. The window's own Rust (17 tests) was
+  last run when the window landed and has not changed since. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -156,10 +157,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Fifteen things landed today**, each checked by my own full run
-  after the builder's. The last run: 4,193 pass outside the app,
-  999 in it (1,000 after one fix of mine), 17 in the window's
-  Rust, no failure, the checks pass.
+- **Eighteen things landed today**, each checked by my own full run
+  after the builder's. The last run: 4,277 pass outside the app,
+  1,015 in it, no failure, the checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -289,32 +289,65 @@ built, and most of boot.
     I did not try again. The built page was pictured in WebKit
     instead (`.cache/app-shots/window/`), where 80 lines typed
     into the box never scrolled the page.
-- **Two builders have handed back and one still runs.** Nothing
-  of theirs is on the branch yet: each lands only after my own
-  full run on it. What I decided in each brief is yours to
-  overrule and is listed first under the calls below.
-  - **Three gaps between machines: handed back.** The builder's
-    own three rounds passed (4,224 outside the app, 1,000 in
-    it). I changed two things before my run: a call asked again
-    while its first attempt still runs waits for it and gets its
-    answer, where the builder refused it at once as cut off; and
-    a clean-up Tend keeps trying is reported once per reason,
-    not every 5 seconds. My full run on it is going.
-  - **The line under the box (port slice 6): handed back.** The
-    builder's own three rounds passed (4,243 outside the app,
-    1,015 in it). I read its pictures; they are in the builder's
-    checkout until it lands. My run comes after the gaps land.
-    Two things it leaves: a spent limit's chip is gone after a
-    daemon restart until the program is refused again, and Pi is
-    now asked for its session stats at start and after every
-    turn, as the old app did.
-  - **Commands in the box (port slice 9): being built.**
-- **One fix of mine is committed**: a stopped turn read as idle
-  a moment before its "Stopped." note was written, which made
-  one tracer fail now and then. A turn now reads as working
-  until its last rows are written. Checked by a new test, the
-  turns and Tendies tests, and that tracer three times; the full
-  run on it comes with the gaps.
+  - **Three gaps between machines are closed.** A call cut
+    while it ran on the other machine is never run a second
+    time: Tend answers it with a refusal that names the machine,
+    says it may or may not have applied, and says to look before
+    sending it again. A call asked again while its first attempt
+    still runs waits for that attempt and gets its answer. When
+    a Tendy ends while the link is down, each tool's clean-up
+    that did not finish is kept and run again when a link
+    connects, at start and every few seconds, so its tunnels on
+    the other machine are closed with no call from anyone; one
+    that keeps failing is reported once per reason. The time a
+    link was last heard is written down and reads the same after
+    a restart. Proved on two daemons over the fake pipe, never
+    on two real machines. Still not built: "always once" (see
+    the open points).
+  - **Two fixes of mine, each found by my own runs.** A write
+    asked a moment before the daemon stops is now written: the
+    state writer waited for its queue at stop and refused what
+    was in it, so a listing or a last-heard time asked just
+    before was reported as a failure (one daemon test failed 31
+    times in 40 without the fix and never in 20 with it). And a
+    stopped turn read as idle a moment before its "Stopped."
+    note was written, which made one tracer fail now and then; a
+    turn now reads as working until its last rows are written.
+  - **The line under the box** (port slice 6). The line prints
+    what the program says about itself, joined with " · ":
+    context used, cost, cache, Pi's pace, Codex's sandbox, Pi's
+    extension statuses. The daemon keeps a Tendy's last facts,
+    so the line is still there after a reload. A spent usage
+    limit is the amber chip with a second line saying why and
+    what Tend did; a warning ("seven-day limit 82% used") is a
+    plain word, shown only in the conversation that heard it.
+    Claude Code's rejected limit now reaches Tend as a refusal,
+    which the rebuild did not read before. The leaf over the box
+    reads "Compacting…" and stands still while a program
+    compacts, and a compaction's row opens on the summary the
+    program wrote (Claude Code and Pi; Codex gives none). Proved
+    on the stand-ins and the old fixtures only. Pictures are in
+    `.cache/app-shots/print-line/`.
+- **Commands in the box (port slice 9) is handed back; my full
+  run on it is going.** Nothing of it is on the branch yet. The
+  builder's own three rounds passed (4,231 outside the app,
+  1,035 in it), and I read its pictures: the `/` menu, the `@`
+  menu, names as links, the effort picker, a refused `/compact`.
+  I joined it with the line under the box (18 files touched by
+  both) and changed two things, each from a failing test first:
+  - A compaction the program ends without saying its context
+    was reset, or a program that exits while it compacts, left
+    the Tendy on "Compacting…" for good, holding every send. A
+    turn that ends, or the program's exit, now ends it. This is
+    the old Tend's stuck compaction, which must not come back.
+  - OpenCode's compaction hands its words over as the row's
+    summary, as the old app made them the compaction's note; the
+    builder's version dropped them.
+  - What it leaves: a ⌘ click on a name does what a click does,
+    since the rebuild's board rows have no ⌘ click yet (the old
+    app opened a tab); the chat tray sits further left while a
+    notice shows at the foot of the page; and no real program
+    has been asked to compact or to list its commands.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -461,7 +494,8 @@ Nothing.
 - **The rebuild is its own program, `dev.tend`, run beside the
   installed Tend with automations off** (18 November). Two
   daemons, two apps, nothing shared, no data carried over. Step 5,
-  first group; the first slice is being built.
+  first group. The program, its window and the install command
+  are built; the install itself waits for your word.
 - **Main's newer features in the rebuild** (18 November). The
   rebase is done; what main gained that the rebuild lacks is Step
   5, second group.
@@ -489,11 +523,13 @@ weigh when it comes up.
   secrets, and now names the machine a secret is given on. What a
   tool publishes, and the calls that wait, are each machine's own
   by design. Everything else is the same from both.
-- **A tunnel left up when the link was down.** When a Tendy on the
-  second machine ends while the link to Home is down, its tunnels
-  stay up on Home's machine and the daemon's report says which.
-  Nothing closes them later. You ruled on 18 November: closed
-  before the install (Step 5).
+- **What the closed gaps between machines still leave.** A call
+  cut while it ran is refused, never run twice; whether it applied
+  is yours to look at, since "always once" would need every action
+  to write its own mark. A daemon that dies outright in the middle
+  of a tool's clean-up keeps no record of that one clean-up. On
+  the machine that dials, "last heard" is the moment the link was
+  found down, not the last byte that arrived.
 - **What a tool on the second machine can now make Home's machine
   do.** Run that tool's own actions there, in the tool's hand, with
   Home's settings and secrets, not judged again. The Tendy's call
@@ -685,9 +721,8 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **The line under the box, in the brief its builder had (19
-  November).** Handed back, not landed; say if any of it is
-  wrong.
+- **The line under the box, as built (19 November).** Say if any
+  of it is wrong.
   - The line prints everything the program says about itself, as
     the old one did: context used, cost, cache, Pi's pace,
     Codex's sandbox, Pi's extension statuses, joined with " · ".
@@ -707,8 +742,14 @@ After that:
   - "Compacting…" stands over the box while a program compacts,
     and a compaction's row opens on the program's summary where
     the program gives one (Claude Code and Pi; Codex gives none).
-- **Commands in the box, in the brief its builder has (19
-  November).** Not built yet; say if any of it is wrong.
+  - What it leaves: a spent limit's chip is gone after a daemon
+    restart until the program is refused again, since refusals
+    are held in memory; Pi is asked for its session stats at
+    start and after every turn, as the old app did; the warning
+    has no tooltip; and a long line wraps between two facts.
+- **Commands in the box, in the brief its builder had (19
+  November).** Handed back, not landed; say if any of it is
+  wrong.
   - `/compact`, `/model` and `/effort` run only when they are the
     whole message, as before: `/compact keep the plan` goes to
     the program as words.
@@ -722,9 +763,8 @@ After that:
   - "Steer now" is hidden where the program cannot steer (Claude
     Code, OpenCode), which the queue slice left owing.
   - `/fork` is the next slice.
-- **Three gaps between machines, in the brief their builder had
-  (19 November).** Handed back, not landed; say if any of it is
-  wrong.
+- **Three gaps between machines, as built (19 November).** Say if
+  any of it is wrong.
   - A call cut while it ran on the other machine is never run
     again: it is answered with a refusal that says it may or may
     not have applied and to look before sending it again. That is
@@ -735,6 +775,12 @@ After that:
     the link returns. This is for every tool, not written for
     tunnels: the tunnels tool's clean-up is what closes them.
   - The time a link was last heard is written down.
+  - Mine, past the brief: a call asked again while its first
+    attempt still runs waits for it, where the builder refused it
+    at once as cut off, which would have raised a false alarm
+    after every short drop of the link. A kept clean-up that
+    keeps failing is reported once per reason, not every time it
+    is tried.
   - Left for a second brief, because both change what the
     machines list to each other: a call says how much its sender
     had listed; and with three machines, a linked machine learns
@@ -1648,6 +1694,45 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The line under the box (19 November). The programs contract
+  gains two events, a program's facts (`{ id, label, value }`,
+  as the old transports' chips) and a limit warning, and
+  `context-reset` carries `summary: string | null`. Each adapter
+  builds its facts as its old transport did; the token and cost
+  wording is ported once. Tend's Pi add-on notes when a reply
+  started and ended, and the adapter turns that into "Pace" by
+  the old rule (hidden under 50 output tokens or under a
+  second); nothing in the daemon times a reply. The turns module
+  keeps a Tendy's last facts and a warning until the second
+  settle after it; the models module hands out the spent mark
+  for the account a Tendy runs on; `tendies.hosting` serves
+  `facts` and `limit`, answered by the daemon that runs the
+  Tendy. Claude Code's rejected `rate_limit_event` and its error
+  frames become `model-refused`. A working state's verb is
+  `compacting` while the program compacts. A tracer with real
+  processes has the Claude Code stand-in say its usage and
+  compact, and reads the facts and the summary back.
+  - Checked: 4,277 pass outside the app, 1,015 in the app, the
+    checks pass, on the work rebased onto the branch.
+- Three gaps between machines (19 November). `machines/applied`
+  writes "began" before a call from another machine runs and its
+  answer after, one file per sending machine and number, 256 ids
+  kept; an id that began and has no answer is refused with one
+  sentence naming the machine and is not run; a run still going
+  is waited for. The runtime keeps each tool's `ended` hook that
+  did not finish in a part of the state document of its own (at
+  most 256, the oldest dropped with a report), and runs each
+  again when a link connects, at start and on the waiting list's
+  period, one at a time per tool and Tendy; nothing in core names
+  tunnels. `machines/heard` keeps the time each link was last
+  heard in a part beside the kept listings, written on each flip
+  and dropped with the machine. Three fixes of mine: a call asked
+  again while its first attempt runs waits for it; two links
+  heard in the same moment both keep their time; and the state
+  writer writes what was asked before it let go, where it refused
+  it at stop.
+  - Checked: 4,227 pass outside the app, 1,000 in the app, the
+    checks pass, on the branch itself.
 - Tend Gardens has a window of its own, a launch agent that keeps
   its daemon, and one install command (19 November). A Tauri 2
   shell for the Mac at `next/native/shell` with five commands: a
@@ -3509,13 +3594,14 @@ Its own program, `dev.tend`, beside the installed Tend:
 
 Between two machines, closed before the install:
 
-- [ ] A Tendy that ends while the link is down: its tunnels on
+- [x] A Tendy that ends while the link is down: its tunnels on
       the other machine are closed when the link returns
 - [ ] A call across the link says how much its sender had listed,
       and is answered after that much is read
-- [ ] A call is written down as applied so that a daemon dying
-      mid-call never runs it twice
-- [ ] The time a link was last heard is kept across a restart
+- [x] A call is written down as applied so that a daemon dying
+      mid-call never runs it twice (refused in words, not run
+      again; "always once" is not built)
+- [x] The time a link was last heard is kept across a restart
 - [ ] With three machines, a linked machine learns where Home
       runs and refuses a second Home (found 19 November)
 
@@ -3594,10 +3680,9 @@ wait for all of it. Two builders at a time.
       joined into one turn as the old daemon did
 - [x] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
       ⌥↑ ⌥↓, ⌘↵ and Tab to queue
-- [ ] 6. The line under the box: context %, tokens per second,
+- [x] 6. The line under the box: context %, tokens per second,
       the usage limit; and a compaction's summary on its row,
-      from the programs that report one (handed back; lands
-      after my own run). The
+      from the programs that report one. The
       status line moved to slice 13: the old app never drew it
       under the box
 - [x] 7. Long conversations: load earlier, keep your place, the
@@ -3608,7 +3693,8 @@ wait for all of it. Two builders at a time.
       steered and answers with a refusal there; hiding it waits
       for the page knowing what a program can do
 - [ ] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
-      Tendy, Tendy names as links (being built)
+      Tendy, Tendy names as links (handed back; lands after
+      my own run)
 - [ ] 10. Go back to a message: the pencil and `/fork`
 - [ ] 11. Files handed to you: the card, the downloads shelf,
       file links
