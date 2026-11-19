@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 00:05. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 00:06. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -144,11 +144,29 @@ built, and most of boot.
     dropped it. Owed, with the live-replies slice, which adds how
     a reply ended.
   - Pi's turn is owed again once those are in.
-- **Three builders run now, each in its own checkout.** One on
-  the release: the first connection puts Tend on a machine and
-  starts it. Two on the port, as you allowed: a reply paints as
-  it is written, with its thinking and its tools; and the shell's
-  keys, tabs, back and forward, and split panes.
+- **Live replies are built and not yet on the branch** (port
+  slice 2, with the opening half of 3). Its builder handed back:
+  words, thinking and a running tool's arguments and output paint
+  as they are written, the page follows one line of changes per
+  Tendy and no longer re-reads every second, and the line is
+  relayed from a linked machine. Its own runs: 3,696 pass outside
+  the app and 747 in it, three times each. I read the daemon's
+  side and three of the pictures, and made two changes in its
+  checkout: Pi's error before a first word is now said (the
+  defect the real run showed), and a stopped reply no longer says
+  both "aborted" and "Stopped.". My confirming run is going: the
+  app's suite and the types have passed, the large suite has not
+  finished. Nothing of it is committed, so no box is ticked.
+- **Two builders run now.** One on the port: the shell's keys,
+  tabs, back and forward, and split panes, in its own checkout.
+  One on the release, in this checkout: the first connection
+  puts Tend on a machine and starts it.
+- **The release builder may be stuck.** It last changed a file at
+  21:11 and its one full run, at 21:13, ended with a failing
+  test. Nothing of its has moved since. I look at it next; this
+  update stops and starts nothing.
+- **Next to start: Codex**, as a port, on top of live replies.
+  Its brief is written.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
