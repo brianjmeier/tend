@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 09:10. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 09:48. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -359,7 +359,7 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Three builders and one survey are at work.** One builder is
+- **Three builders are at work; both surveys are done.** One builder is
   on the last two gaps between machines, one on going back to a
   message (port slice 10: the pencil and `/fork`), one on a
   Tendy giving you a file (the first half of port slice 11: the
