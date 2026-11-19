@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 19:50. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 19:53. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -20,8 +20,8 @@ built, and most of boot.
 - **Tests:** the last full run on what is committed: 4,641 pass
   outside the app; 1,272 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
-  and its linter last ran when notifications landed and have
-  not changed since. The old tree's whole
+  and its linter ran again on the whole port, with the page
+  built: clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -692,7 +692,13 @@ The twelve you answered on 18 November, late, are first under
 
 ### Waiting on you to unblock
 
-Nothing.
+- **Your word for the install on your Mac.** The port is whole
+  but for what waits on you above, the page builds and the
+  window's Rust is clean. The install puts Tend Gardens beside
+  the installed Tend, with automations off, and changes nothing
+  of the old one. It has only ever run against a scratch home.
+  I do nothing on your Mac until you say so, and I ask again
+  before the first connection to the devbox.
 
 ### Coming from you
 
