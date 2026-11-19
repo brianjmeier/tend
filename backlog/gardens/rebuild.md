@@ -1665,6 +1665,19 @@ Each port slice starts from the old code and is recorded in
   pick without waiting for it. Appearance is a declared machine
   setting; the page reads it before it draws anything and no
   longer keeps it in its own storage.
+- **A ladder's rules, a held Tendy, and a rested one** (part of
+  slice 16, 19 November). `Ladder` gains `onWarning` and
+  `OnRefusal` gains `back`, required unions; nothing fills them
+  in for the person. `decide` hears `warned` and may answer a
+  move for it, never to the account it was warned off; on the
+  refusal route it goes back on the next idle or stays, as the
+  ladder says. A move carries a `Handover`: the conversation, or
+  the words of a handoff turn the same program wrote first.
+  `WorkState` gains `held` with `until`; the routing module sets
+  it when its decision is a hold and drops it on any other. A
+  new module, `tendies/release`, stops a rested Tendy's program
+  after the minutes `models.release` names, on the clock passed
+  in, reading the setting again when its timer fires.
 
 ## Open
 

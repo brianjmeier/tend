@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 16:47. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 17:00. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,566 pass
-  outside the app; 1,217 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,589 pass
+  outside the app; 1,225 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter last ran when notifications landed and have
   not changed since. The old tree's whole
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty-nine things landed today**, each checked by my own full
+- **Thirty things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,22 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **A ladder's rules, and "Waiting for an agent"** (part of
+    port slice 16). Each ladder in settings has its rules:
+    Warning ("Stay until the limit is spent" or "Write a
+    handoff, then move"), Return ("Go back when the limit
+    resets" or "Stay on the fallback"), Refused (a route a
+    refused turn falls to, or none) and, with one, Back ("Go
+    back on the next message" or "Stay on the refusal
+    fallback"). A new ladder is not saved until each rule is
+    chosen. A rung that names no model shows what it would start
+    on. While every rung is spent the conversation says "Waiting
+    for an agent: free again at 21:00" and the Tendy's row reads
+    "waiting for an agent". A new setting stops a rested Tendy's
+    program after 5, 15, 30 or 60 idle minutes; it starts at
+    never. Proved on stand-ins, one of which warns near a limit;
+    no real limit was met. Pictures are in
+    `.cache/app-shots/ladder-rules/`.
   - **The picker's extras, and two small settings** (port slice
     15 and part of 16). The picker has a search field, puts the
     models you picked lately first (the last 5, kept by the
@@ -486,15 +502,11 @@ built, and most of boot.
   of 16). What I decided in each brief is under the calls below.
   No release builder runs: the gaps between machines and the
   four workflow pieces are all landed.
-- **A ladder's rules with "Waiting for an agent" is handed
-  back** (part of 16), with three green runs of its builder's.
-  It is rebased onto the picker and in my own full run; it lands
-  if that run is green.
 - **One brief waits for a port builder**: accounts without
-  signing in (part of 16). It starts after the ladder's rules
-  land, because it edits the same ladder and picker files.
-  Proxied servers went ahead of it for that reason. With these,
-  every part of the port that does not wait for you has a brief.
+  signing in (part of 16). It takes the next free slot; proxied
+  servers went ahead of it because accounts edits the ladder and
+  picker files that had not landed yet. With these, every part
+  of the port that does not wait for you has a brief.
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
@@ -705,6 +717,18 @@ weigh when it comes up.
     Home runs": a write landed after its test removed the
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
+- **What a ladder's rules leave.**
+  - A rung with no model of its own shows what it would start on
+    in the same words as a chosen one ("work-pi · Opus X ·
+    high"). On the page you cannot tell the two apart without
+    opening the picker.
+  - No real program has warned near a limit, been refused or
+    been held here: all of it is proved on stand-ins.
+  - The picture of the idle setting shows its old label,
+    "Release". The retake failed after the rebase and I did not
+    repair its harness.
+  - A ladder kept before this slice has no Warning rule and is
+    not read. Nothing is installed, so none exists.
 - **What the picker's extras leave.**
   - If the daemon cannot be reached when the page loads, the
     page shows System until the window is next focused, even if
@@ -1213,6 +1237,31 @@ After that:
     "What went wrong": it only repeats the start times above it.
   - Not ported on a tab's menu: rename, archive and the other
     verbs of a session. They are on a Tendy's row.
+- **A ladder's rules, as built (19 November).** Say if any of it
+  is wrong.
+  - The setting the old app called "Release" is labelled "Stop a
+    rested Tendy's program" (mine). Its choices read "never" and
+    "after N minutes idle".
+  - Rested means all of: no turn open, nothing queued or being
+    delivered, no question waiting on you, not held, and not in
+    the middle of a switch, a compaction or a handoff.
+  - "Go back on the next message" moves the Tendy back to its
+    best free rung as soon as the refused turn's fallback turn
+    has ended, so your next message already lands on the ladder.
+  - After a handoff on a warning, the Tendy does not climb back
+    to the warned account until a limit set on it after the
+    warning has run out.
+  - During a handoff you read Tend's request to the agent, the
+    agent's handoff as an ordinary reply, and "Moved from X to
+    Y. Y gets the handoff X wrote, not the whole history, with
+    the next message." An empty handoff hands the whole
+    conversation over and says so.
+  - While a Tendy is held, the line under the box drops its
+    "free again" time, so the time is said once, in "Waiting
+    for an agent: …".
+  - Fixed on the way: a refusal fallback on the same account as
+    a rung never went back to the ladder.
+  - Not ported, as the brief said: "Compact: from N% full".
 - **The picker's extras, as built (19 November).** Say if any of
   it is wrong.
   - Recent models are one list for you on each machine's
@@ -2424,6 +2473,17 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- A ladder's rules (19 November). A ladder gains `onWarning`
+  ("stay" or "handOff") and its refusal fallback gains `back`
+  ("nextMessage" or "stay"), both required. The routing decision
+  gains the event `warned` and the reasons `warned` and
+  `returned`; a Tendy's standing keeps the account it was warned
+  off. A Tendy's work gains the state `held` with its `until`,
+  set where the hold is decided and read on every machine. A
+  move takes what is handed over: the conversation, or a handoff
+  the agent wrote. `models.release` is a new garden setting.
+  - Checked: 4,589 pass outside the app and 1,225 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - The picker's extras (19 November). A model offered gains what
   its program's list says of it, each null when the list does
   not say: `route`, `price` (in and out, per million), `context`,
@@ -4573,8 +4633,9 @@ wait for all of it. Two builders at a time.
 - [ ] 16. Settings, in parts:
   - [x] appearance kept by the daemon, the keyboard list's two
         rows
-  - [ ] a ladder's rules, what a rung would start on, "Waiting
-        for an agent", Release (handed back; in my run)
+  - [x] a ladder's rules, what a rung would start on, "Waiting
+        for an agent", stopping a rested Tendy's program. Not
+        ported: "Compact: from N% full"
   - [ ] accounts without sign-in: list, add, remove, daily
         reset, an account on a rung, Claude Code on an
         account's home, a section per machine (brief written)
