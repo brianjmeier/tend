@@ -6,7 +6,7 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, type Answer, type MachineLink, type TendyLine } from "../../packages/protocol/src/index"
-import { MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
@@ -91,7 +91,7 @@ const ran = async (root: string): Promise<Seen> => {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "inherit",
-    env: { ...process.env, PATH: `${root}/bin:${process.env.PATH ?? "/usr/bin:/bin"}` },
+    env: { ...DAEMON_ENV, PATH: `${root}/bin:${process.env.PATH ?? "/usr/bin:/bin"}` },
   })
   try {
     const first = await lines(daemon.stdout).next()

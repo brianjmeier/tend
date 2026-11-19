@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type ArchivedLine, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
@@ -46,7 +46,7 @@ type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; r
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", NEXT, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) {
     daemon.kill("SIGKILL")

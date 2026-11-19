@@ -6,7 +6,7 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { CODE, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const ALIAS = "devbox-host"
@@ -53,7 +53,7 @@ const startHome = async (): Promise<Home> => {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "inherit",
-    env: { ...process.env, PATH: `${root}/bin:${process.env.PATH ?? "/usr/bin:/bin"}` },
+    env: { ...DAEMON_ENV, PATH: `${root}/bin:${process.env.PATH ?? "/usr/bin:/bin"}` },
   })
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(installUnder(homeUnder()).socket)) throw new Error(`Home did not say it listens: ${first.value ?? "it ended"}`)
@@ -248,8 +248,8 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   }, 30_000)
 
   test("a daemon given --machine without --link-credential-on-input, or handed a line that is no credential, ends saying so", async () => {
-    const lone = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--build", "tracer", "--machine", "devbox"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-    const handed = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--build", "tracer", "--machine", "devbox", "--link-credential-on-input"], { stdin: new TextEncoder().encode("not a credential\n"), stdout: "pipe", stderr: "pipe" })
+    const lone = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--build", "tracer", "--machine", "devbox"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const handed = Bun.spawn([process.execPath, MAIN, "--under", `${root}/lone`, "--code", CODE, "--build", "tracer", "--machine", "devbox", "--link-credential-on-input"], { env: DAEMON_ENV, stdin: new TextEncoder().encode("not a credential\n"), stdout: "pipe", stderr: "pipe" })
     const said = await Promise.all([lone, handed].map(async (one) => [await one.exited, await new Response(one.stderr).text(), await new Response(one.stdout).text()] as const))
     expect(said.map(([exit]) => exit)).toEqual([2, 2])
     expect(said[0]?.[1]).toContain("--machine and --link-credential-on-input are given together or not at all")

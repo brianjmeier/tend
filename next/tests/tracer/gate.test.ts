@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { CODE, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const WHOLE = { kind: "whole" } as const
@@ -57,7 +57,7 @@ const gated = async (root: string): Promise<Seen> => {
   await writeFile(`${code}/tools/gatekeeper.ts`, GATEKEEPER)
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)

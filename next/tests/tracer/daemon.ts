@@ -4,6 +4,7 @@ export const MAIN = resolve(import.meta.dir, "../../apps/daemon/src/tend-daemon.
 export const CODE = resolve(import.meta.dir, "../acceptance/code")
 export const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 export const ORIGIN = "http://tend.local"
+export const DAEMON_ENV: Readonly<Record<string, string | undefined>> = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "SHELL"))
 
 export const PROGRAM = `#!/bin/sh
 printf '%s' "$TEND_TENDY_TOKEN" > token.writing

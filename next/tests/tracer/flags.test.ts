@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
-import { CODE, MAIN } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN } from "./daemon"
 
 let root = ""
 
@@ -15,7 +15,7 @@ afterAll(async () => {
 })
 
 const started = async (build: readonly string[]): Promise<readonly [number, string, string]> => {
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", `${root}/under`, "--code", CODE, ...build], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", `${root}/under`, "--code", CODE, ...build], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   return [await daemon.exited, await new Response(daemon.stderr).text(), await new Response(daemon.stdout).text()]
 }
 

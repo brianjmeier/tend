@@ -7,7 +7,7 @@ import { realClient } from "../../packages/client/src/real"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type LiveLine, type TendyId, type TendyLine } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, MAIN, ORIGIN, programmed, sender, STAND_IN } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, ORIGIN, programmed, sender, STAND_IN } from "./daemon"
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
 const WAITS = 400
@@ -57,7 +57,7 @@ const ran = async (): Promise<Seen> => {
     await writeFile(`${root}/${kind}`, launcher(standIn))
     await chmod(`${root}/${kind}`, 0o755)
   }
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   const app = { credential: "" }
   const proxy = Bun.serve({
     hostname: "127.0.0.1",

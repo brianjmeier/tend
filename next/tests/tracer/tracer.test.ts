@@ -6,7 +6,7 @@ import { answerOf, isRefused, lineOf, type Refused } from "../../packages/client
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
-import { CODE, MAIN, ORIGIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, ORIGIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const SAID = "put jam on the shelf"
@@ -56,7 +56,7 @@ const traced = async (root: string): Promise<Seen> => {
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const told = lines(daemon.stdout)
     const first = await told.next()

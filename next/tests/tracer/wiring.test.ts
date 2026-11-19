@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, TendyId, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { CODE, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const READS = 400
@@ -20,7 +20,7 @@ type Running = {
 
 const daemonOn = async (under: string, program: string, kept: Bun.Subprocess[]): Promise<Running> => {
   const socket = installUnder(under).socket
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   kept.push(daemon)
   const first = await lines(daemon.stdout).next()
   if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
