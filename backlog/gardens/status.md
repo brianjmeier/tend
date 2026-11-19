@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 19:53. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 19:54. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -692,13 +692,14 @@ The twelve you answered on 18 November, late, are first under
 
 ### Waiting on you to unblock
 
-- **Your word for the install on your Mac.** The port is whole
-  but for what waits on you above, the page builds and the
-  window's Rust is clean. The install puts Tend Gardens beside
-  the installed Tend, with automations off, and changes nothing
-  of the old one. It has only ever run against a scratch home.
-  I do nothing on your Mac until you say so, and I ask again
-  before the first connection to the devbox.
+- **Your list of feedback on the old Tend.** Asked on 19
+  November whether to install on your Mac now, you chose to
+  send that list first: no install and no QA pass until it is
+  here and each item is checked against the rebuild. The port
+  is whole but for what waits on you above, the page builds and
+  the window's Rust is clean. When the list is done I ask again
+  for the install, and again before the first connection to the
+  devbox.
 
 ### Coming from you
 
@@ -3968,6 +3969,13 @@ describes what the flip of 17 November replaced.
   stays one per daemon, and a tool action opens a pull request.
 
 ## What you decided
+
+### 19 November: your feedback list before the install
+
+Asked whether to install Tend Gardens on your Mac now that the
+port is whole, you chose "Wait for my feedback list": no install
+and no QA pass until your list on the old Tend has arrived and
+each item is checked against the rebuild.
 
 ### 19 November: the old Tend's issues must not come back
 
