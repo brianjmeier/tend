@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 02:34. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 02:36. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -207,8 +207,11 @@ built, and most of boot.
     Proved on a stand-in and on the old tape of OpenCode
     1.18.31; a real OpenCode turn needs your word, and the
     installed build is newer than the tape.
-- **Two builders run now**, each in its own checkout: Home's
-  Tendy started by you on the machine you pick; and long
+- **Three builders run now**, each in its own checkout: Home's
+  Tendy started by you on the machine you pick; the box
+  remembers (port slice 5): the draft kept by the daemon, ⌘S,
+  ↑ and ↓ through what you sent, ⌥↑ and ⌥↓ for effort, ⌘↵ and
+  Tab to queue on purpose; and long
   conversations with the rest of what a Tendy did (port slice 7
   and the rest of 3): load earlier
   rows, keep your place, read the rest of a cut row, "Message to
@@ -3114,7 +3117,7 @@ wait for all of it. Two builders at a time.
 - [ ] 4. Files: attach, paste, drop, limits, chips, a long
       message as a file
 - [ ] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
-      ⌥↑ ⌥↓, ⌘↵ and Tab to queue
+      ⌥↑ ⌥↓, ⌘↵ and Tab to queue (a builder is running)
 - [ ] 6. The line under the box: context %, tokens per second,
       the status line, the usage limit
 - [ ] 7. Long conversations: load earlier and newer, keep your
