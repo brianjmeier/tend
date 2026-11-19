@@ -8,7 +8,8 @@ import { ACP, admitted, CONFIG, hookEnv, launchEnv, mcpServers, passedOn, prepar
 import { chosenModel, MODELS_ARGS, opencodeModels } from "./models"
 import type { Answered, Rpc } from "./rpc"
 import { conversation } from "./running"
-import { fieldsOf, translate, type Fields } from "./translate"
+import { fieldsOf, type Fields } from "../fields"
+import { translate } from "./translate"
 
 export const OPENCODE = ProgramName.spelled("opencode")
 

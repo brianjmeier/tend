@@ -1,6 +1,6 @@
 import type { Input } from "../../../world/src/index"
 import { lineBytes } from "../lines"
-import { fieldsOf, type Fields } from "./translate"
+import { fieldsOf, type Fields } from "../fields"
 
 export type Answered =
   | { readonly kind: "result"; readonly result: Fields }

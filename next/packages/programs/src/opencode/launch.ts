@@ -1,6 +1,6 @@
 import { FileError, type World } from "../../../world/src/index"
 import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal } from "../index"
-import { fieldsOf, isFields, type Fields } from "./translate"
+import { fieldsOf, isFields, type Fields } from "../fields"
 
 export const ACP = "acp"
 

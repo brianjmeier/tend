@@ -1,4 +1,5 @@
 import type { At, Json } from "../../../protocol/src/index"
+import { fieldsOf, parsed, type Fields } from "../fields"
 import { WindowName, itemRef, providerReason, resumeToken, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 import { PATCH } from "./hook"
@@ -17,26 +18,11 @@ const MINUTES_AN_HOUR = 60
 
 const USAGE_LIMIT_EXCEEDED = "usageLimitExceeded"
 
-export type Fields = { readonly [key: string]: unknown }
-
-export const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
-
-export const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
-
 const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null)
 
 const countOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)
 
 const jsonOf = (value: unknown): Json => (value === undefined ? null : (value as Json))
-
-export const parsed = (line: string): Fields | null => {
-  try {
-    const value: unknown = JSON.parse(line)
-    return isFields(value) ? value : null
-  } catch {
-    return null
-  }
-}
 
 export type Standing = { readonly window: WindowName; readonly resets: At | null }
 

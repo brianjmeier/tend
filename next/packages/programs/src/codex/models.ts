@@ -4,7 +4,7 @@ import { lines } from "../lines"
 import { listedOf, MODELS_AT_MOST, MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, offerOf, unavailable, unreadable } from "../models"
 import { CONFIG_CWD } from "./launch"
 import { rpcOver, type Answered, type Rpc } from "./rpc"
-import { fieldsOf, parsed, type Fields } from "./translate"
+import { fieldsOf, parsed, type Fields } from "../fields"
 
 export const PAGES_AT_MOST = 19
 

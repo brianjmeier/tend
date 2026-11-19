@@ -9,7 +9,8 @@ import { admitted, APP_SERVER, CONFIG_CWD, HOME, hookEnv, instructions, launchAr
 import { CLIENT, codexModels } from "./models"
 import type { Answered, Rpc } from "./rpc"
 import { conversation } from "./running"
-import { fieldsOf, translate, type Fields } from "./translate"
+import { fieldsOf, type Fields } from "../fields"
+import { translate } from "./translate"
 
 export const CODEX = ProgramName.spelled("codex")
 

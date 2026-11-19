@@ -4,7 +4,8 @@ import type { Delivered, Delivery, Hook, Interrupt, Launched, ProgramEvent, Resu
 import { lines } from "../lines"
 import { allowed, question, type Question } from "./hook"
 import { rpcOver, type Rpc } from "./rpc"
-import { fieldsOf, following, isFields, parsed, type Fields } from "./translate"
+import { fieldsOf, isFields, parsed, type Fields } from "../fields"
+import { following } from "./translate"
 
 export const ASK_PATIENCE_MS = 150_000
 

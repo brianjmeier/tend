@@ -4,7 +4,8 @@ import { withImagePaths, type Delivered, type Delivery, type Hook, type Interrup
 import { lines } from "../lines"
 import { accepted, PATCH, question, SHELL, type Question } from "./hook"
 import { rpcOver, type Rpc } from "./rpc"
-import { fieldsOf, following, parsed, type Fields } from "./translate"
+import { fieldsOf, parsed, type Fields } from "../fields"
+import { following } from "./translate"
 
 export const ASK_PATIENCE_MS = 150_000
 
