@@ -810,6 +810,13 @@ pages, threads) is the shape a peer reads.
     heard is kept (`machines/heard`) and dropped with the machine.
     The state writer now writes what was asked before it let go:
     at stop it waited for its queue and refused what was in it.
+    Closed 19 November, the last two: a call frame and a listing
+    carry `listed: { instance, revision }` (the sender's daemon and
+    its change count), and the far end judges a call only once the
+    listing it keeps of the sender has reached that pair, waiting at
+    most 10 s and then refusing in words with nothing done; a
+    machine's own procedures never wait. One form on the wire: an
+    unstamped frame or listing does not decode.
   - 2.4.6 Every procedure that changes something is kept while the
     link is down (item 10), and the person sees what waits. In three
     parts: (a) the envelope says a call waits, `{ kind: "waits", id,
@@ -977,11 +984,14 @@ two are peers):
   (`rootOf` on the runtime bench, `homeStarted` in the compose
   tests, the acceptance harness and the tracers).
 
-Known limit: with three machines, a linked daemon never learns that
-the root runs on another linked daemon, since the dialing daemon's
-listing carries only its own Tendies. A start sent through the
-dialing daemon is refused; one sent to that linked daemon's own
-socket is not. Moving Home and a second root are not built.
+Closed 19 November: with three machines the dialing daemon's
+listing relays the root's line and its garden settings
+(`FarListing.relayed`) to every linked daemon but the root's own,
+so a linked daemon that does not hold the root refuses a second
+one, places a start under it, shows the tree and reads settings up
+to it. Calls are not relayed: one about a Tendy on a machine a
+daemon has no link to is refused in words. Moving Home and a second
+root are not built.
 
 **Landed 19 November: the set-up flow, on that same first page.**
 

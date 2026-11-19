@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 09:48. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 10:03. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,319 pass
+- **Tests:** the last full run on what is committed: 4,350 pass
   outside the app; 1,050 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (17 tests) was
   last run when the window landed and has not changed since. The old tree's whole
@@ -157,8 +157,8 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Nineteen things landed today**, each checked by my own full run
-  after the builder's. The last run: 4,319 pass outside the app,
+- **Twenty things landed today**, each checked by my own full run
+  after the builder's. The last run: 4,350 pass outside the app,
   1,050 in it, no failure, the checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -313,6 +313,18 @@ built, and most of boot.
     stopped turn read as idle a moment before its "Stopped."
     note was written, which made one tracer fail now and then; a
     turn now reads as working until its last rows are written.
+  - **The last two gaps between machines are closed.** Every
+    call from one machine to the other now says how much its
+    sender had listed, and the receiver answers only after it
+    has read that much. If it cannot within 10 seconds the call
+    is refused in words, nothing is done, and sending it again
+    is safe. So a start sent in the instant after a setting was
+    written on the other machine is no longer refused as "not
+    chosen". And with three machines, the machine you sit at
+    passes on where Home runs, so a linked machine that does not
+    run Home refuses a second Home, shows the tree and reads
+    settings up to Home. Proved on two and three daemons over
+    real sockets in tests, on no real machine.
   - **A third fix of mine: one compaction of Pi's is one row.**
     Asked to compact, Pi both answers the request and says
     "compaction ended". When the answer came first, the Tendy's
@@ -359,23 +371,18 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Three builders are at work; both surveys are done.** One builder is
-  on the last two gaps between machines, one on going back to a
-  message (port slice 10: the pencil and `/fork`), one on a
-  Tendy giving you a file (the first half of port slice 11: the
-  card, the downloads and their list); what I decided in each
-  brief is listed first under the calls below. The second half
-  of slice 11, a file link in a reply that opens on the Tendy's
-  machine, has its brief written and starts when one of the two
-  port builders hands back. The four pieces the first workflow
-  missed are mapped and their brief is written; their builder
-  starts when the builder on the gaps has handed back, since
-  both change what two machines list to each other. The next
-  three port slices are mapped too (review notes on a diff,
-  program extras, mail rows whole) and have two briefs written,
-  which wait their turn for a port builder. The map found them
-  larger than the plan said: about a week for one builder, so I
-  split them in two.
+- **Three builders are at work.** One is on the four pieces the
+  first workflow missed (started when the gaps landed), one on
+  going back to a message (port slice 10: the pencil and
+  `/fork`), one on a Tendy giving you a file (the first half of
+  port slice 11: the card, the downloads and their list); what I
+  decided in each brief is listed first under the calls below.
+  Three more briefs are written and wait for a port builder: a
+  file link in a reply that opens on the Tendy's machine (the
+  second half of slice 11); review notes on a diff with mail
+  rows whole (slices 12 and 14); the program's extras (slice
+  13). The map found the last three slices larger than the plan
+  said, about a week for one builder, so I split them in two.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -557,7 +564,14 @@ weigh when it comes up.
   to write its own mark. A daemon that dies outright in the middle
   of a tool's clean-up keeps no record of that one clean-up. On
   the machine that dials, "last heard" is the moment the link was
-  found down, not the last byte that arrived.
+  found down, not the last byte that arrived. The first call
+  across the link after something changed on the sending machine
+  waits for the other machine to read the sender's list once,
+  which is one more trip of the link in the other direction;
+  calls while nothing changes wait for nothing. With three
+  machines a linked machine still cannot act on a Tendy that
+  runs on the other linked machine: such a call is refused in
+  words that say to make it on the machine you sit at.
 - **What a tool on the second machine can now make Home's machine
   do.** Run that tool's own actions there, in the tool's hand, with
   Home's settings and secrets, not judged again. The Tendy's call
@@ -565,20 +579,6 @@ weigh when it comes up.
   machine's copy of a tool's code decides the input of an action
   that runs on your Mac. It can run only what Home's copy of that
   tool declares. You ruled on 18 November: keep it as built.
-- **A call can be judged on a listing one step old.** Each machine
-  now decides its own new Tendy's place from what the other last
-  listed. So a start sent in the instant after a setting was
-  written on the other machine can be refused as "not chosen", a
-  start in the instant after linking as "unknown", and a restore
-  can miss a parent that ended a moment ago. The window is one
-  round trip of the link. Across machines these calls are made only
-  by you through the app, which follows the data, so today only
-  tests meet it and they wait as the app does. I have not built
-  anything for it. The way to close it, if you want it closed: each
-  call across the link says how much its sender had listed, and the
-  other machine answers after it has read that much. It costs a
-  change to the link's messages and makes a call wait on a listing.
-  You ruled on 18 November: closed before the install (Step 5).
 - **One test hung once.** In the builder's first full run a test of
   the calls that wait ran ten minutes before giving up. It passed
   in every run since: ten times alone, three more full runs of the
@@ -841,8 +841,9 @@ After that:
     you write." The rebuild seems to send the continue words
     before yours (read, not run); the builder proves it and
     makes your words come first.
-- **The four pieces the first workflow missed, in the brief (19
-  November).** Waits for a builder; say if any of it is wrong.
+- **The four pieces the first workflow missed, in the brief its
+  builder has (19 November).** Being built; say if any of it is
+  wrong.
   - "A result has a name of its own" is an id Tend gives each
     result when it is left. Nobody picks a name, and a Tendy
     still holds one result at a time; a new one replaces the one
@@ -942,27 +943,30 @@ After that:
     left, the Tendy's role, its files).
   - Only you can do it, and only while the Tendy is idle with
     no ask open and nothing queued.
-- **The last two gaps between machines, in the brief their
-  builder has (19 November).** Being built; say if any of it is
-  wrong.
+- **The last two gaps between machines, as built (19
+  November).** Say if any of it is wrong.
   - With three machines, the machine you sit at passes on where
     Home runs, so a linked machine that does not run Home knows
     it, refuses a second Home, and shows the tree. It does not
-    pass calls on: a call for Home asked on a linked machine
-    with no link to Home's machine is refused in words that say
-    to ask it on the machine you sit at. Your first release has
-    two machines, so this is a guard, not a feature.
+    pass calls on: a call about a Tendy on a machine this one
+    has no link to is refused with "… only the machine you sit
+    at links every machine, so ask it there". Your first release
+    has two machines, so this is a guard, not a feature.
   - Every call between machines says how much its sender had
     listed, and the receiver answers after it has read that
     much. The other way was to read the sender's list before
     every call; I chose against it because it would read the
     list for every piece of an upload and every draft you type.
   - If the receiver cannot catch up within 10 seconds the call
-    is refused in words and nothing is done; it is never judged
-    on the older list. Sending it again is safe.
+    is refused with "… had not yet read what … changed before
+    it sent …, so nothing was done: send it again". It is never
+    judged on the older list.
   - The two machines change together (the first connection puts
     the same build on the other machine), so I carry no second
-    version of what they say to each other.
+    version of what they say to each other. A call or a list in
+    the older form is dropped as unreadable.
+  - A machine's own calls (its health, its list, its live line)
+    never wait.
 - **Commands in the box, as built (19 November).** Say if any of
   it is wrong.
   - `/compact`, `/model` and `/effort` run only when they are the
@@ -1917,6 +1921,31 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The last two gaps between machines (19 November). A call
+  frame in either direction carries `listed: { instance,
+  revision }`, the sender's daemon and its change count when it
+  sent; the listing carries the same pair; the far end waits
+  (`caughtUp`, at most 10 s on the injected clock) until the
+  listing it keeps of the sender has reached that pair, asking
+  for a read at once when a call arrives ahead, then judges the
+  call. A machine's own procedures and a closed door never wait.
+  A listing that comes back with only its pair moved is kept in
+  memory and written nowhere. With three machines the dialing
+  daemon relays the root's line and its garden settings in its
+  listing (`relayed`), never back to the root's own machine and
+  never a secret; a daemon that holds the root drops one and says
+  so; the router refuses a call about a Tendy on a machine it has
+  no link to. The acceptance harness and the compose tests gained
+  a third daemon.
+  - Checked: 4,350 pass outside the app and 1,050 in the app,
+    the checks pass, on the work rebased onto the branch. The
+    builder broke each guard on purpose and saw a test fail; two
+    tests that had passed with their guard broken were tightened.
+- One compaction of Pi's is one row (19 November). Mine. The Pi
+  adapter read the same compaction's end twice when the RPC
+  answer came before `compaction_end`.
+  - Checked: 4,319 pass outside the app and 1,050 in the app,
+    the checks pass.
 - Commands in the box (19 November). The programs contract
   gains a `compact` call, `compact` among what a program can do,
   and a `commands` event with the program's own list. Claude Code
@@ -3840,24 +3869,23 @@ Between two machines, closed before the install:
 
 - [x] A Tendy that ends while the link is down: its tunnels on
       the other machine are closed when the link returns
-- [ ] A call across the link says how much its sender had listed,
-      and is answered after that much is read (being built)
+- [x] A call across the link says how much its sender had listed,
+      and is answered after that much is read
 - [x] A call is written down as applied so that a daemon dying
       mid-call never runs it twice (refused in words, not run
       again; "always once" is not built)
 - [x] The time a link was last heard is kept across a restart
-- [ ] With three machines, a linked machine learns where Home
-      runs and refuses a second Home (found 19 November; being
-      built)
+- [x] With three machines, a linked machine learns where Home
+      runs and refuses a second Home (found 19 November)
 
 What the first workflow missed:
 
 - [ ] A count of turns on each Tendy that a listener can read
-      (brief written, waits for a builder)
-- [ ] A result has a name of its own (brief written)
-- [ ] A list of results carries their words (brief written)
+      (being built)
+- [ ] A result has a name of its own (being built)
+- [ ] A list of results carries their words (being built)
 - [ ] A Tendy reads a result addressed to it without the reviewer
-      (brief written)
+      (being built)
 
 What main gained that the rebuild lacks:
 
