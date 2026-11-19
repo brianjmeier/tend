@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 18 November 2026, 21:21. Branch `t3/gardens-next`, draft
+Updated 18 November 2026, 21:38. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -97,26 +97,22 @@ built, and most of boot.
   stand-in program and left nothing running. The Linux file has
   not run on a Linux machine: it is only checked to exist, match
   its hash and be an x86-64 program.
-- **The rebuild's composer left the old one's features behind,
-  and you ruled that wrong.** The old composer and conversation
-  are about 8,400 lines and already stream replies, take files,
-  keep drafts and history, show your message at once and fill the
-  line under the box. The rebuild's were written new against the
-  mockup, about 1,300 lines, with none of that. The same is likely
-  true of settings and other parts. A mapper is listing every
-  behaviour of the old app against the rebuild, with what a
-  complete port needs, in slices. It changes nothing.
-- **The composer proposal needs correcting** in the light of that:
-  several things it lists as taken from T3 Code the old composer
-  already has. T3 Code's ideas go on top of a complete port, not
-  in place of it. I rewrite it when the list is back.
-- **The composer proposal is written:
-  `backlog/gardens/composer-proposal.md`.** Twenty-three things to
-  take from T3 Code, each with its size and what the daemon must
-  add, seven where Tend is ahead and stays, and an order of eight
-  slices. Its licence (MIT) allows copying, but little can be
-  pasted: most of it comes over as a design written on Tend's own
-  rows and kit. Nothing of it is built; it waits for the QA.
+- **The port: 115 behaviours of the old app are owed.** You
+  ruled that what is not part of the change from stations to
+  gardens comes over whole. Every behaviour of the old app was
+  listed against the rebuild
+  (`backlog/gardens/reviews/parity-map.md`): 177 listed, 36
+  carried, 31 carried with less, 84 missing, 25 changed by a
+  ruling of yours. The composer and conversation alone miss 55.
+  They come over in 21 slices, each starting from the old files;
+  the list is under "The port" in the plan below.
+- **Two builders run now, each in its own checkout.** One on the
+  release: the first connection puts Tend on a machine and starts
+  it. One on the port's largest slice: a reply paints as it is
+  written, with its thinking and its tools.
+- **`backlog/gardens/composer-proposal.md` is rewritten** on the
+  right base: part 1 is the port, part 2 the twelve things T3
+  Code does past the old Tend, for after the QA.
 - **The run-from-a-checkout step was stopped.** It ended in a
   command that printed steps for you to run on the devbox by
   hand, which is the shape you ruled out. Its builder had written
@@ -225,9 +221,11 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-Four more are at the end of `composer-proposal.md` (where a draft
-is kept, a new dependency for the rich input, whether streaming
-goes first, and what was left out). None blocks the release.
+Two more are at the end of `composer-proposal.md`: whether
+dropping the file explorer also dropped the desk's file editor
+and "no diagrams made of shapes" the freehand pen (lean: the
+editor went, the pen stays), and what was left out of T3 Code's
+list. None blocks the release or the port.
 
 1. **What "where Home runs" means.** Built on: it is the machine
    Home's Tendy runs on, as you ruled on 16 November (the two
@@ -2768,6 +2766,46 @@ Carrying what a Tendy knows (`proposals.md`, part 3):
 - [ ] A "Fork" press on a Tendy's row
 - [ ] With a real program: a fork answers from its starter's
       conversation in another folder, and how much is cached
+
+### The port: what the old app does and the rebuild does not
+
+Ruled on 18 November. From `reviews/parity-map.md`; each slice
+starts from the old files it names there.
+
+- [ ] 1. Your words at once: your row on send, the retry ladder,
+      "Not delivered" on the row with Retry and Delete
+- [ ] 2. Live replies: words, thinking and tools paint as they
+      are written (a builder is running)
+- [ ] 3. What the Tendy did: thinking rows, tool rows that open,
+      "Message to X", the compaction divider, a switch drawn
+- [ ] 4. Files: attach, paste, drop, limits, chips, a long
+      message as a file
+- [ ] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
+      ⌥↑ ⌥↓, ⌘↵ and Tab to queue
+- [ ] 6. The line under the box: context %, tokens per second,
+      the status line, the usage limit
+- [ ] 7. Long conversations: load earlier and newer, keep your
+      place, the rest of a cut row
+- [ ] 8. The queue: "Steer now" and take back one message
+- [ ] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
+      Tendy, Tendy names as links
+- [ ] 10. Go back to a message: the pencil and `/fork`
+- [ ] 11. Files handed to you: the card, the downloads shelf,
+      file links
+- [ ] 12. Review notes on a diff
+- [ ] 13. Program extras: Pi's widgets, the skills line,
+      "Continue", "Revive"
+- [ ] 14. Mail rows whole: the stamp, "waiting", a comment's
+      place
+- [ ] 15. Picker extras: search, recents, a list's age
+- [ ] 16. Settings: updates, accounts and sign-in, ladder
+      policies, agent sign-ins, proxied servers, the keyboard list
+- [ ] 17. Keys and panes
+- [ ] 18. Notifications
+- [ ] 19. Terminals
+- [ ] 20. Archive and palette: clear all, read an ended
+      conversation, recents kept
+- [ ] 21. Health page
 
 ### Step 6: before anything is deleted (from the goal review)
 
