@@ -5,7 +5,7 @@ import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, seededRandom, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { link, mintLinkCredential, PING_AFTER_MS, PING_WAIT_MS, serveLink, type Link, type Served } from "../link/index"
+import { LISTS_NOTHING, link, mintLinkCredential, PING_AFTER_MS, PING_WAIT_MS, serveLink, type Link, type Served } from "../link/index"
 import { reading, type Handler } from "../serve/index"
 import { openWriter, type Writer } from "../state/index"
 import { askedAgain, route, type Host, type RouteOptions, notWritten } from "./route"
@@ -72,6 +72,7 @@ const servedBy = (heard: Heard[], plan: How[], held: (() => void)[]): Served => 
     })
   },
   frames: async function* () {},
+  listedAt: () => LISTS_NOTHING,
 })
 
 type Start = "up" | "down" | "dialing"
@@ -269,10 +270,10 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
     expect([stopped.answer.refusal.why, b.kept(), b.heard]).toEqual(["the link to devbox is down, so tendies.stop got no answer", [], []])
   })
 
-  test("a Tendy on a machine this daemon has no link to is refused as today, and nothing is kept", async () => {
+  test("a Tendy on a machine this daemon has no link to is refused naming both machines and where to ask it, and nothing is kept", async () => {
     const b = await bench("up")
     const answer = (await b.mail(ASTRAY, "lost")) as { readonly answer: { readonly kind: string; readonly refusal: { readonly why: string } } }
-    expect([answer.answer.kind, answer.answer.refusal.why, b.kept()]).toEqual(["refused", "the link to laptop is down, so mail.deliver got no answer", []])
+    expect([answer.answer.kind, answer.answer.refusal.why, b.kept()]).toEqual(["refused", "mail.deliver is about t-astray, which runs on laptop, and local has no link to laptop: only the machine you sit at links every machine, so ask it there", []])
   })
 
   test("a call the state document would not keep is refused naming the machine, never answered that it waits", async () => {

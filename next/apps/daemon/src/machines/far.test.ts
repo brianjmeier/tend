@@ -5,12 +5,12 @@ import { TendyId } from "../../../../packages/protocol/src/ids"
 import type { Json } from "../../../../packages/protocol/src/decode"
 import { FAKE_START, fakeWorld, seededRandom, type MemFiles } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { handedLinkCredential, mintLinkCredential, type Answer } from "../link/index"
+import { handedLinkCredential, mintLinkCredential, type Answer, type ListedAt } from "../link/index"
 import { reading, type Caller, type Handler } from "../serve/index"
 import { pulse } from "../serve/pulse"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { appliedOn, REMEMBERED, type Applied } from "./applied"
-import { farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./far"
+import { farServed, onceStarted, serveFar, ticksOf, type ListedHere, type Procedure } from "./far"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -62,13 +62,17 @@ const socket: readonly Handler[] = [
 
 const nobodyClaims = (): readonly MachineId[] => []
 
+const LISTED: ListedAt = { instance: "i-local", revision: 3 }
+
+const CAUGHT_UP: ListedHere = { machine: devbox, at: () => LISTED, caughtUp: async () => true }
+
 const UNDER = "/tend/applied"
 
 const freshApplied = (): Applied => appliedOn({ files: fakeWorld(FAKE_START).files, under: UNDER, report, machine: devbox })
 
-const served = (runsOn: (tendy: TendyId) => readonly MachineId[]) => farServed(procedures, socket, noFrames, runsOn, freshApplied())
+const served = (runsOn: (tendy: TendyId) => readonly MachineId[]) => farServed(procedures, socket, noFrames, runsOn, freshApplied(), CAUGHT_UP)
 
-const call = (by: Hand, name: string, input: Json) => served(nobodyClaims).call("c-1", by, name, input, new AbortController().signal, home)
+const call = (by: Hand, name: string, input: Json) => served(nobodyClaims).call("c-1", by, name, input, new AbortController().signal, home, LISTED)
 
 describe("what a daemon that is not Home serves over its link", () => {
   test("a call names its procedure, the hand it is made in and its input, and is answered by the function handed for it", async () => {
@@ -107,7 +111,7 @@ describe("a procedure forwarded over the link", () => {
   test("a Tendy's hand is refused when that Tendy is hosted here or listed by any machine other than the sender, in words naming it and where it runs; listed by the sender alone or by nobody, it is believed", async () => {
     ran.length = 0
     const vm = "vm" as MachineId
-    const end = (runsOn: readonly MachineId[]) => served((tendy) => (tendy === BIRCH ? runsOn : [])).call("c-1", { kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" }, new AbortController().signal, home)
+    const end = (runsOn: readonly MachineId[]) => served((tendy) => (tendy === BIRCH ? runsOn : [])).call("c-1", { kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" }, new AbortController().signal, home, LISTED)
     const answers = [await end([devbox]), await end([vm]), await end([home, vm]), await end([home]), await end([])]
     expect(answers.map((one) => one.kind)).toEqual(["failed", "failed", "failed", "answered", "answered"])
     expect(answers.slice(0, 3)).toEqual([
@@ -147,14 +151,14 @@ describe("who serves far ends", () => {
     const { world, sockets } = fakeWorld(FAKE_START)
     const life = new AbortController()
     const credential = mintLinkCredential({ random: seededRandom(1n) })
-    expect(await serveFar({ machine: home, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied()) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "the machine you sit at serves no far ends: other machines are reached from it, never the other way" })
+    expect(await serveFar({ machine: home, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied(), CAUGHT_UP) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "the machine you sit at serves no far ends: other machines are reached from it, never the other way" })
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
   })
 
   test("a daemon that was handed no credential serves no far ends", async () => {
     const { world, sockets } = fakeWorld(FAKE_START)
     const life = new AbortController()
-    expect(await serveFar({ machine: devbox, credential: null, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied()) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "devbox was handed no link credential when it started, so it serves no far ends" })
+    expect(await serveFar({ machine: devbox, credential: null, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied(), CAUGHT_UP) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "devbox was handed no link credential when it started, so it serves no far ends" })
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
   })
 
@@ -164,10 +168,10 @@ describe("who serves far ends", () => {
     const life = new AbortController()
     const credential = handedLinkCredential("cd".repeat(32))
     if (credential === null) throw new Error("not a credential")
-    expect((await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied()) }, world, report, life.signal)).kind).toBe("serving")
+    expect((await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied(), CAUGHT_UP) }, world, report, life.signal)).kind).toBe("serving")
     const dialed = await sockets.dial(SOCKET)
     if (dialed.kind !== "dialed") throw new Error(dialed.why)
-    const call = JSON.stringify({ kind: "call", id: "c-1", procedure: "tendies.list", input: null, by: { kind: "tend" } })
+    const call = JSON.stringify({ kind: "call", id: "c-1", procedure: "tendies.list", input: null, by: { kind: "tend" }, listed: LISTED })
     await dialed.wire.write(encoder.encode(`control\n${credential.line()}\n${call}\n`))
     const reader = dialed.wire.incoming.getReader()
     const answer = await reader.read()
@@ -185,15 +189,15 @@ describe("a daemon that is not Home calls Home", () => {
     const life = new AbortController()
     const credential = handedLinkCredential("ef".repeat(32))
     if (credential === null) throw new Error("not a credential")
-    const serving = await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied()) }, world, report, life.signal)
+    const serving = await serveFar({ machine: devbox, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied(), CAUGHT_UP) }, world, report, life.signal)
     if (serving.kind !== "serving") throw new Error("not serving")
     const dialed = await sockets.dial(SOCKET)
     if (dialed.kind !== "dialed") throw new Error(dialed.why)
     await dialed.wire.write(encoder.encode(`control\n${credential.line()}\n`))
     const reader = dialed.wire.incoming.getReader()
     const asked = serving.link.request("up-1", { kind: "tend" }, "tendies.told", { tendy: "t-near" }, null)
-    const call = JSON.parse(decoder.decode((await reader.read()).value)) as { readonly kind: string; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json }
-    expect(call).toEqual({ kind: "call", id: "up-1", procedure: "tendies.told", input: { tendy: "t-near" }, by: { kind: "tend" } })
+    const call = JSON.parse(decoder.decode((await reader.read()).value)) as { readonly kind: string; readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json; readonly listed: Json }
+    expect(call).toEqual({ kind: "call", id: "up-1", procedure: "tendies.told", input: { tendy: "t-near" }, by: { kind: "tend" }, listed: LISTED })
     await dialed.wire.write(encoder.encode(`${JSON.stringify({ kind: "answer", id: call.id, value: "done" })}\n`))
     expect(await asked).toEqual({ kind: "answered", value: "done" })
     life.abort()
@@ -223,12 +227,12 @@ describe("a daemon still starting", () => {
     heard.length = 0
     ran.length = 0
     let started = false
-    const served = onceStarted(farServed(procedures, socket, noFrames, nobodyClaims, freshApplied()), () => started)
+    const served = onceStarted(farServed(procedures, socket, noFrames, nobodyClaims, freshApplied(), CAUGHT_UP), () => started)
     const signal = new AbortController().signal
-    const early = [await served.call("c-1", { kind: "person" }, "tendies.list", null, signal, home), await served.call("c-2", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home)]
+    const early = [await served.call("c-1", { kind: "person" }, "tendies.list", null, signal, home, LISTED), await served.call("c-2", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home, LISTED)]
     const ranEarly = [heard.length, ran.length]
     started = true
-    const later = await served.call("c-2", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home)
+    const later = await served.call("c-2", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home, LISTED)
     expect([early, ranEarly]).toEqual([[
       { kind: "failed", why: "tendies.list did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet" },
       { kind: "failed", why: "tendies.state did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet" },
@@ -255,7 +259,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
       return { kind: "read", answer: input.body === "refuse me" ? GONE : done("mailed", `${input.body} ${delivered.length}`) }
     })
     let applied = appliedOn({ files, under: UNDER, report, machine: devbox })
-    let made = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, applied)
+    let made = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, applied, CAUGHT_UP)
     const k: Kept = {
       files,
       delivered,
@@ -264,13 +268,13 @@ describe("a call whose entry says kept is applied once per id from each sending 
       served: () => made,
       restart: () => {
         applied = appliedOn({ files, under: UNDER, report, machine: devbox })
-        made = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, applied)
+        made = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, applied, CAUGHT_UP)
       },
     }
     return k
   }
 
-  const deliver = (k: Kept, id: string, body: string, from: MachineId) => k.served().call(id, TEND, "mail.deliver", letter(body), new AbortController().signal, from)
+  const deliver = (k: Kept, id: string, body: string, from: MachineId) => k.served().call(id, TEND, "mail.deliver", letter(body), new AbortController().signal, from, LISTED)
 
   const mailed = (words: string): Answer => ({ kind: "answered", value: { kind: "read", answer: done("mailed", words) } as unknown as Json })
 
@@ -300,7 +304,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
   test("a procedure whose entry says refused runs each time it arrives, under one id", async () => {
     const k = kept()
     ran.length = 0
-    const state = () => k.served().call("c-1", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, new AbortController().signal, home)
+    const state = () => k.served().call("c-1", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, new AbortController().signal, home, LISTED)
     await state()
     await state()
     expect(ran.map((one) => one.name)).toEqual(["tendies.state", "tendies.state"])
@@ -311,11 +315,11 @@ describe("a call whose entry says kept is applied once per id from each sending 
     let started = false
     const early = onceStarted(k.served(), () => started)
     const signal = new AbortController().signal
-    const unread = await k.served().call("c-1", TEND, "mail.deliver", { to: ASH, body: "hello" }, signal, home)
-    const notStarted = await early.call("c-1", TEND, "mail.deliver", letter("hello"), signal, home)
-    const inPersonsHand = await k.served().call("c-1", { kind: "person" }, "mail.deliver", letter("hello"), signal, home)
+    const unread = await k.served().call("c-1", TEND, "mail.deliver", { to: ASH, body: "hello" }, signal, home, LISTED)
+    const notStarted = await early.call("c-1", TEND, "mail.deliver", letter("hello"), signal, home, LISTED)
+    const inPersonsHand = await k.served().call("c-1", { kind: "person" }, "mail.deliver", letter("hello"), signal, home, LISTED)
     started = true
-    const answered = await early.call("c-1", TEND, "mail.deliver", letter("hello"), signal, home)
+    const answered = await early.call("c-1", TEND, "mail.deliver", letter("hello"), signal, home, LISTED)
     expect([unread.kind, notStarted.kind, inPersonsHand.kind, answered, k.delivered]).toEqual(["failed", "failed", "failed", mailed("hello 1"), ["hello"]])
   })
 
@@ -342,5 +346,86 @@ describe("a call whose entry says kept is applied once per id from each sending 
     k.restart()
     expect([first, again, after, await deliver(k, "c-2", "hello", home), k.delivered.length]).toEqual([mailed("hello 1"), mailed("hello 1"), mailed("hello 2"), mailed("hello 2"), 2])
     expect(await k.files.list(`${UNDER}/${home}`)).toEqual([`${UNDER}/${home}/0.json`, `${UNDER}/${home}/1.json`])
+  })
+})
+
+describe("a call from a peer is judged after this daemon has read what the peer had listed when it sent it", () => {
+  type Gate = { readonly listed: ListedHere; readonly asked: (readonly [MachineId, ListedAt])[]; let(caught: boolean): void }
+
+  const gate = (): Gate => {
+    const asked: (readonly [MachineId, ListedAt])[] = []
+    const waiting: ((caught: boolean) => void)[] = []
+    return {
+      asked,
+      listed: {
+        machine: devbox,
+        at: () => LISTED,
+        caughtUp: (from, listed) => {
+          asked.push([from, listed])
+          return new Promise<boolean>((resolve) => { waiting.push(resolve) })
+        },
+      },
+      let: (caught) => waiting.splice(0).forEach((resolve) => resolve(caught)),
+    }
+  }
+
+  const SENT: ListedAt = { instance: "i-local", revision: 9 }
+
+  const pending = async <T>(promise: Promise<T>): Promise<T | "waiting"> => Promise.race([promise, new Promise<"waiting">((resolve) => { setImmediate(() => resolve("waiting")) })])
+
+  test("a socket procedure waits, asking about the machine it came from and the pair it carried, and runs once that is read", async () => {
+    ran.length = 0
+    const g = gate()
+    const served = farServed(procedures, socket, noFrames, nobodyClaims, freshApplied(), g.listed)
+    const answer = served.call("c-1", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, new AbortController().signal, home, SENT)
+    const before = [await pending(answer), ran.length]
+    g.let(true)
+    expect(before).toEqual(["waiting", 0])
+    expect([await answer, ran.map((one) => one.name), g.asked]).toEqual([{ kind: "answered", value: { kind: "read", answer: { kind: "idle" } } }, ["tendies.state"], [[home, SENT]]])
+  })
+
+  test("a call not caught up within the bound is refused in one sentence naming both machines, and its handler never runs", async () => {
+    ran.length = 0
+    const g = gate()
+    const served = farServed(procedures, socket, noFrames, nobodyClaims, freshApplied(), g.listed)
+    const answer = served.call("c-1", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, new AbortController().signal, home, SENT)
+    g.let(false)
+    expect([await answer, ran]).toEqual([{ kind: "failed", why: "devbox had not yet read what local changed before it sent tendies.state, so nothing was done: send it again" }, []])
+  })
+
+  test("the link's own procedures and a door that does not open are answered at once, never waiting", async () => {
+    const g = gate()
+    const served = farServed(procedures, socket, noFrames, nobodyClaims, freshApplied(), g.listed)
+    const signal = new AbortController().signal
+    const answers = [
+      await pending(served.call("c-1", { kind: "tend" }, "tendies.list", null, signal, home, SENT)),
+      await pending(served.call("c-2", { kind: "person" }, "tendies.nothing", null, signal, home, SENT)),
+      await pending(served.call("c-3", { kind: "person" }, "tendies.end", { tendy: "t-ash", why: "done" }, signal, home, SENT)),
+    ]
+    expect(answers.map((one) => (one === "waiting" ? one : one.kind))).toEqual(["answered", "failed", "failed"])
+    expect(g.asked).toEqual([])
+  })
+
+  test("a kept call refused at the bound was never begun: sent again under the same id once caught up, it is applied once", async () => {
+    const g = gate()
+    const { files } = fakeWorld(FAKE_START)
+    const delivered: string[] = []
+    const mailing: Handler = reading("mail.deliver", "runtime", async (input) => {
+      delivered.push(input.body)
+      return { kind: "read", answer: done("mailed", input.body) }
+    })
+    const served = farServed(procedures, [...socket, mailing], noFrames, nobodyClaims, appliedOn({ files, under: UNDER, report, machine: devbox }), g.listed)
+    const send = () => served.call("c-9", { kind: "tend" }, "mail.deliver", { to: ASH, from: "Tend", body: "once", key: null }, new AbortController().signal, home, SENT)
+    const first = send()
+    g.let(false)
+    const refusedFirst = await first
+    const second = send()
+    g.let(true)
+    const answeredSecond = await second
+    const sentAgain = send()
+    g.let(true)
+    const third = await sentAgain
+    expect(refusedFirst.kind).toBe("failed")
+    expect([answeredSecond, third, delivered]).toEqual([{ kind: "answered", value: { kind: "read", answer: done("mailed", "once") } as unknown as Json }, { kind: "answered", value: { kind: "read", answer: done("mailed", "once") } as unknown as Json }, ["once"]])
   })
 })

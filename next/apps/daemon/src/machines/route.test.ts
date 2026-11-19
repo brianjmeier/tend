@@ -5,7 +5,7 @@ import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { link, mintLinkCredential, serveLink, type Link, type Served } from "../link/index"
+import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type Served } from "../link/index"
 import { handOf, reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
 import { appliedOn } from "./applied"
 import { farServed } from "./far"
@@ -81,6 +81,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return { kind: "answered", value: (AWAY_ANSWERS[name] ?? null) as Json }
     },
     frames: async function* () {},
+    listedAt: () => LISTS_NOTHING,
   }
   void serveLink(pipe.serve(devbox), home, credential, served, { clock }, report, life.signal)
   const near = link(devbox, pipe, credential, { clock }, report, life.signal)
@@ -172,14 +173,14 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
     expect([b.away, b.here.map((one) => one.name)]).toEqual([[{ name: "tendies.restore", by: { kind: "person" }, input: { tendy: GONE } }, { name: "tendies.forget", by: { kind: "person" }, input: { tendy: GONE } }], ["tendies.restore"]])
   })
 
-  test("a link that cannot reach the machine answers the machine refusal naming it and the procedure", async () => {
+  test("a machine this daemon has no link to is refused naming both machines and where to ask it, and nothing is sent", async () => {
     const b = await bench({ reachable: false })
     const said = await b.run("tendies.say", { tendy: FAR, words: "hello", id: "say-177", goes: "now", files: [] })
     const state = await b.run("tendies.state", { tendy: FAR })
     b.life.abort()
-    const fault = { kind: { kind: "machine", fault: { id: devbox, procedure: "tendies.say", reason: { kind: "unreachable" }, waited: 0 } }, why: expect.stringContaining("devbox") }
-    expect(said).toEqual({ kind: "read", answer: { kind: "refused", refusal: fault } } as never)
-    expect(state).toEqual({ kind: "refused", error: "machine", why: expect.stringContaining("devbox") } as never)
+    const words = (name: string): string => `${name} is about t-far, which runs on devbox, and local has no link to devbox: only the machine you sit at links every machine, so ask it there`
+    expect(said).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: words("tendies.say") } } } as never)
+    expect(state).toEqual({ kind: "refused", error: "unknown", why: words("tendies.state") } as never)
     expect([b.here, b.away]).toEqual([[], []])
   })
 })
@@ -373,6 +374,7 @@ describe("on a daemon that is not Home", () => {
         return { kind: "answered", value: { kind: "read", answer: name === "boards.lock" ? { kind: "changed" } : done("at Home", name) } as unknown as Json }
       },
       frames: async function* () {},
+      listedAt: () => LISTS_NOTHING,
     }, { clock }, report, life.signal)
     const up = link(home, pipe, credential, { clock }, report, life.signal)
     const names: readonly ProcedureName[] = ["settings.write", "boards.lock", "tendies.restore", "tendies.forget", "tendies.say", "tendies.start"]
@@ -678,7 +680,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     const pipe = fakePipe()
     const life = new AbortController()
     const heard: Heard[] = []
-    void serveLink(pipe.serve(devbox), home, credential, farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied()), { clock }, report, life.signal)
+    void serveLink(pipe.serve(devbox), home, credential, farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true }), { clock }, report, life.signal)
     const near = link(devbox, pipe, credential, { clock }, report, life.signal)
     const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
     const routed = route(verbsHeard(home, heard), { machine: home, host: (tendy) => hosts[tendy] ?? { kind: "here" }, keeps: () => null, root: () => null, link: (machine) => (machine === devbox ? near : null), linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null })
@@ -815,17 +817,17 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
 
   test("what the far side's socket does not serve, here a garden's settings, is refused over the link, and no verb hears it", async () => {
     const heard: Heard[] = []
-    const served = farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied())
+    const served = farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true })
     const answers = await Promise.all([
-      served.call("c-3", { kind: "person" }, "tendies.settings", { tendy: FAR } as unknown as Json, new AbortController().signal, home),
-      served.call("c-4", { kind: "person" }, "settings.write", { tendy: FAR, id: "gate.safety", path: [], value: "yolo" } as unknown as Json, new AbortController().signal, home),
+      served.call("c-3", { kind: "person" }, "tendies.settings", { tendy: FAR } as unknown as Json, new AbortController().signal, home, LISTS_NOTHING),
+      served.call("c-4", { kind: "person" }, "settings.write", { tendy: FAR, id: "gate.safety", path: [], value: "yolo" } as unknown as Json, new AbortController().signal, home, LISTS_NOTHING),
     ])
     expect([answers.map((answer) => answer.kind === "failed" && answer.why.startsWith("this machine serves no ")), heard]).toEqual([[true, true], []])
   })
 
   test("an input a verb does not read is refused naming the verb", async () => {
-    const served = farServed({}, verbsHeard(devbox, []), async function* () {}, () => [], freshApplied())
-    const answer = await served.call("c-5", { kind: "person" }, "tendies.say", { tendy: 3 }, new AbortController().signal, home)
+    const served = farServed({}, verbsHeard(devbox, []), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true })
+    const answer = await served.call("c-5", { kind: "person" }, "tendies.say", { tendy: 3 }, new AbortController().signal, home, LISTS_NOTHING)
     expect(answer.kind === "failed" ? answer.why.startsWith("tendies.say was sent something it does not read") : answer).toBe(true)
   })
 })

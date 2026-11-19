@@ -57,6 +57,9 @@ const machineTarget = (name: ProcedureName, address: MachineAddress, options: Ro
   return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(address.machine, [options.machine, ...options.linked()]) }, `Tend links no machine ${address.machine}, so ${unlinkedWords(name)}`) }
 }
 
+export const unlinkedAbout = (name: ProcedureName, tendy: TendyId, runsOn: MachineId, here: MachineId): string =>
+  `${name} is about ${tendy}, which runs on ${runsOn}, and ${here} has no link to ${runsOn}: only the machine you sit at links every machine, so ask it there`
+
 const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): Target => {
   const resolved = addressOf(name, input, options.root)
   if (resolved.kind === "unheard") return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, resolved.why) }
@@ -70,6 +73,7 @@ const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): T
   const at = options.host(address.tendy)
   if (at.kind === "here") return HERE
   if (at.kind === "ended" && !TO_THE_ARCHIVE.includes(name)) return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
+  if (options.link(at.machine) === null) return { kind: "refused", refusal: refusal("unreachable", unlinkedAbout(name, address.tendy, at.machine, options.machine)) }
   return { kind: "away", machine: at.machine, about: address }
 }
 

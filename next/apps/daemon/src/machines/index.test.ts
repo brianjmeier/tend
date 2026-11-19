@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { farLink, mintLinkCredential, serveLink, servingNothing, type Served } from "../link/index"
+import { LISTS_NOTHING, farLink, mintLinkCredential, serveLink, servingNothing, type Served } from "../link/index"
 import { appliedOn } from "./applied"
 import { farServed } from "./far"
 import { linksServing } from "./index"
@@ -26,6 +26,7 @@ const settle = async (): Promise<void> => {
 const echoing: Served = {
   call: async (_id, _by, _procedure, input) => ({ kind: "answered", value: input }),
   frames: async function* () {},
+  listedAt: () => LISTS_NOTHING,
 }
 
 const bench = () => {
@@ -93,7 +94,7 @@ describe("what Home serves to the machines it links", () => {
     const pipe = fakePipe()
     const credential = mintLinkCredential({ random: seededRandom(6n) })
     const life = new AbortController()
-    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by }) }, [], async function* () {}, () => [], appliedOn({ files: fakeWorld(FAKE_START).files, under: "/tend/applied", report, machine: devbox })), { clock }, report, life.signal)
+    const links = linksServing(credential, farServed({ "machines.who": async (by) => ({ kind: "answered", value: by }) }, [], async function* () {}, () => [], appliedOn({ files: fakeWorld(FAKE_START).files, under: "/tend/applied", report, machine: devbox }), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true }), { clock }, report, life.signal)
     const fromDevbox = farLink(pipe.serve(devbox), home, credential, echoing, { clock }, report, life.signal).link
     const fromVm = farLink(pipe.serve(vm), home, credential, echoing, { clock }, report, life.signal).link
     links.add(devbox, pipe)

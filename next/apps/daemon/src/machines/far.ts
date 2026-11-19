@@ -1,13 +1,13 @@
 import { decodeWith, DIALING_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
-import { farLink, type Link, type LinkCredential, type Served } from "../link/index"
+import { farLink, type Link, type LinkCredential, type ListedAt, type Served } from "../link/index"
 import type { Report } from "../scope/task"
 import { doorOf, type Caller, type Handler } from "../serve/index"
 import type { Pulse } from "../serve/pulse"
 import type { Applied } from "./applied"
 
-export type Procedure = (by: Hand, input: Json, signal: AbortSignal) => ReturnType<Served["call"]>
+export type Procedure = (by: Hand, input: Json, signal: AbortSignal, from: MachineId) => ReturnType<Served["call"]>
 
 type Answered = ReturnType<Served["call"]>
 
@@ -31,26 +31,38 @@ const answering = async (handler: Handler, as: Caller, input: Json, signal: Abor
 
 const isKept = (name: ProcedureName): boolean => PROCEDURES[name].silent === "kept"
 
-export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"], runsOn: RunsOn, applied: Applied): Served => ({
-  call: (id, by, procedure, input, signal, from) => {
+export type ListedHere = {
+  readonly machine: MachineId
+  at(): ListedAt
+  caughtUp(from: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean>
+}
+
+export const unreadWords = (here: MachineId, from: MachineId, procedure: string): string =>
+  `${here} had not yet read what ${from} changed before it sent ${procedure}, so nothing was done: send it again`
+
+export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"], runsOn: RunsOn, applied: Applied, listed: ListedHere): Served => ({
+  call: async (id, by, procedure, input, signal, from, sent) => {
     const own = Object.hasOwn(procedures, procedure) ? procedures[procedure] : undefined
-    if (own !== undefined) return own(by, input, signal)
+    if (own !== undefined) return own(by, input, signal, from)
     const unserved = (): Answered => failed(`this machine serves no ${procedure} over its link: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`)
     const as = callerOf(by)
     const door = doorOf(socket, procedure, as)
     if (door.kind === "none") return unserved()
     if (door.kind === "closed") return failed(door.why)
+    if (!(await listed.caughtUp(from, sent, signal))) return failed(unreadWords(listed.machine, from, procedure))
     const doubted = unbelieved(by, from, runsOn)
     if (doubted !== null) return failed(doubted)
     const { handler } = door
     return isKept(handler.name) ? applied.once(from, id, () => answering(handler, as, input, signal)) : answering(handler, as, input, signal)
   },
   frames,
+  listedAt: listed.at,
 })
 
 export const onceStarted = (served: Served, started: () => boolean): Served => ({
-  call: (id, by, procedure, input, signal, from) => (started() ? served.call(id, by, procedure, input, signal, from) : failed(`${procedure} did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet`)),
+  call: (id, by, procedure, input, signal, from, listed) => (started() ? served.call(id, by, procedure, input, signal, from, listed) : failed(`${procedure} did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet`)),
   frames: served.frames,
+  listedAt: served.listedAt,
 })
 
 export const ticksOf = (pulse: Pick<Pulse, "after">): Served["frames"] =>

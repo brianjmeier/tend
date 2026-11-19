@@ -19,13 +19,13 @@ import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { draws } from "./draws/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
-import type { Link, Served } from "./link/index"
+import type { Link, ListedAt, Served } from "./link/index"
 import { loadCode, type Build } from "./loader/index"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
 import { joined } from "./machines/joined"
-import { FAR_LISTED, listingOf, listings, type FarArchivedOn, type FarTendy, type KeptByTendy } from "./machines/listings"
+import { FAR_LISTED, listingOf, listings, type FarArchivedOn, type FarTendy, type KeptByTendy, type Relayed } from "./machines/listings"
 import { askedAgain, forPeers, route, type Host, type RouteOptions } from "./machines/route"
 import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
@@ -381,7 +381,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   let upward: Link | null = null
   let started = false
-  const fromPeers: Served = { call: (id, by, procedure, input, signal, from) => peersServed.call(id, by, procedure, input, signal, from), frames: (from, signal) => peersServed.frames(from, signal) }
+  const instance = world.ids.mint()
+  const listedAt = (): ListedAt => ({ instance, revision: changes.sequence() })
+  const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
   const machines = machinesHere(here, { world, report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const laddersFor = (garden: TendyId): readonly Ladder[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
@@ -810,13 +812,18 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const asked = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => askedIn(name, input, by, unrouting.signal)
 
   const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.root }
+  const relayedTo = (to: MachineId): Relayed | null => {
+    const relaying = farListings.relayable()
+    return relaying === null || relaying.line.machine === to ? null : relaying
+  }
   const liveHere = (tendy: TendyId): LiveNext | null => (roster.known(tendy) ? talks.live(tendy) : null)
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
-    [FAR_LISTED]: async () => {
+    [FAR_LISTED]: async (_by, _input, _signal, from) => {
+      const listed = listedAt()
       const live = roster.data().tendies.map((one) => ({ ...one, result: resultIn(roster.resultOf(one.id)) }))
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown() })
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), relayed: relayedTo(from), listed })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }
@@ -829,7 +836,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         }
   const listedOn = (tendy: TendyId): readonly MachineId[] => farListings.tendies().filter((one) => one.id === tendy).map((one) => one.machine as MachineId)
   const runsOn = (tendy: TendyId): readonly MachineId[] => [...(roster.known(tendy) ? [machine] : []), ...listedOn(tendy)]
-  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, appliedOn({ files: world.files, under: `${under}/applied`, report, machine })), () => started)
+  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, appliedOn({ files: world.files, under: `${under}/applied`, report, machine }), { machine, at: listedAt, caughtUp: farListings.caughtUp }), () => started)
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())
@@ -853,7 +860,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const startedAt = stampAt(world.clock.now())
   const closing = new AbortController()
   const door = serve({
-    health: { status: "ready", instance: world.ids.mint(), build: buildId, startedAt },
+    health: { status: "ready", instance, build: buildId, startedAt },
     app: hex(app),
     holder: ran.holder,
     procedures: handlers,

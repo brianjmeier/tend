@@ -6,7 +6,7 @@ import { BuildId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
-import { mintLinkCredential, serveLink, servingNothing, type LinkCredential, type Served } from "../link/index"
+import { LISTS_NOTHING, mintLinkCredential, serveLink, servingNothing, type LinkCredential, type Served } from "../link/index"
 import type { Entry } from "../diagnostics/index"
 import { FAR_BUILD, linking, toldReach, type Linking, type Reached } from "./linking"
 import { START_PATIENCE_MS, type FarCommand } from "./start"
@@ -31,6 +31,7 @@ const HOME_BUILD = BuildId.spelled("home-1")
 const answering = (build: () => string): Served => ({
   call: async (_id, _by, procedure, input) => ({ kind: "answered", value: procedure === FAR_BUILD ? build() : input }),
   frames: async function* () {},
+  listedAt: () => LISTS_NOTHING,
 })
 
 const settle = async (): Promise<void> => {

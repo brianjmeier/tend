@@ -10,6 +10,7 @@ import { parseMachineId, type MachineId } from "../../../../packages/world/src/i
 import {
   AWAY_AFTER_MS,
   BULK_AT,
+  LISTS_NOTHING,
   PING_LIMIT_MS,
   PING_WAIT_MS,
   PROOF_LINE_MAX,
@@ -28,6 +29,7 @@ import {
   type Link,
   type LinkCredential,
   type LinkState,
+  type ListedAt,
   type Served,
 } from "./index"
 
@@ -41,6 +43,7 @@ const reported: string[] = []
 const report = (what: string): void => { reported.push(what) }
 const ids = seqIds()
 const nextId = (): string => ids.mint()
+const SAID: ListedAt = { instance: "i-sender", revision: 1 }
 
 afterEach(() => {
   expect(reported).toEqual([])
@@ -117,6 +120,7 @@ const far = (): Far => {
         }
       }
     },
+    listedAt: () => LISTS_NOTHING,
   }
   return {
     served,
@@ -387,7 +391,7 @@ describe("the credential", () => {
     const { fake, far: farEnd } = await up()
     const opened = await fake.open(devbox, "control", null)
     if (opened.kind !== "opened") throw new Error("no lane")
-    const call = JSON.stringify({ kind: "call", id: "x-1", procedure: "echo", input: null, by: { kind: "person" } })
+    const call = JSON.stringify({ kind: "call", id: "x-1", procedure: "echo", input: null, by: { kind: "person" }, listed: SAID })
     await opened.channel.outgoing.send(encoder.encode(`not-the-credential\n${call}\n`))
     const reader = opened.channel.incoming.getReader()
     expect((await settled(reader.read())).kind).toBe("settled")
@@ -481,8 +485,8 @@ describe("a forwarded call carries the hand it was made in", () => {
 
   test("a frame in no hand, or in a hand that does not read, is refused in words and nothing hears it", async () => {
     const b = await up()
-    const none = await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: null })
-    const machine = await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: { kind: "machine", machine: "vm" } })
+    const none = await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: null, listed: SAID })
+    const machine = await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: { kind: "machine", machine: "vm" }, listed: SAID })
     expect([none, machine]).toEqual([
       [{ kind: "failed", id: "x-1", why: "echo came over the link in no hand: a call states the person's hand, a Tendy's or Tend's" }],
       [{ kind: "failed", id: "x-2", why: expect.stringContaining("echo came over the link in a hand that does not read") }],
@@ -492,14 +496,14 @@ describe("a forwarded call carries the hand it was made in", () => {
 
   test("Tend's hand stated on the wire arrives as Tend's", async () => {
     const b = await up()
-    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "tend" } })).toEqual([{ kind: "answer", id: "x-1", value: 1 }])
+    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "tend" }, listed: SAID })).toEqual([{ kind: "answer", id: "x-1", value: 1 }])
     expect(b.far.heard.map((each) => each.by)).toEqual([{ kind: "tend" }])
   })
 
   test("a call with the old person flag and no hand is not read, and nothing hears it", async () => {
     const b = await up()
-    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, person: true })).toEqual([])
-    expect(await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: null, person: true })).toEqual([])
+    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, listed: SAID, person: true })).toEqual([])
+    expect(await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: null, listed: SAID, person: true })).toEqual([])
     expect(b.far.heard).toEqual([])
   })
 })
@@ -644,6 +648,7 @@ const servedOf = (serves: Readonly<Record<string, HomeProcedure>>): Served => ({
     return one === undefined ? Promise.resolve({ kind: "failed", why: `the machine you sit at serves no ${procedure} over its link to ${from}: it serves ${Object.keys(serves).join(", ")}` }) : one(from, input, signal)
   },
   frames: async function* () {},
+  listedAt: () => LISTS_NOTHING,
 })
 
 type HomeEnd = {
@@ -930,8 +935,8 @@ describe("who Home hears a far call from", () => {
     linkServing(devbox, fake, credential, home.serves, { clock }, report, life.signal)
     await stub.send({ kind: "pong" })
     const claims = { machine: "vm", by: { kind: "machine", machine: "vm" } }
-    await stub.send({ kind: "call", id: "c-1", procedure: "echo", input: claims, by: person })
-    await stub.send({ kind: "call", id: "c-2", procedure: "echo", input: null, by: person, machine: "vm" })
+    await stub.send({ kind: "call", id: "c-1", procedure: "echo", input: claims, by: person, listed: SAID })
+    await stub.send({ kind: "call", id: "c-2", procedure: "echo", input: null, by: person, listed: SAID, machine: "vm" })
     await settle()
     expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: claims }])
     expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([{ kind: "answer", id: "c-1", value: claims }])
@@ -947,13 +952,13 @@ describe("who Home hears a far call from", () => {
     const stub = rawFar(fake)
     linkServing(devbox, fake, credential, home.serves, { clock }, report, life.signal)
     await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person })
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person, listed: SAID })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person, listed: SAID })
     await settle()
     expect(home.heard).toHaveLength(1)
-    for (let at = 0; at < 4096; at += 1) await stub.send({ kind: "call", id: `c-${at}`, procedure: "echo", input: at, by: person })
+    for (let at = 0; at < 4096; at += 1) await stub.send({ kind: "call", id: `c-${at}`, procedure: "echo", input: at, by: person, listed: SAID })
     await settle()
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person })
+    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person, listed: SAID })
     await settle()
     expect(home.heard.filter((each) => each.input === "first")).toHaveLength(2)
     life.abort()
@@ -968,7 +973,7 @@ describe("the hand a call up to Home carries", () => {
     const life = new AbortController()
     const heard: string[] = []
     const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
-    linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); return { kind: "answered", value: input } }, frames: async function* () {} }, { clock }, report, life.signal)
+    linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
     await settle()
     const answers = [await up.link.request("up-3", TEND, "echo", 1, null), await up.link.request("up-3", TEND, "echo", 1, null)]
     life.abort()
@@ -983,7 +988,7 @@ describe("the hand a call up to Home carries", () => {
     const heard: string[] = []
     const released = Promise.withResolvers<void>()
     const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
-    linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); await released.promise; return { kind: "answered", value: input } }, frames: async function* () {} }, { clock }, report, life.signal)
+    linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); await released.promise; return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
     await settle()
     const first = up.link.request("up-4", TEND, "echo", 1, null)
     await settle()
@@ -1001,7 +1006,7 @@ describe("the hand a call up to Home carries", () => {
     const life = new AbortController()
     const hands: Hand[] = []
     const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
-    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {} }, { clock }, report, life.signal)
+    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
     await settle()
     const answers = [await up.link.request(nextId(), person, "echo", 1, null), await up.link.request(nextId(), tendy, "echo", 2, null), await up.link.request(nextId(), { kind: "tend" }, "echo", 3, null)]
     life.abort()
@@ -1016,10 +1021,10 @@ describe("the hand a call up to Home carries", () => {
     const hands: Hand[] = []
     const life = new AbortController()
     const stub = rawFar(fake)
-    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {} }, { clock }, report, life.signal)
+    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
     await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-none", procedure: "echo", input: null, by: null })
-    await stub.send({ kind: "call", id: "c-machine", procedure: "echo", input: null, by: { kind: "machine", machine: "vm" } })
+    await stub.send({ kind: "call", id: "c-none", procedure: "echo", input: null, by: null, listed: SAID })
+    await stub.send({ kind: "call", id: "c-machine", procedure: "echo", input: null, by: { kind: "machine", machine: "vm" }, listed: SAID })
     await settle()
     life.abort()
     expect([hands, stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"failed"'))]).toEqual([[], [
@@ -1035,9 +1040,9 @@ describe("the hand a call up to Home carries", () => {
     const hands: Hand[] = []
     const life = new AbortController()
     const stub = rawFar(fake)
-    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {} }, { clock }, report, life.signal)
+    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
     await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-tend", procedure: "echo", input: null, by: { kind: "tend" } })
+    await stub.send({ kind: "call", id: "c-tend", procedure: "echo", input: null, by: { kind: "tend" }, listed: SAID })
     await settle()
     life.abort()
     expect([hands, stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))]).toEqual([[{ kind: "tend" }], [{ kind: "answer", id: "c-tend", value: null }]])
@@ -1062,5 +1067,71 @@ describe("the hand a call up to Home carries", () => {
     life.abort()
     await settle()
     expect([before, reached, lost.kind, heard]).toEqual(["dialing", "connected", "down", ["connected", "down"]])
+  })
+})
+
+type Stamped = { readonly id: string; readonly listed: ListedAt }
+
+const stamping = (sequence: () => number, instance: string, heard: Stamped[]): Served => ({
+  call: async (id, _by, _procedure, input, _signal, _from, listed) => {
+    heard.push({ id, listed })
+    return { kind: "answered", value: input }
+  },
+  frames: async function* () {},
+  listedAt: () => ({ instance, revision: sequence() }),
+})
+
+describe("a call says how much its sender had listed", () => {
+  test("a call down to a far machine carries the near daemon's instance and its change sequence as each frame is written, and the far end hands that pair to what it serves", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(31n) })
+    const life = new AbortController()
+    const heardFar: Stamped[] = []
+    let revision = 3
+    void serveLink(fake.serve(devbox), laptop, credential, stamping(() => 0, "i-devbox", heardFar), { clock }, report, life.signal)
+    const near = linkServing(devbox, fake, credential, stamping(() => revision, "i-laptop", []), { clock }, report, life.signal)
+    await settle()
+    await near.request("down-1", person, "echo", 1, null)
+    revision = 8
+    await near.request("down-2", person, "echo", 2, null)
+    life.abort()
+    expect(heardFar).toEqual([{ id: "down-1", listed: { instance: "i-laptop", revision: 3 } }, { id: "down-2", listed: { instance: "i-laptop", revision: 8 } }])
+  })
+
+  test("a call up to the machine you sit at carries the far daemon's own pair", async () => {
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(32n) })
+    const life = new AbortController()
+    const heardHome: Stamped[] = []
+    let revision = 5
+    const up = farLink(fake.serve(devbox), laptop, credential, stamping(() => revision, "i-devbox", []), { clock }, report, life.signal)
+    linkServing(devbox, fake, credential, stamping(() => 0, "i-laptop", heardHome), { clock }, report, life.signal)
+    await settle()
+    await up.link.request("up-1", TEND, "echo", 1, null)
+    revision = 6
+    await up.link.request("up-2", TEND, "echo", 2, null)
+    life.abort()
+    expect(heardHome).toEqual([{ id: "up-1", listed: { instance: "i-devbox", revision: 5 } }, { id: "up-2", listed: { instance: "i-devbox", revision: 6 } }])
+  })
+
+  test("a call frame that does not say how much its sender had listed is not read, either way: nothing runs and nothing answers", async () => {
+    const b = await up()
+    const down = await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: person })
+    const clock = manualClock(FAKE_START)
+    const fake = fakePipe()
+    const credential = mintLinkCredential({ random: seededRandom(33n) })
+    const home = homeEnd()
+    const life = new AbortController()
+    const stub = rawFar(fake)
+    linkServing(devbox, fake, credential, home.serves, { clock }, report, life.signal)
+    await stub.send({ kind: "pong" })
+    await stub.send({ kind: "call", id: "c-unsaid", procedure: "echo", input: null, by: person })
+    await stub.send({ kind: "call", id: "c-half", procedure: "echo", input: null, by: person, listed: { instance: "i-far" } })
+    await settle()
+    life.abort()
+    b.life.abort()
+    expect([down, b.far.heard, home.heard, stub.heard.filter((each) => JSON.stringify(each).includes('"id":"c-'))]).toEqual([[], [], [], []])
   })
 })

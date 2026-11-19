@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
-import { link, mintLinkCredential, serveLink, type Link, type LinkCredential, type Served } from "../link/index"
+import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type LinkCredential, type Served } from "../link/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { DOWN_PATIENCE_MS, keepStarted, START_PATIENCE_MS, startFar, startScript, type FarCommand } from "./start"
 
@@ -39,6 +39,7 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
 const answering: Served = {
   call: async (_id, _by, _procedure, input) => ({ kind: "answered", value: input }),
   frames: async function* () {},
+  listedAt: () => LISTS_NOTHING,
 }
 
 describe("the script that starts a machine's daemon", () => {

@@ -7,7 +7,7 @@ import type { Capabilities } from "../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../packages/repo/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import { FAKE_START, fakeWorld, manualClock, type FakeWorld, type ManualClock } from "../../packages/world/src/fake"
-import { parseMachineId, type Files, type MachineId, type World } from "../../packages/world/src/index"
+import { parseMachineId, type Files, type Ids, type MachineId, type World } from "../../packages/world/src/index"
 import { installUnder, type Install } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
 
@@ -33,7 +33,7 @@ export type Harness = {
   compose(world: World, install: Install, fakes: Fakes, code: Code): Promise<Daemon>
 }
 
-export const MACHINES = ["local", "devbox"] as const
+export const MACHINES = ["local", "devbox", "box2"] as const
 
 export const PROGRAM = ProgramName.spelled("claude-code")
 
@@ -127,9 +127,19 @@ export type Daemons = {
 
 const UNREACHABLE: LinkFault = { kind: "unreachable" }
 
-const onClock = (clock: ManualClock): FakeWorld => {
+const idsOn = (machine: MachineId): Ids => {
+  let next = 0
+  return {
+    mint: () => {
+      next += 1
+      return `${machine}-${next}`
+    },
+  }
+}
+
+const onClock = (clock: ManualClock, machine: MachineId): FakeWorld => {
   const own = fakeWorld(FAKE_START)
-  return { ...own, world: { ...own.world, clock }, clock }
+  return { ...own, world: { ...own.world, clock, ids: idsOn(machine) }, clock }
 }
 
 const composed = async (harness: Harness, names: readonly string[]): Promise<Daemons> => {
@@ -140,7 +150,7 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
   const machines: Machine[] = []
   for (const at of [...ids.keys()].reverse()) {
     const id = ids[at]!
-    const world = onClock(clock)
+    const world = onClock(clock, id)
     await written(world.files, texts)
     const install = installUnder(`/machines/${id}`)
     const program = counted(fakeProgram("claude-code", PROGRAM, CAN, world.world))
@@ -177,5 +187,6 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
 
 export const Daemons = {
   one: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES.slice(0, 1)),
-  two: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES),
+  two: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES.slice(0, 2)),
+  three: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES),
 }

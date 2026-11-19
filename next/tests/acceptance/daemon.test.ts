@@ -156,3 +156,32 @@ describe("a far Tendy's calls while its link to Home is cut", () => {
       expect(doneWith(await callAs(far, builder, "shelf.peek", {}), "items")).toEqual(["jam"])
     }))
 })
+
+const linkKinds = async (daemons: Daemons): Promise<readonly (readonly [string, string])[]> => (await daemons.daemon(0).call("machines.links", {}, PERSON)).map((one) => [one.machine, one.link.kind] as const)
+
+describe("three daemons, the first dialing the other two", () => {
+  test("the dialing daemon links devbox and box2, each on its own folder, and a Builder started through it on each runs there alone", async () => {
+    const daemons = await Daemons.three(composedHarness)
+    try {
+      const home = daemons.daemon(0)
+      const links = await eventually(daemons, () => linkKinds(daemons), (now) => now.length === 2 && now.every(([, kind]) => kind === "connected"))
+      const root = await homeTendy(home)
+      const onDevbox = await start(home, root, "builder", "", daemons.machine(1), PERSON)
+      const onBox2 = await start(home, root, "builder", "", daemons.machine(2), PERSON)
+      const placed = (await eventually(daemons, () => home.data(), (data) => data.tendies.length === 3)).tendies.filter((one) => one.parent === root).map((one) => [one.id, one.machine]).sort()
+      expect([String(daemons.machine(1)), String(daemons.machine(2)), links]).toEqual(["devbox", "box2", [["devbox", "connected"], ["box2", "connected"]]])
+      expect(placed).toEqual([[onDevbox, "devbox"], [onBox2, "box2"]].sort())
+      expect([0, 1, 2].map((at) => daemons.program(at).launches().length)).toEqual([0, 1, 1])
+      expect([1, 2].map((at) => daemons.world(at).sockets.listening())).toEqual([[installUnder("/machines/devbox").socket], [installUnder("/machines/box2").socket]])
+    } finally {
+      await daemons.stop()
+    }
+  })
+
+  test("two stays a pair: the dialing daemon links devbox alone", () =>
+    onTwo(async (daemons) => {
+      const links = await eventually(daemons, () => linkKinds(daemons), (now) => now.every(([, kind]) => kind === "connected"))
+      expect(links).toEqual([["devbox", "connected"]])
+      expect(() => daemons.machine(2)).toThrow("this scenario has 2 daemon(s), not 3")
+    }))
+})

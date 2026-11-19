@@ -4,14 +4,14 @@ import { AskId, PageId, RegionId, RoleId, SettingId, TendyId, ThreadId, ToolId, 
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { farLink, link, linkServing, mintLinkCredential, serveLink, servingNothing, type Link } from "../link/index"
+import { LISTS_NOTHING, farLink, link, linkServing, mintLinkCredential, serveLink, servingNothing, type Link, type ListedAt } from "../link/index"
 import { pulse, type Pulse } from "../serve/pulse"
 import type { GardenValue } from "../settings/index"
 import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
 import { partKey } from "../runtime/stores"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
-import { FAR_LISTED, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
+import { FAR_LISTED, LISTED_WAIT_MS, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -65,7 +65,11 @@ const rootOf = (id: string, machine: string): FarTendy => ({ ...tendy(id, machin
 
 const FAR_ROOT = rootOf("t-far-root", devbox)
 
-const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [], ...NOTHING_KEPT })
+const FIRST_LISTED: ListedAt = { instance: "i-devbox", revision: 1 }
+
+const AS_LISTED = { relayed: null, listed: FIRST_LISTED } as const
+
+const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [], ...NOTHING_KEPT, ...AS_LISTED })
 
 const AT = new Date(FAKE_START).toISOString()
 
@@ -102,6 +106,7 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
       return { kind: "answered", value: far.listed as unknown as Json }
     },
     frames: ticksOf(far.moved),
+    listedAt: () => LISTS_NOTHING,
   }, { clock }, report, life.signal)
   const writer = await writerOn(fakeWorld(FAKE_START).world)
   let touches = 0
@@ -276,7 +281,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a Tendy the machine lists in its archive has ended there, by id and by name, with what its archive says of it", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     expect([ids(b.listings), b.listings.ended(TendyId.spelled("t-a")), b.listings.endedNamed("a"), b.listings.ended(TendyId.spelled("t-b")), b.listings.endedNamed("b"), b.listings.archived()]).toEqual([
@@ -304,7 +309,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a Tendy restored there leaves the archive part and is live again, and is no longer ended", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const before = b.listings.ended(TendyId.spelled("t-a"))
@@ -317,13 +322,13 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("an archived line carries its role and its parent; one that lacks either is not read, and the last listing read is kept", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const read = b.listings.archived().map((one) => [one.id, String(one.role), one.parent])
     const lacking: readonly string[] = ["role", "parent"]
     for (const field of lacking) {
-      b.far.listed = { live: [], archived: [Object.fromEntries(Object.entries(archivedOne("t-b")).filter(([key]) => key !== field)) as unknown as FarArchived], settings: [], ...NOTHING_KEPT }
+      b.far.listed = { live: [], archived: [Object.fromEntries(Object.entries(archivedOne("t-b")).filter(([key]) => key !== field)) as unknown as FarArchived], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
       b.far.moved.touch()
       await settle()
     }
@@ -335,7 +340,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   test("a listing carries what each garden there reads for each setting and where it came from, and a garden none lists reads as nothing listed", async () => {
     const b = await bench()
     const values = [{ garden: TendyId.spelled("t-far-root"), values: [{ id: SettingId.spelled("gate.safety"), value: "yolo", from: { kind: "chosen", at: TendyId.spelled("t-far-root") }, items: null }] }, { garden: TendyId.spelled("t-a"), values: [{ id: SettingId.spelled("post.colour"), value: "grey", from: { kind: "default" }, items: null }] }] as const
-    b.far.listed = { live: [tendy("t-a")], archived: [], settings: values, ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-a")], archived: [], settings: values, ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -347,8 +352,8 @@ describe("Home keeps the last listing of each linked machine", () => {
     const other = "another" as MachineId
     const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: TendyId.spelled("t-a") }, items: null }]
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
-      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-b", other)], archived: [], settings: [{ garden: "t-a", values: safety("yolo") }], ...NOTHING_KEPT } as unknown as Json],
-      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [{ garden: "t-a", values: safety("reviewing") }], ...NOTHING_KEPT } as unknown as Json],
+      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-b", other)], archived: [], settings: [{ garden: "t-a", values: safety("yolo") }], ...NOTHING_KEPT, ...AS_LISTED } as unknown as Json],
+      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [{ garden: "t-a", values: safety("reviewing") }], ...NOTHING_KEPT, ...AS_LISTED } as unknown as Json],
     ]))
     const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => undefined, stopping: b.stopping.signal, holdsRoot: () => true })
     b.life.abort()
@@ -360,7 +365,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     const root = TendyId.spelled("t-far-root")
     const items = [{ value: { says: "a" }, from: { kind: "chosen", at: root } }, { value: { says: "b" }, from: { kind: "default" } }] as const
     const decisions: readonly GardenValue[] = [{ id: SettingId.spelled("safety-rules.decisions"), value: items.map((one) => one.value), from: { kind: "chosen", at: root }, items }]
-    b.far.listed = { live: [tendy("t-a")], archived: [], settings: [{ garden: root, values: decisions }], ...NOTHING_KEPT } as unknown as Json
+    b.far.listed = { live: [tendy("t-a")], archived: [], settings: [{ garden: root, values: decisions }], ...NOTHING_KEPT, ...AS_LISTED } as unknown as Json
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -373,8 +378,8 @@ describe("Home keeps the last listing of each linked machine", () => {
     const other = "another" as MachineId
     const safety = (garden: string, value: string) => ({ garden, values: [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "default" }, items: null }] })
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
-      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-a", other)], archived: [], settings: [safety("t-a", "yolo"), safety("t-root", "yolo"), safety("t-other-root", "yolo")], ...NOTHING_KEPT } as unknown as Json],
-      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [safety("t-a", "reviewing"), safety("t-root", "reviewing")], ...NOTHING_KEPT } as unknown as Json],
+      [partKey(["machines", "listed", other]), { machine: other, live: [tendy("t-a", other)], archived: [], settings: [safety("t-a", "yolo"), safety("t-root", "yolo"), safety("t-other-root", "yolo")], ...NOTHING_KEPT, ...AS_LISTED } as unknown as Json],
+      [partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [safety("t-a", "reviewing"), safety("t-root", "reviewing")], ...NOTHING_KEPT, ...AS_LISTED } as unknown as Json],
     ]))
     const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => undefined, stopping: b.stopping.signal, holdsRoot: () => true })
     b.life.abort()
@@ -411,7 +416,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("the archive part is kept across a reopened state document: an ended Tendy still reads ended", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-b")], archived: [archivedOne("t-a")], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -441,7 +446,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a listing carries the asks, drawn regions, pages and threads of the Tendies it lists, kept whole, and says which machine keeps an ask or a thread", async () => {
     const b = await bench()
-    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")] }
+    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], ...AS_LISTED }
     b.far.listed = listed
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -471,7 +476,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("asks, drawn regions, pages and threads are kept through a reopen, read from the state document alone with the link gone", async () => {
     const b = await bench()
-    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")] }
+    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], ...AS_LISTED }
     b.far.listed = listed
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -495,7 +500,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("archived lines are newest ended first", async () => {
     const b = await bench()
-    b.far.listed = { live: [], archived: [archivedOne("t-old", new Date(FAKE_START + 1_000).toISOString()), archivedOne("t-new", new Date(FAKE_START + 9_000).toISOString())], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [], archived: [archivedOne("t-old", new Date(FAKE_START + 1_000).toISOString()), archivedOne("t-new", new Date(FAKE_START + 9_000).toISOString())], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     expect(archivedIds(b.listings)).toEqual(["devbox:t-new", "devbox:t-old"])
@@ -504,7 +509,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("the last listing outlives the link and a restart of Home, and is forgotten once its machine is no longer linked", async () => {
     const b = await bench()
-    b.far.listed = { live: [tendy("t-a")], archived: [archivedOne("t-z")], settings: [], ...NOTHING_KEPT }
+    b.far.listed = { live: [tendy("t-a")], archived: [archivedOne("t-z")], settings: [], ...NOTHING_KEPT, ...AS_LISTED }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -538,6 +543,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
         return procedure === FAR_LISTED ? { kind: "answered", value: atHome.listed as unknown as Json } : { kind: "failed", why: `${procedure} is not served` }
       },
       frames: ticksOf(moved),
+      listedAt: () => LISTS_NOTHING,
     }, { clock }, report, life.signal)
     const writer = await writerOn(fakeWorld(FAKE_START).world)
     const stopping = new AbortController()
@@ -584,11 +590,230 @@ describe("a linked daemon keeps the last listing of Home", () => {
     const other = "another" as MachineId
     const safety = (value: string): readonly GardenValue[] => [{ id: SettingId.spelled("gate.safety"), value, from: { kind: "chosen", at: HOME_ROOT.id }, items: null }]
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([
-      [partKey(["machines", "listed", other]), { machine: other, live: [], archived: [], settings: [{ garden: HOME_ROOT.id, values: safety("yolo") }], ...NOTHING_KEPT } as unknown as Json],
-      [partKey(["machines", "listed", home]), { machine: home, live: [HOME_ROOT], archived: [], settings: [{ garden: HOME_ROOT.id, values: safety("reviewing") }], ...NOTHING_KEPT } as unknown as Json],
+      [partKey(["machines", "listed", other]), { machine: other, live: [], archived: [], settings: [{ garden: HOME_ROOT.id, values: safety("yolo") }], ...NOTHING_KEPT, ...AS_LISTED } as unknown as Json],
+      [partKey(["machines", "listed", home]), { machine: home, live: [HOME_ROOT], archived: [], settings: [{ garden: HOME_ROOT.id, values: safety("reviewing") }], ...NOTHING_KEPT, ...AS_LISTED } as unknown as Json],
     ]))
     const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => undefined, stopping: b.stopping.signal, holdsRoot: () => false })
     b.life.abort()
     expect(again.settings(HOME_ROOT.id)).toEqual(safety("reviewing"))
+  })
+})
+
+const box2 = "box2" as MachineId
+
+const BOX2_ROOT = rootOf("t-box2-root", box2)
+
+const BOX2_VALUES: readonly GardenValue[] = [{ id: SettingId.spelled("gate.safety"), value: "yolo", from: { kind: "chosen", at: BOX2_ROOT.id }, items: null }]
+
+const relaying = (live: readonly FarTendy[], line: FarTendy): FarListing => ({ ...liveOnly(live), relayed: { line, settings: BOX2_VALUES } })
+
+describe("the root another machine runs, relayed by the machine you sit at", () => {
+  test("a follower keeps the relayed root line though it names a machine other than the lister, and reads the root's settings from it", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = relaying([tendy("t-a")], BOX2_ROOT)
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([ids(b.listings), b.listings.tendies().find((one) => one.id === BOX2_ROOT.id), b.listings.settings(BOX2_ROOT.id)]).toEqual([["t-a", "t-box2-root"], BOX2_ROOT, BOX2_VALUES])
+  })
+
+  test("a relayed line is never relayed again: a daemon relays only a root it reads straight from the machine that runs it, with that root's settings", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = relaying([tendy("t-a")], BOX2_ROOT)
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const fromRelayed = b.listings.relayable()
+    b.far.listed = { ...liveOnly([FAR_ROOT, tendy("t-a")]), settings: [{ garden: FAR_ROOT.id, values: BOX2_VALUES }] }
+    b.far.moved.touch()
+    await settle()
+    b.life.abort()
+    expect([fromRelayed, b.listings.relayable()]).toEqual([null, { line: FAR_ROOT, settings: BOX2_VALUES }])
+  })
+
+  test("a daemon that holds the root drops a relayed parentless line as it drops a listed one, and reports it", async () => {
+    const b = await benchHolding(() => true)
+    b.far.listed = relaying([tendy("t-a")], BOX2_ROOT)
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([ids(b.listings), b.listings.settings(BOX2_ROOT.id), reported.splice(0)]).toEqual([["t-a"], null, ["devbox listed t-box2-root, which stands under nothing, and the root runs on this machine, so it is not kept: there is one root"]])
+  })
+
+  test("the relayed line is gone once the lister stops relaying it, and kept through a reopen while it does", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = relaying([tendy("t-a")], BOX2_ROOT)
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const reopened = ids(listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => false }))
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.far.moved.touch()
+    await settle()
+    b.life.abort()
+    expect([reopened, ids(b.listings), b.listings.settings(BOX2_ROOT.id)]).toEqual([["t-a", "t-box2-root"], ["t-a"], null])
+  })
+
+  test("a relayed line that stands under a parent, or names the lister's own machine, is not kept", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = relaying([tendy("t-a")], { ...BOX2_ROOT, parent: TendyId.spelled("t-a") })
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const underOne = ids(b.listings)
+    b.far.listed = relaying([tendy("t-a")], FAR_ROOT)
+    b.far.moved.touch()
+    await settle()
+    b.life.abort()
+    expect([underOne, ids(b.listings)]).toEqual([["t-a"], ["t-a"]])
+  })
+
+  test("a listing kept before it could relay a root is reported and not shown after a reopen, until the machine lists again", async () => {
+    const b = await benchHolding(() => false)
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [], ...NOTHING_KEPT } as unknown as Json]]))
+    const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => false })
+    const reopened = [ids(again), reported.splice(0).map((line) => line.split(":")[0])]
+    b.far.listed = liveOnly([tendy("t-a")])
+    again.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+  })
+})
+
+describe("a call waits until the listing its sender had made is read", () => {
+  const at = (instance: string, revision: number): ListedAt => ({ instance, revision })
+
+  const listedAs = (listed: ListedAt): FarListing => ({ ...liveOnly([tendy("t-a")]), listed })
+
+  const caught = (b: Bench, listed: ListedAt): { readonly settled: () => boolean | null; readonly done: Promise<boolean> } => {
+    let settled: boolean | null = null
+    const done = b.listings.caughtUp(devbox, listed, b.life.signal).then((caughtUp) => {
+      settled = caughtUp
+      return caughtUp
+    })
+    return { settled: () => settled, done }
+  }
+
+  test("a call from a listing at or below the one kept is answered at once, and asks nothing", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(at("i-devbox", 4))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const asked = b.far.asked.length
+    const answers = [await b.listings.caughtUp(devbox, at("i-devbox", 4), b.life.signal), await b.listings.caughtUp(devbox, at("i-devbox", 2), b.life.signal)]
+    b.life.abort()
+    expect([answers, b.far.asked.length - asked]).toEqual([[true, true], 0])
+  })
+
+  test("a call ahead of the kept listing asks for a read now, and is let through once a listing that far is read", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(at("i-devbox", 4))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.far.serving = false
+    const asked = b.far.asked.length
+    const waiting = caught(b, at("i-devbox", 6))
+    await settle()
+    const askedNow = b.far.asked.length - asked
+    b.far.listed = listedAs(at("i-devbox", 5))
+    b.far.serving = true
+    b.far.moved.touch()
+    await settle()
+    const behind = waiting.settled()
+    b.far.listed = listedAs(at("i-devbox", 6))
+    b.far.moved.touch()
+    await settle()
+    b.life.abort()
+    expect([askedNow, behind, await waiting.done, b.touches()]).toEqual([1, null, true, 1])
+  })
+
+  test("a call whose listing is not read within ten seconds on the clock is answered as not caught up, never judged on the older one", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(at("i-devbox", 4))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.far.serving = false
+    const waiting = caught(b, at("i-devbox", 5))
+    b.clock.advance(LISTED_WAIT_MS - 1)
+    await settle()
+    const before = waiting.settled()
+    b.clock.advance(1)
+    await settle()
+    const after = waiting.settled()
+    b.life.abort()
+    expect([before, after]).toEqual([null, false])
+  })
+
+  test("a sender that restarted has a new instance: its call waits for a read from that instance, whatever revision the old one reached", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(at("i-old", 40))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.far.serving = false
+    const waiting = caught(b, at("i-new", 2))
+    await settle()
+    const meanwhile = waiting.settled()
+    b.far.listed = listedAs(at("i-new", 2))
+    b.far.serving = true
+    b.far.moved.touch()
+    await settle()
+    const after = waiting.settled()
+    b.life.abort()
+    expect([meanwhile, after, ids(b.listings)]).toEqual([null, true, ["t-a"]])
+  })
+
+  test("a receiver that restarted holds the pair its kept listing came from, and catches up from there", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(at("i-devbox", 4))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    let minted = 0
+    const again = listings({ writer: b.writer, clock: b.clock, ids: { mint: () => `again-${(minted += 1)}` }, report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => false })
+    const atOnce = await again.caughtUp(devbox, at("i-devbox", 4), b.life.signal)
+    b.far.listed = listedAs(at("i-devbox", 7))
+    const ahead = again.caughtUp(devbox, at("i-devbox", 7), b.life.signal)
+    again.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([atOnce, await ahead]).toEqual([true, true])
+  })
+
+  test("a listing read again with nothing changed but its pair writes nothing and tells nothing, yet lets a waiting call through", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = listedAs(at("i-devbox", 4))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const touched = b.touches()
+    b.far.listed = listedAs(at("i-devbox", 9))
+    const waiting = caught(b, at("i-devbox", 9))
+    await settle()
+    const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => false })
+    const fromDisk = await again.caughtUp(devbox, at("i-devbox", 9), AbortSignal.abort())
+    b.life.abort()
+    expect([await waiting.done, b.touches() - touched]).toEqual([true, 0])
+    expect(fromDisk).toBe(false)
+  })
+
+  test("a listing kept before it said how much its lister had listed is reported and not shown after a reopen, until the machine lists again", async () => {
+    const b = await benchHolding(() => false)
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [], ...NOTHING_KEPT, relayed: null } as unknown as Json]]))
+    const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => false })
+    const reopened = [ids(again), reported.splice(0).map((line) => line.split(":")[0])]
+    b.far.listed = liveOnly([tendy("t-a")])
+    again.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+  })
+
+  test("a listing whose lister did not say how much it had listed is not read, and the last one read is kept", async () => {
+    const b = await benchHolding(() => false)
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const { listed: _listed, ...unsaid } = liveOnly([tendy("t-b")])
+    b.far.listed = unsaid as unknown as Json
+    b.far.moved.touch()
+    await settle()
+    b.life.abort()
+    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-a"], ["devbox listed its Tendies in a shape this daemon does not read"]])
   })
 })

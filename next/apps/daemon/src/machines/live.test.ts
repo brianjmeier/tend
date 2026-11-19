@@ -4,7 +4,7 @@ import { TendyId, type LiveLine, type TranscriptPage } from "../../../../package
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { link, mintLinkCredential, serveLink } from "../link/index"
+import { LISTS_NOTHING, link, mintLinkCredential, serveLink } from "../link/index"
 import { liveHub } from "../turns/live"
 import { FAR_LIVE, farLive, liveFollow } from "./live"
 
@@ -32,8 +32,9 @@ const bench = () => {
   const served = farLive((tendy) => (tendy === FAR ? (since, signal) => farHub.next(tendy, since, async () => PAGE, signal) : null))
   const serving = new AbortController()
   void serveLink(pipe.serve(devbox), home, credential, {
-    call: async (_id, by, procedure, input, signal) => (procedure === FAR_LIVE ? served(by, input, signal) : { kind: "failed", why: `${procedure} is not served` }),
+    call: async (_id, by, procedure, input, signal) => (procedure === FAR_LIVE ? served(by, input, signal, home) : { kind: "failed", why: `${procedure} is not served` }),
     frames: async function* () {},
+    listedAt: () => LISTS_NOTHING,
   }, { clock }, report, AbortSignal.any([life.signal, serving.signal]))
   const near = link(devbox, pipe, credential, { clock }, report, life.signal)
   const homeHub = liveHub(seqIds())
