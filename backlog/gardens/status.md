@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 00:45. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 01:39. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -134,21 +134,31 @@ built, and most of boot.
     your usual one marked. The three field names I had taken on
     trust hold.
   - Pi's turn did not run, and spent nothing. Pi could not get
-    its key: its key command failed in the daemon's bare
-    environment. The old daemon takes `PATH` from your login
-    shell and the rebuild does not yet. Owed, with the launch
-    agent.
+    its key: its key command (`sh
+    ~/.config/pi/secrets/resolve-litellm-key.sh`) failed in the
+    daemon's bare environment. I guessed the cause was `PATH`.
   - That failure showed a second defect: the Tendy went back to
     idle with nothing said. Pi reported the error and the rebuild
     dropped it. Fixed with live replies: the error is said under
     the reply.
-  - Pi's turn is owed again once the `PATH` fix is in.
-- **Three things landed since the last update**, each checked by
-  my own full run after the builder's (3,756 pass outside the
-  app, 812 in it, no failure, the four checks pass).
+  - **Tried again with the `PATH` fix in, and it failed the same
+    way.** The daemon asked your login shell and had its `PATH`
+    in 176 ms; Pi's key command still failed, and Pi does not say
+    why. Nothing was spent, the error was said under the reply,
+    and nothing was left running. So `PATH` was not the cause, or
+    not the only one. What I can say without reading your key
+    script, which I have not opened: Pi was started with eight
+    variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
+    `TMPDIR`, `LANG`, `TERM`) and on its own sign-in, with no key
+    tag. The old Tend gives Pi a key tag (`LITELLM_KEY_TAG`) when
+    an account names one. My lean: your key command needs that
+    tag, or another variable your terminal has. This is the one
+    thing waiting on you, under "Decisions waiting on you".
+- **Six things landed today**, each checked by my own full run
+  after the builder's. The last run: 3,830 pass outside the app,
+  812 in it, no failure, the four checks pass.
   - **The first connection to a machine puts Tend there and
-    starts it.** The builder was not stuck: it had been cut off
-    with one test left failing on stale words. I finished it.
+    starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
     words, thinking and a running tool's arguments and output
     paint as they are written; the page follows one line of
@@ -160,14 +170,27 @@ built, and most of boot.
     row to an edge; the layout kept across a reload; a board in a
     window of its own. Four things are still less than the old
     app, listed under slice 17 in the plan.
-- **Three builders run now**, each in its own checkout: Codex as
-  a port; your words standing at once with steer and take back
-  for a queued message (port slices 1 and 8); and the daemon
-  taking `PATH` from your login shell.
-- **Next to start: OpenCode**, when Codex hands back, and
-  "where Home runs is a choice" when the `PATH` builder hands
-  back. Its brief is written; what I decided in it is under
-  "Calls I made that you may want to overrule".
+  - **The daemon launches programs on your login shell's
+    `PATH`**, as the old one does: asked once at start (10 s at
+    most), asked again later if the shell was slow, your own
+    `PATH` kept behind it. Programs, their model lists, ssh and
+    git all follow it. No test ever runs your real shell: every
+    test daemon is started without it, and a test fails if a new
+    one forgets.
+  - **Codex is a program a Tendy runs on** (port slice 23), a
+    port of the old transport: the conversation with
+    `codex app-server`, steer and interrupt, the old gated
+    config, and Codex's own approval asks answered by Tend's
+    gate. Proved on a stand-in only. No frame was captured from a
+    real Codex, so its first real turn may show wrong field
+    names; that turn needs your word.
+  - **A run's credential opens while its program is still
+    launching.** Codex reaches Tend's tools during its launch
+    and would have been turned away.
+- **Three builders run now**, each in its own checkout: OpenCode
+  as a port, on top of Codex; your words standing at once with
+  steer and take back for a queued message (port slices 1 and
+  8); and Home's Tendy started by you on the machine you pick.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -284,8 +307,18 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-None. You answered all twelve on 18 November, late; they are
-first under "What you decided".
+One.
+
+- **What does Pi's key command need?** Pi's one real turn failed
+  twice because `sh ~/.config/pi/secrets/resolve-litellm-key.sh`
+  fails when the daemon starts Pi. I have not read that script
+  and will not without your word. Any one of these unblocks it:
+  tell me which variables it reads; say I may read it; or tell
+  me the key tag your Pi account uses under the old Tend. It
+  blocks nothing else: every other slice goes on.
+
+The twelve you answered on 18 November, late, are first under
+"What you decided".
 
 ### Waiting on you to unblock
 
@@ -604,6 +637,21 @@ After that:
   under a reply you stopped. The rebuild already writes
   "Stopped." as a note there, so I left "aborted" out instead of
   saying it twice.
+- **Codex's gate, after an automated security review of its
+  commit (19 November).** Three findings; one fixed, two left as
+  the old app has them.
+  - Fixed: a file change that also asks to write freely under a
+    folder from then on is declined. Accepting it could have let
+    later writes skip the ask, and so the gate.
+  - Left: a command that asks for extra room for itself (the
+    network, say) is still put to the gate as its command line
+    and runs with that room if the gate allows it. Under Claude
+    Code and Pi an allowed command runs with no sandbox at all,
+    so this is no wider.
+  - Left, and yours to overrule: Codex keeps the MCP servers of
+    your own `~/.codex/config.toml`, as under the old Tend. Their
+    tools run without Tend's gate seeing them. Claude Code under
+    the rebuild gets Tend's server only. Say if Codex should too.
 - **Codex, in the brief its builder gets (19 November).**
   - Its policy is the old app's gated config, carried as it is
     (`approval_policy="untrusted"` with the read-only sandbox).
@@ -1184,6 +1232,15 @@ After that:
 Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
+
+- Codex is a program a Tendy runs on (19 November). The old
+  transport ported onto the programs contract, with a stand-in,
+  the shared contract suite on it and a tracer through the real
+  daemon. A command and each changed file is put to Tend's gate;
+  an ask the gate cannot judge whole is declined.
+- The daemon launches programs on the login shell's `PATH` (19
+  November), a port of the old daemon's nine behaviours, plus
+  git following a `PATH` learned later.
 
 - Keys and panes (19 November). One table of keys answers in the
   app, lists itself in the palette and on a Keyboard page in
@@ -2872,7 +2929,8 @@ Its own program, `dev.tend`, beside the installed Tend:
       is told it is only kept
 - [x] The daemon as one file, with the helper and the isolated
       child inside it, for the Mac and for Linux
-- [ ] Home's machine is a choice, not a fixed value
+- [ ] Home's machine is a choice, not a fixed value (a builder
+      is running)
 - [x] The first connection to a machine copies the daemon there
       and starts it, with no step by hand, and again when the
       builds differ
@@ -2887,12 +2945,13 @@ Its own program, `dev.tend`, beside the installed Tend:
       scratch folder with automations off
 - [x] A model's name may hold square brackets, so Claude Code's
       real list reads (`claude-sonnet-5-5[1m]`)
-- [ ] The daemon takes `PATH` from the person's login shell, as
+- [x] The daemon takes `PATH` from the person's login shell, as
       the old one does (`apps/daemon/src/bootstrap/shell-launch-path.ts`)
-      (a builder is running)
 - [x] A turn Pi ends with an error says so under the reply
-- [ ] One real turn on Pi (tried 19 November: Pi could not get
-      its key in the daemon's environment; nothing was spent)
+- [ ] One real turn on Pi (tried twice on 19 November, the
+      second time with the login shell's `PATH`: Pi's key command
+      fails when the daemon starts Pi; nothing was spent; waits
+      on your answer about what that command needs)
 - [ ] The app is named "Tend Gardens"
 - [ ] The first real start on your Mac with real Claude Code and
       Pi, then the devbox. Asked before each. Waits for the whole
@@ -3011,10 +3070,11 @@ wait for all of it. Two builders at a time.
 - [ ] 21. Health page
 - [ ] 22. A program's own question becomes a Tend ask: on the
       board's needs-you list and in the conversation
-- [ ] 23. Codex, from `packages/tend/src/codex-transport.ts` and
-      `programs/codex.ts`
+- [x] 23. Codex, from `packages/tend/src/codex-transport.ts` and
+      `programs/codex.ts`. On a stand-in; a real Codex turn needs
+      your word
 - [ ] 24. OpenCode, from `packages/tend/src/programs/opencode.ts`
-      and its transport
+      and its transport (a builder is running)
 
 ### Step 6: before anything is deleted (from the goal review)
 
