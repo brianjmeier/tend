@@ -992,6 +992,57 @@ socket is not. Moving Home and a second root are not built.
   through the programs step in the window that showed it; a reload
   goes to the board.
 
+**Landed 19 November: a window of its own, the launch agent, the
+install command.**
+
+- The window is a Tauri 2 shell for the Mac at `next/native/shell`
+  ("Tend Gardens", `dev.tend.gardens`). It opens no port. The page
+  reaches the daemon through five commands (`window.rs`):
+  `daemon_call` (`POST /v1/rpc/<name>`; a name that is not a plain
+  name is refused before anything is sent), `daemon_stream`
+  (`GET /v1/data/stream` and a Tendy's live line, each line handed
+  to the page, then how it ended; a line over 64 MiB ends it in
+  words), `daemon_stream_stop`, `open_outside` (http, https and
+  mailto only) and `own_window` (a second native window on a tab's
+  address, titled by the tab). `door.rs` speaks HTTP over the
+  daemon's unix socket and reads the app's credential again for
+  every request; the page never holds it.
+- The client has a third adapter, `bridgeClient` over an injected
+  bridge (`next/packages/client/src/bridge.ts`), passing the shared
+  client contract beside `real` and `fake`. `main.tsx` stays the
+  one composition root: `bindingsOf(shell | null, browser, said)` in
+  `shell-bridge.ts` answers the client, the link opener and the
+  board windows once, the shell's or the browser's. The only Tauri
+  import is `next/apps/desktop/src/shell.ts`. Opening a board
+  window answers a refusal as a promise, so the shell's refusal
+  reaches the page.
+- Where the daemon is, is said once, in
+  `next/packages/world/src/install.ts`. The pack writes it into the
+  app as `Resources/place.json` (data folder relative to the home
+  folder, socket, credential) and the shell spells none of it. The
+  socket has one name, `daemon.sock`. Started with `--under
+  <folder>` the shell uses that folder and a page data store of its
+  own.
+- `bun run build:next` builds the page (`build:next-app`, into
+  `.cache/next-app`) and makes `Tend Gardens.app` beside the two
+  programs: the window, the Mac's `tend-daemon`, the code folder,
+  the Linux archive and `place.json`, signed ad hoc
+  (`next/apps/pack/src/app.ts`).
+- `next/apps/install` is the install as a module over the injected
+  world: `install` refuses off an Apple silicon Mac, with no packed
+  build of the checkout's head, while `tend-gardens` runs, and over
+  a folder in Applications that is not this app; boots out
+  `gui/<uid>/dev.tend.daemon` and waits until launchd has let it go
+  (killed after 5 s, given up 5 s later); copies the app to a name
+  beside its place and renames it in; writes the launch agent
+  (`RunAtLoad`, `KeepAlive`, its output in
+  `~/Library/Logs/dev.tend/`); bootstraps it; and waits up to 30 s
+  for `/v1/health` to answer with the packed build's name, else
+  fails with the end of the log. `remove` stops and removes the
+  agent and the app and keeps the data. The shell never writes the
+  agent. Run only on a fake world and under a scratch home.
+- Not built: updates, desktop notifications, the phone.
+
 What it showed (and since 19 November holds on every daemon until
 Home is started): a second machine that has never heard from Home has
 no root, so its data is empty, `settings.list` answers nothing and a
@@ -1345,7 +1396,7 @@ mail and machines are composed into the daemon.
 | Comments, the daemon's and the Tendy's side (`next/apps/daemon/src/comments`, `next/packages/protocol/src/comments.ts`, `next/tools/board`) | Landed: a comment is on a page as a whole or on an element with its quote. The person's letter of comments mints a thread per comment in one write and reaches the page's Tendy as one letter, once under the key the page mints; the letter names each thread, what it is on and the page, and says to answer with `board.reply` and close with `board.resolve`. The person's reply is mailed once; a Tendy's reply mails nobody. The person and the page's own Tendy resolve and reopen. `board.threads` reads a Tendy's open threads and `board.reopen` reopens one; the Builder and the Gardener pick them. The data frame carries the threads of the pages a Tendy holds now, with replies and who resolved. Threads go with the forget; a pruned page's threads come back when it is drawn again. An html page takes comments on the page as a whole only | The module on its fakes; the SDK's `comments` contract on both benches (5 cases); through the daemon's socket in `compose.test.ts`: two comments in one letter, the Tendy's reply and resolve by its tool, the data frame; a comment never becomes a line the person typed (`told`) |
 | Comments, the page's side (`next/apps/app/src/comments`, `next/packages/view` a page drawing names its Tendy) | Landed: a region that shows a page has a Comment mode (the press, N and Esc). On a markdown page each top-level block and "The page as a whole" are controls reached by Tab and the arrow keys; an html page offers the page as a whole only, so its Comment press opens the composer at once. A comment is on the block's place among blocks of its tag (`p:nth-of-type(2)`) with the selected words, else the block's words, as its quote. The composer and the threads open in the flow under their block. A committed comment is a draft, marked "Not sent", reworded or deleted; one line counts the drafts and one Send puts every draft of that page's Tendy in one letter under a key from the id source the app is handed; a refused Send keeps the drafts and "Try again" sends them as they are now under the same key. A thread shows on the block its selector names while that block holds the quote, else on the first block that holds it, else at the page level saying the words it was on have changed. Reply, Resolve and Reopen call the procedures and show a refusal with "Try again". Numbered pins sit inside their block; the heading counts open threads; resolved ones are in one "Resolved" fold | The rendered region on the view's fake data, the fake client and controlled ids and clock (49 new cases across the app, the view and the client; the builder reports each guard broken once, and the two try-again cases were broken again in review); walked on a real page against a throwaway daemon with a stand-in program: two drafts sent as one letter, the Tendy's reply and resolve by its tool shown on the page, the person's reply reaching the Tendy, a thread re-placed after blocks were added above, moved to the page level when its words were removed, Resolve and Reopen from the page, and an html page taking the page as a whole only |
 | A supervisor's listeners (`next/apps/daemon/src/listeners`, `tend.covered`) | Landed: for each Tendy that picks a supervisor role, each listener that role declares runs as one unit on Home's daemon. It looks as that supervisor, over the store the role's `then` is handed when it judges a call, first one period after the pick, and `tend.covered()` reads the Tendy that picked it and those below, a helper not among them; a hand whose pick was dropped reads nothing. A pick by a Tendy on a linked machine runs at Home. A crash, a late look and a refused call are reported naming the role, the listener and the Tendy that picked it, and nobody is mailed. A role that only listens can be picked; one that neither supervises nor listens is refused in those words. The runtime opens a supervisor's hand in one place for the gate and the listeners | The module on its fakes (a unit per pick, two pickers, a dropped and a changed pick, the picker ended, across a reopen, the failures, a far picker); the contract's last case on the daemon's bench, which now runs every suite but `taughtListeners` (35 cases); `tendy.handOff` through the daemon's socket in `compose.test.ts` |
-| The page comes back by itself (`next/apps/app/src/garden-app.tsx`) | Landed: when the data stream is over the page dials again after 1, 2, 4, 8 and then every 15 s, on the clock it is handed; data arriving starts the ladder over. Once a board has been shown it stays on screen with its tabs, drafts and open conversation, and one line under it says since when Tend has not been reachable and that the page is trying again, with a "Try now" press that dials at once. Before any data the not-reachable page says it is trying again too. A page's markdown headings take three sizes by level on a canvas page (22, 18 and 15 px; the 18 px size is new) and one size in a transcript row | The fake client and a controlled clock: the ladder, the reset, the press, the unmount, the first dial that fails, the draft and the tab kept. Walked on a real page against a throwaway daemon: the daemon stopped and started twice, once with the board shown and once before any data, and the page came back each time with no press, the draft still in its box |
+| The page comes back by itself (`next/apps/app/src/garden-app.tsx`) | Landed: when the data stream is over the page dials again after 1, 2 and then every 3 s (since 19 November; it was 1, 2, 4, 8 and then every 15 s), on the clock it is handed; data arriving starts the ladder over. Once a board has been shown it stays on screen with its tabs, drafts and open conversation, and one line under it says since when Tend has not been reachable and that the page is trying again, with a "Try now" press that dials at once. Before any data the not-reachable page says it is trying again too. A page's markdown headings take three sizes by level on a canvas page (22, 18 and 15 px; the 18 px size is new) and one size in a transcript row | The fake client and a controlled clock: the ladder, the reset, the press, the unmount, the first dial that fails, the draft and the tab kept. Walked on a real page against a throwaway daemon: the daemon stopped and started twice, once with the board shown and once before any data, and the page came back each time with no press, the draft still in its box |
 | The SDK's contract on the daemon (`next/apps/daemon/src/runtime/contract.test.ts`, `runtime/test-support/bench.ts`) | Landed: one bench runs the SDK's contract suites on the daemon's real runtime with its real modules (the roster, the gate, admission, the hand-offs, the boards, the asks, mail, the stores on the state writer) and fakes only at the world. It runs `calls`, `stores`, `supervisors`, `handOffs`, `briefs`, `tendies`, `asks` and `proposals`; `listeners` and `published` stay on the listeners module's own bench. Three places the daemon broke a promise are fixed: a start whose brief names a call the receiving role does not pick is refused, as a hand-off's brief already was; a supervisor's mail to a Tendy it covers is refused, so a Tendy never hears from its supervisor (its own helper still does, which the reviewer tracers and the acceptance run hold); and a Tendy's roster leaves out supervisors' helpers. The refusal names the Tendy, not its id, in one sentence both benches share | 28 contract cases on the daemon's bench; each daemon fix broken on purpose fails its case; the hand-off and proposal benches the runtime had are gone, their cases run here |
 | The Fixer role (`next/roles/fixer`) | Landed: the Fixer is an agent role for one fix round on a pull request it is handed: it picks the `pr` reads, `pr.reply`, `pr.progress`, `pr.edit`, `pr.attach`, push and squash, the tunnels, mail, asks and `tendy.peers`, and nothing that merges, gates, reviews or resolves a thread. Since 16 November it picks `tendy.start` too, with the Builder's words on where a start goes. Its skill `fixing` is the old fix brief trimmed (from `examples/stations/brian/lib/pr-station/briefs.ts`): every finding a hypothesis checked first; each answered where it was made; a round with nothing to change leaves the head alone; a rebase or force-push only for a conflict or a refused rebase; a conflicting draft gets the rebase-only pass and stays a draft; on the adr label every push waits for "Push it.". It names no Tendy, no role to send work back to and no flow after the fix. `fixer.repository` is declared empty | The action on the SDK's bench; the role's picks, its setting and each kept line as an assertion on the skill's words; the roles tracer on the real code folder with the stand-in program (the five roles load, a Fixer started from Home is launched in its worktree with its skill where its program reads it) |
 | A Tendy proposes a change to its own board (`tend.propose`, `next/tools/board`, `next/apps/daemon/src/boards`) | Landed: the `board` tool has `add`, `move` and `remove`, each one edit on the caller's own board; no action names a board, so a Tendy cannot propose for another's, Home's included, and Home's Tendy proposes for Home's. A source's parameters are written as name=value pairs joined by `&`. The proposal is stamped as the Tendy's and the page reads "Proposed by <its name>"; the person keeps, drops, discards and locks it as their own. The person's hand, a supervisor and a tool's own hand are refused in words, as is an edit that does not read. The same rule and limits as the person's proposal, and one new refusal for both: a proposal that would leave the board as it already is with what waits is refused naming the region (in the protocol's rule, so the bench and the daemon share it). A Tendy on another machine is refused as not built. The Builder and the Gardener pick the three actions | The SDK's contract on the bench and on the daemon's runtime with the real boards module; the tool, the boards module and the protocol's rule on their own; through the daemon's socket with a Builder's credential (a data frame carries the proposal by the Builder, the person locks it onto the template). And on a real page against a throwaway daemon with the stand-in program: a Builder's `board.add` showed "1 change to this layout" and "Proposed by Willow · adds this" with no reload, Lock layout put the region on the board, its `board.remove` showed "removes this" and the lock took it off; an overlapping move and a region that is not there were refused in the rule's words. The first build refused every removal as changing nothing; found in review, fixed test-first |
@@ -1426,6 +1477,33 @@ How each slice is checked against what Brian saw:
    region by region and puts them in the pull request.
 3. A difference is a defect in the slice unless this file names it as
    meant.
+
+## The port, where it changed a decided model
+
+Each port slice starts from the old code and is recorded in
+`status.md`. These changed something this file had decided:
+
+- **A program's own question is an ask** (slice 22, 19 November).
+  The asks keeper holds it in the same record as a Tendy's own,
+  with `askedBy: "tendy" | "program"`. It is answered to the
+  program through the turn (`Running.answer`), never by mail, and
+  the person may dismiss it (`asks.dismiss`); a Tendy's own ask is
+  still not dismissed. The programs contract gains the events
+  `asked` and `ask-taken-back`. A reply the question marks hidden
+  is never written: `asks.answer` carrying one is refused while its
+  machine's link is down (`neverWritten` on the kept-call route)
+  where any other answer waits in the list.
+- **Files are kept per Tendy** (slice 4, 19 November). `tendies.say`
+  carries `files: FileId[]`, required. `files.begin`, `append`,
+  `complete` and `discard` are addressed to the daemon that runs
+  the Tendy and are not kept while a link is down. The daemon keeps
+  a file under that Tendy's conversation folder with a side file
+  saying what it is and whether it is unsent, sent or handed back;
+  the bounds are the old store's (2 GiB for the machine, 1 GiB left
+  free). A person row carries its files. The programs contract's
+  `Delivery` carries `attachments`, and each program says its
+  `limits()`; the daemon refuses a send over them before it queues,
+  since queued messages are not joined into one turn.
 
 ## Open
 

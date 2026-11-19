@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 05:49. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 06:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,9 +17,9 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,101 pass
-  outside the app; 936 in the app, the view and the client; no
-  failure; the four checks clean. The old tree's whole
+- **Tests:** the last full run on what is committed: 4,193 pass
+  outside the app; 1,000 in the app, the view and the client; 17
+  in the window's own Rust; no failure; the checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -82,15 +82,14 @@ built, and most of boot.
 - **Running now: the first release, in the shape you spelled
   out.** Installed beside the other Tend; a set-up flow at first
   launch that picks where Home runs from your ssh hosts; the first
-  connection installs the daemon on that machine by itself. None
-  Built: the daemon as one file for the Mac and for Linux, and
-  the first connection, which puts that file on a machine and
-  starts it with no step by hand; and where Home runs as a
-  choice, on a first page that asks; and the set-up flow on
-  that same page (ssh hosts, then the programs found). A builder
-  is now on the last piece: the window, the launch agent and the
-  install command, proved against a scratch home and never run on
-  your Mac. By your word of 18
+  connection installs the daemon on that machine by itself.
+  All four pieces are built: the daemon as one file for the Mac
+  and for Linux; the first connection, which puts that file on a
+  machine and starts it with no step by hand; where Home runs as
+  a choice, with the set-up flow on that first page (ssh hosts,
+  then the programs found); and the window, the launch agent and
+  the install command. The install command is proved against a
+  scratch home and has never run on your Mac. By your word of 18
   November, late, the install itself waits for the whole port
   and for the four gaps between machines to be closed.
 - **Every open question is answered** (18 November, late). Twelve
@@ -157,9 +156,10 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Thirteen things landed today**, each checked by my own full run
-  after the builder's. The last run: 4,101 pass outside the app,
-  936 in it, no failure, the four checks pass.
+- **Fifteen things landed today**, each checked by my own full run
+  after the builder's. The last run: 4,193 pass outside the app,
+  999 in it (1,000 after one fix of mine), 17 in the window's
+  Rust, no failure, the checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -259,18 +259,41 @@ built, and most of boot.
     in the box answers it. Proved on the stand-ins and the old
     app's recorded frames only: no real program was asked.
     Pictures are in `.cache/app-shots/program-asks/`.
-- **Files given to a Tendy (port slice 4) are handed back and
-  not landed yet.** The builder's own runs passed. I rebased the
-  work onto the branch, and my own full run on it is going; it
-  lands only if that passes. One thing is less than the old
-  app and said by the builder: the old daemon joined queued
-  messages into one turn and stopped at a program's limits. The
-  rebuild runs each queued message as its own turn, so it
-  refuses, before queueing, a message over the program's limits.
-- **One builder runs now**: the release builder, on the window,
-  the launch agent and the install command. Nothing is installed
-  by it. What I decided in its brief is yours to overrule and is
-  listed first under the calls below.
+  - **Files given to a Tendy** (port slice 4). The paperclip,
+    paste, and dropping files on the conversation each upload at
+    once to the machine the Tendy runs on and show as chips; the
+    files go to the program with your words; a sent message shows
+    its files; Stop brings back the files of words the program
+    had not taken; a message too long to send as words is sent as
+    a file, and the box says so first. Each program is handed
+    files its own way, and a send over a program's limits is
+    refused before it is queued. Proved on the stand-ins only.
+    Pictures are in `.cache/app-shots/files/`.
+  - **Tend Gardens has a window of its own, and one install
+    command.** `bun run build:next` now also makes `Tend
+    Gardens.app` (109 MB, signed for this Mac only): the window,
+    the Mac's daemon, the roles and tools, and the Linux file the
+    first connection copies. The window opens no port: the page
+    asks the window's program, which talks to the daemon's socket
+    and adds the credential the page never holds. `bun run
+    install:next` puts the app in Applications, writes the launch
+    agent `dev.tend.daemon`, starts it, and waits until the
+    daemon answers with the build it installed; `bun run
+    install:next remove` takes both away and keeps your data.
+    **Nothing was installed**: the command ran only against a
+    scratch home with a scripted `launchctl`. The built window
+    was opened twice in the background against a scratch folder
+    with stand-in programs: the daemon saw its stream open and
+    its calls arrive with the credential. I have no picture of
+    the real window: the system refused the screen capture, and
+    I did not try again. The built page was pictured in WebKit
+    instead (`.cache/app-shots/window/`), where 80 lines typed
+    into the box never scrolled the page.
+- **No builder runs now.** Three read-only surveys came back for
+  what is next: the line under the box (port slice 6), commands
+  in the box (port slice 9), and the five gaps between machines.
+  Their briefs are being written; two port builders and one
+  release builder start from them.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -549,11 +572,12 @@ The plan at the bottom has the full wording and everything built.
 Being built now, in the order you gave on 18 November (Step 5 of
 the plan has every box):
 
-1. The rebuild as its own program, `dev.tend`: its folder and
-   names (being built), automations off as a setting, run beside
-   the installed app from this checkout with the app as a browser
-   page, then the daemon as one file, a window of its own, and an
-   install step that is never run without your word.
+1. The rebuild as its own program, `dev.tend`. Built: its folder
+   and names, automations off as a setting, the daemon as one
+   file, the first connection, the set-up flow, a window of its
+   own, and an install command that is never run without your
+   word. Left: the gaps between machines, what the first workflow
+   missed, Pi's one real turn, and the first real start.
 2. What main gained that the rebuild lacks: five small ones, board
    comments that keep their history, Safety counting your comments
    and answers as your words, mail that lands alone or combined, a
@@ -640,14 +664,14 @@ After that:
 
 ## Calls I made that you may want to overrule
 
-- **The window, the launch agent and the install command, in the
-  brief its builder has (19 November).** Not built yet; say if any
-  of it is wrong.
+- **The window, the launch agent and the install command, as
+  built (19 November).** Say if any of it is wrong.
   - The window is a new, small shell of its own in `next/`, for
     the Mac only. It opens no port: the page asks the shell, and
     the shell talks to the daemon's socket and adds the
     credential, which the page never holds. It reaches the
-    daemon's calls and its data stream and nothing else.
+    daemon's calls, its data stream and a Tendy's live line, and
+    nothing else.
   - The app is "Tend Gardens" with its own identity
     (`dev.tend.gardens`); the daemon's folder stays `dev.tend`.
     It uses the old Tend's icon for now, so the two look alike
@@ -666,9 +690,37 @@ After that:
     the Tend you use today, and a test holds that.
   - Left out of this slice: updates by themselves, desktop
     notifications (port slice 18), the phone.
-  - The builder opens the built window once, in the background,
-    against a scratch folder and stand-in programs, to prove the
-    page runs in it. Nothing is installed.
+  - The install refuses in words: off an Apple silicon Mac;
+    with no packed build of this checkout; while Tend Gardens is
+    open ("Quit Tend Gardens first."); when the folder in
+    Applications is not this app; when the old launch agent will
+    not stop within ten seconds; and when the daemon does not
+    answer within thirty seconds or answers as another build,
+    with the end of its log.
+  - Run from a checkout with a scratch folder, the window keeps
+    its page data (appearance, stashes) apart from the installed
+    app's.
+  - When the daemon goes away the page now tries again after 1,
+    2 and then every 3 seconds. It was 1, 2, 4, 8 and then every
+    15, which left the window blank too long after an install
+    restarts the daemon. This holds in a browser too.
+  - A window the shell refuses to open says why on the page, as
+    the browser's refusal does. The builder had left it in the
+    console; I changed that.
+  - Not proved in the real window, only in page tests and
+    WebKit: typing, a link opening in your browser, a tab moved
+    to its own window, and dropping a file on a conversation. I
+    turned off the window's own handling of dropped files so the
+    page's "Drop to attach" receives them; that is unproven
+    until a real window is driven. Your QA is the first time
+    these are seen for real.
+  - A picture of the real window needs the Screen Recording
+    permission for the program that runs me. Say if you want to
+    give it; otherwise WebKit pictures stand in.
+  - The full test run now needs the Rust toolchain: one tracer
+    builds the window and the app (about a minute the first
+    time in a checkout). Without `cargo` that one tracer fails
+    in words.
 
 - **The first release, as I am building it (18 November).**
   - Order: the daemon as one file, then the first connection
@@ -853,18 +905,36 @@ After that:
     tracer on Pi's stand-in; its pieces have their own tests.
   - A state document written before this change no longer
     reads. Nothing but scratch folders holds one.
-- **Files, in the brief its builder has (19 November).**
+- **Files, as built (19 November).**
   - A file belongs to one Tendy from the moment it is uploaded
     and is kept under that Tendy's folder on the machine it
     runs on. The old app kept one store per machine with
     claims.
   - A file goes when you take it off the box, when the Tendy is
     forgotten, and after 24 hours if never sent. A sent file
-    stays as long as the Tendy is kept.
+    stays as long as the Tendy is kept, and taking a sent file
+    away is refused.
   - Uploads go in pieces of 1 MiB, not the old 8.
+  - A machine keeps at most 2 GiB of files for all its Tendies
+    together and refuses an upload that would leave less than
+    1 GiB free on its disk, as the old app does. An upload
+    nothing adds to for ten minutes is dropped.
   - The "Drop to attach" overlay has a solid border, by your
     ruling on dashed borders.
   - The note on an upload and the board file are not carried.
+  - Less than the old app: the old daemon joined queued
+    messages into one turn and stopped at a program's limits.
+    The rebuild runs each queued message as its own turn, so it
+    refuses, before queueing, a message over the program's
+    limits (eight files, and four images under Claude Code).
+  - Mine, added when I joined this with the program's own
+    questions: with files in the box and one open question that
+    takes words, Enter is refused with "This answer accepts text
+    only. Remove the attachments before answering." An answer
+    carries no files.
+  - Conversations, drafts and held messages written before this
+    change no longer read. Nothing but scratch folders holds
+    any.
 - **Keys and panes (19 November).**
   - ⌘\ opens the focused tab again in the new pane. The old app
     opened an empty pane there; gardens have no empty pane.
@@ -1501,6 +1571,49 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Tend Gardens has a window of its own, a launch agent that keeps
+  its daemon, and one install command (19 November). A Tauri 2
+  shell for the Mac at `next/native/shell` with five commands: a
+  call, the data stream, stopping a stream, a link opened
+  outside (http, https and mailto only), and a board in a window
+  of its own. It speaks HTTP over the daemon's socket, reads the
+  app's credential again for every request, refuses a call whose
+  name is not a plain name before anything is sent, and ends a
+  stream whose line passes 64 MiB in words. A second client
+  adapter passes the shared client contract over that bridge;
+  the page's entry decides once between the shell's bindings and
+  the browser's. Where the daemon is, is said once in
+  TypeScript and written into the app as a file the shell reads.
+  The pack makes `Tend Gardens.app`; the install module does
+  every step through the injected world and was tested on a
+  fake world and on real files under a scratch home, where a
+  test holds that it never names the installed Tend's label or
+  folders. A tracer with real processes packs the app, starts
+  its daemon in a scratch folder, makes a call and reads the
+  stream through the shell's bridge, stops the daemon, starts it
+  and reads again. Two fixes of mine after it landed: a refused
+  own window says why on the page, and that tracer builds the
+  page it packs, where it failed in a fresh checkout.
+  - Checked: 4,193 pass outside the app, 999 in the app (1,000
+    after the fix), 17 Rust tests, clippy with no warning, the
+    checks pass, on the work rebased onto the branch.
+- Files given to a Tendy (19 November). `tendies.say` carries a
+  list of files, never optional; four calls begin, add to, finish
+  and discard an upload, each addressed to the daemon that runs
+  the Tendy; the daemon keeps each file under its
+  Tendy's folder with what it is and whether it was sent, bounds
+  the store and the free disk, and sweeps what was never sent.
+  A person row carries its files; Stop and take-back return
+  them with the words. Each adapter hands files to its program
+  the old transport's way and says its own limits. The page
+  holds chips, the attaching state, paste, drop and the long
+  message. A tracer with real processes uploads a file in pieces,
+  sends it through the Claude Code stand-in, restarts the daemon
+  and finds the row and the file still there. My addition when joining it
+  with the program's own questions: an answer typed in the box
+  takes no files.
+  - Checked: 4,139 pass outside the app and 971 in the app, the
+    four checks pass, on the work rebased onto the branch.
 - A program's own question becomes a Tend ask (19 November).
   The programs contract gains an asked event, a taken-back
   event with its reason, and an answer call; each adapter
@@ -3295,10 +3408,12 @@ Its own program, `dev.tend`, beside the installed Tend:
 - [x] A set-up flow at first launch: where Home runs, picked from
       the ssh hosts the Mac knows, and the programs found on that
       machine (on the stand-in for ssh only)
-- [ ] A window of its own (the native shell, no port open) and a
-      launch agent that keeps its daemon
-- [ ] One install command for the Mac, never run without your
-      word
+- [x] A window of its own (the native shell, no port open) and a
+      launch agent that keeps its daemon. The agent is written
+      only by the install command, so it has run only against a
+      scratch home
+- [x] One install command for the Mac, never run without your
+      word (built and proved on a scratch home; not run)
 - [x] One real turn on Claude Code, from the built file in a
       scratch folder with automations off
 - [x] A model's name may hold square brackets, so Claude Code's
@@ -3310,7 +3425,7 @@ Its own program, `dev.tend`, beside the installed Tend:
       second time with the login shell's `PATH`: Pi's key command
       fails when the daemon starts Pi; nothing was spent; waits
       on your answer about what that command needs)
-- [ ] The app is named "Tend Gardens"
+- [x] The app is named "Tend Gardens"
 - [ ] The first real start on your Mac with real Claude Code and
       Pi, then the devbox. Asked before each. Waits for the whole
       port and the four boxes below
@@ -3395,8 +3510,9 @@ wait for all of it. Two builders at a time.
       "Message to X", the compaction divider, a switch drawn.
       The divider does not open until a program hands over a
       summary (with slice 6)
-- [ ] 4. Files: attach, paste, drop, limits, chips, a long
-      message as a file (handed back; my run on the rebased work is going)
+- [x] 4. Files: attach, paste, drop, limits, chips, a long
+      message as a file. On stand-ins; queued messages are not
+      joined into one turn as the old daemon did
 - [x] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
       ⌥↑ ⌥↓, ⌘↵ and Tab to queue
 - [ ] 6. The line under the box: context %, tokens per second,
@@ -3426,8 +3542,9 @@ wait for all of it. Two builders at a time.
       split panes, drag to an edge, the layout kept, a board in
       its own window, the Keyboard page. Still less than the old
       app: a tab moved to its own window stays in the main one
-      too, and that window has no title (with the native
-      window); "Close others" and "Close to the right" on a tab
+      too; "Close others" and "Close to the right" on a tab. In
+      Tend Gardens' own window that second window is now titled
+      by its tab
 - [ ] 18. Notifications
 - [ ] 19. Terminals
 - [ ] 20. Archive and palette: clear all, read an ended
