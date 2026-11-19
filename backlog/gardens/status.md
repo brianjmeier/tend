@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 14:22. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 14:25. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -448,14 +448,15 @@ built, and most of boot.
   and 21). What I decided in each brief is under the calls
   below. No release builder runs: the gaps between machines and
   the four workflow pieces are all landed.
-- **Three briefs are written and wait for a port builder**, in
+- **Five briefs are written and wait for a port builder**, in
   this order: the
   picker's extras with two small settings (15 and part of 16); a
   ladder's rules with "Waiting for an agent" (part of 16); a
   machine out of reach with leaving (25 and 26, after
-  notifications, whose notifier it uses). What I decided in each
-  is under the calls below. Still to brief from slice 16:
-  accounts without sign-in, and proxied servers.
+  notifications, whose notifier it uses); accounts without
+  signing in (part of 16); proxied servers (part of 16). What I
+  decided in each is under the calls below. With these, every
+  part of the port that does not wait for you has a brief.
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
@@ -1094,6 +1095,37 @@ After that:
     live Tendies under it is still refused, as built; the old
     gardens daemon handed them to its parent instead. Say if you
     want that.
+- **Accounts and proxied servers, in the two briefs that wait
+  (19 November).** Not built yet; say if any of it is wrong.
+  - Signing in from Tend stays for after the first install, as
+    you ruled. Until then an account you add with a home of its
+    own is signed in by you, with the program's own login run
+    against that home.
+  - The machine's own sign-in is a row for every program. The
+    old page showed it for Pi alone, because the old Tend never
+    ran Claude Code or Codex on it; the rebuild runs every
+    program on it today.
+  - Claude Code gets to run on an account's home in this slice,
+    proved on the stand-in only. Without it an account added for
+    Claude Code could be chosen on a rung and never start.
+  - A rung that names an account no longer on the machine is
+    refused at launch, in words that name it. It never falls
+    back to the machine's own sign-in.
+  - Each linked machine gets a section in settings with its own
+    settings and accounts. A secret on another machine still has
+    no press to enter it from here, as in the old app.
+  - Not ported with accounts: "Try it now", the timed probe of a
+    spent account, and a sign-out raised as an ask. They come
+    with sign-in.
+  - A proxied server's sign-in is kept where the rebuild keeps a
+    secret you enter, not in the macOS keychain, unless the
+    rebuild's secrets already use the keychain.
+  - Which Tendies may use proxied tools was a station's grant.
+    Here it is a role's, whole or narrowed to one tool of one
+    server. No role is given it by the builder: that is yours to
+    choose.
+  - Proved on a fake sign-in server on this machine only. No
+    real server is asked anything.
 - **Tabs, health, the picker and a ladder's rules, in three
   briefs that wait (19 November).** Not built yet; say if any of
   it is wrong.
@@ -4394,9 +4426,9 @@ wait for all of it. Two builders at a time.
   - [ ] a ladder's rules, what a rung would start on, "Waiting
         for an agent", Release (brief written)
   - [ ] accounts without sign-in: list, add, remove, daily
-        reset, an account on a rung, a section per machine (to
-        brief)
-  - [ ] proxied servers (to brief; large)
+        reset, an account on a rung, Claude Code on an
+        account's home, a section per machine (brief written)
+  - [ ] proxied servers (brief written; large)
   - [ ] updates (waits for your answer)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
