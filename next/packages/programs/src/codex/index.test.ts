@@ -9,7 +9,7 @@ import type { Output } from "../../../world/src/index"
 import { installUnder } from "../../../world/src/install"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
-import { CredentialName, Effort, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, CredentialName, Effort, prompt, type Asked, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { lineBytes, lines } from "../lines"
 import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS } from "../models"
 import { hookAnswer, hookBlocked } from "./hook"
@@ -392,12 +392,134 @@ describe("Codex's own asks, answered through the plan's hook", () => {
     expect(w.processes.ran().some((one) => one.program === BUN)).toBe(false)
   })
 
-  test("what Codex asks the person Tend cannot show yet, so it answers as the old app did when the person cancelled; anything else is refused in words", async () => {
+  test("a permissions ask is answered as the old app did when the person cancelled; anything else is refused in words", async () => {
     const bench = await launched()
     expect(await asked(bench, 12, "item/permissions/requestApproval", { permissions: { network: { enabled: true } }, cwd: "/work/tendy" })).toEqual({ permissions: {}, scope: "turn" })
-    expect(await asked(bench, 13, "mcpServer/elicitation/request", { serverName: "docs", message: "Sign in?", mode: "form" })).toEqual({ action: "cancel", content: null, _meta: null })
-    expect(await asked(bench, 14, "item/tool/requestUserInput", { questions: [{ id: "colour", question: "Which?" }, { id: "size", question: "How big?" }, "junk"] })).toEqual({ answers: { colour: { answers: [] }, size: { answers: [] } } })
     expect(await asked(bench, 15, "account/login/start", {})).toEqual({ code: -32601, message: "Tend does not serve account/login/start requests." })
+  })
+})
+
+const raisedOn = async (bench: Bench): Promise<Asked> => {
+  for (;;) {
+    const event = await nextEvent(bench)
+    if (event.kind === "asked") return event.asked
+  }
+}
+
+const takenBackOn = async (bench: Bench): Promise<string> => {
+  for (;;) {
+    const event = await nextEvent(bench)
+    if (event.kind === "ask-taken-back") return `${event.id} ${event.because}`
+  }
+}
+
+const userInput = (id: number, questions: unknown): Fields => ({ id, method: "item/tool/requestUserInput", params: { threadId: "thr_1", turnId: "turn_1", itemId: `item_${String(id)}`, questions, isBlocking: true, autoResolutionMs: null } })
+
+const replyTo = async (bench: Bench, id: number): Promise<unknown> => {
+  const reply = await bench.talk.sentWith((frame) => frame.id === id && frame.method === undefined)
+  return reply.result ?? reply.error
+}
+
+const FRUIT = { id: "fruit", header: "Fruit", question: "Which fruit do you prefer?", isOther: false, isSecret: false, options: [{ label: "Apples", description: "Crisp" }, { label: "Bananas", description: "Soft" }] }
+
+describe("Codex's own questions become Tend asks (from codex-transport.test.ts)", () => {
+  test("one question is raised with its header as the title and answered on its id with the label picked", async () => {
+    const bench = await launched()
+    await bench.talk.say(userInput(11, [FRUIT]))
+    expect(await raisedOn(bench)).toEqual({ id: askedId("11"), title: "Fruit", questions: [{ words: "Which fruit do you prefer?", options: [{ label: "Apples", description: "Crisp", recommended: false }, { label: "Bananas", description: "Soft", recommended: false }], several: false, ownWords: "none" }], deadlineMs: null })
+    expect(await bench.running.answer(askedId("11"), { kind: "replies", replies: [{ kind: "picked", labels: ["Bananas"] }] })).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 11)).toEqual({ answers: { fruit: { answers: ["Bananas"] } } })
+  })
+
+  test("several questions, own words and a masked one are one ask, answered keyed by each id; a dismissal is empty answers", async () => {
+    const bench = await launched()
+    const questions = [FRUIT, { id: "why", question: "Why?", isOther: true, isSecret: false, options: [{ label: "Taste" }] }, { id: "token", question: "Your token?", isSecret: true }]
+    await bench.talk.say(userInput(12, questions))
+    const ask = await raisedOn(bench)
+    expect([ask.title, ask.questions.map((one) => [one.words, one.options.length, one.ownWords])]).toEqual(["Codex asks", [["Which fruit do you prefer?", 2, "none"], ["Why?", 1, "shown"], ["Your token?", 0, "masked"]]])
+    const answer = { kind: "replies", replies: [{ kind: "picked", labels: ["Apples"] }, { kind: "words", words: "It is sweet" }, { kind: "words", words: "s3cret" }] } as const
+    expect(await bench.running.answer(askedId("12"), answer)).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 12)).toEqual({ answers: { fruit: { answers: ["Apples"] }, why: { answers: ["It is sweet"] }, token: { answers: ["s3cret"] } } })
+    await bench.talk.say(userInput(13, [FRUIT]))
+    await raisedOn(bench)
+    expect(await bench.running.answer(askedId("13"), { kind: "dismissed" })).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 13)).toEqual({ answers: { fruit: { answers: [] } } })
+  })
+
+  test("an answer that does not fit is refused in words and the question stays open; a settled id, and one never raised, are refused as no longer waited on", async () => {
+    const bench = await launched()
+    await bench.talk.say(userInput(14, [FRUIT]))
+    await raisedOn(bench)
+    expect(await bench.running.answer(askedId("14"), { kind: "replies", replies: [{ kind: "picked", labels: ["Pears"] }] })).toEqual({ kind: "refused", why: '"Pears" is not an option of "Which fruit do you prefer?": pick Apples, Bananas' })
+    expect(await bench.running.answer(askedId("14"), { kind: "replies", replies: [{ kind: "picked", labels: ["Apples"] }] })).toEqual({ kind: "taken" })
+    expect(await bench.running.answer(askedId("14"), { kind: "dismissed" })).toEqual({ kind: "not-waiting", why: "Codex no longer waits on the question 14" })
+    expect(await bench.running.answer(askedId("99"), { kind: "dismissed" })).toEqual({ kind: "not-waiting", why: "Codex no longer waits on the question 99" })
+  })
+
+  test("a group Tend cannot show, or one over 32 questions, can only be dismissed, and its dismissal declines on its id as the old app did", async () => {
+    const bench = await launched()
+    await bench.talk.say(userInput(31, []))
+    const empty = await raisedOn(bench)
+    expect([empty.title, empty.questions]).toEqual(["Codex asked something Tend cannot show: requestUserInput carried no questions Tend can ask. Dismiss it here; Codex hears that you declined.", []])
+    expect(await bench.running.answer(askedId("31"), { kind: "replies", replies: [] })).toEqual({ kind: "refused", why: "this question cannot be shown, so it can only be dismissed" })
+    expect(await bench.running.answer(askedId("31"), { kind: "dismissed" })).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 31)).toEqual({ code: -32601, message: "The person declined questions Tend could not show them (requestUserInput carried no questions Tend can ask.)." })
+    await bench.talk.say(userInput(32, Array.from({ length: 33 }, (_, at) => ({ ...FRUIT, id: `q${String(at)}` }))))
+    expect((await raisedOn(bench)).title).toContain("requestUserInput asked 33 questions; Tend asks at most 32.")
+    await bench.talk.say(userInput(33, [FRUIT, "junk"]))
+    expect((await raisedOn(bench)).questions).toEqual([])
+    expect(bench.talk.sent.some((frame) => frame.id === 32 || frame.id === 33)).toBe(false)
+  })
+
+  test("Codex resolving the request takes the question back, and so do the turn's end, a stop and the exit", async () => {
+    const bench = await launched()
+    await bench.talk.say(userInput(17, [FRUIT]))
+    await raisedOn(bench)
+    await bench.talk.say({ method: "serverRequest/resolved", params: { threadId: "thr_1", requestId: 17 } })
+    expect(await takenBackOn(bench)).toBe("17 program")
+    expect(await bench.running.answer(askedId("17"), { kind: "dismissed" })).toEqual({ kind: "not-waiting", why: "Codex no longer waits on the question 17" })
+    await bench.talk.say(userInput(18, [FRUIT]))
+    await raisedOn(bench)
+    await bench.talk.say({ method: "turn/completed", params: { threadId: "thr_1", turn: { id: "turn_1", status: "completed" } } })
+    expect(await takenBackOn(bench)).toBe("18 turn-ended")
+    await bench.talk.say(userInput(19, [FRUIT]))
+    await raisedOn(bench)
+    bench.w.processes.end(bench.talk.program.group, { kind: "code", code: 0 })
+    expect(await takenBackOn(bench)).toBe("19 exited")
+  })
+
+  test("an MCP form elicitation is one question per field, answered with the MCP result on its id; a dismissal is the program's cancel", async () => {
+    const bench = await launched()
+    const requestedSchema = {
+      type: "object",
+      properties: {
+        project: { type: "string", title: "Project", oneOf: [{ const: "web", title: "Web app" }, { const: "api", title: "API" }] },
+        title: { type: "string", title: "Title", description: "One line." },
+        priority: { type: "integer", title: "Priority" },
+      },
+      required: ["project", "title"],
+    }
+    await bench.talk.say({ id: 20, method: "mcpServer/elicitation/request", params: { threadId: "thr_1", turnId: "turn_1", serverName: "tracker", _meta: null, mode: "form", message: "File the bug where?", requestedSchema } })
+    const ask = await raisedOn(bench)
+    expect([ask.title, ask.questions.map((one) => [one.words, one.options.map((option) => option.label), one.ownWords])]).toEqual(["tracker asks", [["Project", ["Web app", "API"], "none"], ["One line.", [], "shown"], ["Priority", [], "shown"]]])
+    const wrong = { kind: "replies", replies: [{ kind: "picked", labels: ["API"] }, { kind: "words", words: "Crash" }, { kind: "words", words: "high" }] } as const
+    expect(await bench.running.answer(askedId("20"), wrong)).toEqual({ kind: "refused", why: 'The field "priority" takes a whole number, not "high".' })
+    const right = { kind: "replies", replies: [{ kind: "picked", labels: ["API"] }, { kind: "words", words: "Crash on save" }, { kind: "words", words: "2" }] } as const
+    expect(await bench.running.answer(askedId("20"), right)).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 20)).toEqual({ action: "accept", content: { project: "api", title: "Crash on save", priority: 2 }, _meta: null })
+    await bench.talk.say({ id: 21, method: "mcpServer/elicitation/request", params: { threadId: "thr_1", serverName: "docs", message: "Sign in?", mode: "form" } })
+    expect((await raisedOn(bench)).questions).toEqual([])
+    expect(await bench.running.answer(askedId("21"), { kind: "dismissed" })).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 21)).toEqual({ action: "cancel", content: null, _meta: null })
+  })
+
+  test("a URL elicitation carries its address, and done or decline are the program's own actions", async () => {
+    const bench = await launched()
+    await bench.talk.say({ id: 22, method: "mcpServer/elicitation/request", params: { threadId: "thr_1", serverName: "tracker", mode: "url", message: "Sign in to the tracker.", url: "https://tracker.example/auth?c=1", elicitationId: "el_1" } })
+    const ask = await raisedOn(bench)
+    expect(ask.questions.map((one) => [one.words, one.options.map((option) => option.label)])).toEqual([["Sign in to the tracker.\n\nhttps://tracker.example/auth?c=1", ["I've completed it", "Decline"]]])
+    expect(await bench.running.answer(askedId("22"), { kind: "replies", replies: [{ kind: "picked", labels: ["Decline"] }] })).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 22)).toEqual({ action: "decline", content: null, _meta: null })
   })
 })
 

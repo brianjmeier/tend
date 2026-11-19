@@ -109,7 +109,6 @@ type Seen = {
   readonly answered: Sent
   readonly heard: string
   readonly left: readonly Ask[]
-  readonly native: string
   readonly conversations: readonly string[]
 }
 
@@ -140,13 +139,12 @@ const ran = async (root: string): Promise<Seen> => {
     started.push(second)
     const kept = (await second.rpc("asks.list", {})).body as readonly Ask[]
     const before = (await agentWords(second, builder)).length
-    const answered = await second.rpc("asks.answer", { ask: kept[0]?.id ?? "ask-none", values: ["Yes"] })
+    const answered = await second.rpc("asks.answer", { ask: kept[0]?.id ?? "ask-none", replies: [{ kind: "picked", labels: ["Yes"] }] })
     const heard = await nextWords(second, builder, before)
     const left = (await second.rpc("asks.list", {})).body as readonly Ask[]
-    const native = await turn(second, builder, 'ask the person "Shall I go on?"')
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     await stopped(second)
-    return { builder, asked, listed, state, firstExit, kept, answered, heard, left, native, conversations }
+    return { builder, asked, listed, state, firstExit, kept, answered, heard, left, conversations }
   } finally {
     started.forEach((one) => one.daemon.kill("SIGKILL"))
   }
@@ -181,10 +179,5 @@ describe("the tracer: a Builder asks the person through Tend, and hears the answ
   test("the person's answer reaches the relaunched Builder, whose next words name it, and the ask leaves the list", () => {
     expect([seen.answered.status, (seen.answered.body as { readonly by: string }).by, seen.heard, seen.left]).toEqual([200, "person", "I heard the answer: Yes.", []])
     expect([seen.conversations.length, seen.conversations[1]]).toEqual([2, seen.conversations[0]])
-  })
-
-  test("its program's own question is still refused, pointing to Tend", () => {
-    expect(seen.native).toStartWith("I could not ask the person:")
-    expect(seen.native).toContain("ask through Tend")
   })
 })

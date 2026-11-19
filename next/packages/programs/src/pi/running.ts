@@ -1,6 +1,8 @@
 import type { Piped } from "../../../world/src/index"
-import type { Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
+import { answerRefusal, book, notWaiting } from "../asking"
+import type { AskedId, AskTaken, TakenBack, Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
 import { lineBytes, lines } from "../lines"
+import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from "./asks"
 import { answerOf, following, type Answer } from "./translate"
 
 const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]
@@ -23,6 +25,9 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
   const queued: ProgramEvent[] = [...opening]
   const wakes: (() => void)[] = []
   const waiting = new Map<string, (answer: Answer | null) => void>()
+  const asks = book<Spelling>()
+  let tools: { readonly call: string; readonly name: string }[] = []
+  let followUp: { readonly id: AskedId; readonly words: string; readonly done: (taken: AskTaken) => void } | null = null
   let written: Promise<boolean> = Promise.resolve(true)
   let ended = false
   let gone = false
@@ -56,12 +61,59 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
     return { written: wrote, answered }
   }
 
+  const writeLine = (line: string): Promise<boolean> => {
+    const bytes = lineBytes(line)
+    written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
+    return written
+  }
+
+  const endFollowUp = (): void => {
+    const open = followUp
+    followUp = null
+    open?.done(notWaiting("Pi", open.id))
+  }
+
+  const takenBack = (because: TakenBack): void => {
+    endFollowUp()
+    for (const event of asks.backAll(because)) push(event)
+  }
+
+  const asked = (line: string): void => {
+    const dialog = dialogOf(line)
+    if (dialog === null) return
+    const words = followUp
+    if (words !== null && (dialog.method === "input" || dialog.method === "editor")) {
+      followUp = null
+      void writeLine(wordsFrame(dialog.asked.id, words.words)).then((ok) => words.done(ok ? { kind: "taken" } : notWaiting("Pi", words.id)))
+      return
+    }
+    takenBack("program")
+    push(asks.raise(dialog.asked, { method: dialog.method, freeform: dialog.freeform, asker: askerOf(tools) }))
+  }
+
+  const toolEnded = (line: string): void => {
+    const mark = toolMark(line)
+    if (mark?.kind === "started") tools = [...tools, { call: mark.call, name: mark.name }]
+    if (mark?.kind !== "ended") return
+    tools = tools.filter((tool) => tool.call !== mark.call)
+    const closing = asks.open().filter((held) => (held.spelling.asker === null ? tools.length === 0 : held.spelling.asker === mark.call))
+    for (const held of closing) for (const event of asks.back(held.asked.id, "program")) push(event)
+  }
+
   const follow = following()
 
   const heard = (line: string): void => {
     const answer = answerOf(line)
     if (answer !== null) settle(answer.id, answer)
-    for (const event of follow(line)) push(event)
+    asked(line)
+    toolEnded(line)
+    for (const event of follow(line)) {
+      if (event.kind === "turn-ended") {
+        takenBack("turn-ended")
+        tools = []
+      }
+      push(event)
+    }
   }
 
   const finish = async (): Promise<void> => {
@@ -70,6 +122,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
     })().catch(() => null)
     gone = true
     for (const id of [...waiting.keys()]) settle(id, null)
+    takenBack("exited")
     const exit = await piped.group.wait()
     push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
     ended = true
@@ -115,12 +168,26 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
     },
     stop: async (): Promise<Interrupt> => {
       if (gone || !busy) return { kind: "nothing-running" }
+      takenBack("stopped")
       const command = send({ type: "abort" })
       if (!(await command.written)) return { kind: "refused", why: "Pi's input is closed" }
       const answer = await command.answered
       if (answer === null) return { kind: "nothing-running" }
       if (answer.success) return { kind: "accepted" }
       return { kind: "refused", why: `Pi would not abort its turn: ${answer.error}` }
+    },
+    answer: async (id, answer): Promise<AskTaken> => {
+      const held = asks.held(id)
+      if (held === null || gone) return notWaiting("Pi", id)
+      const wrong = answerRefusal(held.asked, answer)
+      if (wrong !== null) return { kind: "refused", why: wrong }
+      const spoken = spelled(id, held.spelling, answer)
+      if (spoken.kind === "refused") return { kind: "refused", why: spoken.why }
+      asks.answered(id)
+      if (spoken.kind === "spoken") return (await Promise.all(spoken.frames.map(writeLine))).every((ok) => ok) ? { kind: "taken" } : notWaiting("Pi", id)
+      const second = new Promise<AskTaken>((resolve) => { followUp = { id, words: spoken.words, done: resolve } })
+      if (!(await writeLine(spoken.frame))) endFollowUp()
+      return second
     },
   }
 }

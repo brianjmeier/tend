@@ -1,5 +1,7 @@
 import type { Piped } from "../../../world/src/index"
-import type { Delivered, Interrupt, Launched, ProgramEvent, Running } from "../index"
+import { answeredWith, book } from "../asking"
+import type { Delivered, Interrupt, Launched, ProgramEvent, Running, TakenBack } from "../index"
+import { controlOf, spelled, type Spelling } from "./asks"
 import { interruptFrame, promptFrame } from "./frames"
 import { lineBytes, lines } from "../lines"
 import { following, stopAnswer } from "./translate"
@@ -10,6 +12,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   const queued: ProgramEvent[] = [{ kind: "launched", launched }]
   const wakes: (() => void)[] = []
   const stops = new Map<string, (interrupt: Interrupt) => void>()
+  const asks = book<Spelling>()
   let written: Promise<boolean> = Promise.resolve(true)
   let ended = false
   let gone = false
@@ -38,10 +41,25 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
 
   const follow = following()
 
+  const takenBack = (because: TakenBack): void => {
+    for (const event of asks.backAll(because)) push(event)
+  }
+
+  const controlled = (line: string): void => {
+    const control = controlOf(line)
+    if (control.kind === "asked") push(asks.raise(control.asked, control.spelling))
+    if (control.kind === "back") for (const event of asks.back(control.id, "program")) push(event)
+    if (control.kind === "refuse") void send(control.frame)
+  }
+
   const heard = (line: string): void => {
     const answer = stopAnswer(line)
     if (answer !== null) settle(answer.request, answer.interrupt)
-    for (const event of follow(line)) push(event)
+    controlled(line)
+    for (const event of follow(line)) {
+      if (event.kind === "turn-ended") takenBack("turn-ended")
+      push(event)
+    }
   }
 
   const readAll = async (): Promise<void> => {
@@ -52,6 +70,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     await readAll().catch(() => null)
     gone = true
     for (const request of [...stops.keys()]) settle(request, { kind: "nothing-running" })
+    takenBack("exited")
     const exit = await piped.group.wait()
     push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
     ended = true
@@ -90,6 +109,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     },
     stop: (): Promise<Interrupt> => {
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
+      takenBack("stopped")
       requests += 1
       const request = `${STOP_PREFIX}${requests}`
       const answered = new Promise<Interrupt>((resolve) => { stops.set(request, resolve) })
@@ -98,5 +118,9 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       })
       return answered
     },
+    answer: (id, answer) => answeredWith("Claude Code", asks, id, answer, spelled, async (frames) => {
+      const sent = await Promise.all(frames.map(send))
+      return !gone && sent.every((one) => one)
+    }),
   }
 }

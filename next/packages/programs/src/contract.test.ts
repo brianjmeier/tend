@@ -59,6 +59,7 @@ const wrapRunning = (running: Running, change: Partial<Running>): Running => ({
   deliver: change.deliver ?? running.deliver,
   events: change.events ?? running.events,
   stop: change.stop ?? running.stop,
+  answer: change.answer ?? running.answer,
 })
 
 type Bend = (launch: number, plan: LaunchPlan, event: ProgramEvent) => ProgramEvent

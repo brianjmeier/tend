@@ -6,7 +6,8 @@ import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../
 import { realWorld } from "../../../world/src/real"
 import { lineBytes, lines } from "../lines"
 import { programContract } from "../contract"
-import { CredentialName, Effort, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, CredentialName, Effort, prompt, resumeToken, tendGuidance, type Asked, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { FREEFORM } from "./asks"
 import { PI, pi } from "./index"
 import { addOn, TAG_VARIABLE } from "./launch"
 import { installUnder } from "../../../world/src/install"
@@ -324,6 +325,111 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
 })
 
 const world = realWorld()
+
+const PLACEHOLDER = JSON.stringify({ tend: { kind: "secret" } })
+
+const turnOn = async (): Promise<Bench> => {
+  const bench = await launched()
+  const delivered = bench.running.deliver(prompt("ask me"))
+  await answered(bench, null)
+  await delivered
+  await said(bench, { type: "agent_start" })
+  return bench
+}
+
+const raised = async (bench: Bench, frame: object): Promise<Asked> => {
+  await said(bench, frame)
+  let event = await nextEvent(bench)
+  while (event.kind !== "asked") event = await nextEvent(bench)
+  return event.asked
+}
+
+const kindsTill = async (bench: Bench, last: ProgramEvent["kind"]): Promise<readonly string[]> => {
+  const seen: string[] = []
+  let event = await nextEvent(bench)
+  while (event.kind !== last) {
+    seen.push(event.kind === "ask-taken-back" ? `back ${event.id} ${event.because}` : event.kind)
+    event = await nextEvent(bench)
+  }
+  return seen
+}
+
+const select = (id: string, change: object) => ({ type: "extension_ui_request", id, method: "select", title: "Which scope?", options: ["dashboard-only", "shared", 7, FREEFORM], default: "shared", ...change })
+
+describe("Pi's dialogs are its own questions (from pi-transport.test.ts)", () => {
+  test("a select keeps its lean and takes the person's words where it offers the free-text option; confirm is Yes and No; input and editor take words; an input in the secret envelope is masked; timeout is the deadline", async () => {
+    const bench = await turnOn()
+    const asked = await raised(bench, select("r1", { timeout: 30_000 }))
+    expect(asked).toEqual({ id: askedId("r1"), title: "Which scope?", questions: [{ words: "Which scope?", options: [{ label: "dashboard-only", description: "", recommended: false }, { label: "shared", description: "", recommended: true }], several: false, ownWords: "shown" }], deadlineMs: 30_000 })
+    const shapes = []
+    for (const frame of [{ id: "r2", method: "confirm", title: "Go on?" }, { id: "r3", method: "input", title: "Which voice?", placeholder: "e.g. Ada" }, { id: "r4", method: "editor", title: "Draft it" }, { id: "r5", method: "input", title: "Paste the code", placeholder: PLACEHOLDER }, { id: "r6", method: "select", options: ["a"], timeout: -1 }]) {
+      const one = await raised(bench, { type: "extension_ui_request", ...frame })
+      shapes.push([one.questions[0]!.options.map((option) => option.label), one.questions[0]!.ownWords, one.deadlineMs])
+    }
+    expect(shapes).toEqual([[["Yes", "No"], "none", null], [[], "shown", null], [[], "shown", null], [[], "masked", null], [["a"], "none", null]])
+  })
+
+  test("each answer in pi's spelling: a pick by its label, confirm as confirmed, words on an input, and a dismissal as cancelled", async () => {
+    const bench = await turnOn()
+    await raised(bench, select("r1", {}))
+    expect(await bench.running.answer(askedId("r1"), { kind: "replies", replies: [{ kind: "picked", labels: ["shared"] }] })).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "extension_ui_response", id: "r1", value: "shared" })
+    await raised(bench, { type: "extension_ui_request", id: "r2", method: "confirm", title: "Go on?" })
+    await bench.running.answer(askedId("r2"), { kind: "replies", replies: [{ kind: "picked", labels: ["No"] }] })
+    expect(await nextWritten(bench)).toEqual({ type: "extension_ui_response", id: "r2", confirmed: false })
+    await raised(bench, { type: "extension_ui_request", id: "r3", method: "input", title: "Paste the code", placeholder: PLACEHOLDER })
+    await bench.running.answer(askedId("r3"), { kind: "replies", replies: [{ kind: "words", words: "4/0AY-secret" }] })
+    expect(await nextWritten(bench)).toEqual({ type: "extension_ui_response", id: "r3", value: "4/0AY-secret" })
+    await raised(bench, { type: "extension_ui_request", id: "r4", method: "editor", title: "Draft it" })
+    await bench.running.answer(askedId("r4"), { kind: "dismissed" })
+    expect(await nextWritten(bench)).toEqual({ type: "extension_ui_response", id: "r4", cancelled: true })
+    expect((await bench.running.answer(askedId("r4"), { kind: "dismissed" })).kind).toBe("not-waiting")
+  })
+
+  test("words on a select are one answer: the free-text option goes first, and the box Pi opens next is answered with the words, raising nothing", async () => {
+    const bench = await turnOn()
+    await raised(bench, select("r1", {}))
+    const answering = bench.running.answer(askedId("r1"), { kind: "replies", replies: [{ kind: "words", words: "both, carefully" }] })
+    expect(await nextWritten(bench)).toEqual({ type: "extension_ui_response", id: "r1", value: FREEFORM })
+    await said(bench, { type: "extension_ui_request", id: "r2", method: "input", title: "Your answer" })
+    expect(await nextWritten(bench)).toEqual({ type: "extension_ui_response", id: "r2", value: "both, carefully" })
+    expect(await answering).toEqual({ kind: "taken" })
+    await said(bench, { type: "agent_settled" })
+    expect(await kindsTill(bench, "turn-ended")).toEqual([])
+  })
+
+  test("a dialog ends with the tool that asked it, a sibling tool's end leaves it standing, and a newer dialog supersedes it", async () => {
+    const bench = await turnOn()
+    await said(bench, { type: "tool_execution_start", toolCallId: "call-ask", toolName: "ask_user", args: {} })
+    await said(bench, { type: "tool_execution_start", toolCallId: "call-read", toolName: "read", args: {} })
+    await raised(bench, select("r1", {}))
+    await said(bench, { type: "tool_execution_end", toolCallId: "call-read", toolName: "read", result: { content: [] } })
+    await said(bench, { type: "tool_execution_end", toolCallId: "call-ask", toolName: "ask_user", result: { content: [] }, isError: true })
+    expect([await kindsTill(bench, "item-closed"), await kindsTill(bench, "item-closed")]).toEqual([["tool-output"], ["back r1 program", "tool-output"]])
+    await raised(bench, select("r2", {}))
+    await said(bench, select("r3", {}))
+    expect(await kindsTill(bench, "asked")).toEqual(["back r2 program"])
+    await said(bench, { type: "agent_settled" })
+    expect(await kindsTill(bench, "turn-ended")).toEqual(["back r3 turn-ended"])
+  })
+
+  test("what is open when a stop returns, or when Pi exits, is taken back first, and a stop ends a two-step answer that waits on its box", async () => {
+    const bench = await turnOn()
+    await raised(bench, select("r1", {}))
+    const answering = bench.running.answer(askedId("r1"), { kind: "replies", replies: [{ kind: "words", words: "mine" }] })
+    await nextWritten(bench)
+    await raised(bench, select("r2", {}))
+    const stopping = bench.running.stop()
+    expect(await answering).toEqual({ kind: "not-waiting", why: "Pi no longer waits on the question r1" })
+    expect(await nextEvent(bench)).toEqual({ kind: "ask-taken-back", id: askedId("r2"), because: "stopped" })
+    await answered(bench, null)
+    expect(await stopping).toEqual({ kind: "accepted" })
+    await raised(bench, select("r3", {}))
+    await bench.program.says.close()
+    bench.w.processes.end(bench.program.group, { kind: "code", code: 0 })
+    expect(await kindsTill(bench, "exited")).toEqual(["back r3 exited"])
+  })
+})
 
 programContract("Pi on the stand-in", () => ({
   program: pi(world, { name: PI, executable: STAND_IN, homes: "/nonexistent/tend-homes", passes: ["PATH", "HOME"] }),

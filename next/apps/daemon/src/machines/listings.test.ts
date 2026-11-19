@@ -69,7 +69,7 @@ const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [
 
 const AT = new Date(FAKE_START).toISOString()
 
-const askOf = (id: string, from: string): Ask => ({ id: AskId.spelled(id), from: TendyId.spelled(from), context: "the shelf", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }] }], wait: { kind: "blocks" }, raisedAt: AT, answerBy: AT, field: { kind: "choice" } })
+const askOf = (id: string, from: string): Ask => ({ id: AskId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", context: "the shelf", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none" }], wait: { kind: "blocks" }, raisedAt: AT, answerBy: AT, field: { kind: "choice" } })
 
 const drawnOf = (by: string): Drawn => ({ by: TendyId.spelled(by), region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" } })
 

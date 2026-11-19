@@ -9,7 +9,7 @@ import type { Output } from "../../../world/src/index"
 import { installUnder } from "../../../world/src/install"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
-import { CredentialName, Effort, itemRef, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, CredentialName, Effort, itemRef, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { lineBytes, lines } from "../lines"
 import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS } from "../models"
 import { TAPE } from "./fixtures"
@@ -415,12 +415,73 @@ describe("OpenCode's own permission asks, answered through the plan's hook", () 
     expect(await asked(bench, 1, permission({ options }))).toEqual({ outcome: { outcome: "selected", optionId: "never" } })
   })
 
-  test("a file or terminal request, a capability Tend never declared, is refused at once as the old app did; any other request is declined in words", async () => {
+  test("a file or terminal request, a capability Tend never declared, is refused at once as the old app did", async () => {
     const bench = await launched()
     const frame = JSON.parse(TAPE.fileAsked) as Fields
     expect(await asked(bench, 3, frame.params as Fields, "fs/write_text_file")).toEqual({ code: -32601, message: "Tend does not serve fs/write_text_file" })
     expect(await asked(bench, 7, { command: "ls" }, "terminal/create")).toEqual({ code: -32601, message: "Tend does not serve terminal/create" })
-    expect(await asked(bench, 8, { message: "Which repo?" }, "session/elicitation")).toEqual({ code: -32601, message: "Tend declined session/elicitation, which it cannot show the person." })
+  })
+})
+
+const raisedOn = async (bench: Bench): Promise<ProgramEvent[]> => {
+  const seen: ProgramEvent[] = []
+  for (;;) {
+    const event = await nextEvent(bench)
+    seen.push(event)
+    if (event.kind === "asked") return seen
+  }
+}
+
+const backOn = async (bench: Bench): Promise<ProgramEvent[]> => {
+  const seen: ProgramEvent[] = []
+  for (;;) {
+    const event = await nextEvent(bench)
+    seen.push(event)
+    if (event.kind === "ask-taken-back" || event.kind === "exited") return seen
+  }
+}
+
+const replyTo = async (bench: Bench, id: number): Promise<unknown> => {
+  const reply = await bench.talk.sentWith((frame) => frame.id === id && frame.method === undefined)
+  return reply.result ?? reply.error
+}
+
+describe("what OpenCode asks that Tend cannot show is the person's to dismiss (from opencode-transport.test.ts)", () => {
+  test("it is an ask with nothing to pick, titled with what OpenCode asked for, and its dismissal declines on its id as the old app did", async () => {
+    const bench = await launched()
+    await bench.talk.say({ id: 8, method: "session/elicitation", params: { message: "Which repo?" } })
+    expect((await raisedOn(bench)).at(-1)).toEqual({ kind: "asked", asked: { id: askedId("8"), title: 'OpenCode raised "session/elicitation", which Tend cannot show. Dismiss it here; OpenCode hears that you declined.', questions: [], deadlineMs: null } })
+    expect(bench.talk.sent.some((frame) => frame.id === 8)).toBe(false)
+    expect(await bench.running.answer(askedId("8"), { kind: "replies", replies: [] })).toEqual({ kind: "refused", why: "this question cannot be shown, so it can only be dismissed" })
+    expect(await bench.running.answer(askedId("8"), { kind: "dismissed" })).toEqual({ kind: "taken" })
+    expect(await replyTo(bench, 8)).toEqual({ code: -32601, message: "The person declined session/elicitation, which Tend could not show them." })
+    expect(await bench.running.answer(askedId("8"), { kind: "dismissed" })).toEqual({ kind: "not-waiting", why: "OpenCode no longer waits on the question 8" })
+  })
+
+  test("the turn's end takes it back before the turn ends, declining it on its id", async () => {
+    const bench = await launched()
+    await bench.running.deliver(prompt("hello there"))
+    const turn = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    await bench.talk.say({ id: 9, method: "session/elicitation", params: {} })
+    await raisedOn(bench)
+    await bench.talk.say({ id: turn.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
+    const seen = await eventsUntil(bench, "turn-ended")
+    expect(seen.map((event) => event.kind).filter((kind) => kind === "ask-taken-back" || kind === "turn-ended")).toEqual(["ask-taken-back", "turn-ended"])
+    expect(await replyTo(bench, 9)).toEqual({ code: -32601, message: "The person declined session/elicitation, which Tend could not show them." })
+  })
+
+  test("a stop and the exit take it back", async () => {
+    const bench = await launched()
+    await bench.running.deliver(prompt("hello there"))
+    await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    await bench.talk.say({ id: 10, method: "session/elicitation", params: {} })
+    await raisedOn(bench)
+    await bench.running.stop()
+    expect((await backOn(bench)).at(-1)).toEqual({ kind: "ask-taken-back", id: askedId("10"), because: "stopped" })
+    await bench.talk.say({ id: 11, method: "session/elicitation", params: {} })
+    await raisedOn(bench)
+    bench.w.processes.end(bench.talk.program.group, { kind: "code", code: 0 })
+    expect((await backOn(bench)).at(-1)).toEqual({ kind: "ask-taken-back", id: askedId("11"), because: "exited" })
   })
 })
 

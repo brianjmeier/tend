@@ -92,19 +92,29 @@ describe("the board filled for Home", () => {
     ])
   })
 
-  test("lists every Tendy's asks, keyed by ask, with lettered options that answer with the option's words", () => {
+  test("lists every Tendy's asks, keyed by ask, with lettered options; a Tendy's own one-question ask sends on a pick and cannot be dismissed", () => {
     expect(viewOf(home, "asks", "asks")).toEqual({
       asks: [
         {
           key: "ask-cap",
+          ask: AskId.spelled("ask-cap"),
           who: { id: TIDAL_WREN, name: "tidal wren", role: "Fixer", palette: "role-2", garden: "moss" },
           at: "41m",
-          question: "Cap per endpoint, or per plan?",
-          questions: 1,
-          options: [
-            { key: "A", label: "Per endpoint", act: { kind: "answer", ask: AskId.spelled("ask-cap"), value: "Per endpoint" } },
-            { key: "B", label: "Per plan", act: { kind: "answer", ask: AskId.spelled("ask-cap"), value: "Per plan" } },
+          title: "Cap per endpoint, or per plan?",
+          questions: [
+            {
+              key: "ask-cap-0",
+              words: "Cap per endpoint, or per plan?",
+              options: [
+                { key: "A", label: "Per endpoint", consequence: "Each endpoint gets its own limit.", lean: true },
+                { key: "B", label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false },
+              ],
+              several: false,
+              ownWords: "none",
+            },
           ],
+          sendsOnPick: true,
+          dismiss: null,
           open: { kind: "open", subject: opened(TIDAL_WREN) },
           waitsFor: null,
         },

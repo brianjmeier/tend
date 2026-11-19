@@ -2,6 +2,7 @@
   {
     "id": "ask-7",
     "from": "quiet-heron",
+    "askedBy": "tendy",
     "context": "The spec names two ticket sources.",
     "questions": [
       {
@@ -19,7 +20,9 @@
             "lean": false,
             "whole": null
           }
-        ]
+        ],
+        "several": false,
+        "ownWords": "none"
       }
     ],
     "wait": {
@@ -34,6 +37,7 @@
   {
     "id": "ask-8",
     "from": "bold-finch",
+    "askedBy": "tendy",
     "context": "The test suite has no fixture for 401.",
     "questions": [
       {
@@ -48,7 +52,9 @@
               "consequence": "a real-lane run on this machine's subscription, about ten minutes, and the fixture lands with its test"
             }
           }
-        ]
+        ],
+        "several": false,
+        "ownWords": "none"
       }
     ],
     "wait": {
@@ -64,6 +70,7 @@
   {
     "id": "ask-9",
     "from": "github",
+    "askedBy": "tendy",
     "context": "#418's checks never finished at its last three heads.",
     "questions": [
       {
@@ -81,7 +88,9 @@
             "lean": false,
             "whole": null
           }
-        ]
+        ],
+        "several": false,
+        "ownWords": "none"
       }
     ],
     "wait": {
@@ -96,11 +105,14 @@
   {
     "id": "ask-9",
     "from": "quiet-heron",
+    "askedBy": "tendy",
     "context": "gcloud needs the code its sign-in page shows.",
     "questions": [
       {
         "question": "Paste the code from the sign-in page",
-        "options": []
+        "options": [],
+        "several": false,
+        "ownWords": "none"
       }
     ],
     "wait": {
@@ -116,11 +128,14 @@
   {
     "id": "ask-10",
     "from": "bold-finch",
+    "askedBy": "tendy",
     "context": "GitHub wants this machine signed in.",
     "questions": [
       {
         "question": "Sign in on GitHub's page",
-        "options": []
+        "options": [],
+        "several": false,
+        "ownWords": "none"
       }
     ],
     "wait": {
@@ -131,6 +146,47 @@
     "field": {
       "kind": "signIn",
       "url": "https://github.com/login/device"
+    }
+  },
+  {
+    "id": "ask-11",
+    "from": "quiet-heron",
+    "askedBy": "program",
+    "context": "Claude Code asks",
+    "questions": [
+      {
+        "question": "Which checks should run?",
+        "options": [
+          {
+            "label": "Unit",
+            "consequence": "",
+            "lean": false,
+            "whole": null
+          },
+          {
+            "label": "Browser",
+            "consequence": "",
+            "lean": false,
+            "whole": null
+          }
+        ],
+        "several": true,
+        "ownWords": "shown"
+      },
+      {
+        "question": "Your npm token?",
+        "options": [],
+        "several": false,
+        "ownWords": "masked"
+      }
+    ],
+    "wait": {
+      "kind": "blocks"
+    },
+    "raisedAt": "2026-10-28T10:40:00Z",
+    "answerBy": "2026-10-28T11:40:00Z",
+    "field": {
+      "kind": "choice"
     }
   }
 ]

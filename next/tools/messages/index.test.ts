@@ -100,6 +100,7 @@ describe("messages.ask", () => {
       {
         id,
         from: tendyOf(talker),
+        askedBy: "tendy",
         context: "choosing when refunds go out",
         questions: [
           {
@@ -108,6 +109,8 @@ describe("messages.ask", () => {
               { label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null },
               { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
             ],
+            several: false,
+            ownWords: "none",
           },
         ],
         wait: { kind: "blocks" },

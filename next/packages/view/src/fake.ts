@@ -159,6 +159,7 @@ const asks = (): readonly Ask[] => [
   {
     id: ASK_CAP,
     from: TIDAL_WREN,
+    askedBy: "tendy",
     context: "The rate limiter takes one cap.",
     questions: [
       {
@@ -167,6 +168,8 @@ const asks = (): readonly Ask[] => [
           { label: "Per endpoint", consequence: "Each endpoint gets its own limit.", lean: true, whole: null },
           { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
         ],
+        several: false,
+        ownWords: "none",
       },
     ],
     wait: { kind: "blocks" },
@@ -177,6 +180,7 @@ const asks = (): readonly Ask[] => [
   {
     id: ASK_GATE,
     from: CALM_MOTH,
+    askedBy: "tendy",
     context: "calm-moth wants to install packages in its checkout.",
     questions: [
       {
@@ -185,6 +189,8 @@ const asks = (): readonly Ask[] => [
           { label: "Allow", consequence: "It installs and carries on.", lean: false, whole: null },
           { label: "Refuse", consequence: "It plans without the packages.", lean: false, whole: null },
         ],
+        several: false,
+        ownWords: "none",
       },
     ],
     wait: { kind: "assumption", assumption: "The install stays refused." },

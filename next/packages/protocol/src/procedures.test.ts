@@ -305,6 +305,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "reports.kept": DAEMON,
   "asks.list": DAEMON,
   "asks.answer": kept("ask", "ask-7"),
+  "asks.dismiss": kept("ask", "ask-7"),
   "asks.undo": kept("ask", "ask-7"),
   "refusals.list": DAEMON,
   "refusals.dismiss": kept("check", "check-31"),
@@ -380,13 +381,14 @@ describe("what a link that gives no answer means", () => {
     "tendies.pin",
     "tendies.unpin",
     "asks.answer",
+    "asks.dismiss",
     "comments.send",
     "comments.reply",
     "comments.resolve",
     "mail.deliver",
   ]
 
-  test("every entry says refused or kept, and the fifteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
+  test("every entry says refused or kept, and the sixteen that change something on a Tendy and can wait say kept, in the order of the table: a kept call is asked again under the id it was first sent under and the daemon that receives it applies it once per id", () => {
     const said = names.map((name) => [name, PROCEDURES[name].silent] as const)
     expect(said.filter(([, silent]) => silent !== "refused" && silent !== "kept")).toEqual([])
     expect(said.filter(([, silent]) => silent === "kept").map(([name]) => name)).toEqual([...KEPT])

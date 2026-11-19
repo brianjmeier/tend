@@ -76,7 +76,8 @@ type Bench = {
   readonly repinned: readonly TendyId[]
   readonly trees: Worktrees
   readonly asked: readonly (readonly [TendyId, SettingId])[]
-  readonly waits: Map<TendyId, { readonly ask: AskId; readonly since: string }>
+  readonly waits: Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>
+  readonly dismissed: TendyId[]
   touches(): number
   rows(tendy: TendyId): Promise<readonly Json[]>
   stop(): Promise<void>
@@ -163,7 +164,8 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const trees = worktrees(setup.repo, TREES)
   if ("kind" in trees) throw new Error(trees.why)
   const asked: (readonly [TendyId, SettingId])[] = []
-  const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string }>()
+  const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>()
+  const dismissed: TendyId[] = []
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
@@ -188,6 +190,9 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     },
     touched,
     waiting: (tendy) => waits.get(tendy) ?? null,
+    dismissAsks: async (tendy) => {
+      dismissed.push(tendy)
+    },
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`)
       setup.reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
@@ -202,7 +207,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     await runtime.dispose()
     await writer.close()
   }
-  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, touches: () => touches, rows, stop } }
+  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, repinned, trees, asked, waits, dismissed, touches: () => touches, rows, stop } }
 }
 
 const rootless = async (fake: FakeWorld, setup: Setup): Promise<Bench> => {
@@ -497,7 +502,7 @@ describe("the roster", () => {
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const waiting = { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString() }
     const before = b.roster.state(tendy)
-    b.waits.set(tendy, waiting)
+    b.waits.set(tendy, { ...waiting, program: false })
     const idle = [b.roster.state(tendy), b.roster.lines().find((one) => one.id === tendy)!.state, b.roster.data().tendies.find((one) => one.id === tendy)!.state]
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now" })
@@ -508,6 +513,38 @@ describe("the roster", () => {
     const after = b.roster.state(tendy)
     await b.stop()
     expect([before, ...idle, busy, after]).toEqual([{ kind: "idle" }, { kind: "waitingOnYou", ...waiting }, { kind: "waitingOnYou", ...waiting }, { kind: "waitingOnYou", ...waiting }, "working", { kind: "waitingOnYou", ...waiting }])
+  })
+
+  test("a question its program asks mid-turn makes the Tendy wait on the person while the turn runs, and it works again once the question is gone", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    b.fake.processes.script("/bun", { kind: "runs" })
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now" })
+    await working(b.roster, tendy)
+    const asked = { ask: AskId.spelled("ask-2"), since: new Date(FAKE_START).toISOString() }
+    b.waits.set(tendy, { ...asked, program: true })
+    const waitingMidTurn = b.roster.state(tendy)
+    b.waits.delete(tendy)
+    const workingAgain = b.roster.state(tendy).kind
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    while (b.roster.state(tendy).kind === "working") await settle()
+    await b.stop()
+    expect([waitingMidTurn, workingAgain]).toEqual([{ kind: "waitingOnYou", ...asked }, "working"])
+  })
+
+  test("words said now first dismiss the questions its program has open; words for after dismiss nothing", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    b.program.play([{ kind: "say", text: "later then" }])
+    await b.roster.say({ tendy, words: "after this", id: sayOf("after this"), goes: "after" })
+    await settle()
+    const afterOnly = [...b.dismissed]
+    b.program.play([{ kind: "say", text: "now then" }])
+    await b.roster.say({ tendy, words: "do this now", id: sayOf("do this now"), goes: "now" })
+    await settle()
+    await b.stop()
+    expect([afterOnly, b.dismissed]).toEqual([[], [tendy]])
   })
 
   const during = async (can: Capabilities) => {

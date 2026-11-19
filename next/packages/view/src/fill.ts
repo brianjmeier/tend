@@ -54,7 +54,6 @@ import {
   type DrawingView,
   type FillBoard,
   type FloatingTendy,
-  type LetteredOption,
   type LineTone,
   type ListItem,
   type ListView,
@@ -69,28 +68,17 @@ import {
   type TendyRowView,
   type WaitingLine,
 } from "./index"
-import { isAboutKept, isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
+import { ageOf } from "./age"
+import { askViewOf, askWhoOf } from "./asks"
+import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
 
 export { HOME_NAME }
-
-const LETTERS = ["A", "B", "C", "D", "E", "F"] as const
 
 const isWords = (said: string): boolean => said !== ""
 
 export const tendiesWords = (count: number): string => (count === 1 ? "1 Tendy" : `${count} Tendies`)
 
-const spanOf = (ms: number): string => {
-  const minutes = Math.max(0, Math.round(ms / 60_000))
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  return `${Math.max(1, Math.round(hours / 24))}d`
-}
-
-export const ageOf = (iso: string, now: number): string => {
-  const then = Date.parse(iso)
-  return Number.isNaN(then) ? "" : spanOf(now - then)
-}
+export { ageOf }
 
 export const HOME_MACHINE_WORDS = "Home's machine"
 
@@ -340,24 +328,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     helpers: helpersOf(tendy.id).map(rowOf),
   })
 
-  const optionsOf = (ask: Ask): readonly LetteredOption[] => {
-    const [only] = ask.questions
-    if (ask.questions.length !== 1 || only === undefined || ask.field.kind !== "choice") return []
-    return only.options.slice(0, LETTERS.length).map((option, index) => ({ key: LETTERS[index]!, label: option.label, act: { kind: "answer", ask: ask.id, value: option.label } }))
-  }
-
-  const whoOf = (tendy: Tendy): AskView["who"] => ({ id: tendy.id, name: tendy.name, role: roleName(tendy.role), palette: paletteFor(tendy.role), garden: placeOf(tendy) })
-
-  const askViewOf = (tendy: Tendy, ask: Ask): AskView => ({
-    key: ask.id,
-    who: whoOf(tendy),
-    at: ageOf(ask.raisedAt, now),
-    question: ask.questions[0]?.question ?? "",
-    questions: ask.questions.length,
-    options: optionsOf(ask),
-    open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
-    waitsFor: data.waiting.find((call) => isWaiting(call) && call.procedure === "asks.answer" && isAboutKept(call, "ask", ask.id))?.machine ?? null,
-  })
+  const whoOf = (tendy: Tendy): AskView["who"] => askWhoOf(data, tendy)
 
   const isHome = owner.id === homeId
   const members = isHome ? data.tendies : [owner, ...insideOf(owner.id)]
@@ -376,7 +347,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     refused: call.refused === null ? null : call.refused.why,
     drop: { kind: "dropWaiting", waiting: call.id },
   })
-  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(tendy, ask))), troubles: [], names, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
+  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(data, tendy, ask, now))), troubles: [], names, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
   const running: readonly RunningItem[] = data.roles.map((role) => ({ name: role.name, line: tendiesWords(data.tendies.filter((tendy) => tendy.role === role.id).length), tone: "plain" }))
   const inside = insideOf(owner.id).filter((tendy) => tendy.helping === null).length
   const machine = machineOf(owner)

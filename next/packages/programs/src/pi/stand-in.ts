@@ -13,6 +13,8 @@ const MODELS = [
   { provider: "stand-in", id: "deep", name: "Stand-in Deep", reasoning: true, thinkingLevelMap: { xhigh: "xhigh", max: null } },
 ]
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
+const ASKS = /\bask the person\b/i
+const FREEFORM = "\u270f\ufe0f Type custom response..."
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in pi: ${why}\n`)
@@ -111,7 +113,40 @@ const main = async (): Promise<void> => {
     say({ type: "message_update", assistantMessageEvent: { type: `${kind}_end`, contentIndex: 0 } })
     say({ type: "message_end", message: { role: "assistant", content: [block], responseId, usage: { input: 0, output: 0 }, stopReason, timestamp } })
   }
+  const dialogs = new Map<string, (answer: Fields) => void>()
+  let dialogsOpened = 0
+  let aborted = null as (() => void) | null
+  const dialog = (request: Fields): Promise<Fields> => {
+    dialogsOpened += 1
+    const id = `ui-${dialogsOpened}`
+    const answered = new Promise<Fields>((resolve) => {
+      dialogs.set(id, (answer) => {
+        dialogs.delete(id)
+        aborted = null
+        resolve(answer)
+      })
+      aborted = () => dialogs.get(id)?.({ cancelled: true })
+    })
+    say({ type: "extension_ui_request", id, ...request })
+    return answered
+  }
+  const askedTurn = async (id: unknown): Promise<void> => {
+    calls += 1
+    const call = `call_stand_in_${calls}`
+    say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
+    say({ type: "agent_start" })
+    say({ type: "tool_execution_start", toolCallId: call, toolName: "ask_user", args: { question: "Go on?" } })
+    const picked = await dialog({ method: "select", title: "Pi asks", message: "Go on?", options: ["Yes", "No", FREEFORM], default: "Yes" })
+    const words = picked.value === FREEFORM ? await dialog({ method: "input", title: "Your answer", placeholder: "Type it here" }) : picked
+    const said = words.cancelled === true ? "The person dismissed the question." : `The person answered: ${String(words.value)}`
+    say({ type: "tool_execution_end", toolCallId: call, toolName: "ask_user", result: { content: [{ type: "text", text: said }] }, isError: false })
+    messages += 1
+    written(`stand-in-${messages}`, "text", said, "stop")
+    say({ type: "agent_end", messages: [] })
+    say({ type: "agent_settled", aborted: false })
+  }
   const turn = async (id: unknown, message: string): Promise<void> => {
+    if (ASKS.test(message)) return askedTurn(id)
     calls += 1
     messages += 1
     const call = `call_stand_in_${calls}`
@@ -129,14 +164,18 @@ const main = async (): Promise<void> => {
     say({ type: "agent_end", messages: [] })
     say({ type: "agent_settled", aborted: false })
   }
+  let turns: Promise<void> = Promise.resolve()
   for await (const line of lines(Bun.stdin.stream())) {
     const frame: unknown = line.trim() === "" ? {} : JSON.parse(line)
     const command = isFields(frame) ? frame : {}
-    if (command.type === "prompt") await turn(command.id, typeof command.message === "string" ? command.message : "")
+    if (command.type === "prompt") turns = turns.then(() => turn(command.id, typeof command.message === "string" ? command.message : ""))
+    if (command.type === "extension_ui_response" && typeof command.id === "string") dialogs.get(command.id)?.(command)
     if (command.type === "steer" || command.type === "follow_up" || command.type === "abort") {
       say({ id: command.id, type: "response", command: command.type, success: true })
     }
+    if (command.type === "abort") aborted?.()
   }
+  await turns
 }
 
 await main()

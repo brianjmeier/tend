@@ -5,7 +5,7 @@ import { useState } from "react"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { fakeClient } from "../../../../packages/client/src/fake"
-import { own, PageId, RoleId, starterBoard, TendyId, type Region, type Template } from "../../../../packages/protocol/src/index"
+import { AskId, own, PageId, RoleId, starterBoard, TendyId, type Region, type Template } from "../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, ProposalView, SourceView, TendyRowView } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -81,9 +81,11 @@ const ASK: AskView = {
   key: "ask-cap",
   who: { id: TIDAL_WREN, name: "tidal-wren", role: "Workers", palette: "role-2", garden: "Billing rewrite" },
   at: "41m",
-  question: "Cap per endpoint, or per plan?",
-  questions: 1,
-  options: [],
+  ask: AskId.spelled("ask-cap"),
+  title: "Cap per endpoint, or per plan?",
+  questions: [],
+  sendsOnPick: false,
+  dismiss: null,
   open: opened(TIDAL_WREN),
   waitsFor: null,
 }

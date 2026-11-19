@@ -7,8 +7,9 @@ import { TendyId } from "./ids"
 const anAsk = (options: readonly unknown[]): unknown => ({
   id: "ask-7",
   from: "t-quiet-heron",
+  askedBy: "tendy",
   context: "Two ticket sources.",
-  questions: [{ question: "Which wins?", options }],
+  questions: [{ question: "Which wins?", options, several: false, ownWords: "none" }],
   wait: { kind: "blocks" },
   raisedAt: "2026-10-28T10:02:00Z",
   answerBy: "2026-10-28T12:00:00Z",
@@ -32,6 +33,15 @@ describe("an ask", () => {
     expect(decodeWith(ask, without).kind).toBe("refused")
     expect(decodeWith(ask, { ...(anAsk([]) as object), priority: "high" }).kind).toBe("refused")
     expect(decodeWith(ask, { ...(anAsk([]) as object), wait: "blocks" }).kind).toBe("refused")
+  })
+
+  test("says who asked it, a Tendy or its program, and how each question is answered: one pick or several, and words shown, masked or none", () => {
+    const decoded = decodeWith(ask, { ...(anAsk([option("Unit", false)]) as object), askedBy: "program", questions: [{ question: "Which?", options: [option("Unit", false)], several: true, ownWords: "masked" }] })
+    expect(decoded.kind === "decoded" && [decoded.value.askedBy, decoded.value.questions[0]?.several, decoded.value.questions[0]?.ownWords]).toEqual(["program", true, "masked"])
+    expect(decodeWith(ask, { ...(anAsk([]) as object), askedBy: "person" }).kind).toBe("refused")
+    expect(decodeWith(ask, { ...(anAsk([]) as object), questions: [{ question: "Which?", options: [], several: false, ownWords: "hidden" }] }).kind).toBe("refused")
+    const { askedBy: _, ...unsaid } = anAsk([]) as Record<string, unknown>
+    expect(decodeWith(ask, unsaid).kind).toBe("refused")
   })
 
   test("is asked by a Tendy; the person and Tend ask nothing", () => {

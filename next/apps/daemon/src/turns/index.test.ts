@@ -8,7 +8,7 @@ import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
 import { readHeld, writeHeld } from "./held"
-import { NO_LONGER_QUEUED, STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
+import { NO_LONGER_QUEUED, STALL_SILENCE_MS, noLongerAsked, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
@@ -59,7 +59,7 @@ const launched = async (program: FakeProgram): Promise<Counted> => {
   let stops = 0
   const inner = launch.running
   return {
-    running: { deliver: (delivery) => inner.deliver(delivery), events: () => inner.events(), stop: () => { stops += 1; return inner.stop() } },
+    running: { deliver: (delivery) => inner.deliver(delivery), events: () => inner.events(), stop: () => { stops += 1; return inner.stop() }, answer: (asked, answer) => inner.answer(asked, answer) },
     stops: () => stops,
     end,
   }
@@ -483,6 +483,24 @@ describe("pages", () => {
       { line: "a", answered: null, at: new Date(FAKE_START).toISOString() },
       { line: "b", answered: "one", at: new Date(FAKE_START).toISOString() },
     ])
+  })
+})
+
+describe("a question its program asks", () => {
+  test("is told with its id, an answer goes to the running program once, and once the conversation rests an answer is refused in words and never reaches a program", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    await conversation.deliver(person("ask the person whether to go on"))
+    await settle()
+    const asked = b.told.flatMap((event) => (event.kind === "asked" ? [event.asked.id] : []))
+    const taken = await b.kept.answer(BUILDER, asked[0]!, { kind: "replies", replies: [{ kind: "picked", labels: ["Yes"] }] })
+    await conversation.deliver(person("ask the person again"))
+    await settle()
+    const again = b.told.flatMap((event) => (event.kind === "asked" ? [event.asked.id] : []))[1]!
+    await conversation.rest(PERSON)
+    const rested = await conversation.answer(again, { kind: "dismissed" })
+    expect([asked.length, taken, rested]).toEqual([1, { kind: "taken" }, noLongerAsked(BUILDER, again)])
+    expect(b.program.answers().map((one) => [one.id, one.answer.kind])).toEqual([[asked[0]!, "replies"]])
   })
 })
 
@@ -1220,6 +1238,7 @@ const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): v
         }
       })(),
     stop: async () => ({ kind: "nothing-running" }),
+    answer: async () => ({ kind: "not-waiting", why: "fed program asks nothing" }),
   }
   return { running, feed: (event) => { queue.push(event); for (const woken of wakes.splice(0)) woken() } }
 }

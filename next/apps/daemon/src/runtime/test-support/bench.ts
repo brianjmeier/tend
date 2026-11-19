@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { CORE_SOURCES, GARDENER, ProgramName, RoleId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
+import { CORE_SOURCES, GARDENER, pickedReply, ProgramName, RoleId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -17,7 +17,7 @@ import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/t
 import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakeProposingBench, NamingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine } from "../../../../../packages/world/src/index"
-import { openAsks, type Asks } from "../../asks/index"
+import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { answerOf, boards, shownBoard, starterOf } from "../../boards/index"
 import { comments } from "../../comments/index"
 import { draws } from "../../draws/index"
@@ -169,6 +169,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const changes = pulse()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
   const talks = conversations(world, `${UNDER}/conversations`, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench")
+  const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ world, adapters: fakeAdapters(() => program), machine, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => talks.open(tendy, running, able), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
   const choices = models({ world, writer, ladders: () => [SOLO], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => [] })
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
@@ -190,6 +191,9 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     setting: () => null,
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
+    dismissAsks: async (tendy) => {
+      await asking?.dismissAll(tendy, SAID_INSTEAD)
+    },
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
@@ -203,7 +207,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key)
   }
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, touched: changes.touch, report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
@@ -323,7 +327,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
       return structuredClone(w.acts)
     },
     answer: async (ask, label) => {
-      const read = await asks.answer({ ask, values: [label] })
+      const read = await asks.answer({ ask, replies: [pickedReply(label)] })
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
     published: (name): Json | null => looking.published().find((one) => one.name === name)?.value ?? null,

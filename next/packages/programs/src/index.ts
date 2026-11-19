@@ -179,6 +179,45 @@ export type Launched = {
   readonly hook: Hook | null
 }
 
+declare const askedBrand: unique symbol
+
+export type AskedId = string & { readonly [askedBrand]: "AskedId" }
+
+export const askedId = (text: string): AskedId => text as AskedId
+
+export type OwnWords = "none" | "shown" | "masked"
+
+export type AskedOption = { readonly label: string; readonly description: string; readonly recommended: boolean }
+
+export type AskedQuestion = {
+  readonly words: string
+  readonly options: readonly AskedOption[]
+  readonly several: boolean
+  readonly ownWords: OwnWords
+}
+
+export type Asked = {
+  readonly id: AskedId
+  readonly title: string
+  readonly questions: readonly AskedQuestion[]
+  readonly deadlineMs: number | null
+}
+
+export type Reply = { readonly kind: "picked"; readonly labels: readonly string[] } | { readonly kind: "words"; readonly words: string }
+
+export type AskAnswer = { readonly kind: "replies"; readonly replies: readonly Reply[] } | { readonly kind: "dismissed" }
+
+export type AskTaken =
+  | { readonly kind: "taken" }
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "not-waiting"; readonly why: string }
+
+export type TakenBack = "program" | "turn-ended" | "exited" | "stopped"
+
+export const ASK_QUESTIONS_AT_MOST = 32
+
+export const nothingToPick = (id: AskedId, title: string): Asked => ({ id, title, questions: [], deadlineMs: null })
+
 export type ProgramEvent =
   | { readonly kind: "launched"; readonly launched: Launched }
   | { readonly kind: "resumable"; readonly token: ResumeToken }
@@ -195,6 +234,8 @@ export type ProgramEvent =
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
   | { readonly kind: "turn-ended" }
   | { readonly kind: "exited"; readonly code: number | null }
+  | { readonly kind: "asked"; readonly asked: Asked }
+  | { readonly kind: "ask-taken-back"; readonly id: AskedId; readonly because: TakenBack }
 
 export const itemOf = (event: ProgramEvent): ItemRef | null => {
   if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "tool-input" || event.kind === "tool-output" || event.kind === "item-closed") return event.item
@@ -205,6 +246,7 @@ export type Running = {
   deliver(delivery: Delivery): Promise<Delivered>
   events(): AsyncIterable<ProgramEvent>
   stop(): Promise<Interrupt>
+  answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>
 }
 
 export type CallKind = "edit" | "read" | "mcp" | "web" | "other"
@@ -324,6 +366,8 @@ export type TurnEvent =
   | { readonly kind: "stopped"; readonly by: Hand }
   | { readonly kind: "resumable"; readonly token: ResumeToken }
   | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
+  | { readonly kind: "asked"; readonly asked: Asked }
+  | { readonly kind: "ask-taken-back"; readonly id: AskedId; readonly because: TakenBack }
 
 export type TendyTurnEvent = { readonly tendy: TendyId; readonly event: TurnEvent }
 

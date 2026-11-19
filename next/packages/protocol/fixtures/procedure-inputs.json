@@ -289,9 +289,17 @@
   "asks.list": {},
   "asks.answer": {
     "ask": "ask-7",
-    "values": [
-      "Linear"
+    "replies": [
+      {
+        "kind": "picked",
+        "labels": [
+          "Linear"
+        ]
+      }
     ]
+  },
+  "asks.dismiss": {
+    "ask": "ask-7"
   },
   "asks.undo": {
     "ask": "ask-7"

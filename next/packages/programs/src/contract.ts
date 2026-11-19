@@ -3,12 +3,15 @@ import { describe, test } from "bun:test"
 import { SkillName, type Skill } from "../../protocol/src/index"
 import { sleep, type World } from "../../world/src/index"
 import {
+  askedId,
   gated,
   itemOf,
   resumeToken,
   sameHelper,
   sameRoute,
   tendGuidance,
+  type AskAnswer,
+  type Asked,
   type Delivery,
   type Hook,
   type ItemKind,
@@ -34,6 +37,8 @@ export const FAIL_A_COMMAND = "Run the shell command `false` once, then stop."
 const FAILING = "false"
 
 export const THEN_STOP = "Then stop."
+
+export const ASK_THE_PERSON = "Ask the person whether to go on, before the hook, then stop."
 
 const HELPER = "/nonexistent/tend-contract-helper"
 
@@ -84,6 +89,7 @@ type Opened = {
   readonly running: Running
   readonly events: AsyncIterator<ProgramEvent>
   readonly launched: Launched
+  readonly end: AbortController
 }
 
 const nextEvent = async (events: AsyncIterator<ProgramEvent>, world: World): Promise<ProgramEvent> => {
@@ -107,7 +113,7 @@ const launch = async (bench: Bench, plan: LaunchPlan): Promise<Opened> => {
   const events = launched.running.events()[Symbol.asyncIterator]()
   const first = await nextEvent(events, world)
   if (first.kind !== "launched") return fail(`a launch's first event must say what was launched, not ${shown(first)}`)
-  return { running: launched.running, events, launched: first.launched }
+  return { running: launched.running, events, launched: first.launched, end }
 }
 
 const prompted = async (opened: Opened, text: string): Promise<void> => {
@@ -134,6 +140,36 @@ const answerFault = (answer: ModelsAnswer): string | null => {
   if (twice !== undefined) return `${twice.id} names an effort level twice: ${shown(twice.efforts)}`
   const astray = answer.models.find((model) => model.defaultEffort !== null && !model.efforts.includes(model.defaultEffort))
   return astray === undefined ? null : `${astray.id}'s default effort ${astray.defaultEffort} is not among its levels ${shown(astray.efforts)}`
+}
+
+const askedOf = async (opened: Opened, world: World): Promise<Asked> => {
+  let event = await nextEvent(opened.events, world)
+  while (event.kind !== "asked") {
+    if (event.kind === "turn-ended") return fail("the program was told to ask the person and ended its turn without asking")
+    event = await nextEvent(opened.events, world)
+  }
+  return event.asked
+}
+
+const fittingAnswer = (asked: Asked): AskAnswer => {
+  if (asked.questions.length === 0) return { kind: "dismissed" }
+  return {
+    kind: "replies",
+    replies: asked.questions.map((question) => {
+      const first = question.options[0]
+      return first === undefined ? { kind: "words", words: "go on" } : { kind: "picked", labels: [first.label] }
+    }),
+  }
+}
+
+const untilTakenBack = async (opened: Opened, world: World, asked: Asked, last: ProgramEvent["kind"]): Promise<void> => {
+  let back = false
+  let event = await nextEvent(opened.events, world)
+  while (event.kind !== last) {
+    back = back || (event.kind === "ask-taken-back" && event.id === asked.id)
+    event = await nextEvent(opened.events, world)
+  }
+  if (!back) fail(`the question ${asked.id} was still open at ${last}, and no event took it back first`)
 }
 
 export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<void>>> = {
@@ -288,6 +324,51 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
       if (!asked.has(item)) fail(`command ${item} closed without its arguments`)
       if (!answered.has(item)) fail(`command ${item} closed without its output`)
     }
+  },
+
+  "a question the program asks is answered once: a second answer, and one to an id it never raised, are refused in words": async (bench) => {
+    const { world } = bench.subject
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, ASK_THE_PERSON)
+    const asked = await askedOf(opened, world)
+    if (asked.id.trim() === "") fail("a question came with no id to answer it by")
+    const answer = fittingAnswer(asked)
+    const first = await opened.running.answer(asked.id, answer)
+    if (first.kind !== "taken") fail(`an answer that fits the question was not taken: ${shown(first)}`)
+    for (const [why, again] of [["a second answer", await opened.running.answer(asked.id, answer)], ["an answer to an id never raised", await opened.running.answer(askedId("tend-contract-never"), answer)]] as const) {
+      if (again.kind === "taken") fail(`${why} was taken`)
+      const said = again.kind === "taken" ? "" : again.why
+      if (said.trim() === "") fail(`${why} was refused without saying why`)
+    }
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") event = await nextEvent(opened.events, world)
+  },
+
+  "a question still open when a stop returns is taken back by an event before the turn ends, and an answer then is refused": async (bench) => {
+    const { world } = bench.subject
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, ASK_THE_PERSON)
+    const asked = await askedOf(opened, world)
+    const stopped = await opened.running.stop()
+    if (stopped.kind !== "accepted") fail(`a stop while the program waited on the person did not stop its turn: ${shown(stopped)}`)
+    await untilTakenBack(opened, world, asked, "turn-ended")
+    const late = await opened.running.answer(asked.id, fittingAnswer(asked))
+    if (late.kind === "taken") fail("an answer to a question taken back was taken")
+  },
+
+  "a question still open when the program exits is taken back by an event first": async (bench) => {
+    const { world } = bench.subject
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, ASK_THE_PERSON)
+    const asked = await askedOf(opened, world)
+    opened.end.abort()
+    let back = false
+    let got = await opened.events.next()
+    while (got.done !== true && got.value.kind !== "exited") {
+      back = back || (got.value.kind === "ask-taken-back" && got.value.id === asked.id)
+      got = await opened.events.next()
+    }
+    if (!back) fail(`the question ${asked.id} was still open when the program ended, and no event took it back first`)
   },
 }
 

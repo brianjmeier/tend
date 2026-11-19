@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { AskId, TendyId } from "../../../../packages/protocol/src/index"
-import type { Act, AsksView, AskView, NameView, WaitingLine } from "../../../../packages/view/src/index"
+import type { Act, AskQuestionView, AsksView, AskView, NameView, WaitingLine } from "../../../../packages/view/src/index"
 import { drawnWith } from "../../test-support/boards"
 import { Acting, RENDERS } from "./regions"
 
@@ -17,30 +17,40 @@ const SPLIT = AskId.spelled("ask-split")
 
 const opened = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
 
+const lettered = (labels: readonly string[]): AskQuestionView["options"] => labels.map((label, at) => ({ key: "ABCDEF"[at]!, label, consequence: "", lean: false }))
+
 const CAP_ASK: AskView = {
   key: CAP,
+  ask: CAP,
   who: { id: TIDAL_WREN, name: "tidal-wren", role: "Fixer", palette: "role-2", garden: "moss" },
   at: "41 min",
-  question: "Cap per endpoint, or per plan?",
-  questions: 1,
-  options: [
-    { key: "A", label: "Per endpoint", act: { kind: "answer", ask: CAP, value: "Per endpoint" } },
-    { key: "B", label: "Per plan", act: { kind: "answer", ask: CAP, value: "Per plan" } },
-  ],
+  title: "Cap per endpoint, or per plan?",
+  questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: lettered(["Per endpoint", "Per plan"]), several: false, ownWords: "none" }],
+  sendsOnPick: true,
+  dismiss: null,
   open: opened(TIDAL_WREN),
   waitsFor: null,
 }
 
 const SPLIT_ASK: AskView = {
   key: SPLIT,
+  ask: SPLIT,
   who: { id: CALM_MOTH, name: "calm-moth", role: "Plan", palette: "role-3", garden: "quiet-heron" },
   at: "2 h",
-  question: "Which slice goes first?",
-  questions: 2,
-  options: [],
+  title: "Which slice goes first?",
+  questions: [
+    { key: "split-0", words: "Which slice goes first?", options: lettered(["Schema", "Pages"]), several: false, ownWords: "none" },
+    { key: "split-1", words: "Who reviews it?", options: lettered(["Fern", "Moss"]), several: false, ownWords: "none" },
+  ],
+  sendsOnPick: false,
+  dismiss: null,
   open: opened(CALM_MOTH),
   waitsFor: null,
 }
+
+const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, replies: labels.map((label) => ({ kind: "picked", labels: [label] })) })
+
+const labelOf = (each: Act): string => (each.kind === "answer" && each.replies[0]?.kind === "picked" ? each.replies[0].labels.join(", ") : each.kind)
 
 type Pending = { readonly settle: () => void; readonly refuse: () => void }
 
@@ -81,6 +91,7 @@ describe("Needs you", () => {
     expect(cap.getByText("41 min")).toBeDefined()
     expect(cap.getByText("Cap per endpoint, or per plan?")).toBeDefined()
     expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Open"])
+    expect(region().querySelectorAll("[data-ask]").length).toBe(2)
     expect(card(SPLIT)).not.toBeNull()
   })
 
@@ -92,7 +103,7 @@ describe("Needs you", () => {
       fireEvent.click(press)
       fireEvent.click(within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }))
     })
-    expect(acts).toEqual([{ kind: "answer", ask: CAP, value: "Per plan" }])
+    expect(acts).toEqual([picked(CAP, "Per plan")])
     expect(press.getAttribute("aria-busy")).toBe("true")
     expect((within(card(CAP)).getByRole("button", { name: "A · Per endpoint" }) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -105,7 +116,7 @@ describe("Needs you", () => {
       fireEvent.keyDown(card(CAP), { key: "b" })
       fireEvent.keyDown(card(CAP), { key: "z" })
     })
-    expect(acts).toEqual([{ kind: "answer", ask: CAP, value: "Per endpoint" }])
+    expect(acts).toEqual([picked(CAP, "Per endpoint")])
   })
 
   test("a refused answer frees the card for another press", async () => {
@@ -121,19 +132,27 @@ describe("Needs you", () => {
     await act(async () => {
       fireEvent.click(per)
     })
-    expect(acts.map((each) => (each.kind === "answer" ? each.value : each.kind))).toEqual(["Per endpoint", "Per plan"])
+    expect(acts.map(labelOf)).toEqual(["Per endpoint", "Per plan"])
   })
 
-  test("an ask the card cannot answer shows its question and how many questions it has, and its one press opens its asker", async () => {
+  test("a group shows every question with its own lettered options and one Send answer, which sends a reply for each question once all are picked", async () => {
     const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], names: [], waiting: [] })
     const split = within(card(SPLIT))
-    expect(split.getByText("Which slice goes first?")).toBeDefined()
-    expect(split.getByText("2 questions")).toBeDefined()
-    expect(split.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open calm-moth"])
+    expect([split.getAllByText("Which slice goes first?").length, split.getByText("Who reviews it?")]).toEqual([2, expect.anything()])
+    expect(split.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Schema", "B · Pages", "A · Fern", "B · Moss", "Send answer", "Open"])
+    const send = split.getByRole("button", { name: "Send answer" }) as HTMLButtonElement
     await act(async () => {
-      fireEvent.click(split.getByRole("button", { name: "Open calm-moth" }))
+      fireEvent.click(split.getByRole("button", { name: "B · Pages" }))
     })
-    expect(acts).toEqual([opened(CALM_MOTH)])
+    expect([send.disabled, acts]).toEqual([true, []])
+    await act(async () => {
+      fireEvent.click(split.getByRole("button", { name: "A · Fern" }))
+    })
+    await act(async () => {
+      fireEvent.click(send)
+      fireEvent.click(send)
+    })
+    expect(acts).toEqual([picked(SPLIT, "Pages", "Fern")])
   })
 
   test("who asks, pressed, opens the asker of an ask the card can answer too", async () => {
@@ -295,6 +314,6 @@ describe("Needs you, an ask whose answer waits", () => {
     await act(async () => {
       fireEvent.click(per)
     })
-    expect(acts.map((each) => (each.kind === "answer" ? each.value : each.kind))).toEqual(["Per endpoint", "Per plan"])
+    expect(acts.map(labelOf)).toEqual(["Per endpoint", "Per plan"])
   })
 })

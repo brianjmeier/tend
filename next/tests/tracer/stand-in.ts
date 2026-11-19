@@ -9,6 +9,7 @@ type Flags = {
   readonly resume: string | null
   readonly fork: boolean
   readonly hooks: readonly Hooked[]
+  readonly prompts: boolean
 }
 
 type Hooked = { readonly matcher: RegExp; readonly command: string; readonly args: readonly string[]; readonly timeoutMs: number; readonly blocks: boolean }
@@ -26,7 +27,7 @@ type Server = {
 
 const VERSION = "2.1.300 (Claude Code)"
 const SWITCHES = new Set(["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions", "--no-session-persistence", "--safe-mode"])
-const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir"])
+const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir", "--permission-prompt-tool"])
 const REQUIRED = ["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
 const LISTING = "--no-session-persistence"
 const LISTING_ONLY = ["-p", "--verbose", "--input-format", "--output-format", "--safe-mode", LISTING]
@@ -38,6 +39,11 @@ const MODELS = [
 const SHELF = /^put (.+) on the shelf$/i
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const ASK = /^ask the person "([^"]+)"$/i
+const ASKS = /\bask the person\b/i
+const BEFORE_HOOK = /\bbefore the hook\b/i
+const HOOK_ONLY = /\bhook only\b/i
+const NO_HOOK = /\bwithout the hook\b/i
+const PLAN = /^show the person a plan$/i
 const THROUGH_TEND = /^ask through Tend "([^"]+)"$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
@@ -70,7 +76,8 @@ const flagsOf = (args: readonly string[]): Flags => {
   if (seen.has("--safe-mode") && !seen.has(LISTING)) refuse("--safe-mode is only for a run that keeps nothing")
   if (seen.get("--input-format") !== "stream-json" || seen.get("--output-format") !== "stream-json") refuse("input and output are stream-json")
   if (seen.has("--settings") !== seen.has("--dangerously-skip-permissions")) refuse("the permission prompts are skipped exactly when a hook is set")
-  return { listing: seen.has(LISTING), mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null) }
+  if (seen.has("--permission-prompt-tool") && seen.get("--permission-prompt-tool") !== "stdio") refuse("the permission prompt tool is stdio")
+  return { listing: seen.has(LISTING), mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null), prompts: seen.get("--permission-prompt-tool") === "stdio" }
 }
 
 const hooksOf = (settings: string | null): readonly Hooked[] => {
@@ -237,17 +244,59 @@ const main = async (): Promise<void> => {
     return code === 0 ? `I ran \`${line}\`.` : `I ran \`${line}\`, and it failed.`
   }
 
-  const asked = async (question: string): Promise<string> => {
+  const answers = new Map<string, (response: Fields) => void>()
+  let asking: { readonly request: string; readonly settle: (response: Fields) => void } | null = null
+
+  const prompted = (tool: string, input: Fields, id: string): Promise<Fields> => {
+    const request = mint("stand-in-ask-")
+    const answered = new Promise<Fields>((resolve) => {
+      const settle = (response: Fields): void => {
+        answers.delete(request)
+        if (asking?.request === request) asking = null
+        resolve(response)
+      }
+      answers.set(request, settle)
+      asking = { request, settle }
+    })
+    say({ type: "control_request", request_id: request, request: { subtype: "can_use_tool", tool_name: tool, display_name: tool, input, tool_use_id: id } })
+    return answered
+  }
+
+  const answeredWith = (id: string, response: Fields): string => {
+    if (response.behavior !== "allow") {
+      rejected(id, String(response.message ?? "denied"))
+      return `The person said no: ${String(response.message ?? "")}`
+    }
+    const answers = fieldsOf(fieldsOf(response.updatedInput).answers)
+    const said = Object.entries(answers).map(([question, answer]) => `${question} → ${String(answer)}`).join("; ")
+    say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: `The person answered: ${said}`, is_error: false }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
+    return said === "" ? "The person allowed it." : `The person answered: ${said}.`
+  }
+
+  const asked = async (question: string, text: string): Promise<string> => {
     const id = mint("toolu_stand_in_")
     const input = { questions: [{ question, header: "Asked", options: [{ label: "Yes", description: "Go on" }, { label: "No", description: "Stop" }], multiSelect: false }] }
     say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "AskUserQuestion", input }] } }))
-    const judgment = await judged(flags.hooks, conversation, "AskUserQuestion", input)
+    const hooked = !NO_HOOK.test(text)
+    const prompting = flags.prompts && !HOOK_ONLY.test(text)
+    const early = prompting && BEFORE_HOOK.test(text) ? await prompted("AskUserQuestion", input, id) : null
+    const judgment = hooked ? await judged(flags.hooks, conversation, "AskUserQuestion", input) : { kind: "allowed" as const }
     if (judgment.kind === "refused") {
       rejected(id, judgment.why)
       return `I could not ask the person: ${judgment.why}`
     }
+    if (early !== null) return answeredWith(id, early)
+    if (prompting) return answeredWith(id, await prompted("AskUserQuestion", input, id))
     say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "The person answered: Yes", is_error: false }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
     return "I asked the person."
+  }
+
+  const planned = async (): Promise<string> => {
+    const id = mint("toolu_stand_in_")
+    const input = { plan: "1. Read the code.\n2. Change it." }
+    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "ExitPlanMode", input }] } }))
+    if (!flags.prompts) return "I had no way to show the plan."
+    return answeredWith(id, await prompted("ExitPlanMode", input, id))
   }
 
   type Called = { readonly kind: "missing" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "answered"; readonly failed: boolean; readonly said: Fields }
@@ -308,7 +357,9 @@ const main = async (): Promise<void> => {
     if (throughTend !== null) return askedThroughTend(throughTend)
     if (thing !== null) return shelved(thing)
     if (line !== null) return ran(line)
-    if (question !== null) return asked(question)
+    if (question !== null) return asked(question, text)
+    if (PLAN.test(text.trim())) return planned()
+    if (ASKS.test(text)) return asked("Go on?", text)
     return `I heard: ${text}`
   }
 
@@ -316,9 +367,21 @@ const main = async (): Promise<void> => {
 
   const controlled = (frame: Fields): void => {
     say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } })
-    if (!waiting || fieldsOf(frame.request).subtype !== "interrupt") return
+    if (fieldsOf(frame.request).subtype !== "interrupt") return
+    const open = asking
+    if (open !== null) {
+      say({ type: "control_cancel_request", request_id: open.request })
+      open.settle({ behavior: "deny", message: "The turn was interrupted." })
+    }
+    if (!waiting) return
     waiting = false
     say({ type: "result", subtype: "error_during_execution", is_error: true, session_id: conversation, usage: { input_tokens: 0, output_tokens: 0 } })
+  }
+
+  const responded = (frame: Fields): void => {
+    const response = fieldsOf(frame.response)
+    const request = typeof response.request_id === "string" ? response.request_id : ""
+    answers.get(request)?.(response.subtype === "success" ? fieldsOf(response.response) : { behavior: "deny", message: String(response.error ?? "") })
   }
 
   const turn = async (frame: Fields): Promise<void> => {
@@ -339,11 +402,15 @@ const main = async (): Promise<void> => {
     say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: reply, usage: { input_tokens: 0, output_tokens: 0 } })
   }
 
+  let turns: Promise<void> = Promise.resolve()
   for await (const line of lines(Bun.stdin.stream())) {
     const frame = line.trim() === "" ? {} : fieldsOf(JSON.parse(line))
-    if (frame.type === "user") await turn(frame)
-    if (frame.type === "control_request") controlled(frame)
+    if (frame.type === "user") turns = turns.then(() => turn(frame))
+    if (frame.type === "control_request" && asking !== null) controlled(frame)
+    if (frame.type === "control_request" && asking === null) turns = turns.then(() => controlled(frame))
+    if (frame.type === "control_response") responded(frame)
   }
+  await turns
   server?.end()
 }
 

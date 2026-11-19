@@ -7,6 +7,8 @@ import {
   flag,
   hand as handCodec,
   list,
+  nullable,
+  keptReply,
   struct,
   text,
   union,
@@ -15,12 +17,17 @@ import {
   type Answered,
   type Answering,
   type Ask,
+  type AskReply,
   type At,
   type Hand,
   type Json,
+  type KeptReply,
+  type Question,
   type Refusal,
   type TendyId,
 } from "../../../../packages/protocol/src/index"
+import { answerRefusal, pickedOne } from "../../../../packages/programs/src/asking"
+import { askedId, type AskAnswer, type Asked, type AskedQuestion, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
@@ -29,11 +36,28 @@ import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/inde
 
 export const ASKS_KEPT = 100
 
+export const PROGRAM_ANSWER_WITHIN_MS = 3_600_000
+
+export const TAKEN_BACK: Readonly<Record<TakenBack, string>> = {
+  program: "Its program took the question back.",
+  "turn-ended": "The turn that asked it ended.",
+  exited: "Its program ended.",
+  stopped: "The turn that asked it was stopped.",
+}
+
+export const STARTED_AGAIN = "Tend started again, and no turn was left waiting on it."
+
+export const PAST_DEADLINE = "Its program's deadline passed with no answer, so it was dismissed."
+
+export const SAID_INSTEAD = "The person said something to the Tendy now, which dismissed it."
+
 export type AsksOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly writer: Writer
   readonly lookup: Pick<TendyLookup, "get" | "watch">
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
+  readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
+  readonly programAsks: AsyncIterable<TendyTurnEvent>
   readonly touched: () => void
   readonly report: Report
   readonly life: AbortSignal
@@ -41,12 +65,14 @@ export type AsksOptions = {
 
 export type AnswerRead = { readonly kind: "answered"; readonly answered: Answered } | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export type Waiting = { readonly ask: AskId; readonly since: At }
+export type Waiting = { readonly ask: AskId; readonly since: At; readonly program: boolean }
 
 export type Asks = {
   raise(by: Hand, ask: Ask): Promise<Answer>
   answer(answering: Answering): Promise<AnswerRead>
   undo(ask: AskId): Promise<Refusal>
+  dismiss(ask: AskId): Promise<Answer>
+  dismissAll(tendy: TendyId, why: string): Promise<void>
   withdraw(by: Hand, ask: AskId, why: string): Promise<Answer>
   close(by: Hand, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   open(): readonly Ask[]
@@ -66,10 +92,13 @@ type State =
   | { readonly kind: "withdrawn"; readonly at: At; readonly why: string; readonly order: number }
   | { readonly kind: "closed"; readonly at: At; readonly why: string; readonly closer: string; readonly order: number; readonly letter: Letter }
   | { readonly kind: "ended"; readonly at: At; readonly order: number }
+  | { readonly kind: "handed"; readonly at: At; readonly replies: readonly KeptReply[]; readonly order: number }
+  | { readonly kind: "dismissed"; readonly at: At; readonly order: number }
+  | { readonly kind: "settled"; readonly at: At; readonly why: string; readonly order: number }
 
 type Settled = Exclude<State, { readonly kind: "open" }>
 
-type Part = { readonly n: number; readonly asker: string; readonly ask: Ask; readonly state: State }
+type Part = { readonly n: number; readonly asker: string; readonly ask: Ask; readonly programId: string | null; readonly state: State }
 
 const letterCodec = struct<Letter>({ from: handCodec, key: text, body: text, handed: flag })
 
@@ -79,9 +108,12 @@ const stateCodec = union<State>({
   withdrawn: { at: atCodec, why: text, order: whole },
   closed: { at: atCodec, why: text, closer: text, order: whole, letter: letterCodec },
   ended: { at: atCodec, order: whole },
+  handed: { at: atCodec, replies: list(keptReply), order: whole },
+  dismissed: { at: atCodec, order: whole },
+  settled: { at: atCodec, why: text, order: whole },
 })
 
-const partCodec = struct<Part>({ n: whole, asker: text, ask: askCodec, state: stateCodec })
+const partCodec = struct<Part>({ n: whole, asker: text, ask: askCodec, programId: nullable(text), state: stateCodec })
 
 const PREFIX = "asks/"
 
@@ -127,8 +159,30 @@ const settledWords = (part: Part, settled: Settled): string => {
   if (settled.kind === "answered") return `${id} was answered at ${settled.at}, and the answer has gone to ${part.asker}`
   if (settled.kind === "withdrawn") return `${id} was withdrawn by ${part.asker}: ${settled.why}`
   if (settled.kind === "closed") return `${id} was closed by ${settled.closer}: ${settled.why}`
+  if (settled.kind === "handed") return `${id} was answered at ${settled.at}, and the answer has gone to ${part.asker}'s program`
+  if (settled.kind === "dismissed") return `${id} was dismissed at ${settled.at}`
+  if (settled.kind === "settled") return `${id} is closed: ${settled.why}`
   return `${id} was closed when ${part.asker}, which asked it, ended`
 }
+
+const programQuestion = (one: Question): AskedQuestion => ({
+  words: one.question,
+  options: one.options.map((option) => ({ label: option.label, description: option.consequence, recommended: option.lean })),
+  several: one.several,
+  ownWords: one.ownWords,
+})
+
+const askedOf = (ask: Ask): Asked => ({ id: askedId(ask.id), title: ask.context, questions: ask.questions.map(programQuestion), deadlineMs: null })
+
+const tendyQuestion = (one: AskedQuestion): Question => ({
+  question: one.words,
+  options: one.options.map((option) => ({ label: option.label, consequence: option.description, lean: option.recommended, whole: null })),
+  several: one.several,
+  ownWords: one.ownWords,
+})
+
+const keptOf = (ask: Ask, replies: readonly AskReply[]): readonly KeptReply[] =>
+  replies.map((reply, at) => (reply.kind === "words" && ask.questions[at]?.ownWords === "masked" ? { kind: "withheld" } : reply))
 
 const valuesRefusal = (ask: Ask, values: readonly string[]): string | null => {
   const count = ask.questions.length
@@ -140,8 +194,15 @@ const valuesRefusal = (ask: Ask, values: readonly string[]): string | null => {
   return `${JSON.stringify(values[ask.questions.indexOf(wrong)])} is not an answer to ${JSON.stringify(wrong.question)}: answer ${offered}`
 }
 
+const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => {
+  const values = replies.map(pickedOne)
+  const loose = replies.length === ask.questions.length && values.some((value) => value === null)
+  if (loose) return answerRefusal(askedOf(ask), { kind: "replies", replies })
+  return valuesRefusal(ask, values.map((value) => value ?? ""))
+}
+
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, touched, report, life } = options
+  const { world, writer, lookup, mail, program, programAsks, touched, report, life } = options
   const parts = new Map<AskId, Part>()
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
@@ -149,6 +210,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return { kind: "refused", why: error instanceof Error ? error.message : String(error) }
   }
   const sending = new Set<Promise<void>>()
+  const deadlines = new Map<AskId, unknown>()
   let chain: Promise<unknown> = Promise.resolve()
 
   const at = (): At => new Date(world.clock.now()).toISOString()
@@ -203,8 +265,75 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const settle = async (part: Part, state: Settled): Promise<Part> => {
     const next: Part = { ...part, state }
+    const deadline = deadlines.get(part.ask.id)
+    if (deadline !== undefined) world.clock.clearTimeout(deadline)
+    deadlines.delete(part.ask.id)
     await keep([next])
     return next
+  }
+
+  const settledBy = (part: Part, why: string): Promise<Part> => settle(part, { kind: "settled", at: at(), why, order: nextOrder() })
+
+  const asProgram = (part: Part, answer: AskAnswer): Promise<AskTaken> => program(part.ask.from, askedId(part.programId ?? part.ask.id), answer)
+
+  const dismissNow = async (part: Part, why: string | null): Promise<Answer> => {
+    const taken = await asProgram(part, { kind: "dismissed" })
+    if (taken.kind === "refused") return refused("invalid", taken.why)
+    if (taken.kind === "not-waiting") await settledBy(part, taken.why)
+    else if (why === null) await settle(part, { kind: "dismissed", at: at(), order: nextOrder() })
+    else await settledBy(part, why)
+    return done("dismissed", part.ask.id)
+  }
+
+  const openOf = (id: AskId): Part | null => {
+    const part = parts.get(id)
+    return part !== undefined && part.state.kind === "open" ? part : null
+  }
+
+  const pastDeadline = (id: AskId): void => {
+    deadlines.delete(id)
+    void serial(async () => {
+      const part = openOf(id)
+      if (part !== null) await dismissNow(part, PAST_DEADLINE)
+    }).catch((error: unknown) => report(`${id} was not dismissed at its deadline`, error))
+  }
+
+  const raiseProgram = (tendy: TendyId, asked: Asked): Promise<void> =>
+    serial(async () => {
+      const id = AskId.spelled(`ask-${world.ids.mint()}`)
+      const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
+      const now = world.clock.now()
+      const ask: Ask = {
+        id,
+        from: tendy,
+        askedBy: "program",
+        context: asked.title,
+        questions: asked.questions.map(tendyQuestion),
+        wait: { kind: "blocks" },
+        raisedAt: new Date(now).toISOString(),
+        answerBy: new Date(now + (asked.deadlineMs ?? PROGRAM_ANSWER_WITHIN_MS)).toISOString(),
+        field: { kind: "choice" },
+      }
+      await keep([{ n, asker: lookup.get(tendy)?.name ?? tendy, ask, programId: asked.id, state: { kind: "open" } }])
+      if (asked.deadlineMs !== null) deadlines.set(id, world.clock.setTimeout(() => pastDeadline(id), asked.deadlineMs))
+    })
+
+  const programPart = (tendy: TendyId, id: string): Part | null => openParts().find((part) => part.ask.from === tendy && part.programId === id) ?? null
+
+  const takenBack = (tendy: TendyId, id: string, because: TakenBack): Promise<void> =>
+    serial(async () => {
+      const part = programPart(tendy, id)
+      if (part !== null) await settledBy(part, TAKEN_BACK[because])
+    })
+
+  const heard = async (told: TendyTurnEvent): Promise<void> => {
+    const event = told.event
+    if (event.kind === "asked") await raiseProgram(told.tendy, event.asked)
+    if (event.kind === "ask-taken-back") await takenBack(told.tendy, event.id, event.because)
+  }
+
+  const following = async (): Promise<void> => {
+    for await (const told of programAsks) await heard(told).catch((error: unknown) => report(`a question from ${told.tendy}'s program was not kept`, error))
   }
 
   const raise = (by: Hand, ask: Ask): Promise<Answer> =>
@@ -214,7 +343,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (asker === null) return refused("gone", `${by.tendy} is not on the roster, so nothing would hear the answer`)
       const id = AskId.spelled(`ask-${world.ids.mint()}`)
       const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
-      await keep([{ n, asker: asker.name, ask: { ...ask, id, from: by.tendy, raisedAt: at() }, state: { kind: "open" } }])
+      await keep([{ n, asker: asker.name, ask: { ...ask, id, from: by.tendy, askedBy: "tendy", raisedAt: at() }, programId: null, state: { kind: "open" } }])
       return queued("the person to answer", { kind: "asks", asks: [id] })
     })
 
@@ -223,19 +352,37 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const seen = found(answering.ask)
       if (!isPart(seen)) return { kind: "refused", refusal: seen }
       if (seen.state.kind !== "open") return { kind: "refused", refusal: refusal("gone", settledWords(seen, seen.state)) }
-      const wrong = valuesRefusal(seen.ask, answering.values)
+      if (seen.ask.askedBy === "program") return answerProgram(seen, answering.replies)
+      const wrong = tendyRefusal(seen.ask, answering.replies)
       if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
+      const values = answering.replies.map((reply) => pickedOne(reply) ?? "")
       const now = at()
-      const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, answering.values), handed: false }
-      send(await settle(seen, { kind: "answered", at: now, values: answering.values, order: nextOrder(), letter }))
-      return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, values: answering.values, undoUntil: now } }
+      const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
+      send(await settle(seen, { kind: "answered", at: now, values, order: nextOrder(), letter }))
+      return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: answering.replies, undoUntil: now } }
     })
+
+  const answerProgram = async (part: Part, replies: readonly AskReply[]): Promise<AnswerRead> => {
+    const wrong = answerRefusal(askedOf(part.ask), { kind: "replies", replies })
+    if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
+    const taken = await asProgram(part, { kind: "replies", replies })
+    if (taken.kind === "refused") return { kind: "refused", refusal: refusal("invalid", taken.why) }
+    if (taken.kind === "not-waiting") {
+      await settledBy(part, taken.why)
+      return { kind: "refused", refusal: refusal("gone", taken.why) }
+    }
+    const now = at()
+    const kept = keptOf(part.ask, replies)
+    await settle(part, { kind: "handed", at: now, replies: kept, order: nextOrder() })
+    return { kind: "answered", answered: { ask: part.ask.id, by: "person", at: now, replies: kept, undoUntil: now } }
+  }
 
   const undo = (id: AskId): Promise<Refusal> =>
     serial(async () => {
       const seen = found(id)
       if (!isPart(seen)) return seen
       if (seen.state.kind === "answered") return refusal("gone", `the answer has already gone to ${seen.asker}`)
+      if (seen.state.kind === "handed") return refusal("gone", `the answer has already gone to ${seen.asker}'s program`)
       if (seen.state.kind !== "open") return refusal("gone", settledWords(seen, seen.state))
       return refusal("invalid", `${id} has no answer to take back`)
     })
@@ -277,6 +424,19 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       return done("closed", id)
     })
 
+  const dismiss = (id: AskId): Promise<Answer> =>
+    serial(async () => {
+      const seen = settledOrOpen(id)
+      if (!isOpenPart(seen)) return seen
+      if (seen.ask.askedBy === "tendy") return refused("denied", `${id} is ${seen.asker}'s own question: answer it, or let ${seen.asker} withdraw it`)
+      return dismissNow(seen, null)
+    })
+
+  const dismissAll = (tendy: TendyId, why: string): Promise<void> =>
+    serial(async () => {
+      for (const part of openParts().filter((one) => one.ask.from === tendy && one.ask.askedBy === "program")) await dismissNow(part, why)
+    })
+
   const openParts = (): Part[] => [...parts.values()].filter((part) => part.state.kind === "open").sort((a, b) => a.n - b.n)
 
   const left = (roster: Roster): void => {
@@ -293,19 +453,34 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   lookup.watch(left, life)
 
+  const stale = openParts().filter((part) => part.ask.askedBy === "program")
+  if (stale.length > 0) {
+    const now = at()
+    const first = nextOrder()
+    await keep(stale.map((part, index) => ({ ...part, state: { kind: "settled", at: now, why: STARTED_AGAIN, order: first + index } })))
+  }
+  void following().catch((error: unknown) => report("the questions of programs were not followed", error))
+  life.addEventListener("abort", () => {
+    deadlines.forEach((deadline) => world.clock.clearTimeout(deadline))
+    deadlines.clear()
+  }, { once: true })
+
   return {
     kind: "opened",
     asks: {
       raise,
       answer,
       undo,
+      dismiss,
+      dismissAll,
       withdraw,
       close,
       open: () => openParts().map((part) => part.ask),
       belongsTo: (id) => parts.get(id)?.ask.from ?? null,
       waiting: (tendy) => {
-        const first = openParts().find((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
-        return first === undefined ? null : { ask: first.ask.id, since: first.ask.raisedAt }
+        const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
+        const first = mine.find((part) => part.ask.askedBy === "program") ?? mine[0]
+        return first === undefined ? null : { ask: first.ask.id, since: first.ask.raisedAt, program: first.ask.askedBy === "program" }
       },
       resume: () => parts.forEach(send),
       stop: async () => {

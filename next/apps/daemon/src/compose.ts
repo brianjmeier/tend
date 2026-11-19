@@ -10,7 +10,7 @@ import type { SettingValue } from "../../../packages/tend/src/tend"
 import { installedTendFolders, installUnder } from "../../../packages/world/src/install"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import type { MachineId, World } from "../../../packages/world/src/index"
-import { openAsks, type Asks } from "./asks/index"
+import { openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
 import { reviveCut } from "./boot/revive"
 import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boards, catalogueOf, starterOf, type Place } from "./boards/index"
@@ -395,6 +395,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
+  const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({
     world,
     adapters,
@@ -431,6 +432,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     setting: (garden, id) => settings.read(garden, id),
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
+    dismissAsks: async (tendy) => {
+      await asking?.dismissAll(tendy, SAID_INSTEAD)
+    },
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -500,7 +504,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
   const waits = openWaits({ writer, clock: world.clock, link: machines.link, tell, touched: changes.touch, report })
-  const askOpening = await openAsks({ world, writer, lookup, mail: (from, to, body, key) => letters.send(from, to, body, key), touched: changes.touch, report, life: life.signal })
+  const askOpening = await openAsks({
+    world,
+    writer,
+    lookup,
+    mail: (from, to, body, key) => letters.send(from, to, body, key),
+    program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
+    programAsks,
+    touched: changes.touch,
+    report,
+    life: life.signal,
+  })
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
   asking = asks
@@ -718,6 +732,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return read.kind === "answered" ? answered(read.answered) : unread(read.refusal)
       }),
       reading("asks.undo", "app", async (input) => unread(await asks.undo(input.ask))),
+      reading("asks.dismiss", "app", async (input) => doneRead(await asks.dismiss(input.ask))),
       reading("comments.send", "app", async (input) => doneRead(await commenting.deliver(PERSON, input.letter, input.key))),
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),

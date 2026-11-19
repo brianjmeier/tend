@@ -33,8 +33,9 @@ const ask = async (tend: Tend, context: string, questions: readonly { readonly q
   return tend.ask({
     id: `ask-${tend.world.ids.mint()}` as AskId,
     from: who.tendy,
+    askedBy: "tendy",
     context,
-    questions: questions.map((one) => ({ question: one.question, options: one.options.map(optionOf) })),
+    questions: questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: "none" })),
     wait: waiting,
     raisedAt: new Date(raisedAt).toISOString(),
     answerBy: new Date(raisedAt + ANSWER_WITHIN_MS).toISOString(),

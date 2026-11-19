@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useEffect, useState } from "react"
 
 import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type LiveLine, type Pickable, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
-import type { Data } from "../../../../packages/view/src/index"
+import { AskId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Ask, type LiveLine, type Pickable, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { Act, Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
@@ -70,6 +70,8 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
   const scroll = fakeScroll()
   const notices: Notice[] = []
   const settings: TendyId[] = []
+  const acts: Act[] = []
+  const refusing: { current: string | null } = { current: null }
   const shown: { current: (data: Data) => void } = { current: () => {} }
   const mounts: { current: () => void } = { current: () => {} }
   const Held = () => {
@@ -100,13 +102,17 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
             onSettings={(garden) => settings.push(garden)}
             stashAt={NOWHERE}
             boxes={NO_BOXES}
+            onAct={async (each) => {
+              acts.push(each)
+              if (refusing.current !== null) throw new Error(refusing.current)
+            }}
           />
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )
   }
   render(<Held />)
-  return { client, clock, notices, settings, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
+  return { client, clock, notices, settings, acts, refusing, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
 }
 
 const takenBack = (): Promise<HTMLElement> =>
@@ -125,6 +131,68 @@ const typed = async (words: string): Promise<HTMLTextAreaElement> => {
   fireEvent.change(field, { target: { value: words } })
   return field
 }
+
+const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
+  id: AskId.spelled(id),
+  from: REED,
+  askedBy: "program",
+  context: "Claude Code asks",
+  questions,
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-11T11:58:00.000Z",
+  answerBy: "2026-11-11T12:58:00.000Z",
+  field: { kind: "choice" },
+})
+
+const GO_ON = programAsk("ask-go-on", [{ question: "Go on?", options: [{ label: "Yes", consequence: "", lean: true, whole: null }, { label: "No", consequence: "", lean: false, whole: null }, { label: "Later", consequence: "", lean: false, whole: null }], several: false, ownWords: "none" }])
+
+const BRANCH = programAsk("ask-branch", [{ question: "Name the branch", options: [], several: false, ownWords: "shown" }])
+
+const asking = (asks: readonly Ask[]): Data => ({ ...fixture(), asks: [...fixture().asks, ...asks] })
+
+describe("a program's question in the conversation", () => {
+  test("is drawn after the last row as the same card Needs you draws, answers through the page's acts, and is gone once the data drops it", async () => {
+    const { acts, show } = talking({}, REED, asking([GO_ON]), ROWS)
+    const card = await waitFor(() => body().getByRole("region", { name: "Conversation with reed" }).querySelector(`[data-conversation-asks] [data-ask="${GO_ON.id}"]`) as HTMLElement)
+    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Yes", "B · No", "C · Later", "Dismiss"])
+    for (const key of ["ArrowRight", "ArrowRight", "Enter"]) {
+      await act(async () => {
+        fireEvent.keyDown(card, { key })
+      })
+    }
+    expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, replies: [{ kind: "picked", labels: ["No"] }] }])
+    show(fixture())
+    expect(body().getByRole("region", { name: "Conversation with reed" }).querySelector("[data-conversation-asks]")).toBeNull()
+  })
+
+  test("Dismiss sends one dismissal of the ask", async () => {
+    const { acts } = talking({}, REED, asking([GO_ON]), [])
+    const card = await waitFor(() => document.querySelector(`[data-ask="${GO_ON.id}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }))
+    })
+    expect(acts).toEqual([{ kind: "dismiss", ask: GO_ON.id }])
+  })
+
+  test("while one question that takes words is open, the placeholder names it and ⏎ answers it with the box's words instead of saying them; a refusal keeps the words", async () => {
+    const { client, acts, refusing } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, asking([BRANCH]), [])
+    const field = await box()
+    expect(field.getAttribute("placeholder")).toBe("Enter answers “Name the branch”…")
+    refusing.current = "That ask was already answered."
+    fireEvent.change(field, { target: { value: "fix/refunds" } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect(field.value).toBe("fix/refunds")
+    refusing.current = null
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    await waitFor(() => expect(field.value).toBe(""))
+    const answer: Act = { kind: "answer", ask: BRANCH.id, replies: [{ kind: "words", words: "fix/refunds" }] }
+    expect([acts, callsOf(client.calls, "tendies.say")]).toEqual([[answer, answer], 0])
+  })
+})
 
 describe("the conversation region", () => {
   test("draws the newest page's person, tool, mail, agent and note rows in order, with the Tendies it started above the composer", async () => {
@@ -622,7 +690,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}>
-          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} />
+          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} />
         </ScrollContext.Provider>
       </TimersContext.Provider>,
     )

@@ -1,7 +1,7 @@
 import { defineTool, doneAll, json, list, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
 
 import { decisionsRefusal, inForce, readDecisions, type Decision, type Read } from "./decisions"
-import { ASK_THROUGH_TEND, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
+import { nativeAskRuling, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
@@ -135,7 +135,7 @@ export default defineTool({
     covers: "owner",
     supervisors: [
       { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => reviewerRuling(call.gated) },
-      { id: "native-asks", when: matched("native-asks"), then: async () => ({ kind: "refuse", reason: ASK_THROUGH_TEND }) },
+      { id: "native-asks", when: matched("native-asks"), then: async () => nativeAskRuling() },
       { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated)) },
       { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy)) },
     ],

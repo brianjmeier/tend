@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { startedBy, type Answer, type Ask, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -120,7 +120,14 @@ const ran = async (root: string): Promise<Seen> => {
     const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rules", path: [], value: rules })
     await turn("run `touch allowed`")
     const unmatchedSaid = await turn("run `touch unmatched`")
-    const asked = await turn('ask the person "Shall I go on?"')
+    const before = await agentRows()
+    await rpc("tendies.say", app, { tendy: home.id, words: 'ask the person "Shall I go on?"', id: nextSay(), goes: "now" })
+    const programAsks = async (): Promise<readonly Ask[]> => ((await rpc("asks.list", app, {})).body as readonly Ask[]).filter((ask) => ask.askedBy === "program")
+    for (let reads = 0; reads < READS && (await programAsks()).length === 0; reads += 1) await Bun.sleep(25)
+    const raised = (await programAsks())[0]
+    await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", replies: [{ kind: "picked", labels: ["Yes"] }] })
+    for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
+    const asked = lastWords(await rows())
     const token = await readFile(`${work}/token`, "utf8")
     const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
@@ -255,8 +262,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect([seen.allowed, seen.unmatched.made, seen.unmatched.said]).toEqual([true, false, expect.stringContaining("the stand-in reviewer refuses a call that does not say review-allows")])
   })
 
-  test("a native ask is refused, pointing to Tend's own ask", () => {
-    expect(seen.asked).toContain("ask through Tend")
+  test("a native ask passes the gate, reaches the person as a Tend ask, and the answer goes back to the program", () => {
+    expect(seen.asked).toBe("The person answered: Shall I go on? → Yes.")
   })
 
   test("tendy.start of the Safety tool's reviewer is refused: a helper is started by the tool that lists it", () => {

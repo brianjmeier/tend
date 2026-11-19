@@ -1,6 +1,9 @@
 import type { Goes, Hand, Json, LiveChange, QueuedSay, Refusal, RefusalKind, Row, RunsOn, SayId, TendyId, WholePart, WorkState } from "../../../../packages/protocol/src/index"
 import {
   prompt,
+  type AskAnswer,
+  type AskedId,
+  type AskTaken,
   type Capabilities,
   type DeliveryFault,
   type Delivered as Taken,
@@ -38,6 +41,7 @@ export type Withdrawn = { readonly kind: "taken"; readonly words: string } | { r
 
 export type Conversation = {
   deliver(delivery: Delivery): Promise<Delivered>
+  answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>
   stop(by: Hand): Promise<Stopped>
   withdraw(id: SayId): Promise<Withdrawn>
   steer(id: SayId): Promise<Delivered>
@@ -63,6 +67,7 @@ export type Pages = {
 export type Conversations = {
   open(tendy: TendyId, running: Running, can: Capabilities): Conversation
   of(tendy: TendyId): Conversation | null
+  answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
@@ -88,6 +93,8 @@ export const SAYS_KEPT = 256
 export const NO_LONGER_QUEUED = "That message is no longer queued; it may have been sent already."
 
 const TEND: Hand = { kind: "tend" }
+
+export const noLongerAsked = (tendy: TendyId, id: AskedId): AskTaken => ({ kind: "not-waiting", why: `${tendy}'s program no longer waits on the question ${id}` })
 
 const STARTED: Delivered = { kind: "started" }
 const QUEUED: Delivered = { kind: "queued" }
@@ -519,6 +526,8 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     if (event.kind === "context-reset" || event.kind === "compaction-failed") compacting = false
     if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
     if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
+    if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
+    if (event.kind === "ask-taken-back") tell(tendy, { kind: "ask-taken-back", id: event.id, because: event.because })
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
     await move(items.read(event))
@@ -612,6 +621,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
   }, { once: true })
 
   const conversation: Conversation = {
+    answer: (id, answer) => (rested || gone ? Promise.resolve(noLongerAsked(tendy, id)) : running.answer(id, answer)),
     deliver: (delivery) => {
       const id = delivery.id
       const known = id === null ? undefined : owner.says.get(id)
@@ -843,6 +853,7 @@ export const conversations = (
   }
 
   return {
+    answer: (tendy, id, answer) => of(tendy)?.answer(id, answer) ?? Promise.resolve(noLongerAsked(tendy, id)),
     open: (tendy, running, can) => {
       const owner = ownerOf(tendy)
       owner.current?.supersede()

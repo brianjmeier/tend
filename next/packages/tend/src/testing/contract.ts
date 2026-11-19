@@ -979,7 +979,7 @@ export const places = (make: MakeBench): void => {
 
 export const asks = (make: MakeBench): void => {
   describe("asks", () => {
-    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask => ({ id: "ask-1" as AskId, from: tendyOf(raiser), context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
+    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
 
     const raisedId = (answer: Answer): AskId => {
       if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
@@ -999,7 +999,7 @@ export const asks = (make: MakeBench): void => {
     test("an answer that is not one of an ask's labels is refused naming them, and the ask stays open for one that is", async () => {
       const b = await make([], [plain("planner", [])])
       const raiser = await b.wear("planner")
-      const id = raisedId(await raiser.ask(askBy(raiser, [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }] }])))
+      const id = raisedId(await raiser.ask(askBy(raiser, [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }, { label: "No", consequence: "plan it later", lean: false, whole: null }], several: false, ownWords: "none" }])))
       const wrong = await b.answer(id, "Maybe")
       expect(kindOf(wrong)).toBe("invalid")
       expect(["Yes", "No"].filter((label) => wrong.kind === "refused" && wrong.refusal.why.includes(label))).toEqual(["Yes", "No"])

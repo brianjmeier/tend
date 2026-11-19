@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { SayId, type Answer, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
-import type { Data, Tendy } from "../../../../packages/view/src/index"
+import { SayId, type Answer, type AskId, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
+import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import { Composer, type BoxCommand, type Route, type Unbuilt } from "../composer/composer"
@@ -30,6 +31,7 @@ import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
 import { Banner } from "../kit/banner"
+import { AskCard } from "../regions/ask-card"
 
 export type Held = { readonly draft: string; readonly sends: Sends; readonly takenBack: string | null }
 
@@ -124,6 +126,7 @@ export type TalkProps = {
   readonly onSettings: (garden: TendyId) => void
   readonly stashAt: Place
   readonly boxes: Boxes
+  readonly onAct: Acts
 }
 
 const useSent = (client: Client, tendy: TendyId, said: number): readonly string[] => {
@@ -141,7 +144,7 @@ const useSent = (client: Client, tendy: TendyId, said: number): readonly string[
   return sent
 }
 
-export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes }: TalkProps) {
+export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -176,9 +179,21 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     saveStash(stashAt, next)
   }
 
+  const asks = tendyAsks(data, tendy.id, now)
+  const boxAnswer = boxAnswerOf(data, tendy.id)
+
+  const answerFromBox = (ask: AskId, words: string): void => {
+    const answering = Promise.resolve(onAct({ kind: "answer", ask, replies: [{ kind: "words", words }] }))
+    void answering.then(
+      () => onHeld((now) => ({ ...now, draft: now.draft === words ? "" : now.draft })),
+      () => undefined,
+    )
+  }
+
   const send = (goes: Goes) => {
     const words = held.draft.trim()
     if (words.length === 0) return
+    if (boxAnswer !== null && goes === "now") return answerFromBox(boxAnswer.ask, held.draft)
     const id = SayId.spelled(ids.mint())
     browse.current = null
     onHeld((now) => ({ ...now, draft: "", sends: sent(id, words, goes)(now.sends) }))
@@ -328,6 +343,13 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         </WholesContext.Provider>
         <div className="flex-none px-5" data-composer-column="">
           <div className="mx-auto w-full max-w-[800px]">
+            {asks.length === 0 ? null : (
+              <div data-conversation-asks="" className="divide-y divide-line pt-2">
+                {asks.map((ask) => (
+                  <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
+                ))}
+              </div>
+            )}
             <div className="pt-2 @container">{started}</div>
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
             {stoppable ? (
@@ -337,7 +359,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
             ) : null}
             {held.takenBack === null ? null : <TakenBack words={held.takenBack} onRestore={() => onHeld(restored)} />}
             <Composer
-              placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou" })}
+              placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: boxAnswer?.placeholder ?? null })}
               draft={held.draft}
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}

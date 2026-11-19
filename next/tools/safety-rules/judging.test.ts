@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { GatedCall, Ruling } from "tend"
 
 import { callerIn, command, programCall, toolCall } from "./calls"
-import { PERSON_CHOOSES, readLine, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
+import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, readLine, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
 
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
@@ -92,5 +92,12 @@ describe("what each rule rules", () => {
   test("a call left to judgment that a listener its Tendy wrote makes goes to the reviewer, as the Tendy's own call does", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
     expect(sharedRuling(left, WRITTEN)).toEqual({ kind: "review", reason: left.reason, needsWords: false })
+  })
+
+  test("a program's own question passes with no review, to reach the person as a Tend ask, while the reviewer's own question is still refused", () => {
+    const named = [programCall("other", null, "AskUserQuestion"), programCall("other", null, "ask_user")].map((call) => [ruleFor(call), nativeAskRuling()])
+    const reviewers = asReviewer(programCall("other", null, "AskUserQuestion"))
+    expect(named).toEqual([["native-asks", { kind: "allow", reason: NATIVE_ASK_GOES, words: null }], ["native-asks", { kind: "allow", reason: NATIVE_ASK_GOES, words: null }]])
+    expect([ruleFor(reviewers), reviewerRuling(reviewers.gated)]).toEqual(["reviewer-runs-nothing", { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }])
   })
 })

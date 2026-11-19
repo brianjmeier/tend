@@ -231,6 +231,7 @@ export const runs = (options: RunsOptions): Runs => {
       const watched: Running = {
         deliver: (delivery) => inner.deliver(delivery),
         stop: () => inner.stop(),
+        answer: (asked, answer) => inner.answer(asked, answer),
         events: async function* () {
           try {
             for await (const event of inner.events()) {

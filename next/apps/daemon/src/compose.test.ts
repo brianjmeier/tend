@@ -3191,7 +3191,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const answers = [
       await rpc(pair.home, "tendies.rename", pair.home.app, { tendy: far, name: "Shelf Keeper" }),
       await rpc(pair.home, "settings.write", pair.home.app, { tendy: far, id: "gate.safety", path: [], value: "reviewing" }),
-      await rpc(pair.home, "asks.answer", pair.home.app, { ask, values: ["No"] }),
+      await rpc(pair.home, "asks.answer", pair.home.app, { ask, replies: [{ kind: "picked", labels: ["No"] }] }),
       await rpc(pair.home, "comments.send", pair.home.app, { letter, key: "draft-1" } as unknown as Json),
     ]
     const listed = (await waitingOn(pair.home)).map((one) => one.procedure)
@@ -3298,7 +3298,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const asked = await tool(pair.far(), token, "messages.ask", { context: "shipping the shelf", questions: [QUESTION], wait: { kind: "blocks" } })
     const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : JSON.stringify(asked)
     const shown = await dataUntil(pair.home, (data) => data.asks.length > 0)
-    const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, values: ["No"] })
+    const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
     const mails = await until(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail"), (rows) => rows.length > 0)
     const left = await dataUntil(pair.home, (data) => data.asks.length === 0)
     const leftOnDevbox = (await firstData(pair.far())).data.asks
@@ -3405,7 +3405,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const { near, token } = await atHome(pair)
     const ask = await raised(pair.home, token)
     const shown = await dataUntil(pair.far(), (data) => data.asks.length > 0)
-    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, values: ["No"] })
+    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
     const mails = await until(async () => (await rowsOf(pair.home, near)).filter((row) => row.kind === "mail"), (rows) => rows.length > 0)
     const left = await dataUntil(pair.far(), (data) => data.asks.length === 0)
     const leftHome = (await firstData(pair.home)).data
@@ -3413,6 +3413,31 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect([ask.startsWith("ask-"), shown.asks.map((one) => [String(one.id), one.from])]).toEqual([true, [[ask, near]]])
     expect([answer.status, (answer.body as { readonly ask: string }).ask, mails.length]).toEqual([200, ask, 1])
     expect([left.asks, leftHome.asks]).toEqual([[], []])
+    expect(pair.reports).toEqual([])
+  })
+
+  test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered on devbox, the answer reaches the program at Home and never goes by mail, and a second one dismissed on devbox reaches it as a dismissal", async () => {
+    const pair = await keptPair()
+    const { near } = await atHome(pair)
+    const asked = async (words: string): Promise<Data> => {
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: near, words, id: sayOf(words), goes: "now" })
+      return dataUntil(pair.far(), (data) => data.asks.some((ask) => ask.askedBy === "program"))
+    }
+    const first = await asked("ask the person whether to go on")
+    const one = first.asks.find((ask) => ask.askedBy === "program")!.id
+    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask: one, replies: [{ kind: "picked", labels: ["Yes"] }] })
+    await dataUntil(pair.far(), (data) => data.asks.length === 0)
+    const second = await asked("ask the person again")
+    const two = second.asks.find((ask) => ask.askedBy === "program")!.id
+    const dismissed = await rpc(pair.far(), "asks.dismiss", pair.far().app, { ask: two })
+    const left = await dataUntil(pair.far(), (data) => data.asks.length === 0)
+    const leftHome = (await firstData(pair.home)).data
+    const mails = (await rowsOf(pair.home, near)).filter((row) => row.kind === "mail")
+    const answers = pair.home.program.answers().map((one) => one.answer)
+    await pair.stop()
+    expect([first.asks.map((ask) => [ask.from, ask.askedBy]), answer.status, dismissed.status, dismissed.body]).toEqual([[[near, "program"]], 200, 200, { dismissed: two }])
+    expect(answers).toEqual([{ kind: "replies", replies: [{ kind: "picked", labels: ["Yes"] }] }, { kind: "dismissed" }])
+    expect([left.asks, leftHome.asks, mails]).toEqual([[], [], []])
     expect(pair.reports).toEqual([])
   })
 
@@ -3445,7 +3470,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const before = await dataUntil(pair.far(), (data) => data.asks.length > 0 && data.pages.length > 0)
     await pair.home.stop()
     const cut = (await firstData(pair.far())).data
-    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, values: ["No"] })
+    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
     const waiting = (await firstData(pair.far())).data.waiting
     await pair.stopFar()
     expect([cut.asks, cut.drawn, cut.pages, boardOn(cut, near)]).toEqual([before.asks, before.drawn, before.pages, boardOn(before, near)])
@@ -3555,7 +3580,7 @@ export default defineTool({
     const rootToken = await rootSpoken(pair, root)
     const ask = await raised(pair.home, rootToken)
     await dataUntil(pair.far(), (data) => data.asks.some((one) => one.id === ask))
-    const answered = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, values: ["No"] })
+    const answered = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] })
     const proposed = await rpc(pair.far(), "boards.propose", pair.far().app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
     const rows = await until(() => rowsOf(pair.home, root), (seen) => seen.some((row) => row.kind === "mail"))
     const shown = await dataUntil(pair.far(), (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0)
@@ -3577,7 +3602,7 @@ export default defineTool({
     await until(() => firstData(pair.far()), () => true)
     const answers = [
       await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: root, words: "while the link was down", id: sayOf("while the link was down"), goes: "now" }),
-      await rpc(pair.far(), "asks.answer", pair.far().app, { ask, values: ["No"] }),
+      await rpc(pair.far(), "asks.answer", pair.far().app, { ask, replies: [{ kind: "picked", labels: ["No"] }] }),
       await rpc(pair.far(), "boards.propose", pair.far().app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } }),
     ]
     const listed = (await firstData(pair.far())).data.waiting.map((one) => [one.procedure, one.about])
@@ -4255,10 +4280,10 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     const raised = await raiseAsk(daemon, token)
     const listed = await listedAsks(daemon)
     const { data } = await firstData(daemon)
-    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["No"] })
+    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["No"] }] })
     const after = await listedAsks(daemon)
     const mails = await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
-    const again = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["Yes"] })
+    const again = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["Yes"] }] })
     const undo = await rpc(daemon, "asks.undo", daemon.app, { ask: raised.id })
     await settleFor(50)
     const later = await mailRows(daemon, asker)
@@ -4271,7 +4296,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
       { kind: "waitingOnYou", ask: raised.id as never, since: new Date(FAKE_START).toISOString() },
     ])
     const at = new Date(FAKE_START).toISOString()
-    expect([answer.status, answer.body, after]).toEqual([200, { ask: raised.id, by: "person", at, values: ["No"], undoUntil: at }, []])
+    expect([answer.status, answer.body, after]).toEqual([200, { ask: raised.id, by: "person", at, replies: [{ kind: "picked", labels: ["No"] }], undoUntil: at }, []])
     expect([mails.length, later.length, mails[0]]).toEqual([
       1,
       1,
@@ -4285,8 +4310,8 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     await startUnder(daemon, "asker", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
     const raised = await raiseAsk(daemon, token)
-    const wrong = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["Maybe"] })
-    const byTendy = await rpc(daemon, "asks.answer", token, { ask: raised.id, values: ["Yes"] })
+    const wrong = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["Maybe"] }] })
+    const byTendy = await rpc(daemon, "asks.answer", token, { ask: raised.id, replies: [{ kind: "picked", labels: ["Yes"] }] })
     const listByTendy = await rpc(daemon, "asks.list", token, {})
     const listed = await listedAsks(daemon)
     await daemon.stop()
@@ -4325,7 +4350,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     const raised = await raiseAsk(daemon, tendyToken(daemon, 0))
     await rpc(daemon, "tendies.end", daemon.app, { tendy: asker, why: "done" })
     const listed = await until(() => listedAsks(daemon), (seen) => seen.length === 0)
-    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, values: ["Yes"] })
+    const answer = await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, replies: [{ kind: "picked", labels: ["Yes"] }] })
     await daemon.stop()
     expect([listed, answer.status, errorOf(answer.body).why]).toEqual([[], 410, `${raised.id} was closed when ${askerName}, which asked it, ended`])
   })

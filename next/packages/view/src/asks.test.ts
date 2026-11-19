@@ -1,0 +1,111 @@
+import { describe, expect, test } from "bun:test"
+
+import { AskId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
+import { boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import { FIXTURE_NOW, fixture } from "./fake"
+import type { Data } from "./index"
+
+const data = fixture()
+const WREN = data.asks.find((ask) => ask.id === "ask-cap")!.from
+
+const option = (label: string, lean: boolean) => ({ label, consequence: "", lean, whole: null })
+
+const question = (words: string, options: readonly string[], several: boolean, ownWords: Question["ownWords"]): Question => ({ question: words, options: options.map((label, at) => option(label, at === 0)), several, ownWords })
+
+const programAsk = (id: string, title: string, questions: readonly Question[]): Ask => ({
+  id: AskId.spelled(id),
+  from: WREN,
+  askedBy: "program",
+  context: title,
+  questions,
+  wait: { kind: "blocks" },
+  raisedAt: new Date(FIXTURE_NOW - 120_000).toISOString(),
+  answerBy: new Date(FIXTURE_NOW + 3_480_000).toISOString(),
+  field: { kind: "choice" },
+})
+
+const GROUP = programAsk("ask-group", "Claude Code asks", [question("Which checks?", ["Unit", "Browser", "Lint"], true, "shown"), question("Your npm token?", [], false, "masked")])
+
+const WORDS = programAsk("ask-words", "Pi asks", [question("Name the branch", [], false, "shown")])
+
+const NOTHING = programAsk("ask-nothing", 'OpenCode raised "session/elicitation", which Tend cannot show. Dismiss it here; OpenCode hears that you declined.', [])
+
+const holding = (asks: readonly Ask[]): Data => ({ ...data, asks: [...data.asks.filter((ask) => ask.from !== WREN), ...asks] })
+
+const viewsOf = (shown: Data, tendy: TendyId) => tendyAsks(shown, tendy, FIXTURE_NOW)
+
+describe("a program's question, seen as an ask", () => {
+  test("a group shows every question's words, its options lettered A B C, whether several may be picked, and how its own words are taken; it can be dismissed and does not send on a pick", () => {
+    const [view] = viewsOf(holding([GROUP]), WREN)
+    expect(view).toEqual({
+      key: "ask-group",
+      ask: AskId.spelled("ask-group"),
+      who: expect.objectContaining({ id: WREN, name: "tidal wren" }),
+      at: "2m",
+      title: "Claude Code asks",
+      questions: [
+        {
+          key: "ask-group-0",
+          words: "Which checks?",
+          options: [
+            { key: "A", label: "Unit", consequence: "", lean: true },
+            { key: "B", label: "Browser", consequence: "", lean: false },
+            { key: "C", label: "Lint", consequence: "", lean: false },
+          ],
+          several: true,
+          ownWords: "shown",
+        },
+        { key: "ask-group-1", words: "Your npm token?", options: [], several: false, ownWords: "masked" },
+      ],
+      sendsOnPick: false,
+      dismiss: { kind: "dismiss", ask: AskId.spelled("ask-group") },
+      open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+      waitsFor: null,
+    })
+  })
+
+  test("an ask with nothing to pick is only its title and a dismissal", () => {
+    const [view] = viewsOf(holding([NOTHING]), WREN)
+    expect([view?.title, view?.questions, view?.sendsOnPick, view?.dismiss]).toEqual([NOTHING.context, [], false, { kind: "dismiss", ask: NOTHING.id }])
+  })
+
+  test("a dismissal waiting for a link holds the card as an answer does", () => {
+    const call: WaitingCall = { id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: "ask-group" }, machine: "devbox", at: new Date(FIXTURE_NOW).toISOString(), hand: { kind: "person" }, refused: null }
+    expect(viewsOf({ ...holding([GROUP]), waiting: [call] }, WREN)[0]?.waitsFor).toBe("devbox")
+  })
+})
+
+describe("what the person chose becomes one reply per question", () => {
+  const [view] = viewsOf(holding([GROUP]), WREN)
+  const [checks, token] = view!.questions
+
+  test("several picks toggle and stay together, one pick replaces the last, and nothing is sent until every question has a reply", () => {
+    const picked = chose(checks!, chose(checks!, chose(checks!, NOTHING_CHOSEN, "Unit"), "Lint"), "Unit")
+    expect(picked).toEqual({ picked: ["Lint"], words: "" })
+    expect(repliesOf(view!, [picked, NOTHING_CHOSEN])).toBeNull()
+    expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], words: "s3cret" }])).toEqual([
+      { kind: "picked", labels: ["Lint", "Browser"] },
+      { kind: "words", words: "s3cret" },
+    ])
+    const single = { ...checks!, several: false }
+    expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ picked: ["Lint"], words: "" })
+  })
+
+  test("own words win over a pick where the question takes them, and blank words are no reply", () => {
+    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones" }, { picked: [], words: "  " }])).toBeNull()
+    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones" }, { picked: [], words: "t" }])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
+    expect(token?.ownWords).toBe("masked")
+  })
+
+  test("an ask with nothing to pick has no reply to send", () => {
+    expect(repliesOf(viewsOf(holding([NOTHING]), WREN)[0]!, [])).toBeNull()
+  })
+})
+
+describe("the box answers a program's question", () => {
+  test("while exactly one program ask is open with one question that takes shown words, naming that question; never for masked words, a group, two asks, or a Tendy's own ask", () => {
+    expect(boxAnswerOf(holding([WORDS]), WREN)).toEqual({ ask: WORDS.id, placeholder: "Enter answers “Name the branch”…" })
+    const masked = programAsk("ask-masked", "Pi asks", [question("Your token?", [], false, "masked")])
+    expect([boxAnswerOf(holding([masked]), WREN), boxAnswerOf(holding([GROUP]), WREN), boxAnswerOf(holding([WORDS, NOTHING]), WREN), boxAnswerOf(data, WREN)]).toEqual([null, null, null, null])
+  })
+})

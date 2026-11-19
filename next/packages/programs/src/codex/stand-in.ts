@@ -21,6 +21,7 @@ const MODELS = [
 ]
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const SHELF = /\bput (.+) on the shelf\b/i
+const ASKS = /\bask the person\b/i
 
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in codex: ${why}\n`)
@@ -171,7 +172,19 @@ const main = async (): Promise<void> => {
     return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
   }
 
+  const questioned = async (turn: string): Promise<string> => {
+    const question = { id: "go_on", header: "Asked", question: "Go on?", isOther: true, isSecret: false, options: [{ label: "Yes", description: "Go on" }, { label: "No", description: "Stop" }] }
+    const answer = await ask("item/tool/requestUserInput", { threadId: thread, turnId: turn, itemId: mint("item_"), questions: [question] })
+    const said = fieldsOf(fieldsOf(fieldsOf(fieldsOf(answer.result).answers).go_on)).answers
+    const words = Array.isArray(said) ? said.map(String) : []
+    return words.length === 0 ? "The person gave no answer." : `The person answered: ${words.join(", ")}`
+  }
+
   const step = async (turn: string, words: string): Promise<void> => {
+    if (ASKS.test(words)) {
+      await spoken(turn, "agentMessage", await questioned(turn))
+      return
+    }
     const line = COMMAND.exec(words)?.[1] ?? null
     const thing = SHELF.exec(words)?.[1] ?? null
     await spoken(turn, "reasoning", `Reading what was asked: ${words.trim().split("\n")[0]!.slice(0, 60)}`)
@@ -270,7 +283,13 @@ const main = async (): Promise<void> => {
       if (running !== null && params.turnId === running.id) {
         running.interrupted = true
         running.wake()
-        return answer(id, {})
+        answer(id, {})
+        for (const [open, settle] of [...asked.entries()]) {
+          asked.delete(open)
+          note("serverRequest/resolved", { requestId: open })
+          settle({ result: { answers: {} } })
+        }
+        return
       }
       return fault(id, "no active turn to interrupt")
     }

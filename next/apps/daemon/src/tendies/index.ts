@@ -85,7 +85,8 @@ export type TendiesOptions = {
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly touched: () => void
-  readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At } | null
+  readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
+  readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly report: Report
 }
 
@@ -339,7 +340,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting, repinned } = options
+  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting, dismissAsks, repinned } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => new Date(world.clock.now()).toISOString()
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
@@ -425,8 +426,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const open = conversations.of(tendy)
     if (open === null && cutHere(find(tendy))) return { kind: "stoppedByDaemon" }
     const now = open?.state() ?? { kind: "idle" }
-    const asked = now.kind === "idle" ? waiting(tendy) : null
-    return asked === null ? now : { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
+    const asked = waiting(tendy)
+    if (asked === null || (now.kind !== "idle" && !asked.program)) return now
+    return { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
   }
 
   const markOf = (result: TendyResult | null): ResultMark | null => (result === null ? null : { outcome: result.outcome, at: result.at })
@@ -706,6 +708,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(still)) return still
     const conversation = conversations.of(entry.id)
     if (conversation === null) return refused("gone", `${entry.name}'s run ended before it heard you`)
+    if (saying.goes === "now") await dismissAsks(entry.id)
     return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes }))
   }
 

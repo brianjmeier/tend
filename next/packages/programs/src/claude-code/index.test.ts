@@ -1,11 +1,14 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { ModelId, SkillName } from "../../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../../world/src/fake"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
-import { prompt, tendGuidance, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, prompt, tendGuidance, type Asked, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { DISMISSED } from "./asks"
 import { CLAUDE_CODE, claudeCode } from "./index"
 import { lineBytes, lines } from "../lines"
 import { installUnder } from "../../../world/src/install"
@@ -198,6 +201,207 @@ describe("Claude Code launched through the world", () => {
     const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE }).launch(plan(), new AbortController().signal)
     expect(launch.kind).toBe("missing")
   })
+})
+
+const QUESTION_REQUEST = {
+  type: "control_request",
+  request_id: "c3f880f4-52fd-429e-b4ae-9c093d863199",
+  request: {
+    subtype: "can_use_tool", tool_name: "AskUserQuestion", display_name: "AskUserQuestion",
+    input: { questions: [{ question: "Which fruit do you prefer?", header: "Fruit", options: [{ label: "Apples", description: "Crisp" }, { label: "Bananas", description: "Soft" }], multiSelect: false }] },
+    tool_use_id: "toolu_01NP5K7z8Vp7LE4a51Pvryfw", requires_user_interaction: true,
+  },
+}
+
+const REQUEST = askedId(QUESTION_REQUEST.request_id)
+
+const withQuestions = (questions: unknown): object => ({ ...QUESTION_REQUEST, request: { ...QUESTION_REQUEST.request, input: { questions } } })
+
+const askedIn = async (bench: Bench, frame: object): Promise<Asked> => {
+  await said(bench, frame)
+  let event = await nextEvent(bench)
+  while (event.kind !== "asked") event = await nextEvent(bench)
+  return event.asked
+}
+
+const turnBegun = async (): Promise<Bench & { readonly end: (code: number) => void }> => {
+  const bench = await launched()
+  await bench.running.deliver(prompt("ask me"))
+  await nextWritten(bench)
+  return bench
+}
+
+const allowed = (answers: object): object => ({ type: "control_response", response: { subtype: "success", request_id: REQUEST, response: { behavior: "allow", updatedInput: { answers } } } })
+
+describe("Claude Code's own question, read from its control requests (from claude-code-transport.test.ts)", () => {
+  test("AskUserQuestion with one question is one question titled by its header that takes the person's words; a pick and words ride updatedInput keyed by the question's words", async () => {
+    const bench = await turnBegun()
+    const asked = await askedIn(bench, QUESTION_REQUEST)
+    expect(asked).toEqual({ id: REQUEST, title: "Fruit", questions: [{ words: "Which fruit do you prefer?", options: [{ label: "Apples", description: "Crisp", recommended: false }, { label: "Bananas", description: "Soft", recommended: false }], several: false, ownWords: "shown" }], deadlineMs: null })
+    expect(await bench.running.answer(REQUEST, { kind: "replies", replies: [{ kind: "picked", labels: ["Bananas"] }] })).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toMatchObject(allowed({ "Which fruit do you prefer?": "Bananas" }))
+    await askedIn(bench, QUESTION_REQUEST)
+    await bench.running.answer(REQUEST, { kind: "replies", replies: [{ kind: "words", words: "neither, grapes" }] })
+    expect(await nextWritten(bench)).toMatchObject(allowed({ "Which fruit do you prefer?": "neither, grapes" }))
+  })
+
+  test("several questions are one ask, each answered on its own, keyed by its own words, with the rest of the input kept", async () => {
+    const bench = await turnBegun()
+    const questions = [{ question: "What should the note say?", header: "Words", options: [{ label: "Nothing", description: "Leave it empty" }], multiSelect: false }, { question: "And its title?", header: "Title", options: [], multiSelect: false }]
+    const asked = await askedIn(bench, withQuestions(questions))
+    expect([asked.title, asked.questions.map((one) => [one.words, one.options.length, one.ownWords])]).toEqual(["Claude Code asks", [["What should the note say?", 1, "shown"], ["And its title?", 0, "shown"]]])
+    expect(await bench.running.answer(REQUEST, { kind: "replies", replies: [{ kind: "picked", labels: ["Nothing"] }] })).toEqual({ kind: "refused", why: "it asks 2 questions, so it takes 2 replies, not 1" })
+    await bench.running.answer(REQUEST, { kind: "replies", replies: [{ kind: "picked", labels: ["Nothing"] }, { kind: "words", words: "its title" }] })
+    expect(await nextWritten(bench)).toEqual({ type: "control_response", response: { subtype: "success", request_id: REQUEST, response: { behavior: "allow", updatedInput: { questions, answers: { "What should the note say?": "Nothing", "And its title?": "its title" } } } } })
+  })
+
+  test("a multiSelect question takes several picks and sends their labels as one comma-joined string, the program's own spelling", async () => {
+    const bench = await turnBegun()
+    const asked = await askedIn(bench, withQuestions([{ question: "Which fruits?", header: "Fruits", options: [{ label: "Apples, ripe" }, { label: "Bananas" }], multiSelect: true }]))
+    expect(asked.questions[0]!.several).toBe(true)
+    await bench.running.answer(REQUEST, { kind: "replies", replies: [{ kind: "picked", labels: ["Apples, ripe", "Bananas"] }] })
+    expect(await nextWritten(bench)).toMatchObject(allowed({ "Which fruits?": "Apples, ripe, Bananas" }))
+  })
+
+  test("a dismissal denies in the old sentence, and a second answer to the same request is refused in words", async () => {
+    const bench = await turnBegun()
+    await askedIn(bench, QUESTION_REQUEST)
+    expect(await bench.running.answer(REQUEST, { kind: "dismissed" })).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "control_response", response: { subtype: "success", request_id: REQUEST, response: { behavior: "deny", message: DISMISSED } } })
+    expect(await bench.running.answer(REQUEST, { kind: "dismissed" })).toEqual({ kind: "not-waiting", why: `Claude Code no longer waits on the question ${REQUEST}` })
+  })
+
+  test("Claude Code taking its question back is an event, and an answer after it is refused", async () => {
+    const bench = await turnBegun()
+    await askedIn(bench, QUESTION_REQUEST)
+    await said(bench, { type: "control_cancel_request", request_id: REQUEST })
+    expect(await nextEvent(bench)).toEqual({ kind: "ask-taken-back", id: REQUEST, because: "program" })
+    expect((await bench.running.answer(REQUEST, { kind: "dismissed" })).kind).toBe("not-waiting")
+  })
+
+  test("a malformed, duplicate or overbound question group is never asked part-way: nothing to pick, and a dismissal tells Claude Code the person declined it", async () => {
+    const titles: string[] = []
+    for (const questions of [[{ question: "ok" }, { header: "no words" }], [{ question: "Same?" }, { question: "Same?" }], Array.from({ length: 33 }, (_, at) => ({ question: `Q${at}` })), [], [{ question: "Options?", options: "not an array" }], [{ question: "Select?", multiSelect: "yes" }]]) {
+      const bench = await turnBegun()
+      const asked = await askedIn(bench, withQuestions(questions))
+      expect(asked.questions).toEqual([])
+      titles.push(asked.title)
+    }
+    expect(titles.map((title) => title.replace("Claude Code asked something Tend cannot show: ", "").replace(" Dismiss it here; Claude Code hears that you declined.", ""))).toEqual([
+      "AskUserQuestion carried a question without words.",
+      'AskUserQuestion asked "Same?" twice; Tend cannot tell those answers apart.',
+      "AskUserQuestion asked 33 questions; Tend asks at most 32.",
+      "AskUserQuestion carried no questions Tend can ask.",
+      'AskUserQuestion\'s question "Options?" carried options Tend cannot read.',
+      'AskUserQuestion\'s question "Select?" carried a multi-select Tend cannot read.',
+    ])
+    const bench = await turnBegun()
+    await askedIn(bench, withQuestions([]))
+    expect((await bench.running.answer(REQUEST, { kind: "replies", replies: [] })).kind).toBe("refused")
+    await bench.running.answer(REQUEST, { kind: "dismissed" })
+    expect(await nextWritten(bench)).toMatchObject({ response: { response: { behavior: "deny", message: "The person declined a question Tend could not show them (AskUserQuestion carried no questions Tend can ask.)." } } })
+  })
+
+  test("a question still open when the turn ends is taken back first, and so is one open when Claude Code exits", async () => {
+    const bench = await turnBegun()
+    await askedIn(bench, QUESTION_REQUEST)
+    await said(bench, { type: "result", subtype: "success", usage: { input_tokens: 1, output_tokens: 1 } })
+    const kinds = [(await nextEvent(bench)).kind, (await nextEvent(bench)).kind, (await nextEvent(bench)).kind]
+    expect(kinds).toEqual(["usage", "ask-taken-back", "turn-ended"])
+    await bench.running.deliver(prompt("again"))
+    await nextWritten(bench)
+    await askedIn(bench, QUESTION_REQUEST)
+    bench.end(0)
+    expect([(await nextEvent(bench)).kind, (await nextEvent(bench)).kind]).toEqual(["ask-taken-back", "exited"])
+  })
+
+  test("a can_use_tool for any other tool, ExitPlanMode among them, is a question with Allow and Deny titled with the tool's name, as the old permission ask was", async () => {
+    const bench = await turnBegun()
+    const plan = { type: "control_request", request_id: "plan-1", request: { subtype: "can_use_tool", tool_name: "ExitPlanMode", input: { plan: "1. Read.\n2. Change." }, tool_use_id: "toolu_plan" } }
+    const asked = await askedIn(bench, plan)
+    expect([asked.title, asked.questions.map((one) => [one.options.map((option) => option.label), one.ownWords])]).toEqual(["ExitPlanMode", [[["Allow", "Deny"], "none"]]])
+    await bench.running.answer(askedId("plan-1"), { kind: "replies", replies: [{ kind: "picked", labels: ["Allow"] }] })
+    expect(await nextWritten(bench)).toEqual({ type: "control_response", response: { subtype: "success", request_id: "plan-1", response: { behavior: "allow" } } })
+    const write = await askedIn(bench, { type: "control_request", request_id: "w-1", request: { subtype: "can_use_tool", tool_name: "Write", display_name: "Write", input: { file_path: "/work/app/a.txt", content: "x" }, tool_use_id: "t1" } })
+    expect(write.questions[0]!.words).toBe("Write /work/app/a.txt")
+    await bench.running.answer(askedId("w-1"), { kind: "replies", replies: [{ kind: "picked", labels: ["Deny"] }] })
+    expect(await nextWritten(bench)).toMatchObject({ response: { request_id: "w-1", response: { behavior: "deny", message: "The person declined this request." } } })
+  })
+
+  test("a control request Tend does not serve is refused on the wire, and raises no question", async () => {
+    const bench = await turnBegun()
+    await said(bench, { type: "control_request", request_id: "hook-1", request: { subtype: "hook_callback" } })
+    expect(await nextWritten(bench)).toEqual({ type: "control_response", response: { subtype: "error", request_id: "hook-1", error: "Tend does not serve hook_callback control requests." } })
+  })
+
+  test("an MCP server's elicitation is a question per field, and the answer is the MCP result (from claude-code-transport.test.ts, C7)", async () => {
+    const bench = await turnBegun()
+    const schema = { type: "object", properties: { name: { type: "string", title: "Name" }, size: { type: "string", enum: ["s", "l"], enumNames: ["Small", "Large"] } }, required: ["name"] }
+    const asked = await askedIn(bench, { type: "control_request", request_id: "el-1", request: { subtype: "elicitation", mcp_server_name: "tracker", message: "Fill in the ticket.", mode: "form", requested_schema: schema } })
+    expect([asked.title, asked.questions.map((one) => [one.words, one.options.map((option) => option.label), one.ownWords])]).toEqual(["tracker asks", [["Name", [], "shown"], ["size", ["Small", "Large"], "none"]]])
+    await bench.running.answer(askedId("el-1"), { kind: "replies", replies: [{ kind: "words", words: "Fern" }, { kind: "picked", labels: ["Large"] }] })
+    expect(await nextWritten(bench)).toEqual({ type: "control_response", response: { subtype: "success", request_id: "el-1", response: { action: "accept", content: { name: "Fern", size: "l" } } } })
+    await askedIn(bench, { type: "control_request", request_id: "el-2", request: { subtype: "elicitation", mcp_server_name: "tracker", message: "Sign in.", mode: "url", url: "https://tracker.example/login" } })
+    await bench.running.answer(askedId("el-2"), { kind: "dismissed" })
+    expect(await nextWritten(bench)).toEqual({ type: "control_response", response: { subtype: "success", request_id: "el-2", response: { action: "cancel" } } })
+  })
+})
+
+const folders: string[] = []
+
+afterEach(async () => {
+  for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true })
+})
+
+const ALLOWING_HOOK = "await Bun.stdin.text()\nprocess.exit(0)\n"
+
+const onStandIn = async (): Promise<{ readonly running: Running; readonly events: AsyncIterator<ProgramEvent>; readonly end: AbortController }> => {
+  const root = await mkdtemp(`${tmpdir()}/tend-asks-`)
+  folders.push(root)
+  await writeFile(`${root}/hook.ts`, ALLOWING_HOOK)
+  const end = new AbortController()
+  const live: LaunchPlan = { ...plan(), cwd: root, folder: `${root}-run`, mcp: { command: "/nonexistent/tend-asks-mcp", args: [], env: { TEND_TENDY_TOKEN: SECRET } }, hook: { command: process.execPath, args: [`${root}/hook.ts`], env: { TEND_TENDY_TOKEN: SECRET } } }
+  const launch = await claudeCode(realWorld(), { name: CLAUDE_CODE, executable: STAND_IN }).launch(live, end.signal)
+  if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
+  return { running: launch.running, events: launch.running.events()[Symbol.asyncIterator](), end }
+}
+
+const kindsUntilEnd = async (events: AsyncIterator<ProgramEvent>, answer: (asked: Asked) => Promise<void>): Promise<readonly string[]> => {
+  const kinds: string[] = []
+  let got = await events.next()
+  while (got.done !== true && got.value.kind !== "turn-ended") {
+    kinds.push(got.value.kind)
+    if (got.value.kind === "asked") await answer(got.value.asked)
+    got = await events.next()
+  }
+  return kinds
+}
+
+describe("Claude Code's question beside the gate's hook, on the stand-in", () => {
+  const yes = (running: Running) => async (asked: Asked): Promise<void> => {
+    expect(await running.answer(asked.id, { kind: "replies", replies: [{ kind: "picked", labels: ["Yes"] }] })).toEqual({ kind: "taken" })
+  }
+
+  for (const [order, words] of [["the hook first", 'ask the person "Ship it?"'], ["can_use_tool first", 'ask the person "Ship it?" before the hook'], ["can_use_tool alone", 'ask the person "Ship it?" without the hook']] as const) {
+    test(`with ${order}, one question is raised and answered, and the turn finishes with the person's answer`, async () => {
+      const bench = await onStandIn()
+      await bench.running.deliver(prompt(words.replace(/^ask the person "Ship it\?"/, 'ask the person "Ship it?"')))
+      const kinds = await kindsUntilEnd(bench.events, yes(bench.running))
+      bench.end.abort()
+      expect(kinds.filter((kind) => kind === "asked")).toEqual(["asked"])
+      expect(kinds).not.toContain("ask-taken-back")
+    }, 20_000)
+  }
+
+  test("with the hook alone, no question is raised and the turn finishes", async () => {
+    const bench = await onStandIn()
+    await bench.running.deliver(prompt("ask the person, hook only"))
+    const kinds = await kindsUntilEnd(bench.events, async () => {
+      throw new Error("no question should be raised")
+    })
+    bench.end.abort()
+    expect(kinds).not.toContain("asked")
+  }, 20_000)
 })
 
 const world = realWorld()

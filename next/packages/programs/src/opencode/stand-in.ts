@@ -14,6 +14,7 @@ const KEPT = `${tmpdir()}/tend-opencode-stand-in`
 const MODELS = ["stand-in/large", "stand-in/small", "other/echo"]
 const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 const SHELF = /\bput (.+) on the shelf\b/i
+const ASKS = /\bask the person\b/i
 const OPTIONS = [{ optionId: "once", kind: "allow_once", name: "Allow once" }, { optionId: "always", kind: "allow_always", name: "Always allow" }, { optionId: "reject", kind: "reject_once", name: "Reject" }]
 const REJECTED = "The user rejected permission to use this specific tool call."
 const ABORTED = "Tool execution aborted"
@@ -178,6 +179,10 @@ const main = async (): Promise<void> => {
     const thing = SHELF.exec(words)?.[1] ?? null
     await spoken("agent_thought_chunk", `Reading what was asked: ${words.trim().split("\n")[0]!.slice(0, 60)}`)
     let reply = "done"
+    if (ASKS.test(words) && !now.cancelled) {
+      const heard = await ask("_opencode/question", { sessionId: conversation, question: "Go on?" })
+      reply = heard.error === undefined ? "The person answered." : `The person did not answer: ${String(fieldsOf(heard.error).message)}`
+    }
     if (line !== null && !now.cancelled) reply = await ran(now, line)
     if (thing !== null && !now.cancelled) reply = await shelved(thing)
     if (!now.cancelled) await spoken("agent_message_chunk", reply)

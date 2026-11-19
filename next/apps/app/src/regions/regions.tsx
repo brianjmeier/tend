@@ -11,7 +11,6 @@ import type {
   Drawing,
   DrawingView,
   FaceState,
-  LetteredOption,
   LineTone,
   ListView,
   NameView,
@@ -26,6 +25,8 @@ import type {
   WaitingLine,
 } from "../../../../packages/view/src/index"
 import { Sprite } from "../face/sprite"
+import { AskCard } from "./ask-card"
+import { RoleChip } from "./role-chip"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry } from "../kit/menu"
@@ -70,18 +71,6 @@ export function RegionHeading({
 
 const Quiet = ({ words }: { readonly words: string }) => <p className="m-0 py-1 text-meta text-muted">{words}</p>
 
-export function RoleChip({ role, palette }: { readonly role: string; readonly palette: Palette }) {
-  return (
-    <span
-      data-role-chip={palette}
-      className="inline-flex h-[18px] flex-none items-center whitespace-nowrap rounded-chip px-[6px] text-fact font-medium"
-      style={{ color: `var(--color-${palette}-text)`, background: `var(--color-${palette}-wash)` }}
-    >
-      {role}
-    </span>
-  )
-}
-
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const line = view.said
   return (
@@ -109,99 +98,6 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
       <b className="ml-1 flex-none font-medium text-ink">{trouble.role}</b>
       <span className="min-w-0 truncate text-amber">{trouble.words}</span>
     </div>
-  )
-}
-
-const lettered = (ask: AskView, key: string): LetteredOption | null => (key.length === 1 ? (ask.options.find((option) => option.key === key.toUpperCase()) ?? null) : null)
-
-const useWaitEnds = (waitsFor: string | null, free: () => void): void => {
-  const was = useRef(waitsFor)
-  const freed = useRef(free)
-  freed.current = free
-  useEffect(() => {
-    if (was.current !== null && waitsFor === null) freed.current()
-    was.current = waitsFor
-  }, [waitsFor])
-}
-
-function AskCard({ ask }: { readonly ask: AskView }) {
-  const act = useAct()
-  const latch = useRef<string | null>(null)
-  const [pressed, setPressed] = useState<string | null>(null)
-  const who = ask.who
-  const free = () => {
-    latch.current = null
-    setPressed(null)
-  }
-  useWaitEnds(ask.waitsFor, free)
-  const held = ask.waitsFor !== null
-  const answer = (option: LetteredOption) => {
-    if (latch.current !== null || held) return
-    latch.current = option.key
-    setPressed(option.key)
-    Promise.resolve(act(option.act)).catch(free)
-  }
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
-    const option = lettered(ask, event.key)
-    if (option === null) return
-    event.preventDefault()
-    answer(option)
-  }
-  const answerable = ask.options.length > 0
-  return (
-    <article
-      data-ask={ask.key}
-      tabIndex={answerable ? 0 : undefined}
-      aria-keyshortcuts={answerable ? ask.options.map((option) => option.key).join(" ") : undefined}
-      className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1", FOCUS_RING)}
-      onKeyDown={answerable ? onKeyDown : undefined}
-    >
-      <Sprite palette={who.palette} size="mini" pose="attentive" ahead={null} />
-      <div className="min-w-0">
-        <div className="flex h-[18px] min-w-0 items-center gap-2 text-meta text-muted">
-          <span className="truncate font-medium text-ink">{who.name}</span>
-          <RoleChip role={who.role} palette={who.palette} />
-          <span className="min-w-0 flex-1 truncate">{who.garden}</span>
-          <span className={cx(FACT, "flex-none")}>{ask.at}</span>
-        </div>
-        <p className="m-0 mt-1 text-ui font-medium text-ink">{ask.question}</p>
-        {ask.questions === 1 ? null : <p className="m-0 mt-1 text-meta text-muted">{ask.questions} questions</p>}
-        {ask.waitsFor === null ? null : (
-          <p role="status" className="m-0 mt-1 flex items-center gap-[6px] text-meta text-muted">
-            <span className="text-faint">
-              <Icon name="clock" size={14} />
-            </span>
-            Your answer waits for the link to {ask.waitsFor}.
-          </p>
-        )}
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {ask.options.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              aria-busy={(pressed === option.key && !held) || undefined}
-              disabled={held || (pressed !== null && pressed !== option.key)}
-              className={pressClass("quiet")}
-              onClick={() => answer(option)}
-            >
-              {pressed === option.key && !held ? (
-                <span className="-mx-[3px] inline-flex">
-                  <Loader />
-                </span>
-              ) : (
-                <Icon name="check" size={14} />
-              )}
-              {option.key} · {option.label}
-            </button>
-          ))}
-          <button type="button" aria-label={`Open ${who.name}`} className={cx(pressClass("ghost"), "ml-auto")} onClick={() => act(ask.open)}>
-            <Icon name="external" size={14} />
-            Open
-          </button>
-        </div>
-      </div>
-    </article>
   )
 }
 
@@ -297,6 +193,7 @@ function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
 }
 
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
+  const act = useAct()
   const refused = view.waiting.filter((line) => line.refused !== null).length
   const waiting = view.asks.length + view.troubles.length + view.names.length + refused
   const shown = waiting + view.waiting.length - refused
@@ -309,7 +206,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       ))}
       <div className="divide-y divide-line">
         {view.asks.map((ask) => (
-          <AskCard key={ask.key} ask={ask} />
+          <AskCard key={ask.key} ask={ask} onAct={act} opens />
         ))}
         {view.names.map((name) => (
           <NameCard key={name.key} name={name} />
@@ -912,3 +809,5 @@ export const RENDERS: Renders = {
   conversation: Conversation,
   canvas: Canvas,
 }
+
+export { RoleChip }

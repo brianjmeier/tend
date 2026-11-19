@@ -101,6 +101,7 @@ const planted = () =>
 const askOf = (id: string, from: TendyId): Ask => ({
   id: id as AskId,
   from,
+  askedBy: "tendy",
   context: "Which week?",
   questions: [],
   wait: { kind: "blocks" },

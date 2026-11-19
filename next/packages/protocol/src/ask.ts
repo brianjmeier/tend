@@ -10,12 +10,18 @@ export type AskOption = { readonly label: string; readonly consequence: string; 
 
 const askOption = struct<AskOption>({ label: text, consequence: text, lean: flag, whole: nullable(struct<Whole>({ label: text, consequence: text })) })
 
-export type Question = { readonly question: string; readonly options: readonly AskOption[] }
+export type OwnWords = "none" | "shown" | "masked"
 
-export const question = refined(struct<Question>({ question: text, options: list(askOption) }), ({ question, options }) => {
+export const ownWordsCodec = words<OwnWords>(["none", "shown", "masked"])
+
+export type Question = { readonly question: string; readonly options: readonly AskOption[]; readonly several: boolean; readonly ownWords: OwnWords }
+
+export const question = refined(struct<Question>({ question: text, options: list(askOption), several: flag, ownWords: ownWordsCodec }), ({ question, options }) => {
   const leans = options.filter((option) => option.lean).length
   return leans > 1 ? `${leans} options lean in ${JSON.stringify(question)}; at most one may` : null
 })
+
+export const singlePick = (asked: string, options: readonly AskOption[]): Question => ({ question: asked, options, several: false, ownWords: "none" })
 
 export type Wait = { readonly kind: "blocks" } | { readonly kind: "assumption"; readonly assumption: string }
 
@@ -44,9 +50,14 @@ export const signInHost = (url: string): string | null => {
   }
 }
 
+export type AskedBy = "tendy" | "program"
+
+export const askedByCodec = words<AskedBy>(["tendy", "program"])
+
 export type Ask = {
   readonly id: AskId
   readonly from: TendyId
+  readonly askedBy: AskedBy
   readonly context: string
   readonly questions: readonly Question[]
   readonly wait: Wait
@@ -55,14 +66,28 @@ export type Ask = {
   readonly field: AskField
 }
 
-export const ask = struct<Ask>({ id: AskId, from: TendyId, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+export const ask = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
 export type AnsweredBy = "person" | "tendy"
 
-export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly at: At; readonly values: readonly string[]; readonly undoUntil: At }
+export type AskReply = { readonly kind: "picked"; readonly labels: readonly string[] } | { readonly kind: "words"; readonly words: string }
 
-export const answered = struct<Answered>({ ask: AskId, by: words<AnsweredBy>(["person", "tendy"]), at, values: list(text), undoUntil: at })
+export const askReply = union<AskReply>({ picked: { labels: list(text) }, words: { words: text } })
 
-export type Answering = { readonly ask: AskId; readonly values: readonly string[] }
+export type KeptReply = AskReply | { readonly kind: "withheld" }
 
-export const answering = struct<Answering>({ ask: AskId, values: list(text) })
+export const keptReply = union<KeptReply>({ picked: { labels: list(text) }, words: { words: text }, withheld: {} })
+
+export const pickedReply = (label: string): AskReply => ({ kind: "picked", labels: [label] })
+
+export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly at: At; readonly replies: readonly KeptReply[]; readonly undoUntil: At }
+
+export const answered = struct<Answered>({ ask: AskId, by: words<AnsweredBy>(["person", "tendy"]), at, replies: list(keptReply), undoUntil: at })
+
+export type Answering = { readonly ask: AskId; readonly replies: readonly AskReply[] }
+
+export const answering = struct<Answering>({ ask: AskId, replies: list(askReply) })
+
+export type Dismissing = { readonly ask: AskId }
+
+export const dismissing = struct<Dismissing>({ ask: AskId })

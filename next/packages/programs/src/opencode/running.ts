@@ -1,6 +1,7 @@
 import type { Json } from "../../../protocol/src/index"
 import type { Piped, World } from "../../../world/src/index"
-import type { Delivered, Delivery, Hook, Interrupt, Launched, ProgramEvent, ResumeToken, Running } from "../index"
+import { answerRefusal, book, notWaiting } from "../asking"
+import { askedId, nothingToPick, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type ResumeToken, type Running } from "../index"
 import { lines } from "../lines"
 import { allowed, question, type Question } from "./hook"
 import { rpcOver, type Rpc } from "./rpc"
@@ -44,6 +45,12 @@ const selected = (optionId: string): Fields => ({ outcome: { outcome: "selected"
 
 const CANCELLED: Fields = { outcome: { outcome: "cancelled" } }
 
+export const unshownTitle = (method: string): string => `OpenCode raised "${method}", which Tend cannot show. Dismiss it here; OpenCode hears that you declined.`
+
+export const declinedUnshown = (method: string): string => `The person declined ${method}, which Tend could not show them.`
+
+type Unshown = { readonly rpc: unknown; readonly method: string }
+
 export type Conversation = {
   readonly rpc: Rpc
   running(conversation: string): Running
@@ -57,6 +64,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   const queued: ProgramEvent[] = [{ kind: "launched", launched }]
   const wakes: (() => void)[] = []
   const pending = new Map<unknown, AbortController>()
+  const asks = book<Unshown>()
   const over = new AbortController()
   const follow = following()
   let listening = false
@@ -111,28 +119,34 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     await rpc.reply(id, yes ? selected(allow) : decline())
   }
 
-  const cancelAsks = (): void => {
+  const takenBack = (because: TakenBack): readonly ProgramEvent[] => {
+    const open = asks.open()
+    for (const held of open) void rpc.refuse(held.spelling.rpc, declinedUnshown(held.spelling.method))
+    return asks.backAll(because)
+  }
+
+  const cancelAsks = (because: TakenBack): readonly ProgramEvent[] => {
     for (const [id, timer] of [...pending.entries()]) {
       pending.delete(id)
       timer.abort()
       void rpc.reply(id, CANCELLED)
     }
+    return takenBack(because)
   }
 
   const answer = async (id: unknown, method: string, params: Fields): Promise<void> => {
     if (method === PERMISSION_ASK) await permission(id, params)
     else if (method.startsWith("fs/") || method.startsWith("terminal/")) await rpc.refuse(id, `Tend does not serve ${method}`)
-    else await rpc.refuse(id, `Tend declined ${method}, which it cannot show the person.`)
+    else push([asks.raise(nothingToPick(askedId(String(id)), unshownTitle(method)), { rpc: id, method })])
   }
 
-  const answeredPrompt = (frame: Fields): void => {
-    if (prompting === null || frame.id !== prompting || Object.hasOwn(frame, "method")) return
+  const answeredPrompt = (frame: Fields): readonly ProgramEvent[] => {
+    if (prompting === null || frame.id !== prompting || Object.hasOwn(frame, "method")) return []
     prompting = null
-    cancelAsks()
-    if (frame.error !== undefined) {
-      const message = fieldsOf(frame.error).message
-      push(follow.failedTurn(typeof message === "string" ? message : "OpenCode reported an error."))
-    }
+    const back = cancelAsks("turn-ended")
+    if (frame.error === undefined) return back
+    const message = fieldsOf(frame.error).message
+    return [...back, ...follow.failedTurn(typeof message === "string" ? message : "OpenCode reported an error.")]
   }
 
   const heard = (line: string): void => {
@@ -142,8 +156,8 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     if (frame !== null && method !== null && Object.hasOwn(frame, "id")) void answer(frame.id, method, fieldsOf(frame.params))
     if (!listening) return
     const events = follow.heard(line)
-    if (frame !== null) answeredPrompt(frame)
-    push(events)
+    const first = frame === null ? [] : answeredPrompt(frame)
+    push([...first, ...events])
   }
 
   const read = async (): Promise<void> => {
@@ -155,8 +169,9 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     rpc.end()
     over.abort()
     pending.clear()
+    const back = asks.backAll("exited")
     const exit = await piped.group.wait()
-    push([{ kind: "exited", code: exit.kind === "code" ? exit.code : null }])
+    push([...back, { kind: "exited", code: exit.kind === "code" ? exit.code : null }])
     ended = true
     wake()
   }
@@ -200,8 +215,16 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     stop: async (): Promise<Interrupt> => {
       if (gone || prompting === null) return { kind: "nothing-running" }
       const sent = await rpc.notify("session/cancel", { sessionId: conversation })
-      cancelAsks()
+      push(cancelAsks("stopped"))
       return sent ? { kind: "accepted" } : { kind: "nothing-running" }
+    },
+    answer: async (id, answer): Promise<AskTaken> => {
+      const held = asks.held(id)
+      if (held === null || gone) return notWaiting("OpenCode", id)
+      const wrong = answerRefusal(held.asked, answer)
+      if (wrong !== null) return { kind: "refused", why: wrong }
+      asks.answered(id)
+      return (await rpc.refuse(held.spelling.rpc, declinedUnshown(held.spelling.method))) ? { kind: "taken" } : notWaiting("OpenCode", id)
     },
   })
 

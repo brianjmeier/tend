@@ -263,7 +263,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return client.call("tendies.startOver", { tendy: act.tendy }).then(said)
     if (act.kind === "archive") return client.call("tendies.end", { tendy: act.tendy, why: "Archived from its row's menu." }).then(told("tendies.end", act.tendy))
-    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, values: [act.value] }).then(answeredOrRefused)
+    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, replies: act.replies }).then(answeredOrRefused)
+    if (act.kind === "dismiss") return client.call("asks.dismiss", { ask: act.ask }).then(answeredOrRefused)
     if (act.kind === "keepName") return client.call("tendies.keepName", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropName") return client.call("tendies.dropName", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
@@ -358,7 +359,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   const openWindow = (subject: Subject): void => setRefusal(opening.windows.open(subject))
 
-  const answeredOrRefused = (called: Answered | Refused | Waits): void => {
+  const answeredOrRefused = <A,>(called: A | Refused | Waits): void => {
     const outcome = outcomeOf(called)
     if (outcome.kind !== "refused") return
     setRefusal(outcome.why)
@@ -414,6 +415,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         onSettings={(garden) => void onAct({ kind: "settings", garden })}
         stashAt={stashes(tendy)}
         boxes={boxes}
+        onAct={onAct}
       />
     )
   }

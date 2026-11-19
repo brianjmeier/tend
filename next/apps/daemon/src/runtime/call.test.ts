@@ -232,6 +232,7 @@ type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: 
 const askBy = (tend: Tend): Ask => ({
   id: AskId.spelled("ask-named"),
   from: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : TendyId.spelled("t-nobody"),
+  askedBy: "tendy",
   context: "shelving",
   questions: [],
   wait: { kind: "blocks" },

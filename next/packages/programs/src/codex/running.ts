@@ -1,6 +1,8 @@
 import type { Json } from "../../../protocol/src/index"
 import type { Piped, World } from "../../../world/src/index"
-import { withImagePaths, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type Running } from "../index"
+import { answerRefusal, book, notWaiting } from "../asking"
+import { askedId, withImagePaths, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type Running } from "../index"
+import { elicitationOf, questionsAsked, spelled, type Spelling } from "./asks"
 import { lines } from "../lines"
 import { accepted, PATCH, question, SHELL, type Question } from "./hook"
 import { rpcOver, type Rpc } from "./rpc"
@@ -54,9 +56,6 @@ const changeAsked = (params: Fields, work: string, changes: ReadonlyMap<string, 
   return edits.length === held.length ? edits : []
 }
 
-const cancelledAnswers = (questions: unknown): Fields =>
-  ({ answers: Object.fromEntries((Array.isArray(questions) ? questions : []).flatMap((one) => (typeof fieldsOf(one).id === "string" ? [[fieldsOf(one).id as string, { answers: [] }]] : []))) })
-
 export type Conversation = {
   readonly rpc: Rpc
   running(thread: string, facts: Fields): Running
@@ -69,6 +68,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   const queued: ProgramEvent[] = [{ kind: "launched", launched }]
   const wakes: (() => void)[] = []
   const changes = new Map<string, readonly Fields[]>()
+  const asks = book<Spelling>()
   const over = new AbortController()
   const follow = following()
   let ended = false
@@ -118,16 +118,20 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       await rpc.reply(id, { decision: (await allJudged(asked)) ? "accept" : "decline" })
     } else if (method === PERMISSIONS_ASK) {
       await rpc.reply(id, { permissions: {}, scope: "turn" })
-    } else if (method === ELICITATION_ASK) {
-      await rpc.reply(id, { action: "cancel", content: null, _meta: null })
-    } else if (method === QUESTIONS_ASK) {
-      await rpc.reply(id, cancelledAnswers(params.questions))
+    } else if (method === ELICITATION_ASK || method === QUESTIONS_ASK) {
+      const raised = method === QUESTIONS_ASK ? questionsAsked(id, params) : elicitationOf(id, params)
+      push(asks.raise(raised.asked, raised.spelling))
     } else {
       await rpc.refuse(id, `Tend does not serve ${method} requests.`)
     }
   }
 
+  const takenBack = (because: TakenBack): void => {
+    for (const event of asks.backAll(because)) push(event)
+  }
+
   const kept = (method: string, params: Fields): void => {
+    if (method === "serverRequest/resolved" && params.requestId !== undefined) for (const event of asks.back(askedId(String(params.requestId)), "program")) push(event)
     const item = fieldsOf(params.item)
     const named = typeof item.id === "string" ? item.id : null
     if (method === "turn/started") {
@@ -135,6 +139,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       turn = typeof id === "string" ? id : null
     }
     if (method === "turn/completed") {
+      takenBack("turn-ended")
       turn = null
       busy = false
       changes.clear()
@@ -159,6 +164,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     gone = true
     busy = false
     turn = null
+    takenBack("exited")
     rpc.end()
     over.abort()
     const exit = await piped.group.wait()
@@ -212,10 +218,22 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     stop: async (): Promise<Interrupt> => {
       const stopping = turn
       if (gone || stopping === null) return { kind: "nothing-running" }
+      takenBack("stopped")
       const stopped = await rpc.request("turn/interrupt", { threadId: thread, turnId: stopping })
       if (stopped.kind === "result") return { kind: "accepted" }
       if (stopped.kind === "gone") return { kind: "nothing-running" }
       return { kind: "refused", why: `Codex would not interrupt its turn: ${stopped.why}` }
+    },
+    answer: async (id, answer): Promise<AskTaken> => {
+      const held = asks.held(id)
+      if (held === null || gone) return notWaiting("Codex", id)
+      const wrong = answerRefusal(held.asked, answer)
+      if (wrong !== null) return { kind: "refused", why: wrong }
+      const reply = spelled(held.spelling, answer)
+      if (reply.kind === "refused") return { kind: "refused", why: reply.why }
+      asks.answered(id)
+      const sent = reply.kind === "reply" ? await rpc.reply(held.spelling.rpc, reply.result) : await rpc.refuse(held.spelling.rpc, reply.why)
+      return sent ? { kind: "taken" } : notWaiting("Codex", id)
     },
   })
 

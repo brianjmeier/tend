@@ -58,6 +58,8 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   "--strict-mcp-config",
   "--allowedTools",
   `mcp__${server}`,
+  "--permission-prompt-tool",
+  "stdio",
   ...gating(plan, server),
   ...plugged(plan),
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),

@@ -1,6 +1,8 @@
 import {
   type At,
   type Ask,
+  type AskReply,
+  type OwnWords,
   type Automations,
   type AskId,
   type GardenAutomations,
@@ -121,16 +123,24 @@ export type LetteredOption = Lettered & { readonly act: Act }
 
 export type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly palette: Palette; readonly garden: string }
 
+export type AskOptionView = { readonly key: string; readonly label: string; readonly consequence: string; readonly lean: boolean }
+
+export type AskQuestionView = { readonly key: string; readonly words: string; readonly options: readonly AskOptionView[]; readonly several: boolean; readonly ownWords: OwnWords }
+
 export type AskView = {
   readonly key: string
+  readonly ask: AskId
   readonly who: AskWho
   readonly at: string
-  readonly question: string
-  readonly questions: number
-  readonly options: readonly LetteredOption[]
+  readonly title: string
+  readonly questions: readonly AskQuestionView[]
+  readonly sendsOnPick: boolean
+  readonly dismiss: Act | null
   readonly open: Act
   readonly waitsFor: string | null
 }
+
+export type BoxAnswer = { readonly ask: AskId; readonly placeholder: string }
 
 export type Trouble = { readonly role: string; readonly words: string }
 
@@ -224,7 +234,8 @@ export type Board = {
 export type Act =
   | { readonly kind: "open"; readonly subject: Subject }
   | { readonly kind: "close"; readonly subject: Subject }
-  | { readonly kind: "answer"; readonly ask: AskId; readonly value: string }
+  | { readonly kind: "answer"; readonly ask: AskId; readonly replies: readonly AskReply[] }
+  | { readonly kind: "dismiss"; readonly ask: AskId }
   | { readonly kind: "rename"; readonly tendy: TendyId }
   | { readonly kind: "keepName"; readonly tendy: TendyId }
   | { readonly kind: "dropName"; readonly tendy: TendyId }

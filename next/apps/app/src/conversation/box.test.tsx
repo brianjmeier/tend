@@ -124,6 +124,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             onSettings={() => {}}
             stashAt={placeIn(stashes, tendy)}
             boxes={given.boxes ?? NO_BOXES}
+            onAct={() => {}}
           />
         </ScrollContext.Provider>
       </TimersContext.Provider>

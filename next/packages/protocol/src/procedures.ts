@@ -1,6 +1,6 @@
 import { at, decodeWith, dict, empty, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
-import { answered, answering, ask, type Answering } from "./ask"
+import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
 import { letter, type Letter } from "./comments"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
@@ -308,6 +308,7 @@ export const PROCEDURES = {
   "reports.kept": procedure(noInput, list(machineReports), daemon, unkept),
   "asks.list": procedure(noInput, list(ask), daemon, unkept),
   "asks.answer": procedure(answering, answered, keptBy("ask", (input: Answering) => input.ask), "kept"),
+  "asks.dismiss": procedure(dismissing, doneCodec, keptBy("ask", (input: Dismissing) => input.ask), "kept"),
   "asks.undo": procedure(undoOf, doneCodec, keptBy("ask", (input: UndoOf) => input.ask), unkept),
   "refusals.list": procedure(noInput, list(refusalRecord), daemon, unkept),
   "refusals.dismiss": procedure(checkOf, doneCodec, keptBy("check", (input: CheckOf) => input.check), unkept),

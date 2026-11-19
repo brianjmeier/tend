@@ -539,7 +539,7 @@ describe("the garden shell on the daemon's data", () => {
   test("an open ask is a card on Home's board, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {
     const ask = fixture().asks[0]!
     const { client } = mounted({
-      script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", values: input.values, undoUntil: "2026-11-11T11:00:10.000Z" }) },
+      script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) },
     })
     const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
     expect(within(card).getByText("tidal wren")).toBeDefined()
@@ -548,10 +548,32 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
       await frame()
     })
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per plan"] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
     expect(strip()).toBeNull()
     act(() => client.show({ ...fixture(), asks: fixture().asks.filter((each) => each.id !== ask.id) }))
     expect(region("asks").querySelector(`[data-ask="${ask.id}"]`)).toBeNull()
+  })
+
+  test("a program's ask is dismissed through asks.dismiss, and a dismissal that waits for a link holds the card as an answer does", async () => {
+    const ask = { ...fixture().asks[0]!, askedBy: "program" as const }
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "asks.dismiss": () => waiting("call-d", "devbox") } })
+    act(() => client.show({ ...fixture(), asks: [ask, ...fixture().asks.slice(1)] }))
+    const card = () => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement
+    await waitFor(() => card())
+    await act(async () => {
+      fireEvent.click(within(card()).getByRole("button", { name: "Dismiss" }))
+      await frame()
+    })
+    expect([callsTo(client, "asks.dismiss"), strip()]).toEqual([[{ ask: ask.id }], null])
+    act(() =>
+      client.show({
+        ...fixture(),
+        asks: [ask, ...fixture().asks.slice(1)],
+        waiting: [{ id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, refused: null }],
+      }),
+    )
+    expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
+    expect((within(card()).getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   test("a refused answer shows in the strip and leaves the card free to press again", async () => {
@@ -564,7 +586,7 @@ describe("the garden shell on the daemon's data", () => {
     })
     await waitFor(() => expect(strip()!.textContent).toContain("That ask was already answered."))
     expect((within(card).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per endpoint"] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per endpoint"] }] }])
   })
 
   test("Needs you on Home lists each call that waits and each refused when it landed, and Drop sends waiting.drop with its id", async () => {
@@ -617,7 +639,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(card()).queryByRole("status")).toBeNull()
     expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
     expect(within(region("asks").querySelector('[data-waiting-call="call-9"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: the ask was withdrawn")
-    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, values: ["Per endpoint"] }])
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per endpoint"] }] }])
   })
 
   test("a change from a row's menu that waits informs in the strip with what waits and for which link; a refusal stays an error", async () => {

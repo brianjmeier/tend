@@ -34,6 +34,8 @@ describe("a launch's argument list", () => {
       "--strict-mcp-config",
       "--allowedTools",
       `mcp__${SERVER}`,
+      "--permission-prompt-tool",
+      "stdio",
       "--settings",
       hookSettings(SERVER, HOOK),
       "--dangerously-skip-permissions",

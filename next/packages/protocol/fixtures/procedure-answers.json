@@ -572,10 +572,18 @@
     "ask": "ask-7",
     "by": "person",
     "at": "2026-10-28T10:20:00Z",
-    "values": [
-      "Linear"
+    "replies": [
+      {
+        "kind": "picked",
+        "labels": [
+          "Linear"
+        ]
+      }
     ],
     "undoUntil": "2026-10-28T10:20:30Z"
+  },
+  "asks.dismiss": {
+    "dismissed": "ask-7"
   },
   "asks.undo": {
     "undone": "ask-7"
