@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 13:30. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 14:22. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,518 pass
-  outside the app; 1,116 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,544 pass
+  outside the app; 1,143 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (37 tests)
   and its linter were last run when the file links landed and
   have not changed since. The old tree's whole
@@ -158,7 +158,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Twenty-five things landed today**, each checked by my own full
+- **Twenty-six things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +325,18 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **Review notes on a diff, and mail rows whole** (port slices
+    12 and 14). A file edit in a tool's row shows its diff, for
+    Pi, Claude Code and Codex. You note a line ("Annotate line
+    N"), the notes gather over the box ("2 notes to review · not
+    sent"), and "Add notes to draft" puts them in your draft. A
+    letter's row shows the letter's own words under "Message
+    from <name>"; a letter still in the queue says "waiting"
+    with "Steer now"; a letter about a comment names its page
+    ("2 comments on <page>", "Reply on <page>") and a click
+    opens the page at that thread. Proved on the stand-ins and
+    one real daemon with them; no edit by a real Pi was read.
+    Pictures are in `.cache/app-shots/notes-and-mail/`.
   - **The program's extras** (port slice 13). What Pi prints as
     a widget shows above or below the box, folded or open, as in
     the old app. The commands menu ends with the line that says
@@ -430,16 +442,14 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two port builders are at work**: one on review notes on a
-  diff with mail rows whole (slices 12 and 14), one on
-  notifications with the rest of the archive and palette (18 and
-  20), started when the program's extras landed. What I decided
-  in each brief is under the calls below. No release builder
-  runs: the gaps between machines and the four workflow pieces
-  are all landed.
-- **Four briefs are written and wait for a port builder**, in
-  this order: what is
-  left of tabs with a page for a daemon's health (17 and 21); the
+- **Two port builders are at work**: one on notifications with
+  the rest of the archive and palette (slices 18 and 20), one on
+  what is left of tabs with a page for a daemon's health (17
+  and 21). What I decided in each brief is under the calls
+  below. No release builder runs: the gaps between machines and
+  the four workflow pieces are all landed.
+- **Three briefs are written and wait for a port builder**, in
+  this order: the
   picker's extras with two small settings (15 and part of 16); a
   ladder's rules with "Waiting for an agent" (part of 16); a
   machine out of reach with leaving (25 and 26, after
@@ -654,7 +664,20 @@ weigh when it comes up.
   - One test failed once for the builder under load and never
     again ("with three machines, a linked daemon learns where
     Home runs": a write landed after its test removed the
-    folder). Not in my run. I have not changed it.
+    folder). Fixed since, in the test: it reads the folder
+    after the daemons have stopped.
+- **What review notes and mail rows leave.**
+  - Pi's own numbered diff of an edit is read the way the old
+    app read it, with no frame recorded from a real Pi to check
+    against. If a real Pi sends it otherwise, its edits show
+    without line numbers.
+  - OpenCode's edits show no diff: it sends no old side.
+  - A call held for a link and written to disk before this
+    change is not read back. Nothing is installed, so none
+    exists.
+  - Nothing is drawn under an opened letter where the old stamp
+    stood, and a notice cannot yet open a conversation at a
+    letter (that comes with notifications).
 - **What the file link and the four pieces leave.**
   - A link to a PDF or a picture opens in the editor too, not in
     its usual viewer (see the call below on why).
@@ -922,8 +945,9 @@ After that:
     start and after every turn, as the old app did; the warning
     has no tooltip; and a long line wraps between two facts.
 - **Review notes, mail rows and the program's extras, in the two
-  briefs (19 November).** Both wait for a builder; say if any of
-  it is wrong.
+  briefs (19 November).** Both are built now; what changed in
+  the building is in the two "as built" calls below. Say if any
+  of it is wrong.
   - A diff in a tool's row, old: only Pi's edits, and only
     inside the Workers station's own view. Now: Tend's own row
     draws it, for Pi, Claude Code and Codex. Each program's
@@ -1021,6 +1045,24 @@ After that:
     1 GB. The old app checked neither; I added both.
   - "Download again" makes a second copy with " (2)" and never
     overwrites, as before.
+- **Review notes and mail rows, as built (19 November).** Say
+  if any of it is wrong.
+  - A diff is drawn only for an edit that ended done. Pi's has
+    line numbers when Pi hands its own diff, and the old and new
+    text without numbers when it does not; Claude Code's has no
+    numbers; Codex's has them.
+  - The line you point at or have open is marked by an outline,
+    not the old bar at its left.
+  - Notes are refused by the daemon's own rule for a long
+    message, which counts the draft as it is written to disk. A
+    draft full of quotes or line breaks is refused a little
+    before 16 KiB of typed text.
+  - "Remove note N" is a glyph alone; a queued letter's "Steer
+    now" sits on its own line.
+  - A letter's row holds the letter's own words. The program
+    still hears "Mail from <name>" before them.
+  - Not built, as the brief said: the stamp under an opened
+    letter, and "Station · Action by <name>".
 - **The program's extras, as built (19 November).** Say if any
   of it is wrong.
   - If you write while a cut-off Tendy is still coming back, your
@@ -2231,6 +2273,19 @@ describes what the flip of 17 November replaced.
     stand-in link predated the gaps change; fixed, and green
     alone with the types. 1,085 pass in the app, 24 Rust tests,
     the checks and the Rust linter pass.
+- Review notes and mail rows (19 November). The programs
+  contract gains the event `tool-edits`: a call's file edits,
+  each `numbered` or `unnumbered`, with its path and diff. A
+  tool's row gains `edits` (the files, and whether they were
+  cut to the bound). A mail row gains `about`: nothing, comments
+  on a page's threads, or a reply on one. A delivery carries
+  `letter` (the letter's words and what it is about, or none), a
+  queued say carries who it is from and `about`, and `mail.send`
+  takes `about`. A queued letter has an id and can be steered.
+  A recording of a program reads edits back (mine, added on the
+  rebase with its test).
+  - Checked: 4,544 pass outside the app and 1,143 in the app, the
+    checks pass, in my run on the work rebased onto the branch.
 - The program's extras (19 November). The programs contract
   gains a `widget` event and each command says what it is
   (`tendSkill`, `ownSkill`, `command`, or `unsaid` when the
@@ -4324,14 +4379,13 @@ wait for all of it. Two builders at a time.
 - [x] 10. Go back to a message: the pencil and `/fork`
 - [x] 11. Files handed to you: the card and the downloads list;
       file links that open on the Tendy's machine
-- [ ] 12. Review notes on a diff (being built, with 14)
+- [x] 12. Review notes on a diff. OpenCode's edits show none
 - [x] 13. Program extras: Pi's widgets, the skills line,
       "Continue", "Tend stopped during this turn". Not ported:
       the status line on a
       Tendy's row, "Revive" as its own press
-- [ ] 14. Mail rows whole: the letter's own words, "waiting",
-      "Steer now", a comment's place (being built, with 12).
-      Not ported: the stamp
+- [x] 14. Mail rows whole: the letter's own words, "waiting",
+      "Steer now", a comment's place. Not ported: the stamp
 - [ ] 15. Picker extras: search, recents, a list's age, what a
       row says of its model (brief written; waits for a builder)
 - [ ] 16. Settings, in parts:
@@ -4349,7 +4403,7 @@ wait for all of it. Two builders at a time.
 - [~] 17. Keys and panes. Built: the keys, back and forward,
       split panes, drag to an edge, the layout kept, a board in
       its own window, the Keyboard page. Still less than the old
-      app: a tab moved to its own window stays in the main one
+      app, and being built with 21: a tab moved to its own window stays in the main one
       too; "Close others" and "Close to the right" on a tab. In
       Tend Gardens' own window that second window is now titled
       by its tab
@@ -4360,7 +4414,7 @@ wait for all of it. Two builders at a time.
 - [ ] 20. Archive and palette: clear all, the machine on a row,
       read an ended conversation, recents kept (being built,
       with 18)
-- [ ] 21. Health page (brief written, with what is left of 17;
+- [ ] 21. Health page (being built, with what is left of 17;
       a new page, the old app had none)
 - [x] 22. A program's own question becomes a Tend ask: on the
       board's needs-you list and in the conversation. On

@@ -1616,6 +1616,21 @@ Each port slice starts from the old code and is recorded in
   the conversation as Tend's words and counts as one turn. Words
   sent now to a Tendy that is still being revived drop the owed
   continue words.
+- **A tool's file edits, and what a letter is about** (slices 12
+  and 14, 19 November). The programs contract gains the event
+  `tool-edits`: the edits of one call, each `numbered` (a diff
+  with line numbers) or `unnumbered` (old and new text), with
+  its path. Each adapter hands over its own program's edits and
+  the page never asks which program it was. A tool's row keeps
+  `edits`, bounded, with whether they were cut; `edits` is a
+  part the page can ask for whole. A mail row gains `about`:
+  `nothing`, `comments` on a page's threads, or a `reply` on
+  one. A delivery carries `letter`, the letter's own words and
+  its `about`, or none for words that are not a letter; the row
+  keeps those words while the program is handed the framed
+  text. A queued say carries who it is from, and a queued letter
+  has an id, so the person can steer it. `mail.send` takes
+  `about`. A recording of a program reads `tool-edits` back.
 
 ## Open
 
