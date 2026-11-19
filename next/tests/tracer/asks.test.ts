@@ -86,7 +86,7 @@ const nextWords = async (running: Running, tendy: string, before: number): Promi
 
 const turn = async (running: Running, tendy: string, words: string): Promise<string> => {
   const before = (await agentWords(running, tendy)).length
-  await running.rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now" })
+  await running.rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
   return nextWords(running, tendy, before)
 }
 

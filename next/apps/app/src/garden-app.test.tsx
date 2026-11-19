@@ -18,6 +18,7 @@ import { fakeAppearanceEdge } from "../test-support/appearance"
 import { answersBodies } from "../test-support/pages"
 import { keptAppearance } from "./settings/appearance"
 import { fakeScroll } from "../test-support/scroll"
+import { pickingNothing } from "../test-support/files"
 
 afterEach(cleanup)
 
@@ -86,6 +87,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}
       scroll={fakeScroll()}
+      files={pickingNothing}
     />,
   )
   return { view, client, clock, ticks }
@@ -137,6 +139,7 @@ describe("the Settings tab", () => {
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
         scroll={fakeScroll()}
+        files={pickingNothing}
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -214,6 +217,7 @@ describe("the Archive tab", () => {
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
         scroll={fakeScroll()}
+        files={pickingNothing}
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
@@ -393,7 +397,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(region("conversation")).getByRole("region", { name: "Conversation with moss" })).toBeDefined()
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now" }]))
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
   })
 
   test("a Tendy's markdown page is drawn on its canvas when its board is opened", async () => {
@@ -418,11 +422,12 @@ describe("the garden shell on the daemon's data", () => {
     expect(callsTo(client, "tendies.say")).toEqual([])
   })
 
-  test("a control the daemon does not serve yet shows not in this version yet in the strip under the board", async () => {
+  test("the conversation's paperclip opens the picker, and with nothing picked the strip under the board says nothing", async () => {
     mounted({})
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     fireEvent.click(await within(region("conversation")).findByRole("button", { name: "Attach" }))
-    expect(strip()!.textContent).toBe("Attaching files is not in this version of Tend yet.")
+    await act(async () => {})
+    expect(strip()).toBeNull()
   })
 
   test("Home's floating Tendy talks to Home's Tendy where Home's board draws no conversation", async () => {

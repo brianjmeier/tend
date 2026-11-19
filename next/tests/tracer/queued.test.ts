@@ -59,11 +59,11 @@ const ran = async (): Promise<Seen> => {
     const started = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null })) as Answer
     const tendy = startedBy(started)
     if (tendy === null) throw new Error(`tendies.start did not start a builder: ${JSON.stringify(started)}`)
-    await rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now" })
+    await rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [] })
     await appeared(`${gate}/compacting`)
     const queued = [
-      (await rpc("tendies.say", { tendy, words: "take me back", id: "say-back", goes: "now" })) as Answer,
-      (await rpc("tendies.say", { tendy, words: "steer me in", id: "say-steer", goes: "now" })) as Answer,
+      (await rpc("tendies.say", { tendy, words: "take me back", id: "say-back", goes: "now", files: [] })) as Answer,
+      (await rpc("tendies.say", { tendy, words: "steer me in", id: "say-steer", goes: "now", files: [] })) as Answer,
     ]
     const early = (await rpc("tendies.steer", { tendy, id: "say-steer" })) as Answer
     const taken = (await rpc("tendies.withdraw", { tendy, id: "say-back" })) as TakenBack
@@ -107,7 +107,7 @@ describe("two messages queued on a busy program, one taken back and one steered,
 
   test("the one taken back comes back with its words once, and is no longer queued after", () => {
     const { taken, twice } = seen!
-    expect(taken).toEqual({ kind: "taken", words: "take me back" })
+    expect(taken).toEqual({ kind: "taken", words: "take me back", files: [] })
     expect(twice).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } })
   })
 
@@ -115,8 +115,8 @@ describe("two messages queued on a busy program, one taken back and one steered,
     const { steered, rows } = seen!
     expect(steered.kind).toBe("done")
     expect(rows.filter((row) => row.kind === "person")).toEqual([
-      { kind: "person", words: "begin", id: SayId.spelled("say-begin") },
-      { kind: "person", words: "steer me in", id: SayId.spelled("say-steer") },
+      { kind: "person", words: "begin", id: SayId.spelled("say-begin"), files: [] },
+      { kind: "person", words: "steer me in", id: SayId.spelled("say-steer"), files: [] },
     ])
     expect(rows.at(-1)).toEqual({ kind: "agent", words: "heard: steer me in", ended: { kind: "whole" } })
   })

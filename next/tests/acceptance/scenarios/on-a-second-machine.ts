@@ -23,7 +23,7 @@ export const aBuilderOnTheDevbox = async (daemons: Daemons): Promise<TendyId> =>
   expect(daemons.program(0).launches()).toHaveLength(0)
   expect(there.launches()).toHaveLength(1)
 
-  expect(await home.call("tendies.say", { tendy: builder, words: WORDS, id: SayId.spelled("say-26"), goes: "now" }, PERSON)).toMatchObject({ kind: "done" })
+  expect(await home.call("tendies.say", { tendy: builder, words: WORDS, id: SayId.spelled("say-26"), goes: "now", files: [] }, PERSON)).toMatchObject({ kind: "done" })
   const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "The checkout tests pass."))
   expect(agentSaid(rows, "The checkout tests pass.")).toBe(true)
   expect(there.deliveries()).toContainEqual(prompt(WORDS))

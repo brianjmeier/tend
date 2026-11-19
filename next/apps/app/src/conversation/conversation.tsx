@@ -1,54 +1,95 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { SayId, type Answer, type AskId, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { isImage, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type Returned, type Effort, type Goes, type PinnedOn, type QueuedSay, type Row, type RunsOn, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
-import { Composer, type BoxCommand, type Route, type Unbuilt } from "../composer/composer"
+import {
+  admit,
+  attachedFiles,
+  attachmentLabel,
+  DRAFT_CHANGED,
+  failureWords,
+  FILES_CHANGED,
+  keptSlots,
+  MAX_ATTACHED_FILES,
+  MESSAGE_NOT_ATTACHED,
+  NO_ROOM_FOR_MESSAGE,
+  pickedOf,
+  slotMime,
+  slotName,
+  slotsLanded,
+  TOO_MANY_FILES,
+  TOO_MANY_IMAGES,
+  type FilePorts,
+  type Picked,
+  type Slot,
+  type Uploaded,
+} from "../composer/attachments"
+import { Composer, type BoxCommand, type Route } from "../composer/composer"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import type { ComposerCommand } from "../composer/keys"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
 import type { Place } from "../shell/tabs"
 import { placeholderOf } from "../composer/placeholder"
 import type { Notice } from "../kit/refusal"
+import { FileChip } from "../kit/file-chip"
 import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { useTimers } from "../kit/tip"
 import { RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, toldOf } from "../outcome"
 import { WordsContext, type Outside } from "../transcript/markdown"
-import type { NameOf } from "../transcript/rows"
+import type { Carried, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { TranscriptView, type Mine } from "../transcript/transcript"
 import { WholesContext, type Wholes } from "../transcript/wholes"
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
-import { deleted, deliver, retried, sameSends, sent, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
+import { DropTarget, useFileDrop } from "./file-drop"
+import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, released, retried, sameSends, sent, sentWithout, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
 import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
+import { discarded, uploaded } from "./upload"
 import { Banner } from "../kit/banner"
 import { AskCard } from "../regions/ask-card"
 
-export type Held = { readonly draft: string; readonly sends: Sends; readonly takenBack: string | null }
+export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null }
 
-export const NOTHING_HELD: Held = { draft: "", sends: [], takenBack: null }
+export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: null }
 
 const joined = (parts: readonly string[]): string => parts.filter((part) => part.trim() !== "").join("\n\n")
 
-export const intoBox = (held: Held, taken: string): Held => {
-  if (held.draft.trim() === "") return { ...held, draft: taken }
-  return { ...held, takenBack: joined([held.takenBack ?? "", taken]) }
+const together = (taken: readonly Returned[]): Returned => ({ words: joined(taken.map((one) => one.words)), files: taken.flatMap((one) => one.files) })
+
+export const intoBox = (held: Held, taken: Returned): Held => {
+  if (held.draft.trim() === "") return { ...held, draft: taken.words, files: [...held.files, ...keptSlots(taken.files)] }
+  return { ...held, takenBack: together([held.takenBack ?? { words: "", files: [] }, taken]) }
 }
 
-export const restored = (held: Held): Held => ({ ...held, draft: joined([held.takenBack ?? "", held.draft]), takenBack: null })
+export const restored = (held: Held): Held => ({
+  ...held,
+  draft: joined([held.takenBack?.words ?? "", held.draft]),
+  files: [...held.files, ...keptSlots(held.takenBack?.files ?? [])],
+  takenBack: null,
+})
 
-const UNBUILT: Readonly<Record<Unbuilt, string>> = {
-  attach: "Attaching files",
-}
+const shownSlot = (slot: Slot): SlotShown => ({
+  key: slot.key,
+  name: slotName(slot),
+  label: slot.kind === "attached" ? attachmentLabel(slot.file) : slotName(slot),
+  state: slot.kind,
+})
+
+const carriedOf = (slots: readonly Slot[]): Carried => ({ kind: "slots", slots: slots.map(shownSlot) })
+
+const sameKeys = (left: readonly Slot[], right: readonly Slot[]): boolean => left.length === right.length && left.every((slot, at) => slot.key === right[at]?.key)
+
+const messagePicked = (bytes: Uint8Array, name: string, mimeType: string): Picked => ({ name, mimeType, sizeBytes: bytes.byteLength, bytes: async () => bytes })
 
 const runsOnOf = (hosting: Hosting): RunsOn | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
 
@@ -97,18 +138,31 @@ function SaysWaiting({ count, machine }: { readonly count: number; readonly mach
   )
 }
 
-function TakenBack({ words, onRestore }: { readonly words: string; readonly onRestore: () => void }) {
+function TakenBack({ taken, onRestore }: { readonly taken: Returned; readonly onRestore: () => void }) {
   return (
-    <div role="status" data-taken-back="" className="flex min-w-0 items-center gap-2 px-[6px] pt-2 text-meta text-muted">
-      <span className="min-w-0 truncate">Taken back: “{words}”</span>
-      <Press kind="ghost" icon="restore" onClick={onRestore}>
-        Restore
-      </Press>
+    <div role="status" data-taken-back="" className="flex min-w-0 flex-col gap-1 px-[6px] pt-2 text-meta text-muted">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 truncate">Taken back: “{taken.words}”</span>
+        <Press kind="ghost" icon="restore" onClick={onRestore}>
+          Restore
+        </Press>
+      </div>
+      {taken.files.length === 0 ? null : (
+        <div className="flex flex-wrap gap-1" data-taken-files="">
+          {taken.files.map((file) => (
+            <FileChip key={file.id} icon="paperclip" tone="plain" label={attachmentLabel(file)}>
+              {attachmentLabel(file)}
+            </FileChip>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
 export const LOST_WORDS = "The connection dropped — reconnecting"
+
+export const ANSWER_TAKES_WORDS = "This answer accepts text only. Remove the attachments before answering."
 
 export type TalkProps = {
   readonly client: Client
@@ -127,6 +181,7 @@ export type TalkProps = {
   readonly stashAt: Place
   readonly boxes: Boxes
   readonly onAct: Acts
+  readonly files: FilePorts
 }
 
 const useSent = (client: Client, tendy: TendyId, said: number): readonly string[] => {
@@ -144,7 +199,7 @@ const useSent = (client: Client, tendy: TendyId, said: number): readonly string[
   return sent
 }
 
-export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct }: TalkProps) {
+export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -190,19 +245,114 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     )
   }
 
-  const send = (goes: Goes) => {
-    const words = held.draft.trim()
-    if (words.length === 0) return
-    if (boxAnswer !== null && goes === "now") return answerFromBox(boxAnswer.ask, held.draft)
+  const latest = useRef(held)
+  latest.current = held
+
+  const change = (change: Change): void => carry.change(change)
+
+  const landed = (key: string, result: Uploaded): void => {
+    const at = latest.current
+    if (at.files.some((slot) => slot.key === key)) {
+      if (result.kind === "failed") refused(result.why)
+      onHeld((was) => ({ ...was, files: result.kind === "kept" ? slotsLanded(was.files, key, result) : was.files.filter((slot) => slot.key !== key) }))
+      return
+    }
+    if (holdsKey(at.sends, key)) return change(landedIn(key, result))
+    if (result.kind === "kept") void discarded(client.call, tendy.id, result.file)
+  }
+
+  const upload = (key: string, picked: Picked): void => {
+    void uploaded(client.call, tendy.id, picked).then((result) => landed(key, result))
+  }
+
+  const attach = (chosen: readonly File[]): void => {
+    const box = latest.current.files
+    const { chosen: admitted, refusedImages, refusedFiles } = admit(chosen, { files: box.length, images: box.filter((slot) => isImage({ mimeType: slotMime(slot) })).length })
+    if (refusedImages > 0) refused(TOO_MANY_IMAGES)
+    if (refusedFiles > 0) refused(TOO_MANY_FILES)
+    const started = admitted.flatMap((file) => {
+      const read = pickedOf(file, files.read)
+      if (read.kind === "refused") {
+        refused(read.why)
+        return []
+      }
+      return [{ kind: "attaching", key: ids.mint(), picked: read.picked } as const]
+    })
+    if (started.length === 0) return
+    onHeld((was) => ({ ...was, files: [...was.files, ...started] }))
+    started.forEach((slot) => upload(slot.key, slot.picked))
+  }
+
+  const remove = (key: string): void => {
+    const slot = latest.current.files.find((one) => one.key === key)
+    onHeld((was) => ({ ...was, files: was.files.filter((one) => one.key !== key) }))
+    if (slot === undefined || slot.kind !== "attached") return
+    void discarded(client.call, tendy.id, slot.file).then((why) => {
+      if (why !== null) refused(why)
+    })
+  }
+
+  const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
     const id = SayId.spelled(ids.mint())
     browse.current = null
-    onHeld((now) => ({ ...now, draft: "", sends: sent(id, words, goes)(now.sends) }))
-    void deliver(carry, { id, words, goes })
+    onHeld((was) => ({ ...was, draft: "", files: [], sends: sent(id, words, goes, slots)(was.sends) }))
+    const files = slots.every((slot) => slot.kind === "attached") ? attachedFiles(slots) : null
+    if (files !== null) void deliver(carry, { id, words, goes }, files)
   }
+
+  const sendLong = async (words: string, goes: Goes): Promise<void> => {
+    const box = latest.current.files
+    if (box.length >= MAX_ATTACHED_FILES) return refused(NO_ROOM_FOR_MESSAGE)
+    const folded = longMessageFile(words, ids.mint())
+    const result = await uploaded(client.call, tendy.id, messagePicked(folded.bytes, folded.name, folded.mimeType))
+    if (result.kind === "failed") return refused(MESSAGE_NOT_ATTACHED)
+    const at = latest.current
+    const stale = !sameKeys(at.files, box) ? FILES_CHANGED : at.draft.trim() !== words ? DRAFT_CHANGED : null
+    if (stale !== null) {
+      void discarded(client.call, tendy.id, result.file)
+      return refused(stale)
+    }
+    go(folded.words, goes, [...at.files, ...keptSlots([result.file])])
+  }
+
+  const send = (goes: Goes) => {
+    const words = held.draft.trim()
+    if (words.length === 0 && held.files.length === 0) return
+    if (boxAnswer !== null && goes === "now") return held.files.length > 0 ? refused(ANSWER_TAKES_WORDS) : answerFromBox(boxAnswer.ask, held.draft)
+    if (isLongMessage(words)) return void sendLong(words, goes)
+    go(words, goes, held.files)
+  }
+
+  const releasing = useRef(new Set<SayId>())
+  const waiting = ready(sends).filter(({ send: one }) => !releasing.current.has(one.id))
+  useEffect(() => {
+    waiting.forEach(({ send: one, files: kept }) => {
+      releasing.current.add(one.id)
+      change(released(one.id))
+      void deliver(carry, one, kept)
+    })
+  })
 
   const retry = (send: Send) => {
     carry.change(retried(send.id))
-    void deliver(carry, send)
+    void deliver(carry, send, attachedFiles(send.slots))
+  }
+
+  const retryFiles = (send: Send) => {
+    send.slots.forEach((slot) => {
+      if (slot.kind !== "failed") return
+      const again = ids.mint()
+      change(attachingAgain(slot.key, again))
+      upload(again, slot.picked)
+    })
+  }
+
+  const deleteUnattached = (send: Send) => {
+    change(dropped(send.id))
+    const kept = attachedFiles(send.slots)
+    const at = latest.current
+    if (at.draft === "" && at.files.length === 0) return onHeld((was) => ({ ...was, draft: send.words, files: keptSlots(kept) }))
+    kept.forEach((file) => void discarded(client.call, tendy.id, file))
   }
 
   const steer = async (id: SayId): Promise<void> => {
@@ -214,12 +364,15 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     const outcome = outcomeOf(await client.call("tendies.withdraw", { tendy: tendy.id, id }))
     if (outcome.kind !== "answer") return refused(outcome.why)
     if (outcome.answer.kind === "refused") return refused(outcome.answer.refusal.why)
-    const words = outcome.answer.words
-    onHeld((now) => intoBox(now, words))
+    const taken = { words: outcome.answer.words, files: outcome.answer.files }
+    onHeld((was) => intoBox(was, taken))
   }
 
   const captionOf = (send: Send): Caption => {
     const travel = send.travel
+    if (travel.kind === "attaching" && send.slots.some((slot) => slot.kind === "failed"))
+      return { kind: "unattached", why: failureWords(send.slots), onRetry: () => retryFiles(send), onWithout: () => change(sentWithout(send.id)), onDelete: () => deleteUnattached(send) }
+    if (travel.kind === "attaching") return { kind: "attaching" }
     if (travel.kind === "sending") return { kind: "sending" }
     if (travel.kind === "retrying") return { kind: "retrying", why: travel.why }
     if (travel.kind === "waits") return { kind: "waits", machine: travel.machine }
@@ -231,8 +384,8 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: () => void steer(one.id), onTakeBack: () => void takeBack(one.id) }
 
   const mine: readonly Mine[] = [
-    ...inLine(queued).map((one) => ({ key: one.id, words: one.words, caption: queuedCaption(one) })),
-    ...sends.map((one) => ({ key: one.id, words: one.words, caption: captionOf(one) })),
+    ...inLine(queued).map((one) => ({ key: one.id, words: one.words, carried: { kind: "sent", files: one.files } as const, caption: queuedCaption(one) })),
+    ...sends.map((one) => ({ key: one.id, words: one.words, carried: carriedOf(one.slots), caption: captionOf(one) })),
   ]
 
   const [picking, setPicking] = useState<Picks | null>(null)
@@ -312,7 +465,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     client,
     tendy.id,
     working,
-    (withdrawn) => onHeld((now) => intoBox(now, joined(withdrawn))),
+    (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))),
     refused,
   )
   const stoppable = working || queued.length > 0
@@ -325,18 +478,21 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     onBox(command)
   }
   useEffect(() => boxes.hold(tendy.id, (command) => ran.current(command)), [boxes, tendy.id])
+  const { isDraggingFiles, dropHandlers } = useFileDrop(attach)
   return (
     <WordsContext.Provider value={{ ...outside, notice }}>
       <section
         aria-label={`Conversation with ${tendy.name}`}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         data-conversation-surface=""
+        {...dropHandlers}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || !stoppable || event.defaultPrevented) return
           event.preventDefault()
           stopper.press()
         }}
       >
+        {isDraggingFiles ? <DropTarget /> : null}
         {lost ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
         <WholesContext.Provider value={wholes}>
           <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} />
@@ -357,7 +513,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
                 <TailLoader word="working" leaves={leaves} />
               </div>
             ) : null}
-            {held.takenBack === null ? null : <TakenBack words={held.takenBack} onRestore={() => onHeld(restored)} />}
+            {held.takenBack === null ? null : <TakenBack taken={held.takenBack} onRestore={() => onHeld(restored)} />}
             <Composer
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: boxAnswer?.placeholder ?? null })}
               draft={held.draft}
@@ -389,7 +545,10 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               onRestore={restore}
               onDiscard={(index) => setStash(stashDiscard(stash, index))}
               onStop={stopper.press}
-              onUnbuilt={(control) => notice({ words: `${UNBUILT[control]} is not in this version of Tend yet.`, tone: "error" })}
+              files={held.files}
+              onAttach={() => void files.pick().then(attach)}
+              onFiles={attach}
+              onRemove={remove}
             />
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type Program } from "../index"
+import { FOUR_IMAGES } from "../attachments"
 import { serverName } from "../server"
 import { admitted, HOME, launchArgs, launchEnv, passedOn, prepare, toolsAt } from "./launch"
 import { exchanged, MODELS_CWD } from "../models"
@@ -19,6 +20,7 @@ export const pi = (world: World, options: PiOptions): Program => ({
   name: options.name,
   kind: "pi",
   can: () => CAN,
+  limits: () => FOUR_IMAGES,
   launch: async (plan, signal): Promise<Launch> => {
     const admission = admitted(CAN, plan)
     if (admission.kind !== "admitted") return admission

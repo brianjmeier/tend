@@ -12,7 +12,8 @@
         "row": {
           "kind": "person",
           "words": "Start with the slowest query.",
-          "id": "say-1"
+          "id": "say-1",
+          "files": []
         }
       },
       {

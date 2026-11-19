@@ -187,7 +187,10 @@
     "tendy": "t-builder-1",
     "words": "Start with the slowest query.",
     "id": "say-1",
-    "goes": "now"
+    "goes": "now",
+    "files": [
+      "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md"
+    ]
   },
   "tendies.draft": {
     "tendy": "t-builder-1"
@@ -312,6 +315,26 @@
     "tendy": "t-quiet-heron",
     "path": "notes.md",
     "text": "# Notes\n"
+  },
+  "files.begin": {
+    "tendy": "t-quiet-heron",
+    "name": "plan.md",
+    "mimeType": "text/markdown",
+    "sizeBytes": 2048
+  },
+  "files.append": {
+    "tendy": "t-quiet-heron",
+    "upload": "u-7",
+    "offset": 0,
+    "data": "IyBQbGFuCg=="
+  },
+  "files.complete": {
+    "tendy": "t-quiet-heron",
+    "upload": "u-7"
+  },
+  "files.discard": {
+    "tendy": "t-quiet-heron",
+    "file": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md"
   },
   "runs.list": {},
   "runs.cancel": {

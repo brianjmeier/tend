@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { attached } from "../attached/index"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
@@ -59,21 +60,21 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes` }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })
     const launch = await program.launch(plan, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-    const kept = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {}, async () => "no move in this test")
+    const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, (tool) => tool, life.signal, () => {}, async () => "no move in this test")
     const ended = (async () => {
       for await (const { event } of kept.events.subscribe(life.signal)) if (event.kind === "ended") return
     })()
-    const conversation = kept.open(BUILDER, launch.running, program.can())
-    expect(await conversation.deliver({ by: { kind: "person" }, words: "put jam on the shelf", kind: "words", id: null, goes: "now" })).toEqual({ kind: "started" })
+    const conversation = kept.open(BUILDER, launch.running, program.can(), program.limits())
+    expect(await conversation.deliver({ by: { kind: "person" }, words: "put jam on the shelf", kind: "words", id: null, goes: "now", files: [] })).toEqual({ kind: "started" })
     await ended
     const rows: TurnRow[] = [
-      { kind: "person", words: "put jam on the shelf", id: null },
+      { kind: "person", words: "put jam on the shelf", id: null, files: [] },
       { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
       { kind: "tool", tool: "shelf_put", input: { kind: "said", input: { item: "jam" } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" } },
       { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
     ]
     expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
-    const reader = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {}, async () => "no move in this test")
+    const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, (tool) => tool, life.signal, () => {}, async () => "no move in this test")
     expect((await reader.pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual(rows)
   } finally {
     life.abort()

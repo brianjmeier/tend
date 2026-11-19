@@ -1,12 +1,12 @@
-import type { Goes, Hand, Json, LiveChange, QueuedSay, Refusal, RefusalKind, Row, RunsOn, SayId, TendyId, WholePart, WorkState } from "../../../../packages/protocol/src/index"
+import { factsOf, isImage, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
-  prompt,
   type AskAnswer,
   type AskedId,
   type AskTaken,
   type Capabilities,
   type DeliveryFault,
   type Delivered as Taken,
+  type Delivery as ProgramDelivery,
   type Mode,
   type ProgramEvent,
   type Route,
@@ -14,8 +14,10 @@ import {
   type TendyTurnEvent,
   type TurnEvent,
   type TurnEvents,
+  type TurnLimits,
 } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
+import type { Prepared } from "../attached/index"
 import { assembler, type Moved } from "./assembler"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
@@ -26,7 +28,9 @@ import { transcript, type Cursor, type Kept, type PersonLine, type Transcript, t
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
 export type { HandOffWhy } from "./hand-off"
 
-export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null; readonly goes: Goes }
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[] }
+
+export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Prepared>
 
 export type Delivered =
   | { readonly kind: "started" }
@@ -35,9 +39,9 @@ export type Delivered =
   | { readonly kind: "held"; readonly why: "stopped" | "stopping" | "compacting" | "switching" }
   | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export type Stopped = { readonly stopping: boolean; readonly withdrawn: readonly string[] }
+export type Stopped = { readonly stopping: boolean; readonly withdrawn: readonly Returned[] }
 
-export type Withdrawn = { readonly kind: "taken"; readonly words: string } | { readonly kind: "refused"; readonly refusal: Refusal }
+export type Withdrawn = { readonly kind: "taken"; readonly words: string; readonly files: readonly KeptFile[] } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 export type Conversation = {
   deliver(delivery: Delivery): Promise<Delivered>
@@ -65,7 +69,7 @@ export type Pages = {
 }
 
 export type Conversations = {
-  open(tendy: TendyId, running: Running, can: Capabilities): Conversation
+  open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits): Conversation
   of(tendy: TendyId): Conversation | null
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
   pages(tendy: TendyId): Pages
@@ -117,7 +121,15 @@ const refusedBy = (fault: DeliveryFault): Delivered =>
 const isPerson = (delivery: Delivery): boolean => delivery.by.kind === "person"
 
 const said = (delivery: Delivery): TurnRow =>
-  isPerson(delivery) ? { kind: "person", words: delivery.words, id: delivery.id } : { kind: "mail", from: delivery.by, words: delivery.words }
+  isPerson(delivery) ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf) } : { kind: "mail", from: delivery.by, words: delivery.words }
+
+const returnedOf = (delivery: Delivery): Returned => ({ words: delivery.words, files: delivery.files })
+
+export const limitsRefusal = (files: readonly KeptFile[], limits: TurnLimits): string | null => {
+  if (files.length > limits.attachments) return `A prompt can carry at most ${limits.attachments} attachments.`
+  const images = files.filter(isImage).length
+  return images > limits.images ? `A prompt to this program can carry at most ${limits.images} images.` : null
+}
 
 const goesNow = (delivery: Delivery): boolean => delivery.goes === "now"
 
@@ -140,7 +152,7 @@ type Live = {
   readonly stops: number
   aborted: boolean
   seen: boolean
-  unanswered: string | null
+  unanswered: Returned | null
   grace: unknown
 }
 
@@ -171,6 +183,8 @@ type Parts = {
   readonly tendy: TendyId
   readonly running: Running
   readonly can: Capabilities
+  readonly limits: TurnLimits
+  readonly prepare: Prepare
   readonly callOf: (programTool: string) => string
   readonly life: AbortSignal
   readonly owner: Owner
@@ -182,7 +196,7 @@ type Parts = {
 }
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null): readonly QueuedSay[] =>
-  queue.flatMap((delivery) => (isPerson(delivery) && delivery.id !== null ? [{ id: delivery.id, words: delivery.words, waits: delivery.id === steering ? "steering" : "queued" } as const] : []))
+  queue.flatMap((delivery) => (isPerson(delivery) && delivery.id !== null ? [{ id: delivery.id, words: delivery.words, files: delivery.files.map(factsOf), waits: delivery.id === steering ? "steering" : "queued" } as const] : []))
 
 const queuedText = (queued: readonly QueuedSay[]): string => JSON.stringify(queued)
 
@@ -208,7 +222,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, appended, grew, launch }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt, tell, appended, grew, launch }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -359,8 +373,16 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     listenFrom(heard)
   }
 
+  const given = async (text: string, files: readonly KeptFile[], mode: Mode): Promise<Taken> => {
+    if (files.length === 0) return running.deliver({ text, mode, attachments: [] })
+    const ready = await prepare(tendy, files)
+    if (ready.kind === "refused") return ready
+    const delivery: ProgramDelivery = { text, mode, attachments: ready.attachments }
+    return running.deliver(delivery)
+  }
+
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
-    const answer = await running.deliver({ text: delivery.words, mode, images: [] })
+    const answer = await given(delivery.words, delivery.files, mode)
     if (answer.kind === "taken") await write([said(delivery)])
     return answer
   }
@@ -406,7 +428,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     const told = notice
     const lead = told.handOff === null ? [] : [await handedOff(told.handOff)]
     const text = [...lead, ...(told.words === null ? [] : [told.words]), delivery.words].join("\n\n")
-    const answer = await running.deliver(prompt(text))
+    const answer = await given(text, delivery.files, "prompt")
     if (answer.kind === "busy") {
       queue.unshift(delivery)
       return QUEUED
@@ -414,7 +436,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = NO_NOTICE
     owner.started = delivery.words
-    const live: Live = { stops: since, aborted: false, seen: false, unanswered: isPerson(delivery) ? delivery.words : null, grace: null }
+    const live: Live = { stops: since, aborted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
     turn = live
     tell(tendy, { kind: "started" })
     listen()
@@ -476,6 +498,8 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     if (rested) return refused({ kind: "gone" }, `${tendy}'s conversation is resting`)
     if (gone) return refused({ kind: "gone" }, "the conversation's program has ended")
     const before = since < stops
+    const overLimits = limitsRefusal(delivery.files, limits)
+    if (overLimits !== null) return refused({ kind: "invalid" }, overLimits)
     if (isPerson(delivery)) {
       if (!before) stopped = false
       tell(tendy, { kind: "person-said" })
@@ -540,7 +564,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     stops += 1
     const person = by.kind === "person"
     const live = turn
-    const taken = person ? queue.filter(isPerson).map((delivery) => delivery.words) : []
+    const taken = person ? queue.filter(isPerson).map(returnedOf) : []
     if (person) {
       stopped = true
       queue = queue.filter((delivery) => !isPerson(delivery))
@@ -587,7 +611,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     const delivery = queue.find(isSay(id))
     if (delivery === undefined) return { kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } }
     queue = queue.filter((one) => one !== delivery)
-    return { kind: "taken", words: delivery.words }
+    return { kind: "taken", words: delivery.words, files: delivery.files }
   }
 
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
@@ -689,7 +713,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
-      return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now" })
+      return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] })
     },
     state: () => {
       if (turn === null) return { kind: "idle" }
@@ -772,6 +796,7 @@ const subscribed = (listeners: Set<Listener>, signal: AbortSignal): AsyncIterabl
 export const conversations = (
   world: Pick<World, "files" | "clock" | "ids">,
   under: string,
+  prepare: Prepare,
   callOf: (programTool: string) => string,
   life: AbortSignal,
   touched: () => void,
@@ -854,11 +879,11 @@ export const conversations = (
 
   return {
     answer: (tendy, id, answer) => of(tendy)?.answer(id, answer) ?? Promise.resolve(noLongerAsked(tendy, id)),
-    open: (tendy, running, can) => {
+    open: (tendy, running, can, limits) => {
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, grew: heard, launch })
+      const made = owned({ world, tendy, running, can, limits, prepare, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, grew: heard, launch })
       owner.current = made
       return made.conversation
     },

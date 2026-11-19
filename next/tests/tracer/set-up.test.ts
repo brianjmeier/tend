@@ -80,7 +80,7 @@ const ran = async (): Promise<Seen> => {
   await done("settings.write", { tendy: home.id, id: "programs", path: [], value: programsWith([], entry) })
   await done("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
   await done("tendies.pin", { tendy: home.id, on: { kind: "route", route: { program: "claude-code", model: null, effort: null } } })
-  await done("tendies.say", { tendy: home.id, words: "hello from set-up", id: SAID, goes: "now" })
+  await done("tendies.say", { tendy: home.id, words: "hello from set-up", id: SAID, goes: "now", files: [] })
   const rowsOf = async (): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: home.id, at: null })) as TranscriptPage).rows.map((one) => one.row)
   const turn = (await until(rowsOf, (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
   return { hosts, home, found, entry, turn }
@@ -141,7 +141,7 @@ describe("the tracer: set up from the ssh hosts the Mac knows, on two real daemo
 
   test("the stand-in program, added as the page adds it, takes one turn for Home", () => {
     expect(seen.turn).toEqual([
-      { kind: "person", words: "hello from set-up", id: SAID },
+      { kind: "person", words: "hello from set-up", id: SAID, files: [] },
       { kind: "agent", words: "I heard: hello from set-up", ended: { kind: "whole" } },
     ])
   })

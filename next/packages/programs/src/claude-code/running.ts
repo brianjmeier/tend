@@ -91,8 +91,10 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       if (gone) return { kind: "gone" }
       if (delivery.mode !== "prompt") return { kind: "unsupported", mode: delivery.mode }
       if (busy) return { kind: "busy" }
+      const framed = promptFrame(delivery)
+      if (framed.kind === "refused") return framed
       busy = true
-      if (await send(promptFrame(delivery))) return { kind: "taken" }
+      if (await send(framed.frame)) return { kind: "taken" }
       busy = false
       return { kind: "gone" }
     },

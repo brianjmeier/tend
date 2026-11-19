@@ -73,7 +73,7 @@ const gated = async (root: string): Promise<Seen> => {
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
     const turn = async (words: string, id: string): Promise<void> => {
       const before = await agentRows()
-      await send("POST", "/v1/rpc/tendies.say", app, { tendy: builder, words, id, goes: "now" })
+      await send("POST", "/v1/rpc/tendies.say", app, { tendy: builder, words, id, goes: "now", files: [] })
       for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
     }
     await turn("run `touch let-in`", "say-let-in")
@@ -106,7 +106,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
   test("a command the gatekeeper allows runs", () => {
     expect(seen.letIn).toBe(true)
     expect(seen.rows.slice(0, 4)).toEqual([
-      { kind: "person", words: "run `touch let-in`", id: SayId.spelled("say-let-in") },
+      { kind: "person", words: "run `touch let-in`", id: SayId.spelled("say-let-in"), files: [] },
       thought("run `touch let-in`"),
       { kind: "tool", tool: "command", input: ran("touch let-in"), output: "", outcome: { kind: "done" }, cut: WHOLE },
       { kind: "agent", words: "I ran `touch let-in`.", ended: WHOLE },
@@ -116,7 +116,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
   test("a command the gatekeeper refuses never runs, and its reason reaches the program", () => {
     expect(seen.keptOut).toBe(false)
     expect(seen.rows.slice(4, 7)).toEqual([
-      { kind: "person", words: "run `touch kept-out`", id: SayId.spelled("say-kept-out") },
+      { kind: "person", words: "run `touch kept-out`", id: SayId.spelled("say-kept-out"), files: [] },
       thought("run `touch kept-out`"),
       { kind: "tool", tool: "command", input: ran("touch kept-out"), output: REFUSED, outcome: { kind: "blocked", why: REFUSED }, cut: WHOLE },
     ])
@@ -126,7 +126,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
 
   test("a call to Tend's own MCP tool skips the hook, so it is judged once, by Tend, and runs", () => {
     expect(seen.rows.slice(8, 12)).toEqual([
-      { kind: "person", words: "put jam on the shelf", id: SayId.spelled("say-shelf") },
+      { kind: "person", words: "put jam on the shelf", id: SayId.spelled("say-shelf"), files: [] },
       thought("put jam on the shelf"),
       { kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: WHOLE },
       { kind: "agent", words: "I put jam on the shelf.", ended: WHOLE },
@@ -135,7 +135,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
 
   test("a command the gatekeeper allows that runs and exits non-zero reads failed with why, not done or blocked", () => {
     expect(seen.rows.slice(12)).toEqual([
-      { kind: "person", words: "run `false`", id: SayId.spelled("say-false") },
+      { kind: "person", words: "run `false`", id: SayId.spelled("say-false"), files: [] },
       thought("run `false`"),
       { kind: "tool", tool: "command", input: ran("false"), output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE },
       { kind: "agent", words: "I ran `false`, and it failed.", ended: WHOLE },

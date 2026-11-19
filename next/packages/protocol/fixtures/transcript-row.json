@@ -2,7 +2,19 @@
   {
     "kind": "person",
     "words": "Start with the slowest query.",
-    "id": "say-1"
+    "id": "say-1",
+    "files": [
+      {
+        "name": "plan.md",
+        "mimeType": "text/markdown",
+        "sizeBytes": 2048
+      },
+      {
+        "name": "chart.png",
+        "mimeType": "image/png",
+        "sizeBytes": 40960
+      }
+    ]
   },
   {
     "kind": "agent",

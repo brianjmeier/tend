@@ -1,6 +1,7 @@
 import { at, json, list, nullable, struct, text, union, whole, words, type At, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { ProgramName, SayId, TendyId } from "./ids"
+import { fileFacts, type FileFacts } from "./files"
 
 export type Rest = { readonly kind: "kept"; readonly bytes: number } | { readonly kind: "lost"; readonly why: string }
 
@@ -35,7 +36,7 @@ export type Ended = { readonly kind: "whole" } | { readonly kind: "stopped" } | 
 export const ended = union<Ended>({ whole: {}, stopped: {}, failed: { why: text } })
 
 export type TranscriptRow =
-  | { readonly kind: "person"; readonly words: string; readonly id: SayId | null }
+  | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[] }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
   | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut }
@@ -46,7 +47,7 @@ export type TranscriptRow =
   | { readonly kind: "compacted"; readonly summary: Summary }
 
 export const transcriptRow = union<TranscriptRow>({
-  person: { words: text, id: nullable(SayId) },
+  person: { words: text, id: nullable(SayId), files: list(fileFacts) },
   agent: { words: text, ended },
   thinking: { words: text, cut },
   tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut },

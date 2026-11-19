@@ -15,6 +15,7 @@ import { PagesContext, usePageBook } from "./pages/context"
 import { restoreTendy } from "./archive/restore"
 import { useArchive } from "./archive/use-archive"
 import type { ComposerCommand } from "./composer/keys"
+import type { FilePorts } from "./composer/attachments"
 import type { Stashes } from "./composer/stash"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation/conversation"
 import type { Every } from "./conversation/transcript"
@@ -136,6 +137,7 @@ export type GardenAppProps = {
   readonly appearance: Appearances
   readonly ids: Ids
   readonly scroll: Scroll
+  readonly files: FilePorts
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -209,7 +211,7 @@ const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, com
   return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) }
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -416,6 +418,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         stashAt={stashes(tendy)}
         boxes={boxes}
         onAct={onAct}
+        files={files}
       />
     )
   }

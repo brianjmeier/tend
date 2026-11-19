@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react"
 
-import { isRecord, TendyId, type Cut, type Ended, type Hand, type Json, type OpenItem, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { isImage, isRecord, TendyId, type Cut, type FileFacts, type Ended, type Hand, type Json, type OpenItem, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { cx, Icon, type IconName } from "../kit/icons"
+import { FileChip } from "../kit/file-chip"
 import { FOCUS_RING } from "../kit/primitives"
 import { useDetail } from "./detail-context"
 import { Markdown, ProseLinks } from "./markdown"
@@ -24,12 +25,67 @@ function Party({ from, nameOf }: { readonly from: Hand; readonly nameOf: NameOf 
 
 const NO_CAPTION: Caption = { kind: "none" }
 
-export function PersonWords({ words, caption }: { readonly words: string; readonly caption: Caption }) {
+export type SlotShown = { readonly key: string; readonly name: string; readonly label: string; readonly state: "attached" | "attaching" | "failed" }
+
+export type Carried = { readonly kind: "sent"; readonly files: readonly FileFacts[] } | { readonly kind: "slots"; readonly slots: readonly SlotShown[] }
+
+export const NOTHING_CARRIED: Carried = { kind: "sent", files: [] }
+
+const imagesWord = (count: number): string => `${count} image${count > 1 ? "s" : ""}`
+
+function SentFiles({ files }: { readonly files: readonly FileFacts[] }) {
+  const images = files.filter(isImage).length
+  const others = files.filter((file) => !isImage(file))
+  return (
+    <>
+      {images > 0 ? (
+        <span className="ml-2 whitespace-nowrap font-mono text-fact text-faint" data-image-count="">
+          {imagesWord(images)}
+        </span>
+      ) : null}
+      {others.length === 0 ? null : (
+        <span className="mt-1 flex flex-wrap justify-end gap-1">
+          {others.map((file, index) => (
+            <FileChip key={`${index}-${file.name}`} icon="paperclip" tone="plain" label={file.name}>
+              {file.name}
+            </FileChip>
+          ))}
+        </span>
+      )}
+    </>
+  )
+}
+
+const SLOT_SHOWN: Readonly<Record<SlotShown["state"], { readonly icon: "paperclip" | "clock" | "x"; readonly tone: "plain" | "failed"; readonly said: (slot: SlotShown) => string }>> = {
+  attached: { icon: "paperclip", tone: "plain", said: (slot) => slot.label },
+  attaching: { icon: "clock", tone: "plain", said: (slot) => `Attaching ${slot.name}` },
+  failed: { icon: "x", tone: "failed", said: (slot) => `${slot.name} did not attach` },
+}
+
+function Slots({ slots }: { readonly slots: readonly SlotShown[] }) {
+  return (
+    <span className="mt-1 flex flex-wrap justify-end gap-1" data-slots="">
+      {slots.map((slot) => {
+        const shown = SLOT_SHOWN[slot.state]
+        return (
+          <FileChip key={slot.key} icon={shown.icon} tone={shown.tone} label={shown.said(slot)}>
+            {slot.state === "attached" ? slot.label : slot.name}
+          </FileChip>
+        )
+      })}
+    </span>
+  )
+}
+
+export function PersonWords({ words, caption, carried }: { readonly words: string; readonly caption: Caption; readonly carried: Carried }) {
   return (
     <UserTurn caption={caption}>
-      <span className="whitespace-pre-wrap">
-        <ProseLinks text={words} />
-      </span>
+      {words === "" ? null : (
+        <span className="whitespace-pre-wrap">
+          <ProseLinks text={words} />
+        </span>
+      )}
+      {carried.kind === "sent" ? <SentFiles files={carried.files} /> : <Slots slots={carried.slots} />}
     </UserTurn>
   )
 }
@@ -294,7 +350,7 @@ function MessageTo({ mail, outcome, nameOf }: { readonly mail: SentMail; readonl
 export function Entry({ n, row, nameOf }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf }) {
   switch (row.kind) {
     case "person":
-      return <PersonWords words={row.words} caption={NO_CAPTION} />
+      return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} />
     case "agent":
       return <Said words={row.words} ended={row.ended} />
     case "thinking":
@@ -305,7 +361,7 @@ export function Entry({ n, row, nameOf }: { readonly n: number; readonly row: Tr
       return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":
-      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} /> : <Mail from={row.from} words={row.words} nameOf={nameOf} />
+      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} /> : <Mail from={row.from} words={row.words} nameOf={nameOf} />
     case "note":
       return (
         <p className="my-2 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-note="system">

@@ -291,7 +291,19 @@
         "row": {
           "kind": "person",
           "words": "Start with the slowest query.",
-          "id": "say-1"
+          "id": "say-1",
+          "files": [
+            {
+              "name": "plan.md",
+              "mimeType": "text/markdown",
+              "sizeBytes": 2048
+            },
+            {
+              "name": "chart.png",
+              "mimeType": "image/png",
+              "sizeBytes": 40960
+            }
+          ]
         }
       },
       {
@@ -417,12 +429,30 @@
     "kind": "stopped",
     "stopping": true,
     "withdrawn": [
-      "and the honey"
+      {
+        "words": "and the honey",
+        "files": [
+          {
+            "id": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md",
+            "name": "plan.md",
+            "mimeType": "text/markdown",
+            "sizeBytes": 2048
+          }
+        ]
+      }
     ]
   },
   "tendies.withdraw": {
     "kind": "taken",
-    "words": "and the honey"
+    "words": "and the honey",
+    "files": [
+      {
+        "id": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md",
+        "name": "plan.md",
+        "mimeType": "text/markdown",
+        "sizeBytes": 2048
+      }
+    ]
   },
   "tendies.steer": {
     "kind": "done",
@@ -594,6 +624,32 @@
   },
   "files.write": {
     "written": "notes.md"
+  },
+  "files.begin": {
+    "kind": "begun",
+    "upload": "u-7"
+  },
+  "files.append": {
+    "kind": "appended",
+    "received": 8
+  },
+  "files.complete": {
+    "kind": "kept",
+    "file": {
+      "id": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md",
+      "name": "plan.md",
+      "mimeType": "text/markdown",
+      "sizeBytes": 2048
+    }
+  },
+  "files.discard": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "invalid"
+      },
+      "why": "Tend keeps no file 0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md for t-quiet-heron."
+    }
   },
   "runs.list": [
     {

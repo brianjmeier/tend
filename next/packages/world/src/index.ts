@@ -182,6 +182,8 @@ export type Files = {
   remove(path: string): Promise<void>
   kind(path: string): Promise<FileKind>
   stamp(path: string): Promise<string | null>
+  size(path: string): Promise<number | null>
+  free(path: string): Promise<number>
   isSymlink(path: string): Promise<boolean>
   canonicalize(path: string): Promise<string>
   lock(path: string, holder: string): Promise<Locking>

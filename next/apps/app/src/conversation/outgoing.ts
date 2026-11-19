@@ -1,6 +1,7 @@
 import type { Call } from "../../../../packages/client/src/index"
-import type { Goes, QueuedSay, Row, SayId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import type { Goes, KeptFile, QueuedSay, Row, SayId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
 import { sleep, type Timers } from "../../../../packages/world/src/index"
+import { readyFiles, slotsLanded, slotsRetried, withoutFailed, type Slot, type Uploaded } from "../composer/attachments"
 import { outcomeOf } from "../outcome"
 
 export const RETRY_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000]
@@ -8,13 +9,14 @@ export const RETRY_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 1
 export const PASSING = "unreachable"
 
 export type Travel =
+  | { readonly kind: "attaching" }
   | { readonly kind: "sending" }
   | { readonly kind: "retrying"; readonly tries: number; readonly why: string }
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "accepted" }
   | { readonly kind: "waits"; readonly call: string; readonly machine: string; readonly seen: boolean }
 
-export type Send = { readonly id: SayId; readonly words: string; readonly goes: Goes; readonly travel: Travel }
+export type Send = { readonly id: SayId; readonly words: string; readonly goes: Goes; readonly slots: readonly Slot[]; readonly travel: Travel }
 
 export type Sends = readonly Send[]
 
@@ -22,7 +24,30 @@ export type Change = (sends: Sends) => Sends
 
 const travelling = (id: SayId, travel: Travel): Change => (sends) => sends.map((send) => (send.id === id ? { ...send, travel } : send))
 
-export const sent = (id: SayId, words: string, goes: Goes): Change => (sends) => [...sends.filter((send) => send.id !== id), { id, words, goes, travel: { kind: "sending" } }]
+export const sent = (id: SayId, words: string, goes: Goes, slots: readonly Slot[]): Change => (sends) => [
+  ...sends.filter((send) => send.id !== id),
+  { id, words, goes, slots, travel: readyFiles(slots) === null ? { kind: "attaching" } : { kind: "sending" } },
+]
+
+const slotted = (change: (slots: readonly Slot[]) => readonly Slot[]): Change => (sends) => sends.map((send) => (send.travel.kind === "attaching" ? { ...send, slots: change(send.slots) } : send))
+
+export const landedIn = (key: string, uploaded: Uploaded): Change => slotted((slots) => slotsLanded(slots, key, uploaded))
+
+export const attachingAgain = (key: string, again: string): Change => slotted((slots) => slotsRetried(slots, key, again))
+
+export const sentWithout = (id: SayId): Change => (sends) => sends.map((send) => (send.id === id ? { ...send, slots: withoutFailed(send.slots) } : send))
+
+export const released = (id: SayId): Change => travelling(id, { kind: "sending" })
+
+export const ready = (sends: Sends): readonly { readonly send: Send; readonly files: readonly KeptFile[] }[] =>
+  sends.flatMap((send) => {
+    const files = send.travel.kind === "attaching" ? readyFiles(send.slots) : null
+    return files === null ? [] : [{ send, files }]
+  })
+
+export const dropped = (id: SayId): Change => (sends) => sends.filter((send) => send.id !== id)
+
+export const holdsKey = (sends: Sends, key: string): boolean => sends.some((send) => send.slots.some((slot) => slot.key === key))
 
 export const retried = (id: SayId): Change => (sends) =>
   sends.map((send) => (send.id === id && send.travel.kind === "failed" ? { ...send, travel: { kind: "sending" } } : send))
@@ -47,9 +72,9 @@ export const sameSends = (left: Sends, right: Sends): boolean => left.length ===
 
 export type Carry = { readonly call: Call; readonly timers: Timers; readonly tendy: TendyId; readonly change: (change: Change) => void }
 
-export const deliver = async ({ call, timers, tendy, change }: Carry, { id, words, goes }: Pick<Send, "id" | "words" | "goes">): Promise<void> => {
+export const deliver = async ({ call, timers, tendy, change }: Carry, { id, words, goes }: Pick<Send, "id" | "words" | "goes">, files: readonly KeptFile[]): Promise<void> => {
   for (let tries = 0; ; tries += 1) {
-    const outcome = outcomeOf(await call("tendies.say", { tendy, words, id, goes }))
+    const outcome = outcomeOf(await call("tendies.say", { tendy, words, id, goes, files: files.map((file) => file.id) }))
     if (outcome.kind === "waits") return change(travelling(id, { kind: "waits", call: outcome.call, machine: outcome.machine, seen: false }))
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return change(travelling(id, { kind: "failed", why: outcome.answer.refusal.why }))
     if (outcome.kind === "answer") return change(travelling(id, { kind: "accepted" }))

@@ -144,7 +144,7 @@ const methods = (talk: Talk): readonly unknown[] => talk.sent.filter((frame) => 
 
 const said = (stdout: string, code = 0): Output => ({ exit: { kind: "code", code }, stdout: new TextEncoder().encode(stdout), stderr: new Uint8Array() })
 
-const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, images: [] })
+const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [] })
 
 const configOf = (bench: Bench): Fields => JSON.parse(bench.env.OPENCODE_CONFIG_CONTENT ?? "null") as Fields
 
@@ -520,13 +520,27 @@ describe("words delivered to a running OpenCode", () => {
     expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
   })
 
-  test("images go as OpenCode's own image blocks after the words, and images alone ask it to look", async () => {
+  test("images go as OpenCode's own image blocks after the words, other files as resource links with no manifest, and files alone ask it to look", async () => {
+    const image = { name: "dot.png", mimeType: "image/png", sizeBytes: 68, path: "/work/app/dot.png", base64: "AQID" }
+    const note = { name: "note.txt", mimeType: "text/plain", sizeBytes: 7, path: "/work/app/note.txt", base64: null }
     const bench = await launched()
-    await bench.running.deliver({ text: "look at this", mode: "prompt", images: [{ mimeType: "image/png", base64: "AQID", pathLine: "[image saved at /tmp/a.png]" }] })
-    expect(((await bench.talk.sentWith((frame) => frame.method === "session/prompt")).params as Fields).prompt).toEqual([{ type: "text", text: "look at this" }, { type: "image", data: "AQID", mimeType: "image/png" }])
+    await bench.running.deliver({ text: "look at this", mode: "prompt", attachments: [image, note] })
+    expect(((await bench.talk.sentWith((frame) => frame.method === "session/prompt")).params as Fields).prompt).toEqual([
+      { type: "text", text: "look at this" },
+      { type: "image", data: "AQID", mimeType: "image/png" },
+      { type: "resource_link", uri: "file:///work/app/note.txt", name: "note.txt", mimeType: "text/plain", size: 7 },
+    ])
     const alone = await launched()
-    await alone.running.deliver({ text: "", mode: "prompt", images: [{ mimeType: "image/png", base64: "AQID", pathLine: "[image saved at /tmp/a.png]" }] })
-    expect(((await alone.talk.sentWith((frame) => frame.method === "session/prompt")).params as Fields).prompt).toEqual([{ type: "text", text: "Please inspect the attached files." }, { type: "image", data: "AQID", mimeType: "image/png" }])
+    await alone.running.deliver({ text: "", mode: "prompt", attachments: [note] })
+    expect(((await alone.talk.sentWith((frame) => frame.method === "session/prompt")).params as Fields).prompt).toEqual([{ type: "text", text: "Please inspect the attached files." }, { type: "resource_link", uri: "file:///work/app/note.txt", name: "note.txt", mimeType: "text/plain", size: 7 }])
+  })
+
+  test("more than eight files or a fifth image is refused in words, and OpenCode says its limits", async () => {
+    const bench = await launched()
+    const image = { name: "dot.png", mimeType: "image/png", sizeBytes: 68, path: "/work/app/dot.png", base64: "AQID" }
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 9 }, (_, at) => ({ ...image, name: `f${at}`, mimeType: "text/plain", base64: null })) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 5 }, () => image) })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
+    expect(made(fake()).limits()).toEqual({ attachments: 8, images: 4 })
   })
 
   test("a turn OpenCode answers with an error ends in its words, and an ask still standing is answered cancelled", async () => {

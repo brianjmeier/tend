@@ -116,7 +116,7 @@ const ran = async (root: string): Promise<Seen> => {
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`
     await appeared(`${worktree}/token`)
-    await first.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > head-seen`", id: "say-119", goes: "now" })
+    await first.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > head-seen`", id: "say-119", goes: "now", files: [] })
     const head = await said(`${worktree}/head-seen`)
     const line = ((await first.rpc("tendies.list", {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builder) ?? null
     await writeFile(`${worktree}/shelf.txt`, "jam\n")
@@ -129,7 +129,7 @@ const ran = async (root: string): Promise<Seen> => {
 
     const second = await daemonOn(under, program)
     started.push(second)
-    await second.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > again-seen`", id: "say-132", goes: "now" })
+    await second.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > again-seen`", id: "say-132", goes: "now", files: [] })
     const again = await said(`${worktree}/again-seen`)
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     const ended = await second.rpc("tendies.end", { tendy: builder, why: "done" })

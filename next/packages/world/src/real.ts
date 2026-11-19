@@ -1,7 +1,7 @@
 import { dlopen, FFIType } from "bun:ffi"
 import { spawn, type ChildProcess } from "node:child_process"
 import { constants as fileConstants } from "node:fs"
-import { chmod, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, unlink, type FileHandle } from "node:fs/promises"
+import { chmod, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, statfs, symlink, unlink, type FileHandle } from "node:fs/promises"
 import { constants as systemConstants, uptime } from "node:os"
 import { basename, dirname, join } from "node:path"
 import type { Readable } from "node:stream"
@@ -381,6 +381,22 @@ const realFiles = (): Files => {
           if (code === "ENOENT" || code === "ENOTDIR") return null
           throw error
         }
+      }),
+    size: (path) =>
+      io(path, async () => {
+        try {
+          const found = await stat(path)
+          return found.isFile() ? found.size : null
+        } catch (error) {
+          const code = errorCode(error)
+          if (code === "ENOENT" || code === "ENOTDIR") return null
+          throw error
+        }
+      }),
+    free: (path) =>
+      io(path, async () => {
+        const facts = await statfs(path)
+        return facts.bavail * facts.bsize
       }),
     isSymlink: async (path) => (await kind(path)).kind === "symlink",
     canonicalize: (path) => io(path, () => resolved(path)),

@@ -13,6 +13,7 @@ import { answersBodies } from "../../test-support/pages"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { keptAppearance } from "../settings/appearance"
 import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
 
 afterEach(cleanup)
@@ -43,6 +44,7 @@ const mounted = () => {
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}
       scroll={fakeScroll()}
+      files={pickingNothing}
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

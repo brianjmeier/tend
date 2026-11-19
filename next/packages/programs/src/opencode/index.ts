@@ -1,6 +1,7 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
+import { FOUR_IMAGES } from "../attachments"
 import { MODELS_CWD } from "../models"
 import { serverName } from "../server"
 import { ownCall } from "./hook"
@@ -67,6 +68,7 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
   name: options.name,
   kind: "opencode",
   can: () => CAN,
+  limits: () => FOUR_IMAGES,
   launch: async (plan, signal): Promise<Launch> => {
     const admission = admitted(plan)
     if (admission.kind !== "admitted") return admission

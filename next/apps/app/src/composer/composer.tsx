@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 
-import { PROGRAMS_OWN_CHOICE, type Goes } from "../../../../packages/protocol/src/index"
+import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, type Goes } from "../../../../packages/protocol/src/index"
+import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton } from "../kit/primitives"
+import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { composerCommandOf, type ComposerCommand } from "./keys"
 import { shortModel } from "./names"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
-
-export type Unbuilt = "attach"
 
 export type Route = { readonly program: string; readonly model: string | null; readonly effort: string | null }
 
@@ -32,7 +32,10 @@ export type ComposerProps = {
   readonly onRestore: (index: number) => void
   readonly onDiscard: (index: number) => void
   readonly onStop: () => void
-  readonly onUnbuilt: (control: Unbuilt) => void
+  readonly files: readonly Slot[]
+  readonly onAttach: () => void
+  readonly onFiles: (files: readonly File[]) => void
+  readonly onRemove: (key: string) => void
 }
 
 const STASH_SHOWN = 60
@@ -74,6 +77,35 @@ function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly 
   )
 }
 
+const REMOVE_PRESS = cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink", FOCUS_RING)
+
+function BoxFiles({ files, onRemove }: { readonly files: readonly Slot[]; readonly onRemove: (key: string) => void }) {
+  const attaching = files.some((slot) => slot.kind === "attaching")
+  return (
+    <div className="flex flex-wrap gap-1 px-3 pt-2" data-box-files="">
+      {files.flatMap((slot) =>
+        slot.kind === "attached"
+          ? [
+              <span key={slot.key} className="inline-flex min-w-0 max-w-full items-center">
+                <FileChip icon="paperclip" tone="plain" label={attachmentLabel(slot.file)}>
+                  {attachmentLabel(slot.file)}
+                </FileChip>
+                <button type="button" title="Remove" aria-label={`Remove ${slot.file.name}`} className={REMOVE_PRESS} onClick={() => onRemove(slot.key)}>
+                  <Icon name="x" size={10} />
+                </button>
+              </span>,
+            ]
+          : [],
+      )}
+      {attaching ? (
+        <FileChip icon="clock" tone="plain" label="attaching…">
+          attaching…
+        </FileChip>
+      ) : null}
+    </div>
+  )
+}
+
 const NO_ROUTE = "Choose a program"
 
 export const routeWords = (route: Route | null): string => {
@@ -101,8 +133,8 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onBox, stash, onRestore, onDiscard, onStop, onUnbuilt }: ComposerProps) {
-  const stops = working && draft.trim() === ""
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove }: ComposerProps) {
+  const stops = working && draft.trim() === "" && files.length === 0
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
@@ -141,6 +173,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
       )}
       <div className="border-t border-line">
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
+        {files.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} />}
         <textarea
           ref={field}
           aria-label="Message"
@@ -149,10 +182,16 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
           onKeyDown={keyed}
+          onPaste={(event) => {
+            const pasted = pastedFiles(event.clipboardData)
+            if (pasted.length === 0) return
+            event.preventDefault()
+            onFiles(pasted)
+          }}
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
-          <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={() => onUnbuilt("attach")} />
+          <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={onAttach} />
           <RoutePress route={route} open={picker !== null} onPress={onRoute} />
           <span className="flex-1" />
           <button
@@ -165,6 +204,11 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           </button>
         </div>
       </div>
+      {isLongMessage(draft.trim()) ? (
+        <p role="status" data-sent-as-file="" className="m-0 px-3 pt-[5px] text-meta text-muted">
+          {SENT_AS_FILE}
+        </p>
+      ) : null}
       {picker}
       {routeRefusal === null ? null : (
         <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">

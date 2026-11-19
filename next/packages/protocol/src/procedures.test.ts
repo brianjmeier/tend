@@ -51,17 +51,17 @@ describe("the procedures the acceptance run drives", () => {
 
   test("the person's words reach a Tendy by the Tendy alone, under the one id the page minted for that send", () => {
     const say = PROCEDURES["tendies.say"]
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now" }))).toBe(true)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", goes: "now" }))).toBe(false)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: null, goes: "now" }))).toBe(false)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: " ", goes: "now" }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", files: [] }))).toBe(true)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", goes: "now", files: [] }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: null, goes: "now", files: [] }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: " ", goes: "now", files: [] }))).toBe(false)
     expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", machine: "devbox" }))).toBe(false)
   })
 
   test("the person says whether words go into a live run now or after it, and a say that leaves it out or names another way is refused", () => {
     const say = PROCEDURES["tendies.say"].input
-    const given = { tendy: "t-1", words: "hello", id: "say-1" }
-    expect([decodes(decodeWith(say, { ...given, goes: "now" })), decodes(decodeWith(say, { ...given, goes: "after" }))]).toEqual([true, true])
+    const given = { tendy: "t-1", words: "hello", id: "say-1", files: [] }
+    expect([decodes(decodeWith(say, { ...given, goes: "now", files: [] })), decodes(decodeWith(say, { ...given, goes: "after", files: [] }))]).toEqual([true, true])
     expect([decodes(decodeWith(say, given)), decodes(decodeWith(say, { ...given, goes: "steer" })), decodes(decodeWith(say, { ...given, goes: null }))]).toEqual([false, false, false])
   })
 
@@ -70,7 +70,7 @@ describe("the procedures the acceptance run drives", () => {
     const keep = PROCEDURES["tendies.keepDraft"]
     const sent = PROCEDURES["tendies.sent"]
     expect([decodes(decodeWith(draft.input, { tendy: "t-1" })), decodes(decodeWith(draft.answer, "half a thought")), decodes(decodeWith(draft.answer, null))]).toEqual([true, true, false])
-    const atBound = "é".repeat(DRAFT_BYTES / 2)
+    const atBound = "é".repeat(DRAFT_BYTES / 2 - 1)
     expect([decodes(decodeWith(keep.input, { tendy: "t-1", draft: "" })), decodes(decodeWith(keep.input, { tendy: "t-1", draft: atBound })), decodes(decodeWith(keep.input, { tendy: "t-1" }))]).toEqual([true, true, false])
     expect(decodeWith(keep.input, { tendy: "t-1", draft: `${atBound}a` })).toMatchObject({ kind: "refused", why: expect.stringContaining(DRAFT_TOO_LARGE) })
     expect([decodes(decodeWith(sent.input, { tendy: "t-1" })), decodes(decodeWith(sent.answer, ["first", "second"])), decodes(decodeWith(sent.answer, [{ line: "first" }]))]).toEqual([true, true, false])
@@ -80,7 +80,7 @@ describe("the procedures the acceptance run drives", () => {
     const withdraw = PROCEDURES["tendies.withdraw"]
     expect(decodes(decodeWith(withdraw.input, { tendy: "t-1", id: "say-1" }))).toBe(true)
     expect(decodes(decodeWith(withdraw.input, { tendy: "t-1" }))).toBe(false)
-    expect(decodes(decodeWith(withdraw.answer, { kind: "taken", words: "and the honey" }))).toBe(true)
+    expect(decodes(decodeWith(withdraw.answer, { kind: "taken", words: "and the honey", files: [] }))).toBe(true)
     expect(decodes(decodeWith(withdraw.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued" } }))).toBe(true)
     expect(decodes(decodeWith(withdraw.answer, { kind: "taken" }))).toBe(false)
   })
@@ -201,7 +201,7 @@ describe("the procedures the acceptance run drives", () => {
   test("the person stops a Tendy by the Tendy alone, and hears whether a turn is stopping and the words taken back, or why it was refused", () => {
     const stop = PROCEDURES["tendies.stop"]
     expect(decodes(decodeWith(stop.input, { tendy: "t-1" }))).toBe(true)
-    expect(decodes(decodeWith(stop.answer, { kind: "stopped", stopping: true, withdrawn: ["and the honey"] }))).toBe(true)
+    expect(decodes(decodeWith(stop.answer, { kind: "stopped", stopping: true, withdrawn: [{ words: "and the honey", files: [] }] }))).toBe(true)
     expect(decodes(decodeWith(stop.answer, { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 1 has ended" } }))).toBe(true)
     expect(decodes(decodeWith(stop.answer, { kind: "stopped", stopping: true }))).toBe(false)
   })
@@ -310,6 +310,10 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "refusals.list": DAEMON,
   "refusals.dismiss": kept("check", "check-31"),
   "files.write": tendy("t-quiet-heron"),
+  "files.begin": tendy("t-quiet-heron"),
+  "files.append": tendy("t-quiet-heron"),
+  "files.complete": tendy("t-quiet-heron"),
+  "files.discard": tendy("t-quiet-heron"),
   "runs.list": DAEMON,
   "runs.cancel": kept("run", "run-4"),
   "workflows.run": DAEMON,

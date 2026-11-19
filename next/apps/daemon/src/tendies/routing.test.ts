@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { attached } from "../attached/index"
 
 import { ProgramName, RoleId, TendyId, type Hand } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
@@ -56,11 +57,11 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => credentials })
-  const talks = conversations(fake.world, "/under/conversations", (tool) => tool, life.signal, () => {}, async (tendy, to) => {
+  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, () => {}, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
-  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can) => { talks.open(tendy, running, can) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
   const reported: string[] = []
   const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), report: (what, error) => reported.push(`${what}: ${String(error)}`) })
   const following = routed.follow(life.signal)
@@ -81,7 +82,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
       await settle()
     },
     say: async (words) => {
-      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now" })
+      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [] })
       await settle()
     },
     rows: async () => (await talks.pages(TENDY).page(null)).rows.map((row) => row.row),
@@ -112,7 +113,7 @@ describe("a Tendy is moved when its route is spent", () => {
     const plans = b.program.launches()
     expect([routes(b.program), plans[1]?.resume?.kind, b.ran.live(TENDY)?.home, b.ran.live(TENDY)?.leftFrom]).toEqual([[ONE, TWO], "continue", ONE, ONE])
     expect((await b.rows()).map((row) => said(row))).toEqual([
-      { kind: "person", words: "build it", id: null },
+      { kind: "person", words: "build it", id: null, files: [] },
       "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "build it" },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
@@ -145,7 +146,7 @@ describe("a Tendy is moved when its route is spent", () => {
     expect([early, routes(b.program), turnsAtClimb - turnsBefore, b.ran.live(TENDY)?.leftFrom]).toEqual([2, [ONE, TWO, ONE], 0, null])
     expect((await b.rows()).slice(-3).map((row) => said(row))).toEqual([
       "stand-in → stand-in: Tend moved this conversation from stand-in on the account two to stand-in on the account one: stand-in on the account one is free again.",
-      { kind: "person", words: "and the tests", id: null },
+      { kind: "person", words: "and the tests", id: null, files: [] },
       { kind: "agent", words: "back on one", ended: { kind: "whole" } },
     ])
     await b.stop()
@@ -256,7 +257,7 @@ describe("a move to another program", () => {
       "and the tests",
     ].join("\n\n"))
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
-      { kind: "person", words: "and the tests", id: null },
+      { kind: "person", words: "and the tests", id: null, files: [] },
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "and the tests" },
@@ -283,7 +284,7 @@ describe("a pin takes effect at once", () => {
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed.",
-      { kind: "person", words: "and the tests", id: null },
+      { kind: "person", words: "and the tests", id: null, files: [] },
       { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ])
     expect(b.choices.land(TENDY, PICKED).reason).toBe("asAsked")

@@ -7,7 +7,7 @@ import type { Transcript } from "../conversation/transcript"
 import { Loader } from "../kit/loader"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
-import { DividerPress, Entry, PersonWords, Writing, type NameOf } from "./rows"
+import { DividerPress, Entry, PersonWords, Writing, type Carried, type NameOf } from "./rows"
 import { useScroll, type Anchor } from "./scroll"
 import type { Caption } from "./turns"
 import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
@@ -133,7 +133,7 @@ const failedOf = (transcript: Transcript): ReactNode => {
   return null
 }
 
-export type Mine = { readonly key: string; readonly words: string; readonly caption: Caption }
+export type Mine = { readonly key: string; readonly words: string; readonly carried: Carried; readonly caption: Caption }
 
 export const INTERRUPTED = "Live output was interrupted. Waiting for the completed message."
 
@@ -217,7 +217,7 @@ export function TranscriptView({
             </p>
           ) : null}
           {mine.map((one) => (
-            <PersonWords key={one.key} words={one.words} caption={one.caption} />
+            <PersonWords key={one.key} words={one.words} caption={one.caption} carried={one.carried} />
           ))}
         </DetailContext.Provider>
       </div>

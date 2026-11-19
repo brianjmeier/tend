@@ -1,6 +1,7 @@
 import type { Piped } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
 import type { AskedId, AskTaken, TakenBack, Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
+import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, wordsWithImages } from "../attachments"
 import { lineBytes, lines } from "../lines"
 import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from "./asks"
 import { answerOf, following, type Answer } from "./translate"
@@ -11,9 +12,14 @@ const COMMAND_PREFIX = "tend-"
 
 type Command = { readonly type: string; readonly [field: string]: unknown }
 
-const wordsOf = (delivery: Delivery, type: string): Command => {
-  const images = delivery.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
-  return images.length === 0 ? { type, message: delivery.text } : { type, message: delivery.text, images }
+type Worded = { readonly kind: "command"; readonly command: Command } | { readonly kind: "refused"; readonly why: string }
+
+const wordsOf = (delivery: Delivery, type: string): Worded => {
+  const split = splitInline(delivery.attachments, FOUR_IMAGES)
+  if (split.kind === "refused") return split
+  const images = split.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
+  const message = withAttachmentManifest(wordsWithImages(delivery.text, images.length), split.others.map(attachedFileLine))
+  return { kind: "command", command: images.length === 0 ? { type, message } : { type, message, images } }
 }
 
 const kindOf = (delivery: Delivery, busy: boolean): string => {
@@ -144,8 +150,10 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
       if (delivery.mode === "queue") return { kind: "unsupported", mode: delivery.mode }
       if (busy && delivery.mode === "prompt") return { kind: "busy" }
       const kind = kindOf(delivery, busy)
+      const worded = wordsOf(delivery, kind)
+      if (worded.kind === "refused") return worded
       busy = true
-      const command = send(wordsOf(delivery, kind))
+      const command = send(worded.command)
       if (!(await command.written)) return { kind: "gone" }
       if (kind !== "prompt") return { kind: "taken" }
       const answer = await command.answered

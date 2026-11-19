@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import type { TendyId } from "../../../../packages/protocol/src/index"
+import type { Returned, TendyId } from "../../../../packages/protocol/src/index"
 import type { Stop } from "../composer/composer"
 import { useTimers } from "../kit/tip"
 import { outcomeOf } from "../outcome"
@@ -19,7 +19,7 @@ const STOP_OF: Readonly<Record<Pressing["kind"], Stop>> = {
 
 export type Stopper = { readonly stop: Stop; readonly press: () => void }
 
-export const useStop = (client: Client, tendy: TendyId, working: boolean, onWithdrawn: (words: readonly string[]) => void, onRefused: (why: string) => void): Stopper => {
+export const useStop = (client: Client, tendy: TendyId, working: boolean, onWithdrawn: (withdrawn: readonly Returned[]) => void, onRefused: (why: string) => void): Stopper => {
   const timers = useTimers()
   const [pressing, setPressing] = useState<Pressing>({ kind: "none" })
   const stillWorking = useRef(working)

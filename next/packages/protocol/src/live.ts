@@ -1,5 +1,6 @@
 import { json, list, nullable, struct, text, union, whole, words, type Json } from "./decode"
 import { SayId, TendyId } from "./ids"
+import { fileFacts, type FileFacts } from "./files"
 import { row, toolInput, transcriptPage, type Row, type ToolInput, type TranscriptPage } from "./transcript"
 
 export type OpenItem =
@@ -23,9 +24,9 @@ export const grown = union<Grown>({ words: { text }, input: { input: json }, out
 
 export type SayWaits = "queued" | "steering"
 
-export type QueuedSay = { readonly id: SayId; readonly words: string; readonly waits: SayWaits }
+export type QueuedSay = { readonly id: SayId; readonly words: string; readonly files: readonly FileFacts[]; readonly waits: SayWaits }
 
-export const queuedSay = struct<QueuedSay>({ id: SayId, words: text, waits: words<SayWaits>(["queued", "steering"]) })
+export const queuedSay = struct<QueuedSay>({ id: SayId, words: text, files: list(fileFacts), waits: words<SayWaits>(["queued", "steering"]) })
 
 export type LiveChange =
   | { readonly kind: "row"; readonly row: Row }

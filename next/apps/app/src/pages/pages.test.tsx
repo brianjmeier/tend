@@ -16,6 +16,7 @@ import { GardenApp, HOME_OPENING } from "../garden-app"
 import { RENDERS } from "../regions/regions"
 import { keptAppearance } from "../settings/appearance"
 import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
 
 afterEach(cleanup)
@@ -332,6 +333,7 @@ describe("the words held, across the app", () => {
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
         scroll={fakeScroll()}
+        files={pickingNothing}
       />,
     )
 

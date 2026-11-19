@@ -117,7 +117,7 @@ const launch = async (bench: Bench, plan: LaunchPlan): Promise<Opened> => {
 }
 
 const prompted = async (opened: Opened, text: string): Promise<void> => {
-  const delivered = await opened.running.deliver({ text, mode: "prompt", images: [] })
+  const delivered = await opened.running.deliver({ text, mode: "prompt", attachments: [] })
   if (delivered.kind !== "taken") fail(`the program refused a prompt between turns: ${shown(delivered)}`)
 }
 
@@ -284,7 +284,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
     const modes: readonly (readonly [Mode, boolean])[] = [["steer", can.steer], ["queue", can.queue], ["followUp", can.followUp]]
     for (const [mode, advertised] of modes) {
-      const delivery: Delivery = { text: THEN_STOP, mode, images: [] }
+      const delivery: Delivery = { text: THEN_STOP, mode, attachments: [] }
       const answered = await opened.running.deliver(delivery)
       if (advertised && answered.kind !== "taken") fail(`${mode} is advertised, but one mid-turn was refused: ${shown(answered)}`)
       const unsupported = answered.kind === "unsupported" && answered.mode === mode

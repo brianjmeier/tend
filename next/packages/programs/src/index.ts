@@ -112,22 +112,23 @@ export type Launch = { readonly kind: "running"; readonly running: Running } | L
 
 export type Mode = "prompt" | "steer" | "queue" | "followUp"
 
-export type InlineImage = {
+export type Attachment = {
+  readonly name: string
   readonly mimeType: string
-  readonly base64: string
-  readonly pathLine: string
+  readonly sizeBytes: number
+  readonly path: string
+  readonly base64: string | null
 }
 
 export type Delivery = {
   readonly text: string
   readonly mode: Mode
-  readonly images: readonly InlineImage[]
+  readonly attachments: readonly Attachment[]
 }
 
-export const prompt = (text: string): Delivery => ({ text, mode: "prompt", images: [] })
+export type TurnLimits = { readonly attachments: number; readonly images: number }
 
-export const withImagePaths = (delivery: Delivery): string =>
-  [delivery.text, ...delivery.images.map((image) => image.pathLine)].join("\n")
+export const prompt = (text: string): Delivery => ({ text, mode: "prompt", attachments: [] })
 
 export type DeliveryFault =
   | { readonly kind: "busy" }
@@ -333,6 +334,7 @@ export type Program = {
   readonly name: ProgramName
   readonly kind: AdapterKind
   can(): Capabilities
+  limits(): TurnLimits
   launch(plan: LaunchPlan, signal: AbortSignal): Promise<Launch>
   translate(message: string): readonly ProgramEvent[]
   ownCall(tool: string, input: Json): OwnCall | null

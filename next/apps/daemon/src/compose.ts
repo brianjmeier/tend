@@ -53,6 +53,7 @@ import { templates } from "./templates/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
 import { routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
+import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { worktreeActs } from "./worktrees/acts"
 import { sweepEvery, worktrees } from "./worktrees/index"
 
@@ -391,7 +392,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return chosen.kind === "chosen" ? { kind: "here" } : chosen
   }
   const choices = models({ world, writer, ladders: laddersFor, gardenOf: standing, usable, ...modelSettings })
-  const talks = conversations(world, `${under}/conversations`, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
+  const handed = attached(world, `${under}/conversations`)
+  const talks = conversations(world, `${under}/conversations`, handed.prepare, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
   })
@@ -406,8 +408,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     under,
     socket,
     helper,
-    opened: (tendy, _run, running, can) => {
-      talks.open(tendy, running, can)
+    opened: (tendy, _run, running, can, limits) => {
+      talks.open(tendy, running, can, limits)
     },
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
   })
@@ -440,6 +442,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
   const roster = opening.tendies
   await steps.next("the modules")
+  ownTask(runtime.scope("runs"), "sweeping the files given to Tendies", report, (signal) => sweepFilesEvery(handed, world.clock, report, signal))
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const joinedRoster = (): Roster => ({ entries: joinedOf(roster.roster().entries, farEntries()) })
   const joinedLines = (): readonly TendyLine[] => joinedOf(roster.lines(), farListings.tendies().map(believedLine))
@@ -615,8 +618,20 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ladders,
   })
 
+  const notHere = (tendy: TendyId) => ({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: `no Tendy ${tendy} is kept here` } }) as const
+
   const tendyVerbs: readonly Handler[] = [
-    procedure("tendies.say", "app", (input) => roster.say(input)),
+    procedure("tendies.say", "app", async (input) => {
+      const held = await handed.held(input.tendy, input.files)
+      if (held.kind === "refused") return refused("invalid", held.why)
+      const answer = await roster.say(input, held.files.map((file) => ({ id: file.id, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes })))
+      if (answer.kind !== "refused") await handed.mark(input.tendy, input.files, "sent")
+      return answer
+    }),
+    procedure("files.begin", "app", async (input) => (roster.known(input.tendy) ? handed.begin(input.tendy, { name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes }) : notHere(input.tendy))),
+    procedure("files.append", "app", async (input) => (roster.known(input.tendy) ? handed.append(input.tendy, input.upload, input.offset, new Uint8Array(Buffer.from(input.data, "base64"))) : notHere(input.tendy))),
+    procedure("files.complete", "app", async (input) => (roster.known(input.tendy) ? handed.complete(input.tendy, input.upload) : notHere(input.tendy))),
+    procedure("files.discard", "app", async (input) => (roster.known(input.tendy) ? handed.discard(input.tendy, input.file) : notHere(input.tendy))),
     reading("tendies.transcript", "app", async (input) => (roster.known(input.tendy) ? answered(await talks.pages(input.tendy).page(input.at)) : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` })),
     reading("tendies.whole", "app", async (input) => {
       if (!roster.known(input.tendy)) return { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` }
@@ -634,8 +649,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.end", "app", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
     procedure("tendies.end", "runtime", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
     procedure("tendies.told", "runtime", async (input, as) => (as.kind === "runtime" && as.hand.kind === "tend" ? roster.told(input.tendy) : untold(`what ${input.tendy} was told is read in Tend's hand alone`))),
-    procedure("tendies.stop", "app", (input, as) => roster.stop(input.tendy, handOf(as))),
-    procedure("tendies.withdraw", "app", (input) => roster.withdraw(input)),
+    procedure("tendies.stop", "app", async (input, as) => {
+      const stopped = await roster.stop(input.tendy, handOf(as))
+      if (stopped.kind === "stopped") await handed.mark(input.tendy, stopped.withdrawn.flatMap((back) => back.files.map((file) => file.id)), "back")
+      return stopped
+    }),
+    procedure("tendies.withdraw", "app", async (input) => {
+      const taken = await roster.withdraw(input)
+      if (taken.kind === "taken") await handed.mark(input.tendy, taken.files.map((file) => file.id), "back")
+      return taken
+    }),
     procedure("tendies.steer", "app", (input) => roster.steer(input)),
     procedure("tendies.resume", "app", (input, as) => roster.resume(input.tendy, handOf(as))),
     procedure("tendies.pin", "app", (input, as) => roster.pin(input, handOf(as))),

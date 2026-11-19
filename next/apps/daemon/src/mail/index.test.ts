@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { attached } from "../attached/index"
 
 import { ProgramName, RoleId, TendyId, type Hand, type Mailing } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
@@ -95,7 +96,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
   const programs = new Map<TendyId, FakeProgram>()
   const opening = async (): Promise<{ readonly turns: Conversations; readonly life: AbortController; readonly mail: Mail }> => {
     const life = new AbortController()
-    const turns = conversations(world, "/tend/turns", (tool) => tool, life.signal, () => undefined, async () => "no moves here")
+    const turns = conversations(world, "/tend/turns", attached(world, "/tend/turns").prepare, (tool) => tool, life.signal, () => undefined, async () => "no moves here")
     const made = mail({
       world,
       lookup,
@@ -134,7 +135,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
       const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, world)
       const launch = await program.launch(plan(), now.life.signal)
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-      now.turns.open(entry.id, launch.running, program.can())
+      now.turns.open(entry.id, launch.running, program.can(), program.limits())
       programs.set(entry.id, program)
       roster.put({ ...entry, state: { kind: "idle" } })
       await settle()
@@ -206,7 +207,7 @@ describe("delivery is through the receiver's conversation", () => {
     const program = await home.open(MOSS)
     w.processes.script(HELPER, { kind: "runs" })
     program.play([{ kind: "call", tool: "shelf_peek" }])
-    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null, goes: "now" })
+    await home.turns.of(MOSS.id)!.deliver({ by: { kind: "person" }, words: "look into it", kind: "words", id: null, goes: "now", files: [] })
     await settle()
     expect(await home.mail.send(by(FERN), MOSS.id, "meanwhile", null)).toEqual({ kind: "done", done: { mailed: MOSS.id } as never })
     expect(program.deliveries().map((delivery) => delivery.text)).toEqual(["look into it"])

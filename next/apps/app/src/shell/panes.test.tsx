@@ -20,6 +20,7 @@ import { HOME, opened, split, workspaceOf, workspaceText, type Workspace } from 
 import { boardOfQuery, boardWindowAddress, MAIN_PLACE, ownWindowOpening } from "./own-window"
 import { NOWHERE, type Opening } from "./tabs"
 import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
 
 afterEach(cleanup)
 
@@ -61,6 +62,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}
       scroll={fakeScroll()}
+      files={pickingNothing}
     />,
   )
   return { view, client, outside }

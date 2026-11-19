@@ -80,7 +80,7 @@ const agentWords = (rows: readonly TranscriptRow[]): readonly string[] => rows.f
 
 const turn = async (running: Running, tendy: TendyId, words: string): Promise<string> => {
   const before = agentWords(await rowsOf(running, tendy)).length
-  await running.rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now" })
+  await running.rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
   const after = await until(async () => agentWords(await rowsOf(running, tendy)), (said) => said.length > before)
   return after.at(-1) ?? ""
 }

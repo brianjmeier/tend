@@ -434,6 +434,14 @@ export const filesContract = (adapter: string, make: () => Promise<FilesSubject>
       expect([await files.stamp(`${root}/stamped/nothing`), await files.stamp(`${root}/stamped`)]).toEqual([null, null])
     })
 
+    test("a file's size is its bytes, a missing path or a folder has none, and the disk under a folder has free space to tell", async () => {
+      const { files, root } = await make()
+      await files.appendPrivate(`${root}/sized/one`, bytes("abc"))
+      await files.appendPrivate(`${root}/sized/one`, bytes("de"))
+      expect([await files.size(`${root}/sized/one`), await files.size(`${root}/sized/none`), await files.size(`${root}/sized`)]).toEqual([5, null, null])
+      expect(await files.free(`${root}/sized`)).toBeGreaterThan(0)
+    })
+
     test("removing a symlink removes it and never what it points to", async () => {
       const { files, root } = await make()
       await files.writeAtomic(`${root}/kept/note.txt`, bytes("kept"))

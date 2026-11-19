@@ -1,3 +1,4 @@
+import { attachedFileLine, withAttachmentManifest } from "./attachments"
 import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName } from "../../protocol/src/index"
@@ -13,7 +14,6 @@ import {
   saysSignedOut,
   sharedTakes,
   tendGuidance,
-  withImagePaths,
   type CallTable,
   type Route,
 } from "./index"
@@ -64,11 +64,12 @@ describe("routes", () => {
   })
 })
 
-describe("a delivery's images", () => {
-  test("a program that takes no images reads a line naming each image's path after the words", () => {
-    const image = { mimeType: "image/png", base64: "AAAA", pathLine: "[image saved at /tmp/a.png]" }
-    expect(withImagePaths({ text: "Look.", mode: "prompt", images: [] })).toBe("Look.")
-    expect(withImagePaths({ text: "Look.", mode: "prompt", images: [image] })).toBe("Look.\n[image saved at /tmp/a.png]")
+describe("a delivery's files", () => {
+  test("the manifest names each file with its type, size and path after the words, under one header, and words alone stay as they are", () => {
+    const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/claimed/notes.txt", base64: null }
+    expect(withAttachmentManifest("look", [])).toBe("look")
+    expect(withAttachmentManifest("look", [attachedFileLine(file)])).toBe('look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /claimed/notes.txt]')
+    expect(withAttachmentManifest("", [attachedFileLine(file)])).toBe('[tend attachments]\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /claimed/notes.txt]')
   })
 })
 

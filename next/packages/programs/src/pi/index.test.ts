@@ -105,7 +105,7 @@ const delivered = async (bench: Bench, delivery: Delivery, error: string | null)
   return { answer, command }
 }
 
-const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, images: [] })
+const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [] })
 
 describe("Pi launched through the world", () => {
   test("runs over rpc in the working folder, Tend's guidance in its system prompt naming where the tools are, its route as flags", async () => {
@@ -256,11 +256,24 @@ describe("words delivered to a running Pi", () => {
     expect((await delivered(bench, prompt("go"), null)).answer).toEqual({ kind: "taken" })
   })
 
-  test("an image goes in the command's images field", async () => {
+  test("images go in the command's images field and other files in the manifest, steered or not", async () => {
+    const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", base64: "AAAA" }
+    const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 12, path: "/claimed/notes.txt", base64: null }
     const bench = await launched()
-    const image = { mimeType: "image/png", base64: "AQID", pathLine: "[saved]" }
-    const { command } = await delivered(bench, { text: "look", mode: "prompt", images: [image] }, null)
-    expect(command.images).toEqual([{ type: "image", data: "AQID", mimeType: "image/png" }])
+    const { command } = await delivered(bench, { text: "look", mode: "prompt", attachments: [image, file] }, null)
+    expect([command.message, command.images]).toEqual(['look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]', [{ type: "image", data: "AAAA", mimeType: "image/png" }]])
+    const alone = await launched()
+    expect((await delivered(alone, { text: "", mode: "prompt", attachments: [image] }, null)).command.message).toBe("Please inspect the attached files.")
+    const pathed = await launched()
+    expect((await delivered(pathed, { text: "", mode: "prompt", attachments: [{ ...image, base64: null }] }, null)).command.message).toContain('[Attached file "shot.png"')
+  })
+
+  test("more than eight files or an image over 8 MiB is refused in words, and Pi says its limits", async () => {
+    const bench = await launched()
+    const file = { name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a", base64: null }
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 9 }, () => file) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: [{ name: "big.png", mimeType: "image/png", sizeBytes: 9 * 1024 * 1024, path: "/b", base64: "AAAA" }] })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
+    expect(pi(fake().world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).limits()).toEqual({ attachments: 8, images: 4 })
   })
 })
 

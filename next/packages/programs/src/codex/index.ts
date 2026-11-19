@@ -1,6 +1,7 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
+import { CODEX_LIMITS } from "../attachments"
 import { prepareHome } from "../home"
 import { MODELS_CWD } from "../models"
 import { serverName } from "../server"
@@ -66,6 +67,7 @@ export const codex = (world: World, options: CodexOptions): Program => ({
   name: options.name,
   kind: "codex",
   can: () => CAN,
+  limits: () => CODEX_LIMITS,
   launch: async (plan, signal): Promise<Launch> => {
     const admission = admitted(plan)
     if (admission.kind !== "admitted") return admission

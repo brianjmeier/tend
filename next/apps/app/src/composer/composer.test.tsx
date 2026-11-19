@@ -4,7 +4,9 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 import { useState } from "react"
 
-import { Composer, type Route, type Stop, type Unbuilt } from "./composer"
+import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
+import type { Slot } from "./attachments"
+import { Composer, type Route, type Stop } from "./composer"
 
 afterEach(cleanup)
 
@@ -12,9 +14,13 @@ const NO_ROUTE: Route | null = null
 
 const NOT_STOPPING: Stop = { kind: "none" }
 
-const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop = NOT_STOPPING) => {
+const NO_FILES: readonly Slot[] = []
+
+const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES) => {
   const sent: string[] = []
-  const unbuilt: Unbuilt[] = []
+  const attaches: string[] = []
+  const given: string[] = []
+  const removed: string[] = []
   const stops: string[] = []
   const routes: string[] = []
   const Held = () => {
@@ -36,12 +42,15 @@ const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop 
         onRestore={() => {}}
         onDiscard={() => {}}
         onStop={() => stops.push("stop")}
-        onUnbuilt={(control) => unbuilt.push(control)}
+        files={files}
+        onAttach={() => attaches.push("attach")}
+        onFiles={(chosen) => given.push(...chosen.map((file) => file.name))}
+        onRemove={(key) => removed.push(key)}
       />
     )
   }
   const view = render(<Held />)
-  return { view, sent, unbuilt, stops, routes, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
+  return { view, sent, attaches, given, removed, stops, routes, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
 }
 
 describe("the composer box", () => {
@@ -73,11 +82,11 @@ describe("the composer box", () => {
     expect(send.className).toContain("bg-ink")
   })
 
-  test("Attach, which the daemon does not serve yet, is still pressed and says so; the route press asks for the picker", () => {
-    const { view, unbuilt, routes } = composing(false)
+  test("the paperclip asks for the picker; the route press asks for the route picker", () => {
+    const { view, attaches, routes } = composing(false)
     fireEvent.click(view.getByRole("button", { name: "Attach" }))
     fireEvent.click(view.getByRole("button", { name: "Runs on: Choose a program" }))
-    expect([unbuilt, routes]).toEqual([["attach"], ["route"]])
+    expect([attaches, routes]).toEqual([["attach"], ["route"]])
   })
 
   test("the route press names the program, the short model and the effort; with no route it asks for a program, and a route with no model names the program's own choice", () => {
@@ -112,5 +121,41 @@ describe("the composer box", () => {
     const late = composing(true, NO_ROUTE, { kind: "stillStopping" })
     expect(late.view.getByRole("button", { name: "Still stopping…" })).toBeDefined()
     expect(late.view.getByRole("status").textContent).toBe("Still stopping…")
+  })
+})
+
+const kept = (id: string, name: string, sizeBytes: number): Slot => ({ kind: "attached", key: id, file: { id: FileId.spelled(id), name, mimeType: "text/plain", sizeBytes } })
+
+describe("files in the box", () => {
+  test("each attached file is a chip with its name and size and a press that removes it, and one chip says attaching… while any upload runs", () => {
+    const attaching: Slot = { kind: "attaching", key: "k-3", picked: { name: "c.png", mimeType: "image/png", sizeBytes: 9, bytes: async () => new Uint8Array(9) } }
+    const { view, removed } = composing(false, NO_ROUTE, NOT_STOPPING, [kept("f-1.md", "plan.md", 2048), kept("f-2.txt", "notes.txt", 10), attaching])
+    const chips = view.container.querySelector("[data-box-files]")!
+    expect([...chips.querySelectorAll("[data-file-chip]")].map((chip) => chip.textContent)).toEqual(["plan.md · 2kb", "notes.txt · 1kb", "attaching…"])
+    fireEvent.click(view.getByRole("button", { name: "Remove notes.txt" }))
+    expect(removed).toEqual(["f-2.txt"])
+    expect(view.queryByRole("button", { name: "Remove c.png" })).toBeNull()
+  })
+
+  test("a paste of files hands them over and keeps them out of the words; a paste of words is left alone", () => {
+    const { given, field } = composing(false)
+    const png = new File([new Uint8Array(3)], "shot.png", { type: "image/png" })
+    const pasted = fireEvent.paste(field, { clipboardData: { items: [{ kind: "file", getAsFile: () => png }] } })
+    expect([given, pasted]).toEqual([["shot.png"], false])
+    const words = fireEvent.paste(field, { clipboardData: { items: [{ kind: "string", getAsFile: () => null }] } })
+    expect([given, words]).toEqual([["shot.png"], true])
+  })
+
+  test("with files in the box and no words the round press sends rather than stops", () => {
+    const { view } = composing(true, NO_ROUTE, NOT_STOPPING, [kept("f-1.md", "plan.md", 2048)])
+    expect(view.getByRole("button", { name: "Send" })).toBeTruthy()
+  })
+
+  test("a draft too long to send as words says it will be sent as an attachment while it is typed, and stops saying so once short again", () => {
+    const { view, field } = composing(false)
+    fireEvent.change(field, { target: { value: "x".repeat(16 * 1024) } })
+    expect(view.getByRole("status").textContent).toBe(SENT_AS_FILE)
+    fireEvent.change(field, { target: { value: "short again" } })
+    expect(view.queryByText(SENT_AS_FILE)).toBeNull()
   })
 })

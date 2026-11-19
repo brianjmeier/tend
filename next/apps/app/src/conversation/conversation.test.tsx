@@ -12,11 +12,12 @@ import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
 import { NOWHERE } from "../shell/tabs"
-import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
+import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held, ANSWER_TAKES_WORDS } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
 import { STOP_GRACE_MS } from "./stop"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
 
 afterEach(cleanup)
 
@@ -29,7 +30,7 @@ const REED = TendyId.spelled("t-reed")
 const FERN = TendyId.spelled("t-fern")
 
 const ROWS: readonly TranscriptRow[] = [
-  { kind: "person", words: "put jam on the shelf", id: null },
+  { kind: "person", words: "put jam on the shelf", id: null, files: [] },
   { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
   { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full" },
   { kind: "tool", tool: "shelf.drop", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: { kind: "whole" } },
@@ -106,6 +107,7 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
               acts.push(each)
               if (refusing.current !== null) throw new Error(refusing.current)
             }}
+            files={pickingNothing}
           />
         </ScrollContext.Provider>
       </TimersContext.Provider>
@@ -192,6 +194,30 @@ describe("a program's question in the conversation", () => {
     const answer: Act = { kind: "answer", ask: BRANCH.id, replies: [{ kind: "words", words: "fix/refunds" }] }
     expect([acts, callsOf(client.calls, "tendies.say")]).toEqual([[answer, answer], 0])
   })
+
+  test("with a file in the box, ⏎ on an open question that takes words is refused in the old words: nothing is answered or said, and the words and the file stay", async () => {
+    const { client, acts, notices } = talking(
+      {
+        "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
+        "files.append": (input) => answered({ kind: "appended", received: Buffer.from(input.data, "base64").length }),
+        "files.complete": () => answered({ kind: "kept", file: { id: "f-1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 } }),
+        "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+      },
+      REED,
+      asking([BRANCH]),
+      [],
+    )
+    const chips = (): number => document.querySelectorAll("[data-box-files] [data-file-chip]").length
+    const field = await box()
+    fireEvent.paste(field, { clipboardData: { items: [{ kind: "file", getAsFile: () => new File(["png"], "shot.png", { type: "image/png" }) }] } })
+    await waitFor(() => expect(chips()).toBe(1))
+    fireEvent.change(field, { target: { value: "fix/refunds" } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect([acts, callsOf(client.calls, "tendies.say"), field.value, chips()]).toEqual([[], 0, "fix/refunds", 1])
+    expect(JSON.stringify(notices)).toContain(ANSWER_TAKES_WORDS)
+  })
 })
 
 describe("the conversation region", () => {
@@ -219,7 +245,7 @@ describe("the conversation region", () => {
     fireEvent.keyDown(field, { key: "Enter" })
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(field.value).toBe(""))
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now" }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] }])
     expect(body().queryByText("Queued…")).toBeNull()
   })
 
@@ -234,7 +260,7 @@ describe("the conversation region", () => {
     expect(callsOf(client.calls, "tendies.say")).toBe(1)
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
     expect(body().getByText("put jam on the shelf")).toBeDefined()
-    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1 } } } }))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [] } } } }))
     await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
     expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull()
   })
@@ -257,7 +283,7 @@ describe("the conversation region", () => {
     act(() => clock.advance(15_000))
     await waitFor(() => expect(body().queryByText("Trying again…")).toBeNull())
     expect(waits).toEqual([1_000, 2_000, 4_000, 8_000])
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now" })))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] })))
     expect(body().queryByText("Not delivered")).toBeNull()
   })
 
@@ -302,8 +328,8 @@ describe("the conversation region", () => {
     fireEvent.click(body().getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([
-      { tendy: REED, words: "hello", id: ID_1, goes: "now" },
-      { tendy: REED, words: "hello", id: ID_1, goes: "now" },
+      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [] },
+      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [] },
     ])
     answers.current = "refuse"
     fireEvent.keyDown(await typed("goodbye"), { key: "Enter" })
@@ -319,10 +345,10 @@ describe("the conversation region", () => {
     fireEvent.keyDown(await typed("again"), { key: "Enter" })
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { readonly id: SayId }).id)).toEqual([ID_1, ID_2])
-    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_1 } } } }))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_1, files: [] } } } }))
     await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(1))
     expect(body().getAllByText("again").length).toBe(2)
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_2 } } } }))
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_2, files: [] } } } }))
     await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(2))
     expect(body().getAllByText("again").length).toBe(2)
   })
@@ -332,14 +358,14 @@ describe("the conversation region", () => {
     const field = await typed("and also this")
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", waits: "queued" }] } }))
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", files: [], waits: "queued" }] } }))
     const queued = await body().findByText("Queued…")
     expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
     expect(body().getAllByText("and also this").length).toBe(1)
     expect(body().getByRole("status", { name: "working" })).toBeDefined()
     act(() => {
       client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } })
-      client.tell({ kind: "change", n: 4, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "and also this", id: ID_1 } } } })
+      client.tell({ kind: "change", n: 4, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "and also this", id: ID_1, files: [] } } } })
     })
     await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
@@ -347,8 +373,8 @@ describe("the conversation region", () => {
 
   test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
     const queued: readonly QueuedSay[] = [
-      { id: ID_1, words: "and also this", waits: "queued" },
-      { id: ID_2, words: "and the honey", waits: "steering" },
+      { id: ID_1, words: "and also this", files: [], waits: "queued" },
+      { id: ID_2, words: "and the honey", files: [], waits: "steering" },
     ]
     const { remount } = talking({}, REED, fixture(), [], queued)
     expect((await body().findByText("Queued…")).closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
@@ -369,7 +395,7 @@ describe("the conversation region", () => {
       REED,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", waits: "queued" }],
+      [{ id: ID_1, words: "and also this", files: [], waits: "queued" }],
     )
     fireEvent.click(await body().findByRole("button", { name: "Steer now" }))
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.steer").map((call) => call.input)).toEqual([{ tendy: REED, id: ID_1 }]))
@@ -381,11 +407,11 @@ describe("the conversation region", () => {
 
   test("Take back withdraws one queued message by its id: into an empty box, or into a Taken back line over words already typed, which Restore puts above them", async () => {
     const { client, notices } = talking(
-      { "tendies.withdraw": ({ id }) => (id === ID_1 ? answered({ kind: "taken", words: "and also this" }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } })) },
+      { "tendies.withdraw": ({ id }) => (id === ID_1 ? answered({ kind: "taken", words: "and also this", files: [] }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } })) },
       REED,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", waits: "queued" }],
+      [{ id: ID_1, words: "and also this", files: [], waits: "queued" }],
     )
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(async () => expect((await box()).value).toBe("and also this"))
@@ -400,7 +426,7 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-taken-back]")).toBeNull()
     expect(notices).toEqual([])
     cleanup()
-    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", waits: "queued" }])
+    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", files: [], waits: "queued" }])
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(() => expect(gone.notices).toEqual([{ words: "That message is no longer queued; it may have been sent already.", tone: "error" }]))
   })
@@ -421,7 +447,7 @@ describe("the conversation region", () => {
     show(fixture())
     expect(body().getByText("Waits for the link to devbox")).toBeDefined()
     expect(document.querySelector("[data-waiting-says]")).toBeNull()
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1, goes: "now" }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1, goes: "now", files: [] }])
     show({ ...fixture(), waiting: [] })
     await waitFor(() => expect(body().queryByText("Waits for the link to devbox")).toBeNull())
     expect(body().getByText("and also this")).toBeDefined()
@@ -452,13 +478,14 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-waiting-says]")).toBeNull()
   })
 
-  test("while the Tendy works the leaf says so; Attach says it is not in this version yet", async () => {
+  test("while the Tendy works the leaf says so; Attach opens the picker and, with nothing picked, says nothing", async () => {
     const { notices } = talking({ ...hostingScript(HOSTING) }, MOSS, fixture(), [])
     await box()
     expect(body().getByRole("status", { name: "working" })).toBeDefined()
     expect(body().getByRole("button", { name: "Stop" })).toBeDefined()
     fireEvent.click(body().getByRole("button", { name: "Attach" }))
-    expect(notices).toEqual([{ words: "Attaching files is not in this version of Tend yet.", tone: "error" }])
+    await act(async () => {})
+    expect(notices).toEqual([])
   })
 
   test("the route press names the program, model and effort the Tendy runs on, read from its hosting each time the data moves", async () => {
@@ -584,12 +611,12 @@ describe("the conversation region", () => {
     const { client } = talking(
       {
         ...hostingScript(HOSTING),
-        "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: ["put jam on the shelf", "and also this"] }),
+        "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [{ words: "put jam on the shelf", files: [] }, { words: "and also this", files: [] }] }),
       },
       MOSS,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", waits: "queued" }],
+      [{ id: ID_1, words: "and also this", files: [], waits: "queued" }],
     )
     const field = await typed("one more thing")
     expect(await body().findByText("Queued…")).toBeDefined()
@@ -602,7 +629,7 @@ describe("the conversation region", () => {
     expect(field.value).toBe("put jam on the shelf\n\nand also this\n\none more thing")
     expect(callsOf(client.calls, "tendies.stop")).toBe(1)
     cleanup()
-    talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: ["and also this"] }) }, MOSS, fixture(), [])
+    talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [{ words: "and also this", files: [] }] }) }, MOSS, fixture(), [])
     fireEvent.keyDown(await box(), { key: "Escape" })
     await waitFor(async () => expect((await box()).value).toBe("and also this"))
     expect(document.querySelector("[data-taken-back]")).toBeNull()
@@ -641,7 +668,7 @@ describe("the conversation region", () => {
   })
 
   test("a reply paints as it is written from the line, with its thinking and a running tool, and no transcript read is asked while lines arrive", async () => {
-    const { client, show } = talking({}, MOSS, fixture(), [{ kind: "person", words: "put jam on the shelf", id: null }])
+    const { client, show } = talking({}, MOSS, fixture(), [{ kind: "person", words: "put jam on the shelf", id: null, files: [] }])
     const log = await body().findByRole("log", { name: "Transcript with moss" })
     await waitFor(() => expect(log.querySelectorAll("[data-entry-key]").length).toBe(1))
     act(() => {
@@ -690,7 +717,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}>
-          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} />
+          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} />
         </ScrollContext.Provider>
       </TimersContext.Provider>,
     )

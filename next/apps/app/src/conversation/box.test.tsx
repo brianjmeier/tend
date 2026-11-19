@@ -15,6 +15,7 @@ import { TimersContext } from "../kit/tip"
 import type { Place } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { DRAFT_SAVE_MS } from "./draft"
 import { UNSAVED } from "./use-draft"
@@ -125,6 +126,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             stashAt={placeIn(stashes, tendy)}
             boxes={given.boxes ?? NO_BOXES}
             onAct={() => {}}
+            files={pickingNothing}
           />
         </ScrollContext.Provider>
       </TimersContext.Provider>

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments"
+import { attached } from "../attached/index"
 
-import { ProgramName, SayId, TendyId, type Hand, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
+import { ProgramName, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
@@ -28,11 +30,11 @@ const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
-const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now" })
-const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now" })
-const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null, goes: "now" })
-const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now" })
-const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after" })
+const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [] })
+const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [] })
+const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [] })
+const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now", files: [] })
+const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after", files: [] })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
@@ -89,7 +91,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   }
   let launcher: Launcher = async () => "no launcher in this test"
   const launch: Launcher = (tendy, to) => launcher(tendy, to)
-  const kept = conversations(world, UNDER, callOf, life.signal, touched, launch)
+  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, callOf, life.signal, touched, launch)
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -103,11 +105,11 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     touches: () => touches,
     open: async (program) => {
       const counted = await launched(program)
-      const conversation = kept.open(BUILDER, counted.running, program.can())
+      const conversation = kept.open(BUILDER, counted.running, program.can(), FOUR_IMAGES)
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, callOf, life.signal, touched, launch),
+    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, callOf, life.signal, touched, launch),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
@@ -125,7 +127,7 @@ describe("a conversation's rows come from the one assembler", () => {
     expect(await conversation.deliver(person("put jam on the shelf"))).toEqual({ kind: "started" })
     await settle()
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "put jam on the shelf", id: null },
+      { kind: "person", words: "put jam on the shelf", id: null, files: [] },
       { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
@@ -145,9 +147,9 @@ describe("a conversation's rows come from the one assembler", () => {
     first.end.abort()
     await settle()
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "peek", id: null },
+      { kind: "person", words: "peek", id: null, files: [] },
       { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" } },
-      { kind: "person", words: "again", id: null },
+      { kind: "person", words: "again", id: null, files: [] },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
     expect(b.kept.of(BUILDER)).toBe(second.conversation)
@@ -202,7 +204,7 @@ describe("deliveries go in the way the program can take them", () => {
     b.freeCalls()
     await settle()
     expect(modes(b.program)).toEqual([["prompt", "first"], ["steer", "and also this"]])
-    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "first", id: null }, { kind: "person", words: "and also this", id: null }])
+    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "first", id: null, files: [] }, { kind: "person", words: "and also this", id: null, files: [] }])
   })
 
   test("during a turn, words queue in a program that only queues", async () => {
@@ -219,9 +221,9 @@ describe("deliveries go in the way the program can take them", () => {
     await settle()
     expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"]])
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "first", id: null },
+      { kind: "person", words: "first", id: null, files: [] },
       { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
-      { kind: "person", words: "and also this", id: null },
+      { kind: "person", words: "and also this", id: null, files: [] },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
   })
@@ -240,8 +242,8 @@ describe("deliveries go in the way the program can take them", () => {
     await settle()
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "look into it", id: null },
-      { kind: "person", words: "meanwhile", id: null },
+      { kind: "person", words: "look into it", id: null, files: [] },
+      { kind: "person", words: "meanwhile", id: null, files: [] },
       { kind: "tool", tool: "helper", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
     ])
   })
@@ -286,7 +288,7 @@ describe("stop", () => {
     await conversation.deliver(mail("kept"))
     const answer = conversation.stop(PERSON)
     expect(stops()).toBe(1)
-    expect(await answer).toEqual({ stopping: true, withdrawn: ["taken back"] })
+    expect(await answer).toEqual({ stopping: true, withdrawn: [{ words: "taken back", files: [] }] })
     b.freeCalls()
     await settle()
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -306,7 +308,7 @@ describe("stop", () => {
     expect(await delivered).toEqual({ kind: "started" })
     await settle()
     expect(stops()).toBe(2)
-    expect(await b.rows()).toEqual([{ kind: "person", words: "start", id: null }, { kind: "note", words: "Stopped.", detail: null }])
+    expect(await b.rows()).toEqual([{ kind: "person", words: "start", id: null, files: [] }, { kind: "note", words: "Stopped.", detail: null }])
     expect(conversation.state()).toEqual({ kind: "idle" })
   })
 
@@ -326,7 +328,7 @@ describe("stop", () => {
     expect(stops()).toBe(2)
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "start", id: null },
+      { kind: "person", words: "start", id: null, files: [] },
       { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" } },
       { kind: "note", words: "Stopped.", detail: null },
     ])
@@ -371,7 +373,7 @@ describe("rest and restart", () => {
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
     expect(await next.deliver(wake("wake up"))).toEqual({ kind: "held", why: "stopped" })
     expect(await next.deliver(person("go"))).toEqual({ kind: "queued" })
     expect(modes(program)).toEqual([["prompt", "the brief moved\n\ntwo"]])
@@ -393,7 +395,7 @@ describe("notices, wakes and notes", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await conversation.deliver(person("next"))).toEqual({ kind: "started" })
     expect(modes(b.program)[1]).toEqual(["prompt", "second notice\n\nnext"])
-    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice" }, { kind: "person", words: "next", id: null }])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice" }, { kind: "person", words: "next", id: null, files: [] }])
   })
 
   test("a wake starts a resting conversation's turn on Tend's words, and a later wake never replaces one not yet read", async () => {
@@ -474,9 +476,9 @@ describe("pages", () => {
     await second.conversation.deliver(person("b"))
     await settle()
     expect((await b.again().pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual([
-      { kind: "person", words: "a", id: null },
+      { kind: "person", words: "a", id: null, files: [] },
       { kind: "agent", words: "one", ended: { kind: "whole" } },
-      { kind: "person", words: "b", id: null },
+      { kind: "person", words: "b", id: null, files: [] },
       { kind: "agent", words: "two", ended: { kind: "whole" } },
     ])
     expect(await b.again().pages(BUILDER).personLines()).toEqual([
@@ -538,7 +540,7 @@ describe("turn events", () => {
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
-    const kept = conversations(w.world, UNDER, callOf, life.signal, () => {}, async () => "no launcher in this test")
+    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, callOf, life.signal, () => {}, async () => "no launcher in this test")
     const told: string[] = []
     const watching = new AbortController()
     const heard = (async () => {
@@ -546,7 +548,7 @@ describe("turn events", () => {
     })()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, w.world)
     const run = await launched(program)
-    const conversation = kept.open(BUILDER, run.running, program.can())
+    const conversation = kept.open(BUILDER, run.running, program.can(), FOUR_IMAGES)
     program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
     await conversation.deliver(person("build it"))
     await settle()
@@ -570,7 +572,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     b.launching(async (tendy, to) => {
       asked.push(to)
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can())
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
       next.push(counted)
       return null
     })
@@ -585,7 +587,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     await settle()
     expect([asked, b.told.filter((event) => event.kind === "switched"), said]).toEqual([[ELSEWHERE], [{ kind: "switched", route: ELSEWHERE }], { kind: "started" }])
     expect([b.kept.of(BUILDER) === first.conversation, await first.conversation.deliver(person("late"))]).toEqual([false, expect.objectContaining({ kind: "refused" })])
-    expect(await b.rows()).toEqual([{ kind: "person", words: "hello", id: null }, { kind: "agent", words: "on two", ended: { kind: "whole" } }])
+    expect(await b.rows()).toEqual([{ kind: "person", words: "hello", id: null, files: [] }, { kind: "agent", words: "on two", ended: { kind: "whole" } }])
   })
 
   test("asked during a turn, it waits for that turn to end; words waiting at that end go to the new run, never the old one", async () => {
@@ -605,7 +607,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     await settle()
     expect([asked, b.program.launches().length]).toEqual([[ELSEWHERE], 2])
     expect(b.program.deliveries().map((one) => one.text)).toEqual(["peek", "then this"])
-    expect((await b.rows()).filter((row) => row.kind !== "tool")).toEqual([{ kind: "person", words: "peek", id: null }, { kind: "person", words: "then this", id: null }, { kind: "agent", words: "after the move", ended: { kind: "whole" } }])
+    expect((await b.rows()).filter((row) => row.kind !== "tool")).toEqual([{ kind: "person", words: "peek", id: null, files: [] }, { kind: "person", words: "then this", id: null, files: [] }, { kind: "agent", words: "after the move", ended: { kind: "whole" } }])
   })
 
   test("words said while a switch lands are held for it, and go in on the new run once it has", async () => {
@@ -615,7 +617,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     b.launching(async (tendy) => {
       await landing.promise
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can())
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
       return null
     })
     const moved = b.kept.events.switch(BUILDER, ELSEWHERE)
@@ -626,7 +628,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect([said, await moved]).toEqual([{ kind: "held", why: "switching" }, null])
     await settle()
     await settle()
-    expect(await b.rows()).toEqual([{ kind: "person", words: "while it moves", id: null }, { kind: "agent", words: "heard on the new run", ended: { kind: "whole" } }])
+    expect(await b.rows()).toEqual([{ kind: "person", words: "while it moves", id: null, files: [] }, { kind: "agent", words: "heard on the new run", ended: { kind: "whole" } }])
   })
 
   test("a switch whose launch is refused leaves the conversation where it was, says so in one note, and answers the refusal", async () => {
@@ -641,7 +643,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect([b.kept.of(BUILDER) === conversation, b.told.some((event) => event.kind === "switched")]).toEqual([true, false])
     expect(await b.rows()).toEqual([
       { kind: "note", words: "Tend could not move this conversation to fake on the account two, so it stays where it was: the account two is not on this machine.", detail: null },
-      { kind: "person", words: "hello", id: null },
+      { kind: "person", words: "hello", id: null, files: [] },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
   })
@@ -693,7 +695,7 @@ describe("a conversation retired for a new program", () => {
     const held = await retiring
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = b.kept.open(BUILDER, running, NONE)
+    const next = b.kept.open(BUILDER, running, NONE, FOUR_IMAGES)
     await settle()
     const before = program.deliveries().length
     await next.carry()
@@ -724,7 +726,7 @@ describe("a conversation retired for a new program", () => {
       asked.push(to)
       await landing.promise
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can())
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
       return null
     })
     b.holdCalls()
@@ -741,7 +743,7 @@ describe("a conversation retired for a new program", () => {
     again.launching(async (tendy) => {
       await landing.promise
       const counted = await launched(again.program)
-      again.kept.open(tendy, counted.running, again.program.can())
+      again.kept.open(tendy, counted.running, again.program.can(), FOUR_IMAGES)
       return null
     })
     const moving = again.kept.events.switch(BUILDER, ELSEWHERE)
@@ -789,7 +791,7 @@ describe("asking a turn again", () => {
     await settle()
     b.launching(async (tendy) => {
       const counted = await launched(b.program)
-      b.kept.open(tendy, counted.running, b.program.can())
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
       return null
     })
     await b.kept.events.switch(BUILDER, { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null })
@@ -856,9 +858,9 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     expect(second).toBe("again")
     expect((await b.rows()).slice(2)).toEqual([
       { kind: "note", words: "Moved from work-claude to fake. fake gets this conversation's history with the next message.", detail: null },
-      { kind: "person", words: "and now?", id: null },
+      { kind: "person", words: "and now?", id: null, files: [] },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
-      { kind: "person", words: "again", id: null },
+      { kind: "person", words: "again", id: null, files: [] },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
   })
@@ -871,7 +873,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
     program.play([{ kind: "say", text: "ok" }])
     await next.deliver(person("hello"))
     await settle()
@@ -889,14 +891,14 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     const restarted = b.again()
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
     program.play([{ kind: "say", text: "ok" }])
     await next.deliver(person("hello"))
     await settle()
     const again = b.again()
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     const { running: laterRun } = await launched(later)
-    const reopened = again.open(BUILDER, laterRun, NONE)
+    const reopened = again.open(BUILDER, laterRun, NONE, FOUR_IMAGES)
     later.play([{ kind: "say", text: "ok" }])
     await reopened.deliver(person("after another restart"))
     await settle()
@@ -915,7 +917,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     await settle()
     const text = sent(b.program).at(-1)!
     expect([text.startsWith(OPENS), text.endsWith(`${CLOSES}\n\nyour role changed again\n\ngo`)]).toEqual([true, true])
-    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again" }, { kind: "person", words: "go", id: null }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
+    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again" }, { kind: "person", words: "go", id: null, files: [] }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
   })
 
   test("a later hand-off replaces one not yet sent, so the history goes once and says the latest why", async () => {
@@ -1076,7 +1078,7 @@ describe("one id per send", () => {
     await settle()
     expect(await conversation.deliver(say("put jam on the shelf", "say-1"))).toEqual({ kind: "started" })
     expect([both, modes(b.program)]).toEqual([[{ kind: "started" }, { kind: "started" }], [["prompt", "put jam on the shelf"]]])
-    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "put jam on the shelf", id: SayId.spelled("say-1") }])
+    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "put jam on the shelf", id: SayId.spelled("say-1"), files: [] }])
   })
 
   test("two sends with the same words and two ids are two deliveries, each row with its own id", async () => {
@@ -1094,13 +1096,13 @@ describe("one id per send", () => {
     const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
     program.play([{ kind: "say", text: "ok" }])
     const { running } = await launched(program)
-    const next = restarted.open(BUILDER, running, NONE)
+    const next = restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
     expect(await next.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "queued" })
     expect(await next.deliver(say("and more", "say-more"))).toEqual({ kind: "queued" })
     await settle()
     expect(await next.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "queued" })
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
-    const reopened = b.again().open(BUILDER, (await launched(later)).running, NONE)
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, NONE, FOUR_IMAGES)
     expect(await reopened.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "started" })
     expect([modes(program), modes(later)]).toEqual([[["prompt", "and the honey"], ["prompt", "and more"]], []])
   })
@@ -1130,7 +1132,7 @@ describe("what waits queued is on the line", () => {
     await settle()
     stop.abort()
     later.abort()
-    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", waits: "queued" }
+    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued" }
     expect(queuesIn(seen)).toEqual([[], [honey], []])
     expect(late[0]?.kind === "stand" ? late[0].queued : null).toEqual([honey])
   })
@@ -1140,7 +1142,7 @@ describe("what waits queued is on the line", () => {
     await conversation.deliver(say("and the honey", "say-honey"))
     const restarted = b.again()
     const { running } = await launched(fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world))
-    restarted.open(BUILDER, running, NONE)
+    restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
     await settle()
     const stop = new AbortController()
     const seen: LiveLine[] = []
@@ -1149,7 +1151,7 @@ describe("what waits queued is on the line", () => {
     })()
     await settle()
     stop.abort()
-    expect(queuesIn(seen).at(-1)).toEqual([{ id: SayId.spelled("say-honey"), words: "and the honey", waits: "queued" }])
+    expect(queuesIn(seen).at(-1)).toEqual([{ id: SayId.spelled("say-honey"), words: "and the honey", files: [], waits: "queued" }])
   })
 })
 
@@ -1158,7 +1160,7 @@ describe("taking back one queued message", () => {
     const { b, conversation } = await busy(NONE)
     await conversation.deliver(say("and the honey", "say-honey"))
     await conversation.deliver(say("and the bread", "say-bread"))
-    expect(await conversation.withdraw(SayId.spelled("say-honey"))).toEqual({ kind: "taken", words: "and the honey" })
+    expect(await conversation.withdraw(SayId.spelled("say-honey"))).toEqual({ kind: "taken", words: "and the honey", files: [] })
     expect(await conversation.withdraw(SayId.spelled("say-honey"))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } })
     b.freeCalls()
     await settle()
@@ -1170,7 +1172,7 @@ describe("taking back one queued message", () => {
     const { conversation } = await busy(NONE)
     await conversation.deliver(say("and the honey", "say-honey"))
     await conversation.deliver(say("and the bread", "say-bread"))
-    expect((await conversation.stop(PERSON)).withdrawn).toEqual(["and the honey", "and the bread"])
+    expect((await conversation.stop(PERSON)).withdrawn).toEqual([{ words: "and the honey", files: [] }, { words: "and the bread", files: [] }])
     expect(await conversation.withdraw(SayId.spelled("say-bread"))).toMatchObject({ kind: "refused" })
   })
 })
@@ -1185,8 +1187,8 @@ describe("steering one queued message", () => {
     await settle()
     stop.abort()
     expect(modes(steering)).toEqual([["prompt", "and the honey"], ["steer", "go on"]])
-    const bread = { id: SayId.spelled("say-bread"), words: "and the bread", waits: "queued" } as const
-    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", waits: "queued" }], [bread, { id: SayId.spelled("say-go"), words: "go on", waits: "steering" }], [bread]])
+    const bread = { id: SayId.spelled("say-bread"), words: "and the bread", files: [], waits: "queued" } as const
+    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "queued" }], [bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: "steering" }], [bread]])
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["start", "and the honey", "go on"])
   })
 
@@ -1220,7 +1222,7 @@ describe("steering one queued message", () => {
     steering.refuseDelivery("the program is busy compacting")
     const answer = await conversation.steer(SayId.spelled("say-go"))
     expect(answer.kind).toBe("refused")
-    expect(await conversation.withdraw(SayId.spelled("say-go"))).toEqual({ kind: "taken", words: "go on" })
+    expect(await conversation.withdraw(SayId.spelled("say-go"))).toEqual({ kind: "taken", words: "go on", files: [] })
   })
 })
 
@@ -1247,7 +1249,7 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
   test("when the program says its context was reset, a compaction row is written where the compaction was, with no summary said", async () => {
     const b = bench(NONE, null)
     const fed = fedRunning()
-    b.kept.open(BUILDER, fed.running, NONE)
+    b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
     await settle()
     for (const event of [{ kind: "compacting" }, { kind: "context-reset" }, { kind: "compacting" }, { kind: "compaction-failed" }] as const) fed.feed(event)
     await settle()
@@ -1443,5 +1445,87 @@ describe("what the person sent, for ↑", () => {
     const large = "x".repeat(SENT_BYTES / 2)
     const big = await sentAfterSaying([`a${large}`, `b${large}`, "c"])
     expect((await big.kept.sent(BUILDER)).map((one) => one.slice(0, 1))).toEqual(["b", "c"])
+  })
+})
+
+const keptFile = async (w: FakeWorld, name: string, mimeType: string, body: string): Promise<KeptFile> => {
+  const store = attached(w.world, UNDER)
+  const bytes = new TextEncoder().encode(body)
+  const begun = await store.begin(BUILDER, { name, mimeType, sizeBytes: bytes.byteLength })
+  if (begun.kind !== "begun") throw new Error(begun.refusal.why)
+  await store.append(BUILDER, begun.upload, 0, bytes)
+  const done = await store.complete(BUILDER, begun.upload)
+  if (done.kind !== "kept") throw new Error(done.refusal.why)
+  return done.file
+}
+
+const withFiles = (words: string, id: string, files: readonly KeptFile[]): Delivery => ({ ...say(words, id), files })
+
+describe("files said with words", () => {
+  test("reach the program by their paths, an image inline, and the person's row names each file", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const notes = await keptFile(b.w, "notes.txt", "text/plain", "jam")
+    const image = await keptFile(b.w, "dot.png", "image/png", "\u0001\u0002\u0003")
+    b.program.play([{ kind: "say", text: "seen" }])
+    expect(await conversation.deliver(withFiles("look", "say-look", [notes, image]))).toEqual({ kind: "started" })
+    await settle()
+    expect(b.program.deliveries().at(-1)!.attachments).toEqual([
+      { name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, path: `${UNDER}/t-builder/files/${notes.id}`, base64: null },
+      { name: "dot.png", mimeType: "image/png", sizeBytes: 3, path: `${UNDER}/t-builder/files/${image.id}`, base64: "AQID" },
+    ])
+    expect((await b.rows())[0]).toEqual({ kind: "person", words: "look", id: SayId.spelled("say-look"), files: [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }, { name: "dot.png", mimeType: "image/png", sizeBytes: 3 }] })
+  })
+
+  test("more files or images than the program takes in a turn are refused in words before anything is queued", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const image = await keptFile(b.w, "dot.png", "image/png", "x")
+    const nine = Array.from({ length: 9 }, () => image)
+    expect(await conversation.deliver(withFiles("many", "say-many", nine))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "A prompt can carry at most 8 attachments." } })
+    expect(await conversation.deliver(withFiles("images", "say-images", nine.slice(0, 5)))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "A prompt to this program can carry at most 4 images." } })
+    expect(b.program.deliveries()).toEqual([])
+  })
+
+  test("a file gone before its turn refuses that delivery in words", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const notes = await keptFile(b.w, "notes.txt", "text/plain", "jam")
+    await attached(b.w.world, UNDER).discard(BUILDER, notes.id)
+    const answer = await conversation.deliver(withFiles("look", "say-gone", [notes]))
+    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `the program refused the words: Tend keeps no file ${notes.id} for t-builder.` } })
+  })
+
+  test("a queued message shows its files, Take back and Stop hand the files back with the words, and the queue keeps them across a restart", async () => {
+    const { b, conversation } = await busy(NONE)
+    const notes = await keptFile(b.w, "notes.txt", "text/plain", "jam")
+    const plan = await keptFile(b.w, "plan.md", "text/markdown", "# plan")
+    await conversation.deliver(withFiles("and these", "say-these", [notes]))
+    await conversation.deliver(withFiles("and the plan", "say-plan", [plan]))
+    const restarted = b.again()
+    const { running } = await launched(fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world))
+    restarted.open(BUILDER, running, NONE, FOUR_IMAGES)
+    await settle()
+    const stop = new AbortController()
+    const seen: LiveLine[] = []
+    void (async () => {
+      for await (const line of followed(restarted.live(BUILDER), null, stop.signal)) seen.push(line)
+    })()
+    await settle()
+    stop.abort()
+    expect(queuesIn(seen).at(-1)?.map((one) => [one.words, one.files])).toEqual([["and these", [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }]], ["and the plan", [{ name: "plan.md", mimeType: "text/markdown", sizeBytes: 6 }]]])
+    expect(await conversation.withdraw(SayId.spelled("say-these"))).toEqual({ kind: "taken", words: "and these", files: [notes] })
+    expect((await conversation.stop(PERSON)).withdrawn).toEqual([{ words: "and the plan", files: [plan] }])
+  })
+
+  test("Stop on a turn nothing has answered yet hands its words and files back", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "pause" }])
+    const notes = await keptFile(b.w, "notes.txt", "text/plain", "jam")
+    await conversation.deliver(withFiles("read it", "say-read", [notes]))
+    await settle()
+    expect((await conversation.stop(PERSON)).withdrawn).toEqual([{ words: "read it", files: [notes] }])
   })
 })

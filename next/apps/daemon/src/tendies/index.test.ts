@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
 import { AskId, Effort, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, SayId } from "../../../../packages/protocol/src/index"
@@ -156,8 +157,8 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   }
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const kept = conversations(fake.world, "/under/conversations", (tool) => tool, life.signal, touched, async () => "no move in this test")
-  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able) => { kept.open(tendy, running, able) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder) })
+  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, touched, async () => "no move in this test")
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => { kept.open(tendy, running, able, limits) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder) })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
   const forgotten: TendyId[] = []
   const repinned: TendyId[] = []
@@ -488,10 +489,10 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     b.program.play([{ kind: "say", text: "jam is on the shelf" }])
-    const said = await b.roster.say({ tendy, words: "put jam on the shelf", id: sayOf("put jam on the shelf"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "put jam on the shelf", id: sayOf("put jam on the shelf"), goes: "now", files: [] }, [])
     await settle()
     expect(said).toEqual({ kind: "done", done: { said: tendy } as never })
-    expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf") }, { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } }]])
+    expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [] }, { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } }]])
     expect([b.roster.data().tendies.find((one) => one.id === tendy)!.line, b.roster.state(tendy)]).toEqual(["jam is on the shelf", { kind: "idle" }])
     await b.stop()
   })
@@ -505,7 +506,7 @@ describe("the roster", () => {
     b.waits.set(tendy, { ...waiting, program: false })
     const idle = [b.roster.state(tendy), b.roster.lines().find((one) => one.id === tendy)!.state, b.roster.data().tendies.find((one) => one.id === tendy)!.state]
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now" })
+    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     const busy = b.roster.state(tendy).kind
     b.fake.processes.scriptArgs("/bun", [], ENDS)
@@ -520,7 +521,7 @@ describe("the roster", () => {
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now" })
+    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     const asked = { ask: AskId.spelled("ask-2"), since: new Date(FAKE_START).toISOString() }
     b.waits.set(tendy, { ...asked, program: true })
@@ -537,11 +538,11 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     b.program.play([{ kind: "say", text: "later then" }])
-    await b.roster.say({ tendy, words: "after this", id: sayOf("after this"), goes: "after" })
+    await b.roster.say({ tendy, words: "after this", id: sayOf("after this"), goes: "after", files: [] }, [])
     await settle()
     const afterOnly = [...b.dismissed]
     b.program.play([{ kind: "say", text: "now then" }])
-    await b.roster.say({ tendy, words: "do this now", id: sayOf("do this now"), goes: "now" })
+    await b.roster.say({ tendy, words: "do this now", id: sayOf("do this now"), goes: "now", files: [] }, [])
     await settle()
     await b.stop()
     expect([afterOnly, b.dismissed]).toEqual([[], [tendy]])
@@ -552,9 +553,9 @@ describe("the roster", () => {
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now" })
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
-    const second = await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now" })
+    const second = await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now", files: [] }, [])
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     while (b.roster.state(tendy).kind !== "idle") await settle()
     const persons = (await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "person")
@@ -566,14 +567,14 @@ describe("the roster", () => {
   test("words said while a turn runs are steered in by a program that steers, and show once (R-664)", async () => {
     const { second, modes, persons } = await during(STEERS)
     expect([second.kind, modes]).toEqual(["done", ["prompt", "steer"]])
-    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first") }, { kind: "person", words: "and this", id: sayOf("and this") }])
+    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first"), files: [] }, { kind: "person", words: "and this", id: sayOf("and this"), files: [] }])
   })
 
   test("words said while a turn runs in a program that cannot take them are answered queued, wait for the turn, and show once", async () => {
     const { second, modes, persons } = await during(NONE)
     expect(second).toEqual({ kind: "queued", condition: { waitsFor: expect.stringContaining("turn running now to end"), on: { kind: "delivery" } } })
     expect(modes).toEqual(["prompt", "prompt"])
-    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first") }, { kind: "person", words: "and this", id: sayOf("and this") }])
+    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first"), files: [] }, { kind: "person", words: "and this", id: sayOf("and this"), files: [] }])
   })
 })
 
@@ -677,10 +678,10 @@ describe("words relaunch a Tendy with no live run", () => {
     const tendy = await builderUnder(b, b.roster.root()!)
     const token = await named(b, tendy)
     b.program.play([{ kind: "exit", code: 0 }])
-    await b.roster.say({ tendy, words: "go", id: sayOf("go"), goes: "now" })
+    await b.roster.say({ tendy, words: "go", id: sayOf("go"), goes: "now", files: [] }, [])
     while (b.ran.live(tendy) !== null) await settle()
     b.program.play([{ kind: "say", text: "back again" }])
-    const said = await b.roster.say({ tendy, words: "still there?", id: sayOf("still there?"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] }, [])
     await settle()
     const [firstPlan, again] = b.program.launches()
     expect([said.kind, b.program.launches().length, again!.resume, again!.route, again!.skills, again!.guidance.items.at(-1)]).toEqual(["done", 2, { kind: "continue", token }, firstPlan!.route, firstPlan!.skills, "Your brief: build the shelf"])
@@ -695,7 +696,7 @@ describe("words relaunch a Tendy with no live run", () => {
     const token = await named(first, tendy)
     await first.stop()
     const again = await bench(fake)
-    const said = await Promise.all([again.roster.say({ tendy, words: "one", id: sayOf("one"), goes: "now" }), again.roster.say({ tendy, words: "two", id: sayOf("two"), goes: "now" }), again.roster.say({ tendy, words: "three", id: sayOf("three"), goes: "now" })])
+    const said = await Promise.all([again.roster.say({ tendy, words: "one", id: sayOf("one"), goes: "now", files: [] }, []), again.roster.say({ tendy, words: "two", id: sayOf("two"), goes: "now", files: [] }, []), again.roster.say({ tendy, words: "three", id: sayOf("three"), goes: "now", files: [] }, [])])
     expect([said.every((one) => one.kind !== "refused"), again.program.launches().map((plan) => plan.resume)]).toEqual([true, [{ kind: "continue", token }]])
     await again.stop()
   })
@@ -708,7 +709,7 @@ describe("words relaunch a Tendy with no live run", () => {
     await first.stop()
     const other = await bench(fake, { ...OPEN, name: ProgramName.spelled("pi") })
     const before = other.writer.doc().revision
-    const said = await other.roster.say({ tendy, words: "go", id: sayOf("go"), goes: "now" })
+    const said = await other.roster.say({ tendy, words: "go", id: sayOf("go"), goes: "now", files: [] }, [])
     const revision = other.writer.doc().revision
     await other.stop()
     const again = await bench(fake)
@@ -725,7 +726,7 @@ describe("words relaunch a Tendy with no live run", () => {
     await settle()
     await first.stop()
     const again = await bench(fake)
-    await again.roster.say({ tendy, words: "go", id: sayOf("go"), goes: "now" })
+    await again.roster.say({ tendy, words: "go", id: sayOf("go"), goes: "now", files: [] }, [])
     const plan = again.program.launches()[0]!
     expect([plan.resume, plan.guidance.items.at(-1)]).toEqual([null, "Your brief: build the shelf"])
     await again.stop()
@@ -805,10 +806,10 @@ describe("ending a Tendy", () => {
       null,
     ])
     expect([record.kind, record.name, record.endedBy]).toEqual(["ended", name, PERSON])
-    expect([kindOf(await b.roster.end(tendy, PERSON, "done with it")), kindOf(await b.roster.say({ tendy, words: "hi", id: sayOf("hi"), goes: "now" })), b.roster.lines().map((one) => one.id)]).toEqual(["gone", "gone", [b.roster.root()!]])
+    expect([kindOf(await b.roster.end(tendy, PERSON, "done with it")), kindOf(await b.roster.say({ tendy, words: "hi", id: sayOf("hi"), goes: "now", files: [] }, [])), b.roster.lines().map((one) => one.id)]).toEqual(["gone", "gone", [b.roster.root()!]])
     await b.stop()
     const again = await bench(fake)
-    expect([lineView(again).length, kindOf(await again.roster.say({ tendy, words: "hi", id: sayOf("hi"), goes: "now" }))]).toEqual([1, "gone"])
+    expect([lineView(again).length, kindOf(await again.roster.say({ tendy, words: "hi", id: sayOf("hi"), goes: "now", files: [] }, []))]).toEqual([1, "gone"])
     await again.stop()
   })
 
@@ -872,7 +873,7 @@ describe("ending a Tendy that is on its way up", () => {
     await named(first, tendy)
     await first.stop()
     const again = await bench(fake)
-    const saying = again.roster.say({ tendy, words: "are you there", id: sayOf("are you there"), goes: "now" })
+    const saying = again.roster.say({ tendy, words: "are you there", id: sayOf("are you there"), goes: "now", files: [] }, [])
     const ended = await again.roster.end(tendy, PERSON, "done with it")
     await saying
     await settle()
@@ -952,7 +953,7 @@ describe("a route is picked from what the programs offer", () => {
     await b.roster.unpin(tendy, PERSON)
     const onLadder = recordOf(b, tendy).routes
     await b.roster.pin({ tendy, on: { kind: "route", route: PICKED } }, PERSON)
-    await b.roster.say({ tendy, words: "build it", id: sayOf("build it"), goes: "now" })
+    await b.roster.say({ tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] }, [])
     expect([onPick, onLadder, b.program.launches().map((plan) => plan.route), b.repinned]).toEqual([{ home: OWN_ROUTE, on: OWN_ROUTE }, { home: SOLO_ROUTE, on: SOLO_ROUTE }, [OWN_ROUTE], []])
     await b.stop()
   })
@@ -1004,21 +1005,21 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now" })
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
     while (!(await b.rows(tendy)).some((row) => (row as { kind: string }).kind === "agent")) await settle()
     return { b, tendy }
   }
 
   test("a running turn is stopping, the words waiting for it are taken back, and the turn rests with the Stopped note", async () => {
     const { b, tendy } = await running()
-    await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now" })
+    await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now", files: [] }, [])
     const stopped = await b.roster.stop(tendy, PERSON)
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     while (b.roster.state(tendy).kind !== "idle") await settle()
     const rows = await b.rows(tendy)
     const delivered = b.program.deliveries().map((one) => one.text)
     await b.stop()
-    expect(stopped).toEqual({ kind: "stopped", stopping: true, withdrawn: ["and this"] })
+    expect(stopped).toEqual({ kind: "stopped", stopping: true, withdrawn: [{ words: "and this", files: [] }] })
     expect([rows.at(-1), delivered]).toEqual([{ kind: "note", words: "Stopped.", detail: null }, ["first"]])
   })
 
@@ -1044,7 +1045,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     const resting = await b.roster.resume(b.roster.root()!, PERSON)
     await b.roster.stop(tendy, PERSON)
     b.program.play([{ kind: "say", text: "read it" }])
-    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now" })
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now", files: [] })
     const beforeResume = b.program.deliveries().length
     const resumed = await b.roster.resume(tendy, PERSON)
     while (b.program.deliveries().length === 0 || b.roster.state(tendy).kind !== "idle") await settle()
@@ -1069,7 +1070,7 @@ describe("Home's Tendy runs", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const rested = b.program.launches().length
     b.program.play([{ kind: "say", text: "hello from home" }])
-    const said = await Promise.all([b.roster.say({ tendy: b.roster.root()!, words: "hello", id: sayOf("hello"), goes: "now" }), b.roster.say({ tendy: b.roster.root()!, words: "and you", id: sayOf("and you"), goes: "now" }), b.roster.wake(b.roster.root()!)])
+    const said = await Promise.all([b.roster.say({ tendy: b.roster.root()!, words: "hello", id: sayOf("hello"), goes: "now", files: [] }, []), b.roster.say({ tendy: b.roster.root()!, words: "and you", id: sayOf("and you"), goes: "now", files: [] }, []), b.roster.wake(b.roster.root()!)])
     await settle()
     const plans = b.program.launches()
     expect([rested, plans.length, plans[0]!.skills, plans[0]!.resume, plans[0]!.route]).toEqual([0, 1, skillsOf(REGISTRY, GARDENER), null, { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }])
@@ -1080,12 +1081,12 @@ describe("Home's Tendy runs", () => {
   test("after a restart its launch wears the Gardener's skills as they are loaded then, resuming its conversation", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
-    await first.roster.say({ tendy: first.roster.root()!, words: "hello", id: sayOf("hello"), goes: "now" })
+    await first.roster.say({ tendy: first.roster.root()!, words: "hello", id: sayOf("hello"), goes: "now", files: [] }, [])
     const token = await named(first, first.roster.root()!)
     await first.stop()
     const grown: Role["skills"] = [{ name: SkillName.spelled("gardening"), body: "Tend the garden as it is now." }]
     const again = await bench(fake, { ...OPEN, registry: changed(REGISTRY, GARDENER, (role) => ({ ...role, skills: grown })) })
-    await again.roster.say({ tendy: again.roster.root()!, words: "still there?", id: sayOf("still there?"), goes: "now" })
+    await again.roster.say({ tendy: again.roster.root()!, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] }, [])
     const plan = again.program.launches()[0]!
     expect([again.program.launches().length, plan.skills, plan.resume]).toEqual([1, grown, { kind: "continue", token }])
     await again.stop()
@@ -1095,7 +1096,7 @@ describe("Home's Tendy runs", () => {
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, fence: { ...ANYTHING, programs: [] } })
     const revision = b.writer.doc().revision
     const woken = await b.roster.wake(b.roster.root()!)
-    const said = await b.roster.say({ tendy: b.roster.root()!, words: "hello", id: sayOf("hello"), goes: "now" })
+    const said = await b.roster.say({ tendy: b.roster.root()!, words: "hello", id: sayOf("hello"), goes: "now", files: [] }, [])
     expect([woken, kindOf(said), b.program.launches().length, b.writer.doc().revision]).toEqual([
       { kind: "asleep", why: NO_PROGRAM_CHOSEN },
       "unreachable",
@@ -1258,7 +1259,7 @@ describe("a role whose Tendies work in a worktree", () => {
     await named(first, tendy)
     await first.stop()
     const again = await bench(fake, setup)
-    await again.roster.say({ tendy, words: "still there?", id: sayOf("still there?"), goes: "now" })
+    await again.roster.say({ tendy, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] }, [])
     expect([again.program.launches().map((plan) => plan.cwd), again.roster.roster().entries.find((one) => one.id === tendy)!.worktree]).toEqual([[`${TREES}/${tendy}`], `${TREES}/${tendy}`])
     await again.stop()
   })
@@ -1382,7 +1383,7 @@ describe("what a Tendy was told", () => {
     const tendy = await builderUnder(b, b.roster.root()!)
     await rested(b, tendy)
     b.program.play([{ kind: "say", text: "Which shelf?" }])
-    await b.roster.say({ tendy, words: "put jam on the shelf", id: sayOf("put jam on the shelf"), goes: "now" })
+    await b.roster.say({ tendy, words: "put jam on the shelf", id: sayOf("put jam on the shelf"), goes: "now", files: [] }, [])
     await settle()
     const told = await b.roster.told(tendy)
     expect(told.kind === "told" ? [told.told.brief, told.told.said.map((one) => one.line)] : told).toEqual(["build the shelf", ["build the shelf", "put jam on the shelf"]])
@@ -1523,7 +1524,7 @@ describe("the person starts a Tendy over", () => {
     const tendy = await builderUnder(b, b.roster.root()!)
     await rested(b, tendy)
     b.program.play([{ kind: "say", text: "on it" }])
-    await b.roster.say({ tendy, words: "build it", id: sayOf("build it"), goes: "now" })
+    await b.roster.say({ tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] }, [])
     await named(b, tendy)
     while (b.roster.state(tendy).kind !== "idle" || !(await b.rows(tendy)).some((row) => (row as { kind: string }).kind === "agent")) await settle()
     while (recordOf(b, tendy).conversation === null) await settle()
@@ -1534,7 +1535,7 @@ describe("the person starts a Tendy over", () => {
     const rows = await b.rows(tendy)
     expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy } as never }, null, revision + 1, null, 1])
     expect({ ...after, conversation: before.conversation } as Json).toEqual(before)
-    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null }, { kind: "person", words: "build it", id: sayOf("build it") }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "startedOver" }])
+    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null, files: [] }, { kind: "person", words: "build it", id: sayOf("build it"), files: [] }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "startedOver" }])
     await b.stop()
   })
 
@@ -1545,14 +1546,14 @@ describe("the person starts a Tendy over", () => {
     await rested(b, tendy)
     await b.roster.startOver(tendy, PERSON)
     b.program.play([{ kind: "say", text: "fresh" }])
-    await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now" })
+    await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] }, [])
     const fresh = await named(b, tendy)
     while ((await b.rows(tendy)).length < 4) await settle()
     const page = (await b.talks.pages(tendy).page(null)).rows
     b.program.play([{ kind: "exit", code: 0 }])
-    await b.roster.say({ tendy, words: "bye", id: sayOf("bye"), goes: "now" })
+    await b.roster.say({ tendy, words: "bye", id: sayOf("bye"), goes: "now", files: [] }, [])
     while (b.ran.live(tendy) !== null) await settle()
-    await b.roster.say({ tendy, words: "back", id: sayOf("back"), goes: "now" })
+    await b.roster.say({ tendy, words: "back", id: sayOf("back"), goes: "now", files: [] }, [])
     const plans = b.program.launches()
     expect([plans.length, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[1]!.cwd, plans[2]!.resume, fresh === old]).toEqual([3, null, "Your brief: build the shelf", plans[0]!.cwd, { kind: "continue", token: fresh }, false])
     expect(page.map((row) => [row.n, row.row.kind])).toEqual([[0, "person"], [1, "startedOver"], [2, "person"], [3, "agent"]])
@@ -1568,12 +1569,12 @@ describe("the person starts a Tendy over", () => {
     await b.roster.startOver(tendy, PERSON)
     state.hold()
     b.program.play([{ kind: "say", text: "fresh" }])
-    await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now" })
+    await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] }, [])
     const fresh = await named(b, tendy)
     b.program.play([{ kind: "exit", code: 0 }])
-    await b.roster.say({ tendy, words: "bye", id: sayOf("bye"), goes: "now" })
+    await b.roster.say({ tendy, words: "bye", id: sayOf("bye"), goes: "now", files: [] }, [])
     while (b.ran.live(tendy) !== null) await settle()
-    const back = b.roster.say({ tendy, words: "back", id: sayOf("back"), goes: "now" })
+    const back = b.roster.say({ tendy, words: "back", id: sayOf("back"), goes: "now", files: [] }, [])
     for (let waits = 0; waits < 20; waits += 1) await settle()
     const held = [recordOf(b, tendy).conversation, b.program.launches().length]
     state.release()
@@ -1587,7 +1588,7 @@ describe("the person starts a Tendy over", () => {
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await builderUnder(b, b.roster.root()!)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now" })
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     const over = await b.roster.startOver(tendy, PERSON)
     b.fake.processes.scriptArgs("/bun", [], ENDS)
@@ -1603,7 +1604,7 @@ describe("the person starts a Tendy over", () => {
     const over = b.roster.startOver(tendy, PERSON)
     const twice = b.roster.startOver(tendy, PERSON)
     b.program.play([{ kind: "say", text: "fresh" }])
-    const said = await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] }, [])
     expect([(await over).kind, (await twice).kind, said.kind]).toEqual(["done", "done", "done"])
     while (!(await b.rows(tendy)).some((row) => (row as { kind: string }).kind === "agent")) await settle()
     expect([b.program.launches().map((plan) => plan.resume), (await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "startedOver").length]).toEqual([[null, null], 1])
@@ -1616,7 +1617,7 @@ describe("the person starts a Tendy over", () => {
     const over = await b.roster.startOver(tendy, PERSON)
     for (const _ of Array.from({ length: 50 })) await settle()
     b.program.play([{ kind: "say", text: "fresh" }])
-    await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now" })
+    await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] }, [])
     expect([over.kind, b.program.launches().map((plan) => plan.resume)]).toEqual(["done", [null, null]])
     await b.stop()
   })
@@ -1693,10 +1694,10 @@ describe("the person changes any Tendy's role", () => {
     const token = await conversed(b, tendy)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     b.program.play([{ kind: "say", text: "fixing" }])
-    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     await idle(b, tendy, 1)
     b.program.play([{ kind: "say", text: "still fixing" }])
-    await b.roster.say({ tendy, words: "and more", id: sayOf("and more"), goes: "now" })
+    await b.roster.say({ tendy, words: "and more", id: sayOf("and more"), goes: "now", files: [] }, [])
     await idle(b, tendy, 2)
     const plans = b.program.launches()
     const rows = await b.rows(tendy)
@@ -1713,7 +1714,7 @@ describe("the person changes any Tendy's role", () => {
     const taking = b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     while (lineView(b).find((one) => one[0] === tendy)?.[2] !== FIXER) await Promise.resolve()
     b.program.play([{ kind: "say", text: "fixing" }])
-    const said = await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
     await taking
     await idle(b, tendy, 1)
     const plans = b.program.launches()
@@ -1730,7 +1731,7 @@ describe("the person changes any Tendy's role", () => {
     while (lineView(b).find((one) => one[0] === tendy)?.[2] !== FIXER) await Promise.resolve()
     const refused = await b.roster.takeRole({ tendy, role: RoleId.spelled("fixr") }, PERSON, CALLER)
     b.program.play([{ kind: "say", text: "fixing" }])
-    await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now" })
+    await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
     await taking
     await idle(b, tendy, 1)
     const plans = b.program.launches()
@@ -1744,11 +1745,11 @@ describe("the person changes any Tendy's role", () => {
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const token = await named(b, tendy)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now" })
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     const during = [b.ran.live(tendy) !== null, b.program.launches().length]
-    const said = await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now", files: [] }, [])
     b.program.play([{ kind: "say", text: "fixing" }])
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     while (b.program.deliveries().length < 2) await settle()
@@ -1768,7 +1769,7 @@ describe("the person changes any Tendy's role", () => {
     const waking = again.roster.wake(tendy)
     const taken = await again.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     await waking
-    await again.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await again.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     while (again.program.deliveries().length === 0) await settle()
     const plans = again.program.launches()
     await again.stop()
@@ -1781,11 +1782,11 @@ describe("the person changes any Tendy's role", () => {
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     await named(b, tendy)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now" })
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     await b.roster.takeRole({ tendy, role: REVIEWER }, PERSON, CALLER)
-    await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now" })
+    await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now", files: [] }, [])
     b.program.play([{ kind: "say", text: "reviewing" }])
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     while (b.program.deliveries().length < 2) await settle()
@@ -1804,7 +1805,7 @@ describe("the person changes any Tendy's role", () => {
     const again = await bench(fake)
     const taken = await again.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     const launched = again.program.launches().length
-    await again.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await again.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     while (again.program.deliveries().length === 0) await settle()
     const plan = again.program.launches()[0]!
     const delivered = again.program.deliveries()[0]!.text
@@ -1821,7 +1822,7 @@ describe("the person changes any Tendy's role", () => {
     const b = await bench(fakeWorld(FAKE_START), routed)
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
-    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     expect([recordOf(b, tendy).routes, b.program.launches().at(-1)!.route]).toEqual([{ home: fixing, on: fixing }, fixing])
     await b.stop()
     const fenced = await bench(fakeWorld(FAKE_START), { ...OPEN, fences: new Map([[FIXER, { ...ANYTHING, programs: [] }]]) })
@@ -1912,7 +1913,7 @@ describe("a Tendy changes its own role", () => {
     const revision = b.writer.doc().revision
     const taken = await b.roster.takeRole({ tendy, role: FIXER }, asItself(tendy), CALLER)
     const written = [b.writer.doc().revision, b.ran.live(tendy) === null, { ...recordOf(b, tendy), role: before.role } as Json]
-    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     while (b.program.deliveries().length === 0) await settle()
     const plan = b.program.launches().at(-1)!
     await b.stop()
@@ -1925,7 +1926,7 @@ describe("a Tendy changes its own role", () => {
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     await conversed(b, tendy)
     await b.roster.takeRole({ tendy, role: FIXER }, asItself(tendy), byListener("review-approved"))
-    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     while (b.program.deliveries().length === 0) await settle()
     await b.stop()
     expect(b.program.deliveries().map((one) => one.text)).toEqual(["Your listener review-approved changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it"])
@@ -1937,11 +1938,11 @@ describe("a Tendy changes its own role", () => {
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const token = await named(b, tendy)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }])
-    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now" })
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     const taken = await b.roster.takeRole({ tendy, role: FIXER }, asItself(tendy), CALLER)
     const during = [b.ran.live(tendy) !== null, b.program.launches().length, b.roster.state(tendy).kind]
-    const said = await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "and this", id: sayOf("and this"), goes: "now", files: [] }, [])
     b.program.play([{ kind: "say", text: "fixing" }])
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     while (b.program.deliveries().length < 2) await settle()
@@ -2181,7 +2182,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     const again = await bench(fake)
     const renamed = await again.roster.rename({ tendy: live, name: "Sorrel" }, PERSON)
     expect(again.roster.archived()).toEqual([{ id: old, name: "sorrel", role: BUILDER, parent: again.roster.root()!, startedAt: slim.startedAt, endedAt: slim.endedAt, endedBy: PERSON, why: null, kept: false }])
-    expect([refusalOf(renamed), again.roster.ended("sorrel"), kindOf(await again.roster.say({ tendy: old, words: "hi", id: sayOf("hi"), goes: "now" })), kindOf(await again.roster.end(old, PERSON, "again"))]).toEqual([
+    expect([refusalOf(renamed), again.roster.ended("sorrel"), kindOf(await again.roster.say({ tendy: old, words: "hi", id: sayOf("hi"), goes: "now", files: [] }, [])), kindOf(await again.roster.end(old, PERSON, "again"))]).toEqual([
       ["invalid", "Sorrel is taken by sorrel, which has ended: type a name no other Tendy here goes by."],
       true,
       "gone",
@@ -2216,11 +2217,11 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const token = await conversed(b, tendy)
     b.program.play([{ kind: "say", text: "on it" }])
-    await b.roster.say({ tendy, words: "build it", id: sayOf("build it"), goes: "now" })
+    await b.roster.say({ tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] }, [])
     await idle(b, tendy, 1)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     b.program.play([{ kind: "say", text: "fixing" }])
-    const said = await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     await idle(b, tendy, 2)
     const plan = b.program.launches().at(-1)!
     const first = b.program.deliveries().at(-1)!.text
@@ -2244,13 +2245,13 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await conversed(b, tendy)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     b.program.play([{ kind: "say", text: "fixing" }])
-    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     await idle(b, tendy, 1)
     const held = recordOf(b, tendy).conversation
     await b.stop()
     const again = await bench(fake, routed)
     again.program.play([{ kind: "say", text: "still fixing" }])
-    await again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now" })
+    await again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
     const text = again.program.deliveries().at(-1)?.text ?? ""
     expect([held, again.program.launches().at(-1)?.resume, text.startsWith(OPENS), text.includes("The program other-program had not named this conversation yet"), text.includes("The person: fix it"), text.endsWith(`${CLOSES}\n\ngo on`)]).toEqual([null, null, true, true, true, true])
     await again.stop()
@@ -2264,7 +2265,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     const token = await conversed(b, tendy)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     b.program.play([{ kind: "say", text: "fixing" }])
-    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now" })
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     const plan = b.program.launches().at(-1)!
     expect([plan.route, plan.resume, b.program.deliveries().at(-1)!.text.includes(OPENS), recordOf(b, tendy).conversation]).toEqual([sameProgram, { kind: "continue", token }, false, { token, program: STAND_IN }])
     await b.stop()
@@ -2311,7 +2312,7 @@ describe("the person restores an ended Tendy", () => {
     const token = await conversed(b, tendy)
     await endedNow(b, tendy)
     await b.roster.restore(tendy, PERSON)
-    const said = await b.roster.say({ tendy, words: "still there?", id: sayOf("still there?"), goes: "now" })
+    const said = await b.roster.say({ tendy, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] }, [])
     const plan = b.program.launches().at(-1)!
     expect([kindOf(said), plan.resume, b.program.launches().length, b.program.deliveries().at(-1)?.text]).toEqual(["done", { kind: "continue", token }, 2, "still there?"])
     await b.stop()
@@ -2434,7 +2435,7 @@ describe("a restore brings its worktree back by what its end left", () => {
     await ended(b, tendy)
     const was = recordOf(b, tendy).worktree
     const answer = await b.roster.restore(tendy, PERSON)
-    await b.roster.say({ tendy, words: "back?", id: sayOf("back?"), goes: "now" })
+    await b.roster.say({ tendy, words: "back?", id: sayOf("back?"), goes: "now", files: [] }, [])
     expect([was, kindOf(answer), recordOf(b, tendy).worktree, await heldOwners(b), b.program.launches().at(-1)!.cwd]).toEqual([{ kind: "removed" }, "done", `${TREES}/${tendy}`, [tendy], `${TREES}/${tendy}`])
     await b.stop()
   })
@@ -2685,7 +2686,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const rows = await b.rows(tendy)
     await b.stop()
     expect([kindOf(answer), during, b.program.deliveries().map((one) => [one.mode, one.text])]).toEqual(["done", "working", [["prompt", BRIEF]]])
-    expect(rows.filter((row) => (row as { kind: string }).kind === "person" || (row as { kind: string }).kind === "agent")).toEqual([{ kind: "person", words: BRIEF, id: null }, { kind: "agent", words: "on the shelf now", ended: { kind: "whole" } }])
+    expect(rows.filter((row) => (row as { kind: string }).kind === "person" || (row as { kind: string }).kind === "agent")).toEqual([{ kind: "person", words: BRIEF, id: null, files: [] }, { kind: "agent", words: "on the shelf now", ended: { kind: "whole" } }])
   })
 
   test("a Tendy's start: the brief shows as words from that Tendy, in the mail row, unframed, and nothing goes through mail", async () => {
@@ -2723,7 +2724,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await settle()
     const before = [texts(b), await b.rows(helper)]
     b.program.play([{ kind: "say", text: "allow" }])
-    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now" })
+    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now", files: [] })
     await idle(b, helper, 1)
     await b.stop()
     expect([before, texts(b), b.program.launches()[0]!.guidance.items.at(-1)]).toEqual([[[], []], ["the check"], "Your brief: You are the reviewer of one Tendy's calls."])
@@ -2737,7 +2738,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await rested(b, tendy)
     const rows = await b.rows(tendy)
     await b.stop()
-    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "person", words: BRIEF, id: null }]])
+    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "person", words: BRIEF, id: null, files: [] }]])
   })
 
   test("a brief the program does not take leaves the start done, the Tendy resting, and a note in its transcript saying it was not sent and why; nothing is sent again", async () => {
@@ -2750,7 +2751,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const rows = await b.rows(tendy)
     const state = b.roster.state(tendy).kind
     b.program.play([{ kind: "say", text: "hello" }])
-    await b.roster.say({ tendy, words: "are you there?", id: sayOf("are you there?"), goes: "now" })
+    await b.roster.say({ tendy, words: "are you there?", id: sayOf("are you there?"), goes: "now", files: [] }, [])
     await idle(b, tendy, 1)
     await b.stop()
     expect([kindOf(answer), state, rows]).toEqual(["done", "idle", [{ kind: "note", words: `Tend did not send ${name} its brief, so it rests until it is told something: the program refused the words: the program is full`, detail: null }]])
@@ -2763,10 +2764,10 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await conversed(b, tendy)
     await rested(b, tendy)
     await b.roster.startOver(tendy, PERSON)
-    await b.roster.say({ tendy, words: "after the start over", id: sayOf("after the start over"), goes: "now" })
+    await b.roster.say({ tendy, words: "after the start over", id: sayOf("after the start over"), goes: "now", files: [] }, [])
     await rested(b, tendy)
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
-    await b.roster.say({ tendy, words: "after the role", id: sayOf("after the role"), goes: "now" })
+    await b.roster.say({ tendy, words: "after the role", id: sayOf("after the role"), goes: "now", files: [] }, [])
     await rested(b, tendy)
     await b.roster.stop(tendy, PERSON)
     await b.roster.resume(tendy, PERSON)
@@ -2774,11 +2775,11 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const resumed = texts(b).length
     expect(kindOf(await b.roster.end(tendy, PERSON, "done with it"))).toBe("done")
     await b.roster.restore(tendy, PERSON)
-    await b.roster.say({ tendy, words: "after the restore", id: sayOf("after the restore"), goes: "now" })
+    await b.roster.say({ tendy, words: "after the restore", id: sayOf("after the restore"), goes: "now", files: [] }, [])
     await rested(b, tendy)
     await b.stop()
     expect([resumed, texts(b)]).toEqual([3, [BRIEF, "after the start over", `${NOTICE}\n\nafter the role`, "after the restore"]])
-    expect(talked(await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "person")).toEqual([BRIEF, "after the start over", "after the role", "after the restore"].map((words) => ({ kind: "person", words, id: words === BRIEF ? null : sayOf(words) })))
+    expect(talked(await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "person")).toEqual([BRIEF, "after the start over", "after the role", "after the restore"].map((words) => ({ kind: "person", words, id: words === BRIEF ? null : sayOf(words), files: [] })))
   })
 
   test("a restart does not send the brief again: the Tendy rests until words reach it, and its program hears only those", async () => {
@@ -2791,7 +2792,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const again = await bench(fake)
     await settle()
     const launched = again.program.launches().length
-    await again.roster.say({ tendy, words: "back again", id: sayOf("back again"), goes: "now" })
+    await again.roster.say({ tendy, words: "back again", id: sayOf("back again"), goes: "now", files: [] }, [])
     await rested(again, tendy)
     await again.stop()
     expect([texts(first), launched, texts(again)]).toEqual([[BRIEF], 0, ["back again"]])
@@ -2810,7 +2811,7 @@ describe("a turn cut off by a restart", () => {
     const b = await bench(fake, setup)
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-    await b.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now" })
+    await b.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     await until(() => (turnOf(b, tendy) as { kind: string } | null)?.kind === "running")
     return { b, tendy }
@@ -2823,7 +2824,7 @@ describe("a turn cut off by a restart", () => {
     const before = turnOf(b, tendy)
     fake.clock.advance(5_000)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-    await b.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now" })
+    await b.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
     await until(() => (turnOf(b, tendy) as { kind: string }).kind === "running")
     const during = turnOf(b, tendy)
     b.program.report("helper")
@@ -2855,7 +2856,7 @@ describe("a turn cut off by a restart", () => {
     await first.stop()
     const again = await bench(fake)
     again.program.play([{ kind: "say", text: "on the newer words" }, { kind: "agent", name: "helper" }])
-    await again.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now" })
+    await again.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now", files: [] }, [])
     await working(again.roster, tendy)
     const revived = await again.roster.revive(tendy)
     const seen = [revived, again.program.launches().length, texts(again)]
@@ -2944,7 +2945,7 @@ describe("a turn cut off by a restart", () => {
     await first.stop()
     const again = await bench(fake)
     again.program.play([{ kind: "say", text: "on the newer words" }, { kind: "agent", name: "helper" }])
-    const said = again.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now" })
+    const said = again.roster.say({ tendy, words: "the honey first", id: sayOf("the honey first"), goes: "now", files: [] }, [])
     const revived = await again.roster.revive(tendy)
     await said
     await working(again.roster, tendy)
@@ -3003,7 +3004,7 @@ describe("a turn cut off by a restart", () => {
     const first = await bench(fake, { ...OPEN, machine: devbox })
     const tendy = startedTendy(await first.roster.start({ name: null, role: BUILDER, parent: first.roster.root()!, brief: "", machine: devbox, route: null }, PERSON, null))
     first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now" })
+    await first.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
     await until(() => (turnOf(first, tendy) as { kind: string }).kind === "running")
     await first.stop()
     const here = await bench(fake)

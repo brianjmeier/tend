@@ -1,7 +1,7 @@
 import type { Hand, ProgramName, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import { chosenEntry, type ProgramEntry } from "../../../../packages/programs/src/entries"
-import { gated, sameRoute, tendGuidance, type Capabilities, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running } from "../../../../packages/programs/src/index"
+import { gated, sameRoute, tendGuidance, type Capabilities, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -20,7 +20,7 @@ export type RunsOptions = {
   readonly under: string
   readonly socket: string
   readonly helper: Helper
-  readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities) => void
+  readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities, limits: TurnLimits) => void
   readonly fresh: (tendy: TendyId, why: HandOffWhy, folder: string) => Promise<void>
 }
 
@@ -251,7 +251,7 @@ export const runs = (options: RunsOptions): Runs => {
       })
       try {
         try {
-          opened(tendy, id, watched, program.can())
+          opened(tendy, id, watched, program.can(), program.limits())
         } catch (error) {
           outcome.resolve({ kind: "refused", why: `the run's conversation did not open: ${String(error)}` })
           throw error

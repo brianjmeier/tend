@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client"
 import { realClient } from "../../../packages/client/src/real"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
+import type { FilePorts } from "./composer/attachments"
 import { stashKey, type Stashes } from "./composer/stash"
 import { GardenApp } from "./garden-app"
 import { keptAppearance } from "./settings/appearance"
@@ -105,10 +106,23 @@ const scroll: Scroll = {
   },
 }
 
+const files: FilePorts = {
+  pick: () =>
+    new Promise((resolve) => {
+      const input = document.createElement("input")
+      input.type = "file"
+      input.multiple = true
+      input.addEventListener("change", () => resolve([...(input.files ?? [])]))
+      input.addEventListener("cancel", () => resolve([]))
+      input.click()
+    }),
+  read: async (file) => new Uint8Array(await file.arrayBuffer()),
+}
+
 const opening = ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp stashes={stashes} client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} />
+    <GardenApp stashes={stashes} client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} />
   </StrictMode>,
 )

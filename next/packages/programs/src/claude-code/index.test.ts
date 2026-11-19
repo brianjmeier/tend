@@ -76,6 +76,46 @@ const nextWritten = async (bench: Bench): Promise<unknown> => {
   return JSON.parse(got.value)
 }
 
+describe("files given to Claude Code", () => {
+  const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", base64: "AAAA" }
+  const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/claimed/notes.txt", base64: null }
+
+  test("images inline as base64 blocks after the words, and other files are named in the manifest", async () => {
+    const bench = await launched()
+    await nextEvent(bench)
+    expect(await bench.running.deliver({ text: "look", mode: "prompt", attachments: [image, file] })).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [
+      { type: "text", text: 'look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /claimed/notes.txt]' },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+    ] } })
+  })
+
+  test("images with no words ask it to look; an image too large to inline goes by its path in the manifest", async () => {
+    const bench = await launched()
+    await nextEvent(bench)
+    await bench.running.deliver({ text: "", mode: "prompt", attachments: [image] })
+    expect(await nextWritten(bench)).toMatchObject({ message: { content: [{ type: "text", text: "Please inspect the attached files." }, { type: "image" }] } })
+    const big = await launched()
+    await nextEvent(big)
+    await big.running.deliver({ text: "", mode: "prompt", attachments: [{ ...image, base64: null }] })
+    expect(await nextWritten(big)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: '[tend attachments]\n[Attached file "shot.png" (image/png, 3 bytes) is saved at: /claimed/shot.png]' }] } })
+  })
+
+  test("more than eight files, more than four images or an image over 8 MiB is refused in words and nothing is written", async () => {
+    const bench = await launched()
+    await nextEvent(bench)
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 9 }, () => file) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 5 }, () => image) })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: [{ ...image, sizeBytes: 9 * 1024 * 1024 }] })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
+    expect(await bench.running.deliver(prompt("then this"))).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "then this" }] } })
+  })
+
+  test("says a turn takes at most eight files and four images", () => {
+    expect(claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE }).limits()).toEqual({ attachments: 8, images: 4 })
+  })
+})
+
 describe("Claude Code launched through the world", () => {
   test("gets a cut-down environment: what it needs to run and find the person's sign-in, and the plan's own", async () => {
     const bench = await launched()
@@ -88,7 +128,7 @@ describe("Claude Code launched through the world", () => {
     expect(await bench.running.deliver(prompt("put jam on the shelf"))).toEqual({ kind: "taken" })
     expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "put jam on the shelf" }] } })
     expect(await bench.running.deliver(prompt("again"))).toEqual({ kind: "busy" })
-    expect(await bench.running.deliver({ text: "now", mode: "steer", images: [] })).toEqual({ kind: "unsupported", mode: "steer" })
+    expect(await bench.running.deliver({ text: "now", mode: "steer", attachments: [] })).toEqual({ kind: "unsupported", mode: "steer" })
   })
 
   test("a stop that is never awaited has still been written whole, and its answer accepts it", async () => {

@@ -1,6 +1,7 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
+import { FOUR_IMAGES } from "../attachments"
 import { ownCall } from "./hook"
 import { serverName } from "../server"
 import { launchArgs, launchEnv, passedOn, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
@@ -37,6 +38,7 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
   name: options.name,
   kind: "claude-code",
   can: () => CAN,
+  limits: () => FOUR_IMAGES,
   launch: async (plan, signal): Promise<Launch> => {
     const refused = refusal(CAN, plan) ?? (await printedVersion(world, options, plan, signal)) ?? (await skillsWritten(world, plan))
     if (refused !== null) return refused

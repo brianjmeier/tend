@@ -60,7 +60,7 @@ const stopped = async (running: Running): Promise<void> => {
 
 const steeredNow = async (running: Running, tendy: string, tries: number): Promise<Answer> => {
   const id = `say-now-${tries}`
-  const answer = (await running.rpc("tendies.say", { tendy, words: "and the jam now", id, goes: "now" })) as Answer
+  const answer = (await running.rpc("tendies.say", { tendy, words: "and the jam now", id, goes: "now", files: [] })) as Answer
   if (answer.kind !== "queued" || tries >= READS) return answer
   await running.rpc("tendies.withdraw", { tendy, id })
   await Bun.sleep(25)
@@ -92,9 +92,9 @@ const ran = async (): Promise<Seen> => {
     second = await daemonOn(under)
     const running = second
     const after = await running.rpc("tendies.draft", { tendy })
-    await running.rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now" })
+    await running.rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [] })
     await appeared(`${gate}/compacting`)
-    const later = (await running.rpc("tendies.say", { tendy, words: "then the honey", id: "say-later", goes: "after" })) as Answer
+    const later = (await running.rpc("tendies.say", { tendy, words: "then the honey", id: "say-later", goes: "after", files: [] })) as Answer
     await writeFile(`${gate}/open`, "")
     await appeared(`${gate}/compacted`)
     const now = await steeredNow(running, tendy, 0)

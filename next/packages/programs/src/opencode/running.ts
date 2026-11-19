@@ -2,17 +2,20 @@ import type { Json } from "../../../protocol/src/index"
 import type { Piped, World } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
 import { askedId, nothingToPick, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type ResumeToken, type Running } from "../index"
+import { FOUR_IMAGES, NO_WORDS, splitInline } from "../attachments"
 import { lines } from "../lines"
 import { allowed, question, type Question } from "./hook"
 import { rpcOver, type Rpc } from "./rpc"
 import { fieldsOf, isFields, parsed, type Fields } from "../fields"
 import { following } from "./translate"
 
+type Blocks = { readonly kind: "blocks"; readonly blocks: readonly Fields[] } | { readonly kind: "refused"; readonly why: string }
+
 export const ASK_PATIENCE_MS = 150_000
 
 export const PERMISSION_ASK = "session/request_permission"
 
-export const NO_IMAGE_WORDS = "Please inspect the attached files."
+export const NO_IMAGE_WORDS = NO_WORDS
 
 export type Asking = {
   readonly world: World
@@ -186,10 +189,13 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   signal.addEventListener("abort", end, { once: true })
   void read()
 
-  const blocks = (delivery: Delivery): readonly Fields[] => {
-    const images = delivery.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
-    const words = delivery.text === "" && images.length > 0 ? NO_IMAGE_WORDS : delivery.text
-    return [...(words === "" ? [] : [{ type: "text", text: words }]), ...images]
+  const blocks = (delivery: Delivery): Blocks => {
+    const split = splitInline(delivery.attachments, FOUR_IMAGES)
+    if (split.kind === "refused") return split
+    const images = split.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
+    const links = split.others.map((file) => ({ type: "resource_link", uri: `file://${file.path}`, name: file.name, mimeType: file.mimeType, size: file.sizeBytes }))
+    const words = delivery.text === "" && images.length + links.length > 0 ? NO_IMAGE_WORDS : delivery.text
+    return { kind: "blocks", blocks: [...(words === "" ? [] : [{ type: "text", text: words }]), ...images, ...links] }
   }
 
   const running = (conversation: string): Running => ({
@@ -197,8 +203,11 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       if (gone) return { kind: "gone" }
       if (delivery.mode !== "prompt") return { kind: "unsupported", mode: delivery.mode }
       if (prompting !== null) return { kind: "busy" }
+      const made = blocks(delivery)
+      if (made.kind === "refused") return made
+      const prompt = made.blocks
       follow.turnStarted()
-      const asked = rpc.request("session/prompt", { sessionId: conversation, prompt: blocks(delivery) })
+      const asked = rpc.request("session/prompt", { sessionId: conversation, prompt })
       prompting = asked.id
       push([{ kind: "turn-started" }])
       if (await asked.sent) return { kind: "taken" }

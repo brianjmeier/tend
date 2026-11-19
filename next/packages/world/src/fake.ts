@@ -367,7 +367,10 @@ type Entry =
 
 export type MemFiles = Files & {
   link(original: string, link: string): void
+  spare(bytes: number): void
 }
+
+export const MEM_FREE_BYTES = 64 * 1024 * 1024 * 1024
 
 const MOST_LINKS = 40
 
@@ -379,6 +382,7 @@ const within = (path: string, folder: string): boolean => path === folder || pat
 export const memFiles = (): MemFiles => {
   const entries = new Map<string, Entry>()
   const held = new Map<string, string>()
+  let spared = MEM_FREE_BYTES
 
   const isFolder = (parts: readonly string[]): boolean => parts.length === 0 || entries.get(pathOf(parts))?.kind === "folder"
 
@@ -426,6 +430,7 @@ export const memFiles = (): MemFiles => {
 
   const files: MemFiles = {
     link: (original, link) => { put(link, { kind: "link", to: original }) },
+    spare: (bytes) => { spared = bytes },
     read: async (path) => {
       const entry = entries.get(reach(path, true))
       if (entry === undefined) throw missing(path)
@@ -486,6 +491,11 @@ export const memFiles = (): MemFiles => {
       const entry = entries.get(reach(path, true))
       return entry !== undefined && (entry.kind === "file" || entry.kind === "program") ? `${entry.bytes.length}:${Bun.hash(entry.bytes)}` : null
     },
+    size: async (path) => {
+      const entry = entries.get(reach(path, true))
+      return entry !== undefined && (entry.kind === "file" || entry.kind === "program") ? entry.bytes.length : null
+    },
+    free: async () => spared,
     isSymlink: async (path) => (await files.kind(path)).kind === "symlink",
     canonicalize: async (path) => {
       const at = reach(path, true)

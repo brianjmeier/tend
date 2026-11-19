@@ -139,7 +139,7 @@ const methods = (talk: Talk): readonly unknown[] => talk.sent.filter((frame) => 
 
 const said = (stdout: string, code = 0): Output => ({ exit: { kind: "code", code }, stdout: new TextEncoder().encode(stdout), stderr: new Uint8Array() })
 
-const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, images: [] })
+const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [] })
 
 describe("Codex launched through the world", () => {
   test("runs as an app server in the working folder, Tend's MCP server named in -c overrides by its environment's names only, gated by its own asks for every command that is not a known-safe read, in a read-only sandbox, as the old app gated it", async () => {
@@ -550,11 +550,24 @@ describe("words delivered to a running Codex", () => {
     expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
   })
 
-  test("an image's path goes after the words", async () => {
+  test("an image goes as a local image by its path, never inline, and other files are named in the manifest", async () => {
     const bench = await launched()
-    await bench.running.deliver({ text: "look", mode: "prompt", images: [{ mimeType: "image/png", base64: "AQID", pathLine: "[image saved at /tmp/a.png]" }] })
+    await bench.running.deliver({ text: "look", mode: "prompt", attachments: [
+      { name: "shot.png", mimeType: "image/png", sizeBytes: 10, path: "/tmp/shot.png", base64: "AAAA" },
+      { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/tmp/notes.txt", base64: null },
+    ] })
     const start = await bench.talk.sentWith((frame) => frame.method === "turn/start")
-    expect((start.params as Fields).input).toEqual([{ type: "text", text: "look\n[image saved at /tmp/a.png]", textElements: [] }])
+    expect((start.params as Fields).input).toEqual([{ type: "text", text: 'look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /tmp/notes.txt]', textElements: [] }, { type: "localImage", path: "/tmp/shot.png" }])
+  })
+
+  test("images with no words ask it to look, more than eight files is refused in words, and Codex takes eight images", async () => {
+    const bench = await launched()
+    const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 10, path: "/tmp/shot.png", base64: null }
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 9 }, () => image) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
+    await bench.running.deliver({ text: "", mode: "prompt", attachments: [image] })
+    const start = await bench.talk.sentWith((frame) => frame.method === "turn/start")
+    expect((start.params as Fields).input).toEqual([{ type: "text", text: "Please inspect the attached files.", textElements: [] }, { type: "localImage", path: "/tmp/shot.png" }])
+    expect(codex(fake().world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).limits()).toEqual({ attachments: 8, images: 8 })
   })
 
   test("a turn or a steer Codex refuses comes back in its words", async () => {

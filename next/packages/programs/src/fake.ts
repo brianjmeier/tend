@@ -2,6 +2,7 @@ import type { Hand, Json, ProgramName, Refusal, TendyId } from "../../protocol/s
 import { FileError, succeeded, type Command, type MachineId, type World } from "../../world/src/index"
 import { ADAPTERS, type Adapters } from "./adapters"
 import { answerRefusal, notWaiting } from "./asking"
+import { FOUR_IMAGES } from "./attachments"
 import type { ProgramEntry } from "./entries"
 import {
   gated,
@@ -352,6 +353,7 @@ export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilit
     name,
     kind,
     can: () => can,
+    limits: () => FOUR_IMAGES,
     launch: async (plan, signal): Promise<Launch> => {
       const refused = checked(name, can, plan) ?? (await written(plan))
       if (refused !== null) return refused

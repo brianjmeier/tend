@@ -16,6 +16,8 @@ import { picked, pickable, picksOf, pinnedOn, type Picked, type PicksOf, type Pi
 import { pageBody, subject, view, type PageBody, type Subject } from "./view"
 import { runsOn, transcriptAt, transcriptPage, wholeAt, wholeSegment, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
+import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
+import { DRAFT_BYTES, isLongMessage } from "./long-message"
 
 export type NoInput = {}
 
@@ -75,8 +77,8 @@ export const tendyHosting = struct<TendyHosting>({
   runsOn: nullable(runsOn),
 })
 
-export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly string[] } | { readonly kind: "refused"; readonly refusal: Refusal }
-export const stopping = union<Stopping>({ stopped: { stopping: flag, withdrawn: list(text) }, refused: { refusal } })
+export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }
+export const stopping = union<Stopping>({ stopped: { stopping: flag, withdrawn: list(returned) }, refused: { refusal } })
 
 export type CaptureAsk = { readonly ask: string }
 export const captureAsk = struct<CaptureAsk>({ ask: text })
@@ -141,14 +143,14 @@ export const templateWriting = struct<TemplateWriting>({ template })
 export type Goes = "now" | "after"
 export const goes = words<Goes>(["now", "after"])
 
-export type Saying = { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes: Goes }
-export const saying = struct<Saying>({ tendy: TendyId, words: text, id: SayId, goes })
+export type Saying = { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes: Goes; readonly files: readonly FileId[] }
+export const saying = struct<Saying>({ tendy: TendyId, words: text, id: SayId, goes, files: list(FileId) })
 
-export const DRAFT_BYTES = 16 * 1024
+export { DRAFT_BYTES }
 
-export const DRAFT_TOO_LARGE = `A conversation draft may be at most ${DRAFT_BYTES} UTF-8 bytes.`
+export const DRAFT_TOO_LARGE = `A conversation draft may be at most ${DRAFT_BYTES} bytes once written as JSON.`
 
-const draftText = refined(text, (draft) => (new TextEncoder().encode(draft).byteLength > DRAFT_BYTES ? DRAFT_TOO_LARGE : null))
+const draftText = refined(text, (draft) => (isLongMessage(draft) ? DRAFT_TOO_LARGE : null))
 
 export type DraftWriting = { readonly tendy: TendyId; readonly draft: string }
 export const draftWriting = struct<DraftWriting>({ tendy: TendyId, draft: draftText })
@@ -156,8 +158,8 @@ export const draftWriting = struct<DraftWriting>({ tendy: TendyId, draft: draftT
 export type SayOf = { readonly tendy: TendyId; readonly id: SayId }
 export const sayOf = struct<SayOf>({ tendy: TendyId, id: SayId })
 
-export type TakenBack = { readonly kind: "taken"; readonly words: string } | { readonly kind: "refused"; readonly refusal: Refusal }
-export const takenBack = union<TakenBack>({ taken: { words: text }, refused: { refusal } })
+export type TakenBack = { readonly kind: "taken"; readonly words: string; readonly files: readonly KeptFile[] } | { readonly kind: "refused"; readonly refusal: Refusal }
+export const takenBack = union<TakenBack>({ taken: { words: text, files: list(keptFile) }, refused: { refusal } })
 
 export type RoleTaking = { readonly tendy: TendyId; readonly role: RoleId }
 export const roleTaking = struct<RoleTaking>({ tendy: TendyId, role: RoleId })
@@ -313,6 +315,10 @@ export const PROCEDURES = {
   "refusals.list": procedure(noInput, list(refusalRecord), daemon, unkept),
   "refusals.dismiss": procedure(checkOf, doneCodec, keptBy("check", (input: CheckOf) => input.check), unkept),
   "files.write": procedure(fileWrite, doneCodec, itsTendy, unkept),
+  "files.begin": procedure(uploadStart, begun, itsTendy, unkept),
+  "files.append": procedure(uploadPiece, appended, itsTendy, unkept),
+  "files.complete": procedure(uploadOf, completed, itsTendy, unkept),
+  "files.discard": procedure(fileOf, fileDiscarded, itsTendy, unkept),
   "runs.list": procedure(noInput, list(runLine), daemon, unkept),
   "runs.cancel": procedure(runOf, doneCodec, keptBy("run", (input: RunOf) => input.run), unkept),
   "workflows.run": procedure(workflowRun, answer, daemon, unkept),

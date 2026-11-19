@@ -386,6 +386,7 @@ const main = async (): Promise<void> => {
 
   const turn = async (frame: Fields): Promise<void> => {
     const text = textOf(frame)
+    appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`)
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
     if (WAIT.test(text.trim())) {
       waiting = true

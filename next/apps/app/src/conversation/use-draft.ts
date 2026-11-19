@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import type { TendyId } from "../../../../packages/protocol/src/index"
+import { isLongMessage, type TendyId } from "../../../../packages/protocol/src/index"
 import { useTimers } from "../kit/tip"
 import { outcomeOf } from "../outcome"
 import { draftKeeper } from "./draft"
@@ -16,6 +16,7 @@ class Unsaved extends Error {
 }
 
 const saver = (client: Client, tendy: TendyId) => async (draft: string): Promise<void> => {
+  if (isLongMessage(draft)) return
   const outcome = outcomeOf(await client.call("tendies.keepDraft", { tendy, draft }))
   if (outcome.kind === "refused") throw new Unsaved(outcome.why, outcome.cause === PASSING)
   if (outcome.kind === "waits") throw new Unsaved(outcome.why, true)

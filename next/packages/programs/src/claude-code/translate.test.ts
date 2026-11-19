@@ -268,8 +268,12 @@ describe("Claude Code's stream, read along one run", () => {
 
 describe("the frames written to Claude Code", () => {
   test("a prompt is one user message of text", () => {
-    expect(JSON.parse(promptFrame(prompt("put jam on the shelf")))).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "put jam on the shelf" }] } })
-    expect(promptFrame(prompt("two\nlines"))).not.toContain("\n")
+    const frame = (text: string): string => {
+      const framed = promptFrame(prompt(text))
+      return framed.kind === "frame" ? framed.frame : framed.why
+    }
+    expect(JSON.parse(frame("put jam on the shelf"))).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "put jam on the shelf" }] } })
+    expect(frame("two\nlines")).not.toContain("\n")
   })
 
   test("a stop is an interrupt request, and Claude Code's answer to it is read by its id", () => {

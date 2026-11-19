@@ -17,6 +17,8 @@ export type Caption =
   | { readonly kind: "retrying"; readonly why: string }
   | { readonly kind: "waits"; readonly machine: string }
   | { readonly kind: "failed"; readonly why: string; readonly onRetry: () => void; readonly onDelete: () => void }
+  | { readonly kind: "attaching" }
+  | { readonly kind: "unattached"; readonly why: string; readonly onRetry: () => void; readonly onWithout: () => void; readonly onDelete: () => void }
   | { readonly kind: "queued"; readonly onSteer: () => void; readonly onTakeBack: () => void }
   | { readonly kind: "steering" }
 
@@ -26,6 +28,8 @@ const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   retrying: undefined,
   waits: "link",
   failed: undefined,
+  attaching: undefined,
+  unattached: undefined,
   queued: "queue",
   steering: "steer",
 }
@@ -72,6 +76,33 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
           <div className="flex items-center gap-1">
             <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
               Retry
+            </Press>
+            <Press kind="ghost" icon="trash" onClick={caption.onDelete}>
+              Delete
+            </Press>
+          </div>
+        </div>
+      )
+    case "attaching":
+      return (
+        <span className="mt-[3px] flex items-center gap-1 pr-1 text-meta text-faint" data-attaching-caption="">
+          <Clock label="Sending" why={null} />
+          Attaching…
+        </span>
+      )
+    case "unattached":
+      return (
+        <div className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted" data-not-delivered="">
+          <span role="status" className="text-red">
+            Not delivered
+          </span>
+          <p className="m-0 whitespace-pre-line text-right">{caption.why}</p>
+          <div className="flex items-center gap-1">
+            <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
+              Retry
+            </Press>
+            <Press kind="ghost" icon="send" onClick={caption.onWithout}>
+              Send without it
             </Press>
             <Press kind="ghost" icon="trash" onClick={caption.onDelete}>
               Delete

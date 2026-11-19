@@ -1,9 +1,12 @@
 import type { Json } from "../../../protocol/src/index"
 import type { Piped, World } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
-import { askedId, withImagePaths, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type Running } from "../index"
+import { askedId, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type Launched, type ProgramEvent, type Running } from "../index"
 import { elicitationOf, questionsAsked, spelled, type Spelling } from "./asks"
+import { attachedFileLine, CODEX_LIMITS, isImage, tooManyFiles, withAttachmentManifest, wordsWithImages } from "../attachments"
 import { lines } from "../lines"
+
+type Given = { readonly kind: "given"; readonly fields: Fields } | { readonly kind: "refused"; readonly why: string }
 import { accepted, PATCH, question, SHELL, type Question } from "./hook"
 import { rpcOver, type Rpc } from "./rpc"
 import { fieldsOf, parsed, type Fields } from "../fields"
@@ -183,23 +186,32 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   signal.addEventListener("abort", end, { once: true })
   void read()
 
-  const input = (delivery: Delivery): Fields => ({ input: [{ type: "text", text: withImagePaths(delivery), textElements: [] }] })
+  const input = (delivery: Delivery): Given => {
+    if (delivery.attachments.length > CODEX_LIMITS.attachments) return { kind: "refused", why: tooManyFiles(CODEX_LIMITS) }
+    const images = delivery.attachments.filter(isImage).map((image) => ({ type: "localImage", path: image.path }))
+    const manifest = delivery.attachments.filter((file) => !isImage(file)).map(attachedFileLine)
+    const text = withAttachmentManifest(wordsWithImages(delivery.text, images.length), manifest)
+    return { kind: "given", fields: { input: [...(text === "" ? [] : [{ type: "text", text, textElements: [] }]), ...images] } }
+  }
 
   const running = (thread: string, facts: Fields): Running => ({
     deliver: async (delivery): Promise<Delivered> => {
       if (gone) return { kind: "gone" }
       if (delivery.mode === "queue" || delivery.mode === "followUp") return { kind: "unsupported", mode: delivery.mode }
+      const asked = input(delivery)
+      if (asked.kind === "refused") return asked
+      const given = asked.fields
       if (delivery.mode === "steer") {
         const steering = turn
         if (!busy || steering === null) return { kind: "refused", why: NO_TURN_TO_STEER }
-        const steered = await rpc.request("turn/steer", { threadId: thread, ...input(delivery), expectedTurnId: steering })
+        const steered = await rpc.request("turn/steer", { threadId: thread, ...given, expectedTurnId: steering })
         if (steered.kind === "result") return { kind: "taken" }
         if (steered.kind === "gone") return { kind: "gone" }
         return turn === steering ? { kind: "refused", why: steered.why } : { kind: "refused", why: NO_TURN_TO_STEER }
       }
       if (busy) return { kind: "busy" }
       busy = true
-      const started = await rpc.request("turn/start", { threadId: thread, ...input(delivery), ...facts })
+      const started = await rpc.request("turn/start", { threadId: thread, ...given, ...facts })
       if (started.kind === "result") {
         const id = fieldsOf(started.result.turn).id
         if (busy && turn === null && typeof id === "string") turn = id
