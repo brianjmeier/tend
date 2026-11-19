@@ -4,8 +4,9 @@ import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type
 import { FOUR_IMAGES } from "../attachments"
 import { MODELS_CWD } from "../models"
 import { serverName } from "../server"
+import { onDaemon } from "../environment"
 import { ownCall } from "./hook"
-import { ACP, admitted, CONFIG, hookEnv, launchEnv, mcpServers, passedOn, prepared, toolsAt } from "./launch"
+import { ACP, admitted, CONFIG, hookEnv, launchEnv, mcpServers, prepared, toolsAt } from "./launch"
 import { chosenModel, MODELS_ARGS, opencodeModels } from "./models"
 import type { Answered, Rpc } from "./rpc"
 import { conversation } from "./running"
@@ -24,7 +25,7 @@ export const INITIALIZE = {
   clientInfo: CLIENT,
 }
 
-export type OpencodeOptions = { readonly name: ProgramName; readonly executable: string; readonly passes: readonly string[] }
+export type OpencodeOptions = { readonly name: ProgramName; readonly executable: string }
 
 type Opened = { readonly kind: "opened"; readonly conversation: string } | LaunchRefusal
 
@@ -72,8 +73,8 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
   launch: async (plan, signal): Promise<Launch> => {
     const admission = admitted(plan)
     if (admission.kind !== "admitted") return admission
-    const read = (name: string): string | null => world.env.var(name)
-    const env = launchEnv(plan, read, options.passes)
+    const daemon = world.env.vars()
+    const env = launchEnv(plan, daemon)
     if (env.kind !== "env") return env
     const server = serverName(world.random)
     const written = await prepared(world, plan, server)
@@ -84,7 +85,7 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
     if (started.kind === "other") return missing(started.why)
     const at = toolsAt(server)
     const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: admission.hook }
-    const asking = { world, hook: admission.hook, env: hookEnv(admission.hook, read, options.passes), cwd: plan.cwd }
+    const asking = { world, hook: admission.hook, env: hookEnv(admission.hook, daemon), cwd: plan.cwd }
     const talk = conversation(started.piped, launched, asking, signal)
     const named = await opened(talk.rpc, plan, server)
     if (named.kind !== "opened") {
@@ -98,8 +99,7 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
   translate,
   ownCall,
   models: (signal) => {
-    const passed = passedOn((name) => world.env.var(name), options.passes)
-    const chosen = chosenModel(passed.find(([name]) => name === CONFIG)?.[1] ?? null)
-    return opencodeModels(world, { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: passed, stdin: new Uint8Array() }, chosen, signal)
+    const daemon = world.env.vars()
+    return opencodeModels(world, { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: onDaemon(daemon), stdin: new Uint8Array() }, chosenModel(daemon[CONFIG] ?? null), signal)
   },
 })

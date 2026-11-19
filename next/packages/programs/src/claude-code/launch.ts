@@ -1,7 +1,6 @@
 import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer, type Takes } from "../index"
 import type { Home } from "../home"
-
-export const PASSED_ON = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CLAUDE_CONFIG_DIR"] as const
+import { onDaemon, type Daemon, type Vars } from "../environment"
 
 export const HOME: HomeKind = {
   variable: "CLAUDE_CONFIG_DIR",
@@ -85,19 +84,14 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   ...resumed(plan),
 ]
 
-export const passedOn = (read: (name: string) => string | null): readonly (readonly [string, string])[] =>
-  PASSED_ON.flatMap((name): (readonly [string, string])[] => {
-    const value = read(name)
-    return value === null ? [] : [[name, value]]
-  })
+const OLD_TENDS_OWN = ["TEND_SOCKET", "TEND_SESSION_TOKEN"]
 
-const homeOf = (home: Home | null): readonly (readonly [string, string])[] => (home === null ? [] : [[home.variable, home.path]])
+export const modelsEnv = (daemon: Daemon): Vars => onDaemon(daemon).filter(([name]) => !OLD_TENDS_OWN.includes(name))
 
-export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null, home: Home | null): readonly (readonly [string, string])[] => {
-  const kept = passedOn(read)
-  const named = new Map<string, string>([...kept, ...Object.entries(plan.mcp.env), ...Object.entries(plan.hook?.env ?? {}), ...homeOf(home)])
-  return [...named.entries()]
-}
+const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variable, home.path]])
+
+export const launchEnv = (plan: LaunchPlan, daemon: Daemon, home: Home | null): Vars =>
+  onDaemon(daemon, homeOf(home), Object.entries(plan.mcp.env), Object.entries(plan.hook?.env ?? {}))
 
 const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why })
 

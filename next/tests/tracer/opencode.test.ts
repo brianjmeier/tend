@@ -112,7 +112,7 @@ const ran = async (): Promise<Seen> => {
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
     app.credential = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app.credential, {
-      programs: [{ name: "opencode", kind: "opencode", machine: "local", executable: `${root}/opencode`, passes: ["PATH", "HOME", "TMPDIR"] }],
+      programs: [{ name: "opencode", kind: "opencode", machine: "local", executable: `${root}/opencode` }],
       ladders: [{ name: "builders", programs: ["opencode"], serves: ["builder"] }],
     })
     const send = sender(socket)

@@ -20,7 +20,10 @@ type Subject = {
   readonly answer: (asked: readonly Frame[], models: readonly unknown[]) => readonly Frame[]
   readonly refuse: (asked: readonly Frame[]) => readonly Frame[]
   readonly refusal: string
+  readonly leftOut: readonly string[]
 }
+
+const DAEMON: Readonly<Record<string, string>> = { PATH: "/usr/bin", HOME: "/Users/person", TEND_TENDY_TOKEN: "daemon's", TEND_SOCKET: "/tend.sock", TEND_SESSION_TOKEN: "an-old-tend's", LITELLM_KEY_TAG: "tag", NAMED_BY_NO_CODE: "kept" }
 
 const CLAUDE = "/opt/claude/bin/claude"
 const PI = "/opt/pi/bin/pi"
@@ -40,11 +43,12 @@ const SUBJECTS: readonly Subject[] = [
     ],
     refuse: ([asked]) => [{ type: "control_response", response: { subtype: "error", request_id: asked!.request_id, error: "not signed in" } }],
     refusal: "Claude Code refused to say its models: not signed in",
+    leftOut: ["TEND_SOCKET", "TEND_SESSION_TOKEN"],
   },
   {
     who: "Pi",
     executable: PI,
-    make: (w) => ADAPTERS.pi.make({ world: w.world, homes: "/homes" }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: PI, on: true, passes: ["PATH", "HOME", "LITELLM_KEY_TAG", "PI_OWN"] }),
+    make: (w) => ADAPTERS.pi.make({ world: w.world, homes: "/homes" }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: PI, on: true }),
     args: ["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills"],
     answer: ([state, list], models) => [
       { id: state!.id, type: "response", command: "get_state", success: true, data: { model: null, thinkingLevel: "off" } },
@@ -55,6 +59,7 @@ const SUBJECTS: readonly Subject[] = [
       { id: list!.id, type: "response", command: "get_available_models", success: false, error: "no providers are signed in" },
     ],
     refusal: "Pi refused get_available_models: no providers are signed in",
+    leftOut: [],
   },
 ]
 
@@ -68,7 +73,7 @@ type Asking = {
 
 const asking = async (subject: Subject): Promise<Asking> => {
   const w = fakeWorld(FAKE_START)
-  for (const [name, value] of [["PATH", "/usr/bin"], ["HOME", "/Users/person"], ["TEND_TENDY_TOKEN", "daemon's"], ["TEND_SOCKET", "/tend.sock"], ["LITELLM_KEY_TAG", "tag"], ["PI_OWN", "kept"]] as const) w.env.set(name, value)
+  for (const [name, value] of Object.entries(DAEMON)) w.env.set(name, value)
   w.processes.script(subject.executable, { kind: "runs" })
   const stop = new AbortController()
   const answer = subject.make(w).models(stop.signal)
@@ -105,14 +110,12 @@ const settled = async (bench: Asking): Promise<ModelsAnswer> => {
 
 for (const subject of SUBJECTS) {
   describe(`${subject.who} asked for its models`, () => {
-    test("runs a run that keeps nothing, with the environment a launch on the entry has and none of Tend's own", async () => {
+    test("runs a run that keeps nothing, on the daemon's whole environment, a variable no code names among it", async () => {
       const bench = await asking(subject)
       await said(bench.program, subject.answer(await bench.asked(), [1]))
       expect((await settled(bench)).kind).toBe("listed")
       const ran = bench.w.processes.ran()[0]!
-      const env = Object.fromEntries(ran.env)
-      expect([ran.program, ran.args, env.TEND_TENDY_TOKEN, env.TEND_SOCKET, env.LITELLM_KEY_TAG]).toEqual([subject.executable, subject.args, undefined, undefined, undefined])
-      expect([env.PATH, env.HOME]).toEqual(["/usr/bin", "/Users/person"])
+      expect([ran.program, ran.args, Object.fromEntries(ran.env)]).toEqual([subject.executable, subject.args, Object.fromEntries(Object.entries(DAEMON).filter(([name]) => !subject.leftOut.includes(name)))])
     })
 
     test("is unavailable when it is not there, naming where it was looked for", async () => {
@@ -291,7 +294,7 @@ describe("each adapter on its stand-in", () => {
   })
 
   test("Pi's stand-in lists three models whose levels differ", async () => {
-    const program = ADAPTERS.pi.make({ world, homes: "/nonexistent/tend-homes" }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: resolve(import.meta.dir, "pi/stand-in.ts"), on: true, passes: ["PATH", "HOME"] })
+    const program = ADAPTERS.pi.make({ world, homes: "/nonexistent/tend-homes" }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: resolve(import.meta.dir, "pi/stand-in.ts"), on: true })
     expect(seen(await program.models(new AbortController().signal))).toEqual({
       kind: "listed",
       models: [

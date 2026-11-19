@@ -126,19 +126,20 @@ describe("the environment of a launch", () => {
     HOME: "/Users/person",
     USER: "person",
     CLAUDE_CONFIG_DIR: "/Users/person/.claude",
-    ANTHROPIC_API_KEY: "sk-ant-not-for-the-program",
-    AWS_SECRET_ACCESS_KEY: "aws-not-for-the-program",
+    ANTHROPIC_API_KEY: "sk-ant-the-person's",
+    NAMED_BY_NO_CODE: "kept",
     TEND_TENDY_TOKEN: "the-daemon's-own",
   }
 
-  test("holds what Claude Code needs to run and find the person's sign-in, then the plan's own for its server and hook, and nothing else", () => {
-    expect(Object.fromEntries(launchEnv(plan({}), (name) => daemon[name] ?? null, null))).toEqual({
-      PATH: "/usr/bin:/bin",
-      HOME: "/Users/person",
-      USER: "person",
-      CLAUDE_CONFIG_DIR: "/Users/person/.claude",
-      TEND_TENDY_TOKEN: SECRET,
-    })
+  test("holds every variable of the daemon's environment, then the plan's own for its server and hook over the daemon's", () => {
+    expect(Object.fromEntries(launchEnv(plan({}), daemon, null))).toEqual({ ...daemon, TEND_TENDY_TOKEN: SECRET })
+  })
+
+  test("an account's home wins over the daemon's own, and Tend's own wins over both", () => {
+    const home = { variable: "CLAUDE_CONFIG_DIR", path: "/tend/homes/claude-code/work", primary: "/Users/person/.claude", named: true }
+    const clashing = plan({ hook: { ...HOOK, env: { TEND_TENDY_TOKEN: SECRET, CLAUDE_CONFIG_DIR: "/tend's/own" } } })
+    expect(Object.fromEntries(launchEnv(plan({}), daemon, home)).CLAUDE_CONFIG_DIR).toBe("/tend/homes/claude-code/work")
+    expect(Object.fromEntries(launchEnv(clashing, daemon, home)).CLAUDE_CONFIG_DIR).toBe("/tend's/own")
   })
 })
 

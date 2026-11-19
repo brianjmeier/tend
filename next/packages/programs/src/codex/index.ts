@@ -5,8 +5,9 @@ import { CODEX_LIMITS } from "../attachments"
 import { prepareHome } from "../home"
 import { MODELS_CWD } from "../models"
 import { serverName } from "../server"
+import { onDaemon } from "../environment"
 import { ownCall } from "./hook"
-import { admitted, APP_SERVER, CONFIG_CWD, HOME, hookEnv, instructions, launchArgs, launchEnv, passedOn, prepared, skillsFolder, threadAsk, toolsAt, turnFacts } from "./launch"
+import { admitted, APP_SERVER, CONFIG_CWD, HOME, hookEnv, instructions, launchArgs, launchEnv, prepared, skillsFolder, threadAsk, toolsAt, turnFacts } from "./launch"
 import { CLIENT, codexModels } from "./models"
 import type { Answered, Rpc } from "./rpc"
 import { conversation } from "./running"
@@ -17,7 +18,7 @@ export const CODEX = ProgramName.spelled("codex")
 
 const CAN: Capabilities = { ...NONE, steer: true, ownApprovalAsks: true, compact: true }
 
-export type CodexOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string; readonly passes: readonly string[] }
+export type CodexOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
 
 type Opened = { readonly kind: "thread"; readonly thread: string } | LaunchRefusal
 
@@ -75,13 +76,13 @@ export const codex = (world: World, options: CodexOptions): Program => ({
     if (home.kind === "missing" || home.kind === "invalid") return home
     const written = await prepared(world, plan)
     if (written !== null) return written
-    const read = (name: string): string | null => world.env.var(name)
+    const daemon = world.env.vars()
     const server = serverName(world.random)
     const started = await world.processes.pipe({
       program: options.executable,
       args: launchArgs(plan, server),
       cwd: plan.cwd,
-      env: launchEnv(plan, read, options.passes, home.kind === "home" ? home.home : null),
+      env: launchEnv(plan, daemon, home.kind === "home" ? home.home : null),
       stdin: new Uint8Array(),
     })
     if (started.kind === "not-found") return missing(`Codex is not at ${started.program}`)
@@ -89,7 +90,7 @@ export const codex = (world: World, options: CodexOptions): Program => ({
     if (started.kind === "other") return missing(started.why)
     const at = toolsAt(server)
     const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: admission.hook }
-    const asking = { world, hook: admission.hook, env: hookEnv(admission.hook, read, options.passes), cwd: plan.cwd }
+    const asking = { world, hook: admission.hook, env: hookEnv(admission.hook, daemon), cwd: plan.cwd }
     const talk = conversation(started.piped, launched, asking, signal)
     const thread = await opened(talk.rpc, plan, server)
     if (thread.kind !== "thread") {
@@ -101,5 +102,5 @@ export const codex = (world: World, options: CodexOptions): Program => ({
   translate,
   ownCall,
   models: (signal) =>
-    codexModels(world, { program: options.executable, args: [APP_SERVER], cwd: MODELS_CWD, env: passedOn((name) => world.env.var(name), options.passes), stdin: new Uint8Array() }, signal),
+    codexModels(world, { program: options.executable, args: [APP_SERVER], cwd: MODELS_CWD, env: onDaemon(world.env.vars()), stdin: new Uint8Array() }, signal),
 })

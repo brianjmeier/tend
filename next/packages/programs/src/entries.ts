@@ -1,4 +1,4 @@
-import { decodeWith, flag, isRecord, list, ProgramName, struct, text, type Decoder, type Json } from "../../protocol/src/index"
+import { decodeWith, flag, isRecord, ProgramName, struct, text, type Decoder, type Json } from "../../protocol/src/index"
 import { parseMachineId, type MachineId } from "../../world/src/index"
 import type { AdapterKind } from "./index"
 
@@ -11,11 +11,11 @@ type Listed = {
 
 export type ClaudeCodeEntry = { readonly kind: "claude-code" } & Listed
 
-export type PiEntry = { readonly kind: "pi"; readonly passes: readonly string[] } & Listed
+export type PiEntry = { readonly kind: "pi" } & Listed
 
-export type CodexEntry = { readonly kind: "codex"; readonly passes: readonly string[] } & Listed
+export type CodexEntry = { readonly kind: "codex" } & Listed
 
-export type OpencodeEntry = { readonly kind: "opencode"; readonly passes: readonly string[] } & Listed
+export type OpencodeEntry = { readonly kind: "opencode" } & Listed
 
 export type ProgramEntry = ClaudeCodeEntry | PiEntry | CodexEntry | OpencodeEntry
 
@@ -30,16 +30,12 @@ const listed = { name: ProgramName, machine, executable: text, on: flag }
 
 const DECODERS: { readonly [K in AdapterKind]: Decoder<Omit<Extract<ProgramEntry, { readonly kind: K }>, "kind">> } = {
   "claude-code": struct({ ...listed }),
-  pi: struct({ ...listed, passes: list(text) }),
-  codex: struct({ ...listed, passes: list(text) }),
-  opencode: struct({ ...listed, passes: list(text) }),
+  pi: struct({ ...listed }),
+  codex: struct({ ...listed }),
+  opencode: struct({ ...listed }),
 }
 
 export const KINDS = Object.keys(DECODERS) as readonly AdapterKind[]
-
-const PASSING: { readonly [K in AdapterKind]: boolean } = { "claude-code": false, pi: true, codex: true, opencode: true }
-
-export const takesPasses = (kind: string): boolean => KINDS.some((one) => one === kind && PASSING[one])
 
 const KINDS_SAID = `${KINDS.slice(0, -1).join(", ")} and ${KINDS.at(-1)}`
 

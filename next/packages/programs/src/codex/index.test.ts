@@ -22,7 +22,6 @@ const EXECUTABLE = "/opt/codex/bin/codex"
 const BUN = "/tend/bin/bun"
 const SECRET = "0123456789abcdef0123456789abcdef"
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
-const PASSES = ["PATH", "HOME", "OPENAI_API_KEY", "CODEX_HOME"]
 const HOOK = { command: BUN, args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--kind", "codex"], env: { TEND_TENDY_TOKEN: SECRET } }
 
 const route = (effort: string | null): Route => ({ program: CODEX, credential: { kind: "own" }, model: ModelId.spelled("stand-in-large"), effort: effort === null ? null : Effort.spelled(effort) })
@@ -107,7 +106,7 @@ type Bench = {
 }
 
 const opening = async (w: FakeWorld, launching: LaunchPlan, answers: Readonly<Record<string, (params: Fields) => Reply>> = HANDSHAKE) => {
-  const launch = codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(launching, new AbortController().signal)
+  const launch = codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes" }).launch(launching, new AbortController().signal)
   const talk = talking(await w.processes.piped(), answers)
   return { launch: await launch, talk }
 }
@@ -164,7 +163,7 @@ describe("Codex launched through the world", () => {
 
   test("gets only the daemon's variables the entry names and the MCP server's own, never the hook's", async () => {
     const bench = await launchedOn(fake(), plan({ hook: { ...HOOK, env: { TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" } } }))
-    expect(bench.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", OPENAI_API_KEY: "the-person's-key", TEND_TENDY_TOKEN: SECRET })
+    expect(bench.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", OPENAI_API_KEY: "the-person's-key", GITHUB_TOKEN: "not-named-for-codex", TEND_TENDY_TOKEN: SECRET })
   })
 
   test("opens its thread inside the launch: initialize, initialized, the skills' folder, its config, then a thread whose instructions are the person's then Tend's guidance", async () => {
@@ -227,7 +226,7 @@ describe("Codex launched through the world", () => {
     const unversioned = { ...HANDSHAKE, initialize: () => ({ result: {} }), "thread/start": () => ({ result: { thread: {} } }) }
     expect((await opening(fake(), plan({}), unversioned)).launch).toEqual({ kind: "missing", why: "Codex opened a conversation it did not name" })
     const w = fake()
-    const launch = codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan({}), new AbortController().signal)
+    const launch = codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes" }).launch(plan({}), new AbortController().signal)
     const program = await w.processes.piped()
     await program.says.close()
     w.processes.end(program.group, { kind: "code", code: 1 })
@@ -235,7 +234,7 @@ describe("Codex launched through the world", () => {
   })
 
   test("is missing when the program is not there", async () => {
-    const launch = await codex(fakeWorld(FAKE_START).world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan({}), new AbortController().signal)
+    const launch = await codex(fakeWorld(FAKE_START).world, { name: CODEX, executable: EXECUTABLE, homes: "/homes" }).launch(plan({}), new AbortController().signal)
     expect(launch).toEqual({ kind: "missing", why: `Codex is not at ${EXECUTABLE}` })
   })
 })
@@ -264,7 +263,7 @@ describe("what a launch writes", () => {
     ]
     for (const [change, why] of refused) {
       const w = fake()
-      const launch = await codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan(change), new AbortController().signal)
+      const launch = await codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes" }).launch(plan(change), new AbortController().signal)
       expect([change, launch]).toEqual([change, { kind: "invalid", why }])
       expect(w.processes.ran()).toEqual([])
       expect(await w.files.list("/").catch(() => [])).toEqual([])
@@ -273,7 +272,7 @@ describe("what a launch writes", () => {
 })
 
 describe("an account home", () => {
-  test("runs Codex with CODEX_HOME at that home, the person's config, skills and threads linked in, its own sign-in its own; on its own sign-in the CODEX_HOME the entry passes is Codex's", async () => {
+  test("runs Codex with CODEX_HOME at that home, the person's config, skills and threads linked in, its own sign-in its own; on its own sign-in the daemon's own CODEX_HOME is Codex's, and an account's home wins over it", async () => {
     const w = fake()
     w.env.set("CODEX_HOME", "/Users/ana/.codex-elsewhere")
     const write = (path: string): Promise<void> => w.files.writeAtomic(path, new TextEncoder().encode("ana's"))
@@ -305,7 +304,7 @@ describe("Codex's own asks, answered through the plan's hook", () => {
     expect(await asked(bench, 7, "item/commandExecution/requestApproval", commandAsk({}))).toEqual({ decision: "accept" })
     const hook = w.processes.ran().find((one) => one.program === BUN)!
     expect([hook.args, hook.cwd, JSON.parse(new TextDecoder().decode(hook.stdin))]).toEqual([HOOK.args, "/work/tendy", { tool: "shell", input: { command: "touch a" }, cwd: "/work/tendy" }])
-    expect(Object.fromEntries(hook.env)).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", OPENAI_API_KEY: "the-person's-key", TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" })
+    expect(Object.fromEntries(hook.env)).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", OPENAI_API_KEY: "the-person's-key", GITHUB_TOKEN: "not-named-for-codex", TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" })
   })
 
   test("a command the gate refuses, or the hook could not judge, or a hook that fails or is not there, is declined", async () => {
@@ -578,7 +577,7 @@ describe("words delivered to a running Codex", () => {
     await bench.running.deliver({ text: "", mode: "prompt", attachments: [image] })
     const start = await bench.talk.sentWith((frame) => frame.method === "turn/start")
     expect((start.params as Fields).input).toEqual([{ type: "text", text: "Please inspect the attached files.", textElements: [] }, { type: "localImage", path: "/tmp/shot.png" }])
-    expect(codex(fake().world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).limits()).toEqual({ attachments: 8, images: 8 })
+    expect(codex(fake().world, { name: CODEX, executable: EXECUTABLE, homes: "/homes" }).limits()).toEqual({ attachments: 8, images: 8 })
   })
 
   test("a turn or a steer Codex refuses comes back in its words", async () => {
@@ -661,7 +660,7 @@ describe("a Codex that ends", () => {
 })
 
 const listingOn = async (w: FakeWorld, answer: (frame: Fields) => Reply, signal: AbortSignal = new AbortController().signal) => {
-  const asking = codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).models(signal)
+  const asking = codex(w.world, { name: CODEX, executable: EXECUTABLE, homes: "/homes" }).models(signal)
   const program = await w.processes.piped()
   const sent: Fields[] = []
   void (async () => {
@@ -705,7 +704,7 @@ describe("Codex's models", () => {
     expect(sent[2]?.params).toEqual({ cwd: "." })
     expect(sent.slice(3).map((frame) => frame.params)).toEqual([{ limit: 512, includeHidden: false }, { limit: 512, includeHidden: false, cursor: "p2" }])
     const ran = w.processes.ran()[0]!
-    expect([ran.args, ran.cwd, Object.fromEntries(ran.env)]).toEqual([["app-server"], "/", { PATH: "/usr/bin", HOME: "/Users/ana", OPENAI_API_KEY: "the-person's-key" }])
+    expect([ran.args, ran.cwd, Object.fromEntries(ran.env)]).toEqual([["app-server"], "/", { PATH: "/usr/bin", HOME: "/Users/ana", OPENAI_API_KEY: "the-person's-key", GITHUB_TOKEN: "not-named-for-codex" }])
     expect(w.processes.live()).toEqual([])
   })
 
@@ -733,7 +732,7 @@ describe("Codex's models", () => {
   })
 
   test("a Codex that is not there, ends first, asks Tend a question, says too much, is too slow, or is no longer wanted is unavailable in words", async () => {
-    expect(await codex(fakeWorld(FAKE_START).world, { name: CODEX, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).models(new AbortController().signal)).toEqual({ kind: "unavailable", why: `Codex is not at ${EXECUTABLE}` })
+    expect(await codex(fakeWorld(FAKE_START).world, { name: CODEX, executable: EXECUTABLE, homes: "/homes" }).models(new AbortController().signal)).toEqual({ kind: "unavailable", why: `Codex is not at ${EXECUTABLE}` })
 
     const ending = fake()
     const ended = await listingOn(ending, () => null)
@@ -764,7 +763,7 @@ describe("Codex's models", () => {
 
 const world = realWorld()
 const base = (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")
-const onStandIn = () => codex(world, { name: CODEX, executable: STAND_IN, homes: "/nonexistent/tend-homes", passes: ["PATH", "HOME", "TMPDIR"] })
+const onStandIn = () => codex(world, { name: CODEX, executable: STAND_IN, homes: "/nonexistent/tend-homes" })
 
 describe("Codex on the stand-in", () => {
   test("a thread that ran a turn is reopened by its token, and one Codex never kept is refused as missing", async () => {

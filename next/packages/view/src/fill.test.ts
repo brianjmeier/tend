@@ -577,7 +577,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       expect([shown.question, shown.reading, shown.notes, shown.later]).toEqual(["Which programs should Tendies use?", false, [], "Programs can be added later in settings."])
       expect(shown.lines).toEqual([
         { key: "local:claude-code", name: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", listed: false, entry: { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true } },
-        { key: "local:codex", name: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", listed: false, entry: { name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true, passes: [] } },
+        { key: "local:codex", name: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", listed: false, entry: { name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true } },
       ])
     })
 
@@ -595,7 +595,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       expect(shown.lines.map((line) => [line.name, line.where, line.listed, line.entry])).toEqual([
         ["claude-code", "devbox", true, { name: "claude-code-devbox", kind: "claude-code", machine: "devbox", executable: "/home/fern/.local/bin/claude", on: true }],
         ["claude-code", "this machine", false, { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }],
-        ["pi", "this machine", false, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true, passes: [] }],
+        ["pi", "this machine", false, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }],
       ])
       expect(programsWith(listed, shown.lines[2]!.entry)).toEqual([...(listed as readonly Json[]), shown.lines[2]!.entry])
     })

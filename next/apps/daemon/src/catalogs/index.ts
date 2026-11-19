@@ -33,7 +33,7 @@ export type Catalogs = {
 const SCOPE = "catalogs"
 
 const keyOf = (entry: ProgramEntry): string =>
-  hashOf(new TextEncoder().encode(JSON.stringify([entry.kind, entry.machine, entry.executable, entry.kind === "pi" ? entry.passes : []])))
+  hashOf(new TextEncoder().encode(JSON.stringify([entry.kind, entry.machine, entry.executable])))
 
 const partOf = (key: string): PartKey => partKey([SCOPE, key])
 

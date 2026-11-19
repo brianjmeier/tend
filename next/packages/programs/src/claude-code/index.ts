@@ -5,7 +5,7 @@ import { FOUR_IMAGES } from "../attachments"
 import { ownCall } from "./hook"
 import { serverName } from "../server"
 import { prepareHome, type Home } from "../home"
-import { HOME, launchArgs, launchEnv, passedOn, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
+import { HOME, launchArgs, launchEnv, modelsEnv, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
 import { exchanged, MODELS_CWD } from "../models"
 import { heardModels, MODELS_ARGS, modelsAsked } from "./models"
 import { runningOver } from "./running"
@@ -18,7 +18,7 @@ const CAN: Capabilities = { ...NONE, fork: true, blockingHook: true, compact: tr
 export type ClaudeCodeOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
 
 const printedVersion = async (world: World, options: ClaudeCodeOptions, plan: LaunchPlan, home: Home | null, signal: AbortSignal): Promise<LaunchRefusal | null> => {
-  const env = launchEnv(plan, (name) => world.env.var(name), home)
+  const env = launchEnv(plan, world.env.vars(), home)
   const ran = await world.processes.run({ program: options.executable, args: ["--version"], cwd: plan.cwd, env, stdin: new Uint8Array() }, signal)
   if (ran.exit.kind === "not-started") return { kind: "missing", why: `Claude Code at ${options.executable} did not start: ${ran.exit.why}` }
   return versionRefusal(new TextDecoder().decode(ran.stdout))
@@ -53,7 +53,7 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
       program: options.executable,
       args: launchArgs(plan, server),
       cwd: plan.cwd,
-      env: launchEnv(plan, (name) => world.env.var(name), home),
+      env: launchEnv(plan, world.env.vars(), home),
       stdin: new Uint8Array(),
     })
     if (started.kind === "not-found") return { kind: "missing", why: `Claude Code is not at ${started.program}` }
@@ -70,7 +70,7 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
       world,
       {
         who: "Claude Code",
-        command: { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: passedOn((name) => world.env.var(name)), stdin: new Uint8Array() },
+        command: { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: modelsEnv(world.env.vars()), stdin: new Uint8Array() },
         asked: [modelsAsked()],
         hear: heardModels,
       },

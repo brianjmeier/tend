@@ -3,7 +3,8 @@ import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
 import { serverName } from "../server"
-import { admitted, HOME, launchArgs, launchEnv, passedOn, prepare, toolsAt } from "./launch"
+import { onDaemon } from "../environment"
+import { admitted, HOME, launchArgs, launchEnv, prepare, toolsAt } from "./launch"
 import { exchanged, MODELS_CWD } from "../models"
 import { hearing, MODELS_ARGS, modelsAsked } from "./models"
 import { ownCall } from "./hook"
@@ -14,7 +15,7 @@ export const PI = ProgramName.spelled("pi")
 
 const CAN: Capabilities = { ...NONE, steer: true, followUp: true, fork: true, blockingHook: true, toolsListChanged: true, compact: true }
 
-export type PiOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string; readonly passes: readonly string[] }
+export type PiOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
 
 export const pi = (world: World, options: PiOptions): Program => ({
   name: options.name,
@@ -31,7 +32,7 @@ export const pi = (world: World, options: PiOptions): Program => ({
       program: options.executable,
       args: launchArgs(plan, server, prepared),
       cwd: plan.cwd,
-      env: launchEnv(plan, (name) => world.env.var(name), options.passes, prepared),
+      env: launchEnv(plan, world.env.vars(), prepared),
       stdin: new Uint8Array(),
     })
     if (started.kind === "not-found") return { kind: "missing", why: `Pi is not at ${started.program}` }
@@ -49,7 +50,7 @@ export const pi = (world: World, options: PiOptions): Program => ({
       world,
       {
         who: "Pi",
-        command: { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: passedOn((name) => world.env.var(name), options.passes), stdin: new Uint8Array() },
+        command: { program: options.executable, args: MODELS_ARGS, cwd: MODELS_CWD, env: onDaemon(world.env.vars()), stdin: new Uint8Array() },
         asked: modelsAsked(),
         hear: hearing(),
       },

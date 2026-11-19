@@ -417,10 +417,7 @@ export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilit
 
 export const fakeEntry = (program: Pick<Program, "name" | "kind">, machine: MachineId): ProgramEntry => {
   const listed = { name: program.name, machine, executable: `/programs/${program.name}`, on: true }
-  if (program.kind === "pi") return { kind: "pi", ...listed, passes: [] }
-  if (program.kind === "codex") return { kind: "codex", ...listed, passes: [] }
-  if (program.kind === "opencode") return { kind: "opencode", ...listed, passes: [] }
-  return { kind: "claude-code", ...listed }
+  return { kind: program.kind, ...listed }
 }
 
 export const fakeAdapters = (made: (entry: ProgramEntry) => Program): Adapters => ({

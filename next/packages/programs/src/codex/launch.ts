@@ -1,6 +1,7 @@
 import { FileError, type World } from "../../../world/src/index"
 import { renderGuidance, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import type { Home } from "../home"
+import { onDaemon, type Daemon, type Vars } from "../environment"
 
 export const HOME: HomeKind = {
   variable: "CODEX_HOME",
@@ -47,19 +48,11 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   return [APP_SERVER, ...reach.flatMap(([field, value]) => ["-c", `${key}.${field}=${JSON.stringify(value)}`]), ...GATED]
 }
 
-export const passedOn = (read: (name: string) => string | null, passes: readonly string[]): readonly (readonly [string, string])[] =>
-  passes.flatMap((name): (readonly [string, string])[] => {
-    const value = read(name)
-    return value === null ? [] : [[name, value]]
-  })
+const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variable, home.path]])
 
-const homeOf = (home: Home | null): readonly (readonly [string, string])[] => (home === null ? [] : [[home.variable, home.path]])
+export const launchEnv = (plan: LaunchPlan, daemon: Daemon, home: Home | null): Vars => onDaemon(daemon, homeOf(home), Object.entries(plan.mcp.env))
 
-export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null, passes: readonly string[], home: Home | null): readonly (readonly [string, string])[] =>
-  [...new Map<string, string>([...passedOn(read, passes), ...Object.entries(plan.mcp.env), ...homeOf(home)]).entries()]
-
-export const hookEnv = (hook: Hook, read: (name: string) => string | null, passes: readonly string[]): readonly (readonly [string, string])[] =>
-  [...new Map<string, string>([...passedOn(read, passes), ...Object.entries(hook.env)]).entries()]
+export const hookEnv = (hook: Hook, daemon: Daemon): Vars => onDaemon(daemon, Object.entries(hook.env))
 
 export const skillsFolder = (plan: LaunchPlan): string => `${plan.folder}/skills`
 

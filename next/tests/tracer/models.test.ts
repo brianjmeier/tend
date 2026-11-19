@@ -43,7 +43,7 @@ const ran = async (): Promise<readonly Json[]> => {
     await programmed(socket, app, {
       programs: [
         { name: "claude-code", kind: "claude-code", machine: "local", executable: `${root}/claude-code` },
-        { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi`, passes: ["PATH", "HOME"] },
+        { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
       ladders: [],
     })

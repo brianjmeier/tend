@@ -49,7 +49,7 @@ const ran = async (): Promise<Seen> => {
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, {
-      programs: [{ name: "pi", kind: "pi", machine: "local", executable: `${root}/pi`, passes: ["PATH", "HOME"] }],
+      programs: [{ name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` }],
       ladders: [{ name: "builders", programs: ["pi"], serves: ["builder"] }],
     })
     const send = sender(socket)

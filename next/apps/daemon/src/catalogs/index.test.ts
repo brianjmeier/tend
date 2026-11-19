@@ -20,7 +20,7 @@ const MINUTE = FAILED_AGAIN_MS
 const claude = (name: string, overrides: Partial<ProgramEntry> = {}): ProgramEntry =>
   ({ kind: "claude-code", name: ProgramName.spelled(name), machine: HERE, executable: "/bin/claude", on: true, ...overrides }) as ProgramEntry
 
-const piEntry = (name: string, passes: readonly string[]): ProgramEntry => ({ kind: "pi", name: ProgramName.spelled(name), machine: HERE, executable: "/bin/pi", on: true, passes })
+const piEntry = (name: string): ProgramEntry => ({ kind: "pi", name: ProgramName.spelled(name), machine: HERE, executable: "/bin/pi", on: true })
 
 const LISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("large"), name: "Large", efforts: [Effort.spelled("low")], defaultEffort: null, preferred: true, ...UNSAID }] }
 const RELISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("small"), name: "Small", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }] }
@@ -140,22 +140,14 @@ describe("the kept models of each listed program", () => {
     const b = await bench([[HOME, [claude("claude-code")]]])
     b.made().start()
     await answered(b, 0, LISTED)
-    b.lists.set(HOME, [claude("claude-code"), piEntry("pi", ["PATH"])])
+    b.lists.set(HOME, [claude("claude-code"), piEntry("pi")])
     b.made().heard()
     expect(b.asks.map((one) => one.entry.name as string)).toEqual(["claude-code", "pi"])
-    b.lists.set(HOME, [claude("claude-code", { executable: "/opt/claude" }), piEntry("pi", ["PATH"])])
+    b.lists.set(HOME, [claude("claude-code", { executable: "/opt/claude" }), piEntry("pi")])
     b.made().heard()
     expect(b.asks.map((one) => one.entry.executable)).toEqual(["/bin/claude", "/bin/pi", "/opt/claude"])
     await until(() => catalogKeys(b).length === 0)
     expect(b.made().kept(HOME, ProgramName.spelled("claude-code"))).toBeNull()
-  })
-
-  test("a changed list of what Pi passes on is a changed entry", async () => {
-    const b = await bench([[HOME, [piEntry("pi", ["PATH"])]]])
-    b.made().start()
-    b.lists.set(HOME, [piEntry("pi", ["PATH", "HOME"])])
-    b.made().heard()
-    expect(b.asks.map((one) => (one.entry.kind === "pi" ? one.entry.passes : []))).toEqual([["PATH"], ["PATH", "HOME"]])
   })
 
   test("are never asked twice at once for one program, even when the settings change meanwhile", async () => {
@@ -205,9 +197,9 @@ describe("the kept models of each listed program", () => {
   })
 
   test("an answer that lands after its program was unlisted is not kept", async () => {
-    const b = await bench([[HOME, [claude("claude-code"), piEntry("pi", [])]]])
+    const b = await bench([[HOME, [claude("claude-code"), piEntry("pi")]]])
     b.made().start()
-    b.lists.set(HOME, [piEntry("pi", [])])
+    b.lists.set(HOME, [piEntry("pi")])
     b.made().heard()
     b.asks[0]!.answer(LISTED)
     await answered(b, 1, LISTED)
@@ -261,7 +253,7 @@ describe("the kept models of each listed program", () => {
   })
 
   test("a stop cancels the asks in flight and the timers", async () => {
-    const b = await bench([[HOME, [claude("claude-code"), piEntry("pi", [])]]])
+    const b = await bench([[HOME, [claude("claude-code"), piEntry("pi")]]])
     b.made().start()
     await answered(b, 0, LISTED)
     await b.made().stop()

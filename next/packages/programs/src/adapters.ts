@@ -34,19 +34,19 @@ export const ADAPTERS: Adapters = {
     takes: CLAUDE_CODE_TAKES,
   },
   pi: {
-    make: ({ world, homes }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
+    make: ({ world, homes }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes }),
     door: { call: piHook.hookCall, answer: piHook.hookAnswer, blocked: piHook.hookBlocked },
     command: "pi",
     takes: PI_TAKES,
   },
   codex: {
-    make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes, passes: entry.passes }),
+    make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes }),
     door: { call: codexHook.hookCall, answer: codexHook.hookAnswer, blocked: codexHook.hookBlocked },
     command: "codex",
     takes: CODEX_TAKES,
   },
   opencode: {
-    make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable, passes: entry.passes }),
+    make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable }),
     door: { call: opencodeHook.hookCall, answer: opencodeHook.hookAnswer, blocked: opencodeHook.hookBlocked },
     command: "opencode",
     takes: OPENCODE_TAKES,

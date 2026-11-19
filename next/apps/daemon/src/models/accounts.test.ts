@@ -16,8 +16,8 @@ const HOMES = "/tend/homes"
 
 const ENTRIES: readonly ProgramEntry[] = [
   { kind: "claude-code", name: CLAUDE, machine: localMachine(), executable: "/bin/claude", on: true },
-  { kind: "pi", name: PI, machine: localMachine(), executable: "/bin/pi", on: true, passes: [] },
-  { kind: "opencode", name: OPENCODE, machine: localMachine(), executable: "/bin/opencode", on: false, passes: [] },
+  { kind: "pi", name: PI, machine: localMachine(), executable: "/bin/pi", on: true },
+  { kind: "opencode", name: OPENCODE, machine: localMachine(), executable: "/bin/opencode", on: false },
 ]
 
 const bench = async () => {

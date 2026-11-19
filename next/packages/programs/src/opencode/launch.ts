@@ -1,6 +1,7 @@
 import { FileError, type World } from "../../../world/src/index"
 import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import { fieldsOf, isFields, type Fields } from "../fields"
+import { onDaemon, type Daemon, type Vars } from "../environment"
 
 export const ACP = "acp"
 
@@ -33,12 +34,6 @@ export const admitted = (plan: LaunchPlan): Admitted | LaunchRefusal => {
   if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the run's folder and the working folder overlap, and a launch clears its folder")
   return { kind: "admitted", hook: plan.hook }
 }
-
-export const passedOn = (read: (name: string) => string | null, passes: readonly string[]): readonly (readonly [string, string])[] =>
-  passes.flatMap((name): (readonly [string, string])[] => {
-    const value = read(name)
-    return value === null ? [] : [[name, value]]
-  })
 
 export const guidanceFile = (plan: LaunchPlan): string => `${plan.folder}/tend-opencode.md`
 
@@ -88,17 +83,15 @@ export const layered = (plan: LaunchPlan, person: Fields): Fields => {
   }
 }
 
-export type Env = { readonly kind: "env"; readonly env: readonly (readonly [string, string])[] } | LaunchRefusal
+export type Env = { readonly kind: "env"; readonly env: Vars } | LaunchRefusal
 
-export const launchEnv = (plan: LaunchPlan, read: (name: string) => string | null, passes: readonly string[]): Env => {
-  const passed = passedOn(read, passes)
-  const person = personsLayer(passed.find(([name]) => name === CONFIG)?.[1] ?? null)
+export const launchEnv = (plan: LaunchPlan, daemon: Daemon): Env => {
+  const person = personsLayer(daemon[CONFIG] ?? null)
   if (person.kind === "refused") return missing(person.why)
-  return { kind: "env", env: [...new Map<string, string>([...passed, [CONFIG, JSON.stringify(layered(plan, person.layer))]]).entries()] }
+  return { kind: "env", env: onDaemon(daemon, [[CONFIG, JSON.stringify(layered(plan, person.layer))]]) }
 }
 
-export const hookEnv = (hook: Hook, read: (name: string) => string | null, passes: readonly string[]): readonly (readonly [string, string])[] =>
-  [...new Map<string, string>([...passedOn(read, passes), ...Object.entries(hook.env)]).entries()]
+export const hookEnv = (hook: Hook, daemon: Daemon): Vars => onDaemon(daemon, Object.entries(hook.env))
 
 export const mcpServers = (plan: LaunchPlan, server: string): readonly Fields[] => [
   { name: server, command: plan.mcp.command, args: [...plan.mcp.args], env: Object.entries(plan.mcp.env).map(([name, value]) => ({ name, value })) },

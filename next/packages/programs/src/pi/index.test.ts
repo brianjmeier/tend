@@ -47,7 +47,6 @@ type Bench = {
   readonly env: Readonly<Record<string, string>>
 }
 
-const PASSES = ["PATH", "HOME", "HTTPS_PROXY", TAG_VARIABLE, "TEND_TENDY_TOKEN"]
 
 const fake = (): FakeWorld => {
   const w = fakeWorld(FAKE_START)
@@ -57,7 +56,7 @@ const fake = (): FakeWorld => {
 }
 
 const launchedOn = async (w: FakeWorld, launching: LaunchPlan): Promise<Bench> => {
-  const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(launching, new AbortController().signal)
+  const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).launch(launching, new AbortController().signal)
   if (launch.kind !== "running") throw new Error(`refused: ${JSON.stringify(launch)}`)
   const program = await w.processes.piped()
   const ran = w.processes.ran().at(-1)
@@ -295,15 +294,15 @@ describe("Pi launched through the world", () => {
     expect(flag(forked.args, "--session-id")).not.toEqual(["earlier"])
   })
 
-  test("gets only the daemon's variables named for it, which Pi's providers sign in from, with the server's and the hook's own over them and only the plan's key tag", async () => {
+  test("gets every variable of the daemon's environment, one no code names among them, with the server's and the hook's own over the daemon's; on its own sign-in the daemon's key tag stands, and the plan's key tag wins over it", async () => {
     const own = await launched()
-    expect(own.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", HTTPS_PROXY: "http://proxy.example:3128", TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" })
+    expect(own.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", HTTPS_PROXY: "http://proxy.example:3128", [TAG_VARIABLE]: "the-daemon's-own", TEND_TENDY_TOKEN: SECRET, GITHUB_TOKEN: "not-named-for-pi", TEND_HOOK_ONLY: "hook's own" })
     const tagged = await launched(plan({ route: { ...route("high"), credential: { kind: "tag", name: CredentialName.spelled("work") } } }))
     expect(tagged.env[TAG_VARIABLE]).toBe("work")
   })
 
   test("is missing when the program is not there", async () => {
-    const launch = await pi(fakeWorld(FAKE_START).world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan({}), new AbortController().signal)
+    const launch = await pi(fakeWorld(FAKE_START).world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).launch(plan({}), new AbortController().signal)
     expect(launch.kind).toBe("missing")
   })
 })
@@ -347,7 +346,7 @@ describe("what a launch writes", () => {
     ]
     for (const change of refused) {
       const w = fake()
-      const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).launch(plan(change), new AbortController().signal)
+      const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).launch(plan(change), new AbortController().signal)
       expect([change, launch.kind]).toEqual([change, "invalid"])
       expect(w.processes.ran()).toEqual([])
       expect(await w.files.list("/").catch(() => [])).toEqual([])
@@ -431,7 +430,7 @@ describe("words delivered to a running Pi", () => {
     const file = { name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a", base64: null }
     expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 9 }, () => file) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
     expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: [{ name: "big.png", mimeType: "image/png", sizeBytes: 9 * 1024 * 1024, path: "/b", base64: "AAAA" }] })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
-    expect(pi(fake().world, { name: PI, executable: EXECUTABLE, homes: "/homes", passes: PASSES }).limits()).toEqual({ attachments: 8, images: 4 })
+    expect(pi(fake().world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).limits()).toEqual({ attachments: 8, images: 4 })
   })
 })
 
@@ -603,7 +602,7 @@ describe("Pi's dialogs are its own questions (from pi-transport.test.ts)", () =>
 })
 
 programContract("Pi on the stand-in", () => ({
-  program: pi(world, { name: PI, executable: STAND_IN, homes: "/nonexistent/tend-homes", passes: ["PATH", "HOME"] }),
+  program: pi(world, { name: PI, executable: STAND_IN, homes: "/nonexistent/tend-homes" }),
   routes: [route("low"), route("high")],
   world,
   base: (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, ""),

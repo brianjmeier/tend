@@ -803,7 +803,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     expect([typeof tendy, routes]).toEqual(["string", [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }]])
   })
 
-  test("programs refuses where typed: a value that is not a list, an entry that does not read, an unknown kind naming the kinds there are, a path that is not absolute, and two entries with one name", async () => {
+  test("programs refuses where typed: a value that is not a list, an entry that does not read, an unknown kind naming the kinds there are, a path that is not absolute, two entries with one name, and a key no entry takes", async () => {
     const daemon = await unprogrammed()
     const entry = { name: "mine", kind: "claude-code", machine: "local", executable: "/bin/mine", on: true }
     const answers = [
@@ -811,8 +811,8 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
       await write(daemon, "programs", [{ ...entry, on: "yes" }]),
       await write(daemon, "programs", [{ ...entry, kind: "made-up" }]),
       await write(daemon, "programs", [{ ...entry, executable: "bin/mine" }]),
-      await write(daemon, "programs", [entry, { ...entry, kind: "pi", passes: [] }]),
-      await write(daemon, "programs", [{ ...entry, kind: "pi" }]),
+      await write(daemon, "programs", [entry, { ...entry, kind: "pi" }]),
+      await write(daemon, "programs", [{ ...entry, kind: "pi", passes: ["PATH"] }]),
       await write(daemon, "programs", [entry, { ...entry, name: "theirs", machine: "devbox" }]),
     ]
     await daemon.stop()
@@ -822,7 +822,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
       'refused invalid: programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, codex and opencode only',
       "refused invalid: programs cannot take that value: the program mine's executable bin/mine is not an absolute path",
       "refused invalid: programs cannot take that value: two programs are named mine: give each its own name",
-      'refused invalid: programs cannot take that value: program 1 does not read: value is missing "passes"',
+      'refused invalid: programs cannot take that value: program 1 does not read: value carries an unknown key "passes"',
       "done",
     ])
   })

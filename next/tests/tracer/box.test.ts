@@ -78,7 +78,7 @@ const ran = async (): Promise<Seen> => {
   try {
     const socket = installUnder(under).socket
     await programmed(socket, await readFile(`${under}/credentials/app`, "utf8"), {
-      programs: [{ name: "pi", kind: "pi", machine: "local", executable: `${root}/pi`, passes: ["PATH", "HOME"] }],
+      programs: [{ name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` }],
       ladders: [{ name: "builders", programs: ["pi"], serves: ["builder"] }],
     })
     const home = ((await first.rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!

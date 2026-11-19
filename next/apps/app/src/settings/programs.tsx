@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { isRecord, SettingId, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
-import { KINDS, takesPasses } from "../../../../packages/programs/src/entries"
+import { KINDS } from "../../../../packages/programs/src/entries"
 import { ageOf } from "../../../../packages/view/src/fill"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press } from "../kit/primitives"
@@ -17,18 +17,9 @@ import { MARK, ROW } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
 
-const PASSES_LABEL = "Environment variables passed on"
-
 export const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
-
-const passesOf = (item: Json): readonly string[] => {
-  const passes = isRecord(item) ? item.passes : undefined
-  return Array.isArray(passes) ? passes.filter((one): one is string => typeof one === "string") : []
-}
-
-const splitPasses = (words: string): readonly string[] => words.split(/\s+/).filter((one) => one !== "")
 
 const stateWords = (picks: Picks | undefined, name: string, now: number): { readonly words: string; readonly failed: boolean } => {
   if (picks === undefined || picks.kind === "reading") return { words: "Reading what it offers…", failed: false }
@@ -43,31 +34,6 @@ const stateWords = (picks: Picks | undefined, name: string, now: number): { read
 const machineName = (place: Place, machine: string): string => place.machines.find((one) => one.value === machine)?.label ?? machine
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
-
-function PassesField({ name, value, onCommit }: { readonly name: string; readonly value: readonly string[]; readonly onCommit: (passes: readonly string[]) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const shown = value.join(" ")
-  const commit = (): void => {
-    if (draft !== null && draft !== shown) onCommit(splitPasses(draft))
-    setDraft(null)
-  }
-  return (
-    <label className="flex items-center gap-2 text-meta text-muted">
-      <span>{PASSES_LABEL}</span>
-      <input
-        type="text"
-        aria-label={`What ${name} passes on`}
-        className={cx(FIELD, "flex-1 font-mono text-meta")}
-        value={draft ?? shown}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) commit()
-        }}
-      />
-    </label>
-  )
-}
 
 function ProgramRow({ item, at, own, place, picks, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly place: Place; readonly picks: MachinePicks; readonly now: number; readonly words: string; readonly save: Save }) {
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -92,21 +58,20 @@ function ProgramRow({ item, at, own, place, picks, now, words, save }: { readonl
       <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
         {state.words}
       </p>
-      {takesPasses(kind) && at !== null ? <PassesField name={name} value={passesOf(item.value)} onCommit={(passes) => changed({ passes: [...passes] })} /> : null}
       <Note notice={notice ?? undefined} />
     </li>
   )
 }
 
-type Adding = { readonly name: string; readonly kind: string; readonly machine: string; readonly path: string; readonly passes: string }
+type Adding = { readonly name: string; readonly kind: string; readonly machine: string; readonly path: string }
 
 function NewProgram({ starts, place, onSave, onCancel }: { readonly starts: Json; readonly place: Place; readonly onSave: (entry: Json) => Promise<Notice | null>; readonly onCancel: () => void }) {
-  const [draft, setDraft] = useState<Adding>({ name: "", kind: "", machine: "", path: "", passes: "" })
+  const [draft, setDraft] = useState<Adding>({ name: "", kind: "", machine: "", path: "" })
   const [notice, setNotice] = useState<Notice | null>(null)
   const edit = (change: Partial<Adding>): void => setDraft((was) => ({ ...was, ...change }))
   const save = async (): Promise<void> => {
     const base = isRecord(starts) ? starts : {}
-    const entry: Json = { ...base, name: draft.name.trim(), kind: draft.kind, machine: draft.machine, executable: draft.path.trim(), ...(takesPasses(draft.kind) ? { passes: [...splitPasses(draft.passes)] } : {}) }
+    const entry: Json = { ...base, name: draft.name.trim(), kind: draft.kind, machine: draft.machine, executable: draft.path.trim() }
     setNotice(await onSave(entry))
   }
   return (
@@ -127,12 +92,6 @@ function NewProgram({ starts, place, onSave, onCancel }: { readonly starts: Json
         <span className="w-[72px]">Path</span>
         <input type="text" aria-label="Path" className={cx(FIELD, "flex-1 font-mono text-meta")} value={draft.path} placeholder="/usr/local/bin/…" onChange={(event) => edit({ path: event.currentTarget.value })} />
       </label>
-      {takesPasses(draft.kind) ? (
-        <label className="flex items-center gap-2 text-meta text-muted">
-          <span>{PASSES_LABEL}</span>
-          <input type="text" aria-label="What it passes on" className={cx(FIELD, "flex-1 font-mono text-meta")} value={draft.passes} onChange={(event) => edit({ passes: event.currentTarget.value })} />
-        </label>
-      ) : null}
       <Note notice={notice ?? undefined} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={() => void save()}>

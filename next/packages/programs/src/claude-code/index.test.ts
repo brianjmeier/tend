@@ -44,7 +44,7 @@ type Bench = {
 
 const launched = async (): Promise<Bench & { readonly env: Readonly<Record<string, string>>; readonly end: (code: number) => void }> => {
   const w = fakeWorld(FAKE_START)
-  for (const [name, value] of [["PATH", "/usr/bin"], ["HOME", "/Users/person"], ["ANTHROPIC_API_KEY", "sk-ant-daemon"], ["TEND_TENDY_TOKEN", "daemon's"]] as const) w.env.set(name, value)
+  for (const [name, value] of [["PATH", "/usr/bin"], ["HOME", "/Users/person"], ["ANTHROPIC_API_KEY", "sk-ant-daemon"], ["NAMED_BY_NO_CODE", "kept"], ["TEND_TENDY_TOKEN", "daemon's"]] as const) w.env.set(name, value)
   w.processes.script(EXECUTABLE, { kind: "runs" })
   printing(w, "2.1.300")
   const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch(plan(), new AbortController().signal)
@@ -120,9 +120,9 @@ describe("files given to Claude Code", () => {
 })
 
 describe("Claude Code launched through the world", () => {
-  test("gets a cut-down environment: what it needs to run and find the person's sign-in, and the plan's own", async () => {
+  test("gets the daemon's whole environment, a variable no code names among it, with the plan's own over the daemon's", async () => {
     const bench = await launched()
-    expect(bench.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/person", TEND_TENDY_TOKEN: SECRET })
+    expect(bench.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/person", ANTHROPIC_API_KEY: "sk-ant-daemon", NAMED_BY_NO_CODE: "kept", TEND_TENDY_TOKEN: SECRET })
   })
 
   test("on an account home, is pointed at the home Tend keeps for the account, which links what the person's own Claude Code folder shares and none of its sign-in", async () => {

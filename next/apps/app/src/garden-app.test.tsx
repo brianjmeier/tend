@@ -1036,7 +1036,7 @@ describe("the garden shell on the daemon's data", () => {
         const add = body().getByRole("button", { name: "Add pi on this machine" })
         expect(add.querySelector("svg")).not.toBeNull()
         await act(async () => void fireEvent.click(add))
-        await waitFor(() => expect(inputsOf(client.calls, "settings.write")).toEqual([{ tendy: "t-juniper", id: "programs", path: [], value: [...listed, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true, passes: [] }] }]))
+        await waitFor(() => expect(inputsOf(client.calls, "settings.write")).toEqual([{ tendy: "t-juniper", id: "programs", path: [], value: [...listed, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }] }]))
       })
 
       test("the page stays on the programs step after Home is known, until Open Home leaves it for the board", async () => {

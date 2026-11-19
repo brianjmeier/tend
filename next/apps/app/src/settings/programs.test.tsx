@@ -20,8 +20,8 @@ const NEW_PROGRAM = { name: "", kind: "", machine: "", executable: "", on: true 
 const NEW_LADDER = { name: "", rungs: [], onRefusal: null, serves: [] }
 
 const CLAUDE = { name: "claude", kind: "claude-code", machine: "local", executable: "/opt/claude", on: true }
-const PI = { name: "work-pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true, passes: ["--quiet"] }
-const FAR = { name: "far-pi", kind: "pi", machine: "devbox", executable: "/opt/pi", on: true, passes: [] }
+const PI = { name: "work-pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true }
+const FAR = { name: "far-pi", kind: "pi", machine: "devbox", executable: "/opt/pi", on: true }
 
 const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true, ...UNSAID }
 const HAIKU = { id: ModelId.spelled("haiku-x"), name: "Haiku X", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }
@@ -103,8 +103,7 @@ describe("Settings › Programs", () => {
     expect(within(programRow("claude")).getByRole("status").textContent).toBe("Offers 2 models · checked 5m ago")
     expect(within(programRow("work-pi")).getByRole("status").textContent).toBe("Its last ask for models failed: pi is signed out")
     expect(within(programRow("far-pi")).getByRole("status").textContent).toBe("Not asked for its models yet")
-    expect((within(programRow("work-pi")).getByRole("textbox", { name: "What work-pi passes on" }) as HTMLInputElement).value).toBe("--quiet")
-    expect(within(programRow("claude")).queryByRole("textbox", { name: /passes on/ })).toBeNull()
+    expect([programRow("claude"), programRow("work-pi"), programRow("far-pi")].map((row) => within(row).queryAllByRole("textbox").length)).toEqual([0, 0, 0])
     expect(client.calls.filter((call) => call.name === "tendies.picks").map((call) => call.input)).toEqual(
       expect.arrayContaining([
         { kind: "garden", garden: HOME, machine: "local" },
@@ -121,28 +120,25 @@ describe("Settings › Programs", () => {
     await waitFor(() => expect(within(programRow("claude")).getByRole("switch", { name: "claude is off" }).getAttribute("aria-checked")).toBe("false"))
   })
 
-  test("Add asks for a name, a kind from the kinds there are, a machine and a path, and Pi's, Codex's and OpenCode's also for what they pass on; Save writes it last", async () => {
+  test("Add asks for a name, a kind from the kinds there are, a machine and a path, and nothing else for any kind; Save writes it last", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     const view = await opened(shown.client)
     const programs = document.querySelector('[data-setting="programs"]') as HTMLElement
     await press(within(programs).getByRole("button", { name: "Add a program" }))
     const form = within(view.getByRole("group", { name: "New program" }))
     expect(form.getAllByRole("radio").map((one) => one.textContent)).toEqual(["claude-code", "pi", "codex", "opencode", "Home's machine", "devbox"])
-    expect(form.queryByRole("textbox", { name: "What it passes on" })).toBeNull()
-    await press(form.getByRole("radio", { name: "codex" }))
-    expect(form.getByRole("textbox", { name: "What it passes on" })).not.toBeNull()
-    await press(form.getByRole("radio", { name: "claude-code" }))
-    expect(form.queryByRole("textbox", { name: "What it passes on" })).toBeNull()
-    await press(form.getByRole("radio", { name: "opencode" }))
-    expect(form.getByRole("textbox", { name: "What it passes on" })).not.toBeNull()
+    const fields = (): readonly string[] => form.getAllByRole("textbox").map((one) => one.getAttribute("aria-label") ?? "")
+    for (const kind of ["claude-code", "pi", "codex", "opencode"]) {
+      await press(form.getByRole("radio", { name: kind }))
+      expect(fields()).toEqual(["Name", "Path"])
+    }
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
     await press(form.getByRole("radio", { name: "pi" }))
     await press(form.getByRole("radio", { name: "devbox" }))
     fireEvent.change(form.getByRole("textbox", { name: "Path" }), { target: { value: "/opt/spare" } })
-    fireEvent.change(form.getByRole("textbox", { name: "What it passes on" }), { target: { value: "--a  --b" } })
     expect([...form.getAllByRole("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
     await press(form.getByRole("button", { name: "Save" }))
-    expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { ...NEW_PROGRAM, name: "spare", kind: "pi", machine: "devbox", executable: "/opt/spare", passes: ["--a", "--b"] }]])
+    expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { ...NEW_PROGRAM, name: "spare", kind: "pi", machine: "devbox", executable: "/opt/spare" }]])
     await waitFor(() => expect(programRow("spare")).not.toBeNull())
     expect(view.queryByRole("group", { name: "New program" })).toBeNull()
   })

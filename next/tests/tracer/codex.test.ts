@@ -116,8 +116,8 @@ const ran = async (): Promise<Seen> => {
     app.credential = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app.credential, {
       programs: [
-        { name: "codex", kind: "codex", machine: "local", executable: `${root}/codex`, passes: ["PATH", "HOME", "TMPDIR"] },
-        { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi`, passes: ["PATH", "HOME"] },
+        { name: "codex", kind: "codex", machine: "local", executable: `${root}/codex` },
+        { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` },
       ],
       ladders: [
         { name: "builders", programs: ["codex"], serves: ["builder"] },

@@ -23,7 +23,6 @@ const EXECUTABLE = "/opt/opencode/bin/opencode"
 const BUN = "/tend/bin/bun"
 const SECRET = "0123456789abcdef0123456789abcdef"
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
-const PASSES = ["PATH", "HOME", "OPENCODE_CONFIG_CONTENT"]
 const HOOK = { command: BUN, args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--kind", "opencode"], env: { TEND_TENDY_TOKEN: SECRET } }
 const OPENED = "ses_11110000000000tendfixture1"
 const GATED = { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" }
@@ -105,7 +104,7 @@ type Bench = {
   readonly env: Readonly<Record<string, string>>
 }
 
-const made = (w: FakeWorld) => opencode(w.world, { name: OPENCODE, executable: EXECUTABLE, passes: PASSES })
+const made = (w: FakeWorld) => opencode(w.world, { name: OPENCODE, executable: EXECUTABLE })
 
 const opening = async (w: FakeWorld, launching: LaunchPlan, answers: Readonly<Record<string, (params: Fields) => Reply>> = HANDSHAKE) => {
   const launch = made(w).launch(launching, new AbortController().signal)
@@ -149,11 +148,11 @@ const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode,
 const configOf = (bench: Bench): Fields => JSON.parse(bench.env.OPENCODE_CONFIG_CONTENT ?? "null") as Fields
 
 describe("OpenCode launched through the world", () => {
-  test("runs as `opencode acp` in the working folder, with only what the entry passes on and its configuration layered in its environment, never the MCP server's token", async () => {
+  test("runs as `opencode acp` in the working folder, with the daemon's whole environment and its configuration layered in it, never the MCP server's token", async () => {
     const bench = await launchedOn(fake({ provider: { local: {} } }), plan({ hook: { ...HOOK, env: { TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" } } }))
     expect(bench.args).toEqual(["acp"])
     expect(bench.w.processes.ran()[0]?.cwd).toBe("/work/tendy")
-    expect(Object.keys(bench.env).sort()).toEqual(["HOME", "OPENCODE_CONFIG_CONTENT", "PATH"])
+    expect(Object.keys(bench.env).sort()).toEqual(["GITHUB_TOKEN", "HOME", "OPENCODE_CONFIG_CONTENT", "PATH"])
     expect([bench.env.PATH, bench.env.HOME]).toEqual(["/usr/bin", "/Users/ana"])
     expect(bench.env.OPENCODE_CONFIG_CONTENT).not.toContain(SECRET)
   })
@@ -182,19 +181,13 @@ describe("OpenCode launched through the world", () => {
     })
   })
 
-  test("with no layer of the person's, or one that is blank, or one the entry does not pass on, it starts from nothing; a route with no model leaves the person's", async () => {
+  test("with no layer of the person's, or one that is blank, it starts from nothing; a route with no model leaves the person's", async () => {
     const empty = { instructions: ["/runs/run-1/tend-opencode.md"], model: "stand-in/large", skills: { paths: ["/runs/run-1/skills"] }, permission: GATED }
     expect(configOf(await launchedOn(fake()))).toEqual(empty)
     expect(configOf(await launchedOn(fake("   ")))).toEqual(empty)
     const unpassed = fake({ model: "person/own" })
     const bench = await launchedOn(unpassed, plan({ route: route(null), skills: [] }))
     expect(configOf(bench)).toEqual({ model: "person/own", instructions: ["/runs/run-1/tend-opencode.md"], permission: GATED })
-    const hidden = fake({ model: "person/own" })
-    const notPassed = opencode(hidden.world, { name: OPENCODE, executable: EXECUTABLE, passes: ["PATH"] }).launch(plan({ route: route(null), skills: [] }), new AbortController().signal)
-    talking(await hidden.processes.piped(), HANDSHAKE)
-    await notPassed
-    const ran = hidden.processes.ran().find((one) => one.program === EXECUTABLE)!
-    expect(JSON.parse(Object.fromEntries(ran.env).OPENCODE_CONFIG_CONTENT!)).toEqual({ instructions: ["/runs/run-1/tend-opencode.md"], permission: GATED })
   })
 
   test("a layer of the person's it cannot keep whole is refused in words that never repeat it, before anything runs", async () => {
@@ -284,7 +277,7 @@ describe("OpenCode launched through the world", () => {
   })
 
   test("is missing when the program is not there", async () => {
-    const launch = await opencode(fakeWorld(FAKE_START).world, { name: OPENCODE, executable: EXECUTABLE, passes: PASSES }).launch(plan({}), new AbortController().signal)
+    const launch = await opencode(fakeWorld(FAKE_START).world, { name: OPENCODE, executable: EXECUTABLE }).launch(plan({}), new AbortController().signal)
     expect(launch).toEqual({ kind: "missing", why: `OpenCode is not at ${EXECUTABLE}` })
   })
 })
@@ -419,7 +412,7 @@ describe("OpenCode's own permission asks, answered through the plan's hook", () 
     expect(await asked(bench, 0, permission({}))).toEqual(ONCE)
     const hook = w.processes.ran().find((one) => one.program === BUN)!
     expect([hook.args, hook.cwd, JSON.parse(new TextDecoder().decode(hook.stdin))]).toEqual([HOOK.args, "/work/tendy", { tool: "printf hi", kind: "execute", input: { command: "printf hi" }, cwd: "/work/tendy" }])
-    expect(Object.fromEntries(hook.env)).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" })
+    expect(Object.fromEntries(hook.env)).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", GITHUB_TOKEN: "not-named-for-opencode", TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" })
   })
 
   test("the taped ask for a file write is put to the hook as an edit of that file", async () => {
@@ -699,7 +692,7 @@ describe("OpenCode's models", () => {
       ],
     })
     const ran = w.processes.ran()[0]!
-    expect([ran.program, ran.args, ran.cwd, Object.keys(Object.fromEntries(ran.env)).sort()]).toEqual([EXECUTABLE, ["--pure", "models"], "/", ["HOME", "OPENCODE_CONFIG_CONTENT", "PATH"]])
+    expect([ran.program, ran.args, ran.cwd, Object.keys(Object.fromEntries(ran.env)).sort()]).toEqual([EXECUTABLE, ["--pure", "models"], "/", ["GITHUB_TOKEN", "HOME", "OPENCODE_CONFIG_CONTENT", "PATH"]])
     expect(w.processes.live()).toEqual([])
     expect(((await listed(fake(), "a/b\n")) as { models: readonly { preferred: boolean }[] }).models[0]?.preferred).toBe(false)
   })
@@ -714,7 +707,7 @@ describe("OpenCode's models", () => {
   })
 
   test("an OpenCode that is not there, says too much, is too slow, or is no longer wanted is unavailable in words", async () => {
-    expect(await opencode(fakeWorld(FAKE_START).world, { name: OPENCODE, executable: EXECUTABLE, passes: PASSES }).models(new AbortController().signal)).toEqual({ kind: "unavailable", why: `OpenCode is not at ${EXECUTABLE}` })
+    expect(await opencode(fakeWorld(FAKE_START).world, { name: OPENCODE, executable: EXECUTABLE }).models(new AbortController().signal)).toEqual({ kind: "unavailable", why: `OpenCode is not at ${EXECUTABLE}` })
     const loud = await listingOn(fake())
     await loud.program.says.write(new Uint8Array(MODELS_BYTES_AT_MOST + 1).fill(0x61))
     expect(await loud.asking).toEqual({ kind: "unavailable", why: "OpenCode said more than 1 MiB without listing its models" })
@@ -732,7 +725,7 @@ describe("OpenCode's models", () => {
 
 const world = realWorld()
 const base = (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")
-const onStandIn = () => opencode(world, { name: OPENCODE, executable: STAND_IN, passes: ["PATH", "HOME", "TMPDIR"] })
+const onStandIn = () => opencode(world, { name: OPENCODE, executable: STAND_IN })
 
 describe("OpenCode on the stand-in", () => {
   test("a conversation that ran a turn is reopened by its token, and one OpenCode never kept is refused as missing", async () => {

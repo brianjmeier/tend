@@ -87,7 +87,7 @@ describe("the old transport's tape, read as Tend's program events", () => {
   })
 
   test("each message reads alone: the same events a second time, and only items the message names", () => {
-    checkTranslation(codex(fakeWorld(FAKE_START).world, { name: ProgramName.spelled("codex"), executable: "/opt/codex", homes: "/homes", passes: [] }), tape([...CODEX_TAPE, ...CODEX_USAGE_EXHAUSTED_TAPE, CODEX_RATE_LIMITS_WARNING]))
+    checkTranslation(codex(fakeWorld(FAKE_START).world, { name: ProgramName.spelled("codex"), executable: "/opt/codex", homes: "/homes" }), tape([...CODEX_TAPE, ...CODEX_USAGE_EXHAUSTED_TAPE, CODEX_RATE_LIMITS_WARNING]))
   })
 })
 

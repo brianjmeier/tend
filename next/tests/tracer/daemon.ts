@@ -31,11 +31,7 @@ export const sender =
 
 type Placed = { readonly name: string; readonly machine: string; readonly executable: string }
 
-export type Listing =
-  | ({ readonly kind: "claude-code" } & Placed)
-  | ({ readonly kind: "pi"; readonly passes: readonly string[] } & Placed)
-  | ({ readonly kind: "codex"; readonly passes: readonly string[] } & Placed)
-  | ({ readonly kind: "opencode"; readonly passes: readonly string[] } & Placed)
+export type Listing = { readonly kind: "claude-code" | "pi" | "codex" | "opencode" } & Placed
 
 export type Ladder = { readonly name: string; readonly programs: readonly string[]; readonly serves: readonly string[] }
 

@@ -36,7 +36,6 @@ import {
   type ProgramFound,
   type SshHosts,
 } from "../../protocol/src/index"
-import { takesPasses } from "../../programs/src/entries"
 import {
   faceOf,
   HOME_NAME,
@@ -191,8 +190,7 @@ const isListed = (listed: Json, adapter: string, machine: string, path: string):
 const nameFor = (listed: Json, adapter: string, machine: string): string => (listedEntries(listed).some((one) => one["name"] === adapter) ? `${adapter}-${machine}` : adapter)
 
 export const programEntryOf = (listed: Json, adapter: string, machine: string, path: string): Json => {
-  const entry = { name: nameFor(listed, adapter, machine), kind: adapter, machine, executable: path, on: true }
-  return takesPasses(adapter) ? { ...entry, passes: [] } : entry
+  return { name: nameFor(listed, adapter, machine), kind: adapter, machine, executable: path, on: true }
 }
 
 export const programsWith = (listed: Json, entry: Json): Json => [...(Array.isArray(listed) ? listed : []), entry]
