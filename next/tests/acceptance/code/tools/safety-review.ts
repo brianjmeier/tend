@@ -153,6 +153,7 @@ export default defineTool({
   },
   listens: [],
   publishes: {},
+  base: false,
   supervises: {
     covers: "owner",
     supervisors: [

@@ -44,7 +44,7 @@ import { expandToJsonSchema, type ToolJsonSchema } from "../action-schema"
 import { admit } from "../admission"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { defineRole, refusesNothing, type Action, type Listener, type Refuses, type Role, type Tool } from "../declare"
-import { actionOf, callName, pickedCall, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
+import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
 import {
   coveredFor,
   gardenHolds,
@@ -66,11 +66,11 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type ProxiedAsk, type Store, type Tend, type Written } from "../tend"
+import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type McpProxyAsk, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { helperStartWords, notAHelperWords, startersOf } from "../helpers"
+import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly region: RegionId; readonly view: View }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
@@ -129,7 +129,7 @@ export type Garden = RoleBook & {
   record(): Recorded
 }
 
-export type Proxies = (asked: ProxiedAsk, by: Hand) => Promise<Answer>
+export type Proxies = (asked: McpProxyAsk, by: Hand) => Promise<Answer>
 
 export type Planted = { readonly tools: readonly Tool[]; readonly roles: readonly Role[] }
 
@@ -209,8 +209,15 @@ const AUTOMATIONS = SettingId.spelled("automations")
 export const garden = (planted: Planted): Garden => {
   const fake = fakeWorld(FAKE_START)
   const tools = unique("tool", planted.tools) as Map<ToolId, Tool>
-  const roles = unique("role", planted.roles) as Map<RoleId, Role>
-  if (!roles.has(GARDENER)) roles.set(GARDENER, BARE_GARDENER)
+  const base = baseCalls(tools.values())
+  const given = unique("role", planted.roles) as Map<RoleId, Role>
+  if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
+  given.forEach((role) =>
+    pickedFromBase(role, base).forEach((call) => {
+      throw new Error(basePickWords(role.id, call))
+    }),
+  )
+  const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, base)]))
   const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
     new Map([
       [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing }] as const,
@@ -276,7 +283,7 @@ export const garden = (planted: Planted): Garden => {
     return found
   }
 
-  const briefFor = (to: RoleId, brief: string): Answer | null => briefRefusal(calls(), (roles.get(to)?.tools ?? []).map(pickedCall), to, brief)
+  const briefFor = (to: RoleId, brief: string): Answer | null => briefRefusal(calls(), roles.get(to)?.tools ?? [], to, brief)
 
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], tool: ToolId | null): Opening => ({ host, caller, madeBy, world: fake.world, store, allowed, tool })
 
@@ -561,7 +568,7 @@ export const garden = (planted: Planted): Garden => {
       kept.gives.push({ by: tend.caller.who, path, label })
       return doneAll({ id: `g-${mint()}`, name: path.slice(path.lastIndexOf("/") + 1), bytes })
     },
-    proxied: (tend, asked) => proxies(asked, tend.caller.who),
+    mcpProxy: (tend, asked) => proxies(asked, tend.caller.who),
     step: (_tend, _name, work) => work(),
     setting: (_tend, setting) => {
       const declared = settings.get(setting)

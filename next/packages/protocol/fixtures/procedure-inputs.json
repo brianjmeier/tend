@@ -458,19 +458,19 @@
   "downloads.again": {
     "id": "d-1"
   },
-  "proxied.list": {
+  "mcpProxy.list": {
     "machine": "mac"
   },
-  "proxied.signIn.begin": {
+  "mcpProxy.signIn.begin": {
     "machine": "mac",
     "server": "notes"
   },
-  "proxied.signIn.complete": {
+  "mcpProxy.signIn.complete": {
     "machine": "mac",
     "key": "key-1",
-    "landing": "http://127.0.0.1:7253/tend/proxied-mcp/signed-in?code=c-1&state=s-1"
+    "landing": "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-1&state=s-1"
   },
-  "proxied.signOut": {
+  "mcpProxy.signOut": {
     "machine": "mac",
     "server": "notes"
   },

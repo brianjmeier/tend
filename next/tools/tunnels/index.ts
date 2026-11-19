@@ -178,6 +178,7 @@ export default defineTool({
   },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: closeOpenedBy,
 })

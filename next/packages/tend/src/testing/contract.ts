@@ -95,7 +95,7 @@ const role = (id: string, tools: readonly string[], declared: Declared): Role =>
 const plain = (id: string, tools: readonly string[]): Role => role(id, tools, { listens: [] })
 
 const tool = <const A extends Actions>(id: string, actions: ToolDeclaration<A>["actions"], listens: readonly ListenerDeclaration<unknown>[]): Tool =>
-  defineTool({ id, settings: [], secrets: [], actions, listens, publishes: {}, supervises: null, ended: async () => {} })
+  defineTool({ id, settings: [], secrets: [], actions, listens, publishes: {}, base: false, supervises: null, ended: async () => {} })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
@@ -415,6 +415,7 @@ export const published = (make: MakeBench): void => {
         },
         listens: [],
         publishes: { items: { shape: "list", every: MINUTE, read: async (tend) => ({ from: "shelf", items: (await tend.store.get("items")) ?? [] }) } },
+        base: false,
         supervises: null,
         ended: async () => {},
       })
@@ -445,6 +446,7 @@ const supervising = (id: string, covers: Covers, supervisors: readonly Superviso
     actions: { kept: { says: "What its supervisors kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: { covers, supervisors, helpers },
     ended: async () => {},
   })
@@ -712,7 +714,7 @@ export const roles = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, ended: async () => {} })
+      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, ended: async () => {} })
       const b = await make([turning, own, supervising("watcher", "owner", [taking], [])], [plain("builder", ["turn.take", "turn.build", "own.nothing"]), plain("fixer", ["turn.fix"])])
       const builder = await b.wear("builder")
       expect(await builder.call("turn.build", {})).toEqual(done("built", true))
@@ -803,7 +805,7 @@ export const results = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a tool")) } }, ended: async () => {} })
+      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a tool")) } }, ended: async () => {} })
       const b = await make([leaving, own, supervising("watcher", "owner", [leavingOne], [])], [plain("worker", ["work.leave", "work.read", "own.nothing"])])
       const builder = await b.wear("worker")
       expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
@@ -887,7 +889,7 @@ export const naming = (make: MakeNamingBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineTool({ id: "hand", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a tool")) } }, ended: async () => {} })
+      const own = defineTool({ id: "hand", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a tool")) } }, ended: async () => {} })
       const b = await make([proposing, own, supervising("watcher", "owner", [naming], [])], [plain("worker", ["own.name", "hand.nothing"])])
       const worker = await b.wear("worker")
       expect(await worker.call("hand.nothing", {})).toEqual(done("nothing", null))

@@ -20,7 +20,7 @@ import { ListRows, parsed } from "./list-items"
 import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
 import { ProgramRows, PROGRAMS } from "./programs"
 import { MODELS_RELEASE, releaseWords } from "./release"
-import { ProxiedRows, PROXIED_SERVERS, type ProxiedPlace } from "./proxied"
+import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
 import { MARK, ROW, SECTION_BODY } from "./row"
@@ -47,7 +47,7 @@ export type Place = {
   readonly viewer: ViewerClock
   readonly recents: Recents
   readonly readPicks: ReadMachinePicks
-  readonly proxied: ProxiedPlace
+  readonly mcpProxy: McpProxyPlace
 }
 
 export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
@@ -282,7 +282,7 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   const control = listed.setting.control
   if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => fromWords(item.from, place)} />
   if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <LadderRows listed={listed} state={state} place={place} picks={picks} words={(item) => fromWords(item.from, place)} />
-  if (control.kind === "list" && listed.setting.id === PROXIED_SERVERS && place.proxied.kind === "here") return <ProxiedRows listed={listed} state={state} calls={place.proxied.calls} />
+  if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} />
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
   if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} starts={control.starts} state={state} place={place} />
   return <SettingRow listed={listed} state={state} place={place} words={listed.setting.id === MODELS_RELEASE ? releaseWords : AS_WRITTEN} />

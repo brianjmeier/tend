@@ -69,6 +69,7 @@ const hours = defineTool({
   },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: async (tend, tendy) => {
     await tend.store.put("ended", { tendy, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
@@ -88,6 +89,7 @@ const reads = defineTool({
   actions: { rules: { says: "What reads rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reads") } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: { covers: "owner", supervisors: [{ id: "reads-pass", when: readsAllowed, then: allowReads }], helpers: [] },
   ended: async () => {},
 })
@@ -181,6 +183,7 @@ describe("a tool's own action on a machine it names", () => {
     },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async () => {},
   })
@@ -279,6 +282,7 @@ describe("settings", () => {
       actions: { week: { says: "Reads the week.", input: {}, onlyReads: true, call: async (tend) => done("week", tend.setting("late.week", json) as unknown as Json) } },
       listens: [],
       publishes: {},
+      base: false,
       supervises: null,
       ended: async () => {},
     })
@@ -299,6 +303,7 @@ describe("settings", () => {
       actions: { read: { says: "Reads the kept notes.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("notes.kept", json) as unknown as Json) } },
       listens: [],
       publishes: {},
+      base: false,
       supervises: null,
       ended: async () => {},
     })
@@ -318,6 +323,7 @@ describe("settings", () => {
       actions: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("stray.missing", json).kind) } },
       listens: [],
       publishes: {},
+      base: false,
       supervises: null,
       ended: async () => {},
     })
@@ -457,6 +463,7 @@ describe("listeners, draws and the repository", () => {
         },
       ],
       publishes: {},
+      base: false,
       supervises: null,
       ended: async () => {},
     })
@@ -505,6 +512,14 @@ describe("the role book", () => {
     expect(g.input(CallName.spelled("databases.nothing"))).toBeNull()
   })
 
+  test("every role of the garden holds a base tool's actions without picking them, the Gardener too, and a role that picks one is refused", async () => {
+    const lamp = defineTool({ id: "lamp", settings: [], secrets: [], actions: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, ended: async () => {} })
+    const g = garden({ tools: [lamp], roles: [role("builder", [])] })
+    expect([g.role("builder" as never)?.tools, g.role("gardener" as never)?.tools]).toEqual([["lamp.light"], ["lamp.light"]] as never)
+    expect(await g.wear("builder").call("lamp.light", {})).toEqual(done("lit", true))
+    expect(() => garden({ tools: [lamp], roles: [role("builder", ["lamp.light"])] })).toThrow("builder picks lamp.light, and lamp is a base tool: every role holds all of it without picking it")
+  })
+
   test("a garden given two tools with one id refuses them", () => {
     expect(() => garden({ tools: [hours, hours] as readonly Tool[], roles: [] })).toThrow("two tools called hours")
   })
@@ -532,6 +547,7 @@ describe("the person's press", () => {
     },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async () => {},
   })
@@ -542,6 +558,7 @@ describe("the person's press", () => {
     actions: { rules: { says: "What refuses rules on.", input: {}, onlyReads: true, call: async () => done("rules", "refuses") } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now" }) }], helpers: [] },
     ended: async () => {},
   })
@@ -645,6 +662,7 @@ describe("a supervisor's helpers", () => {
     actions: { rules: { says: "What watch rules on.", input: {}, onlyReads: true, call: async () => done("rules", "watch") } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: {
       covers: "owner",
       supervisors: [
@@ -668,6 +686,7 @@ describe("a supervisor's helpers", () => {
     actions: { ended: { says: "What the last ended ended.", input: {}, onlyReads: true, call: async (tend) => done("ended", await tend.store.get("ended")) } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async (tend, tendy) => {
       const entries = tend.roster().entries

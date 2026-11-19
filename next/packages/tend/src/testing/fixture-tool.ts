@@ -78,6 +78,7 @@ export default defineTool({
       }),
     },
   },
+  base: false,
   supervises: null,
   ended: async (tend, tendy) => {
     await changeLeases(tend, (held) => held.filter((one) => one.tendy !== tendy))

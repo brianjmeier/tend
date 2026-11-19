@@ -1,4 +1,4 @@
-import { isRecord, PROXIED_RESULT, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, MCP_PROXY_RESULT, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listed } from "../registry/index"
 
 export type McpDoor = {
@@ -22,7 +22,7 @@ const answered = (id: Json, result: Json): McpReply => ({ kind: "answered", mess
 const handedOn = (answer: Answer): Json | null => {
   if (answer.kind !== "done") return null
   const fields = Object.keys(answer.done)
-  return fields.length === 1 && fields[0] === PROXIED_RESULT ? answer.done[PROXIED_RESULT]! : null
+  return fields.length === 1 && fields[0] === MCP_PROXY_RESULT ? answer.done[MCP_PROXY_RESULT]! : null
 }
 
 const toolResult = (answer: Answer): Json => handedOn(answer) ?? { content: [{ type: "text", text: JSON.stringify(answer) }], structuredContent: answer as Json, isError: answer.kind === "refused" }

@@ -16,7 +16,7 @@ import { DeclaredSettings, SECRETS_HERE, useDeclared, type Place, type SecretsOn
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
 import type { ReadMachinePicks } from "./machine-picks"
-import { proxiedCalls, type ProxiedPlace } from "./proxied"
+import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
 import { ROW } from "./row"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
@@ -43,7 +43,7 @@ const THIS_MACHINE = "This machine"
 
 const MACHINE: From = { kind: "machine" }
 
-const ELSEWHERE: ProxiedPlace = { kind: "none" }
+const ELSEWHERE: McpProxyPlace = { kind: "none" }
 
 const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
 
@@ -143,11 +143,11 @@ export function SettingsPage({
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
-  const hereProxied = useMemo((): ProxiedPlace => (here === null ? ELSEWHERE : { kind: "here", calls: proxiedCalls(client, here) }), [client, here])
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, proxied: ProxiedPlace, secretsOn: SecretsOn): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, proxied })
+  const hereMcpProxy = useMemo((): McpProxyPlace => (here === null ? ELSEWHERE : { kind: "here", calls: mcpProxyCalls(client, here) }), [client, here])
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, mcpProxy: McpProxyPlace, secretsOn: SecretsOn): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, mcpProxy })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ELSEWHERE, SECRETS_HERE)
   const linkedPlace = (machine: Choice<string>): Place => ({
-    ...placeOf(MACHINE, machine.label, homePicks, { kind: "here", calls: proxiedCalls(client, machine.value) }, { kind: "away", machine: machine.label }),
+    ...placeOf(MACHINE, machine.label, homePicks, { kind: "here", calls: mcpProxyCalls(client, machine.value) }, { kind: "away", machine: machine.label }),
     secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
   })
   return (
@@ -192,7 +192,7 @@ export function SettingsPage({
                     Health of every machine
                   </Press>
                 </p>
-                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereProxied, SECRETS_HERE)} />
+                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereMcpProxy, SECRETS_HERE)} />
                 {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
               </>
             ) : null}

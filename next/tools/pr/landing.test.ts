@@ -26,6 +26,7 @@ const onWords = defineTool({
   actions: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "lifting gates" }) } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: {
     covers: "owner",
     supervisors: [
@@ -49,6 +50,7 @@ const lander = (heard: Heard) =>
     secrets: [],
     actions: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
     listens: [],
+    base: false,
     supervises: null,
     publishes: {
       kept: {

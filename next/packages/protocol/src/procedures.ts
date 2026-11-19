@@ -11,7 +11,7 @@ import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
-import { proxiedLanding, proxiedOn, proxiedServerOn, proxiedServerRow, proxiedSignInStarted } from "./proxied"
+import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn } from "./accounts"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
@@ -297,10 +297,10 @@ export const PROCEDURES = {
   "accounts.add": procedure(accountOn, answer, itsMachine, unkept),
   "accounts.remove": procedure(accountOn, answer, itsMachine, unkept),
   "accounts.schedule": procedure(accountSchedule, answer, itsMachine, unkept),
-  "proxied.list": procedure(proxiedOn, list(proxiedServerRow), itsMachine, unkept),
-  "proxied.signIn.begin": procedure(proxiedServerOn, proxiedSignInStarted, itsMachine, unkept),
-  "proxied.signIn.complete": procedure(proxiedLanding, answer, itsMachine, unkept),
-  "proxied.signOut": procedure(proxiedServerOn, answer, itsMachine, unkept),
+  "mcpProxy.list": procedure(mcpProxyOn, list(mcpProxyServerRow), itsMachine, unkept),
+  "mcpProxy.signIn.begin": procedure(mcpProxyServerOn, mcpProxySignInStarted, itsMachine, unkept),
+  "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
+  "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),
   "boards.filter": procedure(boardOf, nullable(filter), itsBoard, unkept),

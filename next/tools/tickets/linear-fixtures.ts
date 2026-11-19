@@ -39,6 +39,7 @@ export const keeper = defineTool({
   },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: async () => {},
 })

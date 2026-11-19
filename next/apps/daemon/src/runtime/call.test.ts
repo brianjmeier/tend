@@ -90,6 +90,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async (tend) => c.byTool(tend),
   })
@@ -153,6 +154,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async () => {},
   })
@@ -166,6 +168,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async () => {},
   })
@@ -193,6 +196,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
     },
     listens: [],
     publishes: {},
+    base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
     ended: async () => {},
   })
@@ -348,7 +352,7 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`)
       return done("ranOn", machine)
     },
-    proxied: async () => refused("unreachable", "nothing is proxied in this test"),
+    mcpProxy: async () => refused("unreachable", "no MCP proxy in this test"),
     give: async (tendy, path, label) => {
       c.events.push(`give ${tendy} ${path} ${String(label)}`)
       return done("given", path)

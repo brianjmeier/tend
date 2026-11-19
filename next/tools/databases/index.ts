@@ -441,6 +441,7 @@ export default defineTool({
   publishes: {
     leases: { shape: "list", every: MINUTE, read: published },
   },
+  base: false,
   supervises: null,
   ended,
 })

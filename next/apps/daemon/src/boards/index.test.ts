@@ -315,6 +315,7 @@ const toolWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     actions: { look: { says: "Looks.", input: {}, onlyReads: true, call: noop } },
     listens: [],
     publishes: Object.fromEntries(Object.entries(publishes).map(([name, shape]) => [name, { shape, every: 60_000, read: async () => null }])),
+    base: false,
     supervises: null,
     ended: async () => {},
   })

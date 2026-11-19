@@ -49,8 +49,8 @@ const GIVE = /^give the person (\/\S+) labelled "([^"]+)"$/i
 const EDIT = /^edit (\/\S+) replacing "([^"]+)" with "([^"]*)"$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
-const PROXIED_SEARCH = /^search the proxied tools for "([^"]*)"$/i
-const PROXIED_CALL = /^call the proxied tool (\S+) with (\{.*\})$/i
+const MCP_PROXY_SEARCH = /^search the MCP tools for "([^"]*)"$/i
+const MCP_PROXY_CALL = /^call the MCP tool (\S+) with (\{.*\})$/i
 
 const USAGE = /^say your usage$/i
 
@@ -401,21 +401,21 @@ const main = async (): Promise<void> => {
     return answered.failed ? `My verdict on ${check} was refused.` : `I answered ${check}: ${input.verdict}.`
   }
 
-  const searchedProxied = async (query: string): Promise<string> => {
-    const searched = await called("proxied_search", { query })
-    if (searched.kind === "missing") return "I have no proxied_search tool, so I searched nothing."
-    if (searched.kind === "refused") return `I could not search the proxied tools: ${searched.why}`
-    if (searched.failed) return `I could not search the proxied tools: ${String(fieldsOf(searched.said.refusal).why ?? searched.text)}`
+  const searchedMcpProxy = async (query: string): Promise<string> => {
+    const searched = await called("mcp_proxy_search", { query })
+    if (searched.kind === "missing") return "I have no mcp_proxy_search tool, so I searched nothing."
+    if (searched.kind === "refused") return `I could not search the MCP tools: ${searched.why}`
+    if (searched.failed) return `I could not search the MCP tools: ${String(fieldsOf(searched.said.refusal).why ?? searched.text)}`
     const tools = fieldsOf(fieldsOf(searched.said.done).found).tools
     return `I found ${(Array.isArray(tools) ? tools : []).map((tool) => String(fieldsOf(tool).name)).join(", ")}.`
   }
 
-  const calledProxied = async (target: string, input: string): Promise<string> => {
-    const answered = await called("proxied_call", { target, arguments: input })
-    if (answered.kind === "missing") return "I have no proxied_call tool, so I called nothing."
-    if (answered.kind === "refused") return `The proxied call was refused: ${answered.why}`
-    if (answered.failed) return `The proxied call was refused: ${String(fieldsOf(answered.said.refusal).why ?? answered.text)}`
-    return `The proxied tool answered: ${answered.text}`
+  const calledMcpProxy = async (target: string, input: string): Promise<string> => {
+    const answered = await called("mcp_proxy_call", { target, arguments: input })
+    if (answered.kind === "missing") return "I have no mcp_proxy_call tool, so I called nothing."
+    if (answered.kind === "refused") return `The MCP call was refused: ${answered.why}`
+    if (answered.failed) return `The MCP call was refused: ${String(fieldsOf(answered.said.refusal).why ?? answered.text)}`
+    return `The MCP tool answered: ${answered.text}`
   }
 
   const replyTo = async (text: string, thing: string | null, line: string | null, question: string | null): Promise<string> => {
@@ -425,10 +425,10 @@ const main = async (): Promise<void> => {
     if (heard !== null) return `I heard the answer: ${heard}.`
     const throughTend = THROUGH_TEND.exec(text.trim())?.[1] ?? null
     if (throughTend !== null) return askedThroughTend(throughTend)
-    const proxiedSearch = PROXIED_SEARCH.exec(text.trim())
-    if (proxiedSearch !== null) return searchedProxied(proxiedSearch[1]!)
-    const proxiedCall = PROXIED_CALL.exec(text.trim())
-    if (proxiedCall !== null) return calledProxied(proxiedCall[1]!, proxiedCall[2]!)
+    const mcpProxySearch = MCP_PROXY_SEARCH.exec(text.trim())
+    if (mcpProxySearch !== null) return searchedMcpProxy(mcpProxySearch[1]!)
+    const mcpProxyCall = MCP_PROXY_CALL.exec(text.trim())
+    if (mcpProxyCall !== null) return calledMcpProxy(mcpProxyCall[1]!, mcpProxyCall[2]!)
     const give = GIVE.exec(text.trim())
     if (give !== null) return gave(give[1]!, give[2]!)
     const edit = EDIT.exec(text.trim())

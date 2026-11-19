@@ -11,46 +11,46 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { PROXIED_RESULT, SettingId, type Answer, type Json, type ProxiedServer, type ProxiedServerRow, type ProxiedSignInStarted } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_RESULT, SettingId, type Answer, type Json, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/action-schema"
-import { CallName, pickedCall, pickedTarget, type ToolPick } from "../../../../packages/tend/src/ids"
-import type { ProxiedAsk } from "../../../../packages/tend/src/tend"
+import { CallName } from "../../../../packages/tend/src/ids"
+import type { McpProxyAsk } from "../../../../packages/tend/src/tend"
 import type { Listed } from "../registry/index"
 import type { Http, Method } from "../../../../packages/world/src/index"
 import type { SecretStore } from "../settings/index"
 
-export const PROXIED_SEARCH_AT_MOST = 50
+export const MCP_PROXY_SEARCH_AT_MOST = 50
 
-export const PROXIED_LIST_PAGES_AT_MOST = 20
+export const MCP_PROXY_LIST_PAGES_AT_MOST = 20
 
-export const PROXIED_REDIRECT_URL = "http://127.0.0.1:7253/tend/proxied-mcp/signed-in"
+export const MCP_PROXY_REDIRECT_URL = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in"
 
-export const proxiedPress = (machine: string): string => `Proxied servers in ${machine}'s settings`
+export const mcpProxyPress = (machine: string): string => `MCP servers in ${machine}'s settings`
 
-export type ProxiedTool = { readonly name: string; readonly description: string; readonly input: Json }
+export type McpProxyTool = { readonly name: string; readonly description: string; readonly input: Json }
 
-export type ProxiedFound = { readonly name: string; readonly description: string }
+export type McpProxyFound = { readonly name: string; readonly description: string }
 
-export type ProxiedSearch = { readonly tools: readonly ProxiedFound[]; readonly unavailable: readonly { readonly server: string; readonly reason: string }[] }
+export type McpProxySearch = { readonly tools: readonly McpProxyFound[]; readonly unavailable: readonly { readonly server: string; readonly reason: string }[] }
 
 export type Proxying<T> = { readonly kind: "answered"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
 
-export type Proxied = {
+export type McpProxy = {
   readonly machine: string
-  rows(): Promise<Proxying<readonly ProxiedServerRow[]>>
-  beginSignIn(server: string): Promise<Proxying<ProxiedSignInStarted>>
-  completeSignIn(key: string, landing: string): Promise<Proxying<ProxiedServerRow>>
+  rows(): Promise<Proxying<readonly McpProxyServerRow[]>>
+  beginSignIn(server: string): Promise<Proxying<McpProxySignInStarted>>
+  completeSignIn(key: string, landing: string): Promise<Proxying<McpProxyServerRow>>
   signOut(server: string): Promise<Proxying<string>>
-  search(query: string): Promise<Proxying<ProxiedSearch>>
-  describe(name: string): Promise<Proxying<ProxiedTool>>
-  tools(names: readonly string[]): Promise<readonly ProxiedTool[]>
+  search(query: string): Promise<Proxying<McpProxySearch>>
+  describe(name: string): Promise<Proxying<McpProxyTool>>
+  tools(names: readonly string[]): Promise<readonly McpProxyTool[]>
   call(name: string, args: Json): Promise<Proxying<Json>>
 }
 
-export type ProxiedOptions = {
+export type McpProxyOptions = {
   readonly machine: string
-  readonly servers: () => readonly ProxiedServer[]
+  readonly servers: () => readonly McpProxyServer[]
   readonly secrets: SecretStore
   readonly fetch: FetchLike
   readonly randomKey: () => string
@@ -109,7 +109,7 @@ const splitName = (name: string): { readonly server: string; readonly tool: stri
   return dot <= 0 || dot === name.length - 1 ? null : { server: name.slice(0, dot), tool: name.slice(dot + 1) }
 }
 
-const matches = (terms: readonly string[], tool: ProxiedFound): boolean => {
+const matches = (terms: readonly string[], tool: McpProxyFound): boolean => {
   const text = `${tool.name} ${tool.description}`.toLowerCase()
   return terms.every((term) => text.includes(term))
 }
@@ -138,19 +138,19 @@ const unheld = (url: string): Held => ({ url, client: null, tokens: null, discov
 
 const heldOf = (text: string): Held => JSON.parse(text) as Held
 
-export const proxied = (options: ProxiedOptions): Proxied => {
+export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const { machine } = options
-  const press = proxiedPress(machine)
+  const press = mcpProxyPress(machine)
   const held = new Map<string, Held | null>()
   const generations = new Map<string, number>()
   const generationOf = (server: string): number => generations.get(server) ?? 0
   const flows = new Map<string, Flow>()
 
-  const secretOf = (server: string): SettingId => SettingId.spelled(`proxied:${machine}:${server}`)
+  const secretOf = (server: string): SettingId => SettingId.spelled(`mcpProxy:${machine}:${server}`)
 
-  const serverNamed = (name: string): ProxiedServer | null => options.servers().find((server) => server.name === name) ?? null
+  const serverNamed = (name: string): McpProxyServer | null => options.servers().find((server) => server.name === name) ?? null
 
-  const urlOf = (server: string): string => serverNamed(server)?.url ?? refuse(`No proxied server is named "${server}" on ${machine}: add it under ${press}.`)
+  const urlOf = (server: string): string => serverNamed(server)?.url ?? refuse(`No MCP server is named "${server}" on ${machine}: add it under ${press}.`)
 
   const readHeld = async (server: string, url: string): Promise<Held> => {
     if (!held.has(server)) {
@@ -211,9 +211,9 @@ export const proxied = (options: ProxiedOptions): Proxied => {
     }
   }
 
-  const signedOut = (server: string): never => refuse(`The proxied server "${server}" is signed out on ${machine}: sign in under ${press}.`)
+  const signedOut = (server: string): never => refuse(`The MCP server "${server}" is signed out on ${machine}: sign in under ${press}.`)
 
-  const silent = (server: string, url: string, error: unknown): never => refuse(`The proxied server "${server}" at ${url} did not answer (${wordsOf(error)}); check it under ${press}.`)
+  const silent = (server: string, url: string, error: unknown): never => refuse(`The MCP server "${server}" at ${url} did not answer (${wordsOf(error)}); check it under ${press}.`)
 
   const closed = async (client: Client): Promise<void> => {
     try {
@@ -228,7 +228,7 @@ export const proxied = (options: ProxiedOptions): Proxied => {
     const generation = generationOf(server)
     if (!(await isSignedIn(server, url))) return signedOut(server)
     const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: providerFor(server, url, null, generation), fetch: options.fetch })
-    const client = new Client({ name: "tend", version: options.clientVersion }, { listMaxPages: PROXIED_LIST_PAGES_AT_MOST })
+    const client = new Client({ name: "tend", version: options.clientVersion }, { listMaxPages: MCP_PROXY_LIST_PAGES_AT_MOST })
     const unauthorized = async (error: unknown): Promise<boolean> => error instanceof UnauthorizedError || !(await isSignedIn(server, url))
     try {
       try {
@@ -241,24 +241,24 @@ export const proxied = (options: ProxiedOptions): Proxied => {
         return await use(client)
       } catch (error) {
         if (error instanceof Refused) throw error
-        return (await unauthorized(error)) ? signedOut(server) : refuse(`The proxied server "${server}" refused the call: ${wordsOf(error)}`)
+        return (await unauthorized(error)) ? signedOut(server) : refuse(`The MCP server "${server}" refused the call: ${wordsOf(error)}`)
       }
     } finally {
       await closed(client)
     }
   }
 
-  const listed = async (client: Client): Promise<readonly ProxiedTool[]> =>
+  const listed = async (client: Client): Promise<readonly McpProxyTool[]> =>
     (await client.listTools()).tools.map((tool) => ({ name: tool.name, description: tool.description ?? "", input: tool.inputSchema as Json }))
 
-  const serverTools = (server: string): Promise<readonly ProxiedTool[]> => withClient(server, async (client) => (await listed(client)).map((tool) => ({ ...tool, name: `${server}.${tool.name}` })))
+  const serverTools = (server: string): Promise<readonly McpProxyTool[]> => withClient(server, async (client) => (await listed(client)).map((tool) => ({ ...tool, name: `${server}.${tool.name}` })))
 
-  const rowOf = async (name: string): Promise<ProxiedServerRow> => {
-    const server = serverNamed(name) ?? refuse(`No proxied server is named "${name}" on ${machine}.`)
+  const rowOf = async (name: string): Promise<McpProxyServerRow> => {
+    const server = serverNamed(name) ?? refuse(`No MCP server is named "${name}" on ${machine}.`)
     return { name, url: server.url, pinned: server.pinned, signedIn: await isSignedIn(name, server.url) }
   }
 
-  const beginSignIn = async (server: string): Promise<ProxiedSignInStarted> => {
+  const beginSignIn = async (server: string): Promise<McpProxySignInStarted> => {
     const url = urlOf(server)
     ;[...flows].filter(([, flow]) => flow.server === server).forEach(([key]) => flows.delete(key))
     const flow: Flow = { key: options.randomKey(), server, url, state: options.randomKey(), verifier: null, authorizationUrl: null }
@@ -268,21 +268,21 @@ export const proxied = (options: ProxiedOptions): Proxied => {
       if (error instanceof Refused) throw error
       return silent(server, url, error)
     }
-    if (flow.authorizationUrl === null) return refuse(`The proxied server "${server}" offered no sign-in address.`)
+    if (flow.authorizationUrl === null) return refuse(`The MCP server "${server}" offered no sign-in address.`)
     flows.set(flow.key, flow)
     return { key: flow.key, url: flow.authorizationUrl.href }
   }
 
-  const completeSignIn = async (key: string, landing: string): Promise<ProxiedServerRow> => {
-    const flow = flows.get(key) ?? refuse("No proxied sign-in is waiting under that key: press Sign in again.")
+  const completeSignIn = async (key: string, landing: string): Promise<McpProxyServerRow> => {
+    const flow = flows.get(key) ?? refuse("No MCP sign-in is waiting under that key: press Sign in again.")
     const { code, state, iss } = landingOf(landing)
     if (state !== null && state !== flow.state) refuse("That address belongs to another sign-in: press Sign in again.")
-    if (serverNamed(flow.server)?.url !== flow.url) refuse(`The proxied server "${flow.server}" changed while it was signing in: press Sign in again.`)
+    if (serverNamed(flow.server)?.url !== flow.url) refuse(`The MCP server "${flow.server}" changed while it was signing in: press Sign in again.`)
     try {
       await auth(providerFor(flow.server, flow.url, flow, generationOf(flow.server)), { serverUrl: flow.url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: options.fetch })
     } catch (error) {
       if (error instanceof Refused) throw error
-      return refuse(`The proxied server "${flow.server}" refused the sign-in (${wordsOf(error)}): press Sign in again.`)
+      return refuse(`The MCP server "${flow.server}" refused the sign-in (${wordsOf(error)}): press Sign in again.`)
     } finally {
       flows.delete(key)
     }
@@ -299,28 +299,28 @@ export const proxied = (options: ProxiedOptions): Proxied => {
 
   const toolOf = (name: string): { readonly server: string; readonly tool: string } => {
     const split = splitName(name)
-    if (split === null || serverNamed(split.server) === null) return refuse(`"${name}" names no proxied tool: name it <server>.<tool>, with a server from ${press}.`)
+    if (split === null || serverNamed(split.server) === null) return refuse(`"${name}" names no MCP tool: name it <server>.<tool>, with a server from ${press}.`)
     return split
   }
 
-  const search = async (query: string): Promise<ProxiedSearch> => {
+  const search = async (query: string): Promise<McpProxySearch> => {
     const terms = query.toLowerCase().split(/\s+/u).filter((term) => term.length > 0)
     const unavailable: { readonly server: string; readonly reason: string }[] = []
-    const found: ProxiedFound[] = []
+    const found: McpProxyFound[] = []
     for (const server of options.servers().map((one) => one.name).sort()) {
       const tools = await caught(() => serverTools(server))
       if (tools.kind === "refused") unavailable.push({ server, reason: tools.why })
       if (tools.kind === "answered") found.push(...tools.value.filter((tool) => matches(terms, tool)).map((tool) => ({ name: tool.name, description: tool.description })))
     }
-    return { tools: found.slice(0, PROXIED_SEARCH_AT_MOST), unavailable }
+    return { tools: found.slice(0, MCP_PROXY_SEARCH_AT_MOST), unavailable }
   }
 
-  const describe = async (name: string): Promise<ProxiedTool> => {
+  const describe = async (name: string): Promise<McpProxyTool> => {
     const { server } = toolOf(name)
-    return (await serverTools(server)).find((tool) => tool.name === name) ?? refuse(`The proxied server "${server}" has no tool "${name}": find one with proxied.search.`)
+    return (await serverTools(server)).find((tool) => tool.name === name) ?? refuse(`The MCP server "${server}" has no tool "${name}": find one with mcp_proxy.search.`)
   }
 
-  const tools = async (names: readonly string[]): Promise<readonly ProxiedTool[]> => {
+  const tools = async (names: readonly string[]): Promise<readonly McpProxyTool[]> => {
     const servers = [...new Set(names.flatMap((name) => splitName(name)?.server ?? []))].filter((server) => serverNamed(server) !== null)
     const read = await Promise.all(servers.map((server) => caught(() => serverTools(server))))
     return read.flatMap((one) => (one.kind === "answered" ? one.value : [])).filter((tool) => names.includes(tool.name))
@@ -347,22 +347,17 @@ export const proxied = (options: ProxiedOptions): Proxied => {
 
 const answerOf = <T>(read: Proxying<T>, field: string, value: (answer: T) => Json): Answer => (read.kind === "refused" ? refused("unreachable", read.why) : done(field, value(read.value)))
 
-export const proxiedAnswer = async (proxying: Proxied, asked: ProxiedAsk): Promise<Answer> => {
+export const mcpProxyAnswer = async (proxying: McpProxy, asked: McpProxyAsk): Promise<Answer> => {
   if (asked.kind === "search") return answerOf(await proxying.search(asked.query), "found", (found) => found as unknown as Json)
   if (asked.kind === "describe") return answerOf(await proxying.describe(asked.name), "tool", (tool) => tool as unknown as Json)
-  return answerOf(await proxying.call(asked.name, asked.arguments), PROXIED_RESULT, (result) => result)
+  return answerOf(await proxying.call(asked.name, asked.arguments), MCP_PROXY_RESULT, (result) => result)
 }
 
-export const PROXIED_CALL = CallName.spelled("proxied.call")
+export const MCP_PROXY_CALL = CallName.spelled("mcp_proxy.call")
 
-export const proxiedNamesFor = (picks: readonly ToolPick[], pinned: readonly string[]): readonly string[] => {
-  const called = picks.filter((pick) => pickedCall(pick) === PROXIED_CALL)
-  const whole = called.some((pick) => pickedTarget(pick) === null)
-  const targets = called.flatMap((pick) => pickedTarget(pick) ?? [])
-  return [...new Set([...(whole ? pinned : []), ...targets])]
-}
+export const mcpProxyNamesFor = (held: readonly CallName[], pinned: readonly string[]): readonly string[] => (held.includes(MCP_PROXY_CALL) ? pinned : [])
 
-export const proxiedListed = (tools: readonly ProxiedTool[]): readonly Listed[] =>
-  tools.map((tool) => ({ call: PROXIED_CALL, target: tool.name, mcp: tool.name.replaceAll(".", "_"), says: tool.description, input: tool.input as unknown as ToolJsonSchema }))
+export const mcpProxyListed = (tools: readonly McpProxyTool[]): readonly Listed[] =>
+  tools.map((tool) => ({ call: MCP_PROXY_CALL, target: tool.name, mcp: tool.name.replaceAll(".", "_"), says: tool.description, input: tool.input as unknown as ToolJsonSchema }))
 
 export const targetedInput = (listed: Listed, input: Json): Json => (listed.target === null ? input : { target: listed.target, arguments: JSON.stringify(input) })

@@ -1,8 +1,8 @@
 import { GARDENER, isRecord, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../../../../packages/tend/src/action-schema"
 import type { Action, Role, Tool } from "../../../../packages/tend/src/declare"
-import { startersOf } from "../../../../packages/tend/src/helpers"
-import { actionOf, pickedCall, pickedTarget, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
+import { baseCalls, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
+import { actionOf, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 
 export type Load = (path: string) => Promise<unknown>
@@ -87,11 +87,14 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
   try {
     const tools = valuesOf(await loaded(files, load, `${code}/tools`, "tool", isTool))
     const found = await loaded(files, load, `${code}/roles`, "role", isRole)
-    const roles = valuesOf(found)
+    const base = baseCalls(tools.values())
+    const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
     if (!roles.has(GARDENER)) throw new Refused(`${code}/roles holds no ${GARDENER}: Home's Tendy wears it`)
     const action = (call: CallName): Action | null => tools.get(toolOf(call))?.actions[actionOf(call)] ?? null
-    const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((pick) => action(pickedCall(pick)) === null).map((call) => `${path}: ${value.id} picks ${call}, which no tool has`))
+    const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => action(call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no tool has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
+    const held = [...found.values()].flatMap(({ path, value }) => pickedFromBase(value, base).map((call) => `${path}: ${basePickWords(value.id, call)}`))
+    if (held.length > 0) throw new Refused(held.join("; "))
     const infos = roleInfos(roles, tools)
     const supervising = [...tools.values()].filter((tool) => tool.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))
     const registry: Registry = {
@@ -100,13 +103,10 @@ export const loadRegistry = async (files: Files, load: Load, code: string): Prom
       tool: (id) => tools.get(id) ?? null,
       action,
       listing: (id) =>
-        (roles.get(id)?.tools ?? [])
-          .filter((pick) => pickedTarget(pick) === null)
-          .map((pick) => {
-            const call = pickedCall(pick)
-            const picked = action(call)!
-            return { call, target: null, mcp: mcpName(call), says: picked.says, input: expandToJsonSchema(picked.input) }
-          }),
+        (roles.get(id)?.tools ?? []).map((call) => {
+          const picked = action(call)!
+          return { call, target: null, mcp: mcpName(call), says: picked.says, input: expandToJsonSchema(picked.input) }
+        }),
       supervising: () => supervising,
     }
     return { kind: "loaded", registry }

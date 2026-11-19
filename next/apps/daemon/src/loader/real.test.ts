@@ -32,6 +32,7 @@ export default defineTool({
   actions: { count: { says, input: {}, onlyReads: true, call: async () => done("count", 0) } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: async () => {},
 })

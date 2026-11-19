@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test"
 
-import type { ProxiedServer, SettingId } from "../../../../packages/protocol/src/index"
+import type { McpProxyServer, SettingId } from "../../../../packages/protocol/src/index"
 import { fakeHttp } from "../../../../packages/world/src/fake"
 import type { SecretStore } from "../settings/index"
 import { fakeOAuthMcpServer, type FakeTool } from "./fake-server"
-import { fetchOver, PROXIED_LIST_PAGES_AT_MOST, PROXIED_REDIRECT_URL, proxied, proxiedPress } from "./index"
+import { fetchOver, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
 
 const MACHINE = "mac"
 
-const PRESS = proxiedPress(MACHINE)
+const PRESS = mcpProxyPress(MACHINE)
 
 const runQuery: FakeTool = {
   name: "run_query",
@@ -48,20 +48,20 @@ const why = (read: { readonly kind: "answered" } | { readonly kind: "refused"; r
 const world = (tools: readonly FakeTool[] = [runQuery, listBoards]) => {
   const remote = fakeOAuthMcpServer({ origin: "https://notes.example", tools, paging: { kind: "one page" } })
   const secrets = keptSecrets()
-  let servers: readonly ProxiedServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [] }]
+  let servers: readonly McpProxyServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [] }]
   let keys = 0
-  const proxying = proxied({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: remote.fetch, randomKey: () => `key-${String(++keys)}`, redirectUrl: PROXIED_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: remote.fetch, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   const signIn = async () => {
     const started = answered(await proxying.beginSignIn("notes"))
     return answered(await proxying.completeSignIn(started.key, remote.approve(started.url)))
   }
-  return { remote, secrets, proxying, signIn, setServers: (next: readonly ProxiedServer[]) => (servers = next) }
+  return { remote, secrets, proxying, signIn, setServers: (next: readonly McpProxyServer[]) => (servers = next) }
 }
 
 test("a configured server refuses calls until it is signed in, then a call reaches it and answers its result", async () => {
   const { proxying, signIn, remote } = world()
   expect(answered(await proxying.rows())).toEqual([{ name: "notes", url: remote.mcpUrl, pinned: [], signedIn: false }])
-  expect(why(await proxying.call("notes.run_query", { dataset: "prod" }))).toBe(`The proxied server "notes" is signed out on mac: sign in under ${PRESS}.`)
+  expect(why(await proxying.call("notes.run_query", { dataset: "prod" }))).toBe(`The MCP server "notes" is signed out on mac: sign in under ${PRESS}.`)
   expect(remote.counts.calls).toBe(0)
   expect(await signIn()).toEqual({ name: "notes", url: remote.mcpUrl, pinned: [], signedIn: true })
   expect(remote.counts.registrations).toBe(1)
@@ -71,7 +71,7 @@ test("a configured server refuses calls until it is signed in, then a call reach
 test("the sign-in lands on the redirect Tend registered, and a landing from another sign-in is refused", async () => {
   const { proxying, remote } = world()
   const first = answered(await proxying.beginSignIn("notes"))
-  expect(new URL(first.url).searchParams.get("redirect_uri")).toBe(PROXIED_REDIRECT_URL)
+  expect(new URL(first.url).searchParams.get("redirect_uri")).toBe(MCP_PROXY_REDIRECT_URL)
   const landing = new URL(remote.approve(first.url))
   landing.searchParams.set("state", "someone-else")
   expect(why(await proxying.completeSignIn(first.key, landing.href))).toBe("That address belongs to another sign-in: press Sign in again.")
@@ -88,8 +88,8 @@ test("the code alone, pasted without its address, signs in", async () => {
 test("the tokens are kept only through the secret store, keyed by machine and server, and never in a row", async () => {
   const { proxying, signIn, secrets, remote } = world()
   await signIn()
-  expect([...secrets.kept.keys()]).toEqual(["proxied:mac:notes"])
-  const kept = JSON.parse(secrets.kept.get("proxied:mac:notes")!) as { tokens: { access_token: string; refresh_token: string } }
+  expect([...secrets.kept.keys()]).toEqual(["mcpProxy:mac:notes"])
+  const kept = JSON.parse(secrets.kept.get("mcpProxy:mac:notes")!) as { tokens: { access_token: string; refresh_token: string } }
   const { access_token: access, refresh_token: refresh } = kept.tokens
   expect(remote.seenAuthorizations()).toEqual([])
   await proxying.call("notes.run_query", { dataset: "prod" })
@@ -113,19 +113,19 @@ test("a revoked refresh token marks the server signed out, and its calls say whe
   await signIn()
   remote.expireAccessTokens()
   remote.revokeRefreshTokens()
-  expect(why(await proxying.call("notes.run_query", { dataset: "prod" }))).toBe(`The proxied server "notes" is signed out on mac: sign in under ${PRESS}.`)
+  expect(why(await proxying.call("notes.run_query", { dataset: "prod" }))).toBe(`The MCP server "notes" is signed out on mac: sign in under ${PRESS}.`)
   expect(answered(await proxying.rows())[0]!.signedIn).toBe(false)
-  expect(JSON.parse(secrets.kept.get("proxied:mac:notes")!).tokens).toBeNull()
+  expect(JSON.parse(secrets.kept.get("mcpProxy:mac:notes")!).tokens).toBeNull()
 })
 
 test("search finds a tool as <server>.<tool> and describe answers its schema", async () => {
   const { proxying, signIn } = world()
-  expect(answered(await proxying.search("query"))).toEqual({ tools: [], unavailable: [{ server: "notes", reason: `The proxied server "notes" is signed out on mac: sign in under ${PRESS}.` }] })
+  expect(answered(await proxying.search("query"))).toEqual({ tools: [], unavailable: [{ server: "notes", reason: `The MCP server "notes" is signed out on mac: sign in under ${PRESS}.` }] })
   await signIn()
   expect(answered(await proxying.search("notes query"))).toEqual({ tools: [{ name: "notes.run_query", description: runQuery.description }], unavailable: [] })
   expect(answered(await proxying.describe("notes.run_query"))).toEqual({ name: "notes.run_query", description: runQuery.description, input: runQuery.inputSchema })
   expect(await proxying.tools(["notes.list_boards", "elsewhere.thing"])).toEqual([{ name: "notes.list_boards", description: listBoards.description, input: listBoards.inputSchema }])
-  expect(why(await proxying.describe("notes.missing"))).toBe('The proxied server "notes" has no tool "notes.missing": find one with proxied.search.')
+  expect(why(await proxying.describe("notes.missing"))).toBe('The MCP server "notes" has no tool "notes.missing": find one with mcp_proxy.search.')
 })
 
 test("search answers at most fifty tools", async () => {
@@ -142,10 +142,10 @@ test("an unreachable server answers a refusal naming the settings press", async 
   http.respond("POST", "https://notes.example/mcp", { kind: "unreachable", why: "connection refused" })
   const held = JSON.stringify({ url: "https://notes.example/mcp", client: null, tokens: { access_token: "a", token_type: "Bearer" }, discovery: null })
   const secrets: SecretStore = { read: async () => held, keep: async () => {}, remove: async () => {} }
-  const unreachable = proxied({ machine: MACHINE, servers: () => [{ name: "notes", url: "https://notes.example/mcp", pinned: [] }], secrets, fetch: fetchOver(http), randomKey: () => "k", redirectUrl: PROXIED_REDIRECT_URL, clientVersion: "test" })
-  expect(why(await unreachable.call("notes.run_query", {}))).toBe(`The proxied server "notes" at https://notes.example/mcp did not answer (connection refused); check it under ${PRESS}.`)
+  const unreachable = mcpProxy({ machine: MACHINE, servers: () => [{ name: "notes", url: "https://notes.example/mcp", pinned: [] }], secrets, fetch: fetchOver(http), randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  expect(why(await unreachable.call("notes.run_query", {}))).toBe(`The MCP server "notes" at https://notes.example/mcp did not answer (connection refused); check it under ${PRESS}.`)
   setServers([])
-  expect(why(await proxying.call("notes.run_query", {}))).toBe(`"notes.run_query" names no proxied tool: name it <server>.<tool>, with a server from ${PRESS}.`)
+  expect(why(await proxying.call("notes.run_query", {}))).toBe(`"notes.run_query" names no MCP tool: name it <server>.<tool>, with a server from ${PRESS}.`)
 })
 
 test("a refresh that finishes after sign-out does not put the tokens back", async () => {
@@ -161,10 +161,10 @@ test("a refresh that finishes after sign-out does not put the tokens back", asyn
 
 test("a server whose tool pages never end is read up to the page limit and listed as unavailable", async () => {
   const remote = fakeOAuthMcpServer({ origin: "https://looping.example", tools: [runQuery], paging: { kind: "never ends" } })
-  const proxying = proxied({ machine: MACHINE, servers: () => [{ name: "looping", url: remote.mcpUrl, pinned: [] }], secrets: keptSecrets().store, fetch: remote.fetch, randomKey: () => "k", redirectUrl: PROXIED_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "looping", url: remote.mcpUrl, pinned: [] }], secrets: keptSecrets().store, fetch: remote.fetch, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   const started = answered(await proxying.beginSignIn("looping"))
   await proxying.completeSignIn(started.key, remote.approve(started.url))
   const searched = answered(await proxying.search(""))
-  expect([searched.tools, searched.unavailable.map((one) => one.server), searched.unavailable[0]!.reason.startsWith('The proxied server "looping" refused the call:')]).toEqual([[], ["looping"], true])
-  expect(remote.counts.pages).toBe(PROXIED_LIST_PAGES_AT_MOST)
+  expect([searched.tools, searched.unavailable.map((one) => one.server), searched.unavailable[0]!.reason.startsWith('The MCP server "looping" refused the call:')]).toEqual([[], ["looping"], true])
+  expect(remote.counts.pages).toBe(MCP_PROXY_LIST_PAGES_AT_MOST)
 })

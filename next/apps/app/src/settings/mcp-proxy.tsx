@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { isRecord, SettingId, type Answer, type Json, type ListedSetting, type ProxiedServerRow, type ProxiedSignInStarted } from "../../../../packages/protocol/src/index"
+import { isRecord, SettingId, type Answer, type Json, type ListedSetting, type McpProxyServerRow, type McpProxySignInStarted } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press, pressClass, StateDot } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
@@ -10,33 +10,33 @@ import type { DeclaredState } from "./declared"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
 
-export const PROXIED_SERVERS = SettingId.spelled("proxied.servers")
+export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
 export const LANDED_LABEL = "Address the sign-in page landed on"
 
 type Called<A> = Promise<A | Refused | Waits>
 
-export type ProxiedCalls = {
+export type McpProxyCalls = {
   readonly machine: string
-  readonly list: () => Called<readonly ProxiedServerRow[]>
-  readonly begin: (server: string) => Called<ProxiedSignInStarted>
+  readonly list: () => Called<readonly McpProxyServerRow[]>
+  readonly begin: (server: string) => Called<McpProxySignInStarted>
   readonly complete: (key: string, landing: string) => Called<Answer>
   readonly signOut: (server: string) => Called<Answer>
 }
 
-export type ProxiedPlace = { readonly kind: "none" } | { readonly kind: "here"; readonly calls: ProxiedCalls }
+export type McpProxyPlace = { readonly kind: "none" } | { readonly kind: "here"; readonly calls: McpProxyCalls }
 
-export const proxiedCalls = (client: Client, machine: string): ProxiedCalls => ({
+export const mcpProxyCalls = (client: Client, machine: string): McpProxyCalls => ({
   machine,
-  list: () => client.call("proxied.list", { machine }),
-  begin: (server) => client.call("proxied.signIn.begin", { machine, server }),
-  complete: (key, landing) => client.call("proxied.signIn.complete", { machine, key, landing }),
-  signOut: (server) => client.call("proxied.signOut", { machine, server }),
+  list: () => client.call("mcpProxy.list", { machine }),
+  begin: (server) => client.call("mcpProxy.signIn.begin", { machine, server }),
+  complete: (key, landing) => client.call("mcpProxy.signIn.complete", { machine, key, landing }),
+  signOut: (server) => client.call("mcpProxy.signOut", { machine, server }),
 })
 
-type Rows = { readonly kind: "reading" } | { readonly kind: "read"; readonly rows: readonly ProxiedServerRow[] } | { readonly kind: "refused"; readonly why: string }
+type Rows = { readonly kind: "reading" } | { readonly kind: "read"; readonly rows: readonly McpProxyServerRow[] } | { readonly kind: "refused"; readonly why: string }
 
-type SignIn = { readonly server: string; readonly started: ProxiedSignInStarted }
+type SignIn = { readonly server: string; readonly started: McpProxySignInStarted }
 
 const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
@@ -60,7 +60,7 @@ const onEnter =
     }
   }
 
-function Landing({ server, started, onLanded, onCancel }: { readonly server: string; readonly started: ProxiedSignInStarted; readonly onLanded: (landing: string) => void; readonly onCancel: () => void }) {
+function Landing({ server, started, onLanded, onCancel }: { readonly server: string; readonly started: McpProxySignInStarted; readonly onLanded: (landing: string) => void; readonly onCancel: () => void }) {
   const [draft, setDraft] = useState("")
   const finish = (): void => {
     const landing = draft.trim()
@@ -69,7 +69,7 @@ function Landing({ server, started, onLanded, onCancel }: { readonly server: str
     onLanded(landing)
   }
   return (
-    <div className="flex flex-col gap-2 py-2 pl-[22px]" data-proxied-sign-in={server}>
+    <div className="flex flex-col gap-2 py-2 pl-[22px]" data-mcp-proxy-sign-in={server}>
       <div>
         <a href={started.url} target="_blank" rel="noreferrer" className={cx(pressClass("quiet"), "no-underline")}>
           <Icon name="external" size={14} />
@@ -110,7 +110,7 @@ function Adding({ onAdd, onCancel }: { readonly onAdd: (server: Json) => Promise
   }
   const go = (): void => void add()
   return (
-    <div className="flex flex-col gap-2 py-2 pl-[22px]" data-proxied-adding="">
+    <div className="flex flex-col gap-2 py-2 pl-[22px]" data-mcp-proxy-adding="">
       <div className="flex flex-wrap items-center gap-2">
         <input type="text" aria-label="Server name" placeholder="Name" autoFocus value={name} className={cx(FIELD, "w-[140px]")} onChange={(event) => setName(event.currentTarget.value)} onKeyDown={onEnter(go, onCancel)} />
         <input type="text" aria-label="Server address" placeholder="https://…" value={url} className={cx(FIELD, "w-[260px] font-mono text-fact")} onChange={(event) => setUrl(event.currentTarget.value)} onKeyDown={onEnter(go, onCancel)} />
@@ -129,7 +129,7 @@ function Adding({ onAdd, onCancel }: { readonly onAdd: (server: Json) => Promise
   )
 }
 
-function ServerRow({ row, busy, onSignIn, onSignOut, onRemove }: { readonly row: ProxiedServerRow; readonly busy: boolean; readonly onSignIn: () => void; readonly onSignOut: () => void; readonly onRemove: () => void }) {
+function ServerRow({ row, busy, onSignIn, onSignOut, onRemove }: { readonly row: McpProxyServerRow; readonly busy: boolean; readonly onSignIn: () => void; readonly onSignOut: () => void; readonly onRemove: () => void }) {
   return (
     <div className={cx(ROW, "pl-3")} aria-busy={busy}>
       <StateDot state={row.signedIn ? "resting" : "needs"} size={6} className="" />
@@ -158,7 +158,7 @@ function ServerRow({ row, busy, onSignIn, onSignOut, onRemove }: { readonly row:
   )
 }
 
-export function ProxiedRows({ listed, state, calls }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: ProxiedCalls }) {
+export function McpProxyRows({ listed, state, calls }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls }) {
   const [rows, setRows] = useState<Rows>({ kind: "reading" })
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [adding, setAdding] = useState(false)
@@ -207,7 +207,7 @@ export function ProxiedRows({ listed, state, calls }: { readonly listed: ListedS
     return told
   }
   return (
-    <div data-setting={setting.id} data-proxied-servers={calls.machine}>
+    <div data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
       <div className={ROW}>
         <span className="min-w-[180px] flex-1 truncate">{setting.label}</span>
         {adding ? null : (
@@ -223,7 +223,7 @@ export function ProxiedRows({ listed, state, calls }: { readonly listed: ListedS
       ) : null}
       <ul aria-label={setting.label} className="m-0 list-none p-0">
         {(rows.kind === "read" ? rows.rows : []).map((row) => (
-          <li key={row.name} data-proxied-server={row.name} data-proxied-signed-in={row.signedIn ? "yes" : "no"}>
+          <li key={row.name} data-mcp-proxy-server={row.name} data-mcp-proxy-signed-in={row.signedIn ? "yes" : "no"}>
             <ServerRow row={row} busy={busy === row.name} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onRemove={() => void remove(row.name)} />
             {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
           </li>

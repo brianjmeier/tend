@@ -783,7 +783,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
           kept.set(choice.id, choice.value)
           return answered({ kind: "done", done: { written: choice.id } })
         },
-        "proxied.list": () => answered([]),
+        "mcpProxy.list": () => answered([]),
       },
     })
     return { client, called: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
@@ -828,8 +828,8 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect([shown.called("settings.listOn")[0], shown.called("accounts.list")[0], shown.called("accounts.add")]).toEqual([{ machine: "devbox" }, { machine: "devbox" }, [{ machine: "devbox", program: "far-pi", name: "night" }]])
   })
 
-  test("a linked machine's proxied servers are its own rows, asked of that machine", async () => {
-    const PROXIED: Declared = { id: "proxied.servers", label: "Proxied servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, default: [] }
+  test("a linked machine's MCP servers are its own rows, asked of that machine", async () => {
+    const MCP_PROXY: Declared = { id: "mcpProxy.servers", label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, default: [] }
     const servers = [{ name: "notes", url: "https://notes.example.test/mcp", pinned: [] }]
     const client = fakeClient({
       live: [],
@@ -839,12 +839,12 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         "settings.list": () => answered([]),
         "settings.listHere": () => answered([]),
         "accounts.list": () => answered([]),
-        "settings.listOn": () => answered([{ ...listedOn(PROXIED, servers, false), items: servers.map((value) => ({ value, from: { kind: "machine" } })) }]),
-        "proxied.list": () => answered(servers.map((one) => ({ ...one, signedIn: false }))),
+        "settings.listOn": () => answered([{ ...listedOn(MCP_PROXY, servers, false), items: servers.map((value) => ({ value, from: { kind: "machine" } })) }]),
+        "mcpProxy.list": () => answered(servers.map((one) => ({ ...one, signedIn: false }))),
       },
     })
     await openOn(client, "devbox")
-    await waitFor(() => expect(client.calls.filter((call) => call.name === "proxied.list").map((call) => call.input)).toEqual([{ machine: "devbox" }]))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "mcpProxy.list").map((call) => call.input)).toEqual([{ machine: "devbox" }]))
   })
 
   test("a linked machine that does not answer shows waiting, with the reason on hover, and that its settings appear when it answers; nothing else is drawn", async () => {

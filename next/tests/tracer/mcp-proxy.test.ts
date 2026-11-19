@@ -3,19 +3,19 @@ import { chmod, cp, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { fakeOAuthMcpServer, type FakeOAuthMcpServer } from "../../apps/daemon/src/proxied/fake-server"
+import { fakeOAuthMcpServer, type FakeOAuthMcpServer } from "../../apps/daemon/src/mcp-proxy/fake-server"
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 
-const PROXIED_TOOL = join(import.meta.dir, "../../tools/proxied/index.ts")
+const MCP_PROXY_TOOL = join(import.meta.dir, "../../tools/mcp_proxy/index.ts")
 
 const PROBER = `import { defineRole } from "tend"
 
 export default defineRole({
   id: "prober",
-  tools: ["proxied.search", "proxied.describe", "proxied.call"],
+  tools: [],
   listens: [],
   skills: [],
   settings: [],
@@ -43,7 +43,7 @@ const filesIn = async (folder: string): Promise<readonly string[]> => {
   return names.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name))
 }
 
-const proxiedRun = async (root: string): Promise<Seen> => {
+const mcpProxyRun = async (root: string): Promise<Seen> => {
   let fake: FakeOAuthMcpServer | null = null
   const remote = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (fake === null ? new Response("not ready", { status: 503 }) : fake.serve(request)) })
   const served = fakeOAuthMcpServer({
@@ -57,7 +57,7 @@ const proxiedRun = async (root: string): Promise<Seen> => {
   const socket = installUnder(under).socket
   const program = `${root}/program`
   await cp(CODE, code, { recursive: true })
-  await cp(PROXIED_TOOL, `${code}/tools/proxied.ts`)
+  await cp(MCP_PROXY_TOOL, `${code}/tools/mcp_proxy.ts`)
   await writeFile(`${code}/roles/prober.ts`, PROBER)
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
@@ -70,10 +70,10 @@ const proxiedRun = async (root: string): Promise<Seen> => {
     await programmed(socket, app, standingIn(program, ["local"]))
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     await send("POST", "/v1/rpc/settings.write", app, { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const written = (await send("POST", "/v1/rpc/settings.writeHere", app, { id: "proxied.servers", path: [], value: [{ name: "notes", url: served.mcpUrl, pinned: [] }] })).body as Answer
-    if (written.kind !== "done") throw new Error(`proxied.servers was not written: ${JSON.stringify(written)}`)
-    const begun = (await send("POST", "/v1/rpc/proxied.signIn.begin", app, { machine: "local", server: "notes" })).body as { readonly key: string; readonly url: string }
-    const signedIn = (await send("POST", "/v1/rpc/proxied.signIn.complete", app, { machine: "local", key: begun.key, landing: served.approve(begun.url) })).body
+    const written = (await send("POST", "/v1/rpc/settings.writeHere", app, { id: "mcpProxy.servers", path: [], value: [{ name: "notes", url: served.mcpUrl, pinned: [] }] })).body as Answer
+    if (written.kind !== "done") throw new Error(`mcpProxy.servers was not written: ${JSON.stringify(written)}`)
+    const begun = (await send("POST", "/v1/rpc/mcpProxy.signIn.begin", app, { machine: "local", server: "notes" })).body as { readonly key: string; readonly url: string }
+    const signedIn = (await send("POST", "/v1/rpc/mcpProxy.signIn.complete", app, { machine: "local", key: begun.key, landing: served.approve(begun.url) })).body
     const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("prober"), parent: home.id, name: null, brief: "", machine: "local", route: null })).body as Answer
     const prober = startedBy(answer)
     if (prober === null) throw new Error(`tendies.start did not start a prober: ${JSON.stringify(answer)}`)
@@ -84,17 +84,17 @@ const proxiedRun = async (root: string): Promise<Seen> => {
       await send("POST", "/v1/rpc/tendies.say", app, { tendy: prober, words, id, goes: "now", files: [] })
       for (let reads = 0; reads < READS && (await agentRows()).length === before; reads += 1) await Bun.sleep(25)
     }
-    await turn('search the proxied tools for "query"', "say-search")
-    await turn('call the proxied tool notes.run_query with {"dataset":"prod"}', "say-call")
+    await turn('search the MCP tools for "query"', "say-search")
+    await turn('call the MCP tool notes.run_query with {"dataset":"prod"}', "say-call")
     const secrets = await filesIn(`${under}/secrets`)
     const held = (await Promise.all(secrets.map((path) => readFile(path, "utf8")))).find((text) => text.includes("access_token")) ?? "{}"
     const access = (JSON.parse(held) as { readonly tokens: { readonly access_token: string } }).tokens.access_token
     const everything = [...(await filesIn(under)), ...(await filesIn(code)), ...(await filesIn(root)).filter((path) => !path.startsWith(`${under}/`) && !path.startsWith(`${code}/`))]
     const holding = (await Promise.all(everything.map(async (path) => ((await readFile(path)).includes(access) ? [path.slice(root.length + 1)] : [])))).flat()
     const secretModes = await Promise.all(secrets.map(async (path) => (await stat(path)).mode & 0o777))
-    await send("POST", "/v1/rpc/proxied.signOut", app, { machine: "local", server: "notes" })
+    await send("POST", "/v1/rpc/mcpProxy.signOut", app, { machine: "local", server: "notes" })
     const secretsAfter = (await filesIn(`${under}/secrets`)).map((path) => path.slice(root.length + 1))
-    await turn('call the proxied tool notes.run_query with {"dataset":"prod"}', "say-after")
+    await turn('call the MCP tool notes.run_query with {"dataset":"prod"}', "say-after")
     const seen = { signedIn, replies: await agentRows(), rows: await rows(), holding, secretModes, secretsAfter, calls: served.counts.calls }
     daemon.kill("SIGTERM")
     await daemon.exited
@@ -105,13 +105,13 @@ const proxiedRun = async (root: string): Promise<Seen> => {
   }
 }
 
-describe("the tracer: a proxied MCP server signed in through a pasted address, searched and called by a Tendy", () => {
+describe("the tracer: an MCP server signed in through a pasted address, searched and called by a Tendy", () => {
   let root = ""
   let seen: Seen
 
   beforeAll(async () => {
-    root = await mkdtemp(`${tmpdir()}/tend-proxied-`)
-    seen = await proxiedRun(root)
+    root = await mkdtemp(`${tmpdir()}/tend-mcpProxy-`)
+    seen = await mcpProxyRun(root)
   }, 60_000)
 
   afterAll(async () => {
@@ -123,7 +123,7 @@ describe("the tracer: a proxied MCP server signed in through a pasted address, s
   })
 
   test("the Tendy finds the server's tool by search and its call answers the server's result", () => {
-    expect(seen.replies.slice(0, 2)).toEqual(["I found notes.run_query.", "The proxied tool answered: rows of prod"])
+    expect(seen.replies.slice(0, 2)).toEqual(["I found notes.run_query.", "The MCP tool answered: rows of prod"])
   })
 
   test("the token is kept only in the daemon's secret store, readable by its owner alone", () => {
@@ -132,7 +132,7 @@ describe("the tracer: a proxied MCP server signed in through a pasted address, s
 
   test("after Sign out the sign-in is forgotten and the Tendy's call is refused, saying where to sign in", () => {
     expect(seen.secretsAfter).toEqual([])
-    expect(seen.replies[2]).toBe("The proxied call was refused: The proxied server \"notes\" is signed out on local: sign in under Proxied servers in local's settings.")
+    expect(seen.replies[2]).toBe("The MCP call was refused: The MCP server \"notes\" is signed out on local: sign in under MCP servers in local's settings.")
     expect(seen.calls).toBe(1)
   })
 })

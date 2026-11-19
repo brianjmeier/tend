@@ -11,6 +11,7 @@ const tool = (change: Partial<ToolDeclaration<Actions>>): ToolDeclaration<Action
   actions: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: async () => {},
   ...change,
@@ -43,6 +44,13 @@ describe("defineTool checks the declaration when the file loads", () => {
     const owner = defineTool(tool({ supervises: { covers: "owner", supervisors: [judge], helpers: ["safety-reviewer"] } })).supervises
     const wide = defineTool(tool({ supervises: { covers: "garden", supervisors: [judge], helpers: [] } })).supervises
     expect([owner?.covers, owner?.supervisors.map((one) => one.id), owner?.helpers, wide?.covers, wide?.helpers]).toEqual(["owner", ["judge"], ["safety-reviewer"], "garden", []] as never)
+  })
+
+  test("a tool says whether it is a base tool, one every role holds without picking it, and one that does not say does not load or compile", () => {
+    expect([defineTool(tool({})).base, defineTool(tool({ base: true })).base]).toEqual([false, true])
+    const { base: _base, ...silent } = tool({})
+    // @ts-expect-error
+    expect(() => defineTool(silent)).toThrow('tool "hours": base must be true, for a tool every role holds, or false, for one a role picks')
   })
 
   test("a tool that does not say what it supervises does not load, and does not compile", () => {
@@ -131,6 +139,7 @@ describe("defineTool checks the declaration when the file loads", () => {
       },
       listens: [],
       publishes: {},
+      base: false,
       supervises: null,
       ended: async () => {},
     })
@@ -158,6 +167,7 @@ describe("defineTool checks the declaration when the file loads", () => {
         },
       ],
       publishes: {},
+      base: false,
       supervises: null,
       ended: async () => {},
     })
@@ -188,7 +198,8 @@ describe("defineRole checks the declaration when the file loads", () => {
 
   test("each fault names the role and the field", () => {
     expect(() => defineRole(role({ id: "" }))).toThrow('role "": id not a RoleId')
-    expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a ToolPick')
+    expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a CallName')
+    expect(() => defineRole(role({ tools: ["hours.now@noon"] }))).toThrow('role "builder": tools[0] not a CallName')
     expect(() => defineRole(role({ template: "agent" }))).toThrow('role "builder": template "agent" names no starter board: name one of home, garden, blank')
     expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, refuses: refusesNothing }] }))).toThrow(
       'role "builder": settings[0].id hours.week is not declared under builder',

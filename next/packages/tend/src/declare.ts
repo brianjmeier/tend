@@ -18,7 +18,7 @@ import {
 } from "../../protocol/src/index"
 import { InputShapeRefused, validateInputSchema, type ActionInputSchema, type InferActionInput } from "./action-schema"
 import type { Outcome } from "./answers"
-import { ActionName, ListenerId, PublishedName, ToolId, ToolPick } from "./ids"
+import { ActionName, CallName, ListenerId, PublishedName, ToolId } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import type { Tend } from "./tend"
 
@@ -72,6 +72,7 @@ export type Tool<A extends Actions = Actions> = {
   readonly actions: { readonly [Name in keyof A]: Action<A[Name]> }
   readonly listens: readonly Listener[]
   readonly publishes: readonly Published[]
+  readonly base: boolean
   readonly supervises: Supervising | null
   ended(tend: Tend, tendy: TendyId): Promise<void>
 }
@@ -82,7 +83,7 @@ export type WorksInDeclaration = { readonly kind: "folder" } | { readonly kind: 
 
 export type Role = {
   readonly id: RoleId
-  readonly tools: readonly ToolPick[]
+  readonly tools: readonly CallName[]
   readonly listens: readonly Listener[]
   readonly skills: readonly Skill[]
   readonly settings: readonly SettingDecl[]
@@ -131,6 +132,7 @@ export type ToolDeclaration<A extends Actions, Ls extends readonly unknown[] = r
   readonly actions: { readonly [Name in keyof A]: ActionDeclaration<A[Name]> }
   readonly listens: Listening<Ls>
   readonly publishes: { readonly [name: string]: PublishDeclaration }
+  readonly base: boolean
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
@@ -255,8 +257,9 @@ export const defineTool = <const A extends Actions, const Ls extends readonly un
     const actions = Object.fromEntries(names.map((name) => [name, actionOf(name, declaration.actions[name as keyof A], fault)]))
     const listens = listensOf(declaration.listens, fault)
     const publishes = publishesOf(declaration.publishes, fault)
+    const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a tool every role holds, or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
-    return { id, settings, secrets, actions: actions as Tool<A>["actions"], listens, publishes, supervises, ended: fn(declaration.ended, "ended", fault) }
+    return { id, settings, secrets, actions: actions as Tool<A>["actions"], listens, publishes, base, supervises, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const listensOf = (declared: readonly unknown[], fault: Fault): readonly Listener[] => {
@@ -336,7 +339,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
     const id = spelledAs(RoleId, declaration.id, "id", fault)
     if ("supervises" in declaration) fault("supervises", SUPERVISING_IS_A_TOOLS)
     if ("supervisedBy" in declaration) fault("supervisedBy", SUPERVISING_IS_A_TOOLS)
-    const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(ToolPick, tool, `tools[${index}]`, fault))
+    const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
     once(tools, "tools", fault)
     const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {
       const name = spelledAs(SkillName, skill.name, `skills[${index}].name`, fault)

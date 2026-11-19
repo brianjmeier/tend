@@ -3,7 +3,7 @@ import { InputShapeRefused, validateActionInput } from "../../../../packages/ten
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Action } from "../../../../packages/tend/src/declare"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
-import { CallName, pickedCall, toolOf, type ListenerId, type ToolId } from "../../../../packages/tend/src/ids"
+import { CallName, toolOf, type ListenerId, type ToolId } from "../../../../packages/tend/src/ids"
 import {
   coveredFor,
   getTendy,
@@ -28,7 +28,7 @@ import {
   type TendyLookup,
   type Telling,
 } from "../../../../packages/tend/src/ports"
-import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type ProxiedAsk, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type McpProxyAsk, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -76,7 +76,7 @@ export type RuntimeOptions = {
   readonly root: () => TendyId | null
   readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
-  readonly proxied: (asked: ProxiedAsk) => Promise<Answer>
+  readonly mcpProxy: (asked: McpProxyAsk) => Promise<Answer>
 }
 
 export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "tool"; readonly tool: ToolId } | { readonly kind: "written" }
@@ -143,7 +143,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine, give, proxied } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine, give, mcpProxy } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -283,7 +283,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const briefed = (role: RoleId, brief: string): Answer | null => {
     const code = registry()
     const worn = code.role(role)
-    return worn === null ? null : briefRefusal(callsPicked(code), worn.tools.map(pickedCall), role, brief)
+    return worn === null ? null : briefRefusal(callsPicked(code), worn.tools, role, brief)
   }
 
   const unheard = (caller: Caller, to: TendyId): Answer | null => {
@@ -366,7 +366,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     push: async (tend, push) => (tend.caller.who.kind === "tendy" ? worktree.push(tend.caller.who.tendy, push, tend.signal) : noWorktree(tend.caller)),
     squash: async (tend, base, message) => (tend.caller.who.kind === "tendy" ? worktree.squash(tend.caller.who.tendy, base, message, tend.signal) : noWorktree(tend.caller)),
     give: async (tend, path, label) => (tend.caller.kind === "tendy" && tend.madeBy.kind === "caller" ? give(tend.caller.who.tendy, path, label) : refused("denied", GIVEN_BY_A_TENDY)),
-    proxied: (_tend, asked) => proxied(asked),
+    mcpProxy: (_tend, asked) => mcpProxy(asked),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),

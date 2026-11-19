@@ -57,7 +57,7 @@ export const BESIDE_NEEDS_A_TENDY = "only a Tendy starts one beside itself: the 
 
 export const HOME_STANDS_IN_NO_GARDEN = "Home's Tendy stands in no garden, so nothing can start beside it: start the Tendy inside Home's garden"
 
-export type ProxiedAsk =
+export type McpProxyAsk =
   | { readonly kind: "search"; readonly query: string }
   | { readonly kind: "describe"; readonly name: string }
   | { readonly kind: "call"; readonly name: string; readonly arguments: Json }
@@ -96,7 +96,7 @@ export type Tend = {
   push(push: Push): Promise<Answer>
   squash(base: Branch, message: string): Promise<Answer>
   give(path: string, label: string | null): Promise<Answer>
-  proxied(asked: ProxiedAsk): Promise<Answer>
+  mcpProxy(asked: McpProxyAsk): Promise<Answer>
   roster(): Roster
   covered(): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
@@ -129,7 +129,7 @@ export type Host = {
   push(tend: Tend, push: Push): Promise<Answer>
   squash(tend: Tend, base: Branch, message: string): Promise<Answer>
   give(tend: Tend, path: string, label: string | null): Promise<Answer>
-  proxied(tend: Tend, asked: ProxiedAsk): Promise<Answer>
+  mcpProxy(tend: Tend, asked: McpProxyAsk): Promise<Answer>
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
   setting(tend: Tend, id: SettingId): SettingValue | null
   roster(tend: Tend): Roster
@@ -299,7 +299,7 @@ export const openTend = (opening: Opening): Opened => {
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
     give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
-    proxied: (asked) => act(() => host.proxied(tend, asked)),
+    mcpProxy: (asked) => act(() => host.mcpProxy(tend, asked)),
     roster: () => host.roster(tend),
     covered: () => host.covered(tend),
     told: (tendy) => host.told(tendy),

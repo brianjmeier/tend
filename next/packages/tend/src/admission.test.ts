@@ -40,6 +40,7 @@ const planted = () => {
     },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async (tend) => {
       byTool.push(await callAll(tend, ["shelf.put", "shelf.count"]))
@@ -60,6 +61,7 @@ const planted = () => {
     actions: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: [] },
     ended: async () => {},
   })

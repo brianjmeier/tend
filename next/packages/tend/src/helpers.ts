@@ -1,6 +1,18 @@
 import type { RoleId } from "../../protocol/src/index"
-import type { Tool } from "./declare"
-import type { ToolId } from "./ids"
+import type { Role, Tool } from "./declare"
+import { callName, toolOf, type ActionName, type CallName, type ToolId } from "./ids"
+
+export const baseCalls = (tools: Iterable<Tool>): readonly CallName[] =>
+  [...tools]
+    .filter((one) => one.base)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .flatMap((one) => Object.keys(one.actions).map((action) => callName(one.id, action as ActionName)))
+
+export const holdingBase = (role: Role, base: readonly CallName[]): Role => ({ ...role, tools: [...role.tools, ...base] })
+
+export const pickedFromBase = (role: Role, base: readonly CallName[]): readonly CallName[] => role.tools.filter((call) => base.includes(call))
+
+export const basePickWords = (role: RoleId, call: CallName): string => `${role} picks ${call}, and ${toolOf(call)} is a base tool: every role holds all of it without picking it`
 
 export const startersOf = (tools: Iterable<Tool>, role: RoleId): readonly ToolId[] =>
   [...tools].filter((one) => one.supervises !== null && one.supervises.helpers.includes(role)).map((one) => one.id).sort()

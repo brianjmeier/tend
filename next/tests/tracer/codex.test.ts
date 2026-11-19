@@ -33,6 +33,7 @@ export default defineTool({
   actions: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: { covers: "owner", supervisors: [{ id: "own-calls", when: own, then: judge }], helpers: [] },
   ended: async () => {},
 })

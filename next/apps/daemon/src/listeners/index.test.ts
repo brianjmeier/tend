@@ -61,6 +61,7 @@ const guarding = (supervisors: readonly Supervisor[]): Tool =>
     actions: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, call: async () => done("rules", "counting") } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: { covers: "owner", supervisors, helpers: [] },
     ended: async () => {},
   })
@@ -103,6 +104,7 @@ const tally = (version: string, t: Tally, listener: string): Tool =>
       },
     ],
     publishes: { count: { shape: "list", every: MINUTE, read: (tend) => t.read(tend) } },
+    base: false,
     supervises: null,
     ended: async () => {},
   })
@@ -198,7 +200,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     root: setup.root,
     onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    proxied: async () => refused("unreachable", "nothing is proxied in this test"),
+    mcpProxy: async () => refused("unreachable", "no MCP proxy in this test"),
   })
   const schedule = listeners({
     world: fake.world,
@@ -895,6 +897,7 @@ const bell = defineTool({
   actions: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, call: async () => done("rung", true) } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: async () => {},
 })

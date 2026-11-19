@@ -27,6 +27,7 @@ const echo = defineTool({
   actions: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: async () => {},
 })

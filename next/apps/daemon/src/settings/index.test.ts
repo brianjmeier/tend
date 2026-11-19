@@ -40,6 +40,7 @@ const hours = (settings: readonly SettingDeclaration[]): Tool =>
     actions: { now: { says: "Tells the time", input: {}, onlyReads: true, call: async () => done("now", 0) } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: null,
     ended: async () => {},
   })

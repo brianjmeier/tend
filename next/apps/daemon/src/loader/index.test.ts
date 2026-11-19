@@ -26,7 +26,7 @@ const moduleOf = async (files: Files, text: string): Promise<unknown> => {
   const actions = Object.fromEntries(
     spec.actions.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),
   )
-  return { default: defineTool({ id: spec.tool, settings: [], secrets: [], actions, listens: [], publishes: {}, supervises: null, ended: async () => {} }) }
+  return { default: defineTool({ id: spec.tool, settings: [], secrets: [], actions, listens: [], publishes: {}, base: false, supervises: null, ended: async () => {} }) }
 }
 
 type Builds = {

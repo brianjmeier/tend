@@ -24,6 +24,22 @@ const shelf = defineTool({
   actions: { peek: { says: "The items on the shelf.", input: {}, onlyReads: true, call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "unused" } }) } },
   listens: [],
   publishes: {},
+  base: false,
+  supervises: null,
+  ended: async () => {},
+})
+
+const lamp = defineTool({
+  id: "lamp",
+  settings: [],
+  secrets: [],
+  actions: {
+    dim: { says: "Dims the lamp.", input: {}, onlyReads: false, call: async () => done("lit", false) },
+    light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) },
+  },
+  listens: [],
+  publishes: {},
+  base: true,
   supervises: null,
   ended: async () => {},
 })
@@ -36,6 +52,7 @@ const supervisingTool = (id: string, helpers: readonly string[]) =>
     actions: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", id) } },
     listens: [],
     publishes: {},
+    base: false,
     supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "watched", words: null }) }], helpers },
     ended: async () => {},
   })
@@ -87,6 +104,19 @@ describe("the registry", () => {
       ["shelf.put", "shelf_put"],
     ])
     expect(listed[5]!.input).toMatchObject({ type: "object", properties: { item: { type: "string" } }, required: ["item"] })
+  })
+
+  test("every role holds every action of a base tool without picking it, after its own picks, and lists them", async () => {
+    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/tools/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: bare("keeper", ["shelf.peek"]) } })
+    const registry = registryOf(await loadRegistry(files, load, "/code"))
+    expect([registry.role(RoleId.spelled(GARDENER))?.tools, registry.role(RoleId.spelled("keeper"))?.tools]).toEqual([["lamp.dim", "lamp.light"], ["shelf.peek", "lamp.dim", "lamp.light"]] as never)
+    expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.mcp)).toEqual(["shelf_peek", "lamp_dim", "lamp_light"])
+    expect(toolsPicked(registry)).toEqual(["lamp", "shelf"] as never)
+  })
+
+  test("refuses a role that picks an action of a base tool, naming the file, the role and the tool", async () => {
+    const { files, load } = await planted({ "/code/tools/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: bare(GARDENER, ["lamp.light"]) } })
+    expect(await loadRegistry(files, load, "/code")).toEqual({ kind: "refused", why: "/code/roles/gardener.ts: gardener picks lamp.light, and lamp is a base tool: every role holds all of it without picking it" })
   })
 
   test("refuses a code folder with no Gardener", async () => {

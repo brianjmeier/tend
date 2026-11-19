@@ -976,7 +976,7 @@
     "kind": "downloading",
     "doneBytes": 0
   },
-  "proxied.list": [
+  "mcpProxy.list": [
     {
       "name": "notes",
       "url": "https://notes.example/mcp",
@@ -986,17 +986,17 @@
       "signedIn": true
     }
   ],
-  "proxied.signIn.begin": {
+  "mcpProxy.signIn.begin": {
     "key": "key-1",
     "url": "https://notes.example/authorize?client_id=c-1"
   },
-  "proxied.signIn.complete": {
+  "mcpProxy.signIn.complete": {
     "kind": "done",
     "done": {
       "signedIn": "notes"
     }
   },
-  "proxied.signOut": {
+  "mcpProxy.signOut": {
     "kind": "done",
     "done": {
       "signedOut": "notes"

@@ -36,6 +36,7 @@ const shelf = defineTool({
   actions: { put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => done("shelved", input.item) } },
   listens: [],
   publishes: {},
+  base: false,
   supervises: null,
   ended: async () => {},
 })

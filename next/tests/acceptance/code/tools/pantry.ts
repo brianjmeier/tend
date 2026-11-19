@@ -45,6 +45,7 @@ export default defineTool({
       read: async (tend) => ({ from: "pantry", items: (await jarsIn(tend)).map((jar, at) => ({ id: `jar-${at + 1}`, title: jar, end: "", word: null, tone: "plain" })) }),
     },
   },
+  base: false,
   supervises: null,
   ended: async () => {},
 })
