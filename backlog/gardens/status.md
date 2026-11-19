@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 01:48. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 01:51. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,9 +17,9 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** run on what is committed: 3,632 pass outside the app,
-  three full runs in a row; 707 in the app, the view and the
-  client, three runs; the four checks clean. The old tree's whole
+- **Tests:** the last full run on what is committed: 3,853 pass
+  outside the app; 820 in the app, the view and the client; no
+  failure; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -154,9 +154,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Six things landed today**, each checked by my own full run
-  after the builder's. The last run: 3,830 pass outside the app,
-  812 in it, no failure, the four checks pass.
+- **Seven things landed today**, each checked by my own full run
+  after the builder's. The last run: 3,853 pass outside the app,
+  820 in it, no failure, the four checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -187,16 +187,18 @@ built, and most of boot.
   - **A run's credential opens while its program is still
     launching.** Codex reaches Tend's tools during its launch
     and would have been turned away.
-- **Built and not yet on the branch: your words standing at
-  once, with steer and take back for a queued message** (port
-  slices 1 and 8). Its builder handed back with all seven
-  behaviours carried and its own runs green. I rebased it onto
-  the branch in its own checkout and fixed what the rebase
-  showed (two newer tests lacked the new send id; its new test
-  started a daemon that would have asked your login shell, which
-  the new guard test caught). My confirming run is going: the
-  types, the four checks and the app's suite (820 pass) have
-  passed, the large suite has not finished. No box is ticked.
+  - **Your words stand at once, and a queued message is yours
+    to steer or take back** (port slices 1 and 8). Your bubble
+    stands the moment you send, with a clock while it travels;
+    a send that fails for a passing reason is tried again at 1,
+    2, 4, 8 and 15 s under one id, so the program gets it once;
+    one that cannot go stays on its row as "Not delivered" with
+    the reason, Retry and Delete. A queued row says "Queued…" or
+    "Steering…", comes from the daemon so a reload shows the
+    same rows, and has "Steer now" and "Take back". Taken-back
+    words wait in a "Taken back: … Restore" line when the box
+    holds something. Pictures of each state, light and dark, are
+    in `.cache/app-shots/words/`.
 - **Two builders run now**, each in its own checkout: OpenCode
   as a port, on top of Codex; and Home's Tendy started by you on
   the machine you pick.
@@ -646,8 +648,7 @@ After that:
   under a reply you stopped. The rebuild already writes
   "Stopped." as a note there, so I left "aborted" out instead of
   saying it twice.
-- **A queued message's presses (19 November), in work not yet
-  on the branch.**
+- **A queued message's presses (19 November).**
   - "Take back" is a new press on a queued row. The old app
     could take back one message but had no press for it.
   - "Steer now" shows on every queued row, also under Claude
@@ -1252,6 +1253,18 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Your words stand at once, and a queued message is yours to
+  steer or take back (19 November). A port of the old app's
+  outgoing messages: one id per send, minted by the page and
+  kept by the daemon so the same id said twice is delivered
+  once, on this machine and across a link; the retry ladder on
+  the injected clock; what is queued or steering said by the
+  daemon on the Tendy's line of changes; two new calls, take
+  back one and steer one. A tracer with real processes queues
+  two messages on a busy stand-in, takes one back, steers the
+  other, and the transcript ends with exactly the steered one.
+  - Checked: 3,853 pass outside the app and 820 in the app, the
+    four checks pass, on the work rebased onto the branch.
 - Codex is a program a Tendy runs on (19 November). The old
   transport ported onto the programs contract, with a stand-in,
   the shared contract suite on it and a tracer through the real
@@ -3046,9 +3059,10 @@ Ruled on 18 November. From `reviews/parity-map.md`; each slice
 starts from the old files it names there. Your QA and the install
 wait for all of it. Two builders at a time.
 
-- [ ] 1. Your words at once: your row on send, the retry ladder,
-      "Not delivered" on the row with Retry and Delete (built,
-      being checked, not on the branch)
+- [x] 1. Your words at once: your row on send, the retry ladder,
+      "Not delivered" on the row with Retry and Delete. One
+      limit: a message waiting for a linked machine shows only
+      as a count after a full reload, not as its own row
 - [x] 2. Live replies: words, thinking and tools paint as they
       are written
 - [ ] 3. What the Tendy did: thinking rows, tool rows that open,
@@ -3061,8 +3075,10 @@ wait for all of it. Two builders at a time.
       the status line, the usage limit
 - [ ] 7. Long conversations: load earlier and newer, keep your
       place, the rest of a cut row
-- [ ] 8. The queue: "Steer now" and take back one message
-      (built with slice 1, being checked, not on the branch)
+- [x] 8. The queue: "Steer now" and take back one message.
+      "Steer now" also shows where the program cannot be
+      steered and answers with a refusal there; hiding it waits
+      for the page knowing what a program can do
 - [ ] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
       Tendy, Tendy names as links
 - [ ] 10. Go back to a message: the pencil and `/fork`
