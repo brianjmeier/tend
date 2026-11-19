@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 02:36. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 02:54. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,9 +17,11 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 3,917 pass
-  outside the app; 820 in the app, the view and the client; no
-  failure; the four checks clean. The old tree's whole
+- **Tests:** on what is committed: 3,934 pass outside the app;
+  828 in the app, the view and the client; the four checks
+  clean. The last full run outside the app had one failure in a
+  new test (a send without its id); it is fixed and its whole
+  file run again, not the whole suite. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
   on 18 November as you asked. Nothing under `next/` changed in the
@@ -85,9 +87,10 @@ built, and most of boot.
   connection installs the daemon on that machine by itself. None
   Built: the daemon as one file for the Mac and for Linux, and
   the first connection, which puts that file on a machine and
-  starts it with no step by hand. Still to build: where Home
-  runs as a choice, the set-up flow, the window, the launch
-  agent and the install command. By your word of 18
+  starts it with no step by hand; and where Home runs as a
+  choice, on a first page that asks. Still to build: the set-up
+  flow (ssh hosts and programs found, on that same page), the
+  window, the launch agent and the install command. By your word of 18
   November, late, the install itself waits for the whole port
   and for the four gaps between machines to be closed.
 - **Every open question is answered** (18 November, late). Twelve
@@ -154,9 +157,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Eight things landed today**, each checked by my own full run
-  after the builder's. The last run: 3,917 pass outside the app,
-  820 in it, no failure, the four checks pass.
+- **Nine things landed today**, each checked by my own run after
+  the builder's. Now: 3,934 pass outside the app, 828 in it, the
+  four checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -207,8 +210,18 @@ built, and most of boot.
     Proved on a stand-in and on the old tape of OpenCode
     1.18.31; a real OpenCode turn needs your word, and the
     installed build is newer than the tape.
-- **Three builders run now**, each in its own checkout: Home's
-  Tendy started by you on the machine you pick; the box
+  - **Where Home runs is your choice.** A new daemon starts with
+    no Home. The app's first page asks "Where should Home run?",
+    lists this machine and each linked one with how lately it
+    was heard, and one press starts Home there. A second start
+    is refused and names the machine Home runs on. Which
+    machines this Mac reaches is now this Mac's own setting,
+    under "This machine" in settings, and Home's settings can be
+    written from the window when Home runs on the other machine.
+    Proved on two real daemon processes on this Mac over a
+    stand-in for ssh, not on two machines. Pictures are in
+    `.cache/app-shots/home-placed/`.
+- **Two builders run now**, each in its own checkout: the box
   remembers (port slice 5): the draft kept by the daemon, ⌘S,
   ↑ and ↓ through what you sent, ⌥↑ and ⌥↓ for effort, ⌘↵ and
   Tab to queue on purpose; and long
@@ -649,6 +662,16 @@ After that:
     secret still never crosses.
   - Moving Home to another machine after it is started is not
     built, and says so.
+  - As built, three more things. With three machines, a linked
+    machine does not learn that Home runs on another linked
+    machine: a start sent through your Mac is refused, one sent
+    straight to that machine's own socket is not. To close with
+    the set-up flow, when linked machines list each other. The
+    tunnels tool opens on the machine Home runs on, which can be
+    the linked one. And every row of the first page carries the
+    machine icon: the builder gave "This machine" the house
+    icon, which is the Home tab's and read as "Home is here"
+    before you chose.
 - **Keys and panes (19 November).**
   - ⌘\ opens the focused tab again in the new pane. The old app
     opened an empty pane there; gardens have no empty pane.
@@ -1285,6 +1308,20 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- Where Home runs is a choice (19 November). Opening a daemon
+  never makes Home; one call for the person's hand starts it once
+  on the machine named, and is refused when a Home is already
+  known. Which machines a daemon links is that daemon's own
+  setting. In code the daemon the person sits at is "dialing",
+  and "Home" means only the root. A tracer with two real daemon
+  processes starts Home on the second from the first one's
+  socket, starts a Builder on each, each takes a turn, and the
+  first daemon is stopped and started with the tree whole.
+  - Checked: the full run on the rebased work gave 3,933 pass
+    and one failure outside the app, a new test sending without
+    the id the words work made required. Fixed; its file run
+    again whole (270 pass); types, the app suite (828) and the
+    four checks run after the last edit.
 - OpenCode is a program a Tendy runs on (19 November). The old
   transport ported onto the programs contract, with a stand-in,
   the shared contract suite on it and a tracer through the real
@@ -3006,8 +3043,9 @@ Its own program, `dev.tend`, beside the installed Tend:
       is told it is only kept
 - [x] The daemon as one file, with the helper and the isolated
       child inside it, for the Mac and for Linux
-- [ ] Home's machine is a choice, not a fixed value (a builder
-      is running)
+- [x] Home's machine is a choice, not a fixed value: started by
+      you from the first page, once. Moving it later is not
+      built
 - [x] The first connection to a machine copies the daemon there
       and starts it, with no step by hand, and again when the
       builds differ
