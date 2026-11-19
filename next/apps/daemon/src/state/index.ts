@@ -89,7 +89,6 @@ const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: He
   }
 
   const apply = async (change: (doc: Doc) => Change): Promise<Doc> => {
-    if (letGo) throw new Error(`the writer of ${dir} let go of it`)
     const values = new Map(held.values)
     const hashes = new Map(held.hashes)
     const fresh = new Map<string, Uint8Array>()
@@ -118,7 +117,7 @@ const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: He
 
   return {
     doc: () => held.doc,
-    commit: (change) => queued(() => apply(change)),
+    commit: (change) => (letGo ? Promise.reject(new Error(`the writer of ${dir} let go of it`)) : queued(() => apply(change))),
     watch: (heard, signal) => {
       if (signal.aborted) return
       watchers.add(heard)

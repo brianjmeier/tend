@@ -212,6 +212,18 @@ describe("the state writer", () => {
     await writer.close()
     await expect(writer.commit(() => put([["notes/a", 1]]))).rejects.toThrow("let go")
   })
+
+  test("commits asked before the writer let go are written, though it lets go before their turn comes", async () => {
+    const { place } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    const first = writer.commit(() => put([["notes/a", 1]]))
+    const second = writer.commit(() => put([["notes/b", 1]]))
+    const closed = writer.close()
+
+    expect((await Promise.allSettled([first, second, closed])).map((one) => one.status)).toEqual(["fulfilled", "fulfilled", "fulfilled"])
+    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1, "notes/b": 1 })
+    await expect(writer.commit(() => put([["notes/c", 1]]))).rejects.toThrow("let go")
+  })
 })
 
 describe("one writer per folder", () => {
