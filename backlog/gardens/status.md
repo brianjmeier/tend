@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 12:28. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 12:31. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -424,20 +424,20 @@ built, and most of boot.
   13). What I decided in each brief is under the calls below.
   No release builder runs: the gaps between machines and the
   four workflow pieces are all landed.
-- **Four briefs are written and wait for a port builder**, from
-  three finished surveys, in this order: notifications with the
+- **Five briefs are written and wait for a port builder**, from
+  four finished surveys, in this order: notifications with the
   rest of the archive and palette (slices 18 and 20); what is
   left of tabs with a page for a daemon's health (17 and 21); the
   picker's extras with two small settings (15 and part of 16); a
-  ladder's rules with "Waiting for an agent" (part of 16). What I
-  decided in each is under the calls below. Still to brief from
-  slice 16: accounts without sign-in, and proxied servers.
+  ladder's rules with "Waiting for an agent" (part of 16); a
+  machine out of reach with leaving (25 and 26, after
+  notifications, whose notifier it uses). What I decided in each
+  is under the calls below. Still to brief from slice 16:
+  accounts without sign-in, and proxied servers.
 - **Two parts of the port wait for you**, under "Decisions
   waiting on you": what a Tendy's terminal is (slice 19), and
   where the app's updates come from (part of 16).
-- **One read-only survey is still mapping** two things of the old
-  app I found in no slice: the banner for a machine out of reach,
-  and how an archived Tendy leaves the page. It changes nothing.
+- **No survey is running.** All four are done.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -994,6 +994,27 @@ After that:
     1 GB. The old app checked neither; I added both.
   - "Download again" makes a second copy with " (2)" and never
     overwrites, as before.
+- **A machine out of reach and leaving, in the brief that waits
+  (19 November).** Not built yet; say if any of it is wrong.
+  - The daemon already counts the ten minutes and knows the
+    cause; nothing listened. The banner, "Try again now" and the
+    two notes to the system ("is out of reach", "is back") come
+    over as they were.
+  - "Try again now" redials the machine its banner names. The
+    old press redialed every machine.
+  - A far Tendy's conversation says its machine is away, as
+    before: "Reconnecting to …" for two minutes, then "… is
+    unreachable" with "Retry". For a link that waits for a
+    sign-in it says so and offers "Retry", not "Sign in": signing
+    in from the app is its own piece of the plan.
+  - Not ported: the window redialing at once when the Mac wakes
+    or the network changes. Here the link redials by itself, at
+    most 30 seconds apart.
+  - An archived Tendy leaves the page at once with the Tendies
+    that help it, and comes back if Tend refuses. A Tendy with
+    live Tendies under it is still refused, as built; the old
+    gardens daemon handed them to its parent instead. Say if you
+    want that.
 - **Tabs, health, the picker and a ladder's rules, in three
   briefs that wait (19 November).** Not built yet; say if any of
   it is wrong.
@@ -4304,11 +4325,13 @@ wait for all of it. Two builders at a time.
       and its transport. On a stand-in; a real OpenCode turn
       needs your word
 - [ ] 25. A machine out of reach: the banner with the cause and
-      "Try again now", and the note to the system (in no slice
-      until now; being mapped)
-- [ ] 26. Leaving: an archived Tendy and those under it leave the
-      page at once and come back if Tend refuses (in no slice
-      until now; being mapped)
+      "Try again now", the notes to the system, and the
+      conversation saying its machine is away (brief written,
+      with 26; after 18). Not ported: a redial at once when the
+      Mac wakes
+- [ ] 26. Leaving: an archived Tendy and the Tendies that help it
+      leave the page at once and come back if Tend refuses (brief
+      written, with 25)
 
 ### Step 6: before anything is deleted (from the goal review)
 
