@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { transcriptRow, type TranscriptRow } from "./transcript"
+import { transcriptRow, wholeAt, wholeSegment, type TranscriptRow } from "./transcript"
 
 const decoded = (row: unknown) => decodeWith(transcriptRow, row)
 
@@ -17,7 +17,7 @@ describe("a tool row", () => {
   })
 
   test("says when its program never gave its arguments, and how much of it was left out when it was cut", () => {
-    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120 } }
+    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } } }
     expect(decoded(unsaid)).toEqual({ kind: "decoded", value: unsaid })
   })
 
@@ -37,5 +37,34 @@ describe("an agent's and a thinking row", () => {
     const thinking: TranscriptRow = { kind: "thinking", words: "The shelf is full.", cut: { kind: "whole" } }
     expect(decoded(thinking)).toEqual({ kind: "decoded", value: thinking })
     expect(decoded({ kind: "thinking", words: "x", cut: { kind: "cut", bytes: 1 } }).kind).toBe("refused")
+  })
+})
+
+describe("a cut text", () => {
+  test("says whether Tend kept the whole of it to read, and in words why not when it did not", () => {
+    const cutTo = (rest: unknown): unknown => ({ kind: "thinking", words: "x", cut: { kind: "cut", bytes: 9_000, lines: 3, rest } })
+    expect([cutTo({ kind: "kept", bytes: 13_096 }), cutTo({ kind: "lost", why: "it is past what Tend keeps of one text" })].map((row) => decoded(row).kind)).toEqual(["decoded", "decoded"])
+    expect([cutTo({ kind: "kept" }), cutTo(null), { kind: "thinking", words: "x", cut: { kind: "cut", bytes: 9_000, lines: 3 } }].map((row) => decoded(row).kind)).toEqual(["refused", "refused", "refused"])
+  })
+
+  test("is read by its row's number, which of its texts, and a byte to start from, and answers a segment and the next byte or null", () => {
+    expect(decodeWith(wholeAt, { tendy: "t-1", row: 4, part: "output", from: 0 }).kind).toBe("decoded")
+    expect([{ tendy: "t-1", row: 4, part: "input", from: 0 }, { tendy: "t-1", row: 4, part: "output" }, { tendy: "t-1", row: -1, part: "words", from: 0 }].map((one) => decodeWith(wholeAt, one).kind)).toEqual(["refused", "refused", "refused"])
+    expect([{ text: "abc", next: 3 }, { text: "", next: null }].map((one) => decodeWith(wholeSegment, one).kind)).toEqual(["decoded", "decoded"])
+    expect(decodeWith(wholeSegment, { text: "abc" }).kind).toBe("refused")
+  })
+})
+
+describe("a start over, a switch and a compaction", () => {
+  test("are rows of their own: a start over says nothing more, a switch names the route it left and the route it took and its caveats, a compaction its summary or that none was said", () => {
+    const route = (program: string, model: string | null, effort: string | null) => ({ program, model, effort })
+    const rows: readonly TranscriptRow[] = [
+      { kind: "startedOver" },
+      { kind: "switched", from: route("pi", "deepseek-v4", "low") as never, to: route("claude-code", null, null) as never, caveats: ["pi is spent.", "claude-code gets the history with the next message."] },
+      { kind: "compacted", summary: { kind: "said", words: "The shelf holds jam.", cut: { kind: "whole" } } },
+      { kind: "compacted", summary: { kind: "unsaid" } },
+    ]
+    expect(rows.map((row) => decoded(row))).toEqual(rows.map((value) => ({ kind: "decoded", value })))
+    expect([{ kind: "switched", from: route("pi", null, null), to: route("pi", null, null) }, { kind: "compacted" }, { kind: "compacted", summary: { kind: "said", words: "x" } }].map((row) => decoded(row).kind)).toEqual(["refused", "refused", "refused"])
   })
 })

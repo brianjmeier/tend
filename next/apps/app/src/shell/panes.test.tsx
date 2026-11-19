@@ -19,6 +19,7 @@ import { KEY_GROUPS, SHORTCUTS } from "./keys"
 import { HOME, opened, split, workspaceOf, workspaceText, type Workspace } from "./layout"
 import { boardOfQuery, boardWindowAddress, MAIN_PLACE, ownWindowOpening } from "./own-window"
 import { NOWHERE, type Opening } from "./tabs"
+import { fakeScroll } from "../../test-support/scroll"
 
 afterEach(cleanup)
 
@@ -58,6 +59,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       leaves={{ random: () => 0, still: () => false }}
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}
+      scroll={fakeScroll()}
     />,
   )
   return { view, client, outside }

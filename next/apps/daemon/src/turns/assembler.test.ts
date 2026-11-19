@@ -55,11 +55,11 @@ describe("the assembler", () => {
       { kind: "opened", open: { kind: "thinking", item: "t", words: "" } },
       { kind: "grew", item: "t", grown: { kind: "words", text: "Reading " } },
       { kind: "grew", item: "t", grown: { kind: "words", text: "the ask" } },
-      { kind: "row", item: "t", row: { kind: "thinking", words: "Reading the ask", cut: WHOLE } },
+      { kind: "row", item: "t", row: { kind: "thinking", words: "Reading the ask", cut: WHOLE }, wholes: [] },
       { kind: "opened", open: { kind: "message", item: "m", words: "" } },
       { kind: "grew", item: "m", grown: { kind: "words", text: "jam" } },
       { kind: "grew", item: "m", grown: { kind: "words", text: " is on the shelf" } },
-      { kind: "row", item: "m", row: { kind: "agent", words: "jam is on the shelf", ended: WHOLE } },
+      { kind: "row", item: "m", row: { kind: "agent", words: "jam is on the shelf", ended: WHOLE }, wholes: [] },
     ])
   })
 
@@ -78,7 +78,7 @@ describe("the assembler", () => {
       { kind: "grew", item: "c", grown: { kind: "output", text: "a\n" } },
       { kind: "grew", item: "c", grown: { kind: "output", text: "b\n" } },
       { kind: "grew", item: "c", grown: { kind: "replaced", text: "a\nb\nc\n" } },
-      { kind: "row", item: "c", row: { kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb\nc\n", outcome: { kind: "done" }, cut: WHOLE } },
+      { kind: "row", item: "c", row: { kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb\nc\n", outcome: { kind: "done" }, cut: WHOLE }, wholes: [] },
     ])
   })
 
@@ -109,7 +109,25 @@ describe("the assembler", () => {
     ])
     const [tool, thinking] = rows
     expect(tool?.kind === "tool" ? [tool.input, tool.output.length, tool.cut.kind] : null).toEqual([{ kind: "said", input: { path: `${"x".repeat(512)}…` } }, 4095, "cut"])
-    expect(thinking?.kind === "thinking" ? thinking.cut : null).toEqual({ kind: "cut", bytes: long.length - 4095, lines: KEPT_BYTES + 1 - 2048 })
+    expect(thinking?.kind === "thinking" ? thinking.cut : null).toEqual({ kind: "cut", bytes: long.length - 4095, lines: KEPT_BYTES + 1 - 2048, rest: { kind: "kept", bytes: long.length } })
+  })
+
+  test("the whole of a cut output and of cut thinking travels with its row, and a row kept whole carries nothing beside it", () => {
+    const long = "o\n".repeat(KEPT_BYTES)
+    const made = assembler((tool) => tool)
+    const moved = [
+      { kind: "item-opened", item: itemRef("c"), what: { kind: "tool", tool: "read" } },
+      { kind: "tool-output", item: itemRef("c"), output: { kind: "whole", text: long } },
+      { kind: "item-closed", item: itemRef("c"), outcome: { kind: "done" } },
+      { kind: "item-opened", item: itemRef("t"), what: { kind: "thinking" } },
+      { kind: "text-delta", item: itemRef("t"), text: long },
+      { kind: "item-closed", item: itemRef("t"), outcome: { kind: "done" } },
+      { kind: "item-opened", item: itemRef("s"), what: { kind: "thinking" } },
+      { kind: "text-delta", item: itemRef("s"), text: "short" },
+      { kind: "item-closed", item: itemRef("s"), outcome: { kind: "done" } },
+    ] as const
+    const wholes = moved.flatMap((event) => made.read(event)).flatMap((step) => (step.kind === "row" ? [step.wholes] : []))
+    expect(wholes).toEqual([[{ part: "output", text: long }], [{ part: "words", text: long }], []])
   })
 
   test("the agent's own words are kept whole however long", () => {
@@ -163,8 +181,8 @@ describe("the assembler", () => {
       { kind: "text-delta", item: itemRef("item-2"), text: "half" },
     ])
     expect(made.rest({ kind: "stopped" })).toEqual([
-      { kind: "row", item: "item-1", row: { kind: "tool", tool: "command", input: UNSAID, output: "", outcome: { kind: "stopped" }, cut: WHOLE } },
-      { kind: "row", item: "item-2", row: { kind: "agent", words: "half", ended: { kind: "stopped" } } },
+      { kind: "row", item: "item-1", row: { kind: "tool", tool: "command", input: UNSAID, output: "", outcome: { kind: "stopped" }, cut: WHOLE }, wholes: [] },
+      { kind: "row", item: "item-2", row: { kind: "agent", words: "half", ended: { kind: "stopped" } }, wholes: [] },
     ])
     expect(made.read({ kind: "item-closed", item: itemRef("item-2"), outcome: { kind: "done" } })).toEqual([])
   })

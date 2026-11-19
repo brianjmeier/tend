@@ -35,6 +35,7 @@ import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { WordsContext, type Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
+import { ScrollContext, type Scroll } from "./transcript/scroll"
 
 export const HOME_OPENING: Opening = openingOf([], { kind: "home" })
 
@@ -131,6 +132,7 @@ export type GardenAppProps = {
   readonly leaves: Leaves
   readonly appearance: Appearances
   readonly ids: Ids
+  readonly scroll: Scroll
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -502,7 +504,9 @@ export function GardenApp(props: GardenAppProps) {
   }
   return (
     <TimersContext.Provider value={props.clock}>
-      <PagesContext.Provider value={pages}>{page()}</PagesContext.Provider>
+      <ScrollContext.Provider value={props.scroll}>
+        <PagesContext.Provider value={pages}>{page()}</PagesContext.Provider>
+      </ScrollContext.Provider>
     </TimersContext.Provider>
   )
 }

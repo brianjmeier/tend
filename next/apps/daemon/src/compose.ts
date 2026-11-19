@@ -169,8 +169,8 @@ export const repositoryRefusal = (id: SettingId, value: Json | null): string | n
   return `${id} names the repository a Tendy's worktree is checked out from, and ${JSON.stringify(value)} is not a repository git can fetch`
 }
 
-const callOf =
-  (registry: () => Registry): ((programTool: string) => string) =>
+export const callOf =
+  (registry: () => Pick<Registry, "roles" | "listing">): ((programTool: string) => string) =>
   (programTool) => {
     const now = registry()
     const listed = now.roles().flatMap((role) => now.listing(role.id))
@@ -601,6 +601,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const tendyVerbs: readonly Handler[] = [
     procedure("tendies.say", "app", (input) => roster.say(input)),
     reading("tendies.transcript", "app", async (input) => (roster.known(input.tendy) ? answered(await talks.pages(input.tendy).page(input.at)) : { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` })),
+    reading("tendies.whole", "app", async (input) => {
+      if (!roster.known(input.tendy)) return { kind: "refused", error: "unknown", why: `no Tendy ${input.tendy} is kept here` }
+      const read = await talks.pages(input.tendy).whole(input.row, input.part, input.from)
+      return read.kind === "read" ? answered(read.segment) : { kind: "refused", error: "invalid", why: read.why }
+    }),
     procedure("tendies.state", "app", async (input) => roster.state(input.tendy)),
     procedure("tendies.end", "app", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
     procedure("tendies.end", "runtime", (input, as) => roster.end(input.tendy, handOf(as), input.why)),

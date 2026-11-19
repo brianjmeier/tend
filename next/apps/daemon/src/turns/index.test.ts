@@ -3,13 +3,14 @@ import { describe, expect, test } from "bun:test"
 import { ProgramName, SayId, TendyId, type Hand, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, OPENS, type HandOffWhy } from "./hand-off"
-import { NO_LONGER_QUEUED, STALL_SILENCE_MS, STARTED_OVER, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
+import { NO_LONGER_QUEUED, STALL_SILENCE_MS, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
 import { followed } from "./live"
-import { rowLine } from "./transcript"
+import { KEPT_BYTES } from "./caps"
+import { rowLine, type WholeRead } from "./transcript"
 
 const BUILDER = TendyId.spelled("t-builder")
 const UNDER = "/tend/turns"
@@ -912,12 +913,12 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
   test("nothing since the last start over is nothing to carry: no hand-off is owed and no note written", async () => {
     const b = bench(NONE, null)
     const { conversation } = await talked(b)
-    await conversation.note(STARTED_OVER, null)
+    await b.kept.startedOver(BUILDER)
     await b.kept.handOff(BUILDER, MOVED, FOLDER)
     b.program.play([{ kind: "say", text: "ok" }])
     await conversation.deliver(person("fresh start"))
     await settle()
-    expect([sent(b.program).at(-1), (await b.rows()).filter((row) => row.kind === "note").map((row) => row.kind === "note" && row.words)]).toEqual(["fresh start", [STARTED_OVER]])
+    expect([sent(b.program).at(-1), (await b.rows()).filter((row) => row.kind === "note" || row.kind === "startedOver").map((row) => row.kind)]).toEqual(["fresh start", ["startedOver"]])
   })
 
   test("a history past the budget is cut to the newest rows, and the file it names in the run's folder holds every row", async () => {
@@ -1199,5 +1200,99 @@ describe("steering one queued message", () => {
     const answer = await conversation.steer(SayId.spelled("say-go"))
     expect(answer.kind).toBe("refused")
     expect(await conversation.withdraw(SayId.spelled("say-go"))).toEqual({ kind: "taken", words: "go on" })
+  })
+})
+
+const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): void } => {
+  const queue: ProgramEvent[] = []
+  const wakes: (() => void)[] = []
+  const running: Running = {
+    deliver: async () => ({ kind: "taken" }),
+    events: () =>
+      (async function* () {
+        for (;;) {
+          const next = queue.shift()
+          if (next === undefined) await new Promise<void>((resolve) => { wakes.push(resolve) })
+          else yield next
+        }
+      })(),
+    stop: async () => ({ kind: "nothing-running" }),
+  }
+  return { running, feed: (event) => { queue.push(event); for (const woken of wakes.splice(0)) woken() } }
+}
+
+describe("a compaction, a switch and a start over are rows of their own", () => {
+  test("when the program says its context was reset, a compaction row is written where the compaction was, with no summary said", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    b.kept.open(BUILDER, fed.running, NONE)
+    await settle()
+    for (const event of [{ kind: "compacting" }, { kind: "context-reset" }, { kind: "compacting" }, { kind: "compaction-failed" }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    expect(await b.rows()).toEqual([{ kind: "compacted", summary: { kind: "unsaid" } }])
+  })
+
+  test("a switch names the route it left and the route it took, as the person listed the program, its model and its effort, with its caveats", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const from: Route = { program: ProgramName.spelled("pi"), credential: { kind: "own" }, model: "deepseek" as never, effort: "low" as never }
+    const to: Route = { program: ProgramName.spelled("codex"), credential: { kind: "own" }, model: null, effort: null }
+    await conversation.switched(from, to, ["pi is spent."])
+    expect(await b.rows()).toEqual([{ kind: "switched", from: { program: "pi", model: "deepseek", effort: "low" }, to: { program: "codex", model: null, effort: null }, caveats: ["pi is spent."] } as never])
+  })
+
+  test("a start over is a row of its own", async () => {
+    const b = bench(NONE, null)
+    await b.kept.startedOver(BUILDER)
+    expect(await b.rows()).toEqual([{ kind: "startedOver" }])
+  })
+})
+
+describe("the whole of a tool's output the row cut", () => {
+  const LONG = Array.from({ length: KEPT_BYTES }, (_, n) => `line ${n}`).join("\n")
+
+  const readAll = async (read: (from: number) => Promise<WholeRead>): Promise<string> => {
+    let text = ""
+    let from: number | null = 0
+    while (from !== null) {
+      const one = await read(from)
+      if (one.kind === "refused") throw new Error(one.why)
+      text += one.segment.text
+      from = one.segment.next
+    }
+    return text
+  }
+
+  const used = async (b: Bench): Promise<number> => {
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "use", tool: "read", input: { path: "big.log" }, output: [{ kind: "whole", text: LONG }], outcome: { kind: "done" } }, { kind: "say", text: "read it" }])
+    await conversation.deliver(person("read big.log"))
+    await settle()
+    const rows = (await b.kept.pages(BUILDER).page(null)).rows
+    const tool = rows.find((one) => one.row.kind === "tool")
+    if (tool === undefined) throw new Error("no tool row")
+    return tool.n
+  }
+
+  test("is read back through the conversation's pages to the last byte, and again after a restart", async () => {
+    const b = bench(NONE, null)
+    const n = await used(b)
+    expect(await readAll((from) => b.kept.pages(BUILDER).whole(n, "output", from))).toBe(LONG)
+    expect(await readAll((from) => b.again().pages(BUILDER).whole(n, "output", from))).toBe(LONG)
+  })
+
+  test("goes when the conversation is forgotten", async () => {
+    const b = bench(NONE, null)
+    const n = await used(b)
+    await b.kept.forget(BUILDER)
+    expect([await b.again().pages(BUILDER).whole(n, "output", 0), await b.w.world.files.kind(`${UNDER}/${BUILDER}`)]).toEqual([{ kind: "refused", why: `this conversation has no row ${n}` }, { kind: "missing" }])
+  })
+
+  test("goes when the conversation is started over, and its row then says so", async () => {
+    const b = bench(NONE, null)
+    const n = await used(b)
+    await b.kept.startedOver(BUILDER)
+    expect(await b.kept.pages(BUILDER).whole(n, "output", 0)).toEqual({ kind: "refused", why: `the whole of row ${n}'s output is no longer kept: Tend lets the oldest go when a conversation holds more than it keeps of them, and all of them when it is started over` })
   })
 })

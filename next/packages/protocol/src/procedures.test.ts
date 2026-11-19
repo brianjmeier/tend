@@ -257,6 +257,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.end": tendy("t-builder-1"),
   "tendies.say": tendy("t-builder-1"),
   "tendies.transcript": tendy("t-builder-1"),
+  "tendies.whole": tendy("t-builder-1"),
   "tendies.takeRole": tendy("t-builder-1"),
   "tendies.rename": tendy("t-builder-1"),
   "tendies.keepName": tendy("t-builder-1"),

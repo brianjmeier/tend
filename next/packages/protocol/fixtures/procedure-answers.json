@@ -334,6 +334,10 @@
       "row": 74
     }
   },
+  "tendies.whole": {
+    "text": "the rest of the output",
+    "next": null
+  },
   "tendies.takeRole": {
     "kind": "done",
     "done": {

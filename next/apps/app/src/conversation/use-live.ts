@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import type { Client } from "../../../../packages/client/src/index"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { useTimers } from "../kit/tip"
-import { following, type Live, type LiveView, type Timers } from "./live"
+import { following, NO_HISTORY, type Live, type LiveView, type Timers } from "./live"
 
 export const KEPT_WARM_MS = 5 * 60_000
 
@@ -39,11 +39,11 @@ export const holdLive = (client: Client, tendy: TendyId, timers: Timers): Held =
   }
 }
 
-const READING: LiveView = { transcript: { kind: "reading" }, open: [], queued: [], interrupted: false, lost: false }
+const READING: LiveView = { transcript: { kind: "reading" }, history: NO_HISTORY, open: [], queued: [], interrupted: false, lost: false }
 
 const nothingHeard = (): (() => void) => () => {}
 
-export type Followed = LiveView & { readonly redial: () => void }
+export type Followed = LiveView & { readonly redial: () => void; readonly earlier: () => Promise<void>; readonly gap: (after: number) => Promise<void>; readonly pin: (seen: readonly number[]) => void }
 
 export const useLive = (client: Client, tendy: TendyId): Followed => {
   const timers = useTimers()
@@ -57,5 +57,5 @@ export const useLive = (client: Client, tendy: TendyId): Followed => {
     }
   }, [client, tendy, timers])
   const view = useSyncExternalStore(live === null ? nothingHeard : live.heard, () => (live === null ? READING : live.view()))
-  return { ...view, redial: () => live?.redial() }
+  return { ...view, redial: () => live?.redial(), earlier: async () => live?.earlier(), gap: async (after) => live?.gap(after), pin: (seen) => live?.pin(seen) }
 }

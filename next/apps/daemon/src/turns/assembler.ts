@@ -1,6 +1,7 @@
 import type { Ended, Grown, OpenItem, ToolInput, ToolOutcome, TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { ItemKind, ItemOutcome, ItemRef, ProgramEvent } from "../../../../packages/programs/src/index"
 import { kept, trimmed } from "./caps"
+import type { Kept, Whole } from "./transcript"
 
 type Slot =
   | { readonly kind: "agent"; words: string }
@@ -8,7 +9,7 @@ type Slot =
   | { readonly kind: "tool"; readonly tool: string; readonly background: boolean; input: ToolInput; output: string }
 
 export type Moved =
-  | { readonly kind: "row"; readonly item: string; readonly row: TranscriptRow }
+  | { readonly kind: "row"; readonly item: string; readonly row: TranscriptRow; readonly wholes: readonly Whole[] }
   | { readonly kind: "opened"; readonly open: OpenItem }
   | { readonly kind: "grew"; readonly item: string; readonly grown: Grown }
 
@@ -53,14 +54,16 @@ const toolEnd = (how: Ended): ToolOutcome => {
   return how
 }
 
-const shown = (slot: Slot, agentEnded: Ended, toolEnded: ToolOutcome): TranscriptRow => {
-  if (slot.kind === "agent") return { kind: "agent", words: slot.words, ended: agentEnded }
+const wholesOf = (part: Whole["part"], whole: string | null): readonly Whole[] => (whole === null ? [] : [{ part, text: whole }])
+
+const shown = (slot: Slot, agentEnded: Ended, toolEnded: ToolOutcome): Kept => {
+  if (slot.kind === "agent") return { row: { kind: "agent", words: slot.words, ended: agentEnded }, wholes: [] }
   if (slot.kind === "thinking") {
     const made = kept(slot.words)
-    return { kind: "thinking", words: made.text, cut: made.cut }
+    return { row: { kind: "thinking", words: made.text, cut: made.cut }, wholes: wholesOf("words", made.whole) }
   }
   const made = kept(slot.output)
-  return { kind: "tool", tool: slot.tool, input: slot.input, output: made.text, outcome: toolEnded, cut: made.cut }
+  return { row: { kind: "tool", tool: slot.tool, input: slot.input, output: made.text, outcome: toolEnded, cut: made.cut }, wholes: wholesOf("output", made.whole) }
 }
 
 const grownBy = (slot: Slot, event: ProgramEvent): Grown | null => {
@@ -96,7 +99,7 @@ export const assembler = (callOf: (programTool: string) => string): Assembler =>
     open.clear()
     over = false
     for (const [item] of left) closed.add(item)
-    return left.map(([item, slot]) => ({ kind: "row", item, row: shown(slot, how, toolEnd(how)) }))
+    return left.map(([item, slot]) => ({ kind: "row", item, ...shown(slot, how, toolEnd(how)) }))
   }
 
   const read = (event: ProgramEvent): readonly Moved[] => {
@@ -121,7 +124,7 @@ export const assembler = (callOf: (programTool: string) => string): Assembler =>
     }
     open.delete(event.item)
     closed.add(event.item)
-    return [{ kind: "row", item: event.item, row: shown(slot, endedBy(event.outcome), event.outcome) }]
+    return [{ kind: "row", item: event.item, ...shown(slot, endedBy(event.outcome), event.outcome) }]
   }
 
   return {

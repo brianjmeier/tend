@@ -1497,7 +1497,7 @@ describe("the person starts a Tendy over", () => {
     const rows = await b.rows(tendy)
     expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy } as never }, null, revision + 1, null, 1])
     expect({ ...after, conversation: before.conversation } as Json).toEqual(before)
-    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null }, { kind: "person", words: "build it", id: sayOf("build it") }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "note", words: "Started over.", detail: null }])
+    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null }, { kind: "person", words: "build it", id: sayOf("build it") }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "startedOver" }])
     await b.stop()
   })
 
@@ -1518,7 +1518,7 @@ describe("the person starts a Tendy over", () => {
     await b.roster.say({ tendy, words: "back", id: sayOf("back") })
     const plans = b.program.launches()
     expect([plans.length, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[1]!.cwd, plans[2]!.resume, fresh === old]).toEqual([3, null, "Your brief: build the shelf", plans[0]!.cwd, { kind: "continue", token: fresh }, false])
-    expect(page.map((row) => [row.n, row.row.kind])).toEqual([[0, "person"], [1, "note"], [2, "person"], [3, "agent"]])
+    expect(page.map((row) => [row.n, row.row.kind])).toEqual([[0, "person"], [1, "startedOver"], [2, "person"], [3, "agent"]])
     await b.stop()
   })
 
@@ -1555,7 +1555,7 @@ describe("the person starts a Tendy over", () => {
     const over = await b.roster.startOver(tendy, PERSON)
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     const rows = await b.rows(tendy)
-    expect([over.kind, b.roster.state(tendy).kind, b.ran.live(tendy), rows.slice(-2)]).toEqual(["done", "idle", null, [{ kind: "note", words: "Stopped.", detail: null }, { kind: "note", words: "Started over.", detail: null }]])
+    expect([over.kind, b.roster.state(tendy).kind, b.ran.live(tendy), rows.slice(-2)]).toEqual(["done", "idle", null, [{ kind: "note", words: "Stopped.", detail: null }, { kind: "startedOver" }]])
     await b.stop()
   })
 
@@ -1569,7 +1569,7 @@ describe("the person starts a Tendy over", () => {
     const said = await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again") })
     expect([(await over).kind, (await twice).kind, said.kind]).toEqual(["done", "done", "done"])
     while (!(await b.rows(tendy)).some((row) => (row as { kind: string }).kind === "agent")) await settle()
-    expect([b.program.launches().map((plan) => plan.resume), (await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "note").length]).toEqual([[null, null], 1])
+    expect([b.program.launches().map((plan) => plan.resume), (await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "startedOver").length]).toEqual([[null, null], 1])
     await b.stop()
   })
 

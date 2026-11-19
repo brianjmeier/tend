@@ -16,6 +16,7 @@ import { frame, openMenu } from "../test-support/dom"
 import { fakeAppearanceEdge } from "../test-support/appearance"
 import { answersBodies } from "../test-support/pages"
 import { keptAppearance } from "./settings/appearance"
+import { fakeScroll } from "../test-support/scroll"
 
 afterEach(cleanup)
 
@@ -82,6 +83,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}
+      scroll={fakeScroll()}
     />,
   )
   return { view, client, clock, ticks }
@@ -131,6 +133,7 @@ describe("the Settings tab", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
+        scroll={fakeScroll()}
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -206,6 +209,7 @@ describe("the Archive tab", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
+        scroll={fakeScroll()}
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement

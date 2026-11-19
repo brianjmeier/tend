@@ -5,8 +5,6 @@ export const HAND_OFF_BYTES = 256 * 1024
 
 export const HISTORY_FILE = "tend-history.md"
 
-export const STARTED_OVER = "Started over."
-
 export type HandOffWhy =
   | { readonly kind: "moved"; readonly from: ProgramName; readonly to: ProgramName }
   | { readonly kind: "unnamed"; readonly on: ProgramName }
@@ -32,7 +30,7 @@ export const OPENS = "----- History from Tend: what happened before, not to be a
 
 export const CLOSES = "----- End of the history from Tend -----"
 
-const isStartOver = (row: TurnRow): boolean => row.kind === "note" && row.words === STARTED_OVER
+const isStartOver = (row: TurnRow): boolean => row.kind === "startedOver"
 
 export const sinceStartOver = (rows: readonly TurnRow[]): readonly TurnRow[] =>
   rows.slice(rows.reduce((from, row, at) => (isStartOver(row) ? at + 1 : from), 0))
@@ -49,6 +47,9 @@ export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "thinking") return null
   if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome.kind}`
   if (row.kind === "mail") return `Mail from ${handWords(row.from)}: ${row.words}`
+  if (row.kind === "startedOver") return null
+  if (row.kind === "switched") return `Note: ${row.caveats.join(" ")}`
+  if (row.kind === "compacted") return row.summary.kind === "said" ? `Note: The program compacted its context: ${row.summary.words}` : null
   return `Note: ${row.words}`
 }
 

@@ -1,12 +1,18 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 
 import type { OpenItem, Row } from "../../../../packages/protocol/src/index"
+import type { HistoryView } from "../conversation/live"
 import type { Transcript } from "../conversation/transcript"
 import { Loader } from "../kit/loader"
-import { Entry, PersonWords, Writing, type NameOf } from "./rows"
+import { ConversationDetail, type Detailed } from "./detail"
+import { DetailContext } from "./detail-context"
+import { DividerPress, Entry, PersonWords, Writing, type NameOf } from "./rows"
+import { useScroll, type Anchor } from "./scroll"
 import type { Caption } from "./turns"
 import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
 import { TurnTime } from "./turns"
+import { earlierWords, NOTHING_REVEALED, revealedMore, shownOf, WINDOW, type Reveal } from "./window"
 
 export const STICKS_WITHIN_PX = 48
 
@@ -21,16 +27,36 @@ function SkeletonRows() {
   )
 }
 
-function Rows({ rows, nameOf, now, viewer }: { readonly rows: readonly Row[]; readonly nameOf: NameOf; readonly now: number; readonly viewer: ViewerClock }) {
+export type Paging = {
+  readonly history: HistoryView
+  readonly earlier: () => Promise<void>
+  readonly gap: (after: number) => Promise<void>
+  readonly pin: (seen: readonly number[]) => void
+}
+
+type Moves = {
+  readonly reveal: (change: (reveal: Reveal) => Reveal) => void
+  readonly hold: () => void
+  readonly latest: () => void
+}
+
+function Rows({ rows, gaps, loading, onGap, nameOf, now, viewer }: { readonly rows: readonly Row[]; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly now: number; readonly viewer: ViewerClock }) {
   const times = turnTimesOf(rows)
   return (
     <>
       {rows.map((one) => {
         const at = times.get(one.n)
         return (
-          <div key={one.n} data-entry-key={one.n} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
-            {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" ? "end" : "start"} />}
-            <Entry row={one.row} nameOf={nameOf} />
+          <div key={one.n}>
+            <div data-entry-key={one.n} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
+              {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" ? "end" : "start"} />}
+              <Entry n={one.n} row={one.row} nameOf={nameOf} />
+            </div>
+            {gaps.includes(one.n) ? (
+              <DividerPress icon="chevron_d" expanded={null} onPress={() => onGap(one.n)}>
+                {loading ? "Loading…" : "Load messages in this gap"}
+              </DividerPress>
+            ) : null}
           </div>
         )
       })}
@@ -38,7 +64,65 @@ function Rows({ rows, nameOf, now, viewer }: { readonly rows: readonly Row[]; re
   )
 }
 
-const shownOf = (transcript: Transcript, nameOf: NameOf, now: number, viewer: ViewerClock): ReactNode => {
+function Windowed({ rows, reveal, following, paging, moves, nameOf, now, viewer }: { readonly rows: readonly Row[]; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly moves: Moves; readonly nameOf: NameOf; readonly now: number; readonly viewer: ViewerClock }) {
+  const window = shownOf(rows, reveal, following)
+  const history = paging.history
+  const more = (count: number) => moves.reveal((held) => revealedMore(held, window.boundary, count))
+  const loadEarlier = () => {
+    moves.hold()
+    void paging.earlier().then(() => more(WINDOW))
+  }
+  const loadGap = (after: number) => {
+    moves.hold()
+    void paging.gap(after)
+  }
+  return (
+    <>
+      {history.note === null ? null : (
+        <p role="status" className="my-1 text-meta text-muted" data-history-note="">
+          {history.note}
+        </p>
+      )}
+      {window.start > 0 ? (
+        <DividerPress
+          icon="up"
+          expanded={null}
+          onPress={() => {
+            moves.hold()
+            more(WINDOW)
+          }}
+        >
+          {earlierWords(window.start)}
+        </DividerPress>
+      ) : null}
+      {window.start === 0 && history.earlier ? (
+        <DividerPress icon="up" expanded={null} onPress={loadEarlier}>
+          {history.loading ? "Loading earlier…" : "Load earlier messages"}
+        </DividerPress>
+      ) : null}
+      <Rows rows={window.shown} gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} now={now} viewer={viewer} />
+      {window.below ? (
+        <>
+          <DividerPress
+            icon="down"
+            expanded={null}
+            onPress={() => {
+              moves.hold()
+              more(-WINDOW)
+            }}
+          >
+            Show newer loaded messages
+          </DividerPress>
+          <DividerPress icon="down" expanded={null} onPress={moves.latest}>
+            Jump to latest
+          </DividerPress>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+const failedOf = (transcript: Transcript): ReactNode => {
   if (transcript.kind === "reading") return <SkeletonRows />
   if (transcript.kind === "refused")
     return (
@@ -46,7 +130,7 @@ const shownOf = (transcript: Transcript, nameOf: NameOf, now: number, viewer: Vi
         The transcript could not be read: {transcript.why}
       </p>
     )
-  return <Rows rows={transcript.rows} nameOf={nameOf} now={now} viewer={viewer} />
+  return null
 }
 
 export type Mine = { readonly key: string; readonly words: string; readonly caption: Caption }
@@ -62,6 +146,7 @@ export function TranscriptView({
   nameOf,
   now,
   viewer,
+  paging,
 }: {
   readonly label: string
   readonly transcript: Transcript
@@ -71,13 +156,37 @@ export function TranscriptView({
   readonly nameOf: NameOf
   readonly now: number
   readonly viewer: ViewerClock
+  readonly paging: Paging
 }) {
+  const scroll = useScroll()
   const scroller = useRef<HTMLDivElement | null>(null)
-  const pinned = useRef(true)
+  const anchor = useRef<Anchor | null>(null)
+  const [following, setFollowing] = useState(true)
+  const [reveal, setReveal] = useState<Reveal>(NOTHING_REVEALED)
+  const [detailed, setDetailed] = useState<Detailed | null>(null)
+  const pin = paging.pin
   useLayoutEffect(() => {
-    const element = scroller.current
-    if (element !== null && pinned.current) element.scrollTop = element.scrollHeight
-  }, [transcript, open, interrupted, mine])
+    const log = scroller.current
+    if (log === null) return
+    if (following) scroll.bottom(log)
+    else if (anchor.current !== null && !scroll.hold(log, anchor.current)) anchor.current = scroll.anchor(log)
+    pin(scroll.seen(log))
+  }, [scroll, pin, following, reveal, transcript, open, interrupted, mine])
+  const moves: Moves = {
+    reveal: (change) => {
+      setFollowing(false)
+      setReveal(change)
+    },
+    hold: () => {
+      const log = scroller.current
+      if (log !== null) anchor.current = scroll.anchor(log)
+    },
+    latest: () => {
+      anchor.current = null
+      setReveal(NOTHING_REVEALED)
+      setFollowing(true)
+    },
+  }
   return (
     <div
       ref={scroller}
@@ -87,25 +196,30 @@ export function TranscriptView({
       data-transcript=""
       tabIndex={-1}
       onScroll={(event) => {
-        const element = event.currentTarget
-        pinned.current = element.scrollTop + element.clientHeight >= element.scrollHeight - STICKS_WITHIN_PX
+        const log = event.currentTarget
+        anchor.current = scroll.anchor(log)
+        setFollowing(scroll.near(log, STICKS_WITHIN_PX))
+        pin(scroll.seen(log))
       }}
     >
       <div className="mx-auto w-full max-w-[800px]" data-column="">
-        {shownOf(transcript, nameOf, now, viewer)}
-        {open.map((item) => (
-          <div key={item.item} data-open-item={item.kind}>
-            <Writing open={item} />
-          </div>
-        ))}
-        {interrupted ? (
-          <p className="my-3 text-meta" role="status">
-            {INTERRUPTED}
-          </p>
-        ) : null}
-        {mine.map((one) => (
-          <PersonWords key={one.key} words={one.words} caption={one.caption} />
-        ))}
+        <DetailContext.Provider value={setDetailed}>
+          {transcript.kind === "read" ? <Windowed rows={transcript.rows} reveal={reveal} following={following} paging={paging} moves={moves} nameOf={nameOf} now={now} viewer={viewer} /> : failedOf(transcript)}
+          {detailed === null || scroller.current === null ? null : createPortal(<ConversationDetail detailed={detailed} onClose={() => setDetailed(null)} />, scroller.current.ownerDocument.body)}
+          {open.map((item) => (
+            <div key={item.item} data-open-item={item.kind}>
+              <Writing open={item} />
+            </div>
+          ))}
+          {interrupted ? (
+            <p className="my-3 text-meta" role="status">
+              {INTERRUPTED}
+            </p>
+          ) : null}
+          {mine.map((one) => (
+            <PersonWords key={one.key} words={one.words} caption={one.caption} />
+          ))}
+        </DetailContext.Provider>
       </div>
     </div>
   )

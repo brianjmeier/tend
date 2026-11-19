@@ -15,6 +15,7 @@ import { answersBodies } from "../../test-support/pages"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { RENDERS } from "../regions/regions"
 import { keptAppearance } from "../settings/appearance"
+import { fakeScroll } from "../../test-support/scroll"
 
 afterEach(cleanup)
 
@@ -328,6 +329,7 @@ describe("the words held, across the app", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
+        scroll={fakeScroll()}
       />,
     )
 

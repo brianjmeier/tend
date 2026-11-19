@@ -1,0 +1,351 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import type { ReactNode } from "react"
+
+import messages from "../../../../tools/messages/index"
+import { ProgramName, TendyId, type Row, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import type { HistoryView } from "../conversation/live"
+import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
+import { ConversationDetail, type Detailed } from "./detail"
+import { DetailContext } from "./detail-context"
+import { WordsContext, type Words } from "./markdown"
+import { Entry, MAIL_CALL, type NameOf } from "./rows"
+import { ScrollContext } from "./scroll"
+import { TranscriptView, type Paging } from "./transcript"
+import { DETAIL_BYTES, WholesContext, type WholeRead, type Wholes } from "./wholes"
+
+afterEach(cleanup)
+
+const FERN = TendyId.spelled("t-fern")
+
+const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
+
+const WORDS: Words = { open: () => {}, copy: async () => {}, notice: () => {} }
+
+const VIEWER = { timeZone: "UTC", locale: "en-US" }
+
+const NOW = Date.parse("2026-11-19T12:00:00.000Z")
+
+const encoder = new TextEncoder()
+
+const decoder = new TextDecoder()
+
+type Asked = { readonly row: number; readonly part: WholePart; readonly from: number }
+
+const segmented = (texts: ReadonlyMap<string, string>, size: number) => {
+  const asked: Asked[] = []
+  const wholes: Wholes = {
+    read: async (row, part, from) => {
+      asked.push({ row, part, from })
+      const text = texts.get(`${row}.${part}`)
+      if (text === undefined) return { kind: "refused", why: `row ${row} has no ${part} that was cut` }
+      const bytes = encoder.encode(text)
+      let end = Math.min(bytes.length, from + size)
+      while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end -= 1
+      const read: WholeRead = { kind: "read", segment: { text: decoder.decode(bytes.slice(from, end)), next: end >= bytes.length ? null : end } }
+      return read
+    },
+  }
+  return { wholes, asked }
+}
+
+const NOTHING = segmented(new Map(), 64).wholes
+
+const opened: Detailed[] = []
+
+const given = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
+  <WordsContext.Provider value={WORDS}>
+    <ScrollContext.Provider value={scroll}>
+      <WholesContext.Provider value={wholes}>
+        <DetailContext.Provider value={(detailed) => void opened.push(detailed)}>{node}</DetailContext.Provider>
+      </WholesContext.Provider>
+    </ScrollContext.Provider>
+  </WordsContext.Provider>
+)
+
+const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry n={n} row={row} nameOf={nameOf} />, fakeScroll(), wholes))
+
+const AT = "2026-11-19T11:00:00.000Z"
+
+const agent = (n: number): Row => ({ n, at: AT, row: { kind: "agent", words: `row ${n}`, ended: { kind: "whole" } } })
+
+const rowsOf = (from: number, to: number, boundaries: ReadonlyMap<number, TranscriptRow> = new Map()): readonly Row[] =>
+  Array.from({ length: to - from }, (_, at) => {
+    const n = from + at
+    const boundary = boundaries.get(n)
+    return boundary === undefined ? agent(n) : { n, at: AT, row: boundary }
+  })
+
+const QUIET: HistoryView = { earlier: false, gaps: [], loading: false, note: null }
+
+type Pressed = { readonly earlier: number[]; readonly gaps: number[]; readonly pins: (readonly number[])[] }
+
+const paging = (history: HistoryView, pressed: Pressed): Paging => ({
+  history,
+  earlier: async () => void pressed.earlier.push(1),
+  gap: async (after) => void pressed.gaps.push(after),
+  pin: (seen) => void pressed.pins.push(seen),
+})
+
+const fresh = (): Pressed => ({ earlier: [], gaps: [], pins: [] })
+
+const view = (rows: readonly Row[], given_: Paging) => <TranscriptView label="Transcript with moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={given_} />
+
+const drawnLog = (rows: readonly Row[], history: HistoryView = QUIET, scroll: FakeScroll = fakeScroll()) => {
+  const pressed = fresh()
+  const shown = render(given(view(rows, paging(history, pressed)), scroll, NOTHING))
+  const rerender = (next: readonly Row[], nextHistory: HistoryView = history) => shown.rerender(given(view(next, paging(nextHistory, pressed)), scroll, NOTHING))
+  return { shown, pressed, scroll, rerender }
+}
+
+const numbersIn = (container: HTMLElement): readonly number[] => [...container.querySelectorAll("[data-entry-key]")].map((entry) => Number(entry.getAttribute("data-entry-key")))
+
+const press = (container: HTMLElement, words: string) => {
+  const found = [...container.querySelectorAll("button")].find((button) => button.textContent === words)
+  if (found === undefined) throw new Error(`no press reads ${words}`)
+  fireEvent.click(found)
+}
+
+const pressWords = (container: HTMLElement): readonly string[] => [...container.querySelectorAll("[data-divider-press]")].map((button) => button.textContent ?? "")
+
+describe("a switch of what a Tendy runs on", () => {
+  test("is drawn as the old route to the new one, with each caveat on its own line", () => {
+    const shown = drawnRow(3, {
+      kind: "switched",
+      from: { program: ProgramName.spelled("pi"), model: "deepseek-v4", effort: "medium" },
+      to: { program: ProgramName.spelled("claude-code"), model: null, effort: null },
+      caveats: ["Tend moved this conversation from pi to claude-code because pi stopped answering.", "Files it had open are not reopened."],
+    })
+    const note = shown.container.querySelector("[data-note='switch']")!
+    expect([note.querySelector("[data-switch-routes]")!.textContent, [...note.querySelectorAll("p")].slice(1).map((line) => line.textContent)]).toEqual([
+      "pi · deepseek-v4 · medium→claude-code · the program's own choice",
+      ["Tend moved this conversation from pi to claude-code because pi stopped answering.", "Files it had open are not reopened."],
+    ])
+  })
+})
+
+describe("a compacted context", () => {
+  test("is a divider that opens to the summary the program said", () => {
+    const shown = drawnRow(4, { kind: "compacted", summary: { kind: "said", words: "We **moved** the jam.", cut: { kind: "whole" } } })
+    const divider = shown.getByRole("button", { name: "compacted context" })
+    expect([divider.getAttribute("aria-expanded"), shown.container.querySelector("[data-summary]")]).toEqual(["false", null])
+    fireEvent.click(divider)
+    expect([divider.getAttribute("aria-expanded"), shown.container.querySelector("[data-summary] strong")!.textContent]).toEqual(["true", "moved"])
+  })
+
+  test("does not open when no summary was handed over", () => {
+    const shown = drawnRow(4, { kind: "compacted", summary: { kind: "unsaid" } })
+    expect([shown.queryByRole("button"), shown.container.querySelector("[data-divider='compacted']")!.textContent]).toEqual([null, "compacted context"])
+  })
+})
+
+describe("a start over", () => {
+  test("is a divider of its own that nothing opens", () => {
+    const shown = drawnRow(9, { kind: "startedOver" })
+    expect([shown.queryByRole("button"), shown.container.querySelector("[data-divider='startedOver']")!.textContent]).toEqual([null, "started over"])
+  })
+})
+
+describe("mail a Tendy sent", () => {
+  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, input: { kind: "said", input }, output: "Mailed fern.", outcome: { kind: "done" }, cut: { kind: "whole" } })
+
+  test("the mail call is the messages tool's own mail action", () => {
+    expect([`${messages.id}.mail`, "mail" in messages.actions]).toEqual([MAIL_CALL, true])
+  })
+
+  test("reads as a message to the Tendy named, folded on its first line, and opens to the whole body", () => {
+    const shown = drawnRow(2, sent(MAIL_CALL, { to: FERN, body: "\nThe shelf is full.\nMove the **jam** first." }))
+    const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
+    expect([heading.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message tofernThe shelf is full.", null])
+    fireEvent.click(heading)
+    expect(shown.container.querySelector("[data-folded-body] strong")!.textContent).toBe("jam")
+  })
+
+  test("a refused mail says why under the message", () => {
+    const shown = drawnRow(2, { ...sent(MAIL_CALL, { to: "fern", body: "hello" }), outcome: { kind: "failed", why: "no Tendy is named fern" } } as TranscriptRow)
+    fireEvent.click(shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!)
+    expect(shown.getByText("no Tendy is named fern").className).toContain("text-red")
+  })
+
+  test("an ordinary tool with the same fields is left a tool row", () => {
+    const shown = drawnRow(2, sent("shelf.put", { to: FERN, body: "jam" }))
+    expect([shown.container.querySelector("[data-turn='sent']"), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([null, false])
+  })
+})
+
+describe("a cut row", () => {
+  const WHOLE_OUTPUT = `${"a".repeat(60)}é${"b".repeat(40)}`
+
+  const cutTool = (rest: { readonly kind: "kept"; readonly bytes: number } | { readonly kind: "lost"; readonly why: string }): TranscriptRow => ({
+    kind: "tool",
+    tool: "read",
+    input: { kind: "unsaid" },
+    output: "a".repeat(20),
+    outcome: { kind: "done" },
+    cut: { kind: "cut", bytes: 82, lines: 3, rest },
+  })
+
+  test("says how much more there is and reads the rest in segments to the last byte, a character on a segment's edge kept whole", async () => {
+    const reads = segmented(new Map([["7.output", WHOLE_OUTPUT]]), 61)
+    const shown = drawnRow(7, cutTool({ kind: "kept", bytes: encoder.encode(WHOLE_OUTPUT).length }), reads.wholes)
+    fireEvent.click(shown.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    const rest = shown.getByRole("button", { name: "+3 lines — show the rest" })
+    fireEvent.click(rest)
+    expect(rest.textContent).toBe("Reading…")
+    await waitFor(() => expect(shown.container.querySelector("[data-cut]")).toBeNull())
+    expect([shown.container.textContent!.includes(WHOLE_OUTPUT), reads.asked.map((one) => one.from)]).toEqual([true, [0, 60]])
+  })
+
+  test("a rest past what a row may hold opens the full content instead", () => {
+    const shown = drawnRow(7, cutTool({ kind: "kept", bytes: DETAIL_BYTES + 1 }))
+    fireEvent.click(shown.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    opened.length = 0
+    fireEvent.click(shown.getByRole("button", { name: "+3 lines — show the rest" }))
+    expect(shown.container.querySelector("[data-cut]")!.textContent).toBe("8 MB is too much for this row — open the full content")
+    fireEvent.click(shown.getByRole("button", { name: "open the full content" }))
+    expect(opened).toEqual([{ row: 7, part: "output", bytes: DETAIL_BYTES + 1 }])
+  })
+
+  test("a rest that was not kept says why and offers nothing to read", () => {
+    const shown = drawnRow(7, cutTool({ kind: "lost", why: "it was 17 MiB and more, past the 16 MiB Tend keeps of one text, so the rest was not kept" }))
+    fireEvent.click(shown.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    expect([shown.container.querySelector("[data-cut]")!.textContent, shown.queryByRole("button", { name: /show the rest/ })]).toEqual([
+      "+3 lines not shown: it was 17 MiB and more, past the 16 MiB Tend keeps of one text, so the rest was not kept",
+      null,
+    ])
+  })
+
+  test("a read the daemon refuses says why beside the press", async () => {
+    const shown = drawnRow(7, cutTool({ kind: "kept", bytes: 101 }))
+    fireEvent.click(shown.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    fireEvent.click(shown.getByRole("button", { name: "+3 lines — show the rest" }))
+    expect((await shown.findByText("row 7 has no output that was cut")).className).toContain("text-red")
+  })
+})
+
+describe("the full content", () => {
+  test("pages through a text a segment at a time, back a segment, back to the first, and closes", async () => {
+    const text = `${"x".repeat(10)}ü${"y".repeat(10)}`
+    const reads = segmented(new Map([["5.output", text]]), 11)
+    const closed: string[] = []
+    const shown = render(
+      <WholesContext.Provider value={reads.wholes}>
+        <ConversationDetail detailed={{ row: 5, part: "output", bytes: encoder.encode(text).length }} onClose={() => closed.push("closed")} />
+      </WholesContext.Provider>,
+    )
+    const textNow = () => shown.container.querySelector("[data-detail-text]")?.textContent
+    const span = () => shown.container.querySelector("[data-detail-span]")!.textContent
+    await waitFor(() => expect(textNow()).toBe("x".repeat(10)))
+    expect([span(), (shown.getByRole("button", { name: "Previous segment" }) as HTMLButtonElement).disabled]).toEqual(["0–10 of 22 bytes", true])
+    fireEvent.click(shown.getByRole("button", { name: "Next segment" }))
+    await waitFor(() => expect(textNow()).toBe(`ü${"y".repeat(9)}`))
+    fireEvent.click(shown.getByRole("button", { name: "Next segment" }))
+    await waitFor(() => expect(textNow()).toBe("y"))
+    expect([span(), (shown.getByRole("button", { name: "Next segment" }) as HTMLButtonElement).disabled]).toEqual(["21–22 of 22 bytes", true])
+    fireEvent.click(shown.getByRole("button", { name: "Previous segment" }))
+    await waitFor(() => expect(span()).toBe("10–21 of 22 bytes"))
+    fireEvent.click(shown.getByRole("button", { name: "First segment" }))
+    await waitFor(() => expect(span()).toBe("0–10 of 22 bytes"))
+    fireEvent.keyDown(shown.getByRole("dialog", { name: "Full conversation content" }), { key: "Escape" })
+    fireEvent.click(shown.getByRole("button", { name: "Close" }))
+    expect(closed).toEqual(["closed", "closed"])
+  })
+
+  test("a refused read says why", async () => {
+    const shown = render(
+      <WholesContext.Provider value={NOTHING}>
+        <ConversationDetail detailed={{ row: 5, part: "words", bytes: 100 }} onClose={() => {}} />
+      </WholesContext.Provider>,
+    )
+    expect((await shown.findByRole("alert")).textContent).toBe("row 5 has no words that was cut")
+  })
+})
+
+describe("a long conversation's window", () => {
+  test("shows the last 200 rows, and starts no earlier than the last compaction", () => {
+    const long = drawnLog(rowsOf(0, 450))
+    expect([numbersIn(long.shown.container)[0], pressWords(long.shown.container)]).toEqual([250, ["show 200 earlier · 250 above"]])
+    cleanup()
+    const compacted = drawnLog(rowsOf(0, 150, new Map([[100, { kind: "compacted", summary: { kind: "unsaid" } }]])))
+    expect([numbersIn(compacted.shown.container)[0], pressWords(compacted.shown.container)]).toEqual([100, ["show 100 earlier · 100 above"]])
+  })
+
+  test("a start over is a boundary as a compaction is", () => {
+    const restarted = drawnLog(rowsOf(0, 120, new Map([[30, { kind: "startedOver" }], [80, { kind: "startedOver" }]])))
+    expect(numbersIn(restarted.shown.container)[0]).toBe(80)
+  })
+
+  test("shows earlier rows a window at a time, then newer loaded ones back, and jumps to the latest", () => {
+    const long = drawnLog(rowsOf(0, 650))
+    const first = () => numbersIn(long.shown.container)[0]
+    press(long.shown.container, "show 200 earlier · 450 above")
+    expect([first(), pressWords(long.shown.container)]).toEqual([250, ["show 200 earlier · 250 above"]])
+    press(long.shown.container, "show 200 earlier · 250 above")
+    expect([first(), numbersIn(long.shown.container).length, pressWords(long.shown.container)]).toEqual([50, 400, ["show 50 earlier · 50 above", "Show newer loaded messages", "Jump to latest"]])
+    press(long.shown.container, "Show newer loaded messages")
+    expect(first()).toBe(250)
+    press(long.shown.container, "show 200 earlier · 250 above")
+    const bottoms = long.scroll.bottoms.count
+    press(long.shown.container, "Jump to latest")
+    expect([first(), long.scroll.bottoms.count > bottoms]).toEqual([450, true])
+  })
+
+  test("asks for earlier messages when every loaded row is shown, says so while it reads, and shows them once read", async () => {
+    const long = drawnLog(rowsOf(100, 150), { ...QUIET, earlier: true })
+    expect(pressWords(long.shown.container)).toEqual(["Load earlier messages"])
+    long.rerender(rowsOf(100, 150), { ...QUIET, earlier: true, loading: true })
+    press(long.shown.container, "Loading earlier…")
+    expect(long.pressed.earlier).toEqual([1])
+    await act(async () => {})
+    long.rerender(rowsOf(0, 150), QUIET)
+    expect([numbersIn(long.shown.container)[0], pressWords(long.shown.container)]).toEqual([0, []])
+  })
+
+  test("asks for the messages in a gap after the row it follows", () => {
+    const long = drawnLog([...rowsOf(0, 10), ...rowsOf(40, 50)], { ...QUIET, gaps: [9] })
+    const after = long.shown.container.querySelector("[data-entry-key='9']")!.parentElement!
+    expect(after.querySelector("[data-divider-press]")!.textContent).toBe("Load messages in this gap")
+    press(long.shown.container, "Load messages in this gap")
+    expect(long.pressed.gaps).toEqual([9])
+  })
+
+  test("a note about reading earlier messages is said above the rows", () => {
+    const long = drawnLog(rowsOf(100, 150), { ...QUIET, earlier: true, note: "Earlier messages could not be read: the link to devbox is down" })
+    expect(long.shown.container.querySelector("[data-history-note]")!.textContent).toBe("Earlier messages could not be read: the link to devbox is down")
+  })
+})
+
+describe("your place in a long conversation", () => {
+  test("is kept on the row you were reading when rows come in above it", () => {
+    const scroll = fakeScroll()
+    const long = drawnLog(rowsOf(100, 150), { ...QUIET, earlier: true }, scroll)
+    scroll.close = false
+    scroll.at = { row: 104, offset: -12 }
+    fireEvent.scroll(long.shown.getByRole("log"))
+    const bottoms = scroll.bottoms.count
+    long.rerender(rowsOf(50, 150))
+    expect([scroll.held[scroll.held.length - 1], scroll.bottoms.count]).toEqual([{ row: 104, offset: -12 }, bottoms])
+  })
+
+  test("follows the newest row again once you are back at the bottom", () => {
+    const scroll = fakeScroll()
+    const long = drawnLog(rowsOf(0, 20), QUIET, scroll)
+    scroll.close = false
+    fireEvent.scroll(long.shown.getByRole("log"))
+    scroll.close = true
+    fireEvent.scroll(long.shown.getByRole("log"))
+    const bottoms = scroll.bottoms.count
+    long.rerender(rowsOf(0, 21))
+    expect(scroll.bottoms.count).toBeGreaterThan(bottoms)
+  })
+
+  test("the rows on screen are told to the history, so it keeps them", () => {
+    const scroll = fakeScroll()
+    scroll.shown = [12, 13]
+    const long = drawnLog(rowsOf(0, 20), QUIET, scroll)
+    fireEvent.scroll(long.shown.getByRole("log"))
+    expect(long.pressed.pins[long.pressed.pins.length - 1]).toEqual([12, 13])
+  })
+})

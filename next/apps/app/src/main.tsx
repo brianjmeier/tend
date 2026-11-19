@@ -11,6 +11,7 @@ import { keptAppearance } from "./settings/appearance"
 import { boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
 import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
+import type { Scroll } from "./transcript/scroll"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -70,10 +71,41 @@ const windows: BoardWindows = {
   },
 }
 
+const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
+
+const rowOf = (entry: HTMLElement): number => Number(entry.dataset.entryKey)
+
+const scroll: Scroll = {
+  anchor: (log) => {
+    const top = log.getBoundingClientRect().top
+    const first = entries(log).find((entry) => entry.getBoundingClientRect().bottom > top)
+    return first === undefined ? null : { row: rowOf(first), offset: first.getBoundingClientRect().top - top }
+  },
+  hold: (log, anchor) => {
+    const entry = log.querySelector<HTMLElement>(`[data-entry-key="${anchor.row}"]`)
+    if (entry === null) return false
+    log.scrollTop += entry.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.offset
+    return true
+  },
+  seen: (log) => {
+    const box = log.getBoundingClientRect()
+    return entries(log)
+      .filter((entry) => {
+        const at = entry.getBoundingClientRect()
+        return at.bottom > box.top && at.top < box.bottom
+      })
+      .map(rowOf)
+  },
+  near: (log, within) => log.scrollTop + log.clientHeight >= log.scrollHeight - within,
+  bottom: (log) => {
+    log.scrollTop = log.scrollHeight
+  },
+}
+
 const opening = ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} />
+    <GardenApp client={realClient(window.location.origin)} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} />
   </StrictMode>,
 )

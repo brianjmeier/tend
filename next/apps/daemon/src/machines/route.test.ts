@@ -652,7 +652,7 @@ describe("with the link down, what each entry of the table says", () => {
 describe("every verb on a Tendy runs on the machine that hosts it, over a link to the table that machine serves", () => {
   type Heard = { readonly on: string; readonly verb: string; readonly by: Hand }
 
-  const VERBS: readonly ProcedureName[] = ["tendies.say", "tendies.transcript", "tendies.state", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "tendies.hosting"]
+  const VERBS: readonly ProcedureName[] = ["tendies.say", "tendies.transcript", "tendies.whole", "tendies.state", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.adopt", "tendies.hosting"]
 
   const verbsHeard = (on: string, heard: Heard[]): readonly Handler[] =>
     VERBS.map((verb) =>
@@ -660,6 +660,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
         if (verb === "tendies.hosting") return { kind: "refused", error: "unknown", why: `no such Tendy on ${on}` }
         heard.push({ on, verb, by: handOf(as) })
         if (verb === "tendies.transcript") return { kind: "read", answer: { rows: [], older: null, newer: null } as never }
+        if (verb === "tendies.whole") return { kind: "read", answer: { text: `the rest, on ${on}`, next: null } as never }
         return { kind: "read", answer: done(verb, on) as never }
       }),
     )
@@ -697,6 +698,19 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
       { kind: "read", answer: { rows: [], older: null, newer: null } },
     ])
     expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[home, "tendies.say", "person"], [devbox, "tendies.end", "person"], [devbox, "tendies.transcript", "person"]])
+    b.life.abort()
+  })
+
+  test("the whole of a cut text of a Tendy on devbox is read on devbox, and of a Tendy here is read here, in the person's hand", async () => {
+    const b = await servedBench()
+    await settle()
+    const there = await b.run("tendies.whole", { tendy: FAR, row: 4, part: "output", from: 0 })
+    const here = await b.run("tendies.whole", { tendy: NEAR, row: 4, part: "output", from: 0 })
+    expect([there, here]).toEqual([
+      { kind: "read", answer: { text: `the rest, on ${devbox}`, next: null } },
+      { kind: "read", answer: { text: `the rest, on ${home}`, next: null } },
+    ])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.whole", "person"], [home, "tendies.whole", "person"]])
     b.life.abort()
   })
 

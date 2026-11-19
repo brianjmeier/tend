@@ -93,6 +93,14 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   }
 }
 
+const said = (row: TurnRow): unknown => {
+  if (row.kind === "note") return row.words
+  if (row.kind === "switched") return `${row.from.program} → ${row.to.program}: ${row.caveats.join(" ")}`
+  return row
+}
+
+const ranOn = (route: Route) => ({ program: route.program, model: route.model, effort: route.effort })
+
 const routes = (program: FakeProgram): readonly Route[] => program.launches().map((plan) => plan.route)
 
 describe("a Tendy is moved when its route is spent", () => {
@@ -103,12 +111,18 @@ describe("a Tendy is moved when its route is spent", () => {
     await b.say("build it")
     const plans = b.program.launches()
     expect([routes(b.program), plans[1]?.resume?.kind, b.ran.live(TENDY)?.home, b.ran.live(TENDY)?.leftFrom]).toEqual([[ONE, TWO], "continue", ONE, ONE])
-    expect((await b.rows()).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
+    expect((await b.rows()).map((row) => said(row))).toEqual([
       { kind: "person", words: "build it", id: null },
-      "Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",
+      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "build it" },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
+    expect((await b.rows()).find((row) => row.kind === "switched")).toEqual({
+      kind: "switched",
+      from: ranOn(ONE),
+      to: ranOn(TWO),
+      caveats: ["Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent."],
+    })
     expect(b.reported).toEqual([])
     expect(b.choices.land(TENDY, TWO)).toMatchObject({ requested: { program: STAND_IN }, reason: "budgetSpent", until: { kind: "at", at: spent.resets } })
     await b.stop()
@@ -129,8 +143,8 @@ describe("a Tendy is moved when its route is spent", () => {
     const turnsAtClimb = b.program.deliveries().length
     await b.say("and the tests")
     expect([early, routes(b.program), turnsAtClimb - turnsBefore, b.ran.live(TENDY)?.leftFrom]).toEqual([2, [ONE, TWO, ONE], 0, null])
-    expect((await b.rows()).slice(-3).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
-      "Tend moved this conversation from stand-in on the account two to stand-in on the account one: stand-in on the account one is free again.",
+    expect((await b.rows()).slice(-3).map((row) => said(row))).toEqual([
+      "stand-in → stand-in: Tend moved this conversation from stand-in on the account two to stand-in on the account one: stand-in on the account one is free again.",
       { kind: "person", words: "and the tests", id: null },
       { kind: "agent", words: "back on one", ended: { kind: "whole" } },
     ])
@@ -241,10 +255,10 @@ describe("a move to another program", () => {
       CLOSES,
       "and the tests",
     ].join("\n\n"))
-    expect((await b.rows()).slice(2).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
+    expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
       { kind: "person", words: "and the tests", id: null },
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
-      "Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
+      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "and the tests" },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
@@ -266,9 +280,9 @@ describe("a pin takes effect at once", () => {
     b.program.play([{ kind: "say", text: "on pi" }])
     await b.say("and the tests")
     expect([moved, b.program.launches()[1]?.resume, b.reported]).toEqual([[ONE, PICKED], null, []])
-    expect((await b.rows()).slice(2).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
+    expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
-      "Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed.",
+      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed.",
       { kind: "person", words: "and the tests", id: null },
       { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ])

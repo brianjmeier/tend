@@ -1,0 +1,19 @@
+import { createContext, useContext } from "react"
+
+export type Anchor = { readonly row: number; readonly offset: number }
+
+export type Scroll = {
+  readonly anchor: (log: HTMLElement) => Anchor | null
+  readonly hold: (log: HTMLElement, anchor: Anchor) => boolean
+  readonly seen: (log: HTMLElement) => readonly number[]
+  readonly near: (log: HTMLElement, within: number) => boolean
+  readonly bottom: (log: HTMLElement) => void
+}
+
+export const ScrollContext = createContext<Scroll | null>(null)
+
+export const useScroll = (): Scroll => {
+  const scroll = useContext(ScrollContext)
+  if (scroll === null) throw new Error("a transcript is drawn inside a ScrollContext")
+  return scroll
+}

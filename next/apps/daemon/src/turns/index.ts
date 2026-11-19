@@ -1,4 +1,4 @@
-import type { Hand, Json, LiveChange, QueuedSay, Refusal, RefusalKind, Row, SayId, TendyId, WorkState } from "../../../../packages/protocol/src/index"
+import type { Hand, Json, LiveChange, QueuedSay, Refusal, RefusalKind, Row, RunsOn, SayId, TendyId, WholePart, WorkState } from "../../../../packages/protocol/src/index"
 import {
   prompt,
   type Capabilities,
@@ -17,10 +17,10 @@ import { assembler, type Moved } from "./assembler"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
 import { heldText, NOTHING_HELD, readHeld, writeHeld } from "./held"
 import { liveHub, type LiveNext } from "./live"
-import { transcript, type Cursor, type PersonLine, type Transcript, type TranscriptPage, type TurnRow } from "./transcript"
+import { transcript, type Cursor, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
 
-export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow } from "./transcript"
-export { STARTED_OVER, type HandOffWhy } from "./hand-off"
+export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
+export type { HandOffWhy } from "./hand-off"
 
 export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null }
 
@@ -46,6 +46,7 @@ export type Conversation = {
   carry(): Promise<void>
   notify(notice: string): Promise<void>
   note(words: string, detail: Json): Promise<void>
+  switched(from: Route, to: Route, caveats: readonly string[]): Promise<void>
   again(): Promise<Delivered>
   state(): WorkState
   page(at: Cursor | null): Promise<TranscriptPage>
@@ -55,6 +56,7 @@ export type Conversation = {
 export type Pages = {
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
+  whole(row: number, part: WholePart, from: number): Promise<WholeRead>
 }
 
 export type Conversations = {
@@ -64,6 +66,7 @@ export type Conversations = {
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
+  startedOver(tendy: TendyId): Promise<void>
   notify(tendy: TendyId, notice: string): Promise<void>
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>
   forget(tendy: TendyId): Promise<void>
@@ -110,6 +113,12 @@ const isSay = (id: SayId) => (delivery: Delivery): boolean => isPerson(delivery)
 const UNREADABLE_HELD = "What this conversation held could not be read."
 
 const STOPPED_NOTE: TurnRow = { kind: "note", words: "Stopped.", detail: null }
+
+const COMPACTED: TurnRow = { kind: "compacted", summary: { kind: "unsaid" } }
+
+const STARTED_OVER: TurnRow = { kind: "startedOver" }
+
+const ranOn = (route: Route): RunsOn => ({ program: route.program, model: route.model, effort: route.effort })
 
 const owedNote = async (kept: Transcript, why: HandOffWhy): Promise<TurnRow | null> =>
   sinceStartOver(await kept.rows()).length === 0 ? null : { kind: "note", words: noteWords(why), detail: why.kind === "unreopened" ? why.why : null }
@@ -236,11 +245,11 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
       return answer
     })
 
-  const keepRows = async (rows: readonly TurnRow[], items: readonly (string | null)[]): Promise<void> => {
-    appended(tendy, await owner.transcript.append(rows), items)
+  const keepRows = async (rows: readonly Kept[], items: readonly (string | null)[]): Promise<void> => {
+    appended(tendy, await owner.transcript.keep(rows), items)
   }
 
-  const write = (rows: readonly TurnRow[]): Promise<void> => keepRows(rows, rows.map(() => null))
+  const write = (rows: readonly TurnRow[]): Promise<void> => keepRows(rows.map((row) => ({ row, wholes: [] })), rows.map(() => null))
 
   const move = async (steps: readonly Moved[]): Promise<void> => {
     grew(tendy, steps.flatMap((step): LiveChange[] => {
@@ -249,7 +258,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
       return []
     }))
     const closed = steps.flatMap((step) => (step.kind === "row" ? [step] : []))
-    await keepRows(closed.map((step) => step.row), closed.map((step) => step.item))
+    await keepRows(closed.map((step) => ({ row: step.row, wholes: step.wholes })), closed.map((step) => step.item))
   }
 
   const noted = (error: unknown): Promise<void> =>
@@ -504,6 +513,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     if (turn !== null) listen()
     await move(items.read(event))
     if (items.resting()) await restTurn()
+    if (event.kind === "context-reset") await write([COMPACTED])
     if (event.kind === "context-reset" || event.kind === "compaction-failed") await dispatch()
   }
 
@@ -655,6 +665,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     },
     carry: () => job(dispatch),
     note: (words, detail) => job(() => write([{ kind: "note", words, detail }])),
+    switched: (from, to, caveats) => job(() => write([{ kind: "switched", from: ranOn(from), to: ranOn(to), caveats }])),
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
@@ -777,7 +788,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`), says: new Map() }
+    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, `${under}/${tendy}/rows.ndjson`, WHOLES_BYTES), says: new Map() }
     owners.set(tendy, made)
     return made
   }
@@ -799,6 +810,16 @@ export const conversations = (
     })
     owner.chain = written.catch(() => undefined)
     return written
+  }
+
+  const written = (tendy: TendyId, writing: (kept: Transcript) => Promise<readonly Row[]>): Promise<void> => {
+    const owner = ownerOf(tendy)
+    const done = owner.chain.then(async () => {
+      const made = await writing(owner.transcript)
+      appended(tendy, made, nothingClosed(made))
+    })
+    owner.chain = done.catch(() => undefined)
+    return done
   }
 
   const openOwned = (tendy: TendyId): Owned | null => {
@@ -823,23 +844,19 @@ export const conversations = (
     of,
     pages: (tendy) => {
       const { transcript: kept } = ownerOf(tendy)
-      return { page: (at) => kept.page(at), personLines: () => kept.personLines() }
+      return { page: (at) => kept.page(at), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
     },
     live: (tendy) => (since, signal) => {
       const { transcript: kept } = ownerOf(tendy)
       return hub.next(tendy, since, () => kept.page(null), signal)
     },
     said: (tendy) => spoken.get(tendy) ?? "",
-    note: (tendy, words) => {
-      const owner = ownerOf(tendy)
-      const rows: readonly TurnRow[] = [{ kind: "note", words, detail: null }]
-      const written = owner.chain.then(async () => {
-        const made = await owner.transcript.append(rows)
-        appended(tendy, made, nothingClosed(made))
-      })
-      owner.chain = written.catch(() => undefined)
-      return written
-    },
+    note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
+    startedOver: (tendy) =>
+      written(tendy, async (kept) => {
+        await kept.dropWholes()
+        return kept.append([STARTED_OVER])
+      }),
     notify: (tendy, words) => {
       const open = of(tendy)
       if (open !== null) return open.notify(words)

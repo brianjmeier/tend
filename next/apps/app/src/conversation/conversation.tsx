@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { SayId, type Answer, type PinnedOn, type QueuedSay, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
@@ -17,6 +17,7 @@ import { WordsContext, type Outside } from "../transcript/markdown"
 import type { NameOf } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { TranscriptView, type Mine } from "../transcript/transcript"
+import { WholesContext, type Wholes } from "../transcript/wholes"
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
@@ -102,7 +103,13 @@ export type TalkProps = {
 }
 
 export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings }: TalkProps) {
-  const { transcript, open, queued, interrupted, lost, redial } = useLive(client, tendy.id)
+  const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin } = useLive(client, tendy.id)
+  const wholes = useMemo((): Wholes => ({
+    read: async (row, part, from) => {
+      const outcome = outcomeOf(await client.call("tendies.whole", { tendy: tendy.id, row, part, from }))
+      return outcome.kind === "answer" ? { kind: "read", segment: outcome.answer } : { kind: "refused", why: outcome.why }
+    },
+  }), [client, tendy.id])
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data)
   const timers = useTimers()
   const rows = transcript.kind === "read" ? transcript.rows : []
@@ -210,7 +217,9 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         }}
       >
         {lost ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
-        <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} />
+        <WholesContext.Provider value={wholes}>
+          <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} />
+        </WholesContext.Provider>
         <div className="flex-none px-5" data-composer-column="">
           <div className="mx-auto w-full max-w-[800px]">
             <div className="pt-2 @container">{started}</div>

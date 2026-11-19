@@ -103,6 +103,12 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
+const spoken = (row: TranscriptRow): string => {
+  if (row.kind === "note") return row.words
+  if (row.kind === "switched") return row.caveats.join(" ")
+  return row.kind
+}
+
 describe("a route picked from what the programs offer, on one real daemon with both stand-ins listed and no ladder", () => {
   test("a start that names a route runs on it, pinned there, with the model and effort it names", () => {
     const { started, first, launched } = seen!
@@ -122,7 +128,7 @@ describe("a route picked from what the programs offer, on one real daemon with b
   test("a pick onto the other stand-in moves the Tendy there at once, the hand-off note shows, and its next words are answered by pi", () => {
     const { pinned, moved, rows, launched } = seen!
     expect([pinned.kind, moved.pinned, moved.runsOn]).toEqual(["done", { kind: "route", route: { program: "pi", model: "stand-in/thinker", effort: null } } as never, { program: "pi" as never, model: "stand-in/thinker", effort: null }])
-    expect(rows.filter((row) => row.kind !== "tool" && row.kind !== "thinking").map((row) => (row.kind === "note" ? row.words : row.kind))).toEqual(["person", "agent", MOVED, "Tend moved this conversation from claude-code on its own sign-in (stand-in-large) to pi on its own sign-in (stand-in/thinker): its pin changed.", "person", "agent"])
+    expect(rows.filter((row) => row.kind !== "tool" && row.kind !== "thinking").map(spoken)).toEqual(["person", "agent", MOVED, "Tend moved this conversation from claude-code on its own sign-in (stand-in-large) to pi on its own sign-in (stand-in/thinker): its pin changed.", "person", "agent"])
     expect(launched.map((line) => line.split(" ").slice(0, 2))).toEqual([["claude-code", "stand-in-large"], ["pi", "stand-in/thinker"]])
   })
 })

@@ -14,6 +14,8 @@ import { TimersContext } from "../kit/tip"
 import { LOST_WORDS, NOTHING_HELD, Talk, type Held } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
 import { STOP_GRACE_MS } from "./stop"
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
 
 afterEach(cleanup)
 
@@ -62,6 +64,7 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
   const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
   const clock = manualClock(0)
   const ids = seqIds()
+  const scroll = fakeScroll()
   const notices: Notice[] = []
   const settings: TendyId[] = []
   const shown: { current: (data: Data) => void } = { current: () => {} }
@@ -76,22 +79,24 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
     }, [])
     return (
       <TimersContext.Provider value={clock}>
-        <Talk
-          key={mount}
-          client={client}
-          ids={ids}
-          data={data}
-          tendy={data.tendies.find((each) => each.id === tendy)!}
-          started={<p>deck</p>}
-          now={Date.parse("2026-11-11T12:00:00.000Z")}
-          viewer={{ timeZone: "UTC", locale: "en-US" }}
-          outside={{ open: () => {}, copy: async () => {} }}
-          leaves={{ random: () => 0, still: () => true }}
-          notice={(notice) => notices.push(notice)}
-          held={held}
-          onHeld={(change) => setHeld(change)}
-          onSettings={(garden) => settings.push(garden)}
-        />
+        <ScrollContext.Provider value={scroll}>
+          <Talk
+            key={mount}
+            client={client}
+            ids={ids}
+            data={data}
+            tendy={data.tendies.find((each) => each.id === tendy)!}
+            started={<p>deck</p>}
+            now={Date.parse("2026-11-11T12:00:00.000Z")}
+            viewer={{ timeZone: "UTC", locale: "en-US" }}
+            outside={{ open: () => {}, copy: async () => {} }}
+            leaves={{ random: () => 0, still: () => true }}
+            notice={(notice) => notices.push(notice)}
+            held={held}
+            onHeld={(change) => setHeld(change)}
+            onSettings={(garden) => settings.push(garden)}
+          />
+        </ScrollContext.Provider>
       </TimersContext.Provider>
     )
   }
@@ -611,7 +616,9 @@ describe("the conversation region", () => {
     const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
     render(
       <TimersContext.Provider value={manualClock(0)}>
-        <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} />
+        <ScrollContext.Provider value={fakeScroll()}>
+          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} />
+        </ScrollContext.Provider>
       </TimersContext.Provider>,
     )
     await box()

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { ProgramName, TendyId } from "../../../../packages/protocol/src/index"
-import { CLOSES, handOffText, OPENS, STARTED_OVER, type HandOffWhy } from "./hand-off"
+import { CLOSES, handOffText, OPENS, type HandOffWhy } from "./hand-off"
 import type { TurnRow } from "./transcript"
 
 const CLAUDE = ProgramName.spelled("work-claude")
@@ -13,6 +13,7 @@ const ROOMY = 1024 * 1024
 const person = (words: string): TurnRow => ({ kind: "person", words, id: null })
 const agent = (words: string): TurnRow => ({ kind: "agent", words, ended: { kind: "whole" } })
 const note = (words: string): TurnRow => ({ kind: "note", words, detail: null })
+const STARTED: TurnRow = { kind: "startedOver" }
 
 const bodyOf = (text: string): readonly string[] => text.split("\n\n").slice(2, -1)
 
@@ -57,8 +58,23 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
   })
 
   test("only rows since the last start over are carried", () => {
-    const rows = [person("one"), note(STARTED_OVER), person("two"), note(STARTED_OVER), person("three"), agent("four")]
+    const rows = [person("one"), STARTED, person("two"), STARTED, person("three"), agent("four")]
     expect(bodyOf(handOffText(rows, MOVED, FILE, ROOMY).text)).toEqual(["The person: three", "You: four"])
+  })
+
+  test("a start over is found by its kind, never by a note's words", () => {
+    const rows = [person("one"), note("Started over."), person("two")]
+    expect(bodyOf(handOffText(rows, MOVED, FILE, ROOMY).text)).toEqual(["The person: one", "Note: Started over.", "The person: two"])
+  })
+
+  test("a switch is carried as its caveats, a compaction as its summary when one was said, and neither when nothing was", () => {
+    const route = { program: PI, model: null, effort: null }
+    const rows: readonly TurnRow[] = [
+      { kind: "switched", from: route, to: route, caveats: ["Tend moved this conversation.", "It was spent."] },
+      { kind: "compacted", summary: { kind: "said", words: "jam on the shelf", cut: { kind: "whole" } } },
+      { kind: "compacted", summary: { kind: "unsaid" } },
+    ]
+    expect(bodyOf(handOffText(rows, MOVED, FILE, ROOMY).text)).toEqual(["Note: Tend moved this conversation. It was spent.", "Note: The program compacted its context: jam on the shelf"])
   })
 
   test("past the budget the newest rows are kept in order, the count left out is named with the file, and the file holds every row", () => {

@@ -14,7 +14,7 @@ import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
 import { pageBody, subject, view, type PageBody, type Subject } from "./view"
-import { transcriptAt, transcriptPage } from "./transcript"
+import { runsOn, transcriptAt, transcriptPage, wholeAt, wholeSegment, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 
 export type NoInput = {}
@@ -55,8 +55,6 @@ export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })
 
-export type RunsOn = { readonly program: ProgramName; readonly model: string | null; readonly effort: string | null }
-
 export type TendyHosting = {
   readonly displayName: string
   readonly alive: boolean
@@ -74,7 +72,7 @@ export const tendyHosting = struct<TendyHosting>({
   pinned: nullable(pinnedOn),
   ladders: list(LadderName),
   worktree: flag,
-  runsOn: nullable(struct<RunsOn>({ program: ProgramName, model: nullable(text), effort: nullable(text) })),
+  runsOn: nullable(runsOn),
 })
 
 export type Stopping = { readonly kind: "stopped"; readonly stopping: boolean; readonly withdrawn: readonly string[] } | { readonly kind: "refused"; readonly refusal: Refusal }
@@ -268,6 +266,7 @@ export const PROCEDURES = {
   "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),
   "tendies.say": procedure(saying, answer, itsTendy, "kept"),
   "tendies.transcript": procedure(transcriptAt, transcriptPage, itsTendy, unkept),
+  "tendies.whole": procedure(wholeAt, wholeSegment, itsTendy, unkept),
   "tendies.takeRole": procedure(roleTaking, answer, itsTendy, "kept"),
   "tendies.rename": procedure(renaming, answer, itsTendy, "kept"),
   "tendies.keepName": procedure(tendyOf, answer, itsTendy, unkept),

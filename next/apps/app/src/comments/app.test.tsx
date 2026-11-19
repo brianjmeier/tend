@@ -12,6 +12,7 @@ import { fakeAppearanceEdge } from "../../test-support/appearance"
 import { answersBodies } from "../../test-support/pages"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { keptAppearance } from "../settings/appearance"
+import { fakeScroll } from "../../test-support/scroll"
 
 afterEach(cleanup)
 
@@ -39,6 +40,7 @@ const mounted = () => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}
+      scroll={fakeScroll()}
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

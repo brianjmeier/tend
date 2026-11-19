@@ -92,6 +92,21 @@ export const clientContract = (name: string, make: MakeClient): void => {
       expect(answers).toEqual([{ kind: "taken", words: "and the honey" }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "No turn is running; it goes as the next turn." } }])
     })
 
+    test("a row's whole text is read a segment at a time by its row, which of its texts and the byte to start from, and a refused read says why", async () => {
+      const scene = sceneOf({
+        script: {
+          "tendies.whole": (input) => (input.from === 0 ? answered({ text: `row ${input.row}'s ${input.part}`, next: 64 }) : answered({ text: " and the rest", next: null })),
+        },
+      })
+      const answers = await using(make, scene, async (client) => [
+        await client.call("tendies.whole", { tendy: MOSS, row: 7, part: "output", from: 0 }),
+        await client.call("tendies.whole", { tendy: MOSS, row: 7, part: "output", from: 64 }),
+      ])
+      expect(answers).toEqual([{ text: "row 7's output", next: 64 }, { text: " and the rest", next: null }])
+      const refused = await using(make, sceneOf({ script: { "tendies.whole": () => answered({ text: 5 }) } }), (client) => client.call("tendies.whole", { tendy: MOSS, row: 7, part: "output", from: 0 }))
+      expect(isRefused(refused)).toBe(true)
+    })
+
     test("an unknown procedure is a refusal, not a throw", async () => {
       const answer = await using(make, sceneOf({}), (client) => client.call("tendies.transcript", { tendy: MOSS, at: null }))
       expect(isRefused(answer)).toBe(true)

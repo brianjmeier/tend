@@ -191,6 +191,12 @@
       "row": 120
     }
   },
+  "tendies.whole": {
+    "tendy": "t-builder-1",
+    "row": 72,
+    "part": "output",
+    "from": 65536
+  },
   "tendies.takeRole": {
     "tendy": "t-builder-1",
     "role": "fixer"

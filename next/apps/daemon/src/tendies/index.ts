@@ -65,7 +65,7 @@ import type { RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { STARTED_OVER, type Conversation, type Conversations, type Delivered } from "../turns/index"
+import type { Conversation, Conversations, Delivered } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
@@ -78,7 +78,7 @@ export type TendiesOptions = {
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "notify" | "forget">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "notify" | "forget">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -946,7 +946,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${whyOf(error)})`)
     }
-    await conversations.note(entry.id, STARTED_OVER)
+    await conversations.startedOver(entry.id)
     return done("startedOver", entry.id)
   }
 

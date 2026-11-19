@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { fakeClient } from "../../../../packages/client/src/fake"
+import { answered, fakeClient, failed, type Script } from "../../../../packages/client/src/fake"
 import { TendyId, type LiveLine, type OpenItem, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
-import { following, LOST_AFTER_MS, PAINT_BYTES, PAINT_TOOLS, REDIAL_MS } from "./live"
+import { CHANGED_WORDS, following, LOST_AFTER_MS, PAINT_BYTES, PAINT_TOOLS, REDIAL_MS } from "./live"
 import { holdLive, KEPT_WARM_MS } from "./use-live"
 
 const REED = TendyId.spelled("t-reed")
@@ -37,7 +37,7 @@ describe("a page following a Tendy's line", () => {
     const b = bench()
     await settle()
     await b.tell(standOf("e-1", 3, [PERSON], [{ kind: "message", item: "m", words: "Jam is" }]))
-    expect(b.live.view()).toEqual({ transcript: { kind: "read", rows: [PERSON] }, open: [{ kind: "message", item: "m", words: "Jam is" }], queued: [], interrupted: false, lost: false })
+    expect(b.live.view()).toEqual({ transcript: { kind: "read", rows: [PERSON] }, history: { earlier: false, gaps: [], loading: false, note: null }, open: [{ kind: "message", item: "m", words: "Jam is" }], queued: [], interrupted: false, lost: false })
     expect(b.client.follows).toEqual([{ tendy: REED, since: null }])
     expect(b.heard()).toBeGreaterThan(0)
   })
@@ -177,6 +177,83 @@ describe("a page following a Tendy's line", () => {
     expect(live.view().transcript).toEqual({ kind: "refused", why: "nothing answers at the daemon's address" })
     expect(clock.pending()).toEqual([REDIAL_MS[0]!])
     live.stop()
+  })
+})
+
+const said = (n: number): Row => rowOf(n, { kind: "agent", words: `row ${n}`, ended: { kind: "whole" } })
+
+const rowsFrom = (from: number, to: number): readonly Row[] => Array.from({ length: to - from }, (_, at) => said(from + at))
+
+const pageOf = (from: number, to: number) => ({ rows: rowsFrom(from, to), older: from > 0 ? { kind: "before", row: from } : null, newer: null })
+
+const paged: Script = {
+  "tendies.transcript": (input) => {
+    const at = input.at
+    if (at === null) return answered(pageOf(150, 200))
+    return at.kind === "before" ? answered(pageOf(Math.max(0, at.row - 50), at.row)) : answered(pageOf(at.row + 1, at.row + 51))
+  },
+}
+
+const pagedBench = (script: Script) => {
+  const client = fakeClient({ reachable: true, script, stream: [], live: [] })
+  const live = following(client, REED, manualClock(0))
+  const asked = () => client.calls.filter((call) => call.name === "tendies.transcript").map((call) => (call.input as { readonly at: unknown }).at)
+  const numbers = () => {
+    const transcript = live.view().transcript
+    return transcript.kind === "read" ? transcript.rows.map((one) => one.n) : []
+  }
+  return { client, live, asked, numbers }
+}
+
+const range = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, at) => from + at)
+
+describe("earlier messages read from the daemon", () => {
+  test("earlier pages are asked with a cursor before the first row held and join in order with no row twice, until the first row says there is nothing above", async () => {
+    const b = pagedBench(paged)
+    await settle()
+    b.client.tell(standOf("e-1", 0, rowsFrom(100, 150), []))
+    expect(b.live.view().history).toEqual({ earlier: true, gaps: [], loading: false, note: null })
+    void b.live.earlier()
+    expect(b.live.view().history.loading).toBe(true)
+    await settle()
+    void b.live.earlier()
+    await settle()
+    expect([b.asked(), b.numbers()]).toEqual([[{ kind: "before", row: 100 }, { kind: "before", row: 50 }], range(0, 150)])
+    expect(b.live.view().history).toEqual({ earlier: false, gaps: [], loading: false, note: null })
+  })
+
+  test("a re-read after a gap on the line keeps the loaded pages that still hold, and the missing stretch is a gap read by a cursor after the row it follows", async () => {
+    const b = pagedBench(paged)
+    await settle()
+    b.client.tell(standOf("e-1", 0, rowsFrom(100, 150), []))
+    void b.live.earlier()
+    await settle()
+    b.client.tell({ kind: "change", n: 5, change: { kind: "closed", item: "m" } })
+    await settle()
+    b.client.tell(standOf("e-1", 9, rowsFrom(160, 210), []))
+    expect([b.numbers(), b.live.view().history.gaps]).toEqual([[...range(50, 150), ...range(160, 210)], [149]])
+    void b.live.gap(149)
+    await settle()
+    expect([b.asked().at(-1), b.numbers(), b.live.view().history.gaps]).toEqual([{ kind: "after", row: 149 }, range(50, 210), []])
+  })
+
+  test("a conversation reset while a page was loading drops that page and says so; the rows of the new reading stand alone", async () => {
+    const b = pagedBench(paged)
+    await settle()
+    b.client.tell(standOf("e-1", 0, rowsFrom(100, 150), []))
+    void b.live.earlier()
+    b.client.tell(standOf("e-2", 0, rowsFrom(0, 3), []))
+    await settle()
+    expect([b.numbers(), b.live.view().history.note]).toEqual([[0, 1, 2], CHANGED_WORDS])
+  })
+
+  test("a page the daemon refuses says why and leaves the rows as they were", async () => {
+    const b = pagedBench({ "tendies.transcript": () => failed(503, "machine", "the link to devbox is down") })
+    await settle()
+    b.client.tell(standOf("e-1", 0, rowsFrom(100, 150), []))
+    void b.live.earlier()
+    await settle()
+    expect([b.numbers(), b.live.view().history]).toEqual([range(100, 150), { earlier: true, gaps: [], loading: false, note: "Earlier messages could not be read: the link to devbox is down" }])
   })
 })
 

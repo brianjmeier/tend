@@ -1,6 +1,7 @@
-import type { Client } from "../../../../packages/client/src/index"
-import type { Grown, LiveChange, LiveLine, OpenItem, QueuedSay, Row, Since, TendyId } from "../../../../packages/protocol/src/index"
+import { isRefused, isWaits, type Client } from "../../../../packages/client/src/index"
+import type { Cursor, Grown, LiveChange, LiveLine, OpenItem, QueuedSay, Row, Since, TendyId } from "../../../../packages/protocol/src/index"
 import type { Clock } from "../../../../packages/world/src/index"
+import { history, HISTORY_BYTES, type Merged } from "./history"
 import type { Transcript } from "./transcript"
 
 export const REDIAL_MS: readonly number[] = [250, 500, 1_000, 2_000, 4_000, 8_000, 15_000]
@@ -8,8 +9,15 @@ export const LOST_AFTER_MS = 2 * 60_000
 export const PAINT_BYTES = 512 * 1024
 export const PAINT_TOOLS = 128
 
+export type HistoryView = { readonly earlier: boolean; readonly gaps: readonly number[]; readonly loading: boolean; readonly note: string | null }
+
+export const CHANGED_WORDS = "The conversation changed while earlier messages were loading."
+
+export const NO_HISTORY: HistoryView = { earlier: false, gaps: [], loading: false, note: null }
+
 export type LiveView = {
   readonly transcript: Transcript
+  readonly history: HistoryView
   readonly open: readonly OpenItem[]
   readonly queued: readonly QueuedSay[]
   readonly interrupted: boolean
@@ -20,6 +28,9 @@ export type Live = {
   readonly view: () => LiveView
   readonly heard: (listener: () => void) => () => void
   readonly redial: () => void
+  readonly earlier: () => Promise<void>
+  readonly gap: (after: number) => Promise<void>
+  readonly pin: (seen: readonly number[]) => void
   readonly stop: () => void
 }
 
@@ -44,7 +55,10 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
   const listeners = new Set<() => void>()
   const open = new Map<string, OpenItem>()
   const sizes = new Map<string, number>()
-  let rows: Map<number, Row> | null = null
+  const held = history(HISTORY_BYTES)
+  let standing = false
+  let loading = false
+  let note: string | null = null
   let why: string | null = null
   let at: Since | null = null
   let interrupted = false
@@ -55,15 +69,24 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
   let dialing: AbortController | null = null
   let waiting: unknown = null
   let stopped = false
-  let shown: LiveView = { transcript: { kind: "reading" }, open: [], queued: [], interrupted: false, lost: false }
+  let shown: LiveView = { transcript: { kind: "reading" }, history: NO_HISTORY, open: [], queued: [], interrupted: false, lost: false }
 
   const transcriptOf = (): Transcript => {
-    if (rows !== null) return { kind: "read", rows: [...rows.values()].sort((one, other) => one.n - other.n) }
+    if (standing) return { kind: "read", rows: held.rows() }
     return why === null ? { kind: "reading" } : { kind: "refused", why }
   }
 
+  const historyOf = (): HistoryView => {
+    const navigation = held.navigation()
+    return { earlier: standing && navigation.earlier !== null, gaps: standing ? navigation.gaps : [], loading, note }
+  }
+
+  const kept = (merged: Merged): void => {
+    if (merged.kind === "full") note = merged.why
+  }
+
   const publish = (): void => {
-    shown = { transcript: transcriptOf(), open: [...open.values()], queued, interrupted, lost }
+    shown = { transcript: transcriptOf(), history: historyOf(), open: [...open.values()], queued, interrupted, lost }
     for (const listener of listeners) listener()
   }
 
@@ -91,7 +114,7 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
 
   const changed = (change: LiveChange): void => {
     if (change.kind === "row") {
-      rows?.set(change.row.n, change.row)
+      kept(held.merge([change.row], "newest"))
       if (change.row.row.kind === "agent") interrupted = false
     }
     if (change.kind === "closed") {
@@ -107,9 +130,9 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
   }
 
   const stood = (line: Extract<LiveLine, { readonly kind: "stand" }>): void => {
-    const known = at !== null && at.epoch === line.epoch && rows !== null ? rows : new Map<number, Row>()
-    for (const row of line.page.rows) known.set(row.n, row)
-    rows = known
+    if (at === null || at.epoch !== line.epoch) held.clear()
+    kept(held.merge(line.page.rows, "newest"))
+    standing = true
     why = null
     dropOpen()
     for (const item of line.open) hold(item)
@@ -143,7 +166,7 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
       if (away >= LOST_AFTER_MS) lost = true
       const delay = redialAfter(failures)
       away += delay
-      if (rows === null) why = error instanceof Error ? error.message : "the line of changes ended"
+      if (!standing) why = error instanceof Error ? error.message : "the line of changes ended"
       waiting = timers.setTimeout(() => {
         waiting = null
         dial(at)
@@ -154,6 +177,22 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
       () => ended(null),
       (error: unknown) => ended(error),
     )
+  }
+
+  const ask = async (cursor: Cursor): Promise<void> => {
+    const asked = at
+    if (loading || stopped || asked === null) return
+    loading = true
+    note = null
+    publish()
+    await client.call("tendies.transcript", { tendy, at: cursor }).then((called) => {
+      loading = false
+      if (at === null || at.epoch !== asked.epoch) note = CHANGED_WORDS
+      else if (isRefused(called)) note = `Earlier messages could not be read: ${called.why}`
+      else if (isWaits(called)) note = `Earlier messages wait for the link to ${called.machine}.`
+      else kept(held.merge(called.rows, "asked"))
+      publish()
+    })
   }
 
   dial(null)
@@ -170,6 +209,12 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
       waiting = null
       dial(at)
     },
+    earlier: async () => {
+      const cursor = held.navigation().earlier
+      if (cursor !== null) await ask(cursor)
+    },
+    gap: (after) => ask({ kind: "after", row: after }),
+    pin: (seen) => held.pin(seen),
     stop: () => {
       stopped = true
       if (waiting !== null) timers.clearTimeout(waiting)

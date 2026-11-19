@@ -84,7 +84,11 @@
     "cut": {
       "kind": "cut",
       "bytes": 9000,
-      "lines": 120
+      "lines": 120,
+      "rest": {
+        "kind": "kept",
+        "bytes": 13096
+      }
     }
   },
   {
@@ -105,6 +109,48 @@
     "words": "checked out the branch",
     "detail": {
       "branch": "brian/jam"
+    }
+  },
+  {
+    "kind": "startedOver"
+  },
+  {
+    "kind": "switched",
+    "from": {
+      "program": "pi",
+      "model": "deepseek-v4",
+      "effort": "low"
+    },
+    "to": {
+      "program": "claude-code",
+      "model": null,
+      "effort": null
+    },
+    "caveats": [
+      "pi is spent.",
+      "claude-code gets this conversation's history with the next message."
+    ]
+  },
+  {
+    "kind": "compacted",
+    "summary": {
+      "kind": "said",
+      "words": "The plan scans the whole table.",
+      "cut": {
+        "kind": "cut",
+        "bytes": 2000,
+        "lines": 40,
+        "rest": {
+          "kind": "lost",
+          "why": "it is past the 16 MiB Tend keeps of one text"
+        }
+      }
+    }
+  },
+  {
+    "kind": "compacted",
+    "summary": {
+      "kind": "unsaid"
     }
   }
 ]

@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } f
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type Stopping, type TendyLine, type TranscriptPage, type TranscriptRow, SayId } from "../../../packages/protocol/src/index"
+import { BuildId, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Proposed, type Region, type ListedSetting, type Stopping, type TendyLine, type TranscriptPage, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment } from "../../../packages/protocol/src/index"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
 import * as tendSdk from "../../../packages/tend/src/index"
@@ -23,8 +23,9 @@ import { FAKE_START, manualClock, type ManualClock } from "../../../packages/wor
 import { parseBranch, type Branch, type Command, type MachineId, type Output, type World } from "../../../packages/world/src/index"
 import { installedTendFolders, installForHome, installUnder, type Install, type System } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
-import { compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
+import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
 import type { Safety } from "./gate/index"
+import { loadRegistry } from "./registry/index"
 import { BEAT_MS, type Build } from "./loader/index"
 import { farLink, handedLinkCredential, link, mintLinkCredential, type Link, type LinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
@@ -195,6 +196,26 @@ const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Pr
     seen = await look()
   }
   return seen
+}
+
+const EDGED = `${"a".repeat(SEGMENT_BYTES - 1)}é${"b\n".repeat(SEGMENT_BYTES)}`
+
+const wholeRead = async (daemon: Pick<Daemon, "socket" | "app">, tendy: TendyId): Promise<{ readonly text: string; readonly nexts: readonly (number | null)[] }> => {
+  const page = (await rpc(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).body as unknown as TranscriptPage
+  const row = page.rows.find((one) => one.row.kind === "tool")
+  if (row === undefined) throw new Error("no tool row")
+  let text = ""
+  let from: number | null = 0
+  const nexts: (number | null)[] = []
+  while (from !== null) {
+    const read = await rpc(daemon, "tendies.whole", daemon.app, { tendy, row: row.n, part: "output", from })
+    const segment = read.body as unknown as WholeSegment
+    if (read.status !== 200) throw new Error(JSON.stringify(read.body))
+    text += segment.text
+    nexts.push(segment.next)
+    from = segment.next
+  }
+  return { text, nexts }
 }
 
 const startBuilder = async (daemon: Daemon): Promise<TendyId> => {
@@ -677,7 +698,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     await daemon.stop()
     expect([routes, resumed]).toEqual([[FIRST, SECOND], "continue"])
     expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests", id: sayOf("and the tests") }, { kind: "agent", words: "tests pass", ended: { kind: "whole" } }])
-    expect(rows.filter((row) => row.kind === "note").map((row) => (row.kind === "note" ? row.words : ""))).toEqual([
+    expect(rows.filter((row) => row.kind === "switched").map((row) => (row.kind === "switched" ? row.caveats.join(" ") : ""))).toEqual([
       "Tend moved this conversation from stand-in on the account first to stand-in on the account second: stand-in on the account first is spent.",
     ])
   })
@@ -686,12 +707,12 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const daemon = await laddered()
     const tendy = await spentFirst(daemon)
     daemon.clock.advance(RESET_MS)
-    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "note" && row.words.endsWith("is free again.")))
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "switched" && row.caveats.some((caveat) => caveat.endsWith("is free again."))))
     const rows = await answered(daemon, tendy, "and the tests", "tests pass on first")
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
     expect(routes).toEqual([FIRST, SECOND, FIRST])
-    expect(rows.slice(-3).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
+    expect(rows.slice(-3).map((row) => (row.kind === "switched" ? row.caveats.join(" ") : row))).toEqual([
       "Tend moved this conversation from stand-in on the account second to stand-in on the account first: stand-in on the account first is free again.",
       { kind: "person", words: "and the tests", id: sayOf("and the tests") },
       { kind: "agent", words: "tests pass on first", ended: { kind: "whole" } },
@@ -1857,6 +1878,21 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox", id: sayOf("hello devbox") }, { kind: "agent", words: "heard you on devbox", ended: { kind: "whole" } }]])
     expect([(state.body as { kind: string }).kind, (hosting.body as { role: string }).role, kindOfBody(written.body)]).toEqual(["idle", "builder", "done"])
     expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true], ["automations", "off", false], ...programmedAs(false)], [["gate.safety", "yolo", true], ["automations", "off", false], ...programmedAs(false)], ["gate.safety", "yolo", true]])
+  })
+
+  test("the whole of a cut tool output of a Tendy on devbox is read through Home in segments to the last byte, never splitting a character, and a row not cut is refused in words", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    pair.far().program.play([{ kind: "use", tool: "read", input: { path: "big.log" }, output: [{ kind: "whole", text: EDGED }], outcome: { kind: "done" } }, { kind: "say", text: "read it" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "read big.log", id: sayOf("read big.log") })
+    await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent"))
+    const read = await wholeRead(pair.home, far)
+    const refusedRead = await rpc(pair.home, "tendies.whole", pair.home.app, { tendy: far, row: 0, part: "output", from: 0 })
+    await pair.stop()
+    expect([read.text === EDGED, read.nexts]).toEqual([true, [SEGMENT_BYTES - 1, 2 * SEGMENT_BYTES - 1, 3 * SEGMENT_BYTES - 1, null]])
+    expect([refusedRead.status, JSON.stringify(refusedRead.body)]).toEqual([400, expect.stringContaining("row 0 has no output that was cut")])
   })
 
   test("words said twice under one id through Home reach the Tendy on devbox once, and taking back or steering a message by its id crosses the link and answers from devbox", async () => {
@@ -4379,7 +4415,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 3)
     const rows = await rowsOf(daemon, tendy)
     await daemon.stop()
-    expect([over.body, noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: tendy } }, { kind: "note", words: "Started over.", detail: null }])
+    expect([over.body, noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: tendy } }, { kind: "startedOver" }])
     expect([plans.length, plans[0]!.resume, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[2]!.resume?.kind]).toEqual([3, null, null, "Your brief: build the shelf", "continue"])
     expect(rows.slice(0, noted.length)).toEqual([...noted])
   })
@@ -7158,4 +7194,13 @@ describe("what Safety learned from the person is settings on gardens", () => {
     expect([kindOfBody(written), whyOfBody(written)]).toEqual(["refused invalid", 'safety-rules.decisions cannot take that value: "Not in the devbox garden." (item 1) is not a decision: until needs a date and time, like 2027-01-31T17:00:00Z'])
     expect(listed.find((one) => String(one.setting.id) === "safety-rules.decisions")).toMatchObject({ chosen: false, items: [] })
   }, 90_000)
+})
+
+describe("the call a program's tool spelling names", () => {
+  test("the mail call reads as messages.mail under each spelling a program hands over, and a stranger's tool is left as it came", async () => {
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), resolve(import.meta.dir, "../../.."))
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const named = callOf(() => loaded.registry)
+    expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])
+  })
 })

@@ -1,10 +1,22 @@
-import { at, json, list, nullable, struct, text, union, whole, type At, type Json } from "./decode"
+import { at, json, list, nullable, struct, text, union, whole, words, type At, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
-import { SayId, TendyId } from "./ids"
+import { ProgramName, SayId, TendyId } from "./ids"
 
-export type Cut = { readonly kind: "whole" } | { readonly kind: "cut"; readonly bytes: number; readonly lines: number }
+export type Rest = { readonly kind: "kept"; readonly bytes: number } | { readonly kind: "lost"; readonly why: string }
 
-export const cut = union<Cut>({ whole: {}, cut: { bytes: whole, lines: whole } })
+export const rest = union<Rest>({ kept: { bytes: whole }, lost: { why: text } })
+
+export type Cut = { readonly kind: "whole" } | { readonly kind: "cut"; readonly bytes: number; readonly lines: number; readonly rest: Rest }
+
+export const cut = union<Cut>({ whole: {}, cut: { bytes: whole, lines: whole, rest } })
+
+export type RunsOn = { readonly program: ProgramName; readonly model: string | null; readonly effort: string | null }
+
+export const runsOn = struct<RunsOn>({ program: ProgramName, model: nullable(text), effort: nullable(text) })
+
+export type Summary = { readonly kind: "said"; readonly words: string; readonly cut: Cut } | { readonly kind: "unsaid" }
+
+export const summary = union<Summary>({ said: { words: text, cut }, unsaid: {} })
 
 export type ToolInput = { readonly kind: "unsaid" } | { readonly kind: "said"; readonly input: Json }
 
@@ -29,6 +41,9 @@ export type TranscriptRow =
   | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut }
   | { readonly kind: "mail"; readonly from: Hand; readonly words: string }
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
+  | { readonly kind: "startedOver" }
+  | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly caveats: readonly string[] }
+  | { readonly kind: "compacted"; readonly summary: Summary }
 
 export const transcriptRow = union<TranscriptRow>({
   person: { words: text, id: nullable(SayId) },
@@ -37,6 +52,9 @@ export const transcriptRow = union<TranscriptRow>({
   tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut },
   mail: { from: hand, words: text },
   note: { words: text, detail: json },
+  startedOver: {},
+  switched: { from: runsOn, to: runsOn, caveats: list(text) },
+  compacted: { summary },
 })
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
@@ -58,3 +76,17 @@ export const personLine = struct<PersonLine>({ line: text, answered: nullable(te
 export type TranscriptAt = { readonly tendy: TendyId; readonly at: Cursor | null }
 
 export const transcriptAt = struct<TranscriptAt>({ tendy: TendyId, at: nullable(cursor) })
+
+export type WholePart = "words" | "output" | "summary"
+
+export const WHOLE_PARTS: readonly WholePart[] = ["words", "output", "summary"]
+
+export const SEGMENT_BYTES = 64 * 1024
+
+export type WholeAt = { readonly tendy: TendyId; readonly row: number; readonly part: WholePart; readonly from: number }
+
+export const wholeAt = struct<WholeAt>({ tendy: TendyId, row: whole, part: words(WHOLE_PARTS), from: whole })
+
+export type WholeSegment = { readonly text: string; readonly next: number | null }
+
+export const wholeSegment = struct<WholeSegment>({ text: text, next: nullable(whole) })
